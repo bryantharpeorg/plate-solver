@@ -1,18 +1,21 @@
 ---
 state: draft
-depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "038-track-follows-a-push", "040-stack-waits-for-steady", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera"]
+depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera"]
 # Drafted 2026-11-27 against `main` at f6d4f5fd, at the owner's ask of 2026-11-27
 # ("Planet tracking", their pick from the seat's list after a field night), from a probe
-# of that day on the branch `probe/060` cut from f6d4f5fd (tip 36bc8297; plan.md § What
-# was run and what was read). Every `path:line` here was read at f6d4f5fd. None of the
-# six owner decisions is answered yet; the scenarios are written to each recommendation.
+# of that day on the branch `probe/060` cut from f6d4f5fd; cynical review r1 folded the
+# same day, its stories built again from this text on `probe/060` (07b2336a sets the
+# tree back to f6d4f5fd; tip 0d01ed22; plan.md § What was run and what was read). Every
+# `path:line` here was read at f6d4f5fd. None of the seven owner decisions is answered
+# yet; the scenarios are written to each recommendation.
 # 012 is named for the catalog, the session, search and push-to guidance; 013 for the
 # simulator and the live loop; 014 for GoTo; 015 and 038 for Track and the followed push;
-# 016 for MCP; 019 for the night rule; 049 for search; 021, 022, 024, 040, 047, 050 and
-# 051 because each last changed a file this spec writes (plan.md § Refinement Record).
-# `main` has moved since f6d4f5fd (052 landed; 053 and 054 are building). 052 to 055 land
-# before this spec, in that order, and it is re-anchored on their landed `main` at its
-# flip (plan.md § Prerequisites).
+# 016 for MCP; 019 for the night rule; 032, 036 and 041 for the imaging solve's hint, the
+# steering and the imaging run's centring; 049 for search; 021, 022, 024, 040, 047, 050
+# and 051 because each last changed a file this spec writes (plan.md § Refinement
+# Record). `main` has moved since f6d4f5fd (052 landed; 053 and 054 are building). 052
+# to 055 land before this spec, in that order, and it is re-anchored on their landed
+# `main` at its flip (plan.md § Prerequisites).
 ---
 
 # Feature Specification: GoTo and Track Follow a Planet
@@ -27,13 +30,16 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 object at a fixed J2000 place (012), `Moon` answers `unknown target`, and Track holds a
 fixed place on the sky (015, 038). The field driver worked Saturn's place out from
 orbital elements in a script beside the console, sent a GoTo to IC 25, about 1.2° away,
-moved the rest of the way with MCP's `move_axis`, and watched Saturn drift untracked
-across the imaging camera at about 27 pixels a second. After the night the owner picked
-"Planet tracking" from the seat's list (2026-11-27). Of the Moon, the owner said on the
-night, as the field driver logged it: "I don't care about imaging the moon really. If
-it's not too much work sure but otherwise don't care." Make each planet a target by its
-name, with its place worked out at each moment; GoTo lands on it, and Track holds it
-as it moves against the stars.
+and moved the rest of the way with MCP's `move_axis`. Track was tried and failed for
+want of solves: turned on at IC 25, its GoTo back there ended `failed after 5
+corrections` (`crates/finder/src/goto.rs:1018`) in a field where the finder camera had 1
+to 16 stars at 1.5 s, and the console's pointing went stale when it had 1 star. So
+Saturn drifted untracked across the imaging camera at about 27 pixels a second. After
+the night the owner picked "Planet tracking" from the seat's list (2026-11-27). Of the
+Moon, the owner said on the night, as the field driver logged it: "I don't care about
+imaging the moon really. If it's not too much work sure but otherwise don't care." Make
+each planet a target by its name, with its place worked out at each moment; GoTo lands
+on it, and Track holds it as it moves against the stars.
 
 ## Clarifications
 
@@ -43,8 +49,8 @@ as it moves against the stars.
   holds every requirement and scenario, and `plan.md` every design decision, the
   interfaces, the shapes that existing tests pin and the alternatives rejected. The
   probe's branch and logs are not in the repository; what they showed is written here.
-- Q: How do targets, GoTo and Track use a place today? → A: A target is a
-  `&'static Target` of the compiled catalog with a fixed J2000 `ra_deg` and `dec_deg`
+- Q: How do targets, GoTo, Track and an imaging run use a place today? → A: A target is
+  a `&'static Target` of the compiled catalog with a fixed J2000 `ra_deg` and `dec_deg`
   (`crates/finder/src/targets.rs:39`), found by `targets::find`
   (`crates/finder/src/targets.rs:236`), which the session's edit and its state file
   both call (`crates/finder/src/session.rs:1836`). Each reader takes the two fields
@@ -57,102 +63,194 @@ as it moves against the stars.
   (`crates/finder/src/session.rs:1178`), its rate loop's places
   (`crates/finder/src/tracking.rs:720`, `crates/finder/src/tracking.rs:733`), its cable
   wind (`crates/finder/src/tracking.rs:585`) and `Tracker::target`
-  (`crates/finder/src/tracking.rs:378`). A followed push overwrites the two fields
-  (`crates/finder/src/tracking.rs:359`). The only body the console computes is the Sun,
-  for the Sun guard (`crates/finder/src/ephemeris.rs:152`).
+  (`crates/finder/src/tracking.rs:378`); an imaging run copies the place into its
+  `RunTarget` at its start (`crates/finder/src/imaging/run/console.rs:122`,
+  `crates/finder/src/imaging/run.rs:750`) and measures each imaging solve from that copy
+  (`crates/finder/src/imaging/run/console.rs:508`); the imaging solve's hint keeps its
+  last solve while the target's two fields are unchanged
+  (`crates/finder/src/imaging/solving.rs:663`); and 036's steering takes the tracker's
+  place now for a sub that ended seconds ago (`crates/finder/src/imaging/steering.rs:565`).
+  A followed push overwrites the two fields (`crates/finder/src/tracking.rs:359`). The
+  only body the console computes is the Sun, for the Sun guard
+  (`crates/finder/src/ephemeris.rs:152`). plan.md § Readers lists every reader in
+  `crates/finder/src/`.
 - Q: What accuracy does each use need? → A: A GoTo corrects onto the computed place, so
   a place's error is where the planet sits in the frame after it: the imaging camera's
   4944 × 3284 frame at about 0.55″ a pixel, as solved on a field night, is about 45′ ×
   30′, its short edge 15′ from the centre, and the finder camera's about 1.72° × 1.29°.
   Track's hold over an imaging run needs the place's motion, not its absolute place,
-  to be right: in the probe a followed Venus moved within 0.03″ of Astronomy Engine's
-  Venus over half an hour (plan.md § What was run).
+  to be right: a held Venus moves within 0.03″ of Astronomy Engine's Venus over half an
+  hour (US1-S4, run), and each planet's motion over an hour is within 0.25″ of Astronomy
+  Engine's, every 5 days from 2026 to 2036 (the review's check, plan.md § What was run).
 - Q: How far does each planet move against the stars in an hour? → A: From 2026 to
-  2030 at most (Astronomy Engine, every half hour with the planet 20° to 80° up and
-  the Sun below −3° at the simulator's site): Mercury 5.5′, Venus 3.1′, Mars 2.0′, Jupiter 36″, Saturn
-  20″, Uranus 9″, Neptune 6″; the Moon 30′ to 38′ (plan.md § What was run).
+  2036 at most (Astronomy Engine): Mercury 5.5′, Venus 3.1′, Mars 2.0′, Jupiter 36″,
+  Saturn 20″, Uranus 9″, Neptune 6″; the Moon 30′ to 38′ (plan.md § What was run).
 - Q: Which reference is trusted locally? → A: Astronomy Engine 2.1.19 (Don Cross, MIT),
   a JavaScript copy outside this repository, used only to write the tests' literal
   places: its `GeoVector(body, date, false)`, geocentric, light time corrected, no
   aberration, as J2000 right ascension and declination. Its planets come from truncated
-  VSOP87 series. It agrees with Meeus's worked examples 33.a (Venus) and 47.a (the
-  Moon) within 3″ (plan.md § What was run).
+  VSOP87 series. Its apparent Venus is 2.13″ from Meeus's example 33.a and its Moon
+  2.71″ from example 47.a, with ΔT taken as 59 s (the review's run, plan.md § What was
+  run).
 - Q: Which of the other drafts' files does this spec write? → A: Of 053's,
   `crates/finder/src/goto.rs` (two reads of the place: the plan and the correction) and
   `crates/finder/src/session.rs` (the view's target, Track's readout and its live
   pointing's error); of 055's, `goto.rs`, `crates/finder/src/tracking.rs` (`follow`,
-  `target` and three reads of the place), `crates/finder/src/api.rs` (search alone),
-  `crates/finder/src/lib.rs` (one `mod` line), `crates/finder/src/mcp/tools.rs` (two
-  descriptions) and `crates/finder/web/playwright.config.ts` (two list entries). 052 to
-  055 all write `crates/finder/README.md` and `GLOSSARY.md`, and each a test `main.rs`
-  file this spec writes; 054 and 055 also `crates/finder/web/src/api.ts` and `dist`
-  (plan.md § Prerequisites).
+  `target`, `target_at` and three reads of the place), `crates/finder/src/api.rs`
+  (search alone), `crates/finder/src/lib.rs` (one `mod` line),
+  `crates/finder/src/mcp/tools.rs` (two descriptions) and
+  `crates/finder/web/playwright.config.ts` (two list entries). 052 to 055 all write
+  `crates/finder/README.md` and `GLOSSARY.md`, and each a test `main.rs` file this spec
+  writes; 054 and 055 also `crates/finder/web/src/api.ts` and `dist` (plan.md
+  § Prerequisites).
+
+### Session 2026-11-27 (cynical review r1, folded)
+
+- Q: Does any scenario show that Track follows a planet? → A: The draft's did not: its
+  hour fed Track pointings worked out from `Target::place`, so 015's closed loop chased
+  the moving place whatever Track read, and two mutants passed (Track's rate loop, wind
+  and axis frame on the fixed fields; the live pointing's error on them). US2-S4 runs
+  Track with no pointing for 1,800 s and US2-S5 through the live loop with
+  `POST /api/track` for 1,200 s; each bites its mutant (run: plan.md § Mutations).
+- Q: Which readers outside GoTo, Track and the session read a target's place? → A: The
+  imaging run's `RunTarget` and its centring (041's FR-022), the imaging solve's hint's
+  last solve (032's FR-014) and 036's steering (036's FR-014), found by searching all of
+  `crates/finder/src/`. FR-016 says when each reads, and US3 builds them.
+- Q: What does a nudge or a centring of a planet keep? → A: FR-003's invariant: a
+  target's `ra_deg` and `dec_deg` are its place at `at`; a writer of a place holds it
+  with `hold` at the moment it is the place of; a writer of an offset keeps `at`. 055's
+  nudge stores the place moved by a step, an offset, so it keeps `at`; holding it at
+  now would drop the motion since `at`, and Venus an hour after Track's start would
+  jump back 2.97′. plan.md § Prerequisites gives the scenario the re-anchor adds.
+- Q: Does a live stack hold a planet? → A: No: 035 registers each sub by its imaging
+  solve (`crates/finder/src/imaging/stack/service.rs:2`), on the stars, while Track and
+  036's steering hold the planet at the set point; at 0.55″ a pixel a stack smears by
+  the planet's motion, Saturn up to 36 px an hour, Jupiter 66, Venus 343. Owner
+  decision 7.
+- Q: What did the finder camera see near Saturn on the night? → A: 1 to 16 stars at
+  1.5 s; the pointing went stale at 1 star; Track's GoTo ended `failed after 5
+  corrections`. Owner decision 4 holds the night and the probe's narrow-field measure.
 
 ## Owner decisions
 
-None is answered yet. Each keeps its options and its evidence, and the scenarios and
-the record are written to the recommendations. One general rule is behind decisions 3
-and 5: **a target's place is read at the moment it is used. A catalog object's never
-moves; a planet's is worked out for that moment. A place Track is given to hold moves
-on with the planet from the moment it is given.** So every reader that reads a target's
-place today, the session's and Track's views, search, push-to's class and its rising and
-setting, GoTo's plan and correction, Track's rates, corrections, forecasts, keyhole
-plan, cable wind and endings, needs no rule of its own: no timer refreshes a planet, no
+None is answered yet. Each keeps its options, its evidence and the review's note, and
+the scenarios and the record are written to the recommendations. One general rule is
+behind decisions 3 and 5: **a target's place is read at the moment it is used. A
+catalog object's never moves; a planet's is worked out for that moment. A place Track is
+given to hold moves on with the planet from the moment it is given.** So every reader
+that reads a target's place today, the session's and Track's views, search, push-to's
+class and its rising and setting, GoTo's plan and correction, Track's rates,
+corrections, forecasts, keyhole plan, cable wind and endings, and an imaging run's
+centring, hint and steering, needs no rule of its own: no timer refreshes a planet, no
 rate is added to Track, and no reader is listed for approval. Its own parts are the
 places, the planets as targets and their words.
 
 1. **Which bodies** (FR-001, FR-004). Recommended (a): **the seven planets, Mercury to
    Neptune**, by name. (b) The seven and the Moon. (c) The seven and Pluto or bright
    minor planets. Evidence: the owner's words on the night (above) put the Moon last.
-   The Moon's place depends on the site, up to about 1° of parallax, so every reader
-   would need the site and the general rule would no longer hold; its motion is 30′ to
-   38′ an hour; Schlyter's Moon with the perturbations is within 5.65′ of Astronomy
-   Engine's geocentric Moon from 2026 to 2036 (run in a script, not in Rust), and with
-   them alone 138′; and the live solve in its glare is out of scope. Pluto is about
-   magnitude 14.5 and minor planets need a catalog of elements.
+   The cheapest Moon is about one story: Schlyter's Moon with its perturbations, within
+   5.65′ of Astronomy Engine's geocentric Moon from 2026 to 2036 (138′ without them;
+   run in a script, not in Rust), and the parallax of up to about 1° from the session's
+   site in its place; every reader that aims already holds the site (`Planner`,
+   `Shared`, push-to, the session), so the general rule still holds. Its cost is the
+   solve: the Moon's 31′ disc is two fifths of the finder camera's 77′ height and moves
+   30′ to 38′ an hour, so near it GoTo's corrections and Track's live loop would have
+   few or no stars to solve on, and GoTo and Track would run without solves; 052 keeps
+   saturated stars, and how its detection takes a saturated disc a fifth of the frame
+   wide is not measured. Pluto is about magnitude 14.5 and minor planets need a catalog
+   of elements. Review: follows from the owner's words.
 2. **The source of the places and its accuracy** (FR-002). Recommended (a): **Paul
    Schlyter's orbital elements of date with the perturbations of Jupiter, Saturn and
    Uranus, one light-time step, written fresh**: from 2026 to 2036, every 5 days, within
    2.20′ of Astronomy Engine for Mars and 1.53′ for the others (run). (b) JPL's
    Keplerian elements for 1800 to 2050 (E. M. Standish, Table 1): 5.15′ for Saturn and
    4.21′ for Jupiter over the same days (run in a script). (c) A port of Astronomy
-   Engine's truncated VSOP87 series: under an arcsecond, but its source is 421,280 B of
-   JavaScript, most of it coefficients, far over one story. (d) A crate: none is cached
-   in either cargo registry here, so none can be tried without the network (plan.md
-   § Constitution Check). Under (a) a planet lands at most 2.2′ from the frame's centre
-   after a GoTo, well inside the imaging camera's 15′ half-height.
-3. **How Track follows a moving place** (FR-008, FR-009). Recommended (a): **the general
-   rule**: Track reads the place at the time of each rate, correction, forecast and
-   ending, as it reads a fixed place now, and a followed push's place moves on with the
-   planet. (b) Re-aim Track at the planet's place every minute: a step of up to 5.5″ a
-   minute for Mercury, and a timer and its state. (c) Add the planet's own rate to
-   Track's rates: a term in the rate loop and its forecasts, and the corrections would
-   still need the moving place. Evidence (run): under (a), with the simulated mount
-   1 % fast, Track held Venus within 10.11″ of its place for an hour (bound 30″) while
-   it moved 2.97′, and a followed place moved within 0.03″ of Astronomy Engine's Venus
-   in half an hour.
-4. **A planet's own glare and size and the solve** (FR-009). Recommended (a): **nothing
-   changes**: the finder camera solves on the stars around the planet, and the planet
-   is one more bright point. (b) Remove the centroids near the planet's predicted place
-   before each solve. (c) Refuse the live solve near a bright planet. Evidence (run):
-   on 20 of the simulator's finder camera frames, each solved, with a point 20 times the
-   brightest star's brightness added at three places near the centre, 58 of 60 solved
-   to the same place within 10″, 2 moved 14″ and 16″, and none was lost. Read, not run:
-   the simulator's finder camera field is wider than the real one's, so the real
-   finder camera has fewer stars to outvote the point; 052 keeps saturated stars. The
-   field night checks it (plan.md § Outside the factory).
+   Engine's truncated VSOP87 series: under an arcsecond; its planet tables, the Earth's
+   among them, are 32,480 B of its 421,280 B `astronomy.js` (its lines 386 to 1022), so
+   a port is about one story, but nothing here needs better than (a). (d) A crate: none
+   is cached in either cargo registry here, so none can be tried without the network
+   (plan.md § Constitution Check). Under (a) a planet lands at most 2.2′ from the
+   frame's centre after a GoTo, well inside the imaging camera's 15′ half-height.
+   Review: follows; the 2.20′ worst reproduced, and each planet's motion over an hour is
+   within 0.25″ of Astronomy Engine's, so Track's hold is the loop's, not the formulae's.
+3. **How Track follows a moving place** (FR-003, FR-009, FR-010). Recommended (a): **the
+   general rule with FR-003's invariant**: Track reads the place at the time of each
+   rate, correction, forecast and ending, as it reads a fixed place now; a followed
+   push's place moves on with the planet; a writer of a place holds it with `hold`, a
+   writer of an offset keeps `at`. (b) Re-aim Track at the planet's place every minute:
+   a step of up to 5.5″ a minute for Mercury, and a timer and its state. (c) Add the
+   planet's own rate to Track's rates: a term in the rate loop and its forecasts, and
+   the corrections would still need the moving place. Evidence (run, US2-S4 and US2-S5):
+   with no pointing for 1,800 s, Track ended 2.6″ from Astronomy Engine's Venus then and
+   87.2″ from its place at the start; through the live loop for 1,200 s, 11.0″ and
+   51.5″; with Track reading the fixed fields, 92.5″ and 2.6″, and with the live
+   pointing's error on them, 63.1″ and 5.2″. Review: (a) follows from the design
+   and the motion check; the draft's hour was no evidence for it, E1 and E2 are.
+4. **A planet's glare and the live solve** (FR-009). Recommended (a) with (d) by hand:
+   **nothing changes in the solve; near a planet whose field is too sparse to solve, the
+   owner raises the finder camera's gain, then its exposure up to 4 s, on Setup's Gain
+   and Exposure fields (`crates/finder/web/src/components/ScopeNodeSection.tsx:102`),
+   and the field check measures it**. (a) Nothing changes: the finder camera solves on
+   the stars around the planet, and the planet is one more bright point. (b) Remove the
+   centroids within 10′ of the planet's predicted place before each solve. (c) Refuse
+   the live solve near a bright planet. (d) A longer finder camera exposure, or a higher
+   gain, near a bright planet. (e) A GoTo that aims at a star-rich field near the planet
+   and then moves by the planet's computed offset. Evidence: the night was Track tried
+   and failing for want of solves: near Saturn the finder camera had 1 to 16 stars at
+   1.5 s, the pointing went stale at 1 star, and Track's GoTo solved after each of its
+   five corrections, never within 60″, and ended `failed after 5 corrections`
+   (`crates/finder/src/goto.rs:1009` to `1018`); with 052 keeping saturated points,
+   Saturn can be one point against one star, and Jupiter's four moons, magnitude 5 to 6
+   within about 10′, four more. On the simulator's wide finder camera (12° across, 20
+   frames), a point 20 times the brightest star's at three places moved 2 of 60 solves
+   by 14″ and 16″ and lost none (run). On a field like the rig's (1280 × 960 px, 1.72°
+   by 1.29°, the narrow Tycho database's catalog stars as noise-free centroids, twelve
+   pointings within 10′ of each place; run, plan.md § What was run), the night's
+   Pleiades (24 to 70 stars at 1.5 s) and M42 (36 to 39 at 1 s) come at a limit near
+   magnitude 9.0 (43 to 47 and 30 to 41), and there Saturn's field has 1 or 2 stars and
+   Jupiter's 1: no solve, planet or not. The planet's point is not what stops the solve;
+   the field's few stars are. Across 240 fields along the ecliptic at three limits, a
+   point brighter than every star lost none of 461 solves with 10 stars or more, nor did
+   Jupiter and its moons; at 8 or 9 stars one point lost none of 56 and the five points
+   21; at 6 or 7 one point lost all 20; cutting the stars within 10′ of the place
+   instead lost 3 of the 76. For (d), Saturn's field solves 12 of 12 at four times the
+   night's light (8 to 13 stars) and 4 of 12 at about three times, 2 of them lost to the
+   point; Jupiter's 12 of 12 at about three times (10 to 14 stars). Today's Track at one
+   live frame every 6 s, on M66 as on Venus, followed a push nobody made, 38.6 s in, and
+   held a place 517″ away, against 11.6″ at one frame every 4 s (not diagnosed), and the
+   live guidance goes stale after 5 s (`crates/finder/src/pushto.rs:184`): so a longer
+   exposure stops at about 4 s and the rest is gain. For (e), the richest field within
+   2° of each planet solves 11 and 12 of 12 at the night's light, but Track holds the
+   planet, whose own field has 1 or 2 stars: it helps a GoTo, not Track. (b) and (c) add
+   no stars. Read, not run: a real planet's glare and spikes, a real gain's noise and
+   the moons' places. The field check logs stars per solve and solves lost near the
+   planet at the night's settings and with the gain raised (plan.md § Outside the
+   factory). Review: (a) rested on the simulator alone and the night says otherwise; the
+   narrow field says the night lacked stars, which only (d) gives, and (b) is the next
+   step if the field check loses solves at 6 to 9 stars.
 5. **What is shown** (FR-003, FR-005, FR-006, FR-014). Recommended (a): **the name as
    the id (`Saturn`), kind and code `Planet`, family `planet` with a symbol of its own,
    the place and constellation at the read's time, no magnitude and no size; search
    lists first the planets whose name the query begins**. (b) Also a magnitude, a phase
    and a disc size: three more formulae that nothing reads. (c) A list of the seven in
    the target sheet before anything is typed: a new block on the page. Evidence (run):
-   the probe's page, by day and by night (red only), at a phone's width.
+   the probe's page, by day and by night (red only), at a phone's width. Review:
+   follows; `m` now lists Mercury and Mars before every Messier object.
 6. **MCP** (FR-011). Recommended (a): **no new tool**: `set_target` and `set_session`
    take a planet's name as the routes do, `search_targets` lists planets first, and two
    descriptions say so. (b) A `planets` tool listing the seven with their places and
    classes. (c) No change at all, the descriptions included. Evidence (run): MCP's
    tools pass the routes' answers through unchanged (016), so (a) needs only words.
+   Review: follows; US4-S1 bites both of its mutants.
+7. **A live stack of a planet** (FR-012). Recommended (a): **say so only**: the README
+   and the field check say that a live stack registers on the stars, so a planet smears
+   across it by its own motion, and single frames hold it. (b) Refuse a live stack, and
+   an imaging run's stack, while the target is a planet: one more refusal in 035's and
+   037's paths, and it would also refuse a short stack of a slow planet. (c) Register a
+   planet's stack on the planet itself: a registration of its own, a spec of its own.
+   Evidence (read): at the imaging camera's 0.55″ a pixel, a stack smears by Saturn's
+   motion up to 36 px an hour (3 px in five minutes), Jupiter's 66 (5.5), Venus's 343
+   (29); Saturn's disc is about 35 px across. Review: nothing said so.
 
 ## Owner approvals
 
@@ -160,10 +258,11 @@ Flipping this spec to `ready` approves the answer to every owner decision above,
 following. Each is named in the FR that makes it. No existing test, golden, fixture or CI
 file changes.
 
-1. **New public API in `crates/finder`'s library** (FR-001 to FR-003): the module
-   `finder::planets` with `Body` (`ALL`, `name`, `named`, `place`); `Target::body`,
-   `Target::at` (the field), `Target::place`, `Target::at` (the method) and
-   `Target::hold`; `targets::planets`; `Family::Planet`.
+1. **New public API in `crates/finder`'s library** (FR-001 to FR-003, FR-016): the
+   module `finder::planets` with `Body` (`ALL`, `name`, `named`, `place`);
+   `Target::body`, `Target::at` (the field), `Target::place`, `Target::at` (the method)
+   and `Target::hold`; `targets::planets`; `Family::Planet`; `Tracker::target_at`; and
+   `Steered::target_at`, a provided method that answers `target()`.
 2. **Two changed public types** (FR-005, FR-006): `SessionView::target` becomes
    `Option<Target>` (from `Option<&'static Target>`) and `SearchResult::object` becomes
    `Target` (from `&'static Target`), each a planet at the read's time. Every existing
@@ -216,6 +315,17 @@ file changes.
   the place it is given the tracker's target for every later pointing, rate, reversal
   forecast, keyhole plan and guard, from the rate loop's next turn." For a planet the
   place followed moves on with the planet from the moment it is given (FR-010).
+- 032's FR-014, which reads in part: "the centre of the last imaging frame solved since
+  the console started, while the session's target is what it was when that frame was
+  solved (`last_solve`)". The target is the same while its id is; a planet's moving
+  place does not change it (FR-016).
+- 036's FR-014, which reads in part: "`Steering::accepted` SHALL, for a sub whose
+  mid-exposure falls in an exposure it remembers, whose tracker still exists and has a
+  target, hand that tracker the tracking error at the sub's mid-exposure from the set
+  point". The place the tracker keeps is read at that mid-exposure too (FR-016).
+- 041's FR-022, which reads in part: "Solved, it SHALL answer the separation of the
+  solve's centre from the target in arcseconds". The target's place is read at the
+  imaging frame's mid-exposure (FR-016).
 - The glossary's **Target** (`GLOSSARY.md:9`), which reads: "The one object the observer
   has chosen to go to next.", and **Followed push** (`GLOSSARY.md:99`), which reads:
   "after which Track holds the place the telescope was left at". FR-013 gives their new
@@ -223,7 +333,7 @@ file changes.
 
 No other spec's FR changes. 012's FR-004 (the catalog) stands: a planet is not in it.
 The Sun guard and its 15° stand as written; a planet near the Sun is under it as any
-target is (US2-S2).
+target is (US3-S1).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -236,8 +346,9 @@ Every scenario shares these definitions.
   gate, in `crates/finder/web`.
 - **The times.** START is 1,768,528,800 (2026-01-16 02:00 UT, the simulator's and the
   rigs' start); VENUS_HOUR is 1,855,476,000 (2028-10-18 10:00 UT, when Venus climbs
-  from 20° to 31° at the simulator's site with the Sun below −3°); LATER is
-  1,900,000,000. Console times are Unix seconds.
+  from 20° to 31° at the simulator's site with the Sun below −3°); MERCURY_DUSK is
+  1,790,290,800 (2026-09-24 23:00 UT, when Mercury is 6.1° up at the simulator's site and
+  20.4° from the Sun); LATER is 1,900,000,000. Console times are Unix seconds.
 - **The simulator's site** is `simulator::Site::default()`, 40° N, 75° W; **a site**
   sent to the console in a scenario is that one.
 - **The reference places** are Astronomy Engine 2.1.19's, written in the tests as
@@ -253,11 +364,12 @@ Every scenario shares these definitions.
   | Uranus | 55.0111, 19.3546 | 72.0799, 22.3809 | 73.0181, 22.5678 |
   | Neptune | 359.9709, −1.4523 | 6.6279, 1.2293 | 9.6427, 2.5662 |
 
-  And, to five places: Saturn at START + 86,400 s (358.06172, −3.24860), 290.24″ from
-  its place at START; Venus at VENUS_HOUR (169.94273, 5.63197) and at VENUS_HOUR +
-  3600 s (169.98958, 5.61393); Venus's motion from VENUS_HOUR to VENUS_HOUR + 1800 s,
-  +0.023424° in right ascension and −0.009020° in declination. A few seconds either
-  side of each time change these by under 0.3″.
+  And, to more places: Saturn at START + 86,400 s (358.06172, −3.24860), 290.24″ from
+  its place at START; Venus at VENUS_HOUR (169.94273, 5.63197), at VENUS_HOUR + 1200 s
+  (169.958344, 5.625956) and at VENUS_HOUR + 1800 s (169.966152, 5.622949); Venus's
+  motion from VENUS_HOUR to VENUS_HOUR + 1800 s, +0.023424° in right ascension and
+  −0.009020° in declination. A few seconds either side of each time change these by
+  under 0.3″.
 - **Meeus 33.a** is Venus on 1992 December 20 at 0h TD (JD 2448976.5, console time
   (2448976.5 − 2440587.5) × 86,400 s): apparent right ascension 316.172725° and
   declination −18.888011° of date (Meeus, *Astronomical Algorithms*, example 33.a).
@@ -266,15 +378,25 @@ Every scenario shares these definitions.
   `crates/finder/tests/console/pushto.rs:19` loads it, with `Samples::default()` and
   `with_clock` of `FixedClock(START)`, served by `finder::router`; a request's `Host`
   header is localhost.
-- **The GoTo rig** is `crate::support::goto::Rig::new(START, 50.0, 120.0, true)`,
-  synced, with its second sync taken (`rig.second()`), as the motion tests' GoTo
-  scenarios use it. **The tracker rig** is `crate::support::tracker::Rig::new(t, target,
+- **The GoTo rig** is `crate::support::goto::Rig::new(t, alt, az, true)`, the motion
+  tests' GoTo rig with its simulator and console from time t, its mount at (alt, az).
+  **The tracker rig** is `crate::support::tracker::Rig::new(t, target,
   Session::default())`, Track tracking `target` from time t on the simulated mount.
 - **The eyepiece's error from a place** (α, δ) at a moment t is
   `tracker::error(tracker::equatorial(d.alt, d.az, t), tracker::equatorial(h + R, A, t))`,
   where d is `rig.mount.true_direction()`, (h, A) is `simulator::sky::horizontal` of the
   place's unit vector for the simulator's site at t, and R is Saemundsson's refraction,
   1.02/tan(h + 10.3/(h + 5.11)) arcminutes; its size is the hypotenuse of its two parts.
+- **The imaging rig** is a simulator at the simulator's site from VENUS_HOUR + 3600 s,
+  its mount connected and pushed to 30° up and azimuth 120°, its node's frames every
+  500 ms, and `AppState::shared` with a session holding the node, the site and the
+  target `Venus`, the simulator's clock, the live solver `crate::support::goto::Stars`,
+  imaging under the test's `Scratch` folder and the simulated imaging solver, as
+  `crates/finder/tests/motion/imaging_run_centring.rs:36` builds its rig; it is ready
+  once the session has a pointing and the imaging part is `ready`. **Taken and solved**
+  is one imaging frame through `imaging::run::console::camera`'s `hold` and `take`, then
+  `console::solver`'s `solve` with the `RunTarget` the scenario gives, and the camera's
+  `release`.
 - **The MCP rig** is `crate::support::mcp`'s `app(state(), "127.0.0.1")`, the tools
   called with `tools/call` as `crates/finder/tests/mcp/` calls them.
 - **The page rig** is the component rendered by Testing Library with `fetch` stubbed to
@@ -288,12 +410,12 @@ Every scenario shares these definitions.
   --sim-start 2026-01-16T02:00:00Z`. **Off-red pixels** of a screenshot are those whose
   red is above 226 or whose green or blue is above 0, as
   `crates/finder/web/e2e/tools-focus.spec.ts` counts them.
-- **Oracles.** Astronomy Engine's places and motions and Meeus's example, written as
-  literals; the simulator's own geometric eyepiece and horizon transform; the pinned
-  OpenNGC extract's ids and names; the IAU constellation of a place; the words of these
-  scenarios; and the bounds they write. No expected place comes from the code under
-  test except where a scenario compares a reader with `Target::place`, which US1-S1
-  holds to the reference.
+- **Oracles.** Astronomy Engine's places, motions and altitude searches and Meeus's
+  example, written as literals; the simulator's own geometric eyepiece, horizon
+  transform and imaging solve; 036's `tracking_error`; the pinned OpenNGC extract's ids
+  and names; the IAU constellation of a place; the words of these scenarios; and the
+  bounds they write. No expected place comes from the code under test except where a
+  scenario compares a reader with `Target::place`, which US1-S1 holds to the reference.
 
 ### User Story 1 - The console knows where each planet is (Priority: P1)
 
@@ -340,7 +462,7 @@ gate's nextest command runs it; during development,
    second is moved from it by Astronomy Engine's Venus motion in that half hour,
    +0.023424° and −0.009020°, each within 1″.
 
-### User Story 2 - A planet is a target: the session, search, guidance, GoTo and Track (Priority: P1)
+### User Story 2 - A planet is a target: the session, guidance, GoTo and Track (Priority: P1)
 
 As the owner, I need to choose a planet by its name, see where it is and whether it is
 pointable, GoTo it, and have Track hold it as it moves, as I do a catalog object.
@@ -351,7 +473,7 @@ pointable, GoTo it, and have Track hold it as it moves, as I do a catalog object
 `crates/finder/tests/motion/planets.rs`, new. The `test` gate's nextest command runs
 them; during development,
 `cargo nextest run -p finder --locked --test console -E 'test(planet_targets)'` and
-`cargo nextest run -p finder --locked --test motion -E 'test(planets)'`.
+`cargo nextest run -p finder --locked --test motion -E 'test(planets::)'`.
 
 **Acceptance Scenarios**:
 
@@ -367,34 +489,35 @@ them; during development,
    from the first by 290.24″ within 5″; that each of the three answers 404 with the
    `error` `unknown target "Pluto"`, `unknown target "Moon"` and `unknown target "Sun"`;
    and that the reopened session's target has the id `Jupiter`.
-2. **Given** the console rig with the site, **When** a committed test sends
-   `GET /api/targets` with `q` `sat`, `SATURN`, `jupiter`, `nep` and `Saturn Nebula`,
-   and with `q` `m` and `limit` 2, and reads the first result's `class` and `kind` for
-   `jupiter`, `saturn` and `mars`, **Then** it asserts that the ids are exactly
-   [Saturn, NGC 7009], [Saturn, NGC 7009], [Jupiter, NGC 3242], [Neptune], [NGC 7009]
-   and [Mercury, Mars]; and that the classes are `pointable` for Jupiter (51.6° up at
-   START, Astronomy Engine), `too_low` for Saturn (11.5° up, under the default minimum
-   altitude of 15°) and `sun_guard` for Mars (about 2° from the Sun), each of `kind`
-   `Planet`.
-3. **Given** the console rig, **When** a committed test sends `PUT /api/session` with
-   the site, `min_alt_deg` 15 and the target `Saturn`, **Then** it asserts that the
-   answer's `guidance.class` is `too_low`, that its `guidance.rise` is within 120 s of
-   1,768,581,557.3, the time Astronomy Engine's `SearchAltitude` gives for Saturn's
-   next rising to 15° at the site after START, and that `rise` < `transit` < `set`.
-4. **Given** the GoTo rig, **When** a committed test sets the target `Jupiter`, posts
+2. **Given** the console rig and a `Session::default()`, **When** a committed test sends
+   `PUT /api/session` with the site, `min_alt_deg` 15 and the target `Saturn`, and edits
+   the session to the site, `min_alt_deg` 15 and the target `Mercury` at MERCURY_DUSK
+   and reads its `snapshot(MERCURY_DUSK).guidance`, **Then** it asserts that each
+   guidance's `class` is `too_low`, that Saturn's `rise` is within 120 s of
+   1,768,581,557.3 and Mercury's within 120 s of 1,790,345,066.7, the times Astronomy
+   Engine's `SearchAltitude` gives for each one's next rising to 15° at the site after
+   its read, and that each has `rise` < `transit` < `set`.
+3. **Given** the GoTo rig at START at 50° up and azimuth 120°, its second sync taken
+   (`rig.second()`), **When** a committed test sets the target `Jupiter`, posts
    `/api/goto` and waits for its last progress with a minimum altitude of 15°, **Then**
    it asserts that the last progress has `state` `done` and `error_arcsec` under 60, and
    that the simulator's eyepiece (`rig.sim.telescope().eyepiece`) is within 60″ of
    Jupiter's entry's `place` at the rig's time then and within 210″ of Astronomy
    Engine's Jupiter at START.
-5. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, with
-   the simulated mount 1 % fast (`set_rate_error(0.01)`), **When** a committed test
-   gives Track, for an hour of paused time, the eyepiece's error from Venus's entry's
-   `place` at each moment as a pointing every 40 steps of `tracker::STEP`, and reads
-   that error after each step, **Then** it asserts that from 60 s on every error is at
-   most 30″, that Track's state is `tracking` after each pointing, and that an hour on
-   the eyepiece's error from Astronomy Engine's Venus at VENUS_HOUR + 3600 s is under
-   210″ and from Astronomy Engine's Venus at VENUS_HOUR over 120″.
+4. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, the
+   simulated mount with no rate error, **When** a committed test lets Track run for
+   1,800 s of paused time with no pointing given, **Then** it asserts that Track's state
+   is `tracking`, and that the eyepiece's error from Astronomy Engine's Venus at
+   VENUS_HOUR + 1800 s is under 30″ and from Astronomy Engine's Venus at VENUS_HOUR over
+   60″.
+5. **Given** the GoTo rig at VENUS_HOUR at 20.4° up and azimuth 100.3°, the simulator's
+   eyepiece put on Venus's entry's place then and the first sync taken (`rig.sync()`),
+   **When** a committed test sets the target `Venus`, sends `POST /api/track` with
+   `{"on":true}`, sets the node's frame interval to 2 s (`rig.controls`) and lets the
+   live loop run until VENUS_HOUR + 1200 s of paused time, **Then** it asserts that the
+   answer is 200, that the session's `track.state` is then `tracking`, and that the
+   eyepiece is under 30″ from Astronomy Engine's Venus at VENUS_HOUR + 1200 s and over
+   30″ from Astronomy Engine's Venus at VENUS_HOUR.
 6. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s on,
    **When** a committed test calls `Tracker::follow` with that target's `ra_deg` + 0.1°
    and `dec_deg` − 0.05° and reads `Tracker::target` at once and 1800 s of paused time
@@ -402,7 +525,64 @@ them; during development,
    and that the second is moved from it by Astronomy Engine's Venus motion in that half
    hour, +0.023424° and −0.009020°, each within 1″.
 
-### User Story 3 - MCP, the README, the glossary and the page carry the planets (Priority: P2)
+### User Story 3 - Search lists the planets, and an imaging run reads a planet at its moment (Priority: P2)
+
+As the owner, I need search to offer a planet when I type its name, and an imaging run
+on a planet to centre, hint and steer from where the planet stood when each frame was
+taken.
+
+**Why this priority**: After US2 a planet is chosen by its name and GoTo and Track aim
+right; this story adds it to search and keeps an imaging run on it from being off by
+the planet's motion since the run began.
+
+**Independent Test**: `crates/finder/tests/console/planet_search.rs` and
+`crates/finder/tests/motion/planet_readers.rs`, new. The `test` gate's nextest command
+runs them; during development,
+`cargo nextest run -p finder --locked --test console -E 'test(planet_search)'` and
+`cargo nextest run -p finder --locked --test motion -E 'test(planet_readers)'`.
+
+**Acceptance Scenarios**:
+
+1. **Given** the console rig with the site, **When** a committed test sends `GET
+   /api/targets` with `q` `sat`, `SATURN`, `jupiter`, `nep` and `Saturn Nebula`, and
+   with `q` `m` and `limit` 2, and reads the first result's `class` and `kind` for
+   `jupiter`, `saturn` and `mars` and its `ra_deg` and `dec_deg` for `jupiter`, **Then**
+   it asserts that the ids are exactly [Saturn, NGC 7009], [Saturn, NGC 7009], [Jupiter,
+   NGC 3242], [Neptune], [NGC 7009] and [Mercury, Mars]; and that the classes are
+   `pointable` for Jupiter (51.6° up at START, Astronomy Engine), `too_low` for Saturn
+   (11.5° up, under the default minimum altitude of 15°) and `sun_guard` for Mars (about
+   2° from the Sun), each of `kind` `Planet`; and that `jupiter`'s first result has
+   `ra_deg` and `dec_deg` within 150″ of 110.5762, 22.3651, Astronomy Engine's Jupiter
+   at START.
+2. **Given** the imaging rig, ready, with the simulator's eyepiece put on Venus's
+   entry's place then, **When** a committed test takes and solves one frame with the
+   `RunTarget` `{id: "Venus", name: "Venus", ra_deg: 169.94273, dec_deg: 5.63197}`,
+   Venus's place an hour before, and reads the imaging view's frame and solve, **Then**
+   it asserts that the answer's `offset_arcsec` is within 1″ of the separation of the
+   solve's centre from Venus's entry's `place` at the frame's mid-exposure (`start` +
+   `exposure_ms` / 2000), that it is under 60″, and that the solve's centre is over
+   120″ from the `RunTarget`'s place.
+3. **Given** the imaging rig, ready, **When** a committed test takes and solves one
+   frame with the same `RunTarget`, stops the simulator's frames
+   (`rig.sim.stop_frames()`), waits 120 s of paused time and takes and solves another,
+   **Then** it asserts that the first solve's hint has the source `pointing`, and that
+   the second's has the source `last_solve` and the first solve's centre as its place.
+4. **Given** a `Steering::new` over `FixedClock(VENUS_HOUR + 600)` whose source is a
+   tracker of the test's own, whose `target` answers Astronomy Engine's Venus at
+   VENUS_HOUR and whose `target_at(t)` keeps t and answers that place moved 0.1″ east
+   for each second from VENUS_HOUR, and the tracker rig at VENUS_HOUR tracking Venus's
+   entry then, **When** a committed test calls `before_exposure` with a 5 s ask on a
+   1236 × 822 sensor, then `accepted` with a 5 s frame from VENUS_HOUR + 600 and a solve
+   `ImagingSolve::from_cd` 0.002° east and 0.001° south of the tracker's place at the
+   frame's mid-exposure (scale −1.5 × 10⁻⁴° a pixel on each axis), and reads, 5 s after
+   the tracker rig's start, its tracker's `Steered::target_at(VENUS_HOUR + 1800)` and
+   `Tracker::target`, **Then** it asserts that `target_at` was asked once, at
+   VENUS_HOUR + 602.5; that the steering view's last error equals
+   `tracking_error(&solve, (618, 411), that place, VENUS_HOUR + 602.5)` within 0.001″
+   east and north; and that Track's `target_at` is under 30″ from Astronomy Engine's
+   Venus at VENUS_HOUR + 1800 s while its `target` is over 60″ from it.
+
+### User Story 4 - MCP, the README, the glossary and the page carry the planets (Priority: P2)
 
 As the owner, I need an MCP client to choose a planet as the page does, the README and
 the glossary to say what a planet target is, and the page to show a planet as a planet,
@@ -415,8 +595,9 @@ plain.
 `crates/finder/web/src/components/PlanetTarget.test.tsx` and
 `crates/finder/web/e2e/planets.spec.ts`, new. The `test` gate runs them; during
 development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'`,
-`npm test -- PlanetTarget` and
-`npx playwright test --project=simulate e2e/planets.spec.ts` in `crates/finder/web`.
+`npm test -- PlanetTarget` and the simulate project's browser test of
+`e2e/planets.spec.ts` through `npm run e2e -- --project=simulate e2e/planets.spec.ts`
+in `crates/finder/web`.
 
 **Acceptance Scenarios**:
 
@@ -433,7 +614,7 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 2. **Given** the repository's `crates/finder/README.md` and `GLOSSARY.md`, **When** a
    committed test reads them, **Then** it asserts that the README has the heading
    `## Planets` after `## API` and before `## Simulated night and live stream`, holds
-   each of FR-012's five sentences quoted there, and that the glossary holds the
+   each of FR-012's six sentences quoted there, and that the glossary holds the
    **Planet** entry's first line and the **Followed push** entry's new sentence as
    FR-013 writes them.
 3. **Given** the page rig with the target sheet open over a session with no target,
@@ -443,8 +624,8 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
    the list `Matching targets`, **Then** it asserts that the hint reads exactly
    `Search by name, NGC, IC or Messier number, or a planet's name.`, that the first
    button's text holds `Jupiter` and `Planet · Pointable` and that it holds an
-   `svg.icon-planet` with a `circle` and a `path`, and that the `PUT`'s body is exactly
-   `{"target":"Jupiter"}`.
+   `svg.icon-planet` with a `circle` of `r` 4.4 and a `path` whose `d` is exactly
+   `M-8 2.4L8 -2.4`, and that the `PUT`'s body is exactly `{"target":"Jupiter"}`.
 4. **Given** the page rig with the chart of the page's `ORION2` fixture and a session
    whose target is Jupiter's answer, placed on the frame at M78's mark, **When** a
    committed test renders the chart, **Then** it asserts that the element
@@ -452,39 +633,41 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
    holds a `circle` and a `path`, and that its text holds `Jupiter`.
 5. **Given** the page rig, **When** a committed test renders `FamilyIcon` with the
    family `planet`, **Then** it asserts that its shape's `stroke` is `currentColor` and
-   its `fill` is `none`.
+   its `fill` is `none`, and that its `path`'s `d` is exactly `M-8 2.4L8 -2.4`.
 6. **Given** the simulated console at a phone's width (412 × 915, scale 2) with the site
    sent and night mode off, **When** a committed browser test opens the page, chooses
    `Choose target`, types `jup` in the dialog `Choose a target`'s searchbox `Search
    catalog`, clicks the first button of `Matching targets`, takes a full-page
-   screenshot, turns on the switch `Night mode: red and black` and takes another, and
-   at the end puts back the site and target it found, **Then** it asserts that the first
-   button holds `Jupiter` and `Planet · Pointable` and a visible `svg.icon-planet`; that
-   the dialog closes and the region named from `Target Jupiter` is visible; that
-   `GET /api/session` reads the target `id` `Jupiter` and `body` `jupiter`; that the
-   page is at most 412 px wide; that the first screenshot has more than 10,000 off-red
-   pixels; that the page's theme is `night`; and that the second has none.
+   screenshot, turns on the switch `Night mode: red and black` and takes another, and at
+   the end puts back the site and target it found, **Then** it asserts that the first
+   button holds `Jupiter` and `Planet · Pointable` and a visible `svg.icon-planet` whose
+   `path`'s `d` is exactly `M-8 2.4L8 -2.4`; that the dialog closes and the region named
+   from `Target Jupiter` is visible; that `GET /api/session` reads the target `id`
+   `Jupiter` and `body` `jupiter`; that the page is at most 412 px wide; that the first
+   screenshot has more than 10,000 off-red pixels; that the page's theme is `night`; and
+   that the second has none.
 
 ### Edge Cases
 
 - **A name that is not a planet's.** `Moon`, `Sun`, `Pluto` and any other name the
   catalog does not hold answer 404 `unknown target "…"` as today (US2-S1); over MCP the
-  same words as a tool error (US3-S1). A planet's name is matched whatever its case and
+  same words as a tool error (US4-S1). A planet's name is matched whatever its case and
   surrounding spaces (US1-S2, US2-S1).
 - **A query that names a planet and catalog objects.** The planets whose name begins
   with the query come first, outward from the Sun, then `targets::search`'s answer, all
-  within `limit` (US2-S2). `Saturn Nebula` begins no planet's name and finds NGC 7009
+  within `limit` (US3-S1). `Saturn Nebula` begins no planet's name and finds NGC 7009
   alone.
-- **A planet near the Sun.** It is under the Sun guard as any target is (US2-S2: Mars
+- **A planet near the Sun.** It is under the Sun guard as any target is (US3-S1: Mars
   at START), so neither GoTo nor Track starts toward it.
-- **A planet across 0h.** Neptune and Saturn sit near 0h in 2026; every place's right
-  ascension is in [0°, 360°), and a place moved on from a held one is wrapped the
-  nearer way round (US1-S1, US1-S4).
+- **A planet across 0h.** Neptune and Saturn sit near 0h in 2026: every place's right
+  ascension is wrapped into [0°, 360°) (US1-S1, whose places at START and LATER are
+  moved on from the entries' places at J2000.0 across 0h).
 - **A planet that turns back.** At a stationary point a planet's motion reverses; the
   general rule reads the place at each moment, so nothing changes for it.
 - **Rising and setting.** A planet's rise, transit and set are worked from its places of
   date at 0h UT on the day before, the day of and the day after the read, through
-  `Position::Daily`, as Meeus's chapter 15 interpolates them (US2-S3).
+  `Position::Daily`, as Meeus's chapter 15 interpolates them (US2-S2: Mercury's rise
+  read at MERCURY_DUSK would be about 300 s early from its place at the read alone).
 - **A followed push on a planet.** The place Track holds is the one followed, moved on
   with the planet from that moment (US2-S6). The session's push view still reports
   the place followed and when, as 038 has it; 038's 10 s check against that place sees
@@ -492,14 +675,27 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 - **A restart.** The session's state file keeps a planet's id, `Jupiter`, and finds it
   again by name (US2-S1).
 - **The simulator draws no planet.** A planet's GoTo and Track are proven against the
-  simulator's geometric eyepiece, which needs no planet in the frame (US2-S4, US2-S5).
+  simulator's geometric eyepiece, which needs no planet in the frame (US2-S3 to US2-S5).
+- **A planet in an imaging run.** The run's `RunTarget` keeps the place at the run's
+  start, as its view and record show it; its centring measures each solve from the
+  planet's place at that frame's mid-exposure (US3-S2), its hint keeps the last solve
+  while the target's id is unchanged (US3-S3), and its steering takes the place the
+  tracker keeps at each sub's mid-exposure (US3-S4).
+- **A live stack of a planet.** It registers on the stars, so the planet smears across
+  it by its motion (owner decision 7); single frames hold it.
 - **Time.** The console's Unix seconds are read as dynamical time: the 69 s between
   them moves a planet under 7″. A place has no parallax (under 35″ for any planet), no
   aberration and no nutation, as a catalog object's place has none.
-- **Specs 053 and 055.** 053's second sync and GoTo frames and 055's nudge with Track
-  on land before this spec; a nudge's moved place is one Track is given to hold, so it
-  moves on with a planet as a followed push does, placed at the re-anchor (plan.md
-  § Prerequisites).
+- **Specs 053, 055 and 057.** 053's second sync and GoTo frames and 055's nudge with
+  Track on land before this spec. Under FR-003's invariant 055's nudge, which stores
+  the place held moved by a step, keeps `at`, and 057's centring, which sets the place
+  held to the place to centre, holds it with `hold` at the moment that place is of. At
+  the re-anchor US2 gains a seventh scenario, US2-S7, added then because 055 has not
+  landed: given the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s
+  on, when a committed test nudges Track 60″ up with 055's `Tracker::nudge` and reads
+  `Tracker::target` once the step is made and 1,800 s of paused time later, then it
+  asserts that the second is the first moved by Astronomy Engine's Venus motion in that
+  half hour, +0.023424° and −0.009020°, each within 1″ (plan.md § Prerequisites).
 
 ## Requirements *(mandatory)*
 
@@ -524,22 +720,24 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
   place SHALL be within 150″ of Astronomy Engine 2.1.19's at the scenarios' times
   (owner decision 2).
 - **FR-003**: `targets::Target` SHALL gain `body: Option<Body>`, serialized only when
-  some, and `at: f64`, never serialized, the console time at which a planet's `ra_deg`
-  and `dec_deg` are its place. `Target::place(&self, time) -> (f64, f64)` SHALL give a
-  catalog object's `ra_deg` and `dec_deg` unchanged, and a planet's `ra_deg` and
-  `dec_deg` moved on by the planet's motion from `at` to `time`: right ascension by
-  `Body::place`'s difference taken the nearer way round and wrapped into [0°, 360°),
-  declination by its difference. `Target::at(&self, time) -> Target` SHALL give a copy,
-  for a planet with `ra_deg` and `dec_deg` its place at `time`, `at` set to `time` and
-  `constellation` the IAU constellation of that place; a catalog object's copy is
-  unchanged. `Target::hold(&mut self, ra_deg, dec_deg, time)` SHALL set the two places
-  and `at`. `targets::planets() -> &'static [Target]` SHALL hold the seven, outward
-  from the Sun, each with `id` and nothing else its name, no Messier number and no
-  common name, `code` and `kind` `Planet`, `family` `Family::Planet`, no axes, position
-  angle or magnitude, `body` the planet, and `ra_deg`, `dec_deg`, `constellation` and
-  `at` its place at J2000.0 (946,728,000 s). `catalog::Family` SHALL gain `Planet`,
-  serialized `planet`, similar only to itself, plural `planets`, which no catalog object
-  takes. A catalog object's JSON SHALL be unchanged (owner decision 5).
+  some, and `at: f64`, never serialized. The invariant: a target's `ra_deg` and
+  `dec_deg` are its place at `at`; a writer of a place holds it with `Target::hold` at
+  the moment it is the place of; a writer of an offset to the place keeps `at`.
+  `Target::place(&self, time) -> (f64, f64)` SHALL give a catalog object's `ra_deg` and
+  `dec_deg` unchanged, and a planet's `ra_deg` and `dec_deg` moved on by the planet's
+  motion from `at` to `time`: right ascension by `Body::place`'s difference taken the
+  nearer way round, the sum wrapped into [0°, 360°), declination by its difference.
+  `Target::at(&self, time) -> Target` SHALL give a copy, for a planet with `ra_deg` and
+  `dec_deg` its place at `time`, `at` set to `time` and `constellation` the IAU
+  constellation of that place; a catalog object's copy is unchanged.
+  `Target::hold(&mut self, ra_deg, dec_deg, time)` SHALL set the two places and `at`.
+  `targets::planets() -> &'static [Target]` SHALL hold the seven, outward from the Sun,
+  each with `id` and nothing else its name, no Messier number and no common name,
+  `code` and `kind` `Planet`, `family` `Family::Planet`, no axes, position angle or
+  magnitude, `body` the planet, and `ra_deg`, `dec_deg`, `constellation` and `at` its
+  place at J2000.0 (946,728,000 s). `catalog::Family` SHALL gain `Planet`, serialized
+  `planet`, similar only to itself, plural `planets`, which no catalog object takes. A
+  catalog object's JSON SHALL be unchanged (owner decisions 3 and 5).
 
 **A planet as a target** (US2):
 
@@ -552,10 +750,6 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
   time, and Track's view its target the same way; so `GET` and `PUT /api/session`,
   `GET /api/track` and every reader of the snapshot see a planet where it stands at that
   read, with its constellation then (owner approval 2).
-- **FR-006**: `GET /api/targets` SHALL answer first the planets whose name, lowercased,
-  begins with the query lowercased, outward from the Sun, then `targets::search`'s
-  answer as 049 has it, at most `limit` in all; each result is `Target::at` of the
-  read's time with its class then (012's FR-007 and FR-023; owner approval 2).
 - **FR-007**: Push-to SHALL class a target, and give its guidance, from `Target::at` of
   the time classed. For a planet below the horizon or too low, its rise, transit and set
   SHALL come from `ephemeris::next_times` with `Position::Daily` of its places at 0h UT
@@ -564,17 +758,35 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 - **FR-008**: A GoTo SHALL plan to the target's `place` at each estimate of the arrival
   time, and its correction SHALL measure a solved frame's error from the target's
   `place` at that frame's time (014's FR-016).
-- **FR-009**: Track SHALL read its target's `place` at the time of each use: its rates
-  and their forecasts, its cable wind's azimuth, its axis frame and the place the
-  session's readout gives when no push is followed, the live pointing's error and
-  separation at the frame's time, and `Tracker::target` at the console's time now (015's
-  FR-006 to FR-008; owner decisions 3 and 4).
+- **FR-009**: Track SHALL read its target's `place` at the time of each use: its rates,
+  their forecasts and its keyhole plan at the times they are for (`Shared::place`), its
+  axis frame at the time of the error or step it turns (`Shared::axis_frame`), its cable
+  wind's azimuth at the pointing's console time, its endings at the console's time now,
+  the place the session's readout gives when no push is followed at the read's time,
+  the live pointing's error and separation at the frame's time, and `Tracker::target`
+  at the console's time now (015's FR-006 to FR-008; owner decisions 3 and 4).
 - **FR-010**: `Tracker::follow` SHALL hold the place it is given with `Target::hold` at
   the console's time now, so that for a planet the place followed moves on with the
   planet from that moment; for a catalog object it is held fixed as today (038's FR-003
   and FR-004).
 
-**MCP and the words** (US3):
+**Search and the imaging readers** (US3):
+
+- **FR-006**: `GET /api/targets` SHALL answer first the planets whose name, lowercased,
+  begins with the query lowercased, outward from the Sun, then `targets::search`'s
+  answer as 049 has it, at most `limit` in all; each result is `Target::at` of the
+  read's time with its class then (012's FR-007 and FR-023; owner approval 2).
+- **FR-016**: An imaging run's centring SHALL measure each imaging solve's offset from
+  the target's `place` at that imaging frame's mid-exposure, the target found again by
+  `targets::find` of the `RunTarget`'s `id`, while `RunTarget`'s `ra_deg` and `dec_deg`
+  stay the place at the run's start (041's FR-022); the imaging solve's hint SHALL keep
+  its last solve while the session's target has the id it had when that frame was
+  solved (032's FR-014); and 036's steering SHALL take the place the tracker keeps at
+  each accepted sub's mid-exposure from `Steered::target_at`, a provided method that
+  answers `target()`, which `Tracker` answers with `Tracker::target_at`, its target's
+  `place` at that time, `None` when off (036's FR-014; owner approval 1).
+
+**MCP and the words** (US4):
 
 - **FR-011**: MCP's tools SHALL take a planet as the routes do, and two descriptions SHALL
   read exactly: `set_target`, `Set or clear only the observing session's target: a
@@ -585,11 +797,13 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
   `## Simulated night and live stream` (`crates/finder/README.md:512`), and a paragraph
   before `### MCP under WSL2: portproxy or mirrored mode`
   (`crates/finder/README.md:159`), with the words plan.md § Interfaces gives, among them
-  these five: `The seven planets, Mercury to Neptune, are targets by name, in any case`;
+  these six: `The seven planets, Mercury to Neptune, are targets by name, in any case`;
   `The Moon, the Sun, Pluto, comets and asteroids are not` + a line break + `targets.`;
   `from Paul Schlyter's orbital elements of date`; `A push by` + a line break + `hand
-  that Track follows moves on with the planet from the place followed.`; and `A planet
-  is a target by its name: \`set_target\` and \`set_session\` take \`Saturn\``.
+  that Track follows moves on with the planet from the place followed.`; `A live stack
+  registers its subs on the stars, so a planet smears across it by its` + a line break +
+  `own motion`; and `A planet is a target by its name: \`set_target\` and \`set_session\`
+  take \`Saturn\`` (owner decision 7).
 - **FR-013**: `GLOSSARY.md` SHALL gain, after **Target**, the entry **Planet**: "One of
   the seven planets, Mercury to Neptune, as a target: chosen by its name, with a place
   the console works out at each moment, since it moves against the stars.", _Avoid_:
@@ -600,7 +814,8 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 - **FR-014**: The page SHALL take the family `planet` (`Family` in
   `crates/finder/web/src/api.ts`) and a target's optional `body`; draw a planet's symbol
   in `crates/finder/web/src/components/Symbol.tsx` as a circle of radius 0.55 r and a
-  line from (−r, 0.3 r) to (r, −0.3 r), labelled `Planet`, with the classes
+  path whose `d` is `` `M${-r} ${(3 * r) / 10}L${r} ${(-3 * r) / 10}` ``, so
+  `M-8 2.4L8 -2.4` at the icon's r of 8, labelled `Planet`, with the classes
   `object-planet` and `icon-planet` styled as the star's; and the target sheet's hint
   SHALL read `Search by name, NGC, IC or Messier number, or a planet's name.` (owner
   decision 5).
@@ -631,9 +846,11 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 - **SC-003**: Every planet's place is within 150″ of Astronomy Engine's at three times
   and Venus's within 150″ of Meeus's example (US1-S1), and a held place moves within 1″
   of Astronomy Engine's motion (US1-S4, US2-S6).
-- **SC-004**: A GoTo lands within 60″ of Jupiter's place (US2-S4), and Track holds Venus
-  within 30″ of its moving place for an hour at a 1 % rate error (US2-S5); the page
-  shows a planet by day and by night with no off-red pixel at night (US3-S6).
+- **SC-004**: A GoTo lands within 60″ of Jupiter's place (US2-S3); Track holds Venus
+  within 30″ of Astronomy Engine's moving Venus with no pointing for 1,800 s (US2-S4)
+  and through the live loop for 1,200 s (US2-S5); an imaging run's centring, hint and
+  steering read a planet at the frame's moment (US3-S2 to US3-S4); the page shows a
+  planet by day and by night with no off-red pixel at night (US4-S6).
 
 ## Assumptions
 
@@ -653,7 +870,12 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
   - a fixed alt-az spot as a target;
   - solar observing (the Sun guard stays as it is);
   - the live solve's behaviour in the Moon's glare;
+  - setting the finder camera near a planet: a sparse field is met by Setup's gain and
+    exposure by hand, and Track's following a push nobody made at one live frame every
+    6 s is another spec's (owner decision 4);
   - a planet's magnitude, phase or disc size;
+  - stacking a planet: a live stack registers its subs on the stars, so a planet smears
+    across it by its own motion (owner decision 7);
   - centring a planet on the imaging camera's aim point beyond what GoTo and Track do
     (055's nudge does that);
   - the field night's GoTo and Track by the owner (plan.md § Outside the factory).
@@ -670,20 +892,27 @@ US1:
 US2:
   depends_on: []
   depends_on_merged: [US1]
-  implements: [FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010]
+  implements: [FR-004, FR-005, FR-007, FR-008, FR-009, FR-010]
 US3:
   depends_on: []
   depends_on_merged: [US2]
+  implements: [FR-006, FR-016]
+US4:
+  depends_on: []
+  depends_on_merged: [US3]
   implements: [FR-011, FR-012, FR-013, FR-014, FR-015]
 ```
 
-Three stories, each estimated under 60 % of 65,536 B (39,321 B) from the probe's
-commits, the largest US2 at about 26,500 B (40.4 %), about 35,700 B (54.5 %) at the
-factory's worst overrun seen, 1.35 times (plan.md § Plan traps 2): the places; a planet
-as a target in the session, search, guidance, GoTo and Track; MCP, the README, the
-glossary and the page. Each merges after the one before (`depends_on_merged`): US2 finds
-US1's entries and reads US1's `place`, `at` and `hold`; US3's tools, words and page read
-US2's routes, and its browser test needs them. Plain `depends_on` would order them
-without putting the earlier code in the later story's base. US2 keeps the session,
-search, guidance, GoTo and Track in one story so that no `main` between stories can
-choose a planet that GoTo or Track would aim at its J2000.0 place.
+Four stories, each built from this text on the probe and measured from the story before
+it (plan.md § Plan traps 2): US1 the places, 20,260 B (30.9 % of 65,536 B); US2 the
+session, guidance, GoTo and Track, 23,855 B (36.4 %); US3 search and the imaging
+readers, 24,074 B (36.7 %); US4 MCP, the README, the glossary and the page, 22,476 B
+(34.3 %), `dist` 1,109 B more. At the factory's worst overrun seen, 1.35 times, the
+largest is US3 at 32,500 B (49.6 %), each under the 60 % line (39,321 B). Each merges
+after the one before (`depends_on_merged`): US2 finds US1's entries and reads US1's
+`place`, `at` and `hold`; US3 lists US2's entries and reads the session's owned target;
+US4's tools, words and page read US3's routes, and its browser test needs them.
+Plain `depends_on` would order them without putting the earlier code in the later
+story's base. A `main` between US2 and US3 chooses a planet by name and aims GoTo and
+Track right; it only lacks planets in search and measures an imaging run's centring
+from the place at the run's start.
