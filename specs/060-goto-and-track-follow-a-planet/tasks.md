@@ -53,7 +53,7 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 
 - [ ] T002 [US1] Create `crates/finder/src/planets.rs` with its module doc, the four
   constants, `Body`, `Body::ALL`, `name`, `named` and `place`, Schlyter's table as one
-  `#[rustfmt::skip]` constant and his perturbations, as plan.md § Interfaces gives them
+  `#[rustfmt::skip]` constant and the perturbations, as plan.md § Interfaces gives them
   (FR-001, FR-002), and add `pub mod planets;` to `crates/finder/src/lib.rs` after
   `pub mod mount_sky;`.
 - [ ] T003 [US1] In `crates/finder/src/catalog.rs`, add `Family::Planet` after `Star`,

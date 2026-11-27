@@ -106,12 +106,12 @@ places, the planets as targets and their words.
    minor planets. Evidence: the owner's words on the night (above) put the Moon last.
    The Moon's place depends on the site, up to about 1° of parallax, so every reader
    would need the site and the general rule would no longer hold; its motion is 30′ to
-   38′ an hour; Schlyter's Moon with his perturbations is within 5.65′ of Astronomy
+   38′ an hour; Schlyter's Moon with the perturbations is within 5.65′ of Astronomy
    Engine's geocentric Moon from 2026 to 2036 (run in a script, not in Rust), and with
    them alone 138′; and the live solve in its glare is out of scope. Pluto is about
    magnitude 14.5 and minor planets need a catalog of elements.
 2. **The source of the places and its accuracy** (FR-002). Recommended (a): **Paul
-   Schlyter's orbital elements of date with his perturbations of Jupiter, Saturn and
+   Schlyter's orbital elements of date with the perturbations of Jupiter, Saturn and
    Uranus, one light-time step, written fresh**: from 2026 to 2036, every 5 days, within
    2.20′ of Astronomy Engine for Mars and 1.53′ for the others (run). (b) JPL's
    Keplerian elements for 1800 to 2050 (E. M. Standish, Table 1): 5.15′ for Saturn and
@@ -516,9 +516,9 @@ development, `cargo nextest run -p finder --locked --test mcp -E 'test(planets)'
 - **FR-002**: `Body::place(self, time: f64) -> (f64, f64)` SHALL give the planet's
   geocentric astrometric J2000 right ascension, in [0°, 360°), and declination, in
   degrees, at console time `time`, read as dynamical time: from Paul Schlyter's orbital
-  elements of date (plan.md § Interfaces gives the table), with his perturbations of
+  elements of date (plan.md § Interfaces gives the table), with the perturbations of
   Jupiter, Saturn and Uranus in heliocentric longitude and latitude, the Earth's
-  position as the negative of his Sun's, one light-time step (the planet where it was
+  position as the negative of the Sun's, one light-time step (the planet where it was
   when its light left it, at 173.1446327 AU a day), the general precession in longitude,
   3.82394 × 10⁻⁵° a day, taken back to J2000.0, and the J2000 obliquity, 23.43928°. Each
   place SHALL be within 150″ of Astronomy Engine 2.1.19's at the scenarios' times

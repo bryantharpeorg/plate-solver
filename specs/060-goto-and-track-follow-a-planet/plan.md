@@ -39,7 +39,7 @@ Playwright, under the `lint` and `test` gates.
 changed.
 
 **The arithmetic.** Schlyter's day number is d = t/86,400 + 2,440,587.5 − 2,451,543.5
-(his epoch, 2000 January 0.0 TT, read from console Unix time t as dynamical time). For
+(the formulae's epoch, 2000 January 0.0 TT, read from console Unix time t as dynamical time). For
 each body, each element is its value at the epoch plus its rate times d. The eccentric
 anomaly E solves M = E − e sin E (start E = M + e sin M, ten Newton steps); the orbit's
 x = a(cos E − e), y = a √(1 − e²) sin E, turned by the argument of perihelion w, the
@@ -145,7 +145,7 @@ crates/finder/
 ### `crates/finder/src/planets.rs` (US1, new)
 
 ```rust
-//! The planets' places (060): Paul Schlyter's orbital elements of date, with his
+//! The planets' places (060): Paul Schlyter's orbital elements of date, with the
 //! perturbations of Jupiter, Saturn and Uranus ("How to compute planetary positions"),
 //! one light-time step, and the general precession in longitude taken back to J2000.
 //!
@@ -339,7 +339,7 @@ targets. `GET /api/targets` lists first the planets whose name the query begins,
 outward from the Sun, then the catalog's answer, within the same `limit`.
 
 A planet's place moves against the stars, so the console works it out at each
-moment: from Paul Schlyter's orbital elements of date, with his perturbations of
+moment: from Paul Schlyter's orbital elements of date, with the perturbations of
 Jupiter, Saturn and Uranus and one light-time step, as a geocentric J2000 place like
 the catalog's, with no parallax (under 35″ for any planet). From 2026 to 2036 it is
 within 2.5′ of Astronomy Engine's (VSOP87) place, and within 1.6′ for all but Mars.
@@ -412,7 +412,7 @@ planet test's printed output was logged with capture off. What they showed:
   Keplerian elements at most 0.61′ (Mercury), 0.97′, 2.21′, 4.21′, 5.15′, 1.23′ and
   0.79′ (Neptune); Schlyter's 0.78′, 1.32′, 2.19′, 1.21′, 1.53′, 1.45′ and 0.57′; a
   hybrid of Standish's elements with Schlyter's great-inequality terms was worse (Saturn
-  17.74′). The Moon (decision 1): Schlyter's elements alone 138.03′, with his
+  17.74′). The Moon (decision 1): Schlyter's elements alone 138.03′, with the
   perturbations 5.65′ (mean 1.69′), geocentric, in Python only.
 - **Motion**: Saturn moved 289.84″ in a day against Astronomy Engine's 290.24″
   (US2-S1); a followed Venus moved 84.30″ and −32.47″ in half an hour against Astronomy
