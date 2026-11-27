@@ -10,8 +10,10 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
 - the owner decisions in spec.md are answered and the approvals given: partly met,
   decision 3 settled by the owner, decisions 1, 2, 4 and 5 not answered;
 - a cynical review of this trio, folded: met (review r1, with the owner's scope);
-- every story has been probe-built from this text: not met;
-- the page half has run once: met on the probe (`CI=1 npm run e2e` at each story's tip);
+- every story has been probe-built from this text: met (round 1 on `probe/059-r1`, tip
+  eb1670d6, its defects folded and proven to d5bd8c00);
+- the page half has run once: met on the probes (`CI=1 npm run e2e` at each story's tip,
+  at eb1670d6 and at d5bd8c00);
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
@@ -43,44 +45,48 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
 ### Tests first
 
 - [ ] T001 [US1] Create `crates/finder/tests/console/stack_count.rs` with one test for
-  each of US1-S1 to US1-S4 under `#[tokio::test(start_paused = true)]` on the stand-in
+  each of US1-S1 to US1-S6 under `#[tokio::test(start_paused = true)]` on the stand-in
   rig of spec.md § User Scenarios (`crate::stack_loop::stand_in_rig` with the scenario's
   `ScriptedSolver`, `crate::stack_loop::Scripted` and
   `finder::imaging::solver::SolveError` for US1-S1's script, and no camera of its own),
   helpers that send a request through `crate::support::live::request`, read
   `GET /api/imaging`'s `stack` every 100 ms until a condition holds (within 120 s of
-  paused time), sum the twelve `dropped` reasons, read the count out of
+  paused time), read it with `tokio::task::yield_now` between reads (a 1 ms sleep every
+  200th) until a window holds (US1-S5), sum the twelve `dropped` reasons, read the count
+  out of
   `the stack already holds {n} subs`, and read `stack.json` and `stack.fits`'s cards
   (`crate::stack_loop::cards`), and add `mod stack_count;` to
   `crates/finder/tests/console/main.rs` after `mod stack_console;`. On f6d4f5fd's source
-  `subs` is an unknown key, so each `POST` with it answers 400 and all four fail (run).
+  `subs` is an unknown key, so each `POST` with it answers 400 and all six fail (run).
 
 ### Implementation
 
 - [ ] T002 [US1] In `crates/finder/src/imaging/stack/service.rs`, import 037's
   `MAX_SUBS` (`crate::imaging::run::MAX_SUBS`), and add `StartRequest::subs` and
   `OptionsView::subs` (absent when `None`), the `subs` check in `start` after `stretch`'s,
-  the running stack's `subs` (refused at or below `stacked` or once an ending is marked,
-  else set), and a new stack's `options.subs` (FR-001, FR-003, FR-004; plan.md
-  § Interfaces).
+  before the running branch, the running stack's `subs` (refused 409 at or below
+  `stacked`, once an ending is marked or once `ended_reason` is set, before `gains` and
+  `stretch` are set; else set), and a new stack's `options.subs` (FR-001, FR-003, FR-004;
+  plan.md § Interfaces).
 - [ ] T003 [US1] In the same file, move `end`'s body into `fn mark(run: &mut Run, …)`,
   which `end` calls under its lock, and make the worker, as it records a stacked sub,
   mark the ending `count` under that same lock once `stacked` reaches `options.subs`,
-  make the picture then, and after the lock call `imaging.abort()` when its mark won
-  (FR-002; plan.md § Interfaces). Leave 035's finalizer, pixel pass and file names where
-  they are.
+  make the picture then, and right after the lock call `imaging.abort()` when its mark
+  won (FR-002; plan.md § Interfaces). Leave 035's finalizer, pixel pass and file names
+  where they are.
 - [ ] T004 [US1] Run the `lint` and `test` gates with every existing test unchanged and
   green, `stack_console.rs`, `stack_loop.rs`, `stack_camera.rs`, `stack_gate.rs`, the
   `steering_*.rs` files, the `imaging_run*.rs` files and
   `crates/finder/tests/mcp/stack.rs` among them, then commit the green story (FR-001 to
-  FR-004; US1-S1, US1-S2, US1-S3, US1-S4).
+  FR-004; US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6).
 
 ## Phase 2: User Story 2 - MCP and the README carry the count (Priority: P2)
 
 ### Tests first
 
 - [ ] T005 [US2] Create `crates/finder/tests/mcp/stack_count.rs` with its own MCP rig
-  (a console over a scope node with the synthetic imaging camera at 500 ms, an imaging
+  (a console over a scope node with the synthetic imaging camera at 1 s subs and the
+  finder camera's frames every 500 ms, an imaging
   solver answering `ImagingSolve::from_cd` at a fixed place and a measure of 50 stars at
   2 px, served through `crate::support::mcp::app` at `127.0.0.1`), one test for US2-S1
   under `#[tokio::test(start_paused = true)]` and one for US2-S2 under `#[test]`, reading
@@ -91,8 +97,8 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
 - [ ] T006 [US2] In `crates/finder/tests/mcp/stack.rs`, replace the description literal
   at `crates/finder/tests/mcp/stack.rs:272` with FR-005's and the keys at
   `crates/finder/tests/mcp/stack.rs:280` with
-  `["focus_gate", "gains", "on", "reject", "stretch", "subs"]`, and nothing else
-  (spec.md owner approval 1). On US1's source it fails (run).
+  `["focus_gate", "gains", "on", "reject", "stretch", "subs"]` (rustfmt wraps it over four
+  lines), and nothing else (spec.md owner approval 1). On US1's source it fails (run).
 
 ### Implementation
 
@@ -123,13 +129,14 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
   `"**/stack-count.spec.ts"` after `"**/stack.spec.ts"` in the default project's
   `testIgnore` and the simulate project's `testMatch` of
   `crates/finder/web/playwright.config.ts` (spec.md owner approval 2). Before the page's
-  change it fails, its `fill` waiting for the missing field (run).
+  change it fails at the 60 s test timeout, its `fill` waiting for the absent field (run).
 
 ### Implementation
 
 - [ ] T012 [US3] In `crates/finder/web/src/api.ts`, add `options.subs`, the ending
   `count` and `StackStart`'s `subs`; in `components/StackBlock.tsx`, add the
-  `Stop after (subs)` field and its body, and the `Stops at` and `Stopped at` lines, as
+  `Stop after (subs)` field, emptied when a start answers 200, and its body, and the
+  `Stops at` and `Stopped at` lines, as
   FR-007 and plan.md § Interfaces give them. Run `npm run build` and commit
   `crates/finder/web/dist`.
 - [ ] T013 [US3] Run the `lint` and `test` gates with every existing test unchanged and

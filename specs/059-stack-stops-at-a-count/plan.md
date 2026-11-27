@@ -23,9 +23,10 @@ no new ending path, no new file and no constant of its own (037's `MAX_SUBS` is 
 to its own limit. Stacking a saved stack again, drafted with it, is deferred by the owner
 (owner decision 3).
 
-Three stories: the count in the route and the worker; MCP and the README; the page. On
-the probe they measure 15,171 B, 18,634 B and 14,279 B: at most 28.4 % of
-65,536 B, and at most 38.4 % at the factory's 1.35 times (§ Plan traps 1).
+Three stories: the count in the route and the worker; MCP and the README; the page. Built
+from this text alone, with probe round 1's fold in place, they measure 18,960 B, 19,338 B
+and 14,975 B without `dist`: at most 29.5 % of 65,536 B, and at most 39.8 % at the
+factory's 1.35 times (§ Plan traps 1).
 
 ## Technical Context
 
@@ -39,7 +40,7 @@ as built today.
 `stack.json`, the last with `options.subs`; nothing is kept in `session.json`.
 
 **Testing**:
-- `crates/finder/tests/console/stack_count.rs` (new, US1): US1-S1 to US1-S4 on the
+- `crates/finder/tests/console/stack_count.rs` (new, US1): US1-S1 to US1-S6 on the
   stand-in rig, under `#[tokio::test(start_paused = true)]`.
 - `crates/finder/tests/mcp/stack_count.rs` (new, US2): US2-S1 on its own MCP rig under
   `#[tokio::test(start_paused = true)]`, and US2-S2 under `#[test]`;
@@ -104,8 +105,9 @@ crates/finder/
 
 ## Interfaces
 
-The code as it ran on `probe/059` (tip b1246403). Bodies not given here are the
-builder's, to these words and the FRs.
+The code as it ran on `probe/059` (tip b1246403), and as a probe round built it from
+this text alone on `probe/059-r1` (tip d5bd8c00 with its fold). Bodies not given here are
+the builder's, to these words and the FRs.
 
 ### `crates/finder/src/imaging/stack/service.rs` (US1)
 
@@ -131,18 +133,23 @@ fn mark(run: &mut Run, reason: &'static str, error: Option<String>) -> bool;
 
 - `start`: after the `stretch` check,
   `if request.subs.is_some_and(|n| !(1..=MAX_SUBS).contains(&n))` → 400
-  `subs must be a whole number from 1 to 100000`. In the running branch, after the
-  `reject`/`focus_gate` refusal: `subs <= run.view.stacked || run.ending.is_some()` → 409
-  `the stack already holds {stacked} subs`; otherwise `run.view.options.subs = Some(subs)`.
-  A new stack's options take `request.subs`.
+  `subs must be a whole number from 1 to 100000`, before the running branch, so a running
+  stack answers `{"subs": 0}` 400 too. In the running branch, after the
+  `reject`/`focus_gate` refusal and before `gains` and `stretch` are set:
+  `subs <= run.view.stacked || run.ending.is_some() || run.view.ended_reason.is_some()` →
+  409 `the stack already holds {stacked} subs` (the finalizer takes `run.ending` and sets
+  `ended_reason` before it saves, `state` still `stacking`); otherwise
+  `run.view.options.subs = Some(subs)`. A new stack's options take `request.subs`.
 - `end` keeps its words and becomes `mark` on the run it locks; `mark` is today's body of
   `end` (`crates/finder/src/imaging/stack/service.rs:762` to
   `crates/finder/src/imaging/stack/service.rs:771`).
 - The worker, where it records a sub's outcome under the counts lock:
   `let counted = result.is_ok() && view.options.subs.is_some_and(|n| view.stacked >= n);`
   the picture is made when `counted` too; the block answers
-  `(display, counted && mark(run, "count", None))`, and after the lock, when that is
-  true, `self.stacker.imaging.abort().await`.
+  `(display, counted && mark(run, "count", None))`, and right after the lock, when that is
+  true, `self.stacker.imaging.abort().await`, before the aim point is measured and the
+  picture made. An abort after those is acceptable too: the sub in flight is aborted
+  either way, and US1-S6 holds for both.
 - Nothing else in the file changes: 035's finalizer, pixel pass and file names stay where
   they are.
 
@@ -181,7 +188,7 @@ checks each time it reads the stack.
 ### The longest exposure a stack keeps to
 
 A stack's subs are held to the longest exposure for the hour ahead at the
-steering's corner smear, `smear_px`, 6 px unless set (## Tracking steered
+steering's corner smear, `smear_px`, 6 px unless set (see Tracking steered
 by the subs), measured from the set point to the farthest corner of the
 region read out, at its binning. A longer exposure is halved when the
 stack starts, the stack waits while the limit now is under half its
@@ -211,7 +218,7 @@ sub for its stars, and it drops only a sub it judges soft.
   (`crates/finder/web/src/api.ts:506`); `StackStart` gains `subs?: number`
   (`crates/finder/web/src/api.ts:512`).
 - `components/StackBlock.tsx`:
-  - state `count`, `""` at first; `start` posts
+  - state `count`, `""` at first, emptied when a start answers 200; `start` posts
     `{ gains, stretch, ...(count.trim() === "" ? {} : { subs: Number(count) }) }`, and
     `Start stacking` sends `start` (`crates/finder/web/src/components/StackBlock.tsx:122`);
     `Apply colour` sends today's `apply`;
@@ -265,8 +272,9 @@ are taken as asked; at 1 px, 5 s is kept at 5.2 s and halved to 2.5 s at 4.9 and
   `### A count`, and the replaced literals differ. US3's Vitest file before the page
   change, US1 and US2 in (log `fold-r1-07-us3-vitest-fails-before`): 3 of its 4 tests
   fail; the fourth asserts that a stack stopped before its count shows neither line. Its
-  browser test then (log `fold-r1-08-us3-e2e-fails-before`): fails, its `fill` waiting
-  for the absent field until the 60 s test timeout.
+  browser test then (log `fold-r1-08-us3-e2e-fails-before`): fails at the 60 s test
+  timeout, its `fill` waiting for the absent field (reported as
+  `apiRequestContext.delete: Test timeout of 60000ms exceeded`, from its `finally`).
 - **Mutations** (log folder `fold-r1-mut`; M01 to M06 are the cynical review's), each
   once, against the story's scenarios. US1: M01 the count off by one bites US1-S1, US1-S2
   and US1-S4; M02 a count of taken subs bites US1-S1 and US1-S2; M04 the end held until
@@ -274,7 +282,8 @@ are taken as asked; at 1 px, 5 s is kept at 5.2 s and halved to 2.5 s at 4.9 and
   `subs` written as null bites US1-S3; M23 a raise not applied bites US1-S4; M24 an upper
   bound of 200000 bites US1-S3; M03 (no abort at the count), M25 (a raise accepted once an
   ending is marked) and M26 (the count's ending marked after the lock is taken again)
-  survive (§ Read from the diff). US2: M27 the schema without `subs` and M28 the old
+  survive (M03 and M25 bite US1-S6 and US1-S5 since probe round 1's fold, below; M26 is
+  read from the diff). US2: M27 the schema without `subs` and M28 the old
   description bite US2-S1 and the replaced literals; M29 the heading `### A count` renamed
   and M30 the old endings in the view keys bite US2-S2. US3: M31 `subs` sent with the
   field empty, M32 no `Stopped at` line, M34 no `Stops at` line and M35 the field shown
@@ -283,6 +292,47 @@ are taken as asked; at 1 px, 5 s is kept at 5.2 s and halved to 2.5 s at 4.9 and
 - **The past-u32 refusal** (US1-S3): `{"subs": 4294967296}` answered 400
   ``Failed to deserialize the JSON body into the target type: invalid value: integer `4294967296`, expected u32``,
   the words of `sim_json` (`crates/finder/src/api.rs:774`) over serde's.
+
+**Probe round 1, from this text alone** (2026-11-27, `probe/059-r1` from d1bbbb37, this
+trio on f6d4f5fd's tree; a builder that read nothing else): ac9c4bc6 and 2750bc3d (US1),
+949cbdeb, 7f68eb7f and 161acc0d (US2; the last a clippy fix in its own test), 0f08ee56
+and eb1670d6 (US3). 0 blocking and 11 clarity defects, no stale anchor; each story's
+tests failed before it as T001, T005, T006, T010 and T011 say, and every `lint` and
+`test` command passed at each story's tip: at eb1670d6 nextest 1,531 of 1,531, Vitest
+611 of 611 in 65 files, e2e 35 of 35. Without `dist` it measured US1 15,532 B, US2
+19,282 B and US3 14,975 B (15,672 B with `dist`'s binary lines). Its throwaway tests
+caught what this section's mutations had left to the diff: the sub in flight not aborted
+(A), a raise once the ending is marked (B), no picture at the count (D), and the finalizer's
+window (C): with the raise refused on `run.ending` alone, as this plan then said, a raise
+of 8 while a counted stack saved answered 200 and left `options.subs` 8 in the view at
+`stacked` 3 and 3 in `stack.json` (defect R1). The round's own code refused it on
+`ended_reason` too, as § Interfaces now says.
+
+**Its fold** (2026-11-27, new commits on eb1670d6, history kept): 6e1d0cbd (US1: US1-S5
+from B and C, US1-S6 from A, US1-S2's `preview` from D, US1-S4's `{"subs": 0}` 400 and
+its kept `stretch`), 929a2e6b (US2: US2-S2's 6 px in arcseconds, and the README's
+"see Tracking steered by the subs") and d5bd8c00 (US1: US1-S5's window type named, for
+clippy). No source line changed, since R1's guard was already the round's own; US3's
+code is unchanged, since its test already re-renders the same block. On f6d4f5fd's
+source all six US1 tests fail (log `fold-probe-r1-03-us1-fails-before`).
+At the tip d5bd8c00, every `lint` and `test` command passed (log
+`fold-probe-r1-05-tip-gates`): fmt, clippy, both `cargo doc` runs, nextest 1,533 of 1,533
+(1,525 existing, US1's 6 and US2's 2), the doc tests, `npm ci --offline`, the typecheck,
+Prettier, Vitest 611 of 611 in 65 files, the build, the dist check and `CI=1 npm run e2e`
+35 of 35; `cargo deny --offline` and machete clean; and each story's focused commands:
+US1's second (116 tests), US2's two (8 and 3 tests), US3's Vitest (38 tests) and its
+browser test alone (1 of 1). US1's focused command passed 10 runs of 10,
+6 tests a run (log `fold-probe-r1-02-us1-ten`). Mutations, each once, the Rust ones at
+929a2e6b, whose tests differ from the tip's only by that type's name (log
+`fold-probe-r1-04-mutations`): no abort of the sub in flight bites US1-S6; a raise
+accepted while the stack is ending, and the guard on `run.ending` alone, each bite
+US1-S5, the second at its saving window (200 for 409); no picture at the count bites
+US1-S2; the range check after the running branch, and the 409 after `stretch` is set,
+each bite US1-S4; the README's 6 px in arcseconds removed bites US2-S2; the field kept
+after a start bites US3-S1; the ending marked after taking the lock again survives
+(§ Read from the diff). Sizes with the fold in place at each story's tip, without
+`dist`: US1 18,960 B, US2 19,338 B, US3 14,975 B (15,672 B with `dist`'s binary lines),
+39.1 %, 39.8 % and 30.8 % of 65,536 B at 1.35 times.
 
 **Read, not run:**
 
@@ -300,11 +350,11 @@ are taken as asked; at 1 px, 5 s is kept at 5.2 s and halved to 2.5 s at 4.9 and
 Each passes every scenario built the other way (the probe's mutations); the judge reads it
 in the diff.
 
-- FR-002's abort of the exposure in flight at the count (M03), and its picture made at
-  the count.
-- FR-002's and FR-003's guard against a raise racing the count: the ending marked under
-  the lock that counts the sub (M26), and a raise refused once an ending is marked (M25).
-  No test can hold a stack inside that window.
+- FR-002's count ending marked under the lock that counts the sub, not after taking the
+  lock again (M26): with no await between the two lock sections, no task runs between
+  them on the tests' current-thread runtime, so no test sees a stack there. The abort and
+  the picture at the count (US1-S6, US1-S2) and a raise once the stack is ending (US1-S5)
+  are tested since probe round 1's fold.
 - FR-007's field attributes (`min`, `max`, `step`, `inputMode`).
 - The README's entry, row and keys beyond US2-S2's phrases.
 
@@ -357,7 +407,11 @@ and 5 recommended. Below them:
 |---|---|---|
 | Where the count is checked | the worker, as it counts a stacked sub, under the counts lock | the taker before each exposure (it does not know the outcome of the subs still being solved, so it either stops short or over); a poll, as the run's (it stacks past the count) |
 | The count's ending | marked under the lock that counted the sub, reason `count`, the exposure in flight aborted after the lock | marked after taking the lock again (a raise in between answers 200 and the stack ends below it, cynical review r1); letting the sub in flight finish and dropping it (one exposure longer, a sub saved for nothing) |
-| A raise once the stack is ending | refused with the count's words | accepted (`options.subs` saved above `stacked`) |
+| A raise once the stack is ending | refused with the count's words, on a marked ending or a set `ended_reason` (US1-S5) | accepted (`options.subs` saved above `stacked`); refused on the marked ending alone (probe round 1: a raise while the finalizer saves answered 200, `options.subs` 8 in the view at `stacked` 3) |
+| A count out of range on a running stack | 400 with FR-001's words, checked before the running branch (US1-S4) | 409 from the running branch (the words would name the subs held, not the range) |
+| A refused raise and the colour in the same request | the 409 before `gains` and `stretch` are set, changing nothing (US1-S4) | setting them first (a refused request would change the stack) |
+| When the count's abort is sent | right after the counting lock, before the aim point and the picture | after them: acceptable too, the sub in flight is aborted either way (US1-S6) |
+| The page's field after a start | emptied when a start answers 200 (US3-S1), kept on a refusal | kept (the field would offer the last count again once the stack ends) |
 | The upper bound | 037's `MAX_SUBS`, reused | a second constant of the same value (two to keep equal) |
 | 035's ending and pixel pass | left where they are | moved into `finish` and `add_pixels` (the first cut, for stacking again, now deferred) |
 | The story cut | three: the count; MCP and the README; the page | two, the count with MCP and the README (the count's story then also edits an existing test's literals, and the page waits on the words) |
@@ -431,9 +485,12 @@ config entries and the rebuilt `dist`.
 4. **A cynical review** of this trio, folded. Met for the first cut: review r1, folded
    here, with the owner's scope.
 5. **Probe builds.** A probe round builds the stories from this text alone, and its
-   defects are folded. Not met: the probe here was built beside the text.
-6. **The page half has run once.** Met on the probe: `CI=1 npm run e2e` at each story's
-   tip, with `stack-count.spec.ts` at US3's (§ What was run).
+   defects are folded. Met: round 1 on `probe/059-r1` (tip eb1670d6), 0 blocking and 11
+   clarity defects, each folded here, the fold proven to d5bd8c00 with every gate command
+   passing (§ What was run).
+6. **The page half has run once.** Met: `CI=1 npm run e2e` at each story's tip on
+   `probe/059`, at eb1670d6 and at d5bd8c00, with `stack-count.spec.ts` (§ What was run).
+   It runs again on the re-anchored base.
 7. **No operator-staged files are needed.** Met: no story reads a file outside the
    repository.
 
@@ -460,9 +517,10 @@ result decides whether a later spec stacks a saved stack again in the console.
 
 1. **The story size.** Mechanism: a story's whole diff is judged up to 64 KiB, and the
    factory's builds have run up to 1.35 times a probe's; the line is 60 % of 65,536 B at
-   that overrun, 39,321 B, or 29,127 B on the probe. The largest story is US2, 18,634 B on the
-   probe, 38.4 % at the overrun. Check: the record's `writes`, and the story's diff
-   against § What was run's sizes.
+   that overrun, 39,321 B, or 29,127 B on the probe. The largest story is US2, 19,338 B
+   without `dist` with probe round 1's fold in place, 39.8 % of 65,536 B at the overrun
+   (13,215 B under the line); US1 is 18,960 B, 39.1 % (13,725 B under). Check: the
+   record's `writes`, and the story's diff against § What was run's sizes.
 2. **The layout test** (`crates/finder/tests/layout/main.rs:154`). Mechanism: a test
    binary's `main.rs` may hold only `mod` lines of lower-case letters and `_`. Check:
    `mod stack_count;` in the console binary after `mod stack_console;`, and in the MCP
@@ -478,10 +536,14 @@ result decides whether a later spec stacks a saved stack again in the console.
    a sub was stacked; a check in the taker, on taken subs, or once nothing waits, stacks
    more or fewer than asked. Check: US1-S1's and US1-S2's exact `stacked` (M02 and M04
    bite them).
-6. **The count's ending and a raise share one lock.** Mechanism: a raise between the
-   worker's count and its ending answers 200, and the stack then ends below the raised
-   count with it in `stack.json`. Check: § Interfaces' `mark` under the lock, and
-   `run.ending.is_some()` in the raise; read from the diff.
+6. **The count's ending and a raise share one lock, and the stack is ending until it has
+   ended.** Mechanism: a raise between the worker's count and its ending answers 200, and
+   the stack then ends below the raised count with it in `stack.json`; and the finalizer
+   takes `run.ending` and sets `ended_reason` before it saves, with `state` still
+   `stacking`, so a guard on `run.ending` alone takes a raise while the stack saves.
+   Check: § Interfaces' `mark` under the lock (read from the diff), and
+   `run.ending.is_some() || run.view.ended_reason.is_some()` in the raise (US1-S5 posts
+   one in each window).
 7. **The past-u32 words are the route's JSON refusal.** Mechanism: `subs` is an
    `Option<u32>` parsed with the other keys, so 4294967296 fails in the parser, and
    `sim_json` (`crates/finder/src/api.rs:774`) gives serde's words with axum's prefix.
@@ -512,6 +574,12 @@ result decides whether a later spec stacks a saved stack again in the console.
   for the right code whatever the timing, since `stacked` only grows; it bites a raise
   accepted at `stacked` (M05) only when no sub is stacked between the two posts, as on the
   probe.
+- **US1-S5's two windows** are caught by reading the view with a yield between reads, in
+  paused time: the marked ending lasts until the finalizer runs, and the save until its
+  blocking write returns, each across many yields on the tests' current-thread runtime
+  (10 runs of 10 at the fold's tip). A change that took an await out of either window
+  would fail US1-S5 with `the window was not seen`, not pass it. Its reads make it the
+  slowest US1 test, at about 3 % of nextest's per-test limit.
 - **The parser's words in US1-S3** come from axum and serde_json as `Cargo.lock` pins
   them; a lockfile refresh that changes them fails US1-S3 and is read at the re-anchor.
 - **052 to 058's README edits** land first; this spec's subsections go at the end of
@@ -526,7 +594,10 @@ stacking again, then three count-only stories from f6d4f5fd's tree, with every s
 test passing at each story's tip, each story's tests failing before it, and each FR's
 check mutated once), and a reading of 035's stack, 036's steering, 037's run, MCP's stack
 tools, the Stack, Steering and Track blocks, 052 to 058's drafts, the constitution, the
-glossary, the ADRs and the survey of 2026-11-15. Writes come from the task text. Shared
+glossary, the ADRs and the survey of 2026-11-15. It was folded again the same day with a
+probe round built from this text alone (`probe/059-r1` from d1bbbb37, tip eb1670d6: 0
+blocking and 11 clarity defects), the fold proven in new commits on that branch to
+d5bd8c00 (§ What was run). Writes come from the task text. Shared
 writes name the spec story that last wrote the same file on `main`; within the spec,
 each story's files written by an earlier one are ordered by `depends_on_merged`; 052 to
 058 are re-anchored at the flip (§ Prerequisites 2).
@@ -545,12 +616,12 @@ stories:
       - path: crates/finder/tests/console/stack_count.rs
         status: new
         disposition: add
-        assertion: "stand-in rig, its second sub not solved (solve_at 2 NotSolved), POST /api/imaging/stack {\"subs\": 3}, wait until stack.state ended: post 200 with stack.options.subs 3; ended_reason count, stacked 3, options.subs 3, dropped.not_solved 1; taken >= 4 and = 3 + the sum of the twelve dropped reasons, each 0 but not_solved and unprocessed; runs/<id>/stack.json ended_reason count, options.subs 3, stacked 3, one subs entry per sub taken, 3 stacked and 1 not_solved; stack.fits NSUBS card 3; stack.png a file; imaging view state ready, stack.stacked still 3"
+        assertion: "stand-in rig, its second sub not solved (solve_at 2 NotSolved), POST /api/imaging/stack {\"subs\": 3}, wait until stack.state ended: post 200 with stack.options.subs 3; ended_reason count, stacked 3, options.subs 3, dropped.not_solved 1; taken >= 4 and = 3 + the sum of the twelve dropped reasons, each 0 but not_solved and unprocessed; runs/<id>/stack.json ended_reason count, options.subs 3, stacked 3, one subs entry per sub taken, 3 stacked and 1 not_solved; stack.fits NSUBS card 3; stack.png a file; 5 s of paused time later, imaging view state ready, stack.stacked still 3"
         decision: "spec.md:US1-S1"
       - path: crates/finder/tests/console/stack_count.rs
         status: new
         disposition: add
-        assertion: "stand-in rig, a solver slower than the camera (delay 1200 ms against 500 ms frames), POST {\"subs\": 3, \"focus_gate\": false}, wait until ended: post 200; ended_reason count, stacked exactly 3, dropped.unprocessed >= 1, taken = 3 + the sum of the twelve dropped reasons; runs/<id>/stack.json stacked 3 and options.subs 3"
+        assertion: "stand-in rig, a solver slower than the camera (delay 1200 ms against 1 s subs), POST {\"subs\": 3, \"focus_gate\": false}, wait until ended: post 200; ended_reason count, stacked exactly 3, dropped.unprocessed >= 1, taken = 3 + the sum of the twelve dropped reasons; runs/<id>/stack.json stacked 3 and options.subs 3; the ended stack has a preview"
         decision: "spec.md:US1-S2"
       - path: crates/finder/tests/console/stack_count.rs
         status: new
@@ -560,8 +631,18 @@ stories:
       - path: crates/finder/tests/console/stack_count.rs
         status: new
         disposition: add
-        assertion: "stand-in rig, a stack started with {}, once stacked >= 2: POST {\"subs\": 1} 409 'the stack already holds m subs', m parsed and >= 2; POST {\"subs\": n}, n that refusal's count, 409 'the stack already holds m subs', m >= n; stacked s read, POST {\"subs\": s + 5} 200 with options.subs s + 5 and state stacking; it ends ended_reason count, stacked s + 5, stack.json options.subs s + 5"
+        assertion: "stand-in rig, a stack started with {}, once stacked >= 2: POST {\"subs\": 0} 400 exactly 'subs must be a whole number from 1 to 100000'; POST {\"subs\": 1, \"stretch\": 20} 409 'the stack already holds m subs', m parsed and >= 2; POST {\"subs\": n}, n that refusal's count, 409 'the stack already holds m subs', m >= n; stacked s read, POST {\"subs\": s + 5} 200 with options.subs s + 5, options.stretch still 10 and state stacking; it ends ended_reason count, stacked s + 5, stack.json options.subs s + 5"
         decision: "spec.md:US1-S4"
+      - path: crates/finder/tests/console/stack_count.rs
+        status: new
+        disposition: add
+        assertion: "stand-in rig, POST {\"subs\": 3}, wait until stacked is 2, then read GET /api/imaging with tokio::task::yield_now between reads (a 1 ms sleep every 200th) until the stack is stacking with stacked 3 and no ended_reason, POST {\"subs\": 8}; on a new rig the same until the stack is stacking with ended_reason count: each post 409 exactly 'the stack already holds 3 subs'; each stack ends with options.subs 3 in its view and in stack.json"
+        decision: "spec.md:US1-S5"
+      - path: crates/finder/tests/console/stack_count.rs
+        status: new
+        disposition: add
+        assertion: "stand-in rig, PUT /api/imaging/settings {\"exposure_ms\": 10000}, POST {\"subs\": 1}, wait until stack.state ended: ended_reason count, stacked 1, taken 1, dropped.unprocessed 0"
+        decision: "spec.md:US1-S6"
       - path: crates/finder/tests/console/stack_console.rs
         status: existing
         disposition: preserve
@@ -582,7 +663,7 @@ stories:
       - "a stack's files are stack.fits, stack.png and stack.json, and its options keep 035's four keys without a count"
     checks:
       development:
-        - "cargo nextest run -p finder --locked --test console -E 'test(stack_count)'"
+        - "cargo nextest run -p finder --locked --test console -E 'test(/^stack_count::/)'"
         - "cargo nextest run -p finder --locked --test console --test mcp -E 'test(stack)'"
       handoff: declared_gates
       independent: declared_pipeline
@@ -615,7 +696,7 @@ stories:
       - path: crates/finder/tests/mcp/stack_count.rs
         status: new
         disposition: add
-        assertion: "crates/finder/README.md still holds 'The imaging camera has sixteen tools of its own'; between '## Live stack' and '## Tracking steered by the subs' the headings '### A count' and '### The longest exposure a stack keeps to' in order, and with white space joined: `ended_reason` (`stopped`, `camera` or `count`); `the stack already holds {n} subs`; `Longest exposure (1 px smear)`; `smear_px`; neither limit measures drift during a sub; the '- `set_stacking` takes' line and the '| `POST /api/imaging/stack` |' row each name `subs`"
+        assertion: "crates/finder/README.md still holds 'The imaging camera has sixteen tools of its own'; between '## Live stack' and '## Tracking steered by the subs' the headings '### A count' and '### The longest exposure a stack keeps to' in order, and with white space joined: `ended_reason` (`stopped`, `camera` or `count`); `the stack already holds {n} subs`; `Longest exposure (1 px smear)`; `smear_px`; at 0.5475″ a pixel, 6 px is about 3.3″; neither limit measures drift during a sub; the '- `set_stacking` takes' line and the '| `POST /api/imaging/stack` |' row each name `subs`"
         decision: "spec.md:US2-S2"
       - path: crates/finder/tests/mcp/stack.rs
         status: existing
@@ -672,7 +753,7 @@ stories:
       - path: crates/finder/web/src/components/StackCount.test.tsx
         status: new
         disposition: add
-        assertion: "page rig, no stack: the Stack region's spinbutton 'Stop after (subs)' empty; Start stacking with it empty, then with 20: POST /api/imaging/stack bodies exactly {\"gains\":[1,1,1],\"stretch\":10} and {\"gains\":[1,1,1],\"stretch\":10,\"subs\":20}, the block's change called twice; the counted view reads 'Stops at 20 stacked subs.' with no field; the counted end's status exactly 'Stack <id>: 20 subs stacked, 3 dropped. Saved runs/<id>/stack.fits and stack.png.' with 'Stopped at the 20 subs asked for.', no 'Stops at 20 stacked subs.' and the field offered empty"
+        assertion: "page rig, no stack: the Stack region's spinbutton 'Stop after (subs)' empty; Start stacking with it empty, then with 20: POST /api/imaging/stack bodies exactly {\"gains\":[1,1,1],\"stretch\":10} and {\"gains\":[1,1,1],\"stretch\":10,\"subs\":20}, the block's change called twice; the same block re-rendered with the counted view reads 'Stops at 20 stacked subs.' with no field; then re-rendered with the counted end, its status exactly 'Stack <id>: 20 subs stacked, 3 dropped. Saved runs/<id>/stack.fits and stack.png.' with 'Stopped at the 20 subs asked for.', no 'Stops at 20 stacked subs.' and the field offered empty"
         decision: "spec.md:US3-S1"
       - path: crates/finder/web/src/components/StackCount.test.tsx
         status: new

@@ -8,8 +8,13 @@ depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-c
 # then chose "Count now, decide later", so stacking again is deferred and its evidence kept
 # in owner decision 3. The three stories below were probe-built on the branch `probe/059`
 # from f6d4f5fd's tree (tip b1246403), each under 60 % of 65,536 B at 1.35 times its probe
-# size (plan.md § What was run and what was read). Every `path:line` here was read at
-# f6d4f5fd. Decision 3 is settled by the owner; decisions 1, 2, 4 and 5 each carry a
+# size (plan.md § What was run and what was read). A probe round then built them from
+# this text alone on `probe/059-r1` from d1bbbb37 (tip eb1670d6): 0 blocking and 11
+# clarity defects, among them a raise that a counted stack took while it saved (R1). Its
+# fold is proven in new commits on that branch, 6e1d0cbd, 929a2e6b and d5bd8c00 (tip), with
+# every `lint` and `test` gate command passing there, and measures US1 18,960 B, US2 19,338 B
+# and US3 14,975 B without `dist` (plan.md § What was run). Every `path:line` here was
+# read at f6d4f5fd. Decision 3 is settled by the owner; decisions 1, 2, 4 and 5 each carry a
 # recommendation, and the scenarios and the record are written to them. 013 is named for
 # the simulated console the browser test runs on; 015 for Track's longest exposure; 016
 # for MCP; 030 for the synthetic imaging camera of the stand-in rig; 035 for the stack;
@@ -122,7 +127,24 @@ which longest exposure a stack keeps to.
   the counts lock and marked the ending after taking the lock again, so a raise in between
   answered 200 with a count the stack then ended below. Here the worker marks the count's
   ending under the lock that counts the n-th sub, and a raise is refused once an ending is
-  marked (FR-002, FR-003). Read from the diff: no test can stop a stack inside that window.
+  marked or its `ended_reason` set (FR-002, FR-003, US1-S5). Read from the diff: only that
+  the ending is marked under that lock, since with no await between two lock sections no
+  task runs between them on the tests' runtime.
+
+### Session 2026-11-27 (probe round 1, from this text alone)
+
+- Q: When is a stack ending, for a raise? → A: From the moment its ending is marked, by
+  its count or a stop, until its `state` is `ended`. The finalizer takes the marked ending
+  and sets `ended_reason` (`crates/finder/src/imaging/stack/service.rs:547`,
+  `crates/finder/src/imaging/stack/service.rs:549`) before it saves, and sets `state`
+  `ended` only after the save (`crates/finder/src/imaging/stack/service.rs:578`). Built
+  with the guard on the marked ending alone, a raise of 8 posted in that window answered
+  200 and left `options.subs` 8 in the view at `stacked` 3, and 3 in `stack.json` (run).
+  So a raise is refused on either (FR-003), and US1-S5 posts one in each window.
+- Q: How long are the stand-in rig's subs? → A: 1 s each: the console's exposure is
+  1 s until set (`crates/finder/src/imaging/mod.rs:47`); the 500 ms of
+  `crates/finder/tests/console/stack_loop.rs:252` is the finder camera's frame interval.
+  US1-S6 sets 10 s subs, so the count is reached while a sub is exposing.
 
 ## Owner decisions
 
@@ -278,7 +300,8 @@ Flipping this spec to `ready` approves the answers to owner decisions 1, 2, 4 an
 1. **An existing test's two literals replaced** (FR-005, Principle II):
    `crates/finder/tests/mcp/stack.rs:272`, the description of `set_stacking`, and
    `crates/finder/tests/mcp/stack.rs:280`, its schema's keys, become FR-005's
-   description and `["focus_gate", "gains", "on", "reject", "stretch", "subs"]`. Nothing
+   description and `["focus_gate", "gains", "on", "reject", "stretch", "subs"]` (rustfmt
+   wraps it over four lines). Nothing
    else in that test changes; it goes on asserting `get_stack`'s description, the
    schema's `required` `["on"]`, and the rest.
 2. **Two list entries in `crates/finder/web/playwright.config.ts`** (FR-008):
@@ -309,8 +332,9 @@ Every scenario shares these definitions.
   `crates/finder/tests/console/stack_loop.rs:268`: the console, served by
   `finder::router`, over a scope node whose imaging camera is the synthetic one, 64 × 48
   RGGB at 16 bits, whose every frame holds the same samples
-  (`crates/scope-node/src/imaging/synthetic.rs:62`), a frame every 500 ms, an imaging
-  folder of its own, and the scripted imaging solver `solver`, which answers every sub
+  (`crates/scope-node/src/imaging/synthetic.rs:62`), 1 s subs, the finder camera's frames
+  every 500 ms, an imaging folder of its own, and the scripted imaging solver `solver`,
+  which answers every sub
   with one standing solve (`crates/finder/tests/console/stack_loop.rs:56`):
   `ScriptedSolver::new()`, unless the scenario names a script. **Its second sub not
   solved** is `ScriptedSolver::new().solve_at(2, Scripted::Fail(SolveError::NotSolved { detail: None }))`;
@@ -322,7 +346,8 @@ Every scenario shares these definitions.
   paused time. `<id>` is the stack's `id`, and `runs/<id>/` its folder under the rig's
   imaging folder. **The twelve dropped reasons** are the keys of the view's `dropped`.
 - **The MCP rig** is a console as the stand-in rig makes it, the scope node's synthetic
-  imaging camera at 500 ms, a solver answering every sub one fixed solve and a star
+  imaging camera at 1 s subs, the finder camera's frames every 500 ms, a solver answering
+  every sub one fixed solve and a star
   measure of 50 stars at 2 px, served with `/mcp`, its tools called with `tools/call` as
   `crates/finder/tests/mcp/` calls them, `get_stack` read every 100 ms in paused time.
 - **The page rig** is `StackBlock` rendered by Testing Library with a ready imaging view
@@ -353,14 +378,16 @@ hand; a count is the smallest control that makes one a planned exposure.
 
 **Independent Test**: `crates/finder/tests/console/stack_count.rs`, new. The `test`
 gate's nextest command runs it; during development,
-`cargo nextest run -p finder --locked --test console -E 'test(stack_count)'`.
+`cargo nextest run -p finder --locked --test console -E 'test(/^stack_count::/)'`.
 
 **Acceptance Scenarios**:
 
-1. **Given** the stand-in rig with its second sub not solved, **When** a committed test posts `{"subs": 3}` to `/api/imaging/stack`, waits until `stack.state` is `ended`, and reads the stack's folder and `GET /api/imaging`, **Then** it asserts that the post answers 200 with `stack.options.subs` 3; that the ended stack has `ended_reason` `count`, `stacked` 3, `options.subs` 3 and `dropped.not_solved` 1; that its `taken` is at least 4 and is 3 plus the sum of the twelve dropped reasons, each of them 0 but `not_solved` and `unprocessed`; that `runs/<id>/stack.json` holds `ended_reason` `count`, `options.subs` 3, `stacked` 3 and as many `subs` as were taken, 3 of them `stacked` and 1 `not_solved`; that `stack.fits`'s `NSUBS` card is `3` and `stack.png` is a file; and that the imaging view's `state` is `ready` with the stack's `stacked` still 3.
-2. **Given** the stand-in rig with a solver slower than the camera, **When** a committed test posts `{"subs": 3, "focus_gate": false}` to `/api/imaging/stack` and waits until `stack.state` is `ended`, **Then** it asserts that the post answers 200; that the ended stack has `ended_reason` `count`, `stacked` exactly 3 and `dropped.unprocessed` at least 1, and a `taken` of 3 plus the sum of the twelve dropped reasons; and that `runs/<id>/stack.json` holds `stacked` 3 and `options.subs` 3.
+1. **Given** the stand-in rig with its second sub not solved, **When** a committed test posts `{"subs": 3}` to `/api/imaging/stack`, waits until `stack.state` is `ended`, and reads the stack's folder and `GET /api/imaging`, **Then** it asserts that the post answers 200 with `stack.options.subs` 3; that the ended stack has `ended_reason` `count`, `stacked` 3, `options.subs` 3 and `dropped.not_solved` 1; that its `taken` is at least 4 and is 3 plus the sum of the twelve dropped reasons, each of them 0 but `not_solved` and `unprocessed`; that `runs/<id>/stack.json` holds `ended_reason` `count`, `options.subs` 3, `stacked` 3 and as many `subs` as were taken, 3 of them `stacked` and 1 `not_solved`; that `stack.fits`'s `NSUBS` card is `3` and `stack.png` is a file; and, 5 s of paused time later, that the imaging view's `state` is `ready` with the stack's `stacked` still 3.
+2. **Given** the stand-in rig with a solver slower than the camera, **When** a committed test posts `{"subs": 3, "focus_gate": false}` to `/api/imaging/stack` and waits until `stack.state` is `ended`, **Then** it asserts that the post answers 200; that the ended stack has `ended_reason` `count`, `stacked` exactly 3 and `dropped.unprocessed` at least 1, and a `taken` of 3 plus the sum of the twelve dropped reasons; that `runs/<id>/stack.json` holds `stacked` 3 and `options.subs` 3; and that the ended stack has a `preview`.
 3. **Given** the stand-in rig, **When** a committed test posts `{"subs": 0}`, `{"subs": 100001}`, `{"subs": 4294967296}`, `{"subs": 2.5}`, `{"subs": "3"}`, `{"subs": null}` and `{"subs": -1}` to `/api/imaging/stack`, reads `GET /api/imaging`, posts `{}` and then sends `DELETE /api/imaging/stack`, **Then** it asserts that the first two answer 400 with exactly `subs must be a whole number from 1 to 100000`; that the third answers 400 with exactly ``Failed to deserialize the JSON body into the target type: invalid value: integer `4294967296`, expected u32``; that the next four answer 400 with an `error` string; that the imaging view then holds no `stack`; that `{}` answers 200 with `stack.options` exactly `{"reject":true,"focus_gate":true,"gains":[1.0,1.0,1.0],"stretch":10.0}`; and that the stop answers `stack.ended_reason` `stopped` with no `subs` in `stack.options`.
-4. **Given** the stand-in rig and a stack started with `{}`, **When** a committed test waits until it has stacked at least 2 subs, posts `{"subs": 1}`, then `{"subs": n}` with n the count that refusal named, reads its `stacked` s, posts `{"subs": s + 5}` and waits until it ends, **Then** it asserts that the first two posts answer 409 with `the stack already holds m subs`, m a whole number, at least 2 for the first and at least n for the second; that the third answers 200 with `stack.options.subs` s + 5 and `stack.state` `stacking`; and that the stack ends with `ended_reason` `count`, `stacked` s + 5, and `stack.json`'s `options.subs` s + 5.
+4. **Given** the stand-in rig and a stack started with `{}`, **When** a committed test waits until it has stacked at least 2 subs, posts `{"subs": 0}`, then `{"subs": 1, "stretch": 20}`, then `{"subs": n}` with n the count that refusal named, reads its `stacked` s, posts `{"subs": s + 5}` and waits until it ends, **Then** it asserts that `{"subs": 0}` answers 400 with exactly `subs must be a whole number from 1 to 100000`; that the next two posts answer 409 with `the stack already holds m subs`, m a whole number, at least 2 for the first and at least n for the second; that `{"subs": s + 5}` answers 200 with `stack.options.subs` s + 5, `stack.options.stretch` still 10 and `stack.state` `stacking`; and that the stack ends with `ended_reason` `count`, `stacked` s + 5, and `stack.json`'s `options.subs` s + 5.
+5. **Given** the stand-in rig, **When** a committed test posts `{"subs": 3}`, waits until `stacked` is 2, then reads `GET /api/imaging` with `tokio::task::yield_now` between reads (a 1 ms sleep every 200th) until the stack is `stacking` with `stacked` 3 and no `ended_reason`, and posts `{"subs": 8}`; and on a new rig does the same until the stack is `stacking` with `ended_reason` `count`, **Then** it asserts that each post answers 409 with exactly `the stack already holds 3 subs` and that each stack ends with `options.subs` 3 in its view and in `stack.json`.
+6. **Given** the stand-in rig with `PUT /api/imaging/settings` `{"exposure_ms": 10000}`, **When** a committed test posts `{"subs": 1}` and waits until `stack.state` is `ended`, **Then** it asserts `ended_reason` `count`, `stacked` 1, `taken` 1 and `dropped.unprocessed` 0.
 
 ### User Story 2 - MCP and the README carry the count (Priority: P2)
 
@@ -378,7 +405,7 @@ nextest command runs them; during development,
 **Acceptance Scenarios**:
 
 1. **Given** the MCP rig, **When** a committed test lists the tools, calls `set_stacking` with `{"on": true, "subs": 0}` and then `{"on": true, "subs": 2}`, and reads `get_stack` until its state is `ended`, **Then** it asserts that `set_stacking`'s input schema lists `subs` and its description holds `subs, the count of stacked subs it ends and saves at`; that the first call is a tool error whose text is exactly `subs must be a whole number from 1 to 100000`; and that the second answers `options.subs` 2 and its stack ends `count` with `stacked` 2.
-2. **Given** the finder README, **When** a committed test reads it, **Then** it asserts that the README still holds `The imaging camera has sixteen tools of its own`; that between `## Live stack` and `## Tracking steered by the subs` it holds the headings `### A count` and `### The longest exposure a stack keeps to`, in that order, and, with its white space joined, each of `` `ended_reason` (`stopped`, `camera` or `count`) ``, `` `the stack already holds {n} subs` ``, `` `Longest exposure (1 px smear)` ``, `` `smear_px` `` and `neither limit measures drift during a sub`; and that the line beginning ``- `set_stacking` takes`` and the row beginning ``| `POST /api/imaging/stack` |`` each name `` `subs` ``.
+2. **Given** the finder README, **When** a committed test reads it, **Then** it asserts that the README still holds `The imaging camera has sixteen tools of its own`; that between `## Live stack` and `## Tracking steered by the subs` it holds the headings `### A count` and `### The longest exposure a stack keeps to`, in that order, and, with its white space joined, each of `` `ended_reason` (`stopped`, `camera` or `count`) ``, `` `the stack already holds {n} subs` ``, `` `Longest exposure (1 px smear)` ``, `` `smear_px` ``, `` at 0.5475″ a pixel, 6 px is about 3.3″ `` and `neither limit measures drift during a sub`; and that the line beginning ``- `set_stacking` takes`` and the row beginning ``| `POST /api/imaging/stack` |`` each name `` `subs` ``.
 
 ### User Story 3 - The Stack block takes a count (Priority: P2)
 
@@ -395,7 +422,7 @@ and `npx playwright test e2e/stack-count.spec.ts`.
 
 **Acceptance Scenarios**:
 
-1. **Given** the page rig with no stack, then the counted view, then the counted end, **When** a committed test reads the Stack region's `Stop after (subs)` field, presses `Start stacking` with it empty, sets it to `20` and presses `Start stacking` again, then renders the counted view and the counted end, **Then** it asserts that the field starts empty; that the two requests are `POST /api/imaging/stack` with bodies exactly `{"gains":[1,1,1],"stretch":10}` and `{"gains":[1,1,1],"stretch":10,"subs":20}`, each followed by one call of the block's change; that the counted view reads `Stops at 20 stacked subs.` and offers no field; and that the counted end's status reads exactly `Stack <id>: 20 subs stacked, 3 dropped. Saved runs/<id>/stack.fits and stack.png.`, with `Stopped at the 20 subs asked for.`, no `Stops at 20 stacked subs.` and the field offered empty.
+1. **Given** the page rig with no stack, then the counted view, then the counted end, **When** a committed test reads the Stack region's `Stop after (subs)` field, presses `Start stacking` with it empty, sets it to `20` and presses `Start stacking` again, then re-renders the same block with the counted view and then the counted end, **Then** it asserts that the field starts empty; that the two requests are `POST /api/imaging/stack` with bodies exactly `{"gains":[1,1,1],"stretch":10}` and `{"gains":[1,1,1],"stretch":10,"subs":20}`, each followed by one call of the block's change; that the counted view reads `Stops at 20 stacked subs.` and offers no field; and that the counted end's status reads exactly `Stack <id>: 20 subs stacked, 3 dropped. Saved runs/<id>/stack.fits and stack.png.`, with `Stopped at the 20 subs asked for.`, no `Stops at 20 stacked subs.` and the field offered empty.
 2. **Given** the page rig with no stack, then the stopped end, **When** a committed test sets `Stop after (subs)` to `0` and presses `Start stacking` with `fetch` answering 400 `{"error": "subs must be a whole number from 1 to 100000"}`, then renders the stopped end, **Then** it asserts that the press sends one `POST /api/imaging/stack` with body exactly `{"gains":[1,1,1],"stretch":10,"subs":0}`, shows an alert reading exactly `subs must be a whole number from 1 to 100000` and calls no change; and that the stopped end's status reads exactly `Stack <id>: 12 subs stacked, 2 dropped. Saved runs/<id>/stack.fits and stack.png.`, with no text beginning `Stopped at the` and no text beginning `Stops at`.
 3. **Given** the simulated console, the Imaging page at 412 × 915 by day, **When** a committed browser test, its locators held to the region `Stack` but the night switch's, sets `Stop after (subs)` to `2`, presses `Start stacking`, waits for the status, screenshots the whole page by day, turns night mode on and screenshots it again, **Then** it asserts that the status reads `Stack <id>: 2 subs stacked, N dropped. Saved runs/<id>/stack.fits and stack.png.` within 45 s, N a whole number, with `Stopped at the 2 subs asked for.` and the field offered; that the day screenshot holds more than 100 pixels off red and the night one none, the stack's picture shown; and that its `finally` stops any stack.
 
@@ -403,11 +430,12 @@ and `npx playwright test e2e/stack-count.spec.ts`.
 
 - **The count reached while a sub is exposing, or with subs waiting**: the exposure is
   aborted and not counted, and the waiting subs are `unprocessed`, so `taken` can be a
-  few more than the count (US1-S1, US1-S2, run). The abort itself is read from the diff:
-  a stand-in sub in flight at the count changes `taken` by one at most.
-- **A count at or below the subs a running stack holds**: refused, the stack runs on
-  (US1-S4, run). **A raise once the stack's ending is marked**, by its count or a stop:
-  refused with the same words. Read from the diff.
+  few more than the count (US1-S1, US1-S2, run). A 10 s sub in flight at a count of 1 is
+  aborted: `taken` 1 (US1-S6, run).
+- **A count at or below the subs a running stack holds**: refused, the stack runs on,
+  its colour unchanged (US1-S4, run). **A raise once the stack is ending**, its ending
+  marked by its count or a stop, or its `ended_reason` set while it saves: refused with
+  the same words (US1-S5, run).
 - **A stack stopped before its count**: `stopped`, saved as today, its `options.subs`
   still the count asked for (run: the existing stop tests pass unchanged).
 - **Three failed subs before the count**: `camera`, as today (035 FR-018). Read, not run.
@@ -440,7 +468,8 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   (Owner approvals 3, 4.)
 - **FR-002**: A stack started with `subs` n SHALL end itself as soon as its n-th sub is
   stacked: its worker SHALL mark the ending `count` under the same lock under which it
-  counts that sub, make its picture, and abort the exposure in flight as `stop()` does;
+  counts that sub, abort the exposure in flight as `stop()` does once that lock is
+  released, and make its picture;
   the subs then waiting SHALL be `unprocessed`, and it SHALL be saved as a stop saves it
   (035 FR-035 to FR-038), with `stacked` n. This changes 035 FR-018, which reads "A stack
   SHALL end as `stopped` on `Stacker::stop()` and when an exposure ends aborted, and as
@@ -449,8 +478,11 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   flight, and answer once the stack has ended; nothing SHALL change in an ended stack's
   counts.": a stack also ends as `count`, and the first ending marked is its reason.
 - **FR-003**: On a running stack, `subs` above the subs it has stacked SHALL set or change
-  its count; `subs` at or below them, or sent once the stack's ending is marked, SHALL be
-  refused, 409 `the stack already holds {stacked} subs`, changing nothing. This changes 035
+  its count; `subs` at or below them, or sent once the stack is ending (its ending marked,
+  by its count or a stop, or its `ended_reason` set while it saves, its `state` still
+  `stacking`), SHALL be refused, 409 `the stack already holds {stacked} subs`, before its
+  `gains` and `stretch` are set, changing nothing. FR-001's range check comes first, so a
+  running stack answers `{"subs": 0}` 400 with FR-001's words. This changes 035
   FR-013's "with a stack running, a request naming `reject` or `focus_gate`, 409
   `the stack is running: stop it to change reject or focus_gate`, and any other request SHALL
   set the `gains` and `stretch` it names on that stack and answer its view": it also sets
@@ -479,7 +511,8 @@ and `npx playwright test e2e/stack-count.spec.ts`.
 **The page** (US3):
 
 - **FR-007**: The Stack block SHALL hold, while no stack runs, a number field
-  `Stop after (subs)`, empty at first, whose value, when not empty, `Start stacking` SHALL
+  `Stop after (subs)`, empty at first and emptied when a start answers 200, whose value,
+  when not empty, `Start stacking` SHALL
   send as `subs` after `gains` and `stretch`; while a stack with a count runs it SHALL read
   `Stops at {subs} stacked subs.`, and when one has ended `count`,
   `Stopped at the {subs} subs asked for.` A refusal's words SHALL show in the block's
@@ -509,8 +542,8 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   are the `mod` lines of `crates/finder/tests/console/main.rs` and
   `crates/finder/tests/mcp/main.rs`. Every other existing test passes unchanged (plan.md
   § Shapes that existing tests pin).
-- **SC-003**: A counted stack holds exactly its count, whether subs drop or wait (US1-S1,
-  US1-S2, US1-S4, US2-S1).
+- **SC-003**: A counted stack holds exactly its count, whether subs drop or wait, or a
+  raise comes once it is ending (US1-S1, US1-S2, US1-S4, US1-S5, US2-S1).
 - **SC-004**: On the simulated console the page stops a stack at its count and draws
   nothing off red at night (US3-S3).
 
