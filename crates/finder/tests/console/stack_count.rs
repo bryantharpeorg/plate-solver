@@ -2,7 +2,7 @@
 //! scripted solve outcomes and FITS layout. All waits use Tokio's paused clock;
 //! no production count or bound supplies an expected value.
 
-use std::{fs, path::PathBuf, time::Duration};
+use std::{fs, future::Future, path::PathBuf, time::Duration};
 
 use axum::{http::StatusCode, Router};
 use finder::imaging::{
@@ -24,7 +24,8 @@ const RANGE_ERROR: &str = "subs must be a whole number from 1 to 100000";
 const RUN_ERROR: &str = "an imaging run is running: stop it to change subs";
 
 async fn ok(app: &Router, method: &str, path: &str, body: Value) -> Value {
-    let (status, value) = request(app, method, path, body).await;
+    // The window observer places its own yields between complete route reads.
+    let (status, value) = tokio::task::unconstrained(request(app, method, path, body)).await;
     assert_eq!(status, StatusCode::OK, "{value}");
     value
 }
@@ -37,13 +38,25 @@ async fn refused(app: &Router, body: Value, status: StatusCode, error: &str) {
 
 /// Read the whole view so run conditions and stack conditions use the same read.
 async fn wait_view(app: &Router, done: impl Fn(&Value) -> bool) -> Value {
+    wait_view_with_fence(app, done, None).await
+}
+
+async fn wait_view_with_fence(
+    app: &Router,
+    done: impl Fn(&Value) -> bool,
+    mut fence: Option<&mut BlockingFence>,
+) -> Value {
     let mut last = Value::Null;
     for _ in 0..1200 {
         last = ok(app, "GET", "/api/imaging", Value::Null).await;
         if done(&last) {
             return last;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        if let Some(fence) = fence.as_mut() {
+            fence.tick(Duration::from_millis(100)).await;
+        } else {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
     panic!("imaging did not reach the awaited state within 120 s: {last}");
 }
@@ -242,7 +255,58 @@ enum EndingWindow {
     Saving,
 }
 
-async fn wait_window(app: &Router, window: EndingWindow) -> Value {
+/// A fence in a single-worker blocking pool. Queue the next fence before
+/// releasing this one, so a pixel pass, picture and final save cannot all finish
+/// between two reads, even when their tiny files are written before first poll.
+struct BlockingFence(std::sync::mpsc::Sender<()>);
+
+/// Keep the stand-in rig and its blocking work on a bounded, paused runtime.
+async fn with_blocking_pool(test: impl Future<Output = ()> + Send + 'static) {
+    tokio::task::spawn_blocking(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .max_blocking_threads(1)
+            .build()
+            .unwrap()
+            .block_on(test);
+    })
+    .await
+    .unwrap();
+}
+
+impl BlockingFence {
+    fn queue() -> (Self, tokio::sync::oneshot::Receiver<()>) {
+        let (release, held) = std::sync::mpsc::channel();
+        let (entered, ready) = tokio::sync::oneshot::channel();
+        tokio::task::spawn_blocking(move || {
+            let _ = entered.send(());
+            // Dropping the sender also releases the pool on an assertion failure.
+            let _ = held.recv();
+        });
+        (Self(release), ready)
+    }
+
+    async fn hold() -> Self {
+        let (fence, ready) = Self::queue();
+        ready.await.unwrap();
+        fence
+    }
+
+    async fn tick(&mut self, duration: Duration) {
+        let (next, ready) = Self::queue();
+        let previous = std::mem::replace(self, next);
+        previous.0.send(()).unwrap();
+        ready.await.unwrap();
+        let tick = tokio::time::sleep(duration);
+        // A deliberately held blocking job prevents automatic advancement.
+        // Drive the requested sleep explicitly on this paused test clock.
+        tokio::time::advance(duration).await;
+        tick.await;
+    }
+}
+
+async fn wait_window(app: &Router, window: EndingWindow, fence: &mut BlockingFence) -> Value {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let mut reads = 0;
     loop {
@@ -262,7 +326,7 @@ async fn wait_window(app: &Router, window: EndingWindow) -> Value {
         reads += 1;
         tokio::task::yield_now().await;
         if reads % 200 == 0 {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            fence.tick(Duration::from_millis(1)).await;
         }
     }
 }
@@ -270,46 +334,64 @@ async fn wait_window(app: &Router, window: EndingWindow) -> Value {
 /// S5: both the worker's marked ending and the finalizer's save refuse a raise.
 #[tokio::test(start_paused = true)]
 async fn refuses_a_raise_in_each_ending_window() {
-    for window in [EndingWindow::Marked, EndingWindow::Saving] {
-        let rig = stand_in_rig(
-            &format!("count-window-{window:?}"),
-            ScriptedSolver::new(),
-            None,
-        )
-        .await;
-        ok(&rig.app, "POST", ROUTE, json!({"subs":3})).await;
-        wait_stack(&rig.app, |s| s["stacked"] == 2).await;
-        wait_window(&rig.app, window).await;
-        refused(
-            &rig.app,
-            json!({"subs":8}),
-            StatusCode::CONFLICT,
-            "the stack already holds 3 subs",
-        )
-        .await;
-        let stack = wait_stack(&rig.app, |s| s["state"] == "ended").await;
-        assert_eq!(stack["options"]["subs"], 3);
-        assert_eq!(manifest(&rig, &stack)["options"]["subs"], 3);
-    }
+    with_blocking_pool(async {
+        for window in [EndingWindow::Marked, EndingWindow::Saving] {
+            let rig = stand_in_rig(
+                &format!("count-window-{window:?}"),
+                ScriptedSolver::new(),
+                None,
+            )
+            .await;
+            ok(&rig.app, "POST", ROUTE, json!({"subs":3})).await;
+            wait_stack(&rig.app, |s| s["stacked"] == 2).await;
+            let mut fence = BlockingFence::hold().await;
+            wait_window(&rig.app, window, &mut fence).await;
+            refused(
+                &rig.app,
+                json!({"subs":8}),
+                StatusCode::CONFLICT,
+                "the stack already holds 3 subs",
+            )
+            .await;
+            drop(fence);
+            let stack = wait_stack(&rig.app, |s| s["state"] == "ended").await;
+            assert_eq!(stack["options"]["subs"], 3);
+            assert_eq!(manifest(&rig, &stack)["options"]["subs"], 3);
+        }
+    })
+    .await;
 }
 
 /// S6: a ten-second sub in flight must be aborted before it becomes a taken sub.
 #[tokio::test(start_paused = true)]
 async fn aborts_the_exposure_in_flight_at_the_count() {
-    let rig = stand_in_rig("count-abort", ScriptedSolver::new(), None).await;
-    ok(
-        &rig.app,
-        "PUT",
-        "/api/imaging/settings",
-        json!({"exposure_ms":10000}),
-    )
+    with_blocking_pool(async {
+        let rig = stand_in_rig("count-abort", ScriptedSolver::new(), None).await;
+        ok(
+            &rig.app,
+            "PUT",
+            "/api/imaging/settings",
+            json!({"exposure_ms":10000}),
+        )
+        .await;
+        ok(&rig.app, "POST", ROUTE, json!({"subs":1})).await;
+        // Do not let a camera tick race ahead of a file/pixel completion that
+        // has not yet been observed by the worker under a busy test runner.
+        let mut fence = BlockingFence::hold().await;
+        let view = wait_view_with_fence(
+            &rig.app,
+            |v| v["stack"]["state"] == "ended",
+            Some(&mut fence),
+        )
+        .await;
+        drop(fence);
+        let stack = &view["stack"];
+        assert_eq!(stack["ended_reason"], "count");
+        assert_eq!(stack["stacked"], 1);
+        assert_eq!(stack["taken"], 1);
+        assert_eq!(stack["dropped"]["unprocessed"], 0);
+    })
     .await;
-    ok(&rig.app, "POST", ROUTE, json!({"subs":1})).await;
-    let stack = wait_stack(&rig.app, |s| s["state"] == "ended").await;
-    assert_eq!(stack["ended_reason"], "count");
-    assert_eq!(stack["stacked"], 1);
-    assert_eq!(stack["taken"], 1);
-    assert_eq!(stack["dropped"]["unprocessed"], 0);
 }
 
 /// S7: scripted run steps hold focus before the console's real stack starts.
