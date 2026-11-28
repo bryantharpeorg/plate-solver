@@ -499,7 +499,7 @@ export interface StackView {
   state: "stacking" | "ended";
   id: string;
   started_at: number;
-  options: { reject: boolean; focus_gate: boolean; gains: [number, number, number]; stretch: number };
+  options: { reject: boolean; focus_gate: boolean; gains: [number, number, number]; stretch: number; subs?: number };
   taken: number;
   stacked: number;
   queued: number;
@@ -508,7 +508,7 @@ export interface StackView {
   missing?: ("dark" | "flat" | "bad_pixels")[];
   focus_median_arcsec?: number;
   preview?: string;
-  ended_reason?: "stopped" | "camera";
+  ended_reason?: "stopped" | "camera" | "count";
   error?: string;
   files?: { fits?: string; png?: string; json: string };
   save_error?: string;
@@ -519,6 +519,7 @@ export interface StackStart {
   focus_gate?: boolean;
   gains?: [number, number, number];
   stretch?: number;
+  subs?: number;
 }
 
 // Tracking steered by the subs, carried by the imaging and session views (040).
