@@ -5,9 +5,12 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # ("Planet tracking", their pick from the seat's list after a field night), from a probe
 # of that day on the branch `probe/060` cut from f6d4f5fd; cynical review r1 folded the
 # same day, its stories built again from this text on `probe/060` (07b2336a sets the
-# tree back to f6d4f5fd; tip 0d01ed22; plan.md § What was run and what was read). Every
-# `path:line` here was read at f6d4f5fd. None of the seven owner decisions is answered
-# yet; the scenarios are written to each recommendation.
+# tree back to f6d4f5fd; tip 0d01ed22; plan.md § What was run and what was read).
+# Probe round 1 built the four stories again from this text alone on `probe/060-r1`
+# (from 7a563ab0, tip 26c7e0ba: 0 blocking, 12 clarity), folded 2026-11-28 with its
+# proofs on the same branch (tip 23ab121a). Every `path:line` here was read at
+# f6d4f5fd. None of the seven owner decisions is answered yet; the scenarios are
+# written to each recommendation.
 # 012 is named for the catalog, the session, search and push-to guidance; 013 for the
 # simulator and the live loop; 014 for GoTo; 015 and 038 for Track and the followed push;
 # 016 for MCP; 019 for the night rule; 032, 036 and 041 for the imaging solve's hint, the
@@ -130,6 +133,16 @@ on it, and Track holds it as it moves against the stars.
 - Q: What did the finder camera see near Saturn on the night? → A: 1 to 16 stars at
   1.5 s; the pointing went stale at 1 star; Track's GoTo ended `failed after 5
   corrections`. Owner decision 4 holds the night and the probe's narrow-field measure.
+
+### Session 2026-11-28 (probe round 1, folded)
+
+- Q: Is the sign of Uranus's 0.015 term right? → A: It stays as plan.md § Interfaces
+  writes it. No local source prints Schlyter's terms: Astronomy Engine 2.1.19 cites
+  Schlyter only for Saturn's magnitude. At the scenarios' times the turned sign is 4
+  to 10 times nearer Astronomy Engine (7.5″, 21.0″ and 8.6″ against 69.2″, 86.2″ and
+  69.3″), but from 2026 to 2036, every 5 days, its worst is 2.96′ against 1.45′ as
+  written (run, plan.md § What was run). plan.md § Read from the diff names it, and
+  owner decision 2's figures stand.
 
 ## Owner decisions
 
@@ -435,8 +448,9 @@ gate's nextest command runs it; during development,
    **When** a committed test reads each planet's entry's `place` at each of the three
    times, and Venus's at Meeus 33.a's time precessed to that date with
    `sky::precess_from_j2000`, **Then** it asserts that each of the 21 places has a right
-   ascension in [0°, 360°) and is within 150″ of its reference place, and that Venus's
-   at Meeus 33.a's time is within 150″ of 316.172725°, −18.888011°.
+   ascension in [0°, 360°) and is within 150″ of its reference place, that Mercury's
+   place at START is within 20″ of Astronomy Engine's, and that Venus's at Meeus
+   33.a's time is within 150″ of 316.172725°, −18.888011°.
 2. **Given** `targets::planets()` and `Body::named`, **When** a committed test reads the
    seven entries and serializes Saturn's and `targets::find("M42")`'s, and calls
    `Body::named` with `saturn`, ` SATURN `, `Saturn`, `Moon`, `Sun`, `Pluto` and the
@@ -445,12 +459,12 @@ gate's nextest command runs it; during development,
    in the same place, `code` and `kind` `Planet`, `family` `Family::Planet`, no common
    name, and `messier`, `mag`, `major_arcmin`, `minor_arcmin` and `pa_deg` none; that
    Saturn's JSON has `"body":"saturn"` and `"family":"planet"` and no `"at"` key, and
-   M42's no `"body"` key; and that `Body::named` answers Saturn for the first three and
-   none for the last four.
+   M42's no `"body"` key; that `Body::named` answers Saturn for the first three and
+   none for the last four; and that each entry's `ra_deg` is in [0°, 360°).
 3. **Given** Saturn's entry and M42, **When** a committed test reads Saturn's `place` at
    START and at START + 86,400 s, `at(START)` of it and that target's `place(START)`,
    and M42's `place` and `at` at START and at START + 86,400 s, **Then** it asserts that
-   Saturn's two places are each within 150″ of Astronomy Engine's at those times and
+   Saturn's places at START and a day on are each within 15″ of Astronomy Engine's and
    290.24″ apart within 5″; that `at(START)` has `ra_deg` and `dec_deg` equal to
    `place(START)` within 10⁻⁹°, `constellation` `Psc`, and a `place(START)` equal to
    them within 10⁻⁹°; and that M42's place is its `ra_deg` and `dec_deg` exactly at
@@ -499,11 +513,14 @@ them; during development,
    its read, and that each has `rise` < `transit` < `set`.
 3. **Given** the GoTo rig at START at 50° up and azimuth 120°, its second sync taken
    (`rig.second()`), **When** a committed test sets the target `Jupiter`, posts
-   `/api/goto` and waits for its last progress with a minimum altitude of 15°, **Then**
-   it asserts that the last progress has `state` `done` and `error_arcsec` under 60, and
-   that the simulator's eyepiece (`rig.sim.telescope().eyepiece`) is within 60″ of
-   Jupiter's entry's `place` at the rig's time then and within 210″ of Astronomy
-   Engine's Jupiter at START.
+   `/api/goto` and waits for its last progress with a minimum altitude of 15°, then
+   starts a GoTo with `GoTo::start_target` on Jupiter's entry from `targets::planets()`
+   and waits for its last progress, **Then** it asserts that the first GoTo's last
+   progress has `state` `done` and `error_arcsec` under 60, and that the simulator's
+   eyepiece (`rig.sim.telescope().eyepiece`) is then within 60″ of Jupiter's entry's
+   `place` at the rig's time and within 210″ of Astronomy Engine's Jupiter at START;
+   and that the second ends `done` with the eyepiece within 210″ of Astronomy Engine's
+   Jupiter at START, and the session's `guidance.separation_deg` is under 0.05°.
 4. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, the
    simulated mount with no rate error, **When** a committed test lets Track run for
    1,800 s of paused time with no pointing given, **Then** it asserts that Track's state
@@ -513,11 +530,13 @@ them; during development,
 5. **Given** the GoTo rig at VENUS_HOUR at 20.4° up and azimuth 100.3°, the simulator's
    eyepiece put on Venus's entry's place then and the first sync taken (`rig.sync()`),
    **When** a committed test sets the target `Venus`, sends `POST /api/track` with
-   `{"on":true}`, sets the node's frame interval to 2 s (`rig.controls`) and lets the
-   live loop run until VENUS_HOUR + 1200 s of paused time, **Then** it asserts that the
-   answer is 200, that the session's `track.state` is then `tracking`, and that the
-   eyepiece is under 30″ from Astronomy Engine's Venus at VENUS_HOUR + 1200 s and over
-   30″ from Astronomy Engine's Venus at VENUS_HOUR.
+   `{"on":true}` (Track first runs a GoTo there), sets the node's frame interval to 2 s
+   (`rig.controls`) and lets the live loop run until VENUS_HOUR + 1200 s of paused
+   time, **Then** it asserts that the answer is 200, that the session's `track.state`
+   is then `tracking`, that the eyepiece (`rig.sim.telescope().eyepiece`, as in US2-S3)
+   is under 30″ from Astronomy Engine's Venus at VENUS_HOUR + 1200 s and over 30″ from
+   Astronomy Engine's Venus at VENUS_HOUR, and that the session's `track.target` is
+   within 30″ of Astronomy Engine's Venus at VENUS_HOUR + 1200 s.
 6. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s on,
    **When** a committed test calls `Tracker::follow` with that target's `ra_deg` + 0.1°
    and `dec_deg` − 0.05° and reads `Tracker::target` at once and 1800 s of paused time
@@ -614,9 +633,9 @@ in `crates/finder/web`.
 2. **Given** the repository's `crates/finder/README.md` and `GLOSSARY.md`, **When** a
    committed test reads them, **Then** it asserts that the README has the heading
    `## Planets` after `## API` and before `## Simulated night and live stream`, holds
-   each of FR-012's six sentences quoted there, and that the glossary holds the
-   **Planet** entry's first line and the **Followed push** entry's new sentence as
-   FR-013 writes them.
+   each of FR-012's six sentences quoted there, and that the glossary holds
+   `**Planet**:` and on the next line FR-013's words; **Target**'s new words; and
+   **Followed push**'s new sentence, as FR-013 writes them.
 3. **Given** the page rig with the target sheet open over a session with no target,
    answering `/api/targets?` with Jupiter's answer and the class `pointable`, and the
    session's `PUT` with Jupiter's answer, **When** a committed test reads the sheet's
@@ -661,7 +680,8 @@ in `crates/finder/web`.
   at START), so neither GoTo nor Track starts toward it.
 - **A planet across 0h.** Neptune and Saturn sit near 0h in 2026: every place's right
   ascension is wrapped into [0°, 360°) (US1-S1, whose places at START and LATER are
-  moved on from the entries' places at J2000.0 across 0h).
+  moved on from the entries' places at J2000.0 across 0h; US1-S2, the entries' own,
+  five of which `Body::place` would leave negative unwrapped).
 - **A planet that turns back.** At a stationary point a planet's motion reverses; the
   general rule reads the place at each moment, so nothing changes for it.
 - **Rising and setting.** A planet's rise, transit and set are worked from its places of
@@ -717,8 +737,9 @@ in `crates/finder/web`.
   position as the negative of the Sun's, one light-time step (the planet where it was
   when its light left it, at 173.1446327 AU a day), the general precession in longitude,
   3.82394 × 10⁻⁵° a day, taken back to J2000.0, and the J2000 obliquity, 23.43928°. Each
-  place SHALL be within 150″ of Astronomy Engine 2.1.19's at the scenarios' times
-  (owner decision 2).
+  place SHALL be within 150″ of Astronomy Engine 2.1.19's at the scenarios' times,
+  Mercury's at START within 20″ and Saturn's at START and a day on within 15″, which
+  the light-time step and Saturn's terms need (owner decision 2).
 - **FR-003**: `targets::Target` SHALL gain `body: Option<Body>`, serialized only when
   some, and `at: f64`, never serialized. The invariant: a target's `ra_deg` and
   `dec_deg` are its place at `at`; a writer of a place holds it with `Target::hold` at
@@ -843,8 +864,9 @@ in `crates/finder/web`.
   existing tests pin). The only edits to existing test files are the `mod` lines of
   `crates/finder/tests/console/main.rs`, `crates/finder/tests/motion/main.rs` and
   `crates/finder/tests/mcp/main.rs`.
-- **SC-003**: Every planet's place is within 150″ of Astronomy Engine's at three times
-  and Venus's within 150″ of Meeus's example (US1-S1), and a held place moves within 1″
+- **SC-003**: Every planet's place is within 150″ of Astronomy Engine's at three times,
+  Mercury's at START within 20″, and Venus's within 150″ of Meeus's example (US1-S1),
+  Saturn's within 15″ at START and a day on (US1-S3), and a held place moves within 1″
   of Astronomy Engine's motion (US1-S4, US2-S6).
 - **SC-004**: A GoTo lands within 60″ of Jupiter's place (US2-S3); Track holds Venus
   within 30″ of Astronomy Engine's moving Venus with no pointing for 1,800 s (US2-S4)
@@ -904,12 +926,13 @@ US4:
   persona: haiku-implementer
 ```
 
-Four stories, each built from this text on the probe and measured from the story before
-it (plan.md § Plan traps 2): US1 the places, 20,260 B (30.9 % of 65,536 B); US2 the
-session, guidance, GoTo and Track, 23,855 B (36.4 %); US3 search and the imaging
-readers, 24,074 B (36.7 %); US4 MCP, the README, the glossary and the page, 22,476 B
-(34.3 %), `dist` 1,109 B more. At the factory's worst overrun seen, 1.35 times, the
-largest is US3 at 32,500 B (49.6 %), each under the 60 % line (39,321 B). Each merges
+Four stories, each built from this text alone on probe round 1 and measured from the
+story before it with the fold's tests in place (plan.md § Plan traps 2): US1 the places,
+22,356 B (34.1 % of 65,536 B); US2 the session, guidance, GoTo and Track, 25,245 B
+(38.5 %); US3 search and the imaging readers, 24,691 B (37.7 %); US4 MCP, the README,
+the glossary and the page, 23,689 B (36.1 %), `dist` 1,109 B more. At the factory's
+worst overrun seen, 1.35 times, the largest is US2 at 34,081 B (52.0 %), each under the
+60 % line (39,321 B). Each merges
 after the one before (`depends_on_merged`): US2 finds US1's entries and reads US1's
 `place`, `at` and `hold`; US3 lists US2's entries and reads the session's owned target;
 US4's tools, words and page read US3's routes, and its browser test needs them.

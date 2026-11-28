@@ -7,12 +7,16 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at f6d4f5fd;
 - 052 to 055 have landed and the trio is re-anchored on that `main`, with FR-003's
-  invariant placed in 055's nudge and US2-S7 added: not yet;
-- the owner decisions in spec.md are settled: not yet, none of the seven answered;
+  invariant placed in 055's nudge and US2-S7 added: not yet (052 to 054 have landed;
+  waits for 055 to land and the seat's re-anchor);
+- the owner decisions in spec.md are settled: not yet, none of the seven answered here;
+  waits for the flip ask, where the seat writes the owner's answers;
 - every story has been probe-built from this text: met for fold r1 on `probe/060`
-  (07b2336a to 0d01ed22), to run again after the re-anchor;
-- the page half has run once: met on the probe (`CI=1 npm run e2e` at each story's
-  tip), to run again on the re-anchored base;
+  (07b2336a to 0d01ed22) and for probe round 1 on `probe/060-r1` (7a563ab0 to
+  26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a; to run again
+  after the re-anchor;
+- the page half has run once: met on both probes (`CI=1 npm run e2e` at each story's
+  tip and at 23ab121a), to run again on the re-anchored base;
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
@@ -84,8 +88,9 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   US2-S5 setting the node's frame interval to 2 s with `rig.controls` once Track is on
   (a quarter of the live solves of the rig's 500 ms), and add `mod planets;` to
   `crates/finder/tests/motion/main.rs` after `mod night;`
-  (`crates/finder/tests/motion/main.rs:19`). On US1 all four fail: `find` has no
-  `Jupiter` or `Venus` (run).
+  (`crates/finder/tests/motion/main.rs:19`). On US1, US2-S3 and US2-S5 fail in `find`
+  (`unknown target`); US2-S4 ends 92.5″ from Astronomy Engine's Venus 1,800 s on;
+  US2-S6's followed place does not move (run).
 
 ### Implementation
 
@@ -124,7 +129,7 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   and US3-S4, and add `mod planet_readers;` to `crates/finder/tests/motion/main.rs`
   after `mod night;`. On US2 the binary does not build (`target_at` is no member of
   `Steered`); without US3-S4's test, US3-S2 fails with an offset of 184.3″ and US3-S3
-  with the hint's source `target` (run).
+  fails at its second solve, which the `target` hint does not solve (run).
 
 ### Implementation
 
