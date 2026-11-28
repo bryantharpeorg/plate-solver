@@ -6,7 +6,7 @@ use std::{
     collections::VecDeque,
     io::Write,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::Instant,
 };
 
@@ -21,6 +21,7 @@ use crate::{
         fits, focus,
         frames::FrameView,
         preview,
+        run::MAX_SUBS,
         solver::{
             HintSource, ImagingSolve, ImagingSolver, Region, SolveError, SolveFrame, SolveHint,
         },
@@ -60,12 +61,15 @@ pub struct StartRequest {
     pub gains: Option<[f64; 3]>,
     #[serde(default, deserialize_with = "super::super::present_value")]
     pub stretch: Option<f64>,
+    /// End the stack once this many subs are stacked.
+    #[serde(default, deserialize_with = "super::super::present_value")]
+    pub subs: Option<u32>,
 }
 
 impl<'de> Deserialize<'de> for StartRequest {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Require an object before the derived field checks: serde's ordinary
-        // struct visitor also accepts a sequence of the four field values.
+        // struct visitor also accepts a sequence of the field values.
         let object = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
         Self::deserialize(serde_json::Value::Object(object)).map_err(serde::de::Error::custom)
     }
@@ -77,6 +81,9 @@ pub struct OptionsView {
     pub focus_gate: bool,
     pub gains: [f64; 3],
     pub stretch: f64,
+    /// The count it ends at; absent for a stack that runs until stopped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subs: Option<u32>,
 }
 
 /// Subs not stacked, by reason. Every key is always written, in this order.
@@ -344,7 +351,7 @@ impl Stacker {
         })
     }
 
-    /// Start a stack, or change the gains and stretch of the one running.
+    /// Start a stack, or change the gains, stretch and count of the one running.
     pub async fn start(
         self: &Arc<Self>,
         request: StartRequest,
@@ -366,6 +373,24 @@ impl Stacker {
                 "stretch must be a number from 1 to 1000",
             ));
         }
+        if request.subs.is_some_and(|n| !(1..=MAX_SUBS).contains(&n)) {
+            return Err(Refusal::bad_request(
+                "subs must be a whole number from 1 to 100000",
+            ));
+        }
+        if request.subs.is_some()
+            && self
+                .imaging
+                .run
+                .get()
+                .and_then(Weak::upgrade)
+                .and_then(|runner| runner.view())
+                .is_some_and(|run| run.state != "ended")
+        {
+            return Err(Refusal::conflict(
+                "an imaging run is running: stop it to change subs",
+            ));
+        }
         let running = {
             let mut counts = self.counts.lock().expect("stack counts");
             if let Some(run) = counts.as_mut().filter(|run| run.view.state == "stacking") {
@@ -373,6 +398,18 @@ impl Stacker {
                     return Err(Refusal::conflict(
                         "the stack is running: stop it to change reject or focus_gate",
                     ));
+                }
+                if let Some(subs) = request.subs {
+                    if subs <= run.view.stacked
+                        || run.ending.is_some()
+                        || run.view.ended_reason.is_some()
+                    {
+                        return Err(Refusal::conflict(format!(
+                            "the stack already holds {} subs",
+                            run.view.stacked
+                        )));
+                    }
+                    run.view.options.subs = Some(subs);
                 }
                 if let Some(gains) = request.gains {
                     run.view.options.gains = gains;
@@ -443,6 +480,7 @@ impl Stacker {
                 focus_gate: request.focus_gate.unwrap_or(true),
                 gains: request.gains.unwrap_or([1.0; 3]),
                 stretch: request.stretch.unwrap_or(display::DEFAULT_STRETCH),
+                subs: request.subs,
             },
             taken: 0,
             stacked: 0,
@@ -762,12 +800,7 @@ impl Stacker {
     fn end(&self, reason: &'static str, error: Option<String>) -> bool {
         let mut counts = self.counts.lock().expect("stack counts");
         let run = counts.as_mut().expect("a started stack");
-        if run.view.state == "ended" || run.ending.is_some() {
-            return false;
-        }
-        run.ending = Some(Ending { reason, error });
-        run.stopping.send_replace(true);
-        true
+        mark(run, reason, error)
     }
 
     async fn take_subs(
@@ -922,6 +955,16 @@ impl Stacker {
     }
 }
 
+/// Mark an ending under the counts lock the caller already holds.
+fn mark(run: &mut Run, reason: &'static str, error: Option<String>) -> bool {
+    if run.view.state == "ended" || run.ending.is_some() {
+        return false;
+    }
+    run.ending = Some(Ending { reason, error });
+    run.stopping.send_replace(true);
+    true
+}
+
 fn state_words(view: &ImagingView) -> String {
     match view.state {
         "no_link" => "the scope node is not connected".to_string(),
@@ -1051,7 +1094,7 @@ impl Worker {
                 last.outcome = outcome;
                 last.took_ms = began.elapsed().as_secs_f64() * 1000.0;
             }
-            let display = {
+            let (display, counted) = {
                 let mut counts = self.stacker.counts.lock().expect("stack counts");
                 let run = counts.as_mut().expect("the working stack");
                 let record = run
@@ -1090,10 +1133,17 @@ impl Worker {
                 if last.is_some() {
                     view.last = last;
                 }
-                result.is_ok()
+                let counted =
+                    result.is_ok() && view.options.subs.is_some_and(|n| view.stacked >= n);
+                let display = result.is_ok()
                     && (run.waiting.is_empty()
-                        || view.stacked - run.displayed_subs >= DISPLAY_EVERY)
+                        || view.stacked - run.displayed_subs >= DISPLAY_EVERY
+                        || counted);
+                (display, counted && mark(run, "count", None))
             };
+            if counted {
+                self.stacker.imaging.abort().await;
+            }
             if let Ok(accepted) = result {
                 // Only an accepted sub measures the aim point; page solve and
                 // kept scale are untouched. No stack lock is held here.
