@@ -158,7 +158,7 @@ page's tools below):
 - `list_calibration` reads the calibration library's master darks and master flats, the set being taken and what matches the latest imaging frame, as `GET /api/imaging/calibration` does.
 - `take_darks` takes the body of `POST /api/imaging/calibration/darks`, including `anyway`, and answers once the set has started; read its progress with `list_calibration`.
 - `take_flats` takes the body of `POST /api/imaging/calibration/flats`, including `darks` and `anyway`, and answers once the step has started; read its progress with `list_calibration`.
-- `set_stacking` takes `on` to start or stop the live stack as the page does, with `reject`, `focus_gate`, `gains` and `stretch` on a start, and `gains` and `stretch` on a running stack; it answers the stack's view or the route's refusal as a tool error.
+- `set_stacking` takes `on` to start or stop the live stack as the page does, with `reject`, `focus_gate`, `gains`, `stretch` and `subs` on a start, and `gains`, `stretch` and `subs` on a running stack; it answers the stack's view or the route's refusal as a tool error.
 - `get_stack` reads the stack's state, counts and dropped subs by reason, with its picture as a colour JPEG at most 1024 wide when it has one, or `{"state":"none"}` before any stack.
 - `set_steering` takes any of `on`, `smear_px`, `step_share` and `rate_share`, as `PUT /api/imaging/steering` does, and answers the imaging view or the route's refusal as a tool error.
 - `start_imaging_run` moves the telescope to the session's target and starts an imaging run as `POST /api/imaging/run` does, with optional `subs`, `duration_s` and `keep_subs`; it is rate-limited and logged, and answers at once in `slewing`.
@@ -374,7 +374,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `DELETE /api/imaging/calibration/{id}` | Remove a master dark or master flat and its files, or stop or drop the set with that id. Answers 200 with the calibration object, 404 for an unknown id. Same-origin writes only. |
 | `POST /api/imaging/calibration/darks` | JSON `{"count":N}`, N from 3 to 64. Cover the telescope first. Takes one offset frame and N darks at the settings in force, checks that they are dark, and adds their master dark and its bad-pixel map; progress is `set`. `"anyway":true` takes them whatever the check says. Same-origin writes only. |
 | `POST /api/imaging/calibration/flats` | JSON `{"count":N,"label":"..."}` with a flat panel lit: finds the exposure and takes N flats. Then, with the telescope covered, `{"darks":true}`, with `"anyway":true` to pass the dark test: takes their darks and adds the master flat. Same-origin writes only. |
-| `POST /api/imaging/stack` | JSON object, every key optional: `reject`, `focus_gate`, `gains` (three numbers from 0.1 to 10), `stretch` (1 to 1000). Start the live stack; on a running stack, change `gains` and `stretch`. Answers 200 with the imaging view, 400 or 409 with a JSON `error`. Same-origin writes only. |
+| `POST /api/imaging/stack` | JSON object, every key optional: `reject`, `focus_gate`, `gains` (three numbers from 0.1 to 10), `stretch` (1 to 1000), `subs` (a whole number from 1 to 100000: end at that many stacked). Start the live stack; on a running stack, change `gains`, `stretch` and `subs`. Answers 200 with the imaging view, 400 or 409 with a JSON `error`. Same-origin writes only. |
 | `DELETE /api/imaging/stack` | No body. Stop the live stack and save it; answers 200 with the imaging view once its files are written: `stack.json`, and with a sub stacked `stack.fits` and `stack.png`; `stack.save_error` when they could not be. On a node that has stopped answering, the abort of the sub in flight is given up after 5 s and the stop answers then. Same-origin writes only. |
 | `GET /api/imaging/stack/preview.jpg` | The stack's latest picture, a colour JPEG at most 1920 wide; 404 before there is one. |
 | `PUT /api/imaging/steering` | JSON with any of `on` (true or false), `smear_px` (0.1 to 20), `step_share` and `rate_share` (each 0 to 1). Whether the subs steer the tracker during a stack, how many pixels the field may turn at the corner of a sub in one exposure, and the shares of a tracking error and of a drift that one gap takes out. Answers 200 with the imaging view. Run-only: on, 6 px, 0.5 and 0.3 at every start. Same-origin writes only. |
@@ -1650,7 +1650,7 @@ stack keys (optional keys are absent until known):
 - `reference`: its `frame_id`, `width`, `height`, `ra_deg`, `dec_deg`, `up_east_of_north_deg`, `arcsec_per_px` and `exposure_ms`.
 - `last`: the last sub reaching the solver, with `frame_id`, `outcome`, `took_ms`, and when known `turn_deg`, `shift_px` (x, y), `rejected_px` and `focus_arcsec`.
 - `missing`, `focus_median_arcsec` and `preview`, the latest picture's URL with a counter that changes whenever a picture is made.
-- `ended_at`, `ended_reason` (`stopped` or `camera`), `error`, `files` and `save_error`.
+- `ended_at`, `ended_reason` (`stopped`, `camera` or `count`), `error`, `files` and `save_error`.
 
 Before a stack exists the imaging and session views omit `stack`;
 `get_stack` answers `{"state":"none"}`. Its picture, when kept, is a second
@@ -1725,6 +1725,45 @@ milliseconds from taking the sub off the queue through its outcome,
 including solving and calibration. The picture the worker makes after
 that sub is not included. Read `behind` too: it exposes processing that
 cannot keep pace with the camera.
+
+### A count
+
+A start with `subs`, a whole number from 1 to 100000, ends the stack by
+itself once that many subs are stacked, with `ended_reason` `count`, and
+saves it as a stop does. A dropped sub does not count. The sub being
+exposed then is aborted and a sub still waiting is `unprocessed`, so
+`taken` can be a few more than `subs`. On a running stack `subs` sets the
+count, or changes it; a count at or below the subs already stacked, or
+sent once the stack is ending, is refused with
+`the stack already holds {n} subs`. The view's and `stack.json`'s
+`options` carry `subs` only when a count was given; without one the stack
+runs until it is stopped. An imaging run keeps its own `subs`, which it
+checks each time it reads the stack.
+
+### The longest exposure a stack keeps to
+
+A stack's subs are held to the longest exposure for the hour ahead at the
+steering's corner smear, `smear_px`, 6 px unless set (see Tracking steered
+by the subs), measured from the set point to the farthest corner of the
+region read out, at its binning. A longer exposure is halved when the
+stack starts, the stack waits while the limit now is under half its
+exposure, and the Imaging page warns while the limit now is under it.
+Track's `Longest exposure (1 px smear)` is the same field rotation for one
+pixel at half the sensor's diagonal. For a full frame at binning 1 with
+the set point at the centre the two differ only by their smears, a ratio
+of 6 at the default; a region, a binning or a set point off the centre
+changes that ratio. So a sub longer than Track's reading can still be
+within the stack's limit: its corners smear by more than a pixel, and by
+less than `smear_px`. On the field kit's imaging camera, at 0.5475″ a
+pixel, 6 px is about 3.3″, two thirds of the stars' width on a field
+night. To hold subs to Track's reading, set `smear_px` to 1 before
+starting.
+
+Both limits are field rotation alone: neither limit measures drift during
+a sub, from tracking error or wind. On a field night of 5 s subs, stars
+were elongated by 1.17 to 1.25 alike at the centre and the corners, which
+field rotation does not do. The focus gate is the one check that drops a
+sub for its stars, and it drops only a sub it judges soft.
 
 ## Tracking steered by the subs
 
