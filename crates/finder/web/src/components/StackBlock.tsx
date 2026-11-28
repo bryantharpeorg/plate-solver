@@ -1,6 +1,6 @@
 // The Imaging page's live stack (035).
 import { useLayoutEffect, useState } from "react";
-import { deleteImagingStack, postImagingStack, type ImagingView, type StackDropped } from "../api";
+import { deleteImagingStack, postImagingStack, type ImagingView, type StackDropped, type StackStart } from "../api";
 import { useColourHold } from "../useColourHold";
 
 const DROPPED: [keyof StackDropped, string][] = [
@@ -18,6 +18,8 @@ const DROPPED: [keyof StackDropped, string][] = [
   ["not_steady", "while the mount was not steady"],
 ];
 const MISSING = { dark: "a master dark", flat: "a master flat", bad_pixels: "a bad-pixel map" };
+const FIELD =
+  "h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 function exposure(seconds: number): string {
   const whole = Math.floor(seconds);
@@ -33,6 +35,7 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
   const green = gains?.[1] ?? 1;
   const blue = gains?.[2] ?? 1;
   const [draft, setDraft] = useState([String(red), String(green), String(blue), String(stretch)]);
+  const [count, setCount] = useState("");
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -55,8 +58,18 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
     }
     onChange();
   };
-  const apply = () =>
-    postImagingStack({ gains: [Number(draft[0]), Number(draft[1]), Number(draft[2])], stretch: Number(draft[3]) });
+  const colour = (): StackStart => ({
+    gains: [Number(draft[0]), Number(draft[1]), Number(draft[2])],
+    stretch: Number(draft[3]),
+  });
+  const apply = () => postImagingStack(colour());
+  // The field's count rides on a start only when the observer typed one. An accepted start
+  // empties it; a refused one keeps it for the next press.
+  const start = async () => {
+    const view = await postImagingStack(count.trim() === "" ? colour() : { ...colour(), subs: Number(count) });
+    setCount("");
+    return view;
+  };
   const running = stack?.state === "stacking";
   const dropped = stack ? DROPPED.reduce((sum, [key]) => sum + (stack.dropped[key] ?? 0), 0) : 0;
   const parts = stack
@@ -80,11 +93,17 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
           {!!stack.missing?.length && (
             <p className="quiet">{`Stacked without ${stack.missing.map((key) => MISSING[key]).join(", ")}.`}</p>
           )}
+          {stack.options.subs !== undefined && (
+            <p className="quiet">{`Stops at ${stack.options.subs} stacked subs.`}</p>
+          )}
         </>
       )}
       {stack?.state === "ended" && (
         <>
           <p role="status">{`Stack ${stack.id}: ${stack.stacked} subs stacked, ${dropped} dropped.${stack.files?.fits && stack.files.png ? ` Saved ${stack.files.fits} and stack.png.` : ""}`}</p>
+          {stack.ended_reason === "count" && stack.options.subs !== undefined && (
+            <p className="quiet">{`Stopped at the ${stack.options.subs} subs asked for.`}</p>
+          )}
           {stack.ended_reason === "camera" && <p role="alert">{`Stacking stopped: ${stack.error}.`}</p>}
           {stack.save_error && <p role="alert">{`The stack was not saved: ${stack.save_error}.`}</p>}
         </>
@@ -102,11 +121,26 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
                 step="any"
                 value={draft[index]}
                 onChange={(event) => setDraft(draft.map((value, i) => (i === index ? event.target.value : value)))}
-                className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className={FIELD}
               />
             </label>
           ))}
         </div>
+        {!running && (
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold text-ink-2">Stop after (subs)</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100000}
+              step={1}
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+        )}
         <div className="flex flex-wrap gap-3">
           {running ? (
             <>
@@ -118,7 +152,7 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
               </button>
             </>
           ) : (
-            <button type="button" className="button button-primary" disabled={pending} onClick={() => void send(apply)}>
+            <button type="button" className="button button-primary" disabled={pending} onClick={() => void send(start)}>
               Start stacking
             </button>
           )}
