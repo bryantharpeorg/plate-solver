@@ -12,6 +12,7 @@ import {
 import { useColourHold } from "../useColourHold";
 import { useImaging } from "../useImaging";
 import { CalibrationBlock } from "./CalibrationBlock";
+import { CentreBlock } from "./CentreBlock";
 import { FocusBlock } from "./FocusBlock";
 import { ImagingSolveBlock } from "./ImagingSolveBlock";
 import { ImagingRunBlock } from "./ImagingRunBlock";
@@ -318,6 +319,14 @@ export function ImagingPage({
       {view?.state === "ready" && (
         <>
           <ImagingSolveBlock view={view} refresh={refresh} />
+          <CentreBlock
+            view={view}
+            session={session}
+            onChange={() => {
+              onChange?.();
+              void refresh();
+            }}
+          />
           <FocusBlock view={view} refresh={refresh} />
           {view.calibration && <CalibrationBlock calibration={view.calibration} onChange={refresh} />}
           <StackBlock view={view} night={night} onChange={refresh} />

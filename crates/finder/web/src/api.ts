@@ -274,6 +274,9 @@ export interface ImagingFrame {
   purpose: string;
   exposure_ms: number;
   start?: number;
+  /** The frame's size in its own pixels, from the header on (057): a centring's pixel is in these. */
+  width?: number;
+  height?: number;
   bytes?: number;
   received?: number;
   received_at?: number;
@@ -987,6 +990,24 @@ export async function postNudge(direction: NudgeDirection, step: NudgeStep, view
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ direction, step, view }),
+    }),
+  );
+}
+
+/** A centring's answer (057): the solve's frame, how far the place was from the centre, and Track's step. */
+export interface Centred {
+  frame_id: number;
+  offset_arcsec: number;
+  moved: "track";
+}
+
+/** Centre the session's target, `{}`, or the pixel of a solved imaging frame (057). */
+export async function postCentre(point?: { frame_id: number; x: number; y: number }): Promise<Centred> {
+  return json(
+    await fetch("/api/imaging/centre", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(point ?? {}),
     }),
   );
 }
