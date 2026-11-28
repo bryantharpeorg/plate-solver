@@ -64,6 +64,7 @@ struct StackingArguments {
     focus_gate: Option<bool>,
     gains: Option<Vec<f64>>,
     stretch: Option<f64>,
+    subs: Option<u32>,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -1157,7 +1158,7 @@ impl Console {
         tool_result(result.await)
     }
 
-    #[tool(description = "Start or stop the live stack of subs, as POST and DELETE /api/imaging/stack do. With on true it also takes reject, focus_gate, gains and stretch; on a running stack it changes gains and stretch.",
+    #[tool(description = "Start or stop the live stack of subs, as POST and DELETE /api/imaging/stack do. With on true it also takes reject, focus_gate, gains, stretch and subs, the count of stacked subs it ends and saves at; on a running stack it changes gains, stretch and subs.",
         input_schema = rmcp::handler::server::common::schema_for_input::<StackingArguments>().expect("stacking schema"),
         output_schema = object_schema())]
     async fn set_stacking(&self, mut arguments: JsonObject) -> CallToolResult {

@@ -269,7 +269,7 @@ async fn the_two_tools_are_listed_with_their_schemas_and_descriptions() {
             name == "get_stack"
         );
     }
-    assert_eq!(named("set_stacking")["description"], "Start or stop the live stack of subs, as POST and DELETE /api/imaging/stack do. With on true it also takes reject, focus_gate, gains and stretch; on a running stack it changes gains and stretch.");
+    assert_eq!(named("set_stacking")["description"], "Start or stop the live stack of subs, as POST and DELETE /api/imaging/stack do. With on true it also takes reject, focus_gate, gains, stretch and subs, the count of stacked subs it ends and saves at; on a running stack it changes gains, stretch and subs.");
     assert_eq!(named("get_stack")["description"], "Read the live stack: its state, counts, dropped subs by reason and, when it has one, its picture as a colour JPEG.");
     let keys: Vec<_> = named("set_stacking")["inputSchema"]["properties"]
         .as_object()
@@ -277,7 +277,10 @@ async fn the_two_tools_are_listed_with_their_schemas_and_descriptions() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys, ["focus_gate", "gains", "on", "reject", "stretch"]);
+    assert_eq!(
+        keys,
+        ["focus_gate", "gains", "on", "reject", "stretch", "subs"]
+    );
     assert_eq!(
         named("set_stacking")["inputSchema"]["required"],
         json!(["on"])
