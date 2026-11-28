@@ -1,6 +1,6 @@
 ---
-state: draft
-depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-camera-link", "035-live-stack", "036-tracking-from-subs", "037-imaging-run", "040-stack-waits-for-steady", "051-tools-page-focuses-either-camera"]
+state: ready
+depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-camera-link", "035-live-stack", "036-tracking-from-subs", "037-imaging-run", "040-stack-waits-for-steady", "051-tools-page-focuses-either-camera", "056-console-opens-to-a-paired-phone", "058-preview-frames-save-nothing"]
 # Drafted 2026-11-27 against `main` at f6d4f5fd, at the owner's ask of 2026-11-27 (the
 # owner picked "Live-stack controls" from the operator seat's options after a field night;
 # the label and its description are the seat's words, not the owner's). A first cut also
@@ -17,12 +17,14 @@ depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-c
 # in 34646b15 (tip) on the same branch, with the Rust gate commands passing there and no
 # page file changed since d5bd8c00; the stories measure US1 21,817 B, US2 19,338 B and US3
 # 14,975 B without `dist` (plan.md § What was run). Every `path:line` here was
-# read at f6d4f5fd. Decision 3 is settled by the owner; decisions 1, 2, 4 and 5 each carry a
-# recommendation, and the scenarios and the record are written to them. 013 is named for
+# read at f6d4f5fd, and every one into a file changed since re-read at e6b92e5d. Decision 3
+# is settled by the owner, and the owner answered decisions 1, 2, 4 and 5 on 2026-11-28
+# with their recommendations, which the scenarios were written to. 013 is named for
 # the simulated console the browser test runs on; 015 for Track's longest exposure; 016
 # for MCP; 030 for the synthetic imaging camera of the stand-in rig; 035 for the stack;
 # 036 for the longest exposure a stack keeps to; 037 for `MAX_SUBS`, which the count
-# reuses; 040 and 051 because each last changed on `main` a file this spec writes (plan.md
+# reuses; 040, 051, 056 and 058 because each last changed on `main` a file this spec
+# writes (plan.md
 # § Refinement Record). 052, 053, 054, 055, 056, 057 and 058 are drafted beside this spec
 # and write files it writes: 052 and 053 the README and `crates/finder/tests/console/main.rs`;
 # 054 those, `api.ts` and `dist`; 055 the README, `crates/finder/src/mcp/tools.rs`,
@@ -34,6 +36,15 @@ depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-c
 # route; and 055, 056 and 057 write `crates/finder/src/api.rs`, whose `sim_json` makes the
 # JSON refusal FR-001 quotes. This spec is re-anchored at its flip on whichever of them has
 # landed by then (plan.md § Prerequisites 2).
+# Re-anchored on 2026-11-28 on `main` at e6b92e5d, where 052 to 056 and 058 had landed and 057
+# had landed its US1 to US4 (its US5 and US6 build beside this spec): 056 and 058 join
+# `depends_on_landed`; the record's last writers name 056's US4 and 058's US3 and US4,
+# which last changed files this spec writes; every `path:line` into a changed file moved
+# with its line; the probe's code replayed onto e6b92e5d (only `dist` conflicted: `main`'s
+# kept and rebuilt) and passed every gate there.
+# Flipped to `ready` on 2026-11-28 at the owner's ask ("Flip 059, recs + fix": a yes to
+# the seat flipping it itself with its recommended answers and the C13 fix once the
+# re-anchor passes), with every prerequisite in plan.md met and none waived.
 ---
 
 # Feature Specification: The Live Stack Stops at a Count
@@ -42,7 +53,7 @@ depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-c
 
 **Created**: 2026-11-27
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: On a field night every stack was 035's plain live stack, started on the
 tracking target and stopped by hand. It has no count: the first was stopped on the
@@ -71,8 +82,8 @@ which longest exposure a stack keeps to.
   imaging run (037) has its own `subs`, from 1 to its `MAX_SUBS`
   (`crates/finder/src/imaging/run.rs:35`), which it checks against the stack's `stacked`
   each time it polls, every 250 ms (`crates/finder/src/imaging/run.rs:31`,
-  `crates/finder/src/imaging/run.rs:1345`); it starts its stack with no count
-  (`crates/finder/src/imaging/run/console.rs:631`). Read, not run.
+  `crates/finder/src/imaging/run.rs:1372`); it starts its stack with no count
+  (`crates/finder/src/imaging/run/console.rs:653`). Read, not run.
 - Q: What does "calibrate with darks during the stack" ask of this spec? → A: Nothing
   new. Each sub is calibrated, as it is stacked, through the calibration library as it is
   at that moment (`crates/finder/src/imaging/stack/service.rs:1301`): the library picks
@@ -93,8 +104,8 @@ which longest exposure a stack keeps to.
   Imaging page's alert "Corner stars are trailing: …"
   (`crates/finder/web/src/components/SteeringBlock.tsx:131`). Track's readout is the same
   formula, `ephemeris::longest_exposure` (`crates/finder/src/ephemeris.rs:105`), for 1 px
-  at half the sensor's diagonal (`crates/finder/src/session.rs:236` to
-  `crates/finder/src/session.rs:241`, `crates/finder/web/src/components/TrackControl.tsx:80`).
+  at half the sensor's diagonal (`crates/finder/src/session.rs:238` to
+  `crates/finder/src/session.rs:243`, `crates/finder/web/src/components/TrackControl.tsx:80`).
   So the two differ by the ratio of the smears, 6 at the default, only for a full frame
   at binning 1 with the set point at the centre; a region, a binning or a set point off
   the centre changes the ratio. At the field night's sensor and the rotations behind
@@ -152,30 +163,49 @@ which longest exposure a stack keeps to.
 ### Session 2026-11-28 (the owner's C13 fix)
 
 - Q: What does a `subs` count do on an imaging run's stack? → A: It is refused. A run
-  starts its stack with no count (`crates/finder/src/imaging/run/console.rs:631`). FR-003
+  starts its stack with no count (`crates/finder/src/imaging/run/console.rs:653`). FR-003
   alone would let the route and MCP give a count to any running stack, the run's among
   them (`crates/finder/src/imaging/stack/service.rs:371`); the stack would then end by
   itself, which the run reads as `Ended: the stack was stopped.`
-  (`crates/finder/src/imaging/run.rs:1342`), and the run would keep subs it was told to
+  (`crates/finder/src/imaging/run.rs:1369`), and the run would keep subs it was told to
   drop, since it removes them only from a stack ended `stopped`
-  (`crates/finder/src/imaging/run/console.rs:747`). The guided-session
+  (`crates/finder/src/imaging/run/console.rs:769`). The guided-session
   review found it (C13), and the owner picked "Flip 059, recs + fix" on 2026-11-28: while
   a run is on, a request naming `subs` is refused 409
   `an imaging run is running: stop it to change subs`, with or without a stack (FR-003,
   US1-S7).
 
+### Session 2026-11-28 (the flip)
+
+- Q: How were decisions 1, 2, 4 and 5 answered? → A: Each with its recommendation, by the
+  owner's "Flip 059, recs + fix" on 2026-11-28, the C13 fix above included.
+- Q: What moved on `main` between the draft and the flip? → A: 052 to 056 and 058 landed,
+  and 057's US1 to US4, at e6b92e5d. Every `path:line` into a file they changed was re-read
+  there and moved with its line. 056's US4 last changed the console test binary's
+  `main.rs`; 058's US3 the README, `mcp/tools.rs` and the MCP test binary's `main.rs`;
+  058's US4 `api.ts`, `playwright.config.ts` and `dist`; the record names them. The
+  probe's code replayed onto e6b92e5d with only `dist` in conflict (`main`'s kept, then
+  rebuilt) and passed every gate there (nextest 1,650, Vitest 625, `CI=1 npm run e2e`
+  41 of 41); no scenario, FR or approval changed.
+- Q: 057's US5 and US6 build beside this spec; are their files read here? → A: No, they
+  had not landed at the flip. 057's US5 writes the README, `mcp/tools.rs` and the MCP
+  `main.rs`, and its US6 `api.ts`, `playwright.config.ts` and `dist`, as US2 and US3 do;
+  this spec is started once 057's US6 is in the merge queue, so US2 and US3 are built on
+  057's landed files rather than beside them.
+
 ## Owner decisions
 
-Decision 3 is settled by the owner. Decisions 1, 2, 4 and 5 keep their options, their
-evidence and a recommendation; the scenarios and the record are written to the
-recommendations. One general rule is behind them: **a count is a stack's own end.** So the
+Decision 3 is settled by the owner, and decisions 1, 2, 4 and 5 by the owner on
+2026-11-28, each with its recommendation. Each keeps its options and its evidence; the
+scenarios and the record were written to the recommendations, so no scenario changed
+for them. One general rule is behind them: **a count is a stack's own end.** So the
 count ends a stack where its subs are counted, in its worker, through the ending a stop
 uses, and needs no poll, no new file and no new ending path; and a too-long sub needs no
 new rule, since 036 already holds a stack's subs to the stack's own limit. Nothing new is
 remembered and no file saved before changes.
 
 1. **How a count is given and what happens when it is reached** (FR-001 to FR-004).
-   Recommended (a): **`subs`, a whole number from 1 to 100000, counted in stacked subs**,
+   Answered (a): **`subs`, a whole number from 1 to 100000, counted in stacked subs**,
    on `POST /api/imaging/stack` and MCP `set_stacking`, and on a running stack above the
    subs it holds; the stack ends itself the moment its n-th sub is stacked,
    `ended_reason` `count`, aborting the sub being exposed and counting a waiting sub
@@ -194,18 +224,18 @@ remembered and no file saved before changes.
    page counts and stops**: it polls, so it stacks more than asked when subs come fast,
    and the count ends with the page; (e) **the imaging run only**: no change here, but the
    run centres and checks focus first, and its count is polled
-   (`crates/finder/src/imaging/run.rs:1345`), so a stack can pass it by a poll's subs;
+   (`crates/finder/src/imaging/run.rs:1372`), so a stack can pass it by a poll's subs;
    (f) **the imaging run passes its `subs` to its stack**, which it starts with
-   `StartRequest::default()` (`crates/finder/src/imaging/run/console.rs:631`): the run's
+   `StartRequest::default()` (`crates/finder/src/imaging/run/console.rs:653`): the run's
    count would be exact at no cost in the stack, but the run's poll reads a stack that
    ended by itself as `Ended: the stack was stopped.`, since it checks `running`
-   (`crates/finder/src/imaging/run.rs:1342`) before its count
-   (`crates/finder/src/imaging/run.rs:1345`), and its stop removes subs only from a stack
-   ended `stopped` (`crates/finder/src/imaging/run/console.rs:747`); so 037's `run.rs` and
-   `run/console.rs` would change too, which 054 and 057 also change. Recommended (a)
+   (`crates/finder/src/imaging/run.rs:1369`) before its count
+   (`crates/finder/src/imaging/run.rs:1372`), and its stop removes subs only from a stack
+   ended `stopped` (`crates/finder/src/imaging/run/console.rs:769`); so 037's `run.rs` and
+   `run/console.rs` would change too, which 054 and 057 also change. Answered (a)
    here, and (f) for a later spec once 054 and 057 have landed; (f) is not built. Until
    then a run's stack takes no `subs` (FR-003, the owner's C13 fix).
-2. **What a sub longer than Track's longest exposure does** (FR-006). Recommended (a):
+2. **What a sub longer than Track's longest exposure does** (FR-006). Answered (a):
    **nothing new**: the README's `### The longest exposure a stack keeps to` says which
    limit a stack keeps to and how it is measured, how it and Track's
    `Longest exposure (1 px smear)` differ, what 6 px is in arcseconds on the field
@@ -219,7 +249,7 @@ remembered and no file saved before changes.
    (`crates/finder/src/imaging/steering.rs:341`); (d) **refusing a start longer than
    Track's 1 px reading**: refuses the night's usual 5 s stack; (e) **Track's readout
    shows the stack's own limit**, by passing the steering's smear where
-   `crates/finder/src/session.rs:241` passes 1, or by showing both: the two readings then
+   `crates/finder/src/session.rs:243` passes 1, or by showing both: the two readings then
    agree where the owner reads them, but it changes 015's readout, which
    `crates/finder/web/src/components/TrackControl.test.tsx:27`,
    `crates/finder/web/src/components/ImagingCameraSection.test.tsx:70` and
@@ -232,7 +262,7 @@ remembered and no file saved before changes.
    (a) and (c): the limit is in proportion to the smear (`crates/finder/src/ephemeris.rs:105`),
    so the night's limits would have been 15.6, 14.7 and 11.1 s at 3 px and 10.4, 9.8 and
    7.4 s at 2 px, and its 5 s subs kept either way; it changes 036's default and README,
-   and measures no drift. Recommended (a) for this spec: of (b) to (g) only (c) would have
+   and measures no drift. Answered (a) for this spec: of (b) to (g) only (c) would have
    changed the night's 5 s subs, and the night's smear came from what no limit measures;
    (f) is the one that would see it, for a later spec.
 3. **Stacking a saved stack again** (no FR here). **Settled by the owner on 2026-11-27:
@@ -291,7 +321,7 @@ remembered and no file saved before changes.
      placements by its own solves. It would lack the 175 `behind` subs, which have no
      sidecar; a second registration, since it reuses the saved solves; and any blend of
      two stacks.
-4. **What the Imaging page shows** (FR-007). Recommended (a): a **`Stop after (subs)`**
+4. **What the Imaging page shows** (FR-007). Answered (a): a **`Stop after (subs)`**
    field beside `Start stacking`, empty for a stack that runs until stopped and gone while
    one runs; `Stops at N stacked subs.` while a counted stack runs; and
    `Stopped at the N subs asked for.` when it has ended at its count. Evidence: the probe's
@@ -300,7 +330,7 @@ remembered and no file saved before changes.
    stack too**, sent as `Apply colour` sends the gains: the route already takes it, and
    the page gains a second field and its words; a later spec's if wanted; (c) **no page
    part**: the route and MCP only, while the owner at the telescope uses the page.
-5. **MCP** (FR-005). Recommended (a): **`set_stacking` takes `subs`**, listed in its
+5. **MCP** (FR-005). Answered (a): **`set_stacking` takes `subs`**, listed in its
    schema and named in its description; the existing test that pins the tool's
    description and keys gets the new literals (owner approval 1). Instead: (b) **`subs`
    passed through unlisted**: no test edited, and it already works once US1 lands, since
@@ -309,7 +339,7 @@ remembered and no file saved before changes.
    `The imaging camera has sixteen tools of its own`, which three tests pin
    (`crates/finder/tests/console/imaging_run_docs.rs:139`,
    `crates/finder/tests/mcp/finder_focus.rs:206`, `crates/finder/tests/mcp/imaging_align.rs:197`),
-   would stop being true. Recommended (a).
+   would stop being true. Answered (a).
 
 ## Owner approvals
 
@@ -326,7 +356,7 @@ Flipping this spec to `ready` approves the answers to owner decisions 1, 2, 4 an
 2. **Two list entries in `crates/finder/web/playwright.config.ts`** (FR-008):
    `"**/stack-count.spec.ts"` in the default project's `testIgnore` and in the simulate
    project's `testMatch`, each on a line of its own after `"**/stack.spec.ts"`
-   (`crates/finder/web/playwright.config.ts:43`, `crates/finder/web/playwright.config.ts:63`).
+   (`crates/finder/web/playwright.config.ts:44`, `crates/finder/web/playwright.config.ts:66`).
 3. **New keys and words of the stack's API** (FR-001 to FR-004): the request key `subs`;
    the view's and `stack.json`'s `options.subs`; the ending `count`; and the refusals'
    words of FR-001 and FR-003.
@@ -369,7 +399,7 @@ Every scenario shares these definitions.
   a first frame, check focus and solve at once, with the console's own stack part in
   their stack's place (`finder::imaging::run::console::stack`,
   `crates/finder/src/imaging/run/console.rs:92`), through `with_imaging_run_steps`
-  (`crates/finder/src/api.rs:380`), and served by a new `finder::router` over it. **Its
+  (`crates/finder/src/api.rs:387`), and served by a new `finder::router` over it. **Its
   focus check held** is `Script::hold(Step::Check)`
   (`crates/finder/src/imaging/run/script.rs:171`) until `Script::release`. The run is
   `GET /api/imaging`'s `run`.
@@ -470,7 +500,7 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   still the count asked for (run: the existing stop tests pass unchanged).
 - **Three failed subs before the count**: `camera`, as today (035 FR-018). Read, not run.
 - **The imaging run**: unchanged. It starts its stack with no count and ends it at its
-  own `subs` (`crates/finder/src/imaging/run/console.rs:631`), polled (owner decision 1
+  own `subs` (`crates/finder/src/imaging/run/console.rs:653`), polled (owner decision 1
   (f)). While it is on, whatever its state, a request naming `subs` is refused, with or
   without a stack, and its stack runs on (US1-S7, run).
 - **A sub longer than Track's 1 px reading**: kept, within the stack's own limit; the
@@ -487,7 +517,7 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   `subs`, a u32 from 1 to 037's `MAX_SUBS`, 100000 (`crates/finder/src/imaging/run.rs:35`,
   reused, not copied). A u32 outside that range SHALL be refused, 400
   `subs must be a whole number from 1 to 100000`, as 037 words it
-  (`crates/finder/src/imaging/run.rs:727`), after `gains` and `stretch` are judged and
+  (`crates/finder/src/imaging/run.rs:734`), after `gains` and `stretch` are judged and
   before anything else; a whole number past the u32 range SHALL be refused 400 with the
   parser's words, for 4294967296 exactly
   ``Failed to deserialize the JSON body into the target type: invalid value: integer `4294967296`, expected u32``;

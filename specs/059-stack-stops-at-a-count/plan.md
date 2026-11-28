@@ -78,7 +78,7 @@ browser test; two changed page files; the README's entry, row, keys and two subs
 | II. Never weaken a gate | Two literals of one existing test, `crates/finder/tests/mcp/stack.rs:272` and `crates/finder/tests/mcp/stack.rs:280`, are replaced, named for the owner's explicit approval as the oracle rule asks (owner approval 1); the test keeps every other assertion. `playwright.config.ts` gains two list entries, an owner approval as 050's and 051's were. No golden, fixture, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. The only other edits to existing test files are the `mod` lines of `crates/finder/tests/console/main.rs` and `crates/finder/tests/mcp/main.rs`. Every other existing test passed unchanged at each story's tip on the probe (run: § What was run). |
 | III. Tests first, independent expectations | The oracles are the requests' own counts, the scripted solver's script (the second solve fails, or every solve takes 1.2 s of paused time), the FITS layout, the scenarios' words, and DESIGN.md's night ink. No test reads `MAX_SUBS` or calls the stack's code for an expected value. Each story's tests fail before it (run, § What was run). Time comes from a paused tokio clock and the simulator's virtual clock. |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml` or `Cargo.lock` change, no `unsafe`, nothing under `proto/`, `crates/math-core`, `crates/pattern-database`, `crates/database-generation`, `crates/scope-node` or `crates/scope-link`, no `build.rs` or `.cargo/`. |
-| V. Proven open source first, with honest licensing | Looked for in local sources only (no download): the repository's survey of 2026-11-15 (`docs/research/2026-11-15-imaging-camera.md`), ADR 0002, the vendored `reference-solutions/` and the cargo registry's local copies. The survey covers Siril's live stack, a count-weighted mean (`docs/research/2026-11-15-imaging-camera.md:315`), Siril offline (`docs/research/2026-11-15-imaging-camera.md:312`), Siril driven as a program (`docs/research/2026-11-15-imaging-camera.md:418`), SharpCap's sigma-clipped live stack (`docs/research/2026-11-15-imaging-camera.md:316`) and N.I.N.A.'s Live Stack add-on (`docs/research/2026-11-15-imaging-camera.md:295`, `docs/research/2026-11-15-imaging-camera.md:327`); none of them says what any of these tools does for a count of subs, and PixInsight is not in them, so **how other tools count subs cannot be compared locally**, either way, and this trio claims nothing about it. A count has nothing to adopt: it is one comparison in the stack's own worker. The in-repo alternative, 037's run count, polled every 250 ms (`crates/finder/src/imaging/run.rs:1345`), is kept for the run and not reused for the stack, since the stack's worker counts each sub itself; its `MAX_SUBS` is reused. `reference-solutions/` (cedar-detect, cedar-solve) has no stacking. Stacking a saved stack again, where Siril is the owner's own path, is deferred (owner decision 3). Nothing is adopted. |
+| V. Proven open source first, with honest licensing | Looked for in local sources only (no download): the repository's survey of 2026-11-15 (`docs/research/2026-11-15-imaging-camera.md`), ADR 0002, the vendored `reference-solutions/` and the cargo registry's local copies. The survey covers Siril's live stack, a count-weighted mean (`docs/research/2026-11-15-imaging-camera.md:315`), Siril offline (`docs/research/2026-11-15-imaging-camera.md:312`), Siril driven as a program (`docs/research/2026-11-15-imaging-camera.md:418`), SharpCap's sigma-clipped live stack (`docs/research/2026-11-15-imaging-camera.md:316`) and N.I.N.A.'s Live Stack add-on (`docs/research/2026-11-15-imaging-camera.md:295`, `docs/research/2026-11-15-imaging-camera.md:327`); none of them says what any of these tools does for a count of subs, and PixInsight is not in them, so **how other tools count subs cannot be compared locally**, either way, and this trio claims nothing about it. A count has nothing to adopt: it is one comparison in the stack's own worker. The in-repo alternative, 037's run count, polled every 250 ms (`crates/finder/src/imaging/run.rs:1372`), is kept for the run and not reused for the stack, since the stack's worker counts each sub itself; its `MAX_SUBS` is reused. `reference-solutions/` (cedar-detect, cedar-solve) has no stacking. Stacking a saved stack again, where Siril is the owner's own path, is deferred (owner decision 3). Nothing is adopted. |
 
 ## Project Structure
 
@@ -146,17 +146,17 @@ fn mark(run: &mut Run, reason: &'static str, error: Option<String>) -> bool;
   other refusal: `request.subs.is_some()` and an imaging run on → 409
   `an imaging run is running: stop it to change subs`. A run is on when the runner that
   `Imaging` holds (`run`, a `Weak` the stack's module may read,
-  `crates/finder/src/imaging/mod.rs:429`) upgrades and its `Runner::view`
-  (`crates/finder/src/imaging/run.rs:854`) has a `state`
-  (`crates/finder/src/imaging/run.rs:568`) other than `ended`, which the run sets
-  (`crates/finder/src/imaging/run.rs:1451`) under the lock of the `finished` mark that its
-  own `an imaging run is already running` reads (`crates/finder/src/imaging/run.rs:746`).
+  `crates/finder/src/imaging/mod.rs:433`) upgrades and its `Runner::view`
+  (`crates/finder/src/imaging/run.rs:861`) has a `state`
+  (`crates/finder/src/imaging/run.rs:575`) other than `ended`, which the run sets
+  (`crates/finder/src/imaging/run.rs:1478`) under the lock of the `finished` mark that its
+  own `an imaging run is already running` reads (`crates/finder/src/imaging/run.rs:753`).
   The run is read only when `subs` is given, so the run's own start,
-  `StartRequest::default()` (`crates/finder/src/imaging/run/console.rs:631`), never reads
+  `StartRequest::default()` (`crates/finder/src/imaging/run/console.rs:653`), never reads
   it; it is read with no await before the counts lock, and a run's stack starts only after
   its slew, first frame, focus check and solve. The guard is in `start`, not in the route
   (`crates/finder/src/imaging/routes.rs`, which 058 writes): MCP `set_stacking` calls
-  `Stacker::start` itself (`crates/finder/src/mcp/tools.rs:1060`), so a guard in the route
+  `Stacker::start` itself (`crates/finder/src/mcp/tools.rs:1152`), so a guard in the route
   would leave the tool taking the count. In `start` both answer FR-003's words (FR-005),
   and US1 writes no further file.
 - `end` keeps its words and becomes `mark` on the run it locks; `mark` is today's body of
@@ -175,19 +175,19 @@ fn mark(run: &mut Run, reason: &'static str, error: Option<String>) -> bool;
 ### `crates/finder/src/mcp/tools.rs` (US2)
 
 `StackingArguments` (`crates/finder/src/mcp/tools.rs:61`) gains `subs: Option<u32>`, after
-`stretch`. `set_stacking`'s description (`crates/finder/src/mcp/tools.rs:1032`) becomes
+`stretch`. `set_stacking`'s description (`crates/finder/src/mcp/tools.rs:1124`) becomes
 FR-005's. Nothing else changes: the arguments go to `StartRequest` as today.
 
 ### The README (`crates/finder/README.md`, US2)
 
-- The `set_stacking` entry (`crates/finder/README.md:121`) becomes:
+- The `set_stacking` entry (`crates/finder/README.md:161`) becomes:
   ``- `set_stacking` takes `on` to start or stop the live stack as the page does, with `reject`, `focus_gate`, `gains`, `stretch` and `subs` on a start, and `gains`, `stretch` and `subs` on a running stack; it answers the stack's view or the route's refusal as a tool error.``
-- The `POST /api/imaging/stack` row (`crates/finder/README.md:311`) becomes:
+- The `POST /api/imaging/stack` row (`crates/finder/README.md:369`) becomes:
   ``| `POST /api/imaging/stack` | JSON object, every key optional: `reject`, `focus_gate`, `gains` (three numbers from 0.1 to 10), `stretch` (1 to 1000), `subs` (a whole number from 1 to 100000: end at that many stacked). Start the live stack; on a running stack, change `gains`, `stretch` and `subs`. Answers 200 with the imaging view, 400 or 409 with a JSON `error`. Same-origin writes only. |``
-- The view keys (`crates/finder/README.md:1434`):
+- The view keys (`crates/finder/README.md:1625`):
   ``- `ended_at`, `ended_reason` (`stopped`, `camera` or `count`), `error`, `files` and `save_error`.``
 - At the end of `## Live stack`, before `## Tracking steered by the subs`
-  (`crates/finder/README.md:1510`):
+  (`crates/finder/README.md:1701`):
 
 ```markdown
 ### A count
@@ -233,9 +233,9 @@ sub for its stars, and it drops only a sub it judges soft.
 ### The page (`crates/finder/web/src/`, US3)
 
 - `api.ts`: `StackView`'s `options` gains `subs?: number`
-  (`crates/finder/web/src/api.ts:497`) and its `ended_reason` the value `"count"`
-  (`crates/finder/web/src/api.ts:506`); `StackStart` gains `subs?: number`
-  (`crates/finder/web/src/api.ts:512`).
+  (`crates/finder/web/src/api.ts:499`) and its `ended_reason` the value `"count"`
+  (`crates/finder/web/src/api.ts:508`); `StackStart` gains `subs?: number`
+  (`crates/finder/web/src/api.ts:514`).
 - `components/StackBlock.tsx`:
   - state `count`, `""` at first, emptied when a start answers 200; `start` posts
     `{ gains, stretch, ...(count.trim() === "" ? {} : { subs: Number(count) }) }`, and
@@ -310,7 +310,7 @@ are taken as asked; at 1 px, 5 s is kept at 5.2 s and halved to 2.5 s at 4.9 and
   bites US3-S2.
 - **The past-u32 refusal** (US1-S3): `{"subs": 4294967296}` answered 400
   ``Failed to deserialize the JSON body into the target type: invalid value: integer `4294967296`, expected u32``,
-  the words of `sim_json` (`crates/finder/src/api.rs:774`) over serde's.
+  the words of `sim_json` (`crates/finder/src/api.rs:790`) over serde's.
 
 **Probe round 1, from this text alone** (2026-11-27, `probe/059-r1` from d1bbbb37, this
 trio on f6d4f5fd's tree; a builder that read nothing else): ac9c4bc6 and 2750bc3d (US1),
@@ -367,11 +367,11 @@ d5bd8c00, where they passed. US1 then measures 21,817 B without `dist`, 44.9 % o
 
 **Read, not run:**
 
-- the imaging run's count and its stack (`crates/finder/src/imaging/run.rs:1342`,
-  `crates/finder/src/imaging/run.rs:1345`, `crates/finder/src/imaging/run/console.rs:631`,
-  `crates/finder/src/imaging/run/console.rs:747`), for owner decision 1 (f);
-- Track's readout and the steering's limit (`crates/finder/src/session.rs:236` to
-  `crates/finder/src/session.rs:241`, `crates/finder/src/ephemeris.rs:105`,
+- the imaging run's count and its stack (`crates/finder/src/imaging/run.rs:1369`,
+  `crates/finder/src/imaging/run.rs:1372`, `crates/finder/src/imaging/run/console.rs:653`,
+  `crates/finder/src/imaging/run/console.rs:769`), for owner decision 1 (f);
+- Track's readout and the steering's limit (`crates/finder/src/session.rs:238` to
+  `crates/finder/src/session.rs:243`, `crates/finder/src/ephemeris.rs:105`,
   `crates/finder/src/imaging/steering.rs:172`), measured in the first cut (log
   `03-measure`);
 - the night's star shapes, from the field report.
@@ -387,7 +387,7 @@ in the diff.
   the picture at the count (US1-S6, US1-S2) and a raise once the stack is ending (US1-S5)
   are tested since probe round 1's fold.
 - FR-003's run refusal reaching MCP `set_stacking`: the refusal is in `Stacker::start`,
-  which the tool calls (`crates/finder/src/mcp/tools.rs:1060`); US1-S7 posts through the
+  which the tool calls (`crates/finder/src/mcp/tools.rs:1152`); US1-S7 posts through the
   route only.
 - FR-007's field attributes (`min`, `max`, `step`, `inputMode`).
 - The README's entry, row and keys beyond US2-S2's phrases.
@@ -468,7 +468,7 @@ and 5 recommended. Below them:
   run's count. **054** also writes `run/console.rs`, for its focus pause. The run's count is
   not touched here.
 - **055**, **056** and **057** write `crates/finder/src/api.rs`, whose `sim_json`
-  (`crates/finder/src/api.rs:774`) makes the past-u32 refusal US1-S3 quotes; **058**
+  (`crates/finder/src/api.rs:790`) makes the past-u32 refusal US1-S3 quotes; **058**
   writes `crates/finder/src/imaging/routes.rs`, which holds the stack's route. Check both
   at the re-anchor.
 - **058** (preview frames): a stack's start is refused `an exposure is in progress` while a
@@ -517,16 +517,19 @@ config entries and the rebuilt `dist`.
 ## Prerequisites before this spec is flipped to `ready`
 
 1. **The earlier specs have landed:** every spec in `depends_on_landed`. Met: each is on
-   `main` at f6d4f5fd.
-2. **This spec is re-anchored on whichever of 052 to 058 has landed.** Not met. 052, 053,
+   `main` at e6b92e5d.
+2. **This spec is re-anchored on whichever of 052 to 058 has landed.** Met at e6b92e5d,
+   where 052 to 056 and 058 had landed and 057 its US1 to US4 (spec.md § Clarifications,
+   Session 2026-11-28, the flip). 052, 053,
    054, 055, 056, 057 and 058 each write files this spec writes (§ Interplay). At the
    flip, re-read every file of § Project Structure and every test of § Shapes on the
    landed `main`, move every `path:line`, name the landed stories in the record's
    `shared_writes`, add their specs to `depends_on_landed`, and run the validator and
    preflight again.
 3. **The owner decisions are answered and the owner approvals given** (spec.md § Owner
-   decisions, § Owner approvals). Partly met: decision 3 is settled by the owner;
-   decisions 1, 2, 4 and 5 are not answered.
+   decisions, § Owner approvals). Met: decision 3 is settled by the owner; decisions 1,
+   2, 4 and 5 are answered with their recommendations ("Flip 059, recs + fix",
+   2026-11-28), and with them the approvals.
 4. **A cynical review** of this trio, folded. Met for the first cut: review r1, folded
    here, with the owner's scope.
 5. **Probe builds.** A probe round builds the stories from this text alone, and its
@@ -536,7 +539,7 @@ config entries and the rebuilt `dist`.
    (§ What was run).
 6. **The page half has run once.** Met: `CI=1 npm run e2e` at each story's tip on
    `probe/059`, at eb1670d6 and at d5bd8c00, with `stack-count.spec.ts` (§ What was run).
-   It runs again on the re-anchored base.
+   It ran again on the re-anchored base: 41 of 41 on the replay onto e6b92e5d.
 7. **No operator-staged files are needed.** Met: no story reads a file outside the
    repository.
 
@@ -593,7 +596,7 @@ result decides whether a later spec stacks a saved stack again in the console.
    one in each window).
 7. **The past-u32 words are the route's JSON refusal.** Mechanism: `subs` is an
    `Option<u32>` parsed with the other keys, so 4294967296 fails in the parser, and
-   `sim_json` (`crates/finder/src/api.rs:774`) gives serde's words with axum's prefix.
+   `sim_json` (`crates/finder/src/api.rs:790`) gives serde's words with axum's prefix.
    Parsing it as a wider number first would give FR-001's range words instead and fail
    US1-S3. Check: US1-S3's third post.
 8. **The page's empty field.** Mechanism: `Number("")` is 0, which the route refuses; the
@@ -667,7 +670,7 @@ recommendation.
 
 ```yaml
 version: 1
-reviewed_revision: f6d4f5fd482ccc9d5b634ef1aa5124c112769583
+reviewed_revision: e6b92e5d174b05f93568494ae549d374c072785b
 stories:
   US1:
     tests:
@@ -744,10 +747,10 @@ stories:
         disposition: merge_order
         reason: "059 depends_on_landed 040, whose US7 last changed the stack service (dac28058)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US2
+        other_spec: 056-console-opens-to-a-paired-phone
+        other_story: US4
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US2 last changed console/main.rs (f9706cc0)"
+        reason: "059 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
     open_questions: []
   US2:
     tests:
@@ -791,20 +794,20 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US3
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US3 last changed mcp/tools.rs (9424a371)"
+        reason: "059 depends_on_landed 058, whose US3 last changed mcp/tools.rs (5eb6f1d2)"
       - path: crates/finder/tests/mcp/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US3
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US3 last changed mcp/main.rs (9424a371)"
+        reason: "059 depends_on_landed 058, whose US3 last changed mcp/main.rs (5eb6f1d2)"
       - path: crates/finder/README.md
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US3
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US3 last changed the README (9424a371)"
+        reason: "059 depends_on_landed 058, whose US3 last changed the README (5eb6f1d2)"
       - path: crates/finder/tests/mcp/stack.rs
         other_spec: 035-live-stack
         other_story: US10
@@ -859,20 +862,20 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/web/dist
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US4 last rebuilt dist (f6d4f5fd)"
+        reason: "059 depends_on_landed 058, whose US4 last rebuilt dist (e6b92e5d)"
       - path: crates/finder/web/src/api.ts
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US4 last changed api.ts (f6d4f5fd)"
+        reason: "059 depends_on_landed 058, whose US4 last changed api.ts (e6b92e5d)"
       - path: crates/finder/web/playwright.config.ts
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "059 depends_on_landed 051, whose US4 last changed playwright.config.ts (f6d4f5fd)"
+        reason: "059 depends_on_landed 058, whose US4 last changed playwright.config.ts (e6b92e5d)"
       - path: crates/finder/web/src/components/StackBlock.tsx
         other_spec: 040-stack-waits-for-steady
         other_story: US8

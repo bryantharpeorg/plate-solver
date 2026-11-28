@@ -5,16 +5,18 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
 # Tasks: The Live Stack Stops at a Count
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
-- every spec in `depends_on_landed` has landed on `main`: met at f6d4f5fd;
-- this spec is re-anchored on whichever of 052 to 058 has landed: not met;
-- the owner decisions in spec.md are answered and the approvals given: partly met,
-  decision 3 settled by the owner, decisions 1, 2, 4 and 5 not answered;
+- every spec in `depends_on_landed` has landed on `main`: met at e6b92e5d;
+- this spec is re-anchored on whichever of 052 to 058 has landed: met at e6b92e5d, where
+  052 to 056 and 058 had landed and 057 its US1 to US4;
+- the owner decisions in spec.md are answered and the approvals given: met, decision 3
+  settled by the owner and decisions 1, 2, 4 and 5 answered with their recommendations
+  ("Flip 059, recs + fix", 2026-11-28);
 - a cynical review of this trio, folded: met (review r1, with the owner's scope);
 - every story has been probe-built from this text: met (round 1 on `probe/059-r1`, tip
   eb1670d6, its defects folded and proven to d5bd8c00, and the owner's C13 fix proven to
   34646b15);
 - the page half has run once: met on the probes (`CI=1 npm run e2e` at each story's tip,
-  at eb1670d6 and at d5bd8c00);
+  at eb1670d6 and at d5bd8c00), and 41 of 41 on the replay onto e6b92e5d;
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
