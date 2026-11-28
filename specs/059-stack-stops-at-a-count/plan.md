@@ -10,7 +10,8 @@
 A start of the live stack may carry **`subs`**, a count of stacked subs: the stack's own
 worker, as it counts the n-th stacked sub, marks the stack's ending `count` under the same
 lock, aborts the exposure in flight, and the stack is saved as a stop saves it. A running
-stack takes a higher count and refuses one at or below what it holds. The count goes
+stack takes a higher count and refuses one at or below what it holds; while an imaging
+run is on, a stack takes no count at all (the owner's C13 fix). The count goes
 through `POST /api/imaging/stack`, MCP `set_stacking` and the Imaging page's Stack block.
 A sub longer than Track's 1 px reading gets no new rule: the README says which limit a
 stack keeps to, how it and Track's reading differ, and that neither measures drift during
@@ -24,9 +25,9 @@ to its own limit. Stacking a saved stack again, drafted with it, is deferred by 
 (owner decision 3).
 
 Three stories: the count in the route and the worker; MCP and the README; the page. Built
-from this text alone, with probe round 1's fold in place, they measure 18,960 B, 19,338 B
-and 14,975 B without `dist`: at most 29.5 % of 65,536 B, and at most 39.8 % at the
-factory's 1.35 times (§ Plan traps 1).
+from this text alone, with probe round 1's fold and the owner's C13 fix in place, they
+measure 21,817 B, 19,338 B and 14,975 B without `dist`: at most 33.3 % of 65,536 B, and at
+most 44.9 % at the factory's 1.35 times (§ Plan traps 1).
 
 ## Technical Context
 
@@ -40,8 +41,9 @@ as built today.
 `stack.json`, the last with `options.subs`; nothing is kept in `session.json`.
 
 **Testing**:
-- `crates/finder/tests/console/stack_count.rs` (new, US1): US1-S1 to US1-S6 on the
-  stand-in rig, under `#[tokio::test(start_paused = true)]`.
+- `crates/finder/tests/console/stack_count.rs` (new, US1): US1-S1 to US1-S7 on the
+  stand-in rig, US1-S7 with an imaging run's scripted parts, under
+  `#[tokio::test(start_paused = true)]`.
 - `crates/finder/tests/mcp/stack_count.rs` (new, US2): US2-S1 on its own MCP rig under
   `#[tokio::test(start_paused = true)]`, and US2-S2 under `#[test]`;
   `crates/finder/tests/mcp/stack.rs` (existing, two literals replaced, owner approval 1).
@@ -106,8 +108,8 @@ crates/finder/
 ## Interfaces
 
 The code as it ran on `probe/059` (tip b1246403), and as a probe round built it from
-this text alone on `probe/059-r1` (tip d5bd8c00 with its fold). Bodies not given here are
-the builder's, to these words and the FRs.
+this text alone on `probe/059-r1` (d5bd8c00 with its fold, 34646b15 with the owner's C13
+fix). Bodies not given here are the builder's, to these words and the FRs.
 
 ### `crates/finder/src/imaging/stack/service.rs` (US1)
 
@@ -140,6 +142,23 @@ fn mark(run: &mut Run, reason: &'static str, error: Option<String>) -> bool;
   409 `the stack already holds {stacked} subs` (the finalizer takes `run.ending` and sets
   `ended_reason` before it saves, `state` still `stacking`); otherwise
   `run.view.options.subs = Some(subs)`. A new stack's options take `request.subs`.
+- `start`, right after the `subs` range check and before the counts lock, so before every
+  other refusal: `request.subs.is_some()` and an imaging run on → 409
+  `an imaging run is running: stop it to change subs`. A run is on when the runner that
+  `Imaging` holds (`run`, a `Weak` the stack's module may read,
+  `crates/finder/src/imaging/mod.rs:429`) upgrades and its `Runner::view`
+  (`crates/finder/src/imaging/run.rs:854`) has a `state`
+  (`crates/finder/src/imaging/run.rs:568`) other than `ended`, which the run sets
+  (`crates/finder/src/imaging/run.rs:1451`) under the lock of the `finished` mark that its
+  own `an imaging run is already running` reads (`crates/finder/src/imaging/run.rs:746`).
+  The run is read only when `subs` is given, so the run's own start,
+  `StartRequest::default()` (`crates/finder/src/imaging/run/console.rs:631`), never reads
+  it; it is read with no await before the counts lock, and a run's stack starts only after
+  its slew, first frame, focus check and solve. The guard is in `start`, not in the route
+  (`crates/finder/src/imaging/routes.rs`, which 058 writes): MCP `set_stacking` calls
+  `Stacker::start` itself (`crates/finder/src/mcp/tools.rs:1060`), so a guard in the route
+  would leave the tool taking the count. In `start` both answer FR-003's words (FR-005),
+  and US1 writes no further file.
 - `end` keeps its words and becomes `mark` on the run it locks; `mark` is today's body of
   `end` (`crates/finder/src/imaging/stack/service.rs:762` to
   `crates/finder/src/imaging/stack/service.rs:771`).
@@ -334,6 +353,18 @@ after a start bites US3-S1; the ending marked after taking the lock again surviv
 `dist`: US1 18,960 B, US2 19,338 B, US3 14,975 B (15,672 B with `dist`'s binary lines),
 39.1 %, 39.8 % and 30.8 % of 65,536 B at 1.35 times.
 
+**The owner's C13 fix** (2026-11-28, a new commit on d5bd8c00, history kept): 34646b15
+(US1: the run's refusal in `Stacker::start`, and US1-S7 with a wait on the whole imaging
+view). On f6d4f5fd's source all seven US1 tests fail (log `fold-c13-05-us1-fails-before`).
+With the guard dropped, d5bd8c00's `service.rs` in place, US1-S7 alone fails, at its
+first post, 200 for 409 (log `fold-c13-04-mutation-no-guard`). US1's focused command
+passed 10 runs of 10, 7 tests a run (log `fold-c13-06-us1-ten`). At the tip 34646b15 the
+Rust commands of `lint` and `test` passed (log `fold-c13-07-tip-gates`): fmt, clippy,
+both `cargo doc` runs, nextest 1,534 of 1,534 (1,525 existing, US1's 7 and US2's 2) and
+the doc tests. The page's commands were not run again: no page file changed after
+d5bd8c00, where they passed. US1 then measures 21,817 B without `dist`, 44.9 % of
+65,536 B at 1.35 times (9,869 B under the line); US2 and US3 are unchanged.
+
 **Read, not run:**
 
 - the imaging run's count and its stack (`crates/finder/src/imaging/run.rs:1342`,
@@ -355,6 +386,9 @@ in the diff.
   them on the tests' current-thread runtime, so no test sees a stack there. The abort and
   the picture at the count (US1-S6, US1-S2) and a raise once the stack is ending (US1-S5)
   are tested since probe round 1's fold.
+- FR-003's run refusal reaching MCP `set_stacking`: the refusal is in `Stacker::start`,
+  which the tool calls (`crates/finder/src/mcp/tools.rs:1060`); US1-S7 posts through the
+  route only.
 - FR-007's field attributes (`min`, `max`, `step`, `inputMode`).
 - The README's entry, row and keys beyond US2-S2's phrases.
 
@@ -371,7 +405,8 @@ in the diff.
   (run).
 - **037's run.** `crates/finder/tests/console/imaging_run*.rs` and
   `crates/finder/tests/mcp/imaging_run.rs` pass unchanged: the run starts its stack with
-  `StartRequest::default()`, whose `subs` is `None` (run).
+  `StartRequest::default()`, whose `subs` is `None`, so the run's refusal never meets it
+  (run).
 - **MCP's stack tools.** `crates/finder/tests/mcp/stack.rs`'s
   `the_two_tools_are_listed_with_their_schemas_and_descriptions`
   (`crates/finder/tests/mcp/stack.rs:254`) pins `set_stacking`'s description
@@ -410,6 +445,8 @@ and 5 recommended. Below them:
 | A raise once the stack is ending | refused with the count's words, on a marked ending or a set `ended_reason` (US1-S5) | accepted (`options.subs` saved above `stacked`); refused on the marked ending alone (probe round 1: a raise while the finalizer saves answered 200, `options.subs` 8 in the view at `stacked` 3) |
 | A count out of range on a running stack | 400 with FR-001's words, checked before the running branch (US1-S4) | 409 from the running branch (the words would name the subs held, not the range) |
 | A refused raise and the colour in the same request | the 409 before `gains` and `stretch` are set, changing nothing (US1-S4) | setting them first (a refused request would change the stack) |
+| A count while an imaging run is on | refused 409 `an imaging run is running: stop it to change subs`, with or without a stack, after the range checks (the owner's C13 fix, US1-S7) | accepted (the run's stack ends by itself, the run reads `Ended: the stack was stopped.` and keeps subs it was told to drop: review C13); the run's count passed to its stack (owner decision 1 (f), a later spec's) |
+| Where that refusal sits | `Stacker::start`, after the range checks and before the counts lock | the route, `routes.rs` (MCP's `set_stacking` calls `Stacker::start` itself and would take the count; 058 writes `routes.rs`) |
 | When the count's abort is sent | right after the counting lock, before the aim point and the picture | after them: acceptable too, the sub in flight is aborted either way (US1-S6) |
 | The page's field after a start | emptied when a start answers 200 (US3-S1), kept on a refusal | kept (the field would offer the last count again once the stack ends) |
 | The upper bound | 037's `MAX_SUBS`, reused | a second constant of the same value (two to keep equal) |
@@ -436,12 +473,20 @@ and 5 recommended. Below them:
   at the re-anchor.
 - **058** (preview frames): a stack's start is refused `an exposure is in progress` while a
   preview frame is in flight, as today.
+- **The run's refusal** (FR-003) reads 037's `Runner::view` and its `state` in
+  `crates/finder/src/imaging/run.rs`, which 057 writes, and `Imaging`'s `run` in
+  `crates/finder/src/imaging/mod.rs`, which 054 also changes; US1-S7's rig uses
+  `crates/finder/src/imaging/run/script.rs` and `console::stack` in `run/console.rs`, which
+  054 and 057 write. This spec writes none of them: re-read them at the re-anchor. The
+  stack's route in `routes.rs` (058) is not written either, since the refusal is in
+  `Stacker::start`.
 
 ## User Story 1 - The count
 
 `subs` on the start and on a running stack, the worker's end at the count marked under the
-counting lock, the raise refused once an ending is marked, 037's `MAX_SUBS` reused, the
-view's and `stack.json`'s `options.subs`, with their test file.
+counting lock, the raise refused once an ending is marked, any `subs` refused while an
+imaging run is on, 037's `MAX_SUBS` reused, the view's and `stack.json`'s `options.subs`,
+with their test file.
 
 ## User Story 2 - MCP and the words
 
@@ -487,7 +532,8 @@ config entries and the rebuilt `dist`.
 5. **Probe builds.** A probe round builds the stories from this text alone, and its
    defects are folded. Met: round 1 on `probe/059-r1` (tip eb1670d6), 0 blocking and 11
    clarity defects, each folded here, the fold proven to d5bd8c00 with every gate command
-   passing (§ What was run).
+   passing; the owner's C13 fix proven to 34646b15, the Rust gate commands passing there
+   (§ What was run).
 6. **The page half has run once.** Met: `CI=1 npm run e2e` at each story's tip on
    `probe/059`, at eb1670d6 and at d5bd8c00, with `stack-count.spec.ts` (§ What was run).
    It runs again on the re-anchored base.
@@ -517,10 +563,11 @@ result decides whether a later spec stacks a saved stack again in the console.
 
 1. **The story size.** Mechanism: a story's whole diff is judged up to 64 KiB, and the
    factory's builds have run up to 1.35 times a probe's; the line is 60 % of 65,536 B at
-   that overrun, 39,321 B, or 29,127 B on the probe. The largest story is US2, 19,338 B
-   without `dist` with probe round 1's fold in place, 39.8 % of 65,536 B at the overrun
-   (13,215 B under the line); US1 is 18,960 B, 39.1 % (13,725 B under). Check: the
-   record's `writes`, and the story's diff against § What was run's sizes.
+   that overrun, 39,321 B, or 29,127 B on the probe. The largest story is US1, 21,817 B
+   without `dist` with probe round 1's fold and the owner's C13 fix in place, 44.9 % of
+   65,536 B at the overrun (9,869 B under the line); US2 is 19,338 B, 39.8 % (13,215 B
+   under). Check: the record's `writes`, and the story's diff against § What was run's
+   sizes.
 2. **The layout test** (`crates/finder/tests/layout/main.rs:154`). Mechanism: a test
    binary's `main.rs` may hold only `mod` lines of lower-case letters and `_`. Check:
    `mod stack_count;` in the console binary after `mod stack_console;`, and in the MCP
@@ -567,6 +614,11 @@ result decides whether a later spec stacks a saved stack again in the console.
     README; it joins white space first. Check: US2-S2's test.
 13. **Do not set `CARGO_TARGET_DIR`.** The gates build into the worktree's own `target/`
     (`ergane.yaml`); a shared target lets one story's gate run another's binary.
+14. **An imaging run's stack is the console's one stack.** Mechanism: a run starts the
+    stack with no count and reads it every 250 ms; a count given to it ends it by itself,
+    which the run takes for a stop; and the route and MCP both reach it through
+    `Stacker::start`. Check: the run's refusal in `start`, after the range checks and
+    before every other refusal (US1-S7).
 
 ## Risks
 
@@ -580,6 +632,10 @@ result decides whether a later spec stacks a saved stack again in the console.
   (10 runs of 10 at the fold's tip). A change that took an await out of either window
   would fail US1-S5 with `the window was not seen`, not pass it. Its reads make it the
   slowest US1 test, at about 3 % of nextest's per-test limit.
+- **US1-S7's rig** builds a run from 037's public `Script`, `console::stack` and
+  `with_imaging_run_steps`; 054 and 057 change the run's files, so the re-anchor re-reads
+  them. A change to the run's states before `stacking` shows as a wait that fails, not a
+  pass.
 - **The parser's words in US1-S3** come from axum and serde_json as `Cargo.lock` pins
   them; a lockfile refresh that changes them fails US1-S3 and is read at the re-anchor.
 - **052 to 058's README edits** land first; this spec's subsections go at the end of
@@ -597,7 +653,9 @@ tools, the Stack, Steering and Track blocks, 052 to 058's drafts, the constituti
 glossary, the ADRs and the survey of 2026-11-15. It was folded again the same day with a
 probe round built from this text alone (`probe/059-r1` from d1bbbb37, tip eb1670d6: 0
 blocking and 11 clarity defects), the fold proven in new commits on that branch to
-d5bd8c00 (§ What was run). Writes come from the task text. Shared
+d5bd8c00 (§ What was run). On 2026-11-28 it took the owner's C13 fix (a `subs` count
+refused while an imaging run is on: FR-003, US1-S7), proven on the same branch in
+34646b15. Writes come from the task text. Shared
 writes name the spec story that last wrote the same file on `main`; within the spec,
 each story's files written by an earlier one are ordered by `depends_on_merged`; 052 to
 058 are re-anchored at the flip (§ Prerequisites 2).
@@ -643,6 +701,11 @@ stories:
         disposition: add
         assertion: "stand-in rig, PUT /api/imaging/settings {\"exposure_ms\": 10000}, POST {\"subs\": 1}, wait until stack.state ended: ended_reason count, stacked 1, taken 1, dropped.unprocessed 0"
         decision: "spec.md:US1-S6"
+      - path: crates/finder/tests/console/stack_count.rs
+        status: new
+        disposition: add
+        assertion: "stand-in rig given 037's Script run parts with the console's own stack part (with_imaging_run_steps), its focus check held: POST /api/imaging/run {} 200; once run.state is focus_check, POST /api/imaging/stack {\"subs\": 3} 409 exactly 'an imaging run is running: stop it to change subs', then no stack in GET /api/imaging; check released, once the stack has stacked >= 1, s its stacked: POST {\"subs\": s + 2} 409 the same words; POST {\"subs\": 0} 400 exactly 'subs must be a whole number from 1 to 100000'; once stacked > s + 2: run.state stacking with no ended, stack.state stacking with no subs in options"
+        decision: "spec.md:US1-S7"
       - path: crates/finder/tests/console/stack_console.rs
         status: existing
         disposition: preserve

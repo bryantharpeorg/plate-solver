@@ -11,9 +11,12 @@ depends_on_landed: ["013-live-finder", "015-tracking", "016-mcp", "030-imaging-c
 # size (plan.md § What was run and what was read). A probe round then built them from
 # this text alone on `probe/059-r1` from d1bbbb37 (tip eb1670d6): 0 blocking and 11
 # clarity defects, among them a raise that a counted stack took while it saved (R1). Its
-# fold is proven in new commits on that branch, 6e1d0cbd, 929a2e6b and d5bd8c00 (tip), with
-# every `lint` and `test` gate command passing there, and measures US1 18,960 B, US2 19,338 B
-# and US3 14,975 B without `dist` (plan.md § What was run). Every `path:line` here was
+# fold is proven in new commits on that branch, 6e1d0cbd, 929a2e6b and d5bd8c00, with
+# every `lint` and `test` gate command passing at d5bd8c00. The owner's C13 fix of
+# 2026-11-28 (a `subs` count refused while an imaging run is on: FR-003, US1-S7) is proven
+# in 34646b15 (tip) on the same branch, with the Rust gate commands passing there and no
+# page file changed since d5bd8c00; the stories measure US1 21,817 B, US2 19,338 B and US3
+# 14,975 B without `dist` (plan.md § What was run). Every `path:line` here was
 # read at f6d4f5fd. Decision 3 is settled by the owner; decisions 1, 2, 4 and 5 each carry a
 # recommendation, and the scenarios and the record are written to them. 013 is named for
 # the simulated console the browser test runs on; 015 for Track's longest exposure; 016
@@ -146,6 +149,21 @@ which longest exposure a stack keeps to.
   `crates/finder/tests/console/stack_loop.rs:252` is the finder camera's frame interval.
   US1-S6 sets 10 s subs, so the count is reached while a sub is exposing.
 
+### Session 2026-11-28 (the owner's C13 fix)
+
+- Q: What does a `subs` count do on an imaging run's stack? → A: It is refused. A run
+  starts its stack with no count (`crates/finder/src/imaging/run/console.rs:631`). FR-003
+  alone would let the route and MCP give a count to any running stack, the run's among
+  them (`crates/finder/src/imaging/stack/service.rs:371`); the stack would then end by
+  itself, which the run reads as `Ended: the stack was stopped.`
+  (`crates/finder/src/imaging/run.rs:1342`), and the run would keep subs it was told to
+  drop, since it removes them only from a stack ended `stopped`
+  (`crates/finder/src/imaging/run/console.rs:747`). The guided-session
+  review found it (C13), and the owner picked "Flip 059, recs + fix" on 2026-11-28: while
+  a run is on, a request naming `subs` is refused 409
+  `an imaging run is running: stop it to change subs`, with or without a stack (FR-003,
+  US1-S7).
+
 ## Owner decisions
 
 Decision 3 is settled by the owner. Decisions 1, 2, 4 and 5 keep their options, their
@@ -185,7 +203,8 @@ remembered and no file saved before changes.
    (`crates/finder/src/imaging/run.rs:1345`), and its stop removes subs only from a stack
    ended `stopped` (`crates/finder/src/imaging/run/console.rs:747`); so 037's `run.rs` and
    `run/console.rs` would change too, which 054 and 057 also change. Recommended (a)
-   here, and (f) for a later spec once 054 and 057 have landed; (f) is not built.
+   here, and (f) for a later spec once 054 and 057 have landed; (f) is not built. Until
+   then a run's stack takes no `subs` (FR-003, the owner's C13 fix).
 2. **What a sub longer than Track's longest exposure does** (FR-006). Recommended (a):
    **nothing new**: the README's `### The longest exposure a stack keeps to` says which
    limit a stack keeps to and how it is measured, how it and Track's
@@ -345,6 +364,15 @@ Every scenario shares these definitions.
   `#[tokio::test(start_paused = true)]`, every awaited state coming within 120 s of
   paused time. `<id>` is the stack's `id`, and `runs/<id>/` its folder under the rig's
   imaging folder. **The twelve dropped reasons** are the keys of the view's `dropped`.
+- **An imaging run on the stand-in rig** is that rig's console given 037's scripted run
+  parts (`Script::steps`, `crates/finder/src/imaging/run/script.rs:86`), which point, take
+  a first frame, check focus and solve at once, with the console's own stack part in
+  their stack's place (`finder::imaging::run::console::stack`,
+  `crates/finder/src/imaging/run/console.rs:92`), through `with_imaging_run_steps`
+  (`crates/finder/src/api.rs:380`), and served by a new `finder::router` over it. **Its
+  focus check held** is `Script::hold(Step::Check)`
+  (`crates/finder/src/imaging/run/script.rs:171`) until `Script::release`. The run is
+  `GET /api/imaging`'s `run`.
 - **The MCP rig** is a console as the stand-in rig makes it, the scope node's synthetic
   imaging camera at 1 s subs, the finder camera's frames every 500 ms, a solver answering
   every sub one fixed solve and a star
@@ -372,6 +400,7 @@ Every scenario shares these definitions.
 
 As the owner, at the telescope, I start a stack of 20 and it stops and saves itself at
 20 stacked subs, without my watching for it; and I can raise the count while it runs.
+An imaging run's stack keeps the run's own count.
 
 **Why this priority**: The field night's stacks were all plain live stacks, stopped by
 hand; a count is the smallest control that makes one a planned exposure.
@@ -388,6 +417,7 @@ gate's nextest command runs it; during development,
 4. **Given** the stand-in rig and a stack started with `{}`, **When** a committed test waits until it has stacked at least 2 subs, posts `{"subs": 0}`, then `{"subs": 1, "stretch": 20}`, then `{"subs": n}` with n the count that refusal named, reads its `stacked` s, posts `{"subs": s + 5}` and waits until it ends, **Then** it asserts that `{"subs": 0}` answers 400 with exactly `subs must be a whole number from 1 to 100000`; that the next two posts answer 409 with `the stack already holds m subs`, m a whole number, at least 2 for the first and at least n for the second; that `{"subs": s + 5}` answers 200 with `stack.options.subs` s + 5, `stack.options.stretch` still 10 and `stack.state` `stacking`; and that the stack ends with `ended_reason` `count`, `stacked` s + 5, and `stack.json`'s `options.subs` s + 5.
 5. **Given** the stand-in rig, **When** a committed test posts `{"subs": 3}`, waits until `stacked` is 2, then reads `GET /api/imaging` with `tokio::task::yield_now` between reads (a 1 ms sleep every 200th) until the stack is `stacking` with `stacked` 3 and no `ended_reason`, and posts `{"subs": 8}`; and on a new rig does the same until the stack is `stacking` with `ended_reason` `count`, **Then** it asserts that each post answers 409 with exactly `the stack already holds 3 subs` and that each stack ends with `options.subs` 3 in its view and in `stack.json`.
 6. **Given** the stand-in rig with `PUT /api/imaging/settings` `{"exposure_ms": 10000}`, **When** a committed test posts `{"subs": 1}` and waits until `stack.state` is `ended`, **Then** it asserts `ended_reason` `count`, `stacked` 1, `taken` 1 and `dropped.unprocessed` 0.
+7. **Given** an imaging run on the stand-in rig, its focus check held, **When** a committed test posts `{}` to `/api/imaging/run`, waits until the run's `state` is `focus_check`, posts `{"subs": 3}` to `/api/imaging/stack` and reads `GET /api/imaging`, releases the check, waits until the stack has stacked at least 1 sub, reads its `stacked` s, posts `{"subs": s + 2}` and then `{"subs": 0}`, and waits until the stack has stacked more than s + 2, **Then** it asserts that the run's post answers 200; that `{"subs": 3}` and `{"subs": s + 2}` each answer 409 with exactly `an imaging run is running: stop it to change subs`, the imaging view after the first holding no `stack`; that `{"subs": 0}` answers 400 with exactly `subs must be a whole number from 1 to 100000`; and that the run's `state` is then still `stacking`, with no `ended`, and its stack `stacking` with no `subs` in its `options`.
 
 ### User Story 2 - MCP and the README carry the count (Priority: P2)
 
@@ -441,7 +471,8 @@ and `npx playwright test e2e/stack-count.spec.ts`.
 - **Three failed subs before the count**: `camera`, as today (035 FR-018). Read, not run.
 - **The imaging run**: unchanged. It starts its stack with no count and ends it at its
   own `subs` (`crates/finder/src/imaging/run/console.rs:631`), polled (owner decision 1
-  (f)). Read, not run.
+  (f)). While it is on, whatever its state, a request naming `subs` is refused, with or
+  without a stack, and its stack runs on (US1-S7, run).
 - **A sub longer than Track's 1 px reading**: kept, within the stack's own limit; the
   README says why (owner decision 2).
 - **The 0.5 s stack's `behind` subs**: out of scope (§ Clarifications).
@@ -477,16 +508,23 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   refused. `stop()` SHALL abort the exposure in flight, abandon a solve or a measure in
   flight, and answer once the stack has ended; nothing SHALL change in an ended stack's
   counts.": a stack also ends as `count`, and the first ending marked is its reason.
-- **FR-003**: On a running stack, `subs` above the subs it has stacked SHALL set or change
-  its count; `subs` at or below them, or sent once the stack is ending (its ending marked,
-  by its count or a stop, or its `ended_reason` set while it saves, its `state` still
-  `stacking`), SHALL be refused, 409 `the stack already holds {stacked} subs`, before its
-  `gains` and `stretch` are set, changing nothing. FR-001's range check comes first, so a
-  running stack answers `{"subs": 0}` 400 with FR-001's words. This changes 035
-  FR-013's "with a stack running, a request naming `reject` or `focus_gate`, 409
-  `the stack is running: stop it to change reject or focus_gate`, and any other request SHALL
-  set the `gains` and `stretch` it names on that stack and answer its view": it also sets
-  the `subs` it names.
+- **FR-003**: While an imaging run is on, from its start until its `state` is `ended`,
+  whatever state it is in (`crates/finder/src/imaging/run.rs:38`), a request naming `subs`
+  SHALL be refused, 409 `an imaging run is running: stop it to change subs`, changing
+  nothing, whether a stack is running (the run's own or another) or none is: the run keeps
+  its own count. A request naming only `gains` and `stretch` on the run's stack is
+  unchanged. Otherwise, on a running stack, `subs` above the subs it has stacked SHALL set
+  or change its count; `subs` at or below them, or sent once the stack is ending (its
+  ending marked, by its count or a stop, or its `ended_reason` set while it saves, its
+  `state` still `stacking`), SHALL be refused, 409 `the stack already holds {stacked} subs`,
+  before its `gains` and `stretch` are set, changing nothing. One order holds everywhere:
+  FR-001's range checks come first, so a running stack and a run each answer
+  `{"subs": 0}` 400 with FR-001's words; then the run's refusal, before any other refusal
+  of the stack; then a running stack's, 035's for `reject` and `focus_gate` and then the
+  count's. This changes 035 FR-013's "with a stack running, a request naming `reject` or
+  `focus_gate`, 409 `the stack is running: stop it to change reject or focus_gate`, and
+  any other request SHALL set the `gains` and `stretch` it names on that stack and answer
+  its view": it also sets the `subs` it names, but not while an imaging run is on.
 - **FR-004**: The view's and `stack.json`'s `options` SHALL hold `subs` when a count was
   given, and no `subs` otherwise, so a stack with none holds 035's four options and runs
   until stopped. This extends 035 FR-035's `options`.
@@ -543,7 +581,8 @@ and `npx playwright test e2e/stack-count.spec.ts`.
   `crates/finder/tests/mcp/main.rs`. Every other existing test passes unchanged (plan.md
   § Shapes that existing tests pin).
 - **SC-003**: A counted stack holds exactly its count, whether subs drop or wait, or a
-  raise comes once it is ending (US1-S1, US1-S2, US1-S4, US1-S5, US2-S1).
+  raise comes once it is ending (US1-S1, US1-S2, US1-S4, US1-S5, US2-S1), and an imaging
+  run's stack takes no count while the run is on (US1-S7).
 - **SC-004**: On the simulated console the page stops a stack at its count and draws
   nothing off red at night (US3-S3).
 

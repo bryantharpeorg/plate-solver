@@ -11,7 +11,8 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
   decision 3 settled by the owner, decisions 1, 2, 4 and 5 not answered;
 - a cynical review of this trio, folded: met (review r1, with the owner's scope);
 - every story has been probe-built from this text: met (round 1 on `probe/059-r1`, tip
-  eb1670d6, its defects folded and proven to d5bd8c00);
+  eb1670d6, its defects folded and proven to d5bd8c00, and the owner's C13 fix proven to
+  34646b15);
 - the page half has run once: met on the probes (`CI=1 npm run e2e` at each story's tip,
   at eb1670d6 and at d5bd8c00);
 - no operator-staged file is needed: met.
@@ -45,25 +46,30 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
 ### Tests first
 
 - [ ] T001 [US1] Create `crates/finder/tests/console/stack_count.rs` with one test for
-  each of US1-S1 to US1-S6 under `#[tokio::test(start_paused = true)]` on the stand-in
+  each of US1-S1 to US1-S7 under `#[tokio::test(start_paused = true)]` on the stand-in
   rig of spec.md § User Scenarios (`crate::stack_loop::stand_in_rig` with the scenario's
   `ScriptedSolver`, `crate::stack_loop::Scripted` and
-  `finder::imaging::solver::SolveError` for US1-S1's script, and no camera of its own),
+  `finder::imaging::solver::SolveError` for US1-S1's script, and no camera of its own;
+  for US1-S7, `finder::imaging::run::script::{Script, Step}` and
+  `finder::imaging::run::console::stack` given to the rig's `state` through
+  `with_imaging_run_steps`, and the rig's `app` a new `finder::router` over it),
   helpers that send a request through `crate::support::live::request`, read
-  `GET /api/imaging`'s `stack` every 100 ms until a condition holds (within 120 s of
-  paused time), read it with `tokio::task::yield_now` between reads (a 1 ms sleep every
-  200th) until a window holds (US1-S5), sum the twelve `dropped` reasons, read the count
-  out of
+  `GET /api/imaging` every 100 ms until its `stack`, or for US1-S7 its `run`, meets a
+  condition (within 120 s of paused time), read it with `tokio::task::yield_now` between
+  reads (a 1 ms sleep every 200th) until a window holds (US1-S5), sum the twelve
+  `dropped` reasons, read the count out of
   `the stack already holds {n} subs`, and read `stack.json` and `stack.fits`'s cards
   (`crate::stack_loop::cards`), and add `mod stack_count;` to
   `crates/finder/tests/console/main.rs` after `mod stack_console;`. On f6d4f5fd's source
-  `subs` is an unknown key, so each `POST` with it answers 400 and all six fail (run).
+  `subs` is an unknown key, so each `POST` with it answers 400 and all seven fail (run).
 
 ### Implementation
 
 - [ ] T002 [US1] In `crates/finder/src/imaging/stack/service.rs`, import 037's
   `MAX_SUBS` (`crate::imaging::run::MAX_SUBS`), and add `StartRequest::subs` and
   `OptionsView::subs` (absent when `None`), the `subs` check in `start` after `stretch`'s,
+  then the run's refusal (with `subs` given and an imaging run on, read through the
+  runner `Imaging` holds, 409 `an imaging run is running: stop it to change subs`), both
   before the running branch, the running stack's `subs` (refused 409 at or below
   `stacked`, once an ending is marked or once `ended_reason` is set, before `gains` and
   `stretch` are set; else set), and a new stack's `options.subs` (FR-001, FR-003, FR-004;
@@ -78,7 +84,7 @@ description: "Task list for 059-stack-stops-at-a-count: The Live Stack Stops at 
   green, `stack_console.rs`, `stack_loop.rs`, `stack_camera.rs`, `stack_gate.rs`, the
   `steering_*.rs` files, the `imaging_run*.rs` files and
   `crates/finder/tests/mcp/stack.rs` among them, then commit the green story (FR-001 to
-  FR-004; US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6).
+  FR-004; US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6, US1-S7).
 
 ## Phase 2: User Story 2 - MCP and the README carry the count (Priority: P2)
 
