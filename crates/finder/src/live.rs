@@ -247,6 +247,7 @@ impl Live {
                     continue;
                 };
                 let time = (frame.start_s + frame.end_s) / 2.0 - offset;
+                let exposure = (frame.start_s - offset, frame.end_s - offset);
                 let options = SolveOptions {
                     fov: estimate,
                     fov_max_error: estimate
@@ -262,7 +263,7 @@ impl Live {
                 session.use_database(&incoming.range);
                 let pointing_seq = solved.and_then(|solved| {
                     estimate = Some(solved.fov_deg());
-                    let seq = session.record_live_pointing(solved, time, frame.id);
+                    let seq = session.record_exposed_pointing(solved, time, exposure, frame.id);
                     if seq.is_some() {
                         session.track_live_pointing();
                         let rms = report

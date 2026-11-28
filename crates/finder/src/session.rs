@@ -1642,13 +1642,28 @@ impl Session {
         }
     }
 
-    /// Record a live solve at the current aim pixel, timed at mapped mid-exposure.
-    /// A measured aim point held back while Track was on is applied first, when
+    /// Record a live solve at the current aim pixel, timed at mapped mid-exposure,
+    /// with no exposure window of its own: the instant `time` stands for it.
+    pub fn record_live_pointing(&self, frame: Frame, time: f64, frame_id: u64) -> Option<u64> {
+        self.record_exposed_pointing(frame, time, (time, time), frame_id)
+    }
+
+    /// Record a live solve at the current aim pixel, timed at mapped mid-exposure,
+    /// whose exposure ran over `exposure`, on the same clock as `time`. A centring's
+    /// aim point (057) is taken only from a frame Track was steady through for its
+    /// whole exposure, so a frame exposed while a step or a settle went on cannot set
+    /// it. A measured aim point held back while Track was on is applied first, when
     /// Track is off, before this pointing is taken, so the pointing is the
     /// first at the new aim point (032, FR-036). A failed write is printed,
     /// the held aim point dropped and the aim point left as it was: the next
     /// aim reading measures it again.
-    pub fn record_live_pointing(&self, frame: Frame, time: f64, frame_id: u64) -> Option<u64> {
+    pub fn record_exposed_pointing(
+        &self,
+        frame: Frame,
+        time: f64,
+        exposure: (f64, f64),
+        frame_id: u64,
+    ) -> Option<u64> {
         let mut values = self.values.lock().expect("observing session");
         if values.held_aim.is_some() && !track_on(&values) {
             let aim = values.held_aim.take().expect("held_aim just checked");
@@ -1670,7 +1685,11 @@ impl Session {
                 let held = run
                     .tracker
                     .as_ref()
-                    .filter(|tracker| tracker.state().state == "tracking" && tracker.steady())
+                    .filter(|tracker| {
+                        tracker.state().state == "tracking"
+                            && tracker.steady()
+                            && tracker.steady_between(exposure.0, exposure.1)
+                    })
                     .and_then(|tracker| tracker.target());
                 if time > until || held.is_some() {
                     run.centred = None;
