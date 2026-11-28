@@ -29,7 +29,12 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # passed every gate there with the additions below (nextest 1,660, Vitest 624, `CI=1 npm
 # run e2e` 41 of 41). US2 gained US2-S7 (055's nudge keeps `at`), and a fifth story,
 # US5, carries FR-003's invariant into 057's centring (FR-017): in US2 the two would
-# have put it over the 60 % line. A probe round from this text follows.
+# have put it over the 60 % line.
+# Probe round 2 built the five stories again from the re-anchored text alone on
+# `probe/060-r2` (from 14edc018, tip 4ad1f3f5: 0 blocking, 11 clarity), folded
+# 2026-11-28 with its proofs on the same branch (tip c4af537a): US2-S7 moved to US5 as
+# US5-S3 with a stronger check, for size, and every `path:line` added or touched was
+# read at b9a40ac0. The seat re-anchors on the newest `main` at the flip.
 ---
 
 # Feature Specification: GoTo and Track Follow a Planet
@@ -173,7 +178,7 @@ on it, and Track holds it as it moves against the stars.
 - Q: What does a nudge or a centring of a planet keep, now that 055 and 057 have
   landed? → A: FR-003's invariant. 055's nudge stores the place held moved by a step
   (`moved`, `crates/finder/src/tracking.rs:389`), a writer of an offset: it keeps
-  `at`, and US2-S7 pins it. 057's centring (`Tracker::centre`,
+  `at`, and US5-S3 pins it. 057's centring (`Tracker::centre`,
   `crates/finder/src/tracking.rs:398`) builds both its places from the place held
   (`crates/finder/src/tracking.rs:404`), so both keep the held place's `at`: a planet
   centred half an hour into Track would be held 84.3″ and −32.5″ from the place given
@@ -188,11 +193,25 @@ on it, and Track holds it as it moves against the stars.
 - Q: Why a fifth story? → A: Size. US2 with US2-S7 measures 55.4 % of 65,536 B at
   1.35 times its probe; with the centring as well it would be 66.5 %, over the 60 %
   line, and in US3 62 %. US5 is the centring alone, 16.1 %, after US3, which also
-  writes `tracking.rs`; it may run beside US4, which writes none of its files.
-- Q: Is the choice of moments pinned? → A: Yes: `centre.rs` names the two moments in a
-  small function its unit test checks (US5-S2). No route-level test centres an imaging
-  frame of a planet; US5-S1 pins what `Tracker::centre` does with the moments it is
-  given, and US5-S2 which moments `centre.rs` gives.
+  writes `tracking.rs`; it may run beside US4, which writes none of its files. Probe
+  round 2 moved US2-S7 into it as US5-S3 (Session 2026-11-28, probe round 2).
+- Q: Is the choice of moments pinned? → A: In part: `centre.rs` names the two moments
+  in a small function its unit test checks (US5-S2). No route-level test centres an
+  imaging frame of a planet; US5-S1 pins what `Tracker::centre` does with the moments
+  it is given, and US5-S2 which moments `moments` gives. That `centre` calls `moments`
+  and gives its first to the solve's place and its second to the place to centre is
+  read from the diff (plan.md § Read from the diff).
+
+### Session 2026-11-28 (probe round 2, folded)
+
+- Q: Why did US2-S7 move to US5? → A: Size, and one rule. US2 measured 28,920 B in
+  probe round 2, 99.3 % of the 60 % line (39,321 B) at 1.35 times, and the round's
+  stronger check of the nudge, a place held half an hour whose step is read before and
+  after, makes its test larger; without it US2 is 27,914 B. 055's nudge keeping `at`
+  and 057's centring holding each place at its moment are FR-003's one rule for the
+  places Track is given, so US5 carries both: US5-S3 the nudge, US5-S1 and US5-S2 the
+  centring. US5-S3 changes no code: 055's nudge keeps `at` already, and the test
+  guards it now that the place held moves.
 
 ## Owner decisions
 
@@ -597,12 +616,6 @@ them; during development,
    later, **Then** it asserts that the first equals the place followed within 10⁻⁹°,
    and that the second is moved from it by Astronomy Engine's Venus motion in that half
    hour, +0.023424° and −0.009020°, each within 1″.
-7. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s on,
-   **When** a committed test nudges Track 60″ up with 055's `Tracker::nudge` and the
-   session's model, and reads `Tracker::target` once the step is made (`Tracker::stepping`
-   false) and 1,800 s of paused time later, **Then** it asserts that the second is the
-   first moved by Astronomy Engine's Venus motion in that half hour, +0.023424° and
-   −0.009020°, each within 1″.
 
 ### User Story 3 - Search lists the planets, and an imaging run reads a planet at its moment (Priority: P2)
 
@@ -634,13 +647,13 @@ runs them; during development,
    `ra_deg` and `dec_deg` within 150″ of 110.5762, 22.3651, Astronomy Engine's Jupiter
    at START.
 2. **Given** the imaging rig, ready, with the simulator's eyepiece put on Venus's
-   entry's place then, **When** a committed test takes and solves one frame with the
-   `RunTarget` `{id: "Venus", name: "Venus", ra_deg: 169.94273, dec_deg: 5.63197}`,
-   Venus's place an hour before, and reads the imaging view's frame and solve, **Then**
-   it asserts that the answer's `offset_arcsec` is within 1″ of the separation of the
-   solve's centre from Venus's entry's `place` at the frame's mid-exposure (`start` +
-   `exposure_ms` / 2000), that it is under 60″, and that the solve's centre is over
-   120″ from the `RunTarget`'s place.
+   entry's place then, **When** a committed test at once takes and solves one frame
+   with the `RunTarget` `{id: "Venus", name: "Venus", ra_deg: 169.94273, dec_deg:
+   5.63197}`, Venus's place an hour before, and reads the imaging view's frame and
+   solve, **Then** it asserts that the answer's `offset_arcsec` is within 1″ of the
+   separation of the solve's centre from Venus's entry's `place` at the frame's
+   mid-exposure (`start` + `exposure_ms` / 2000), that it is under 60″, and that the
+   solve's centre is over 120″ from the `RunTarget`'s place.
 3. **Given** the imaging rig, ready, **When** a committed test takes and solves one
    frame with the same `RunTarget`, stops the simulator's frames
    (`rig.sim.stop_frames()`), waits 120 s of paused time and takes and solves another,
@@ -652,11 +665,12 @@ runs them; during development,
    for each second from VENUS_HOUR, and the tracker rig at VENUS_HOUR tracking Venus's
    entry then, **When** a committed test calls `before_exposure` with a 5 s ask on a
    1236 × 822 sensor, then `accepted` with a 5 s frame from VENUS_HOUR + 600 and a solve
-   `ImagingSolve::from_cd` 0.002° east and 0.001° south of the tracker's place at the
-   frame's mid-exposure (scale −1.5 × 10⁻⁴° a pixel on each axis), and reads, 5 s after
-   the tracker rig's start, its tracker's `Steered::target_at(VENUS_HOUR + 1800)` and
-   `Tracker::target`, **Then** it asserts that `target_at` was asked once, at
-   VENUS_HOUR + 602.5; that the steering view's last error equals
+   `ImagingSolve::from_cd` 0.002° of right ascension east and 0.001° south of the
+   tracker's place at the frame's mid-exposure (scale −1.5 × 10⁻⁴° a pixel on each
+   axis), and reads, 5 s after the tracker rig's start, its tracker's
+   `Steered::target_at(VENUS_HOUR + 1800)` and `Tracker::target`, **Then** it asserts
+   that `target_at` was asked once, at VENUS_HOUR + 602.5; that the steering view's
+   last error equals
    `tracking_error(&solve, (618, 411), that place, VENUS_HOUR + 602.5)` within 0.001″
    east and north; and that Track's `target_at` is under 30″ from Astronomy Engine's
    Venus at VENUS_HOUR + 1800 s while its `target` is over 60″ from it.
@@ -714,32 +728,34 @@ in `crates/finder/web`.
    family `planet`, **Then** it asserts that its shape's `stroke` is `currentColor` and
    its `fill` is `none`, and that its `path`'s `d` is exactly `M-8 2.4L8 -2.4`.
 6. **Given** the simulated console at a phone's width (412 × 915, scale 2) with the site
-   sent and night mode off, **When** a committed browser test opens the page, chooses
-   `Choose target`, types `jup` in the dialog `Choose a target`'s searchbox `Search
-   catalog`, clicks the first button of `Matching targets`, takes a full-page
-   screenshot, turns on the switch `Night mode: red and black` and takes another, and at
-   the end puts back the site and target it found, **Then** it asserts that the first
-   button holds `Jupiter` and `Planet · Pointable` and a visible `svg.icon-planet` whose
-   `path`'s `d` is exactly `M-8 2.4L8 -2.4`; that the dialog closes and the region named
-   from `Target Jupiter` is visible; that `GET /api/session` reads the target `id`
-   `Jupiter` and `body` `jupiter`; that the page is at most 412 px wide; that the first
-   screenshot has more than 10,000 off-red pixels; that the page's theme is `night`; and
-   that the second has none.
+   40° N 75° W sent and night mode off, **When** a committed browser test opens the
+   page, chooses `Choose target`, types `jup` in the dialog `Choose a target`'s
+   searchbox `Search catalog`, clicks the first button of `Matching targets`, takes a
+   full-page screenshot, turns on the switch `Night mode: red and black` and takes
+   another, and at the end puts back the site and target it found, **Then** it asserts
+   that the first button holds `Jupiter` and `Planet · Pointable` and a visible
+   `svg.icon-planet` whose `path`'s `d` is exactly `M-8 2.4L8 -2.4`; that the dialog
+   closes and the region named from `Target Jupiter` is visible; that
+   `GET /api/session` reads the target `id` `Jupiter` and `body` `jupiter`; that the
+   page is at most 412 px wide; that the first screenshot has more than 10,000 off-red
+   pixels; that the page's theme is `night`; and that the second has none.
 
-### User Story 5 - Centring a planet holds each place at its moment (Priority: P2)
+### User Story 5 - The places Track is given hold their moments (Priority: P2)
 
-As the owner, when I centre a planet on the imaging camera with 057's centring, I need
-Track to go on holding the planet from where it stood at that moment, not from where
-it stood when Track took it.
+As the owner, when I nudge Track on a planet with 055's arrows or centre it on the
+imaging camera with 057's centring, I need Track to go on holding the planet from where
+it stood at the moment of each place: the nudge keeps the moment of the place it moves,
+and the centring holds each place at its own moment, not at the moment Track took it.
 
 **Why this priority**: 057's centring sets the place Track holds from both places it is
 given, each stamped with the moment Track took the target, so a planet centred half an
-hour into Track would be held 84.3″ and −32.5″ from the place given. It needs US2's
-`hold` and Track's moving place, and US3's `Tracker::target_at`.
+hour into Track would be held 84.3″ and −32.5″ from the place given; 055's nudge keeps
+`at` today, and a nudge that dropped it would drop the planet's motion since then. It
+needs US2's `hold` and Track's moving place, and US3's `Tracker::target_at`.
 
-**Independent Test**: `crates/finder/tests/motion/planet_centring.rs`, new, and a unit
-test in `crates/finder/src/centre.rs`. The `test` gate's nextest command runs them;
-during development,
+**Independent Test**: `crates/finder/tests/motion/planet_centring.rs`, new, for the
+centring and the nudge (US5-S1, US5-S3), and a unit test in `crates/finder/src/centre.rs`
+(US5-S2). The `test` gate's nextest command runs them; during development,
 `cargo nextest run -p finder --locked --test motion -E 'test(planet_centring::)'` and
 `cargo nextest run -p finder --locked --lib -E 'test(centre::)'`.
 
@@ -748,14 +764,18 @@ during development,
 1. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry as it stood at
    VENUS_HOUR − 1,800 s (its `at` half an hour old, as after half an hour of Track;
    Venus is under the rig's 15° then, so the rig starts at VENUS_HOUR), 5 s on, **When**
-   a committed test calls `Tracker::centre` with the session's model from Venus's
-   entry's `place` at VENUS_HOUR − 2 s with 0.01° added to its right ascension, held at
-   VENUS_HOUR − 2 s, to Venus's entry's `place` at VENUS_HOUR, held at VENUS_HOUR, and
-   reads `Tracker::target_at(VENUS_HOUR)` once the step is made (`Tracker::stepping`
-   false) and `Tracker::target_at(VENUS_HOUR + 1800)` 1,800 s of paused time later,
-   **Then** it asserts that the first is the place given within 1″ in each coordinate,
-   and that the second is moved from it by Astronomy Engine's Venus motion in that half
-   hour, +0.023424° and −0.009020°, each within 1″.
+   a committed test calls `Tracker::centre` with the rig's model (`rig.model`) from
+   Venus's entry's `place` at VENUS_HOUR − 60 s with 0.01° added to its right
+   ascension, held at VENUS_HOUR − 60 s, to Venus's entry's `place` at VENUS_HOUR, held
+   at VENUS_HOUR, and reads `Tracker::target_at(VENUS_HOUR)` once the step is made
+   (`Tracker::stepping` false) and `Tracker::target_at(VENUS_HOUR + 1800)` 1,800 s of
+   paused time later, **Then** it asserts that the first is the place given within 1″
+   in each coordinate, and that the telescope moved by the place given less the place
+   it was given from, −0.01° of right ascension, within 5″ east and north (the
+   eyepiece's place, `tracker::equatorial` of `rig.mount.true_direction()`, once the
+   step is made, from it before the call, by `tracker::error`), and that the second is
+   moved from the first by Astronomy Engine's Venus motion in that half hour,
+   +0.023424° and −0.009020°, each within 1″.
 2. **Given** an imaging frame that started at console time 1,000 s and exposed
    4,000 ms, centred at 1,030 s, **When** a committed unit test in
    `crates/finder/src/centre.rs` asks its `moments` for a centring of the session's
@@ -763,6 +783,11 @@ during development,
    the target and (1,002, 1,002) for the point: the solve's place at the frame's
    mid-exposure, the target at the centring's time, a tapped point at the frame's
    mid-exposure.
+3. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry as it stood at
+   VENUS_HOUR − 1,800 s, 5 s on, **When** a committed test reads `Tracker::target`,
+   nudges Track 60″ up with 055's `Tracker::nudge` and the rig's model (`rig.model`),
+   and reads `Tracker::target` once the step is made, **Then** it asserts that the
+   second is 60″ from the first within 1″.
 
 ### Edge Cases
 
@@ -808,8 +833,9 @@ during development,
   Track on land before this spec. Under FR-003's invariant 055's nudge, which stores
   the place held moved by a step, keeps `at`, and 057's centring, which sets the place
   held to the place to centre, holds each of its places with `hold` at the moment that
-  place is of. US2-S7 pins the nudge and US5 carries the centring (FR-017), both added
-  at the re-anchor, after 055 and 057 had landed.
+  place is of. US5 carries both (FR-017): US5-S3 the nudge, US5-S1 and US5-S2 the
+  centring, added at the re-anchor, after 055 and 057 had landed (the nudge's test was
+  US2-S7 until probe round 2's fold).
 
 ## Requirements *(mandatory)*
 
@@ -937,7 +963,7 @@ during development,
 - **FR-015**: `crates/finder/web/e2e/planets.spec.ts` SHALL run in the simulate project
   only (owner approval 7), and `crates/finder/web/dist` SHALL be rebuilt.
 
-**057's centring** (US5):
+**The places Track is given: 057's centring and 055's nudge** (US5):
 
 - **FR-017**: 057's centring SHALL hold each of its two places with `Target::hold` at
   the console time it is the place of (FR-003's invariant): `Tracker::centre`
@@ -948,7 +974,8 @@ during development,
   `start` + `exposure_ms` / 2000, and the session's target the centring's time now,
   naming the two in one function its unit test checks (owner approval 2). A centred
   catalog object is held as today; a centred planet moves on with the planet from the
-  moment of its place. 055's nudge, a writer of an offset, keeps `at` (US2-S7).
+  moment of its place. 055's nudge, a writer of an offset, SHALL keep `at`
+  (`crates/finder/src/tracking.rs:389`), unchanged (US5-S3).
 
 ### Key Entities
 
@@ -973,8 +1000,9 @@ during development,
   `crates/finder/tests/mcp/main.rs`.
 - **SC-003**: Every planet's place is within 150″ of Astronomy Engine's at three times,
   Mercury's at START within 20″, and Venus's within 150″ of Meeus's example (US1-S1),
-  Saturn's within 15″ at START and a day on (US1-S3), and a held place moves within 1″
-  of Astronomy Engine's motion (US1-S4, US2-S6, US2-S7, US5-S1).
+  Saturn's within 15″ at START and a day on (US1-S3), a held place moves within 1″
+  of Astronomy Engine's motion (US1-S4, US2-S6, US5-S1), and a nudge moves a place held
+  half an hour by its 60″ alone, within 1″ (US5-S3).
 - **SC-004**: A GoTo lands within 60″ of Jupiter's place (US2-S3); Track holds Venus
   within 30″ of Astronomy Engine's moving Venus with no pointing for 1,800 s (US2-S4)
   and through the live loop for 1,200 s (US2-S5); an imaging run's centring, hint and
@@ -1037,14 +1065,14 @@ US5:
   implements: [FR-017]
 ```
 
-Five stories, each built from this text alone on probe round 1 and measured from the
-story before it with the fold's tests in place (plan.md § Plan traps 2): US1 the places,
-22,356 B (34.1 % of 65,536 B); US2 the session, guidance, GoTo and Track, 25,245 B
-(38.5 %); US3 search and the imaging readers, 24,691 B (37.7 %); US4 MCP, the README,
-the glossary and the page, 23,689 B (36.1 %), `dist` 1,109 B more. At the re-anchor US2
-gained US2-S7, 1,672 B more, and US5, 057's centring, measures 7,807 B (11.9 %) on
-the replay. At the factory's worst overrun seen, 1.35 times, the largest is
-US2 at 36,338 B (55.4 %), each under the 60 % line (39,321 B). US1 to US4 merge
+Five stories, each built from the re-anchored text alone on probe round 2 and measured
+from the story before it with this fold's changes in place (plan.md § Plan traps 2): US1
+the places, 22,711 B (34.7 % of 65,536 B); US2 the session, guidance, GoTo and Track,
+27,914 B (42.6 %); US3 search and the imaging readers, 25,414 B (38.8 %); US4 MCP, the
+README, the glossary and the page, 23,770 B (36.3 %), `dist` 1,109 B more; US5 the
+places Track is given, 8,807 B (13.4 %). At the factory's worst overrun seen, 1.35
+times, the largest is US2 at 37,684 B (57.5 %), each under the 60 % line (39,321 B);
+with US2-S7 US2 was 39,042 B, so the fold moved it to US5. US1 to US4 merge
 after the one before (`depends_on_merged`): US2 finds US1's entries and reads US1's
 `place`, `at` and `hold`; US3 lists US2's entries and reads the session's owned target;
 US4's tools, words and page read US3's routes, and its browser test needs them.

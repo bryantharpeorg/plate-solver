@@ -90,7 +90,7 @@ the rest tests and words.
 |---|---|
 | I. Agreeing with cedar is correctness | Detection and the plate solver are untouched. A planet is one more bright point to the finder camera's solve; the probe measured the solve with one added (spec.md owner decision 4) and changes nothing in it. |
 | II. Never weaken a gate | No existing test, golden, fixture, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. `playwright.config.ts` gains two list entries (owner approval 7). The only edits to existing test files are the `mod` lines of `crates/finder/tests/console/main.rs`, `crates/finder/tests/motion/main.rs` and `crates/finder/tests/mcp/main.rs` (SC-002). 049's unit test that pins `targets::search` (`crates/finder/src/targets.rs:602`) is kept whole by adding the planets at the route, not in `search`; the three test trackers that implement `Steered` build unchanged because `target_at` is a provided method (run: every test passed at each story's tip, § What was run). |
-| III. Tests first, independent expectations | The oracles are Astronomy Engine's places, motions and altitude searches and Meeus's example 33.a, written as literals; the simulator's geometric eyepiece, horizon transform and imaging solve with Saemundsson's refraction; 036's `tracking_error`; OpenNGC's ids and names; the IAU constellation of a place; the scenarios' words and bounds. The tests that compare a reader with `Target::place` (US2-S3, US3-S2) also check Astronomy Engine's literal or the simulator's own solve. Time comes from a paused tokio clock, the simulator's virtual clock or a `FixedClock`. Each story's new tests failed on the story before it (§ What was run). |
+| III. Tests first, independent expectations | The oracles are Astronomy Engine's places, motions and altitude searches and Meeus's example 33.a, written as literals; the simulator's geometric eyepiece, horizon transform and imaging solve with Saemundsson's refraction; 036's `tracking_error`; OpenNGC's ids and names; the IAU constellation of a place; the scenarios' words and bounds. The tests that compare a reader with `Target::place` (US2-S3, US3-S2) also check Astronomy Engine's literal or the simulator's own solve. Time comes from a paused tokio clock, the simulator's virtual clock or a `FixedClock`. Each story's new tests failed on the story before it (§ What was run); US5-S3, which guards 055's nudge, fails there only as US5-S1's binary does not build: built alone on US3 it passes, since the nudge already keeps `at`. |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml` or `Cargo.lock` change, no `unsafe`, nothing under `proto/`, `crates/math-core`, `crates/pattern-database` or `crates/database-generation`, no `build.rs` or `.cargo/`. |
 | V. Proven open source first, with honest licensing | Looked for, in local sources only (no download): **a Rust ephemeris crate**: none is cached; neither `~/.cargo/registry/src/` nor the factory's `~/.cache/ergane/rust/cargo/registry/src/` holds any ephemeris, VSOP87, ELP, SOFA or ERFA crate (sources or cached `.crate` files), so none can be tried or adopted without the network, and none is named here as checked. **The repository's `reference-solutions/`**: tetra3, cedar-solve and cedar-detect, a solver and a detector, no ephemeris; `docs/research/` names N.I.N.A. and KStars for centring and stacking, never planets. **Astronomy Engine 2.1.19** (Don Cross, MIT), a JavaScript copy outside the repository: its planets are truncated VSOP87 series whose tables, the Earth's among them, are 32,480 B of its 421,280 B `astronomy.js` (its lines 386 to 1022); MIT is compatible with ADR 0003's MIT OR Apache-2.0, and a port would be about one story, but nothing here needs better than Schlyter's (spec.md owner decision 2 (c)), so it is the tests' oracle, used only to write their literals, and none of its source is read into `crates/`. **JPL's Keplerian elements** (E. M. Standish, Table 1, 1800 to 2050), public: measured 5.15′ for Saturn and 4.21′ for Jupiter, against 1.53′ and 1.21′ for Schlyter's (decision 2 (b)). **Paul Schlyter's "How to compute planetary positions"**, published elements of date and perturbation terms, written fresh from the published text: adopted. **The console's own ephemeris** (`crates/finder/src/ephemeris.rs:152`): the Sun alone, for the Sun guard, and `Position::Daily` (`crates/finder/src/ephemeris.rs:193`), Meeus's interpolation of a moving body's rising and setting, reused as it is. How Stellarium, KStars and Ekos, N.I.N.A., INDI or SynScan place and track a planet cannot be read from local sources. |
 
@@ -349,6 +349,9 @@ documented "The canonical catalog object, a planet where it stands at the read's
   (`crates/finder/src/centre.rs:172`). The imaging run's `centre` step reaches it through
   `centre::centre` with no point (`crates/finder/src/imaging/run/console.rs:338`), so the
   run is unchanged.
+- 055's `Tracker::nudge` (`crates/finder/src/tracking.rs:386`) is not changed: it stores
+  `moved(held, east, north)` (`crates/finder/src/tracking.rs:389`), a writer of an
+  offset that keeps `at`, and US5-S3 guards it now that the place held moves.
 
 ### `crates/finder/src/api.rs` and the imaging readers (US3)
 
@@ -467,7 +470,8 @@ words; **Planet** follows **Target**, before **Site**, as FR-013 writes it.
 
 Every read of a target's place in `crates/finder/src/` at f6d4f5fd, found by searching
 the whole crate for `ra_deg`, `dec_deg` and `vector()` on a target and for every holder
-of a `Target`, and when each reads once this spec is built.
+of a `Target`, and when each reads once this spec is built; the last two rows, which
+054 and 057 added, probe round 2 found at b9a40ac0.
 
 | Reader | At f6d4f5fd | Reads | Story |
 |---|---|---|---|
@@ -491,6 +495,8 @@ of a `Target`, and when each reads once this spec is built.
 | The imaging solve's hint place | `crates/finder/src/imaging/solving.rs:649` | the view's `at` copy at the solve's ask | (US2's view) |
 | The hint's last-solve key | `crates/finder/src/imaging/solving.rs:663`, `crates/finder/src/imaging/solving.rs:808` | the target's id | US3 |
 | 036's steering | `crates/finder/src/imaging/steering.rs:565` | `target_at` of the sub's mid-exposure | US3 |
+| The focus run's altitude (054; read at b9a40ac0) | `crates/finder/src/imaging/focus/run.rs:1032` | Track's view's `at` copy at the frame's time | (US2's view) |
+| 057's centring's session target (read at b9a40ac0) | `crates/finder/src/centre.rs:140` | the view's `at` copy at now, held at now | US5 |
 
 Not readers of a target: `catalog::similar` and the solve's overlays read the Messier
 list's `DeepSkyObject`s (`crates/finder/src/catalog.rs:248`,
@@ -621,6 +627,36 @@ they showed:
   2.63″ from Astronomy Engine's then, so US5-S1 checks the place given and its motion,
   as US2-S6 does, not the absolute place.
 
+**Probe round 2 and its fold** (2026-11-28). A builder built the five stories again from
+the re-anchored text alone on `probe/060-r2` from 14edc018 (b9a40ac0 and the trio):
+afe4c12f and c20a2770 US1, 02df67c8 to 9d56cc9a US2, 5405abe8 to f9285c73 US3, 1ae0cafe
+to 0569bc34 US4, and 74476a62 and 4ad1f3f5 US5, each tests first, every gate passing at
+every tip (nextest 1,647 to 1,662, Vitest 621 to 624, `CI=1 npm run e2e` 41 at US4's
+and US5's); 0 blocking and 11 clarity defects, folded here. The fold's commits, on the
+same branch: 82da5955 takes US2-S7 out of US2's `motion/planets.rs`, 32650bfe puts it
+in US5's `planet_centring.rs` as US5-S3 with the stronger check, 74596e83 makes US5-S1
+see the solve's place's moment, and c4af537a puts US3-S4's solve 0.002° of right
+ascension east. At c4af537a every gate passed, with `cargo deny --offline check` and
+`cargo machete`: `cargo fmt --all --check`, clippy with `-D warnings`, both doc builds,
+nextest 1,662 tests, the doc tests, `npm ci --offline`, the typecheck, Prettier, Vitest
+624, the build, an unchanged `dist` and `CI=1 npm run e2e` 41; each story's focused
+command passed there (US2's `planets::` 4, US5's `planet_centring::` 2). What they
+showed:
+
+- **US5**: the centred place held 0.000″ from the place given, the telescope moved
+  −33.36″ east and 0.06″ north against −0.01° of right ascension's −35.83″, and the
+  place moved 84.303″ and −32.467″ in half an hour; a nudge of a place held half an hour
+  moved it 59.87″. In round 2's throwaways of the same tests: with `from` keeping the
+  held `at` the telescope moved −115.00″ east, with the two `at`s swapped the place was
+  held 2.810″ off, and with the nudge holding its moved place at now the step was
+  147.96″. Built alone on US3's code (a throwaway, restored), US5-S3 passes at 59.87″:
+  055's nudge already keeps `at`.
+- **US3**: US3-S4's last error 7.165″ east and −3.600″ north (7.200″ east with 0.002°
+  of sky arc); US3-S2's frame, taken at once, 7.46″ from Venus then and 184.3″ from the
+  `RunTarget`'s place (after a 5 s wait the untracked mount drifted, and it solved 82″
+  from Venus).
+- **Readers**: two the draft missed, read at b9a40ac0 (§ Readers' last two rows).
+
 ## Mutations
 
 Each new or changed FR's check, mutated once on 7cdbd591 (the six marked † on 0d01ed22,
@@ -629,8 +665,11 @@ warnings`): the planet tests of the console, motion and MCP binaries for the cod
 MCP test for the words and Vitest's planet tests for the page (logs
 `fold-r1-mutant-*.log`). The rows marked ‡ were run on probe round 1's code at 23ab121a
 against all sixteen planet tests of the console, motion and MCP binaries (log
-`fold-probe-r1-mutations.log`). FR-015's two `playwright.config.ts` entries are read
-from the diff; the browser run counts 35 tests with them.
+`fold-probe-r1-mutations.log`). The rows marked § were run at probe round 2's fold on
+c4af537a against every planet test of the console and motion binaries and `centre.rs`'s
+unit test, 18 tests (log `fold-probe-r2-mutations.log`). FR-015's two
+`playwright.config.ts` entries are read from the diff; the browser run counts 41 tests
+with them.
 
 | Mutation | FR | Bitten by |
 |---|---|---|
@@ -638,11 +677,12 @@ from the diff; the browser run counts 35 tests with them.
 | the light-time step left out ‡ | FR-002 | US1-S1, US1-S3 |
 | no precession back to J2000 † | FR-002 | US1-S1, US1-S3, US2-S1, US2-S2, US2-S3, US2-S4, US2-S5, US3-S1, US3-S4 |
 | Saturn's 0.014 term with its sign turned ‡ | FR-002 | US1-S3 |
-| Uranus's 0.015 term with its sign turned ‡ | FR-002 | survives (read from the diff) |
+| Uranus's 0.015 term with its sign turned ‡ § | FR-002 | survives (read from the diff) |
 | `Body::place` without its own wrap ‡ | FR-002 | US1-S2 |
 | `place` without the wrap into [0°, 360°) | FR-003 | US1-S1 |
+| `place` without the nearer-way turn § | FR-003 | survives (equivalent; read from the diff) |
 | `at` keeps the old constellation | FR-003 | US1-S3, US2-S1 |
-| `hold` leaves `at` † | FR-003 | US2-S6 |
+| `hold` leaves `at` † § | FR-003 | US2-S6, US5-S1 |
 | `find` without the planets ‡ | FR-004 | US2-S1, US2-S2, US2-S3, US2-S5, US3-S2, US3-S3, US4-S1 |
 | the session's view without `at` | FR-005 | US2-S1 |
 | Track's view without `at` ‡ | FR-005 | US2-S5 |
@@ -651,17 +691,18 @@ from the diff; the browser run counts 35 tests with them.
 | `class` without its `at` copy ‡ | FR-007 | US3-S1 |
 | GoTo's plan on the fields ‡ | FR-008 | US2-S3 |
 | GoTo's correction on the fields ‡ | FR-008 | US2-S3 |
+| GoTo's plan on the place at the GoTo's start § | FR-008 | survives (read from the diff) |
 | Track's rate loop, wind and axis frame on the fields | FR-009 | US2-S4 |
 | the live pointing's error on the fields | FR-009 | US2-S5 |
-| Track's readout on the fields ‡ | FR-009 | survives (read from the diff) |
-| `Tracker::target` the fields † | FR-009 | US2-S6, US3-S4 |
+| Track's readout on the fields ‡ § | FR-009 | survives (read from the diff) |
+| `Tracker::target` the fields † (§ with `target_at` left on the place) | FR-009 | US2-S6, US3-S4 (§ US2-S6) |
 | `follow` writes the fields, no `hold` | FR-010 | US2-S6 |
 | search lists the catalog first | FR-006 | US3-S1, US4-S1 |
 | search answers without `at` † | FR-006 | US3-S1 |
-| the centring on the `RunTarget`'s fields † | FR-016 | US3-S2 |
+| the centring on the `RunTarget`'s fields † § | FR-016 | US3-S2 |
 | the hint keyed on the target's place | FR-016 | US3-S3 |
-| 036 steering from `target()` | FR-016 | US3-S4 |
-| `target_at` at now † | FR-016 | US3-S4 |
+| 036 steering from `target()` § | FR-016 | US3-S4 |
+| `target_at` at now † § | FR-016 | US3-S4 |
 | `set_target`'s old description | FR-011 | US4-S1 |
 | the README's smear sentence changed | FR-012 | US4-S2 |
 | the glossary entry renamed | FR-013 | US4-S2 |
@@ -670,6 +711,13 @@ from the diff; the browser run counts 35 tests with them.
 | the symbol's path at 3 r / 9 | FR-014 | US4-S3, US4-S5 |
 | the sheet's hint without `name` | FR-014 | US4-S3 |
 | `FAMILY_LABEL`'s `Planet` changed; the two classes unstyled (probe round 1, 26c7e0ba) | FR-014 | survives (read from the diff) |
+| `Tracker::centre` keeping the held place's `at` (`..held.clone()`) § | FR-017 | US5-S1 |
+| `Tracker::centre`'s `from` alone keeping the held `at` § | FR-017 | US5-S1 |
+| `Tracker::centre`'s two `at`s swapped § | FR-017 | US5-S1 |
+| `moments`: the target at the mid-exposure; the solve's place at now; `exposure_ms` / 1000 § | FR-017 | US5-S2 |
+| `centre`'s call of `moments`: the target at the mid-exposure; the solve's place at now; every point taken for the target § | FR-017 | survives (read from the diff) |
+| 055's nudge holding its moved place at now § | FR-017 | US5-S3 |
+| 055's nudge moving the place now, keeping `at` § | FR-017 | US5-S3 |
 
 ## Read from the diff, not from a test
 
@@ -693,6 +741,13 @@ from the diff; the browser run counts 35 tests with them.
 - The page's label `Planet` and the two classes' colour (FR-014): the page never shows
   `FAMILY_LABEL`'s label, and the day and night pixel counts do not move without the
   classes.
+- That `centre` calls `moments(start, frame.exposure_ms, now, point.is_some())` and gives
+  its first to the solve's place and its second to the place to centre (FR-017): no
+  route-level test centres a planet. US5-S2 pins `moments` itself; the call's target
+  held at the mid-exposure, its solve's place held at now, and every point taken for
+  the target all pass every scenario (§ Mutations).
+- `Target::place`'s nearer-way turn (FR-003): with the sum wrapped into [0°, 360°), a
+  turn taken the long way round gives the same place, so no test can tell it.
 - That every reader of § Readers reads as that table says once US3 is built, beyond
   the ones the scenarios bite (§ Mutations).
 
@@ -765,13 +820,15 @@ Two tool descriptions, the README, the glossary, the page's family, symbol and h
 `crates/finder/web/src/components/PlanetTarget.test.tsx` and
 `crates/finder/web/e2e/planets.spec.ts`.
 
-## User Story 5 - 057's centring
+## User Story 5 - The places Track is given
 
 `Tracker::centre` takes each place with its moment and holds it there; `centre.rs`
-names the moments. Tests: `crates/finder/tests/motion/planet_centring.rs` and a unit
-test in `crates/finder/src/centre.rs`. Proven on `replay/060-on-e6b92e5d` (e19740cd,
-6040c3c0, 22decccc and e2a6e39c): built against the old body,
-US5-S1's centred place is 84.303″ and −32.461″ from the place given.
+names the moments; 055's nudge is not changed, and US5-S3 guards its keeping `at`.
+Tests: `crates/finder/tests/motion/planet_centring.rs` (US5-S1, US5-S3) and a unit test
+in `crates/finder/src/centre.rs` (US5-S2). Proven on `replay/060-on-e6b92e5d`
+(e19740cd, 6040c3c0, 22decccc and e2a6e39c) and on `probe/060-r2` (74476a62 and
+4ad1f3f5, then the fold's 32650bfe and 74596e83): built against the old body, US5-S1's
+centred place is 84.303″ and −32.461″ from the place given.
 
 ## Verification (every story, before proposing)
 
@@ -794,20 +851,24 @@ The gates, copied from `ergane.yaml`:
   every `path:line` read again and moved with its line, none lost; the Refinement
   Record's last writers and `depends_on_landed` read again; the probe's code replayed
   onto `main` on `replay/060-on-e6b92e5d` with list and paragraph conflicts only, each
-  kept both ways, `api.ts` and `dist` rebuilt there.
+  kept both ways, `api.ts` and `dist` rebuilt there. What it waits for: the seat's
+  final re-anchor on the newest `main` at the flip (057's US6 among what it reads).
 - **FR-003's invariant, at the re-anchor, for 055's nudge and 057's centring.** Met.
   055's `Tracker::nudge` stores `moved(held, east, north)`
   (`crates/finder/src/tracking.rs:389`), the place held plus a step: a writer of an
-  offset, so it keeps `at`; US2 gains US2-S7 for it. 057's centring is a writer of
-  places; it built both from the place held and kept its `at`, so US5 holds each at its
-  moment (FR-017, US5-S1, US5-S2). Both proven on the replay; sizes in § Plan traps 2.
-- The owner's seven decisions are answered: "Flip 060, all recs" (2026-11-28), written at
-  the flip.
+  offset, so it keeps `at`; US5-S3 guards it (US2-S7 at the re-anchor, moved by probe
+  round 2's fold). 057's centring is a writer of places; it built both from the place
+  held and kept its `at`, so US5 holds each at its moment (FR-017, US5-S1, US5-S2).
+  Proven on the replay and on `probe/060-r2` to c4af537a; sizes in § Plan traps 2.
+- The owner's seven decisions are answered: "Flip 060, all recs" (2026-11-28). What it
+  waits for: the flip, where the seat writes the answers into spec.md.
 - A probe round from this text alone, folded. Met for round 1 on `probe/060-r1`
-  (7a563ab0 to 26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a
-  (§ What was run). Round 2, from this re-anchored text: not yet.
-- The page half has run once on the re-anchored base (`CI=1 npm run e2e`). Met: 41 of 41 on
-  the replay onto `main`, as at each story's tip of both probes and at 23ab121a.
+  (7a563ab0 to 26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a;
+  and for round 2, from this re-anchored text, on `probe/060-r2` (14edc018 to
+  4ad1f3f5, 0 blocking, 11 clarity), folded with its proofs to c4af537a (§ What was
+  run).
+- The page half has run once on the re-anchored base (`CI=1 npm run e2e`). Met: 41 of 41
+  on the replay onto `main`, at round 2's US4 and US5 tips and at c4af537a.
 - No operator-staged file is needed. Met: every story writes only code, tests, docs
   and `dist`.
 
@@ -836,22 +897,23 @@ They bind every story.
 2. **One evidence budget.** *Check:* each story's whole diff stays under 60 % of
    65,536 B (39,321 B), measured with
    `git diff <base> -- . ':(exclude)crates/finder/web/dist' | wc -c` from the previous
-   story's tip. Measured on probe round 1, built from this text alone, with the fold's
-   tests in place at each story's tip (§ What was run): US1 22,356 B (34.1 %), US2
-   25,245 B (38.5 %), US3 24,691 B (37.7 %), US4 23,689 B (36.1 %), `dist` 1,109 B
-   more (fold r1's probe: 20,260, 23,855, 24,074 and 22,476 B). At the 1.35 times a
-   factory build has run over its probe on earlier specs: US1 30,181 B (46.1 %), US2
-   34,081 B (52.0 %), US3 33,333 B (50.9 %), US4 31,980 B (48.8 %), each under the
-   60 % line; US2, the largest, keeps about 5,200 B for US2-S7 and 053's and 055's
-   context at the re-anchor. At the re-anchor US2-S7 adds 1,672 B to US2: 26,917 B
-   (41.1 %), 36,338 B (55.4 %) at 1.35 times. US5, 057's centring, measures 7,807 B
-   (11.9 %) on the replay, 10,539 B (16.1 %) at 1.35 times; with US2 it would
-   have been 66.5 %, and with US3 62 %.
+   story's tip (US5 from US3's). Measured on probe round 2, built from the re-anchored
+   text alone, with this fold's changes in place at each story's tip (§ What was run):
+   US1 22,711 B (34.7 %), US2 27,914 B (42.6 %), US3 25,414 B (38.8 %), US4 23,770 B
+   (36.3 %), `dist` 1,109 B more, and US5 8,807 B (13.4 %), its own commits (round 2
+   before the fold: 22,711, 28,920, 25,443, 23,770 and 6,854 B; probe round 1, four
+   stories: 22,356, 25,245, 24,691 and 23,689 B). At the 1.35 times a factory build has
+   run over its probe on earlier specs: US1 30,660 B (46.8 %), US2 37,684 B (57.5 %),
+   US3 34,309 B (52.4 %), US4 32,090 B (49.0 %) and US5 11,889 B (18.1 %), each under
+   the 60 % line. US2 with US2-S7 was 39,042 B at 1.35 times, 99.3 % of the line, and
+   the round's stronger nudge test would make it larger, so the fold moved it to US5
+   as US5-S3 (spec.md Clarifications, Session 2026-11-28, probe round 2).
 3. **A spec fixed mid-epic needs a relaunch.** *Check:* no builder edits
    `specs/060-goto-and-track-follow-a-planet/` or `.specify/`.
 4. **An earlier story's test file is an existing test.** *Check:* US2 writes nothing in
    `planet_places.rs`; US3 nothing in US1's or US2's; US4 nothing in US1's to US3's;
-   US5 nothing in US1's to US3's: its test is in its own `planet_centring.rs`.
+   US5 nothing in US1's to US3's: its tests, the nudge's US5-S3 among them, are in its
+   own `planet_centring.rs`, none in US2's `motion/planets.rs`.
 5. **No new support file.** *Check:* nothing new under `crates/finder/tests/support/`;
    the tests use `crate::support::goto`, `tracker`, `live`, `mcp` and `Scratch` as they
    are.
@@ -864,8 +926,9 @@ They bind every story.
 8. **Every reader at its own moment.** *Check:* after US3, every reader of § Readers
    calls `place(t)` at its own moment or reads an `at(t)` copy made at its own moment;
    a target's `ra_deg` and `dec_deg` are read directly only by `Target::place`,
-   `Target::at`, `Target::vector` and push-to's placement on such a copy, the catalog's
-   parser, `planets()` and a writer of an offset that keeps `at` (055's `moved`);
+   `Target::at`, `Target::vector`, and push-to's placement, the focus run's altitude and
+   the centring's session target on such a copy, the catalog's parser, `planets()` and
+   a writer of an offset that keeps `at` (055's `moved`);
    search all of `crates/finder/src/`, not four files.
 9. **"finder camera", never "finder" alone.** *Check:* every new message and label.
 
@@ -875,7 +938,7 @@ They bind every story.
 |---|---|
 | Schlyter's elements drift beyond 2036. | The tests' times run to 2030 and the sweep to 2036; the README says "From 2026 to 2036". A later spec can swap `Body::place` alone. |
 | A bright planet in a sparse field leaves the real finder camera without solves, as on the night. | Measured on the simulator with the rig's narrow field: the field's few stars stop the solve, not the planet (decision 4); the owner raises the gain on Setup, and the field night logs stars per solve and solves lost near the planet. |
-| 053 or 055 rewrites the same lines, or 055's nudge is held at now. | § Prerequisites: re-anchored on their landed `main` before the flip, with FR-003's invariant and US2-S7. |
+| 053 or 055 rewrites the same lines, or 055's nudge is held at now. | § Prerequisites: re-anchored on their landed `main` before the flip, with FR-003's invariant and US5-S3. |
 | A planet 2.2′ off-centre in the imaging camera after GoTo. | Inside its 15′ half-height; 055's nudge and an imaging run's centring centre it. |
 | A live stack of a planet smears. | Said in the README and the field check (decision 7). |
 | Track's hold is measured on the simulator only. | The field night's ten minutes in the imaging camera's frame. |
@@ -900,14 +963,18 @@ on `main`; within the spec, each story's files written by an earlier one are ord
 the console's first commit (11989bc6), no spec's story, so it has no shared-write entry.
 
 Re-anchored on 2026-11-28 on `main` at b9a40ac0: the shared writes name the stories of 055
-to 058 that last changed a file since f6d4f5fd; US2 gains US2-S7, and US5, 057's
+to 058 that last changed a file since f6d4f5fd; US2 gained US2-S7, and US5, 057's
 centring, was added then and proven on `replay/060-on-e6b92e5d` (spec.md
-Clarifications, Session 2026-11-28, the re-anchor). The owner answered the seven
-decisions on 2026-11-28 ("Flip 060, all recs"), which are written at the flip; this
-record is written to the recommendations. Its `open_questions` are empty because the
-validator refuses a record that holds any; what is open is § Prerequisites' probe round
-from this text. Nothing in this record is an owner approval: those are in spec.md, and
-flipping to `ready` gives them.
+Clarifications, Session 2026-11-28, the re-anchor). Probe round 2 built the five stories
+again from the re-anchored text alone on `probe/060-r2` (14edc018 to 4ad1f3f5: 0
+blocking, 11 clarity); its fold of 2026-11-28 moved US2-S7 to US5 as US5-S3, for size,
+and proved each new clause there (82da5955, 32650bfe, 74596e83 and c4af537a), each
+mutant § Mutations marks § run on c4af537a. The owner answered the seven decisions on
+2026-11-28 ("Flip 060, all recs"), which are written at the flip; this record is written
+to the recommendations. Its `open_questions` are empty because the validator refuses a
+record that holds any; what is open is § Prerequisites' final re-anchor and the owner's
+answers, both at the flip. Nothing in this record is an owner approval: those are in
+spec.md, and flipping to `ready` gives them.
 
 ```yaml
 version: 1
@@ -1009,11 +1076,6 @@ stories:
         disposition: add
         assertion: "tracker rig at VENUS_HOUR tracking Venus, 5 s on: Tracker::follow at ra + 0.1, dec - 0.05; Tracker::target at once equals the place followed within 1e-9 deg, and 1800 s later has moved +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
         decision: "spec.md:US2-S6"
-      - path: crates/finder/tests/motion/planets.rs
-        status: new
-        disposition: add
-        assertion: "tracker rig at VENUS_HOUR tracking Venus, 5 s on: Tracker::nudge 60 arcsec up with the session's model; Tracker::target once the step is made (Tracker::stepping false) and 1800 s later: the second moved from the first +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
-        decision: "spec.md:US2-S7"
     preserved_behavior:
       - "a catalog target's session, guidance, GoTo and Track answers are as at f6d4f5fd; every existing test passes unchanged"
       - "targets::search and its order (049) are unchanged, and search lists no planet in US2"
@@ -1085,7 +1147,7 @@ stories:
       - path: crates/finder/tests/motion/planet_readers.rs
         status: new
         disposition: add
-        assertion: "imaging rig at VENUS_HOUR + 3600 s, eyepiece on Venus's place, one frame taken and solved with RunTarget Venus at 169.94273, 5.63197: offset_arcsec within 1 arcsec of the solve centre's separation from Venus's place at the frame's mid-exposure, under 60 arcsec; the solve centre over 120 arcsec from the RunTarget's place"
+        assertion: "imaging rig at VENUS_HOUR + 3600 s, eyepiece on Venus's place, one frame taken at once and solved with RunTarget Venus at 169.94273, 5.63197: offset_arcsec within 1 arcsec of the solve centre's separation from Venus's place at the frame's mid-exposure, under 60 arcsec; the solve centre over 120 arcsec from the RunTarget's place"
         decision: "spec.md:US3-S2"
       - path: crates/finder/tests/motion/planet_readers.rs
         status: new
@@ -1095,7 +1157,7 @@ stories:
       - path: crates/finder/tests/motion/planet_readers.rs
         status: new
         disposition: add
-        assertion: "Steering over FixedClock(VENUS_HOUR + 600) with a test tracker whose target is AE's Venus at VENUS_HOUR and whose target_at(t) moves it 0.1 arcsec east a second: before_exposure 5 s, accepted 5 s frame from VENUS_HOUR + 600; target_at asked once at VENUS_HOUR + 602.5 and the view's last error equals tracking_error(solve, (618, 411), that place, VENUS_HOUR + 602.5) within 0.001 arcsec; tracker rig on Venus, 5 s in: Steered::target_at(VENUS_HOUR + 1800) under 30 arcsec from AE's Venus then, Tracker::target over 60"
+        assertion: "Steering over FixedClock(VENUS_HOUR + 600) with a test tracker whose target is AE's Venus at VENUS_HOUR and whose target_at(t) moves it 0.1 arcsec east a second: before_exposure 5 s, accepted 5 s frame from VENUS_HOUR + 600 with a solve 0.002 deg of right ascension east and 0.001 deg south of the tracker's place at the frame's mid-exposure; target_at asked once at VENUS_HOUR + 602.5 and the view's last error equals tracking_error(solve, (618, 411), that place, VENUS_HOUR + 602.5) within 0.001 arcsec; tracker rig on Venus, 5 s in: Steered::target_at(VENUS_HOUR + 1800) under 30 arcsec from AE's Venus then, Tracker::target over 60"
         decision: "spec.md:US3-S4"
     preserved_behavior:
       - "a catalog object's search answers, imaging run centring, imaging solve hints and steering are as at f6d4f5fd; every existing test passes unchanged"
@@ -1200,7 +1262,7 @@ stories:
       - path: crates/finder/web/e2e/planets.spec.ts
         status: new
         disposition: add
-        assertion: "simulated console at 412 x 915 with the site sent, night off: Choose target, type jup, the first Matching targets button holds Jupiter, Planet · Pointable and a visible svg.icon-planet whose path d is exactly M-8 2.4L8 -2.4; after the click the dialog closes and the region Target Jupiter is visible; GET /api/session target id Jupiter, body jupiter; page at most 412 px wide; day screenshot over 10,000 off-red pixels; Night mode switch on, theme night, night screenshot 0 off-red pixels; site and target put back"
+        assertion: "simulated console at 412 x 915 with the site 40 N 75 W sent, night off: Choose target, type jup, the first Matching targets button holds Jupiter, Planet · Pointable and a visible svg.icon-planet whose path d is exactly M-8 2.4L8 -2.4; after the click the dialog closes and the region Target Jupiter is visible; GET /api/session target id Jupiter, body jupiter; page at most 412 px wide; day screenshot over 10,000 off-red pixels; Night mode switch on, theme night, night screenshot 0 off-red pixels; site and target put back"
         decision: "spec.md:US4-S6"
     preserved_behavior:
       - "MCP's tools, their arguments, schemas and answers are unchanged but for two descriptions"
@@ -1281,16 +1343,21 @@ stories:
       - path: crates/finder/tests/motion/planet_centring.rs
         status: new
         disposition: add
-        assertion: "tracker rig at VENUS_HOUR tracking Venus's entry as at VENUS_HOUR - 1800 s, 5 s on: Tracker::centre with the session's model from Venus's place at VENUS_HOUR - 2 s plus 0.01 deg RA held at VENUS_HOUR - 2 s to Venus's place at VENUS_HOUR held at VENUS_HOUR; once the step is made Tracker::target_at(VENUS_HOUR) is the place given within 1 arcsec each; 1800 s later Tracker::target_at(VENUS_HOUR + 1800) moved +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
+        assertion: "tracker rig at VENUS_HOUR tracking Venus's entry as at VENUS_HOUR - 1800 s, 5 s on: Tracker::centre with the rig's model (rig.model) from Venus's place at VENUS_HOUR - 60 s plus 0.01 deg RA held at VENUS_HOUR - 60 s to Venus's place at VENUS_HOUR held at VENUS_HOUR; once the step is made Tracker::target_at(VENUS_HOUR) is the place given within 1 arcsec each, and the telescope moved by the place given less the place it was given from, -0.01 deg of right ascension, within 5 arcsec east and north (tracker::error of the eyepiece's place after the step from before the call); 1800 s later Tracker::target_at(VENUS_HOUR + 1800) moved +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
         decision: "spec.md:US5-S1"
       - path: crates/finder/src/centre.rs
         status: new
         disposition: add
-        assertion: "unit test: moments(1000, 4000 ms, now 1030) is (1002, 1030) for the session's target and (1002, 1002) for a tapped point"
+        assertion: "unit test: moments(1000, 4000 ms, now 1030) is (1002, 1030) for the session's target and (1002, 1002) for a tapped point; that centre calls moments(start, frame.exposure_ms, now, point.is_some()) and gives its first to the solve's place and its second to the place to centre is read from the diff (plan.md section Read from the diff)"
         decision: "spec.md:US5-S2"
+      - path: crates/finder/tests/motion/planet_centring.rs
+        status: new
+        disposition: add
+        assertion: "tracker rig at VENUS_HOUR tracking Venus's entry as at VENUS_HOUR - 1800 s, 5 s on: Tracker::target read, Tracker::nudge 60 arcsec up with the rig's model (rig.model), Tracker::target read once the step is made; the second is 60 arcsec from the first within 1 arcsec"
+        decision: "spec.md:US5-S3"
     preserved_behavior:
       - "a catalog target's centring (057) answers and moves as before; every existing test passes unchanged"
-      - "055's nudge keeps the place held's at (US2-S7) and is not changed"
+      - "055's nudge keeps the place held's at (US5-S3) and is not changed"
     checks:
       development:
         - "cargo nextest run -p finder --locked --test motion -E 'test(planet_centring::)'"

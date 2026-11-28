@@ -6,18 +6,20 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at b9a40ac0 but for 057's
-  US6;
+  US6; waits for the seat's final re-anchor on the newest `main` at the flip;
 - 052 to 055 have landed and the trio is re-anchored on that `main`, with FR-003's
-  invariant placed in 055's nudge and US2-S7 added: met at b9a40ac0, with 057's centring
-  in US5 (FR-017);
+  invariant placed in 055's nudge: met at b9a40ac0, with 057's centring and the nudge's
+  test, US5-S3, in US5 (FR-017);
 - the owner decisions in spec.md are settled: answered by the owner on 2026-11-28
-  ("Flip 060, all recs"), written at the flip;
+  ("Flip 060, all recs"); waits for the flip, where the seat writes the answers;
 - every story has been probe-built from this text: met for fold r1 on `probe/060`
-  (07b2336a to 0d01ed22) and for probe round 1 on `probe/060-r1` (7a563ab0 to
-  26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a; round 2,
-  from this re-anchored text, not yet;
-- the page half has run once: met on both probes (`CI=1 npm run e2e` at each story's
-  tip and at 23ab121a), and 41 of 41 on the replay onto `main` at the re-anchor;
+  (07b2336a to 0d01ed22), for probe round 1 on `probe/060-r1` (7a563ab0 to 26c7e0ba,
+  0 blocking, 12 clarity), folded with its proofs to 23ab121a, and for round 2, from
+  the re-anchored text, on `probe/060-r2` (14edc018 to 4ad1f3f5, 0 blocking, 11
+  clarity), folded with its proofs to c4af537a;
+- the page half has run once: met on both earlier probes (`CI=1 npm run e2e` at each
+  story's tip and at 23ab121a), 41 of 41 on the replay onto `main` at the re-anchor, at
+  round 2's US4 and US5 tips and at c4af537a;
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
@@ -85,15 +87,12 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 - [ ] T006 [US2] Create `crates/finder/tests/motion/planets.rs` with the GoTo rig and
   the tracker rig, the eyepiece's error from a place as spec.md defines it, Astronomy
   Engine's Venus at VENUS_HOUR, + 1200 s and + 1800 s, and one
-  `#[tokio::test(start_paused = true)]` for each of US2-S3, US2-S4, US2-S5, US2-S6 and
-  US2-S7 (with a helper that waits in paused time, 100 ms at a time up to 60 s, until
-  `Tracker::stepping` is false),
+  `#[tokio::test(start_paused = true)]` for each of US2-S3, US2-S4, US2-S5 and US2-S6,
   US2-S5 setting the node's frame interval to 2 s with `rig.controls` once Track is on
   (a quarter of the live solves of the rig's 500 ms), and add `mod planets;` to
-  `crates/finder/tests/motion/main.rs` after `mod night;`
-  (`crates/finder/tests/motion/main.rs:24`). On US1, US2-S3 and US2-S5 fail in `find`
-  (`unknown target`); US2-S4 ends 92.5″ from Astronomy Engine's Venus 1,800 s on;
-  US2-S6's followed place does not move (run).
+  `crates/finder/tests/motion/main.rs` in its alphabetical place. On US1, US2-S3 and
+  US2-S5 fail in `find` (`unknown target`); US2-S4 ends 92.5″ from Astronomy Engine's
+  Venus 1,800 s on; US2-S6's followed place does not move (run).
 
 ### Implementation
 
@@ -115,7 +114,7 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 - [ ] T010 [US2] Check the US2 rows of plan.md § Readers against all of
   `crates/finder/src/` (plan.md § Plan traps 8), then run the `lint` and `test` gates
   with every existing test unchanged and green, then commit the green story (FR-004,
-  FR-005, FR-007 to FR-010; US2-S1, US2-S2, US2-S3, US2-S4, US2-S5, US2-S6, US2-S7).
+  FR-005, FR-007 to FR-010; US2-S1, US2-S2, US2-S3, US2-S4, US2-S5, US2-S6).
 
 ## Phase 3: User Story 3 - Search lists the planets, and an imaging run reads a planet at its moment (Priority: P2)
 
@@ -130,8 +129,8 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   at VENUS_HOUR and + 1800 s, a tracker of the test's own implementing `Steered` with
   `target_at`, and one `#[tokio::test(start_paused = true)]` for each of US3-S2, US3-S3
   and US3-S4, and add `mod planet_readers;` to `crates/finder/tests/motion/main.rs`
-  after `mod night;`. On US2 the binary does not build (`target_at` is no member of
-  `Steered`); without US3-S4's test, US3-S2 fails with an offset of 184.3″ and US3-S3
+  in its alphabetical place. On US2 the binary does not build (`target_at` is no member
+  of `Steered`); without US3-S4's test, US3-S2 fails with an offset of 184.3″ and US3-S3
   fails at its second solve, which the `target` hint does not solve (run).
 
 ### Implementation
@@ -159,9 +158,8 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 - [ ] T016 [US4] Create `crates/finder/tests/mcp/planets.rs` with one `#[tokio::test]`
   for US4-S1 on the MCP rig and one `#[test]` for US4-S2 reading `README.md` from
   `CARGO_MANIFEST_DIR` and `GLOSSARY.md` from two folders above it, and add
-  `mod planets;` to `crates/finder/tests/mcp/main.rs` after `mod motion;`
-  (`crates/finder/tests/mcp/main.rs:20`). On US3 the descriptions and words differ, so
-  both fail (run).
+  `mod planets;` to `crates/finder/tests/mcp/main.rs` in its alphabetical place. On US3
+  the descriptions and words differ, so both fail (run).
 - [ ] T017 [US4] Create `crates/finder/web/src/components/PlanetTarget.test.tsx` with
   Jupiter's answer and one test for each of US4-S3, US4-S4 and US4-S5, and
   `crates/finder/web/e2e/planets.spec.ts` with the off-red count of
@@ -184,19 +182,26 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   green, then commit the green story (FR-011 to FR-015; US4-S1, US4-S2, US4-S3, US4-S4,
   US4-S5, US4-S6).
 
-## Phase 5: User Story 5 - Centring a planet holds each place at its moment (Priority: P2)
+## Phase 5: User Story 5 - The places Track is given hold their moments (Priority: P2)
 
 ### Tests first
 
 - [ ] T021 [US5] Create `crates/finder/tests/motion/planet_centring.rs` with the tracker
   rig, VENUS_HOUR and Astronomy Engine's Venus half-hour motion as US2's file has them,
-  its own wait for `Tracker::stepping` to be false, and one
-  `#[tokio::test(start_paused = true)]` for US5-S1, and add `mod planet_centring;` to
-  `crates/finder/tests/motion/main.rs` before `mod planet_readers;`; and in
-  `crates/finder/src/centre.rs`, a `#[cfg(test)] mod tests` with one `#[test]` for
-  US5-S2. On US3, US5-S1 does not build (`Tracker::centre` takes two-place tuples) and,
-  built against the old body, holds the centred place 84.303″ and −32.461″ from the
-  place given (run, on the replay).
+  its own wait in paused time, 100 ms at a time up to 60 s, until `Tracker::stepping`
+  is false, its own arcseconds between two places, and one
+  `#[tokio::test(start_paused = true)]` for each of US5-S1 and US5-S3, US5-S1 reading the
+  eyepiece's place as `tracker::equatorial` of `rig.mount.true_direction()` at the rig's
+  time before the call and once the step is made, and the telescope's move as
+  `tracker::error` of the second from the first, against −0.01° × cos δ east (−35.83″);
+  add `mod planet_centring;` to `crates/finder/tests/motion/main.rs` before
+  `mod planet_readers;`; and in `crates/finder/src/centre.rs`, a `#[cfg(test)] mod
+  tests` with one `#[test]` for US5-S2. On US3, US5-S1 does not build
+  (`Tracker::centre` takes two-place tuples) and, built against the old body, holds the
+  centred place 84.303″ and −32.461″ from the place given (run, on the replay and on
+  probe round 2); US5-S2 does not build (`moments` is no function); US5-S3, in
+  US5-S1's binary, does not build either, and built alone on US3 it passes, 59.87″:
+  055's nudge already keeps `at`, and the test guards it (run).
 
 ### Implementation
 
@@ -207,9 +212,10 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   f64, tapped: bool) -> (f64, f64)` answering the frame's mid-exposure, `start` +
   `exposure_ms` / 2000, for the solve's place, and that mid-exposure for a tapped point
   or `now` for the session's target for the place to centre, and give
-  `Tracker::centre` those moments (FR-017; plan.md § Interfaces).
+  `Tracker::centre` those moments (FR-017; plan.md § Interfaces). Leave 055's
+  `Tracker::nudge` as it is: it keeps `at` (US5-S3).
 - [ ] T023 [US5] Run the `lint` and `test` gates with every existing test unchanged and
-  green, then commit the green story (FR-017; US5-S1, US5-S2).
+  green, then commit the green story (FR-017; US5-S1, US5-S2, US5-S3).
 
 ## Execution Order
 
