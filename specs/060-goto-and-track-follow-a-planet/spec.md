@@ -901,6 +901,7 @@ US4:
   depends_on: []
   depends_on_merged: [US3]
   implements: [FR-011, FR-012, FR-013, FR-014, FR-015]
+  persona: haiku-implementer
 ```
 
 Four stories, each built from this text on the probe and measured from the story before
