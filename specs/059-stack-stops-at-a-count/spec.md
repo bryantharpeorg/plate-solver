@@ -577,10 +577,12 @@ US2:
   depends_on: []
   depends_on_merged: [US1]
   implements: [FR-005, FR-006]
+  persona: haiku-implementer
 US3:
   depends_on: []
   depends_on_merged: [US1]
   implements: [FR-007, FR-008]
+  persona: haiku-implementer
 ```
 
 Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe size, as
