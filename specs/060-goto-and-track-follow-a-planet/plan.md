@@ -67,9 +67,9 @@ Engine 2.1.19: Mercury 0.81′ at most (mean 0.25′), Venus 1.34′ (0.25′), 
 over the same days.
 
 **The places a reader needs.** GoTo's plan already reads a place at two estimates of
-the arrival time (`crates/finder/src/goto.rs:247`), Track's rate loop at the times of
-its rates and forecasts (`crates/finder/src/tracking.rs:720`,
-`crates/finder/src/tracking.rs:733`), and 036's steering at a sub's mid-exposure
+the arrival time (`crates/finder/src/goto.rs:330`), Track's rate loop at the times of
+its rates and forecasts (`crates/finder/src/tracking.rs:822`,
+`crates/finder/src/tracking.rs:835`), and 036's steering at a sub's mid-exposure
 (`crates/finder/src/imaging/steering.rs:545`); each gets the time it needs, so `place(t)`
 drops in where the two fields were read. § Readers lists them all.
 
@@ -122,6 +122,8 @@ crates/finder/
 │   ├── goto.rs                                 # US2: the plan and the correction
 │   ├── tracking.rs                             # US2: follow, target, the loop's places;
 │   │                                           #      US3: target_at
+│   │                                           #      US5: centre's two moments
+│   ├── centre.rs                               # US5: moments, and its unit test
 │   ├── api.rs                                  # US3: search lists the planets first
 │   ├── imaging/mod.rs                          # US3: the last solve's key type
 │   ├── imaging/solving.rs                      # US3: the hint keys its last solve by id
@@ -133,9 +135,10 @@ crates/finder/
 │   ├── console/planet_places.rs                # US1: new
 │   ├── console/planet_targets.rs               # US2: new
 │   ├── console/planet_search.rs                # US3: new
-│   ├── motion/main.rs                          # US2, US3: mod lines
+│   ├── motion/main.rs                          # US2, US3, US5: mod lines
 │   ├── motion/planets.rs                       # US2: new
 │   ├── motion/planet_readers.rs                # US3: new
+│   ├── motion/planet_centring.rs               # US5: new
 │   ├── mcp/main.rs                             # US4: mod line
 │   └── mcp/planets.rs                          # US4: new
 └── web/
@@ -263,7 +266,7 @@ The catalog's parser (`crates/finder/src/targets.rs:150`) sets `body: None, at: 
 `Family` (`crates/finder/src/catalog.rs:22`) gains, after `Star`, `/// The planets (060),
 never in the catalogs.` `Planet`; `similar` answers `&[Self::Planet]` and `plural`
 `"planets"`. `lib.rs` gains `pub mod planets;` after `pub mod mount_sky;`
-(`crates/finder/src/lib.rs:95`).
+(`crates/finder/src/lib.rs:102`).
 
 US2 adds: `find` (`crates/finder/src/targets.rs:236`) begins `if let Some(body) =
 Body::named(id) { return planets().iter().find(|p| p.body == Some(body)); }` and its doc
@@ -276,15 +279,15 @@ documented "The canonical catalog object, a planet where it stands at the read's
 
 ### `crates/finder/src/session.rs` and `pushto.rs` (US2)
 
-- `SessionView::target` (`crates/finder/src/session.rs:678`) becomes `Option<Target>`,
+- `SessionView::target` (`crates/finder/src/session.rs:680`) becomes `Option<Target>`,
   documented "The resolved canonical catalog object, if selected; a planet where it
   stands at this read's time (060).", filled with `self.target.map(|target|
-  target.at(time))` (`crates/finder/src/session.rs:775`); `Session::track_target`
-  passes `&target` to `pushto::class` (`crates/finder/src/session.rs:965`).
+  target.at(time))` (`crates/finder/src/session.rs:777`); `Session::track_target`
+  passes `&target` to `pushto::class` (`crates/finder/src/session.rs:967`).
 - `TrackRun`'s view sets `target: self.target.at(time)`
-  (`crates/finder/src/session.rs:252`), and its readout's place when no push is
-  followed is `self.target.place(time)` (`crates/finder/src/session.rs:208`).
-- `Session::track_live_pointing` (`crates/finder/src/session.rs:1178`) reads
+  (`crates/finder/src/session.rs:254`), and its readout's place when no push is
+  followed is `self.target.place(time)` (`crates/finder/src/session.rs:210`).
+- `Session::track_live_pointing` (`crates/finder/src/session.rs:1181`) reads
   `let (target_ra, target_dec) = target.place(now);` once, with `now` the pointing's
   time, and uses the two for its error and its separation.
 - `pushto::class` and `pushto::guidance` (`crates/finder/src/pushto.rs:30`,
@@ -299,39 +302,63 @@ documented "The canonical catalog object, a planet where it stands at the read's
 
 ### `crates/finder/src/goto.rs` and `tracking.rs` (US2; US3 adds `target_at`)
 
-- `Planner::plan` (`crates/finder/src/goto.rs:247`) reads `let (ra_deg, dec_deg) =
+- `Planner::plan` (`crates/finder/src/goto.rs:330`) reads `let (ra_deg, dec_deg) =
   target.place(time);` inside its `plan_place` closure, where `time` is the arrival
   estimate, and passes the two to `sky::alt_az`.
-- `GoTo::target` drops its `.cloned()` (`crates/finder/src/goto.rs:604`), since the
+- `GoTo::target` drops its `.cloned()` (`crates/finder/src/goto.rs:700`), since the
   snapshot's target is owned now.
-- The correction (`crates/finder/src/goto.rs:990`) measures `separation(pointing.ra_deg,
+- The correction (`crates/finder/src/goto.rs:1105`) measures `separation(pointing.ra_deg,
   pointing.dec_deg, ra_deg, dec_deg)` with `(ra_deg, dec_deg) =
   target.place(pointing.time)`.
-- `Tracker::follow` (`crates/finder/src/tracking.rs:359`) replaces its two assignments
+- `Tracker::follow` (`crates/finder/src/tracking.rs:373`) replaces its two assignments
   with `target.hold(ra_deg, dec_deg, self.shared.clock.now());`.
-- `Tracker::target` (`crates/finder/src/tracking.rs:378`) answers
+- `Tracker::target` (`crates/finder/src/tracking.rs:472`) answers
   `t.place(self.shared.clock.now())`. US3 splits it: `target()` answers
   `self.target_at(self.shared.clock.now())`, and the new
   `pub fn target_at(&self, time: f64) -> Option<(f64, f64)>`, documented "The J2000
   place being tracked as it stands at console time `time`, which a planet's moves on
   to (060); `None` when off.", answers `t.place(time)`; `impl Steered for Tracker`
-  (`crates/finder/src/tracking.rs:542`) gains `fn target_at(&self, time: f64) ->
+  (`crates/finder/src/tracking.rs:638`) gains `fn target_at(&self, time: f64) ->
   Option<(f64, f64)> { self.target_at(time) }`.
-- `Shared::pointing`'s wind (`crates/finder/src/tracking.rs:585`) reads `let (ra_deg,
+- `Shared::pointing`'s wind (`crates/finder/src/tracking.rs:681`) reads `let (ra_deg,
   dec_deg) = target.place(time);` and adds the pointing's offsets to them.
-- `Shared::place` and `Shared::axis_frame` (`crates/finder/src/tracking.rs:720`,
-  `crates/finder/src/tracking.rs:733`) read `target.place(time)` for the place and for
+- `Shared::place` and `Shared::axis_frame` (`crates/finder/src/tracking.rs:822`,
+  `crates/finder/src/tracking.rs:835`) read `target.place(time)` for the place and for
   north.
+
+### 057's centring: `Tracker::centre` and `crates/finder/src/centre.rs` (US5)
+
+- `Tracker::centre` (`crates/finder/src/tracking.rs:398`) becomes
+  `pub async fn centre(&self, from: (f64, f64, f64), to: (f64, f64, f64), model: Model)
+  -> Result<(), String>`, each place `(ra_deg, dec_deg, at)`; its doc gains "Each place
+  is held at `at`, the console time it is the place of (060's FR-003)." Its
+  `step_between` closure (`crates/finder/src/tracking.rs:404`) builds each from a copy
+  of the place held with `Target::hold(ra_deg, dec_deg, at)`, in place of
+  `Target { ra_deg, dec_deg, ..held.clone() }`.
+- `crates/finder/src/centre.rs` gains, after `centre`, `fn moments(start: f64,
+  exposure_ms: f64, now: f64, tapped: bool) -> (f64, f64)`, documented "The console
+  times a centring's two places are of (060's FR-003: a writer of a place holds it at
+  its moment): the solve's place at the set point is the frame's at its mid-exposure,
+  `start` + `exposure_ms` / 2000; the place to centre is a tapped point's at that same
+  mid-exposure, and the session's target's at `now`.", answering `(mid, if tapped {
+  mid } else { now })`. `centre` calls it once its frame is read, as
+  `moments(start, frame.exposure_ms, now, point.is_some())`, gives the tapped point
+  (`crates/finder/src/centre.rs:134`) or the session's target
+  (`crates/finder/src/centre.rs:140`) the second, and the solve's place
+  (`crates/finder/src/centre.rs:169`) the first, in its call to `Tracker::centre`
+  (`crates/finder/src/centre.rs:172`). The imaging run's `centre` step reaches it through
+  `centre::centre` with no point (`crates/finder/src/imaging/run/console.rs:338`), so the
+  run is unchanged.
 
 ### `crates/finder/src/api.rs` and the imaging readers (US3)
 
-- `api::search` (`crates/finder/src/api.rs:1660`): `let limit =
+- `api::search` (`crates/finder/src/api.rs:1683`): `let limit =
   limit.unwrap_or(20).clamp(1, 50); let typed = q.to_lowercase();` then
   `targets::planets().iter().filter(|p| p.id.to_lowercase().starts_with(&typed))
   .chain(targets::search(q, limit)).take(limit)`, each mapped through
   `SearchResult::at` as today.
-- The centring (`crates/finder/src/imaging/run/console.rs:455`, its separation at
-  `crates/finder/src/imaging/run/console.rs:508`): the frame view it already filters by
+- The centring (`crates/finder/src/imaging/run/console.rs:477`, its separation at
+  `crates/finder/src/imaging/run/console.rs:530`): the frame view it already filters by
   the frame's id is kept as `latest`; `time` is `latest.start + latest.exposure_ms /
   2000`, or the console's time now when `start` is absent; the separation is measured
   from `targets::find(&target.id).map_or((target.ra_deg, target.dec_deg), |found|
@@ -344,7 +371,7 @@ documented "The canonical catalog object, a planet where it stands at the read's
   (`crates/finder/src/imaging/solving.rs:663`), with the comment "(FR-014): its id,
   since a planet's place moves (060)"; the solve's end keeps `target.id`
   (`crates/finder/src/imaging/solving.rs:808`). `LastSolve`
-  (`crates/finder/src/imaging/mod.rs:409`) becomes `((f64, f64), Option<String>)`.
+  (`crates/finder/src/imaging/mod.rs:413`) becomes `((f64, f64), Option<String>)`.
 - `Steered` (`crates/finder/src/imaging/steering.rs:83`) gains, after `target`,
   `/// That place at console Unix time `time`, which a planet's moves on to (060).
   /// Unless a tracker says otherwise, `target`'s.` `fn target_at(&self, _time: f64) ->
@@ -355,16 +382,16 @@ documented "The canonical catalog object, a planet where it stands at the read's
 
 ### `crates/finder/src/mcp/tools.rs` (US4)
 
-The `#[tool(description = …)]` of `set_target` (`crates/finder/src/mcp/tools.rs:545`)
-and of `search_targets` (`crates/finder/src/mcp/tools.rs:629`) take FR-011's words
+The `#[tool(description = …)]` of `set_target` (`crates/finder/src/mcp/tools.rs:618`)
+and of `search_targets` (`crates/finder/src/mcp/tools.rs:702`) take FR-011's words
 exactly. No tool's arguments, schema or answer change.
 
 ### The README (`crates/finder/README.md`, US4)
 
-Before `### MCP under WSL2: portproxy or mirrored mode` (`crates/finder/README.md:159`),
+Before `### MCP under WSL2: portproxy or mirrored mode` (`crates/finder/README.md:223`),
 after the paragraph before it and a blank line, naming tools that exist
-(`crates/finder/src/mcp/tools.rs:409`, `crates/finder/src/mcp/tools.rs:489`,
-`crates/finder/src/mcp/tools.rs:646`):
+(`crates/finder/src/mcp/tools.rs:437`, `crates/finder/src/mcp/tools.rs:562`,
+`crates/finder/src/mcp/tools.rs:719`):
 
 ```markdown
 A planet is a target by its name: `set_target` and `set_session` take `Saturn`
@@ -373,7 +400,7 @@ begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a plane
 as any target, at its place at the moment (§ Planets).
 ```
 
-Before `## Simulated night and live stream` (`crates/finder/README.md:512`):
+Before `## Simulated night and live stream` (`crates/finder/README.md:580`):
 
 ```markdown
 ## Planets
@@ -444,30 +471,30 @@ of a `Target`, and when each reads once this spec is built.
 
 | Reader | At f6d4f5fd | Reads | Story |
 |---|---|---|---|
-| The session's view | `crates/finder/src/session.rs:775` | `at` of the read's time | US2 |
-| Track's view and its readout | `crates/finder/src/session.rs:252`, `crates/finder/src/session.rs:208` | `at` and `place` of the read's time | US2 |
-| Track's start: its class and its off-target check | `crates/finder/src/session.rs:965`, `crates/finder/src/session.rs:1042` | the view's `at` copy, made at that moment | US2 |
-| The live pointing's error and separation | `crates/finder/src/session.rs:1178` | `place` of the frame's time | US2 |
+| The session's view | `crates/finder/src/session.rs:777` | `at` of the read's time | US2 |
+| Track's view and its readout | `crates/finder/src/session.rs:254`, `crates/finder/src/session.rs:210` | `at` and `place` of the read's time | US2 |
+| Track's start: its class and its off-target check | `crates/finder/src/session.rs:967`, `crates/finder/src/session.rs:1044` | the view's `at` copy, made at that moment | US2 |
+| The live pointing's error and separation | `crates/finder/src/session.rs:1181` | `place` of the frame's time | US2 |
 | Push-to's class, guidance and placement | `crates/finder/src/pushto.rs:30`, `crates/finder/src/pushto.rs:115`, `crates/finder/src/pushto.rs:253` | an `at` copy of the time classed | US2 |
 | Push-to's rising, transit and set | `crates/finder/src/pushto.rs:139` | `Position::Daily` of three places of date | US2 |
-| GoTo's plan | `crates/finder/src/goto.rs:247` | `place` of each arrival estimate | US2 |
-| GoTo's guard class | `crates/finder/src/goto.rs:721` | the class's own `at` copy | US2 |
-| GoTo's correction | `crates/finder/src/goto.rs:990` | `place` of the frame's time | US2 |
-| `Tracker::follow` | `crates/finder/src/tracking.rs:359` | a writer: `hold` at now | US2 |
-| `Tracker::target` | `crates/finder/src/tracking.rs:378` | `place` of now | US2 |
-| Track's cable wind | `crates/finder/src/tracking.rs:585` | `place` of the pointing's time | US2 |
-| Track's places: rates, forecasts, keyhole plan, endings | `crates/finder/src/tracking.rs:720` | `place` of each time asked | US2 |
-| Track's axis frame: errors, steps, backlash | `crates/finder/src/tracking.rs:733` | `place` of each time asked | US2 |
+| GoTo's plan | `crates/finder/src/goto.rs:330` | `place` of each arrival estimate | US2 |
+| GoTo's guard class | `crates/finder/src/goto.rs:820` | the class's own `at` copy | US2 |
+| GoTo's correction | `crates/finder/src/goto.rs:1105` | `place` of the frame's time | US2 |
+| `Tracker::follow` | `crates/finder/src/tracking.rs:373` | a writer: `hold` at now | US2 |
+| `Tracker::target` | `crates/finder/src/tracking.rs:472` | `place` of now | US2 |
+| Track's cable wind | `crates/finder/src/tracking.rs:681` | `place` of the pointing's time | US2 |
+| Track's places: rates, forecasts, keyhole plan, endings | `crates/finder/src/tracking.rs:822` | `place` of each time asked | US2 |
+| Track's axis frame: errors, steps, backlash | `crates/finder/src/tracking.rs:835` | `place` of each time asked | US2 |
 | Search's results | `crates/finder/src/targets.rs:19` | `at` of the read's time | US3 |
 | The imaging run's `RunTarget` | `crates/finder/src/imaging/run/console.rs:122` | the view's `at` copy at the run's start, kept for its view and record | (US2's view) |
-| The imaging run's centring | `crates/finder/src/imaging/run/console.rs:508` | `place` of the frame's mid-exposure | US3 |
+| The imaging run's centring | `crates/finder/src/imaging/run/console.rs:530` | `place` of the frame's mid-exposure | US3 |
 | The imaging solve's hint place | `crates/finder/src/imaging/solving.rs:649` | the view's `at` copy at the solve's ask | (US2's view) |
 | The hint's last-solve key | `crates/finder/src/imaging/solving.rs:663`, `crates/finder/src/imaging/solving.rs:808` | the target's id | US3 |
 | 036's steering | `crates/finder/src/imaging/steering.rs:565` | `target_at` of the sub's mid-exposure | US3 |
 
 Not readers of a target: `catalog::similar` and the solve's overlays read the Messier
 list's `DeepSkyObject`s (`crates/finder/src/catalog.rs:248`,
-`crates/finder/src/solve.rs:583`), and `targets::search` reads catalog objects
+`crates/finder/src/solve.rs:590`), and `targets::search` reads catalog objects
 (`crates/finder/src/targets.rs:251`); none holds a planet.
 
 ## What was run and what was read
@@ -581,6 +608,18 @@ they showed:
   guidance's separation 0.0026°; through the live loop, Track's view 2.6″ from
   Astronomy Engine's Venus 1,200 s on, the eyepiece 6.4″ (53.8″ from its Venus at the
   start).
+- **The re-anchor** (2026-11-28, `replay/060-on-e6b92e5d`): probe round 1's eleven code
+  commits replayed onto `main` at e6b92e5d, six with list or paragraph conflicts kept
+  both ways and `dist` rebuilt; every gate passed (nextest 1,657, Vitest 624, e2e 41 of
+  41). Then the centring's fix (e19740cd), US2-S7 and the centring's test (6040c3c0) and
+  the moments' unit test (22decccc): every gate passed (nextest 1,660, Vitest 624, e2e
+  41 of 41); the centring's test then moved to its own file (e2a6e39c), clippy and the
+  motion binary's nine planet tests passing. US2-S7 printed 84.30″ and −32.47″ of motion
+  against Astronomy Engine's 84.33″ and −32.47″, and passes on 055's nudge as it landed.
+  US5-S1 holds the place given within 0.001″ and moves it 84.30″ and −32.47″; with the
+  old body, 84.303″ and −32.461″ from the place given, failing. The code's Venus is
+  2.63″ from Astronomy Engine's then, so US5-S1 checks the place given and its motion,
+  as US2-S6 does, not the absolute place.
 
 ## Mutations
 
@@ -650,7 +689,7 @@ from the diff; the browser run counts 35 tests with them.
   Jupiter moves under 1″ in a GoTo's minutes. Either read on the target's fields, its
   place at `at`, fails US2-S3's GoTo on Jupiter's entry, held at J2000.0.
 - Track's readout's place when no push is followed (FR-009,
-  `crates/finder/src/session.rs:208`): its field rotation cannot see a place 1′ off.
+  `crates/finder/src/session.rs:210`): its field rotation cannot see a place 1′ off.
 - The page's label `Planet` and the two classes' colour (FR-014): the page never shows
   `FAMILY_LABEL`'s label, and the day and night pixel counts do not move without the
   classes.
@@ -670,7 +709,7 @@ from the diff; the browser run counts 35 tests with them.
   a found target (`crates/finder/src/pushto.rs:491`); `find` still answers
   `Option<&'static Target>`, and no test builds a `Target` by its fields.
 - `SessionView::target` owned: its callers read `.as_ref()`, `.map` or the fields; the
-  probe's build found one `.cloned()` to drop (`crates/finder/src/goto.rs:604`).
+  probe's build found one `.cloned()` to drop (`crates/finder/src/goto.rs:700`).
 - `Steered`: three test trackers implement it (`crates/finder/tests/console/steering_error.rs:247`,
   `crates/finder/tests/console/steering_gap.rs:120`,
   `crates/finder/tests/motion/steering_stack.rs:417`), so `target_at` is a provided
@@ -726,6 +765,14 @@ Two tool descriptions, the README, the glossary, the page's family, symbol and h
 `crates/finder/web/src/components/PlanetTarget.test.tsx` and
 `crates/finder/web/e2e/planets.spec.ts`.
 
+## User Story 5 - 057's centring
+
+`Tracker::centre` takes each place with its moment and holds it there; `centre.rs`
+names the moments. Tests: `crates/finder/tests/motion/planet_centring.rs` and a unit
+test in `crates/finder/src/centre.rs`. Proven on `replay/060-on-e6b92e5d` (e19740cd,
+6040c3c0, 22decccc and e2a6e39c): built against the old body,
+US5-S1's centred place is 84.303″ and −32.461″ from the place given.
+
 ## Verification (every story, before proposing)
 
 The gates, copied from `ergane.yaml`:
@@ -741,43 +788,26 @@ The gates, copied from `ergane.yaml`:
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- 052 to 055 have landed, in that order, and this trio is re-anchored on that `main`:
-  every `path:line` read again; `goto.rs`'s two reads placed against 053's GoTo frames;
-  `session.rs`'s view, readout and live pointing error placed against 053's sync
-  intake; `tracking.rs`'s `follow`, `target`, `target_at` and three reads placed
-  against 055's Track-on step; `api.rs`'s search, `lib.rs`'s `mod` line,
-  `mcp/tools.rs`'s descriptions and `playwright.config.ts`'s entries placed against
-  055's; the README, `GLOSSARY.md` and the test `main.rs` additions placed after 052's
-  to 055's; `api.ts` and `dist` rebuilt on 054's and 055's; the Refinement Record's
-  last writers and `depends_on_landed` read again. 052, 053 and 054 have landed, and
-  055's US1 and US2 (`main` at c0f87a14); waits for 055 to land and the seat's
-  re-anchor.
-- **FR-003's invariant, at the re-anchor, for 055's nudge and 057's centring.** 055's
-  `Tracker::nudge` (in `tracking.rs` at its line 393 on `probe/055-r1` at 8b7212bb)
-  stores `moved(&from, east, north)` (its line 1760 there), the place held plus a step:
-  a writer of an offset, so it keeps `at` as its two field writes already do (its line
-  434 there), and its `moved`, which adds the step to the fields, is named beside
-  `Target::place` in § Plan traps 8; its `sky_step` and `step_path` read through
-  `axis_frame` and `place`, which read the place at their time. Holding the nudged place
-  with `hold` at now would drop the motion since `at`: Venus an hour after Track's start
-  would jump back 2.97′. 057's centring, which sets the place held to the place to
-  centre (057 spec.md Clarifications), is a writer of a place: it holds it with `hold`
-  at the moment that place is of, the session's target's place now or a frame's point at
-  that frame's mid-exposure. Whichever of 057 and 060 lands second carries this. At the
-  re-anchor US2 gains US2-S7: **Given** the tracker rig at VENUS_HOUR tracking Venus's
-  entry at VENUS_HOUR, 5 s on, **When** a committed test nudges Track 60″ up with 055's
-  `Tracker::nudge` and reads `Tracker::target` once the step is made and 1,800 s of
-  paused time later, **Then** it asserts that the second is the first moved by Astronomy
-  Engine's Venus motion in that half hour, +0.023424° and −0.009020°, each within 1″.
-  Its record entry and US2's size are measured then. Waits for 055.
-- The owner's seven decisions are answered. Waits for the flip ask, where the seat
-  writes the owner's answers.
-- A probe round from this text alone, folded. Met: probe round 1 on `probe/060-r1`
+- 052 to 055 have landed, in that order, and this trio is re-anchored on that `main`.
+  Met at b9a40ac0, where 052 to 056 and 058 had landed and 057 its US1 to US5 (its US6
+  builds beside this draft) (spec.md Clarifications, Session 2026-11-28, the re-anchor):
+  every `path:line` read again and moved with its line, none lost; the Refinement
+  Record's last writers and `depends_on_landed` read again; the probe's code replayed
+  onto `main` on `replay/060-on-e6b92e5d` with list and paragraph conflicts only, each
+  kept both ways, `api.ts` and `dist` rebuilt there.
+- **FR-003's invariant, at the re-anchor, for 055's nudge and 057's centring.** Met.
+  055's `Tracker::nudge` stores `moved(held, east, north)`
+  (`crates/finder/src/tracking.rs:389`), the place held plus a step: a writer of an
+  offset, so it keeps `at`; US2 gains US2-S7 for it. 057's centring is a writer of
+  places; it built both from the place held and kept its `at`, so US5 holds each at its
+  moment (FR-017, US5-S1, US5-S2). Both proven on the replay; sizes in § Plan traps 2.
+- The owner's seven decisions are answered: "Flip 060, all recs" (2026-11-28), written at
+  the flip.
+- A probe round from this text alone, folded. Met for round 1 on `probe/060-r1`
   (7a563ab0 to 26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a
-  (§ What was run); another after the re-anchor.
-- The page half has run once on the re-anchored base (`CI=1 npm run e2e`). Waits for the
-  re-anchor; it passed at each story's tip of both probes and at 23ab121a, on
-  f6d4f5fd.
+  (§ What was run). Round 2, from this re-anchored text: not yet.
+- The page half has run once on the re-anchored base (`CI=1 npm run e2e`). Met: 41 of 41 on
+  the replay onto `main`, as at each story's tip of both probes and at 23ab121a.
 - No operator-staged file is needed. Met: every story writes only code, tests, docs
   and `dist`.
 
@@ -813,11 +843,15 @@ They bind every story.
    factory build has run over its probe on earlier specs: US1 30,181 B (46.1 %), US2
    34,081 B (52.0 %), US3 33,333 B (50.9 %), US4 31,980 B (48.8 %), each under the
    60 % line; US2, the largest, keeps about 5,200 B for US2-S7 and 053's and 055's
-   context at the re-anchor.
+   context at the re-anchor. At the re-anchor US2-S7 adds 1,672 B to US2: 26,917 B
+   (41.1 %), 36,338 B (55.4 %) at 1.35 times. US5, 057's centring, measures 7,807 B
+   (11.9 %) on the replay, 10,539 B (16.1 %) at 1.35 times; with US2 it would
+   have been 66.5 %, and with US3 62 %.
 3. **A spec fixed mid-epic needs a relaunch.** *Check:* no builder edits
    `specs/060-goto-and-track-follow-a-planet/` or `.specify/`.
 4. **An earlier story's test file is an existing test.** *Check:* US2 writes nothing in
-   `planet_places.rs`; US3 nothing in US1's or US2's; US4 nothing in US1's to US3's.
+   `planet_places.rs`; US3 nothing in US1's or US2's; US4 nothing in US1's to US3's;
+   US5 nothing in US1's to US3's: its test is in its own `planet_centring.rs`.
 5. **No new support file.** *Check:* nothing new under `crates/finder/tests/support/`;
    the tests use `crate::support::goto`, `tracker`, `live`, `mcp` and `Scratch` as they
    are.
@@ -865,15 +899,19 @@ on `main`; within the spec, each story's files written by an earlier one are ord
 `depends_on_merged`. `crates/finder/web/src/components/Symbol.tsx` was last written by
 the console's first commit (11989bc6), no spec's story, so it has no shared-write entry.
 
-None of the seven owner decisions of spec.md is answered; this record is written to the
-recommendations. Its `open_questions` are empty because the validator refuses a record
-that holds any; what is open is spec.md's owner decisions 1 to 7 and § Prerequisites
-(the re-anchoring after 052 to 055, with US2-S7). Nothing in this record is an owner
-approval: those are in spec.md, and flipping to `ready` gives them.
+Re-anchored on 2026-11-28 on `main` at b9a40ac0: the shared writes name the stories of 055
+to 058 that last changed a file since f6d4f5fd; US2 gains US2-S7, and US5, 057's
+centring, was added then and proven on `replay/060-on-e6b92e5d` (spec.md
+Clarifications, Session 2026-11-28, the re-anchor). The owner answered the seven
+decisions on 2026-11-28 ("Flip 060, all recs"), which are written at the flip; this
+record is written to the recommendations. Its `open_questions` are empty because the
+validator refuses a record that holds any; what is open is § Prerequisites' probe round
+from this text. Nothing in this record is an owner approval: those are in spec.md, and
+flipping to `ready` gives them.
 
 ```yaml
 version: 1
-reviewed_revision: f6d4f5fd482ccc9d5b634ef1aa5124c112769583
+reviewed_revision: b9a40ac000258e1576fd37874422a9823b07da2f
 stories:
   US1:
     tests:
@@ -919,10 +957,10 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/lib.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US1
+        other_spec: 056-console-opens-to-a-paired-phone
+        other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US1 last changed lib.rs (4c39350e)"
+        reason: "060 depends_on_landed 056, whose US2 last changed lib.rs (355bf40b)"
       - path: crates/finder/src/catalog.rs
         other_spec: 012-targets-and-push-to
         other_story: US5
@@ -934,10 +972,10 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 049, whose US1 last changed targets.rs (ed652f26)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US2
+        other_spec: 056-console-opens-to-a-paired-phone
+        other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US2 last changed console/main.rs (f9706cc0)"
+        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
     open_questions: []
   US2:
     tests:
@@ -971,6 +1009,11 @@ stories:
         disposition: add
         assertion: "tracker rig at VENUS_HOUR tracking Venus, 5 s on: Tracker::follow at ra + 0.1, dec - 0.05; Tracker::target at once equals the place followed within 1e-9 deg, and 1800 s later has moved +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
         decision: "spec.md:US2-S6"
+      - path: crates/finder/tests/motion/planets.rs
+        status: new
+        disposition: add
+        assertion: "tracker rig at VENUS_HOUR tracking Venus, 5 s on: Tracker::nudge 60 arcsec up with the session's model; Tracker::target once the step is made (Tracker::stepping false) and 1800 s later: the second moved from the first +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
+        decision: "spec.md:US2-S7"
     preserved_behavior:
       - "a catalog target's session, guidance, GoTo and Track answers are as at f6d4f5fd; every existing test passes unchanged"
       - "targets::search and its order (049) are unchanged, and search lists no planet in US2"
@@ -1002,35 +1045,35 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 049, whose US1 last changed targets.rs (ed652f26)"
       - path: crates/finder/src/session.rs
-        other_spec: 047-console-uses-the-database-that-fits
-        other_story: US2
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 047, whose US2 last changed session.rs (c15937e7)"
+        reason: "060 depends_on_landed 057, whose US4 last changed session.rs (2d153682)"
       - path: crates/finder/src/pushto.rs
         other_spec: 022-altaz-guidance
         other_story: US3
         disposition: merge_order
         reason: "060 depends_on_landed 022, whose US3 last changed pushto.rs (20ce2fe1)"
       - path: crates/finder/src/goto.rs
-        other_spec: 024-mount-link-recovery
-        other_story: US3
+        other_spec: 055-nudge-arrows-follow-the-frame
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 024, whose US3 last changed goto.rs (20839158)"
+        reason: "060 depends_on_landed 055, whose US1 last changed goto.rs (0baeb8ad)"
       - path: crates/finder/src/tracking.rs
-        other_spec: 040-stack-waits-for-steady
-        other_story: US6
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 040, whose US6 last changed tracking.rs (f1847647)"
+        reason: "060 depends_on_landed 057, whose US1 last changed tracking.rs (92eaec7e)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US2
+        other_spec: 056-console-opens-to-a-paired-phone
+        other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US2 last changed console/main.rs (f9706cc0)"
+        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
       - path: crates/finder/tests/motion/main.rs
-        other_spec: 050-tools-page-aligns-finder-camera
-        other_story: US3
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 050, whose US3 last changed motion/main.rs (6b70a4a2)"
+        reason: "060 depends_on_landed 057, whose US4 last changed motion/main.rs (2d153682)"
     open_questions: []
   US3:
     tests:
@@ -1087,20 +1130,20 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 049, whose US1 last changed targets.rs (ed652f26)"
       - path: crates/finder/src/api.rs
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 056-console-opens-to-a-paired-phone
         other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US2 last changed api.rs (f9706cc0)"
+        reason: "060 depends_on_landed 056, whose US2 last changed api.rs (355bf40b)"
       - path: crates/finder/src/tracking.rs
-        other_spec: 040-stack-waits-for-steady
-        other_story: US6
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 040, whose US6 last changed tracking.rs (f1847647)"
+        reason: "060 depends_on_landed 057, whose US1 last changed tracking.rs (92eaec7e)"
       - path: crates/finder/src/imaging/mod.rs
-        other_spec: 050-tools-page-aligns-finder-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 050, whose US2 last changed imaging/mod.rs (500c7574)"
+        reason: "060 depends_on_landed 058, whose US2 last changed imaging/mod.rs (a3759c2b)"
       - path: crates/finder/src/imaging/solving.rs
         other_spec: 040-stack-waits-for-steady
         other_story: US7
@@ -1112,20 +1155,20 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 040, whose US8 last changed imaging/steering.rs (112b3069)"
       - path: crates/finder/src/imaging/run/console.rs
-        other_spec: 041-imaging-run-on-the-rig
-        other_story: US8
-        disposition: merge_order
-        reason: "060 depends_on_landed 041, whose US8 last changed imaging/run/console.rs (61b54a47)"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US2
-        disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US2 last changed console/main.rs (f9706cc0)"
-      - path: crates/finder/tests/motion/main.rs
-        other_spec: 050-tools-page-aligns-finder-camera
+        other_spec: 057-imaging-solve-centres-the-target
         other_story: US3
         disposition: merge_order
-        reason: "060 depends_on_landed 050, whose US3 last changed motion/main.rs (6b70a4a2)"
+        reason: "060 depends_on_landed 057, whose US3 last changed run/console.rs (30f6c00e)"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 056-console-opens-to-a-paired-phone
+        other_story: US4
+        disposition: merge_order
+        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
+      - path: crates/finder/tests/motion/main.rs
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US4
+        disposition: merge_order
+        reason: "060 depends_on_landed 057, whose US4 last changed motion/main.rs (2d153682)"
     open_questions: []
   US4:
     tests:
@@ -1188,40 +1231,40 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: GLOSSARY.md
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US3
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US5
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US3 last changed GLOSSARY.md (9424a371)"
+        reason: "060 depends_on_landed 057, whose US5 last changed GLOSSARY.md (23c1e4d6)"
       - path: crates/finder/README.md
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US3
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US5
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US3 last changed the README (9424a371)"
+        reason: "060 depends_on_landed 057, whose US5 last changed the README (23c1e4d6)"
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US3
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US5
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US3 last changed mcp/tools.rs (9424a371)"
+        reason: "060 depends_on_landed 057, whose US5 last changed mcp/tools.rs (23c1e4d6)"
       - path: crates/finder/tests/mcp/main.rs
-        other_spec: 051-tools-page-focuses-either-camera
-        other_story: US3
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US5
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US3 last changed mcp/main.rs (9424a371)"
+        reason: "060 depends_on_landed 057, whose US5 last changed mcp/main.rs (23c1e4d6)"
       - path: crates/finder/web/dist
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US4 last rebuilt dist (f6d4f5fd)"
+        reason: "060 depends_on_landed 058, whose US4 last rebuilt dist (e6b92e5d)"
       - path: crates/finder/web/playwright.config.ts
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US4 last changed playwright.config.ts (f6d4f5fd)"
+        reason: "060 depends_on_landed 058, whose US4 last changed playwright.config.ts (e6b92e5d)"
       - path: crates/finder/web/src/api.ts
-        other_spec: 051-tools-page-focuses-either-camera
+        other_spec: 058-preview-frames-save-nothing
         other_story: US4
         disposition: merge_order
-        reason: "060 depends_on_landed 051, whose US4 last changed api.ts (f6d4f5fd)"
+        reason: "060 depends_on_landed 058, whose US4 last changed api.ts (e6b92e5d)"
       - path: crates/finder/web/src/index.css
         other_spec: 021-chart-orientation
         other_story: US2
@@ -1232,5 +1275,52 @@ stories:
         other_story: US8
         disposition: merge_order
         reason: "060 depends_on_landed 014, whose US8 last changed TargetSheet.tsx (1c928e3e)"
+    open_questions: []
+  US5:
+    tests:
+      - path: crates/finder/tests/motion/planet_centring.rs
+        status: new
+        disposition: add
+        assertion: "tracker rig at VENUS_HOUR tracking Venus's entry as at VENUS_HOUR - 1800 s, 5 s on: Tracker::centre with the session's model from Venus's place at VENUS_HOUR - 2 s plus 0.01 deg RA held at VENUS_HOUR - 2 s to Venus's place at VENUS_HOUR held at VENUS_HOUR; once the step is made Tracker::target_at(VENUS_HOUR) is the place given within 1 arcsec each; 1800 s later Tracker::target_at(VENUS_HOUR + 1800) moved +0.023424 deg in RA and -0.009020 deg in Dec within 1 arcsec each"
+        decision: "spec.md:US5-S1"
+      - path: crates/finder/src/centre.rs
+        status: new
+        disposition: add
+        assertion: "unit test: moments(1000, 4000 ms, now 1030) is (1002, 1030) for the session's target and (1002, 1002) for a tapped point"
+        decision: "spec.md:US5-S2"
+    preserved_behavior:
+      - "a catalog target's centring (057) answers and moves as before; every existing test passes unchanged"
+      - "055's nudge keeps the place held's at (US2-S7) and is not changed"
+    checks:
+      development:
+        - "cargo nextest run -p finder --locked --test motion -E 'test(planet_centring::)'"
+        - "cargo nextest run -p finder --locked --lib -E 'test(centre::)'"
+        - "cargo nextest run -p finder --locked"
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+        - "release owner: the repository owner, through the merge queue's ci.yml jobs and the night of plan.md § Outside the factory"
+    writes:
+      - crates/finder/src/tracking.rs
+      - crates/finder/src/centre.rs
+      - crates/finder/tests/motion/planet_centring.rs
+      - crates/finder/tests/motion/main.rs
+    no_write_reason: ""
+    shared_writes:
+      - path: crates/finder/src/tracking.rs
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US1
+        disposition: merge_order
+        reason: "060 depends_on_landed 057, whose US1 last changed tracking.rs (92eaec7e)"
+      - path: crates/finder/src/centre.rs
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US4
+        disposition: merge_order
+        reason: "060 depends_on_landed 057, whose US4 last changed centre.rs (2d153682)"
+      - path: crates/finder/tests/motion/main.rs
+        other_spec: 057-imaging-solve-centres-the-target
+        other_story: US4
+        disposition: merge_order
+        reason: "060 depends_on_landed 057, whose US4 last changed motion/main.rs (2d153682)"
     open_questions: []
 ```

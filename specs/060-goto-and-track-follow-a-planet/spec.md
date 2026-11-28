@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera"]
+depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "055-nudge-arrows-follow-the-frame", "056-console-opens-to-a-paired-phone", "057-imaging-solve-centres-the-target", "058-preview-frames-save-nothing"]
 # Drafted 2026-11-27 against `main` at f6d4f5fd, at the owner's ask of 2026-11-27
 # ("Planet tracking", their pick from the seat's list after a field night), from a probe
 # of that day on the branch `probe/060` cut from f6d4f5fd; cynical review r1 folded the
@@ -9,16 +9,27 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # Probe round 1 built the four stories again from this text alone on `probe/060-r1`
 # (from 7a563ab0, tip 26c7e0ba: 0 blocking, 12 clarity), folded 2026-11-28 with its
 # proofs on the same branch (tip 23ab121a). Every `path:line` here was read at
-# f6d4f5fd. None of the seven owner decisions is answered yet; the scenarios are
-# written to each recommendation.
+# f6d4f5fd, and every one into a file changed since re-read at b9a40ac0. The owner
+# answered the seven decisions on 2026-11-28 ("Flip 060, all recs"); the answers are
+# written at the flip, and the scenarios are written to each recommendation.
 # 012 is named for the catalog, the session, search and push-to guidance; 013 for the
-# simulator and the live loop; 014 for GoTo; 015 and 038 for Track and the followed push;
-# 016 for MCP; 019 for the night rule; 032, 036 and 041 for the imaging solve's hint, the
-# steering and the imaging run's centring; 049 for search; 021, 022, 024, 040, 047, 050
-# and 051 because each last changed a file this spec writes (plan.md § Refinement
-# Record). `main` has moved since f6d4f5fd (052 landed; 053 and 054 are building). 052
-# to 055 land before this spec, in that order, and it is re-anchored on their landed
-# `main` at its flip (plan.md § Prerequisites).
+# simulator and the live loop; 014 for GoTo; 015 and 038 for Track and the followed
+# push; 016 for MCP; 019 for the night rule; 032, 036 and 041 for the imaging solve's
+# hint, the steering and the imaging run's centring; 049 for search; 021, 022, 024, 040,
+# 047, 050 and 051 because each last changed a file this spec writes at the draft, and
+# 055, 056, 057 and 058 because each did at the re-anchor (plan.md § Refinement Record).
+# `main` has moved since f6d4f5fd (052 landed; 053 and 054 are building). 052 to 055
+# land before this spec, in that order, and it is re-anchored on their landed `main` at
+# its flip (plan.md § Prerequisites).
+# Re-anchored on 2026-11-28 on `main` at b9a40ac0, where 052 to 056 and 058 had landed
+# and 057 its US1 to US5 (its US6 builds beside this draft): 055 to 058 join
+# `depends_on_landed`; the record's last writers name their stories; every `path:line`
+# into a changed file moved with its line; the probe's code replayed onto `main`
+# (`replay/060-on-e6b92e5d`; list and paragraph conflicts kept both, `dist` rebuilt) and
+# passed every gate there with the additions below (nextest 1,660, Vitest 624, `CI=1 npm
+# run e2e` 41 of 41). US2 gained US2-S7 (055's nudge keeps `at`), and a fifth story,
+# US5, carries FR-003's invariant into 057's centring (FR-017): in US2 the two would
+# have put it over the 60 % line. A probe round from this text follows.
 ---
 
 # Feature Specification: GoTo and Track Follow a Planet
@@ -35,7 +46,7 @@ fixed place on the sky (015, 038). The field driver worked Saturn's place out fr
 orbital elements in a script beside the console, sent a GoTo to IC 25, about 1.2° away,
 and moved the rest of the way with MCP's `move_axis`. Track was tried and failed for
 want of solves: turned on at IC 25, its GoTo back there ended `failed after 5
-corrections` (`crates/finder/src/goto.rs:1018`) in a field where the finder camera had 1
+corrections` (`crates/finder/src/goto.rs:1129`) in a field where the finder camera had 1
 to 16 stars at 1.5 s, and the console's pointing went stale when it had 1 star. So
 Saturn drifted untracked across the imaging camera at about 27 pixels a second. After
 the night the owner picked "Planet tracking" from the seat's list (2026-11-27). Of the
@@ -56,24 +67,24 @@ on it, and Track holds it as it moves against the stars.
   a `&'static Target` of the compiled catalog with a fixed J2000 `ra_deg` and `dec_deg`
   (`crates/finder/src/targets.rs:39`), found by `targets::find`
   (`crates/finder/src/targets.rs:236`), which the session's edit and its state file
-  both call (`crates/finder/src/session.rs:1836`). Each reader takes the two fields
-  as they are: the session's view (`crates/finder/src/session.rs:775`), search's
+  both call (`crates/finder/src/session.rs:1899`). Each reader takes the two fields
+  as they are: the session's view (`crates/finder/src/session.rs:777`), search's
   results (`crates/finder/src/targets.rs:19`), push-to's class and its rising and
   setting from `Position::Fixed` (`crates/finder/src/pushto.rs:30`,
   `crates/finder/src/pushto.rs:139`), GoTo's plan to the apparent place at arrival
-  (`crates/finder/src/goto.rs:247`) and its correction (`crates/finder/src/goto.rs:990`),
-  Track's readout (`crates/finder/src/session.rs:208`), its live pointing's error
-  (`crates/finder/src/session.rs:1178`), its rate loop's places
-  (`crates/finder/src/tracking.rs:720`, `crates/finder/src/tracking.rs:733`), its cable
-  wind (`crates/finder/src/tracking.rs:585`) and `Tracker::target`
-  (`crates/finder/src/tracking.rs:378`); an imaging run copies the place into its
+  (`crates/finder/src/goto.rs:330`) and its correction (`crates/finder/src/goto.rs:1105`),
+  Track's readout (`crates/finder/src/session.rs:210`), its live pointing's error
+  (`crates/finder/src/session.rs:1181`), its rate loop's places
+  (`crates/finder/src/tracking.rs:822`, `crates/finder/src/tracking.rs:835`), its cable
+  wind (`crates/finder/src/tracking.rs:681`) and `Tracker::target`
+  (`crates/finder/src/tracking.rs:472`); an imaging run copies the place into its
   `RunTarget` at its start (`crates/finder/src/imaging/run/console.rs:122`,
-  `crates/finder/src/imaging/run.rs:750`) and measures each imaging solve from that copy
-  (`crates/finder/src/imaging/run/console.rs:508`); the imaging solve's hint keeps its
+  `crates/finder/src/imaging/run.rs:757`) and measures each imaging solve from that copy
+  (`crates/finder/src/imaging/run/console.rs:530`); the imaging solve's hint keeps its
   last solve while the target's two fields are unchanged
   (`crates/finder/src/imaging/solving.rs:663`); and 036's steering takes the tracker's
   place now for a sub that ended seconds ago (`crates/finder/src/imaging/steering.rs:565`).
-  A followed push overwrites the two fields (`crates/finder/src/tracking.rs:359`). The
+  A followed push overwrites the two fields (`crates/finder/src/tracking.rs:373`). The
   only body the console computes is the Sun, for the Sun guard
   (`crates/finder/src/ephemeris.rs:152`). plan.md § Readers lists every reader in
   `crates/finder/src/`.
@@ -144,6 +155,45 @@ on it, and Track holds it as it moves against the stars.
   written (run, plan.md § What was run). plan.md § Read from the diff names it, and
   owner decision 2's figures stand.
 
+### Session 2026-11-28 (the re-anchor)
+
+- Q: What moved on `main` between the draft and the re-anchor? → A: 052 to 058 landed
+  (057 its US1 to US5), at b9a40ac0. Every `path:line` into a file they changed was
+  re-read there and moved with its line, none lost. Their stories last changed files
+  this spec writes, and the record names them: 055's US1 `goto.rs`; 056's US2
+  `lib.rs` and `api.rs` and its US4 the console test binary's `main.rs`; 057's US1
+  `tracking.rs`, its US3 `imaging/run/console.rs`, its US4 `session.rs`, `centre.rs`
+  and the motion test binary's `main.rs`, and its US5 the README, `GLOSSARY.md`,
+  `mcp/tools.rs` and the MCP test binary's `main.rs`; 058's US2 `imaging/mod.rs` and its
+  US4 `api.ts`, `playwright.config.ts` and `dist` (057's US6 writes these three again).
+  The probe's code replayed onto `main` with list and paragraph conflicts only (the
+  test binaries' `mod` lines, `lib.rs`'s, `playwright.config.ts`'s entries, the
+  README's tool paragraphs), each kept both ways, and `dist` rebuilt; with this
+  section's additions every gate passed (nextest 1,660, Vitest 624, e2e 41 of 41).
+- Q: What does a nudge or a centring of a planet keep, now that 055 and 057 have
+  landed? → A: FR-003's invariant. 055's nudge stores the place held moved by a step
+  (`moved`, `crates/finder/src/tracking.rs:389`), a writer of an offset: it keeps
+  `at`, and US2-S7 pins it. 057's centring (`Tracker::centre`,
+  `crates/finder/src/tracking.rs:398`) builds both its places from the place held
+  (`crates/finder/src/tracking.rs:404`), so both keep the held place's `at`: a planet
+  centred half an hour into Track would be held 84.3″ and −32.5″ from the place given
+  (run, on the replay). It is a writer of places, so each is held at its moment
+  (FR-017, US5).
+- Q: Which moment is each of the centring's places of? → A: The solve's place at the
+  imaging camera's set point, and a point tapped on the frame, are the frame's: its
+  mid-exposure, `start` + `exposure_ms` / 2000, as an imaging run's centring reads a
+  planet (FR-016). The session's target, the centring's other place to centre, is read
+  at the centring's time now (`crates/finder/src/centre.rs:140`), as the session's view
+  reads it (FR-005).
+- Q: Why a fifth story? → A: Size. US2 with US2-S7 measures 55.4 % of 65,536 B at
+  1.35 times its probe; with the centring as well it would be 66.5 %, over the 60 %
+  line, and in US3 62 %. US5 is the centring alone, 16.1 %, after US3, which also
+  writes `tracking.rs`; it may run beside US4, which writes none of its files.
+- Q: Is the choice of moments pinned? → A: Yes: `centre.rs` names the two moments in a
+  small function its unit test checks (US5-S2). No route-level test centres an imaging
+  frame of a planet; US5-S1 pins what `Tracker::centre` does with the moments it is
+  given, and US5-S2 which moments `centre.rs` gives.
+
 ## Owner decisions
 
 None is answered yet. Each keeps its options, its evidence and the review's note, and
@@ -212,7 +262,7 @@ places, the planets as targets and their words.
    and failing for want of solves: near Saturn the finder camera had 1 to 16 stars at
    1.5 s, the pointing went stale at 1 star, and Track's GoTo solved after each of its
    five corrections, never within 60″, and ended `failed after 5 corrections`
-   (`crates/finder/src/goto.rs:1009` to `1018`); with 052 keeping saturated points,
+   (`crates/finder/src/goto.rs:1114` to `1129`); with 052 keeping saturated points,
    Saturn can be one point against one star, and Jupiter's four moons, magnitude 5 to 6
    within about 10′, four more. On the simulator's wide finder camera (12° across, 20
    frames), a point 20 times the brightest star's at three places moved 2 of 60 solves
@@ -276,11 +326,15 @@ file changes.
    `Target::body`, `Target::at` (the field), `Target::place`, `Target::at` (the method)
    and `Target::hold`; `targets::planets`; `Family::Planet`; `Tracker::target_at`; and
    `Steered::target_at`, a provided method that answers `target()`.
-2. **Two changed public types** (FR-005, FR-006): `SessionView::target` becomes
-   `Option<Target>` (from `Option<&'static Target>`) and `SearchResult::object` becomes
-   `Target` (from `&'static Target`), each a planet at the read's time. Every existing
-   test builds unchanged; the one caller that copied the target, `GoTo::target`, drops
-   its `.cloned()` (plan.md § Shapes that existing tests pin).
+2. **Two changed public types and one changed signature** (FR-005, FR-006, FR-017):
+   `SessionView::target` becomes `Option<Target>` (from `Option<&'static Target>`) and
+   `SearchResult::object` becomes `Target` (from `&'static Target`), each a planet at
+   the read's time; `Tracker::centre` takes each of its two places as `(ra_deg,
+   dec_deg, at)`, the console time it is the place of (from `(ra_deg, dec_deg)`). Every
+   existing test builds unchanged; the one caller that copied the target,
+   `GoTo::target`, drops its `.cloned()` (plan.md § Shapes that existing tests pin), and
+   `Tracker::centre`'s one caller, `centre::centre`, gives the moments; no existing
+   test calls it.
 3. **A target's JSON** (FR-003): a planet's carries `"body"`; a catalog object's is
    unchanged, with no `"body"` key.
 4. **The glossary** (FR-013): **Planet** is added; **Target** and **Followed push** name
@@ -290,8 +344,8 @@ file changes.
 7. **Two list entries in `crates/finder/web/playwright.config.ts`** (FR-015):
    `"**/planets.spec.ts"` in the default project's `testIgnore` and in the simulate
    project's `testMatch`, each after `"**/tools-focus.spec.ts"`
-   (`crates/finder/web/playwright.config.ts:45`,
-   `crates/finder/web/playwright.config.ts:65`).
+   (`crates/finder/web/playwright.config.ts:46`,
+   `crates/finder/web/playwright.config.ts:68`).
 8. **The page** (FR-014): the family `planet` and its symbol, and the target sheet's
    hint.
 
@@ -543,6 +597,12 @@ them; during development,
    later, **Then** it asserts that the first equals the place followed within 10⁻⁹°,
    and that the second is moved from it by Astronomy Engine's Venus motion in that half
    hour, +0.023424° and −0.009020°, each within 1″.
+7. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s on,
+   **When** a committed test nudges Track 60″ up with 055's `Tracker::nudge` and the
+   session's model, and reads `Tracker::target` once the step is made (`Tracker::stepping`
+   false) and 1,800 s of paused time later, **Then** it asserts that the second is the
+   first moved by Astronomy Engine's Venus motion in that half hour, +0.023424° and
+   −0.009020°, each within 1″.
 
 ### User Story 3 - Search lists the planets, and an imaging run reads a planet at its moment (Priority: P2)
 
@@ -666,6 +726,44 @@ in `crates/finder/web`.
    screenshot has more than 10,000 off-red pixels; that the page's theme is `night`; and
    that the second has none.
 
+### User Story 5 - Centring a planet holds each place at its moment (Priority: P2)
+
+As the owner, when I centre a planet on the imaging camera with 057's centring, I need
+Track to go on holding the planet from where it stood at that moment, not from where
+it stood when Track took it.
+
+**Why this priority**: 057's centring sets the place Track holds from both places it is
+given, each stamped with the moment Track took the target, so a planet centred half an
+hour into Track would be held 84.3″ and −32.5″ from the place given. It needs US2's
+`hold` and Track's moving place, and US3's `Tracker::target_at`.
+
+**Independent Test**: `crates/finder/tests/motion/planet_centring.rs`, new, and a unit
+test in `crates/finder/src/centre.rs`. The `test` gate's nextest command runs them;
+during development,
+`cargo nextest run -p finder --locked --test motion -E 'test(planet_centring::)'` and
+`cargo nextest run -p finder --locked --lib -E 'test(centre::)'`.
+
+**Acceptance Scenarios**:
+
+1. **Given** the tracker rig at VENUS_HOUR tracking Venus's entry as it stood at
+   VENUS_HOUR − 1,800 s (its `at` half an hour old, as after half an hour of Track;
+   Venus is under the rig's 15° then, so the rig starts at VENUS_HOUR), 5 s on, **When**
+   a committed test calls `Tracker::centre` with the session's model from Venus's
+   entry's `place` at VENUS_HOUR − 2 s with 0.01° added to its right ascension, held at
+   VENUS_HOUR − 2 s, to Venus's entry's `place` at VENUS_HOUR, held at VENUS_HOUR, and
+   reads `Tracker::target_at(VENUS_HOUR)` once the step is made (`Tracker::stepping`
+   false) and `Tracker::target_at(VENUS_HOUR + 1800)` 1,800 s of paused time later,
+   **Then** it asserts that the first is the place given within 1″ in each coordinate,
+   and that the second is moved from it by Astronomy Engine's Venus motion in that half
+   hour, +0.023424° and −0.009020°, each within 1″.
+2. **Given** an imaging frame that started at console time 1,000 s and exposed
+   4,000 ms, centred at 1,030 s, **When** a committed unit test in
+   `crates/finder/src/centre.rs` asks its `moments` for a centring of the session's
+   target and for a centring of a tapped point, **Then** it asserts (1,002, 1,030) for
+   the target and (1,002, 1,002) for the point: the solve's place at the frame's
+   mid-exposure, the target at the centring's time, a tapped point at the frame's
+   mid-exposure.
+
 ### Edge Cases
 
 - **A name that is not a planet's.** `Moon`, `Sun`, `Pluto` and any other name the
@@ -709,13 +807,9 @@ in `crates/finder/web`.
 - **Specs 053, 055 and 057.** 053's second sync and GoTo frames and 055's nudge with
   Track on land before this spec. Under FR-003's invariant 055's nudge, which stores
   the place held moved by a step, keeps `at`, and 057's centring, which sets the place
-  held to the place to centre, holds it with `hold` at the moment that place is of. At
-  the re-anchor US2 gains a seventh scenario, US2-S7, added then because 055 has not
-  landed: given the tracker rig at VENUS_HOUR tracking Venus's entry at VENUS_HOUR, 5 s
-  on, when a committed test nudges Track 60″ up with 055's `Tracker::nudge` and reads
-  `Tracker::target` once the step is made and 1,800 s of paused time later, then it
-  asserts that the second is the first moved by Astronomy Engine's Venus motion in that
-  half hour, +0.023424° and −0.009020°, each within 1″ (plan.md § Prerequisites).
+  held to the place to centre, holds each of its places with `hold` at the moment that
+  place is of. US2-S7 pins the nudge and US5 carries the centring (FR-017), both added
+  at the re-anchor, after 055 and 057 had landed.
 
 ## Requirements *(mandatory)*
 
@@ -815,9 +909,9 @@ in `crates/finder/web`.
   catalog by name or catalog id. The planets whose name the query begins come first,
   each at its place now.` No tool is added (owner decision 6).
 - **FR-012**: `crates/finder/README.md` SHALL gain a section `## Planets` before
-  `## Simulated night and live stream` (`crates/finder/README.md:512`), and a paragraph
+  `## Simulated night and live stream` (`crates/finder/README.md:580`), and a paragraph
   before `### MCP under WSL2: portproxy or mirrored mode`
-  (`crates/finder/README.md:159`), with the words plan.md § Interfaces gives, among them
+  (`crates/finder/README.md:223`), with the words plan.md § Interfaces gives, among them
   these six: `The seven planets, Mercury to Neptune, are targets by name, in any case`;
   `The Moon, the Sun, Pluto, comets and asteroids are not` + a line break + `targets.`;
   `from Paul Schlyter's orbital elements of date`; `A push by` + a line break + `hand
@@ -843,6 +937,19 @@ in `crates/finder/web`.
 - **FR-015**: `crates/finder/web/e2e/planets.spec.ts` SHALL run in the simulate project
   only (owner approval 7), and `crates/finder/web/dist` SHALL be rebuilt.
 
+**057's centring** (US5):
+
+- **FR-017**: 057's centring SHALL hold each of its two places with `Target::hold` at
+  the console time it is the place of (FR-003's invariant): `Tracker::centre`
+  (`crates/finder/src/tracking.rs:398`) SHALL take each place as `(ra_deg, dec_deg,
+  at)` and hold it at `at` in place of the place held's own; `centre::centre`
+  (`crates/finder/src/centre.rs:65`) SHALL give the solve's place at the imaging
+  camera's set point, and a point tapped on the frame, the frame's mid-exposure,
+  `start` + `exposure_ms` / 2000, and the session's target the centring's time now,
+  naming the two in one function its unit test checks (owner approval 2). A centred
+  catalog object is held as today; a centred planet moves on with the planet from the
+  moment of its place. 055's nudge, a writer of an offset, keeps `at` (US2-S7).
+
 ### Key Entities
 
 - **Planet**: one of the seven, Mercury to Neptune, as a target, chosen by its name.
@@ -867,7 +974,7 @@ in `crates/finder/web`.
 - **SC-003**: Every planet's place is within 150″ of Astronomy Engine's at three times,
   Mercury's at START within 20″, and Venus's within 150″ of Meeus's example (US1-S1),
   Saturn's within 15″ at START and a day on (US1-S3), and a held place moves within 1″
-  of Astronomy Engine's motion (US1-S4, US2-S6).
+  of Astronomy Engine's motion (US1-S4, US2-S6, US2-S7, US5-S1).
 - **SC-004**: A GoTo lands within 60″ of Jupiter's place (US2-S3); Track holds Venus
   within 30″ of Astronomy Engine's moving Venus with no pointing for 1,800 s (US2-S4)
   and through the live loop for 1,200 s (US2-S5); an imaging run's centring, hint and
@@ -924,19 +1031,26 @@ US4:
   depends_on_merged: [US3]
   implements: [FR-011, FR-012, FR-013, FR-014, FR-015]
   persona: haiku-implementer
+US5:
+  depends_on: []
+  depends_on_merged: [US3]
+  implements: [FR-017]
 ```
 
-Four stories, each built from this text alone on probe round 1 and measured from the
+Five stories, each built from this text alone on probe round 1 and measured from the
 story before it with the fold's tests in place (plan.md § Plan traps 2): US1 the places,
 22,356 B (34.1 % of 65,536 B); US2 the session, guidance, GoTo and Track, 25,245 B
 (38.5 %); US3 search and the imaging readers, 24,691 B (37.7 %); US4 MCP, the README,
-the glossary and the page, 23,689 B (36.1 %), `dist` 1,109 B more. At the factory's
-worst overrun seen, 1.35 times, the largest is US2 at 34,081 B (52.0 %), each under the
-60 % line (39,321 B). Each merges
+the glossary and the page, 23,689 B (36.1 %), `dist` 1,109 B more. At the re-anchor US2
+gained US2-S7, 1,672 B more, and US5, 057's centring, measures 7,807 B (11.9 %) on
+the replay. At the factory's worst overrun seen, 1.35 times, the largest is
+US2 at 36,338 B (55.4 %), each under the 60 % line (39,321 B). US1 to US4 merge
 after the one before (`depends_on_merged`): US2 finds US1's entries and reads US1's
 `place`, `at` and `hold`; US3 lists US2's entries and reads the session's owned target;
 US4's tools, words and page read US3's routes, and its browser test needs them.
-Plain `depends_on` would order them without putting the earlier code in the later
-story's base. A `main` between US2 and US3 chooses a planet by name and aims GoTo and
+US5 merges after US3, whose `Tracker::target_at` it reads and whose `tracking.rs` it
+writes after; it writes none of US4's files, so the two may run side by side. Plain
+`depends_on` would order them without putting the earlier code in the later story's
+base. A `main` between US2 and US3 chooses a planet by name and aims GoTo and
 Track right; it only lacks planets in search and measures an imaging run's centring
 from the place at the run's start.
