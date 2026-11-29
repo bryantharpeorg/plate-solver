@@ -25,6 +25,7 @@ mod night;
 mod nudge;
 mod nudge_track;
 mod nudge_views;
+mod planets;
 mod recording_raw;
 mod simulate;
 mod steering;

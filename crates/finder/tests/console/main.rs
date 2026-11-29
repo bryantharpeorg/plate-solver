@@ -63,6 +63,7 @@ mod pairing;
 mod pairing_docs;
 mod pairing_prompt;
 mod planet_places;
+mod planet_targets;
 mod pointing;
 mod pointing_up;
 mod pushto;
