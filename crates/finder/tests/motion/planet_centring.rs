@@ -67,7 +67,10 @@ async fn centring_holds_both_places_at_their_own_moments() {
     // -0.01 degrees of RA: about -35.83 arcseconds east and zero north.
     let moved = tracker::error(after, before);
     let east = -0.01 * 3600.0 * to.1.to_radians().cos();
-    assert!((moved[0] - east).abs() < 5.0, "east: {moved:?}, want {east}");
+    assert!(
+        (moved[0] - east).abs() < 5.0,
+        "east: {moved:?}, want {east}"
+    );
     assert!(moved[1].abs() < 5.0, "north: {moved:?}");
 
     let until = rig.now() + 1800.0;
