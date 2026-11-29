@@ -34,6 +34,8 @@ pub enum Family {
     Galaxy,
     /// Stars, double stars and asterisms.
     Star,
+    /// The planets (060), never in the catalogs.
+    Planet,
 }
 
 impl Family {
@@ -61,6 +63,7 @@ impl Family {
             Self::GlobularCluster => &[Self::GlobularCluster],
             Self::Galaxy => &[Self::Galaxy],
             Self::Star => &[Self::Star],
+            Self::Planet => &[Self::Planet],
         }
     }
 
@@ -74,6 +77,7 @@ impl Family {
             Self::GlobularCluster => "globular clusters",
             Self::Galaxy => "galaxies",
             Self::Star => "stars and asterisms",
+            Self::Planet => "planets",
         }
     }
 }
