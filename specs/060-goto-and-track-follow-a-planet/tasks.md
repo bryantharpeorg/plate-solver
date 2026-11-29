@@ -5,13 +5,13 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
 # Tasks: GoTo and Track Follow a Planet
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
-- every spec in `depends_on_landed` has landed on `main`: met at b9a40ac0 but for 057's
-  US6; waits for the seat's final re-anchor on the newest `main` at the flip;
+- every spec in `depends_on_landed` has landed on `main`: met at 959c5c86, where 057's
+  US6 and 059 had landed (the flip's re-anchor);
 - 052 to 055 have landed and the trio is re-anchored on that `main`, with FR-003's
   invariant placed in 055's nudge: met at b9a40ac0, with 057's centring and the nudge's
   test, US5-S3, in US5 (FR-017);
 - the owner decisions in spec.md are settled: answered by the owner on 2026-11-28
-  ("Flip 060, all recs"); waits for the flip, where the seat writes the answers;
+  ("Flip 060, all recs"): met, each with its recommendation;
 - every story has been probe-built from this text: met for fold r1 on `probe/060`
   (07b2336a to 0d01ed22), for probe round 1 on `probe/060-r1` (7a563ab0 to 26c7e0ba,
   0 blocking, 12 clarity), folded with its proofs to 23ab121a, and for round 2, from
@@ -19,7 +19,7 @@ description: "Task list for 060-goto-and-track-follow-a-planet: GoTo and Track F
   clarity), folded with its proofs to c4af537a;
 - the page half has run once: met on both earlier probes (`CI=1 npm run e2e` at each
   story's tip and at 23ab121a), 41 of 41 on the replay onto `main` at the re-anchor, at
-  round 2's US4 and US5 tips and at c4af537a;
+  round 2's US4 and US5 tips and at c4af537a, and 44 of 44 on the replay onto 959c5c86;
 - no operator-staged file is needed: met.
 
 **Rules for every story:**

@@ -18,8 +18,10 @@ GoTo and Track into a reader of `place(t)` or `at(t)` at its own moment, and `fo
 holds the place pushed to with `hold`. US3 lists the planets first in search and makes
 an imaging run's three readers read at the frame's moment: the centring, the hint's last
 solve and 036's steering. US4 gives MCP's two tools their words, the README a section,
-the glossary an entry and the page a planet's symbol. No timer, no rate offset and no
-new route or tool. Four stories, each built from this text and measured (§ Plan traps 2).
+the glossary an entry and the page a planet's symbol. US5 makes the places Track is
+given hold their moments: 057's centring holds each at its moment, and 055's nudge keeps
+`at`. No timer, no rate offset and no new route or tool. Five stories, each built from
+this text and measured (§ Plan traps 2).
 
 ## Technical Context
 
@@ -79,7 +81,7 @@ handful a second.
 **Constraints**: no network, no hardware in any test; no `unsafe`; no new support file
 under `crates/finder/tests/support/`.
 
-**Scale/Scope**: four stories; about 9,000 B of new module, 14,000 B of reader changes,
+**Scale/Scope**: five stories; about 9,000 B of new module, 14,000 B of reader changes,
 the rest tests and words.
 
 ## Constitution Check
@@ -385,16 +387,16 @@ documented "The canonical catalog object, a planet where it stands at the read's
 
 ### `crates/finder/src/mcp/tools.rs` (US4)
 
-The `#[tool(description = …)]` of `set_target` (`crates/finder/src/mcp/tools.rs:618`)
-and of `search_targets` (`crates/finder/src/mcp/tools.rs:702`) take FR-011's words
+The `#[tool(description = …)]` of `set_target` (`crates/finder/src/mcp/tools.rs:619`)
+and of `search_targets` (`crates/finder/src/mcp/tools.rs:703`) take FR-011's words
 exactly. No tool's arguments, schema or answer change.
 
 ### The README (`crates/finder/README.md`, US4)
 
 Before `### MCP under WSL2: portproxy or mirrored mode` (`crates/finder/README.md:223`),
 after the paragraph before it and a blank line, naming tools that exist
-(`crates/finder/src/mcp/tools.rs:437`, `crates/finder/src/mcp/tools.rs:562`,
-`crates/finder/src/mcp/tools.rs:719`):
+(`crates/finder/src/mcp/tools.rs:438`, `crates/finder/src/mcp/tools.rs:563`,
+`crates/finder/src/mcp/tools.rs:720`):
 
 ```markdown
 A planet is a target by its name: `set_target` and `set_session` take `Saturn`
@@ -791,7 +793,7 @@ with them.
 | The imaging run's target | `RunTarget` unchanged; the centring finds the target by its id | a `Target` inside `RunTarget` (two existing tests build it by its fields) |
 | The steering's place | a provided `Steered::target_at` | a time argument to `Steered::target` (three existing test trackers implement it) |
 | A planet's live stack | say so (decision 7 (a)) | refuse it; register on the planet |
-| The story cut | four: the places; the session, guidance, GoTo and Track; search and the imaging readers; MCP, words and page | three, with search and the imaging readers inside US2: no room for E1, E2 and the nudge at the re-anchor (the review's re-cut, 60.5 % and more at 1.35 times) |
+| The story cut | five: the places; the session, guidance, GoTo and Track; search and the imaging readers; MCP, words and page; the places Track is given (US5, cut at the re-anchor for size) | three, with search and the imaging readers inside US2: no room for E1, E2 and the nudge at the re-anchor (the review's re-cut, 60.5 % and more at 1.35 times) |
 
 ## User Story 1 - The places
 
@@ -851,8 +853,10 @@ The gates, copied from `ergane.yaml`:
   every `path:line` read again and moved with its line, none lost; the Refinement
   Record's last writers and `depends_on_landed` read again; the probe's code replayed
   onto `main` on `replay/060-on-e6b92e5d` with list and paragraph conflicts only, each
-  kept both ways, `api.ts` and `dist` rebuilt there. What it waits for: the seat's
-  final re-anchor on the newest `main` at the flip (057's US6 among what it reads).
+  kept both ways, `api.ts` and `dist` rebuilt there. Met again at the flip on
+  959c5c86, where 057's US6 and 059 had landed (spec.md Clarifications, Session
+  2026-11-29, the flip): round 2's code replayed with only `dist` in conflict and
+  passed every gate (nextest 1,671, Vitest 632, `CI=1 npm run e2e` 44 of 44).
 - **FR-003's invariant, at the re-anchor, for 055's nudge and 057's centring.** Met.
   055's `Tracker::nudge` stores `moved(held, east, north)`
   (`crates/finder/src/tracking.rs:389`), the place held plus a step: a writer of an
@@ -860,15 +864,16 @@ The gates, copied from `ergane.yaml`:
   round 2's fold). 057's centring is a writer of places; it built both from the place
   held and kept its `at`, so US5 holds each at its moment (FR-017, US5-S1, US5-S2).
   Proven on the replay and on `probe/060-r2` to c4af537a; sizes in § Plan traps 2.
-- The owner's seven decisions are answered: "Flip 060, all recs" (2026-11-28). What it
-  waits for: the flip, where the seat writes the answers into spec.md.
+- The owner's seven decisions are answered: "Flip 060, all recs" (2026-11-28). Met:
+  spec.md § Owner decisions carries the answers, each the recommendation.
 - A probe round from this text alone, folded. Met for round 1 on `probe/060-r1`
   (7a563ab0 to 26c7e0ba, 0 blocking, 12 clarity), folded with its proofs to 23ab121a;
   and for round 2, from this re-anchored text, on `probe/060-r2` (14edc018 to
   4ad1f3f5, 0 blocking, 11 clarity), folded with its proofs to c4af537a (§ What was
   run).
 - The page half has run once on the re-anchored base (`CI=1 npm run e2e`). Met: 41 of 41
-  on the replay onto `main`, at round 2's US4 and US5 tips and at c4af537a.
+  on the replay onto `main`, at round 2's US4 and US5 tips and at c4af537a, and 44 of 44
+  on the replay onto 959c5c86.
 - No operator-staged file is needed. Met: every story writes only code, tests, docs
   and `dist`.
 
@@ -970,15 +975,15 @@ again from the re-anchored text alone on `probe/060-r2` (14edc018 to 4ad1f3f5: 0
 blocking, 11 clarity); its fold of 2026-11-28 moved US2-S7 to US5 as US5-S3, for size,
 and proved each new clause there (82da5955, 32650bfe, 74596e83 and c4af537a), each
 mutant § Mutations marks § run on c4af537a. The owner answered the seven decisions on
-2026-11-28 ("Flip 060, all recs"), which are written at the flip; this record is written
-to the recommendations. Its `open_questions` are empty because the validator refuses a
-record that holds any; what is open is § Prerequisites' final re-anchor and the owner's
-answers, both at the flip. Nothing in this record is an owner approval: those are in
-spec.md, and flipping to `ready` gives them.
+2026-11-28 ("Flip 060, all recs"), each with its recommendation, to which this record
+is written. Re-anchored again at the flip on 2026-11-29 on `main` at 959c5c86: the
+shared writes name 057's US6 and 059's US1 to US3 where they last changed a file
+since b9a40ac0. Its `open_questions` are empty, and nothing is open. Nothing in this
+record is an owner approval: those are in spec.md, and flipping to `ready` gives them.
 
 ```yaml
 version: 1
-reviewed_revision: b9a40ac000258e1576fd37874422a9823b07da2f
+reviewed_revision: 959c5c86b47f8df425828aa7e2c7f887668cebd6
 stories:
   US1:
     tests:
@@ -1039,10 +1044,10 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 049, whose US1 last changed targets.rs (ed652f26)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 056-console-opens-to-a-paired-phone
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
+        reason: "060 depends_on_landed 059, whose US1 last changed console/main.rs (cfdff2bc)"
     open_questions: []
   US2:
     tests:
@@ -1108,9 +1113,9 @@ stories:
         reason: "060 depends_on_landed 049, whose US1 last changed targets.rs (ed652f26)"
       - path: crates/finder/src/session.rs
         other_spec: 057-imaging-solve-centres-the-target
-        other_story: US4
+        other_story: US6
         disposition: merge_order
-        reason: "060 depends_on_landed 057, whose US4 last changed session.rs (2d153682)"
+        reason: "060 depends_on_landed 057, whose US6 last changed session.rs (2ebfdec6)"
       - path: crates/finder/src/pushto.rs
         other_spec: 022-altaz-guidance
         other_story: US3
@@ -1127,10 +1132,10 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 057, whose US1 last changed tracking.rs (92eaec7e)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 056-console-opens-to-a-paired-phone
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
+        reason: "060 depends_on_landed 059, whose US1 last changed console/main.rs (cfdff2bc)"
       - path: crates/finder/tests/motion/main.rs
         other_spec: 057-imaging-solve-centres-the-target
         other_story: US4
@@ -1222,10 +1227,10 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 057, whose US3 last changed run/console.rs (30f6c00e)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 056-console-opens-to-a-paired-phone
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US1
         disposition: merge_order
-        reason: "060 depends_on_landed 056, whose US4 last changed console/main.rs (c9b24804)"
+        reason: "060 depends_on_landed 059, whose US1 last changed console/main.rs (cfdff2bc)"
       - path: crates/finder/tests/motion/main.rs
         other_spec: 057-imaging-solve-centres-the-target
         other_story: US4
@@ -1298,35 +1303,35 @@ stories:
         disposition: merge_order
         reason: "060 depends_on_landed 057, whose US5 last changed GLOSSARY.md (23c1e4d6)"
       - path: crates/finder/README.md
-        other_spec: 057-imaging-solve-centres-the-target
-        other_story: US5
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 057, whose US5 last changed the README (23c1e4d6)"
+        reason: "060 depends_on_landed 059, whose US2 last changed the README (6c674be7)"
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 057-imaging-solve-centres-the-target
-        other_story: US5
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 057, whose US5 last changed mcp/tools.rs (23c1e4d6)"
+        reason: "060 depends_on_landed 059, whose US2 last changed mcp/tools.rs (6c674be7)"
       - path: crates/finder/tests/mcp/main.rs
-        other_spec: 057-imaging-solve-centres-the-target
-        other_story: US5
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US2
         disposition: merge_order
-        reason: "060 depends_on_landed 057, whose US5 last changed mcp/main.rs (23c1e4d6)"
+        reason: "060 depends_on_landed 059, whose US2 last changed mcp/main.rs (6c674be7)"
       - path: crates/finder/web/dist
-        other_spec: 058-preview-frames-save-nothing
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US3
         disposition: merge_order
-        reason: "060 depends_on_landed 058, whose US4 last rebuilt dist (e6b92e5d)"
+        reason: "060 depends_on_landed 059, whose US3 last rebuilt dist (959c5c86)"
       - path: crates/finder/web/playwright.config.ts
-        other_spec: 058-preview-frames-save-nothing
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US3
         disposition: merge_order
-        reason: "060 depends_on_landed 058, whose US4 last changed playwright.config.ts (e6b92e5d)"
+        reason: "060 depends_on_landed 059, whose US3 last changed playwright.config.ts (959c5c86)"
       - path: crates/finder/web/src/api.ts
-        other_spec: 058-preview-frames-save-nothing
-        other_story: US4
+        other_spec: 059-stack-stops-at-a-count
+        other_story: US3
         disposition: merge_order
-        reason: "060 depends_on_landed 058, whose US4 last changed api.ts (e6b92e5d)"
+        reason: "060 depends_on_landed 059, whose US3 last changed api.ts (959c5c86)"
       - path: crates/finder/web/src/index.css
         other_spec: 021-chart-orientation
         other_story: US2

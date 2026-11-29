@@ -1,6 +1,6 @@
 ---
-state: draft
-depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "055-nudge-arrows-follow-the-frame", "056-console-opens-to-a-paired-phone", "057-imaging-solve-centres-the-target", "058-preview-frames-save-nothing"]
+state: ready
+depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "021-chart-orientation", "022-altaz-guidance", "024-mount-link-recovery", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "047-console-uses-the-database-that-fits", "049-search-finds-whole-names", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "055-nudge-arrows-follow-the-frame", "056-console-opens-to-a-paired-phone", "057-imaging-solve-centres-the-target", "058-preview-frames-save-nothing", "059-stack-stops-at-a-count"]
 # Drafted 2026-11-27 against `main` at f6d4f5fd, at the owner's ask of 2026-11-27
 # ("Planet tracking", their pick from the seat's list after a field night), from a probe
 # of that day on the branch `probe/060` cut from f6d4f5fd; cynical review r1 folded the
@@ -9,15 +9,16 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # Probe round 1 built the four stories again from this text alone on `probe/060-r1`
 # (from 7a563ab0, tip 26c7e0ba: 0 blocking, 12 clarity), folded 2026-11-28 with its
 # proofs on the same branch (tip 23ab121a). Every `path:line` here was read at
-# f6d4f5fd, and every one into a file changed since re-read at b9a40ac0. The owner
-# answered the seven decisions on 2026-11-28 ("Flip 060, all recs"); the answers are
-# written at the flip, and the scenarios are written to each recommendation.
+# f6d4f5fd, and every one into a file changed since re-read at b9a40ac0 and at 959c5c86.
+# The owner answered the seven decisions on 2026-11-28 ("Flip 060, all recs"), each
+# with its recommendation, which the scenarios were written to.
 # 012 is named for the catalog, the session, search and push-to guidance; 013 for the
 # simulator and the live loop; 014 for GoTo; 015 and 038 for Track and the followed
 # push; 016 for MCP; 019 for the night rule; 032, 036 and 041 for the imaging solve's
 # hint, the steering and the imaging run's centring; 049 for search; 021, 022, 024, 040,
 # 047, 050 and 051 because each last changed a file this spec writes at the draft, and
-# 055, 056, 057 and 058 because each did at the re-anchor (plan.md § Refinement Record).
+# 055, 056, 057 and 058 because each did at the re-anchor, and 059 at the flip (plan.md
+# § Refinement Record).
 # `main` has moved since f6d4f5fd (052 landed; 053 and 054 are building). 052 to 055
 # land before this spec, in that order, and it is re-anchored on their landed `main` at
 # its flip (plan.md § Prerequisites).
@@ -34,7 +35,16 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # `probe/060-r2` (from 14edc018, tip 4ad1f3f5: 0 blocking, 11 clarity), folded
 # 2026-11-28 with its proofs on the same branch (tip c4af537a): US2-S7 moved to US5 as
 # US5-S3 with a stronger check, for size, and every `path:line` added or touched was
-# read at b9a40ac0. The seat re-anchors on the newest `main` at the flip.
+# read at b9a40ac0.
+# Re-anchored again on 2026-11-29 on `main` at 959c5c86, where 057's US6 and 059 had
+# landed: 059 joins `depends_on_landed`; the record's last writers name 057's US6 and
+# 059's US1 to US3; every `path:line` into a changed file moved with its line, none
+# lost; round 2's code replayed onto 959c5c86 (only `dist` conflicted: `main`'s kept and
+# rebuilt) and passed every gate there (nextest 1,671, Vitest 632, `CI=1 npm run e2e`
+# 44 of 44). US4 is built by GLM 5.3 (`glm-implementer`), not Haiku, at the owner's word.
+# Flipped to `ready` on 2026-11-29 at the owner's ask ("Flip 060, all recs": a yes to
+# the seat flipping it itself with its recommended answers once the re-anchor passes),
+# with every prerequisite in plan.md met and none waived.
 ---
 
 # Feature Specification: GoTo and Track Follow a Planet
@@ -43,7 +53,7 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 
 **Created**: 2026-11-27
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: On a field night the owner wanted Saturn. Every target today is an OpenNGC
 object at a fixed J2000 place (012), `Moon` answers `unknown target`, and Track holds a
@@ -72,7 +82,7 @@ on it, and Track holds it as it moves against the stars.
   a `&'static Target` of the compiled catalog with a fixed J2000 `ra_deg` and `dec_deg`
   (`crates/finder/src/targets.rs:39`), found by `targets::find`
   (`crates/finder/src/targets.rs:236`), which the session's edit and its state file
-  both call (`crates/finder/src/session.rs:1899`). Each reader takes the two fields
+  both call (`crates/finder/src/session.rs:1918`). Each reader takes the two fields
   as they are: the session's view (`crates/finder/src/session.rs:777`), search's
   results (`crates/finder/src/targets.rs:19`), push-to's class and its rising and
   setting from `Position::Fixed` (`crates/finder/src/pushto.rs:30`,
@@ -213,10 +223,31 @@ on it, and Track holds it as it moves against the stars.
   centring. US5-S3 changes no code: 055's nudge keeps `at` already, and the test
   guards it now that the place held moves.
 
+### Session 2026-11-29 (the flip)
+
+- Q: How were the seven decisions answered? → A: Each with its recommendation, by the
+  owner's "Flip 060, all recs" on 2026-11-28.
+- Q: What moved on `main` between the re-anchor and the flip? → A: 057's US6 and 059's
+  three stories landed, at 959c5c86. Every `path:line` into a file they changed was
+  re-read there; eight moved with their lines (five into `mcp/tools.rs`, one into
+  `session.rs`, two into `playwright.config.ts`), none lost. 057's US6 last changed
+  `session.rs` (its aim fix, `record_exposed_pointing`, which reads no target's place);
+  059's US1 the console test binary's `main.rs`, its US2 the README, `mcp/tools.rs` and
+  the MCP test binary's `main.rs`, and its US3 `api.ts`, `playwright.config.ts` and
+  `dist`; the record names them. Round 2's code replayed onto `main` with only `dist`
+  in conflict (`main`'s kept, then rebuilt) and passed every gate there (nextest
+  1,671, Vitest 632, `CI=1 npm run e2e` 44 of 44); no scenario, FR or approval changed.
+- Q: Who builds US4? → A: GLM 5.3 (`glm-implementer`), not Haiku: the owner on
+  2026-11-29, "Stop any further haiku development. Move it to glm 5.3 for any further
+  ones to balance sol." US4 and US5 still write no file in common, so they may run
+  side by side.
+
 ## Owner decisions
 
-None is answered yet. Each keeps its options, its evidence and the review's note, and
-the scenarios and the record are written to the recommendations. One general rule is
+The owner answered all seven on 2026-11-28 ("Flip 060, all recs"), each with its
+recommendation. Each keeps its options, its evidence and the review's note; the
+scenarios and the record were written to the recommendations, so none changed for
+them. One general rule is
 behind decisions 3 and 5: **a target's place is read at the moment it is used. A
 catalog object's never moves; a planet's is worked out for that moment. A place Track is
 given to hold moves on with the planet from the moment it is given.** So every reader
@@ -227,7 +258,7 @@ centring, hint and steering, needs no rule of its own: no timer refreshes a plan
 rate is added to Track, and no reader is listed for approval. Its own parts are the
 places, the planets as targets and their words.
 
-1. **Which bodies** (FR-001, FR-004). Recommended (a): **the seven planets, Mercury to
+1. **Which bodies** (FR-001, FR-004). Answered (a): **the seven planets, Mercury to
    Neptune**, by name. (b) The seven and the Moon. (c) The seven and Pluto or bright
    minor planets. Evidence: the owner's words on the night (above) put the Moon last.
    The cheapest Moon is about one story: Schlyter's Moon with its perturbations, within
@@ -241,7 +272,7 @@ places, the planets as targets and their words.
    saturated stars, and how its detection takes a saturated disc a fifth of the frame
    wide is not measured. Pluto is about magnitude 14.5 and minor planets need a catalog
    of elements. Review: follows from the owner's words.
-2. **The source of the places and its accuracy** (FR-002). Recommended (a): **Paul
+2. **The source of the places and its accuracy** (FR-002). Answered (a): **Paul
    Schlyter's orbital elements of date with the perturbations of Jupiter, Saturn and
    Uranus, one light-time step, written fresh**: from 2026 to 2036, every 5 days, within
    2.20′ of Astronomy Engine for Mars and 1.53′ for the others (run). (b) JPL's
@@ -255,7 +286,7 @@ places, the planets as targets and their words.
    frame's centre after a GoTo, well inside the imaging camera's 15′ half-height.
    Review: follows; the 2.20′ worst reproduced, and each planet's motion over an hour is
    within 0.25″ of Astronomy Engine's, so Track's hold is the loop's, not the formulae's.
-3. **How Track follows a moving place** (FR-003, FR-009, FR-010). Recommended (a): **the
+3. **How Track follows a moving place** (FR-003, FR-009, FR-010). Answered (a): **the
    general rule with FR-003's invariant**: Track reads the place at the time of each
    rate, correction, forecast and ending, as it reads a fixed place now; a followed
    push's place moves on with the planet; a writer of a place holds it with `hold`, a
@@ -268,7 +299,7 @@ places, the planets as targets and their words.
    51.5″; with Track reading the fixed fields, 92.5″ and 2.6″, and with the live
    pointing's error on them, 63.1″ and 5.2″. Review: (a) follows from the design
    and the motion check; the draft's hour was no evidence for it, E1 and E2 are.
-4. **A planet's glare and the live solve** (FR-009). Recommended (a) with (d) by hand:
+4. **A planet's glare and the live solve** (FR-009). Answered (a) with (d) by hand:
    **nothing changes in the solve; near a planet whose field is too sparse to solve, the
    owner raises the finder camera's gain, then its exposure up to 4 s, on Setup's Gain
    and Exposure fields (`crates/finder/web/src/components/ScopeNodeSection.tsx:102`),
@@ -310,7 +341,7 @@ places, the planets as targets and their words.
    factory). Review: (a) rested on the simulator alone and the night says otherwise; the
    narrow field says the night lacked stars, which only (d) gives, and (b) is the next
    step if the field check loses solves at 6 to 9 stars.
-5. **What is shown** (FR-003, FR-005, FR-006, FR-014). Recommended (a): **the name as
+5. **What is shown** (FR-003, FR-005, FR-006, FR-014). Answered (a): **the name as
    the id (`Saturn`), kind and code `Planet`, family `planet` with a symbol of its own,
    the place and constellation at the read's time, no magnitude and no size; search
    lists first the planets whose name the query begins**. (b) Also a magnitude, a phase
@@ -318,13 +349,13 @@ places, the planets as targets and their words.
    the target sheet before anything is typed: a new block on the page. Evidence (run):
    the probe's page, by day and by night (red only), at a phone's width. Review:
    follows; `m` now lists Mercury and Mars before every Messier object.
-6. **MCP** (FR-011). Recommended (a): **no new tool**: `set_target` and `set_session`
+6. **MCP** (FR-011). Answered (a): **no new tool**: `set_target` and `set_session`
    take a planet's name as the routes do, `search_targets` lists planets first, and two
    descriptions say so. (b) A `planets` tool listing the seven with their places and
    classes. (c) No change at all, the descriptions included. Evidence (run): MCP's
    tools pass the routes' answers through unchanged (016), so (a) needs only words.
    Review: follows; US4-S1 bites both of its mutants.
-7. **A live stack of a planet** (FR-012). Recommended (a): **say so only**: the README
+7. **A live stack of a planet** (FR-012). Answered (a): **say so only**: the README
    and the field check say that a live stack registers on the stars, so a planet smears
    across it by its own motion, and single frames hold it. (b) Refuse a live stack, and
    an imaging run's stack, while the target is a planet: one more refusal in 035's and
@@ -363,8 +394,8 @@ file changes.
 7. **Two list entries in `crates/finder/web/playwright.config.ts`** (FR-015):
    `"**/planets.spec.ts"` in the default project's `testIgnore` and in the simulate
    project's `testMatch`, each after `"**/tools-focus.spec.ts"`
-   (`crates/finder/web/playwright.config.ts:46`,
-   `crates/finder/web/playwright.config.ts:68`).
+   (`crates/finder/web/playwright.config.ts:47`,
+   `crates/finder/web/playwright.config.ts:71`).
 8. **The page** (FR-014): the family `planet` and its symbol, and the target sheet's
    hint.
 
@@ -1058,7 +1089,7 @@ US4:
   depends_on: []
   depends_on_merged: [US3]
   implements: [FR-011, FR-012, FR-013, FR-014, FR-015]
-  persona: haiku-implementer
+  persona: glm-implementer
 US5:
   depends_on: []
   depends_on_merged: [US3]
