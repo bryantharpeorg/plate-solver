@@ -99,8 +99,8 @@ telescope for the first time on 26 November 2026. The
 | Imaging camera | The same ZWO ASI071MC Pro | USB into one of the Pi's USB 3 ports | `[imaging] adapter = "indi"`, on the same `indiserver` | Field-proven: focused, solved and live-stacked |
 | Imaging solver | ASTAP's `astap_cli` with its D50 star database, on the Pi | Run by the console | `--astap`, `--astap-db-name d50`, `--astap-db`, `--focal-length-mm 1800` | Field-proven |
 | Console | `finder` on the Pi, beside the node | A laptop over an SSH tunnel; with `--listen 0.0.0.0:8080`, a paired phone over the network | `finder` flags | Field-proven over the SSH tunnel; a paired phone not yet |
-| Wi-Fi | The Pi's own | — | — | Held through the six hours logged on 26 November, before the metal case |
-| Case | Geekworm X1207-C1 metal case | — | — | Being fitted. Its effect on the Pi's own Wi-Fi is not measured yet. |
+| Wi-Fi | The Pi's own, with a TP-Link Archer T3U Plus USB adapter as a spare | USB adapter in a USB 2 port | — | The Pi's own held through the six hours logged on 26 November, before the metal case. Linux's own driver (`rtw88`) runs the adapter; it has not yet been the main link at the telescope. |
+| Case | Geekworm X1207-C1 metal case | — | — | Fitted on 29 November. Its effect on the Pi's own Wi-Fi at the telescope is not measured yet. |
 
 ### What it has been shown to do
 
@@ -120,7 +120,7 @@ All on 26 November 2026, unless a line says otherwise.
 - **Live stacks of M42.** Four, with Track holding throughout: 24 and 21 subs of 5 s, then 201
   of 5 s, then 202 of 0.5 s for the bright core.
 - **Darks** at 0.5 s and 5 s, 20 frames each.
-- **Power.** The Pi logs one under-voltage early in every boot, even with nothing plugged in.
+- **Power.** The Pi logs one under-voltage early in most boots, even with nothing plugged in.
   None followed it that night.
 - **Storage.** Since 29 November the Pi boots from the SSD in the X1208's M.2 slot.
 

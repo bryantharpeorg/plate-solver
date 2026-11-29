@@ -107,7 +107,7 @@ sub back before adding it, and the page shows the longest exposure that stays sh
 | Battery cell | Samsung 50E 21700, flat top, unprotected | $6–9 | For the X1208. |
 | SSD | An M.2 2280 NVMe SSD, 500 GB or more | $100–150 | The Pi boots from it, and frames go to it. A full ASI071 sub is about 32 MB. Fit it with the steps below. |
 | Case | Geekworm X1207-C1 metal case | $15 | For a Pi 5 with the X1208. |
-| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | In case the metal case weakens the Pi's own antenna, which held on 26 November before the case. The adapter should work with Linux's own driver; untested. |
+| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | In case the metal case weakens the Pi's own antenna, which held on 26 November before the case. Linux's own driver (`rtw88`) runs it on the Pi 5: it is detected and scans, but has not yet been the main link at the telescope. |
 | Finder camera | ZWO ASI120MM Mini | $180–200 | Mono, 1280 × 960, USB 2, through INDI. Behind the guide scope it sees 1.62° × 1.21° at 4.55″ per pixel, measured. |
 | Finder optic | SVBONY SV165, a 40 mm f/4 guide scope | $60–70 | Holds the camera at its focus, and slides into the telescope's finder shoe on its own foot. No separate holder is needed. |
 | Pattern database | A 1.6–1.85° database built from the Tycho catalog | free | The default 10–30° database is far too wide for this field. See the [console manual](guide/console.md#a-pattern-database-for-your-finder). |
