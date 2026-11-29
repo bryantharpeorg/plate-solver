@@ -83,6 +83,11 @@ pub type GapFuture = Pin<Box<dyn Future<Output = Stepped> + Send>>;
 pub trait Steered: Send + Sync {
     /// The J2000 place, in degrees, the tracker keeps at the set point.
     fn target(&self) -> Option<(f64, f64)>;
+    /// That place at console Unix time `time`, which a planet's moves on to (060).
+    /// Unless a tracker says otherwise, `target`'s.
+    fn target_at(&self, _time: f64) -> Option<(f64, f64)> {
+        self.target()
+    }
     /// Hand over a tracking error. It changes nothing until the next gap.
     fn steer(&self, error: TrackingError);
     /// The stack is between two exposures. The tracker makes its correction now
@@ -562,7 +567,7 @@ impl Steering {
         let Some(tracker) = weak.and_then(|weak| weak.upgrade()) else {
             return;
         };
-        let Some(target) = tracker.target() else {
+        let Some(target) = tracker.target_at(time) else {
             return;
         };
         let set = set_point_in_frame(sensor, set_point, frame.roi, frame.binning);

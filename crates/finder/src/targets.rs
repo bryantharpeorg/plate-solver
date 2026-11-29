@@ -19,9 +19,9 @@ use crate::session::Site;
 /// One search result, classed at the console's time for the observing session.
 #[derive(Debug, Serialize)]
 pub struct SearchResult {
-    /// The canonical catalog object.
+    /// The canonical catalog object, a planet where it stands at the read's time (060).
     #[serde(flatten)]
-    pub object: &'static Target,
+    pub object: Target,
     /// Pointability now, with the same precedence as the session guidance.
     pub class: Class,
 }
@@ -30,7 +30,7 @@ impl SearchResult {
     /// Class one result using the site, minimum altitude and time of a single read.
     pub fn at(object: &'static Target, site: Option<Site>, min_alt_deg: f64, time: f64) -> Self {
         Self {
-            object,
+            object: object.at(time),
             class: pushto::class(object, site, min_alt_deg, time),
         }
     }
