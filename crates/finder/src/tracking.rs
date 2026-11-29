@@ -393,26 +393,22 @@ impl Tracker {
     /// Hold `to`, a J2000 place, in place of the place held, and have the rate
     /// loop's next turn step the telescope by `to` less `from`, the J2000 place
     /// an imaging solve found at the imaging camera's set point (057): Track's
-    /// own step, as a nudge's. Refused as a nudge is.
+    /// own step, as a nudge's. Each place is `(ra_deg, dec_deg, at)`, held at
+    /// `at`, the console time it is the place of (060's FR-003). Refused as a
+    /// nudge is.
     pub async fn centre(
         &self,
-        from: (f64, f64),
-        to: (f64, f64),
+        from: (f64, f64, f64),
+        to: (f64, f64, f64),
         model: Model,
     ) -> Result<(), String> {
         self.step_between(model, |held, _| {
-            (
-                Target {
-                    ra_deg: from.0,
-                    dec_deg: from.1,
-                    ..held.clone()
-                },
-                Target {
-                    ra_deg: to.0,
-                    dec_deg: to.1,
-                    ..held.clone()
-                },
-            )
+            let place = |(ra_deg, dec_deg, at)| {
+                let mut target = held.clone();
+                target.hold(ra_deg, dec_deg, at);
+                target
+            };
+            (place(from), place(to))
         })
         .await
     }

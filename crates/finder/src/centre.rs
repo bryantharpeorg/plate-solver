@@ -119,6 +119,7 @@ pub async fn centre(
     ) else {
         return Err(conflict(NOT_SOLVED.into()));
     };
+    let (from_at, to_at) = moments(start, frame.exposure_ms, now, point.is_some());
     let to = match point {
         Some((frame_id, x, y)) => {
             if frame_id != solve.frame_id {
@@ -169,7 +170,9 @@ pub async fn centre(
     let from = ImagingSolve::from_cd(ra, dec, cd, width, height).sky_at(set_point);
     let offset_arcsec = separation(from.0, from.1, to.0, to.1) * 3600.0;
     crate::nudge::track_step(state, by, "centre", now, |tracker, model| async move {
-        tracker.centre(from, to, model).await
+        tracker
+            .centre((from.0, from.1, from_at), (to.0, to.1, to_at), model)
+            .await
     })
     .await?;
     state.session().centred(now + AGE_S);
@@ -178,4 +181,27 @@ pub async fn centre(
         offset_arcsec,
         moved: "track",
     })
+}
+
+/// The console times a centring's two places are of (060's FR-003: a writer of
+/// a place holds it at its moment). The solve's place at the set point is the
+/// frame's at its mid-exposure, `start` + `exposure_ms` / 2000. The place to
+/// centre is a tapped point's at that same mid-exposure, or the session's
+/// target's at `now`.
+fn moments(start: f64, exposure_ms: f64, now: f64, tapped: bool) -> (f64, f64) {
+    let mid = start + exposure_ms / 2000.0;
+    (mid, if tapped { mid } else { now })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::moments;
+
+    #[test]
+    fn centring_places_use_the_frame_mid_exposure_and_the_targets_moment() {
+        // A 4 s frame starting at 1000 s has its mid-exposure at 1002 s.
+        // The session's target is read at 1030 s; a tap belongs to the frame.
+        assert_eq!(moments(1000.0, 4000.0, 1030.0, false), (1002.0, 1030.0));
+        assert_eq!(moments(1000.0, 4000.0, 1030.0, true), (1002.0, 1002.0));
+    }
 }
