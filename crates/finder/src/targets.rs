@@ -309,10 +309,14 @@ pub fn all() -> &'static [Target] {
     &catalog().objects
 }
 
-/// Find a Messier, NGC, IC or addendum id, including duplicate aliases.
+/// Find a planet by its name, or a Messier, NGC, IC or addendum id,
+/// including duplicate aliases.
 ///
 /// Case, the space before the number and its leading zeros do not matter.
 pub fn find(id: &str) -> Option<&'static Target> {
+    if let Some(body) = Body::named(id) {
+        return planets().iter().find(|planet| planet.body == Some(body));
+    }
     let catalog = catalog();
     catalog
         .ids

@@ -329,9 +329,10 @@ impl Planner<'_> {
     /// Two arrival-time estimates, then the apparent place and model inverse.
     pub fn plan(&self, target: &Target) -> Result<Plan, String> {
         self.plan_place(|time| {
+            let (ra_deg, dec_deg) = target.place(time);
             sky::alt_az(
-                target.ra_deg,
-                target.dec_deg,
+                ra_deg,
+                dec_deg,
                 &Observer {
                     lat: self.site.lat_deg,
                     lon: self.site.lon_deg,
@@ -697,7 +698,6 @@ impl GoTo {
         self.session
             .snapshot(self.clock.now())
             .target
-            .cloned()
             .ok_or_else(|| "no target is selected".into())
     }
     /// Start toward the session's canonical target, refusing before any movement.
@@ -1098,13 +1098,10 @@ impl GoTo {
                         }
                         self.state.lock().unwrap().frame = Some((report.frame_id, report.time));
                         if let Some(target) = target {
+                            let (ra_deg, dec_deg) = target.place(pointing.time);
                             return Ok(Some(
-                                separation(
-                                    pointing.ra_deg,
-                                    pointing.dec_deg,
-                                    target.ra_deg,
-                                    target.dec_deg,
-                                ) * 3600.0,
+                                separation(pointing.ra_deg, pointing.dec_deg, ra_deg, dec_deg)
+                                    * 3600.0,
                             ));
                         }
                         return Ok(None);

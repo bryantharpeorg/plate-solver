@@ -28,6 +28,7 @@ pub enum Class {
 
 /// Class a target at the supplied console time (Unix seconds).
 pub fn class(target: &Target, site: Option<Site>, min_alt_deg: f64, time: f64) -> Class {
+    let target = &target.at(time);
     let jd = sky::julian_date(time);
     let (ra, dec) = sky::precess_from_j2000(target.ra_deg, target.dec_deg, jd);
     let (sun_ra, sun_dec) = ephemeris::sun(jd);
@@ -119,6 +120,7 @@ pub fn guidance(
     time: f64,
     pointing: Option<&Pointing>,
 ) -> Guidance {
+    let target = &target.at(time);
     let class = class(target, site, min_alt_deg, time);
     let mut result = Guidance {
         class,
@@ -135,14 +137,7 @@ pub fn guidance(
     if let Some(site) = site {
         let observer = observer(site, time);
         if matches!(class, Class::BelowHorizon | Class::TooLow) {
-            let times = ephemeris::next_times(
-                Position::Fixed {
-                    ra_deg: target.ra_deg,
-                    dec_deg: target.dec_deg,
-                },
-                &observer,
-                min_alt_deg,
-            );
+            let times = ephemeris::next_times(position(target, time), &observer, min_alt_deg);
             result.rise = times.rise;
             result.transit = Some(times.transit);
             result.set = times.set;
@@ -169,6 +164,27 @@ pub fn guidance(
         }
     }
     result
+}
+
+/// A planet's three places of date at 0h UT for Meeus's daily interpolation (060).
+fn position(target: &Target, time: f64) -> Position {
+    if target.body.is_none() {
+        return Position::Fixed {
+            ra_deg: target.ra_deg,
+            dec_deg: target.dec_deg,
+        };
+    }
+    let midnight = time.div_euclid(86_400.0) * 86_400.0;
+    let coordinates = [-86_400.0, 0.0, 86_400.0].map(|offset| {
+        let at = midnight + offset;
+        let (ra, dec) = target.place(at);
+        sky::precess_from_j2000(ra, dec, sky::julian_date(at))
+    });
+    Position::Daily {
+        epoch_jd: sky::julian_date(midnight),
+        coordinates,
+        delta_t_seconds: 0.0,
+    }
 }
 
 /// Apply live freshness regardless of the link's current connection state.

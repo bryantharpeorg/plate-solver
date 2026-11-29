@@ -71,7 +71,7 @@ async fn named_planets_are_resolved_read_at_each_moment_and_restored() {
     ] {
         assert_eq!(target[field], expected, "{field}");
     }
-    assert_eq!(target["messier"], Value::Null);
+    assert_eq!(target.get("messier"), Some(&Value::Null));
     assert!(arcsec(place(target), (357.9888, -3.2832)) < 150.0);
 
     let session = Session::default();
