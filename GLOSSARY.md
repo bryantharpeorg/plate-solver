@@ -7,8 +7,12 @@ The vocabulary of plate-solver: the solver that works out where a camera points 
 ### Observing
 
 **Target**:
-The one object the observer has chosen to go to next. Objects the console proposes are suggestions until one is chosen.
+The one object the observer has chosen to go to next: a catalog object or a planet. Objects the console proposes are suggestions until one is chosen.
 _Avoid_: desired object, goal
+
+**Planet**:
+One of the seven planets, Mercury to Neptune, as a target: chosen by its name, with a place the console works out at each moment, since it moves against the stars.
+_Avoid_: solar-system object, body (except in code), wanderer
 
 **Site**:
 Where the telescope stands on Earth, as latitude and longitude (east positive).
@@ -97,7 +101,7 @@ How far the sky at the set point is from the target, as east and north arcsecond
 _Avoid_: guide error, guiding, drift (that is how far the target moves during one sub)
 
 **Followed push**:
-A push by hand of more than the push threshold while Track is on, after which Track holds the place the telescope was left at until the observer turns Track on for the target again.
+A push by hand of more than the push threshold while Track is on, after which Track holds the place the telescope was left at until the observer turns Track on for the target again. For a planet, that place moves on with the planet.
 _Avoid_: drift, pushed target
 
 **Aim point**:

@@ -130,7 +130,7 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
         )}
         <div role="status" className="quiet">
           {!query.trim()
-            ? "Search by name, NGC, IC or Messier number."
+            ? "Search by name, NGC, IC or Messier number, or a planet's name."
             : matches === null && !error
               ? "Searching…"
               : matches?.length === 0

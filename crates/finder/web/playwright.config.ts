@@ -47,6 +47,7 @@ export default defineConfig({
         "**/tools-focus.spec.ts",
         "**/nudge.spec.ts",
         "**/solve-centre.spec.ts",
+        "**/planets.spec.ts",
       ],
     },
     {
@@ -71,6 +72,7 @@ export default defineConfig({
         "**/tools-focus.spec.ts",
         "**/nudge.spec.ts",
         "**/solve-centre.spec.ts",
+        "**/planets.spec.ts",
       ],
       workers: 1,
       use: { baseURL: externalURL ?? simulateURL },
