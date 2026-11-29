@@ -13,8 +13,11 @@ async fn set_target_and_search_targets_carry_the_planets_as_the_routes_do() {
     let app = support::app(support::state(), "127.0.0.1");
 
     // set_target takes a planet's name as the route does.
-    let response =
-        support::send(&app, support::call("set_target", json!({"target":"saturn"}))).await;
+    let response = support::send(
+        &app,
+        support::call("set_target", json!({"target":"saturn"})),
+    )
+    .await;
     assert_eq!(response.status(), 200);
     let rpc = support::body(response).await;
     assert!(rpc.get("error").is_none(), "{rpc}");
@@ -36,7 +39,9 @@ async fn set_target_and_search_targets_carry_the_planets_as_the_routes_do() {
     let tool = &rpc["result"]["structuredContent"];
     let response = support::send(
         &app,
-        Request::get("/api/targets?q=sat").body(Body::empty()).unwrap(),
+        Request::get("/api/targets?q=sat")
+            .body(Body::empty())
+            .unwrap(),
     )
     .await;
     assert_eq!(response.status(), 200);
@@ -51,8 +56,7 @@ async fn set_target_and_search_targets_carry_the_planets_as_the_routes_do() {
     assert_eq!(tool, &json!({"targets": route}));
 
     // The Moon is not a target, with the route's words.
-    let response =
-        support::send(&app, support::call("set_target", json!({"target":"Moon"}))).await;
+    let response = support::send(&app, support::call("set_target", json!({"target":"Moon"}))).await;
     assert_eq!(response.status(), 200);
     let rpc = support::body(response).await;
     assert!(rpc.get("error").is_none(), "{rpc}");
@@ -150,5 +154,8 @@ fn the_readme_and_the_glossary_say_what_a_planet_target_is() {
     let target = glossary.find("**Target**:\n").expect("**Target**");
     let planet = glossary.find("**Planet**:\n").expect("**Planet**");
     let site = glossary.find("**Site**:\n").expect("**Site**");
-    assert!(target < planet && planet < site, "the Planet entry is misplaced");
+    assert!(
+        target < planet && planet < site,
+        "the Planet entry is misplaced"
+    );
 }
