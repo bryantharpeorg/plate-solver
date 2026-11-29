@@ -220,6 +220,11 @@ Centring from an imaging solve has one tool:
   rate-limited and logged, and answers `frame_id`, `offset_arcsec` and `moved`
   (`track`), or the route's refusal as a tool error.
 
+A planet is a target by its name: `set_target` and `set_session` take `Saturn`
+as they take `M42`, `search_targets` lists the planets whose name the query
+begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a planet
+as any target, at its place at the moment (§ Planets).
+
 ### MCP under WSL2: portproxy or mirrored mode
 
 Under WSL2's default NAT networking, the WSL address listed in Setup is not the
@@ -576,6 +581,39 @@ holding at least ten stars without a solve. Any live solve resets that interval.
 Library servers call `with_live()` after `with_link`; `with_live_solver` injects a
 `live::Solver`. `AppState::live()` exposes reports and previews. Uploads and live
 solves share one gate.
+
+## Planets
+
+The seven planets, Mercury to Neptune, are targets by name, in any case: `PUT
+/api/session` with `{"target":"saturn"}` chooses Saturn, and a restart keeps it as
+it keeps a catalog id. The Moon, the Sun, Pluto, comets and asteroids are not
+targets. `GET /api/targets` lists first the planets whose name the query begins,
+outward from the Sun, then the catalog's answer, within the same `limit`.
+
+A planet's place moves against the stars, so the console works it out at each
+moment: from Paul Schlyter's orbital elements of date, with the perturbations of
+Jupiter, Saturn and Uranus and one light-time step, as a geocentric J2000 place like
+the catalog's, with no parallax (under 35″ for any planet). From 2026 to 2036 it is
+within 2.5′ of Astronomy Engine's (VSOP87) place, and within 1.6′ for all but Mars.
+A planet's target carries `"body"` (as `"saturn"`), `"kind":"Planet"`,
+`"family":"planet"` and no magnitude; its `ra_deg`, `dec_deg` and `constellation`
+are those at the read's time, in the session, `track` and search results alike.
+Its rising, transit and setting come from its places of date on the day before,
+the day of and the day after.
+
+A GoTo plans to the place at the expected arrival and corrects to the place when
+each frame was taken. Track holds the place as it moves, in its rates, corrections,
+reversal forecasts, keyhole plan and endings: Mercury moves up to 5.5′ an hour,
+Venus 3.1′, Mars 2.0′, Jupiter 36″, Saturn 20″, Uranus 9″ and Neptune 6″. A push by
+hand that Track follows moves on with the planet from the place followed. An
+imaging run centres each frame on the place when it was taken. The finder camera
+still solves on the stars around the planet, which is one more bright point to the
+solve; where a planet's field has too few stars to solve, raise the finder
+camera's gain on Setup, then its exposure up to 4 s.
+
+A live stack registers its subs on the stars, so a planet smears across it by its
+own motion: at the imaging camera's 0.55″ a pixel, Saturn up to 36 pixels an hour,
+Jupiter 66 and Venus 343. Single frames hold it where Track holds it.
 
 ## Simulated night and live stream
 

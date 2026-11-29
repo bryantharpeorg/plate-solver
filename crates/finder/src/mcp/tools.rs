@@ -616,7 +616,7 @@ impl Console {
         )
     }
 
-    #[tool(description = "Set or clear only the observing session's target.",
+    #[tool(description = "Set or clear only the observing session's target: a catalog id, or a planet's name such as Saturn.",
         input_schema = rmcp::handler::server::common::schema_for_input::<TargetArguments>().expect("target schema"),
         output_schema = object_schema())]
     async fn set_target(&self, arguments: JsonObject) -> CallToolResult {
@@ -700,7 +700,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Search the target catalog by name or catalog id.",
+    #[tool(description = "Search the target catalog by name or catalog id. The planets whose name the query begins come first, each at its place now.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn search_targets(
         &self,

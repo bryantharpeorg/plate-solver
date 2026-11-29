@@ -379,7 +379,8 @@
   }
   .object-open_cluster,
   .object-globular_cluster,
-  .object-star {
+  .object-star,
+  .object-planet {
     color: var(--color-cluster-photo);
   }
   .object-galaxy {
@@ -495,7 +496,8 @@
   }
   .icon-open_cluster,
   .icon-globular_cluster,
-  .icon-star {
+  .icon-star,
+  .icon-planet {
     color: var(--color-cluster);
   }
   .icon-galaxy {

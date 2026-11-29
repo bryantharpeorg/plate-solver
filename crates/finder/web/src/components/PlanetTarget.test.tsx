@@ -39,7 +39,9 @@ describe("a planet as the session's target", () => {
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).startsWith("/api/targets?")) return new Response(JSON.stringify([JUPITER]));
       if (init?.method === "PUT")
-        return new Response(JSON.stringify({ site: null, target: JSON.parse(String(init.body)).target === null ? null : JUPITER }));
+        return new Response(
+          JSON.stringify({ site: null, target: JSON.parse(String(init.body)).target === null ? null : JUPITER }),
+        );
       return new Response(JSON.stringify({ site: null, target: null }));
     });
     vi.stubGlobal("fetch", fetch);
@@ -61,9 +63,7 @@ describe("a planet as the session's target", () => {
     expect(icon.querySelector("path")!.getAttribute("d")).toBe("M-8 2.4L8 -2.4");
     fireEvent.click(first!);
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
-    expect(fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1]?.body).toBe(
-      '{"target":"Jupiter"}',
-    );
+    expect(fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1]?.body).toBe('{"target":"Jupiter"}');
   });
 
   it("the chart marks a planet with the planet's symbol", () => {
@@ -76,7 +76,13 @@ describe("a planet as the session's target", () => {
       pointing: { seq: 7, time: TIME - 120, ra_deg: ORION2.pointing!.ra_deg, dec_deg: ORION2.pointing!.dec_deg },
       guidance: {
         class: "pointable",
-        placement: { on_frame: true, x: mark.x, y: mark.y, axes: [mark.radius_px, mark.minor_px], angle: mark.angle_deg },
+        placement: {
+          on_frame: true,
+          x: mark.x,
+          y: mark.y,
+          axes: [mark.radius_px, mark.minor_px],
+          angle: mark.angle_deg,
+        },
       },
     };
     const { container } = render(

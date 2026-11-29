@@ -2,7 +2,14 @@
 // Rust types they come from; keep the two in step.
 
 export type Family =
-  "nebula" | "planetary_nebula" | "supernova_remnant" | "open_cluster" | "globular_cluster" | "galaxy" | "star";
+  | "nebula"
+  | "planetary_nebula"
+  | "supernova_remnant"
+  | "open_cluster"
+  | "globular_cluster"
+  | "galaxy"
+  | "star"
+  | "planet";
 
 export interface Constellation {
   abbr: string;
@@ -30,6 +37,8 @@ export interface Target extends Omit<DeepSkyObject, "designation" | "name" | "co
   messier: string | null;
   common_names: string[];
   constellation: string;
+  /** The planet a target is (060), its place where it stands at the read's time. */
+  body?: string;
 }
 
 export type TargetClass = "sun_guard" | "below_horizon" | "too_low" | "pointable" | "no_site";
