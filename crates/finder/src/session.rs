@@ -207,7 +207,7 @@ impl TrackRun {
                 Push::Following {
                     ra_deg, dec_deg, ..
                 } => (*ra_deg, *dec_deg),
-                _ => (self.target.ra_deg, self.target.dec_deg),
+                _ => self.target.place(time),
             };
             let (alt, az) = sky::alt_az(
                 ra_deg,
@@ -251,7 +251,7 @@ impl TrackRun {
         TrackView {
             wanted: self.wanted && state != "off",
             state,
-            target: self.target.clone(),
+            target: self.target.at(time),
             ended_reason: tracker
                 .and_then(|t| t.ended_reason)
                 .or_else(|| self.ended_reason.clone()),
@@ -676,8 +676,9 @@ pub struct SessionView {
     pub site: Option<Site>,
     /// The minimum altitude in degrees.
     pub min_alt_deg: f64,
-    /// The resolved canonical catalog object, if selected.
-    pub target: Option<&'static Target>,
+    /// The resolved canonical catalog object, if selected; a planet where it
+    /// stands at this read's time (060).
+    pub target: Option<Target>,
     /// The latest pointing, if a frame has solved in this session.
     pub pointing: Option<LatestPointing>,
     /// Unix seconds from the application's clock.
@@ -774,7 +775,7 @@ impl Values {
             mount: self.mount.clone(),
             site: self.site,
             min_alt_deg: self.min_alt_deg,
-            target: self.target,
+            target: self.target.map(|target| target.at(time)),
             pointing: self.pointing.clone().map(|pointing| LatestPointing {
                 up_deg: self.site.and_then(|site| {
                     pushto::up_deg(
@@ -964,7 +965,7 @@ impl Session {
         }
         let target = view.target.ok_or("no target is selected")?;
         let name = target.messier.as_ref().unwrap_or(&target.id);
-        match pushto::class(target, Some(site), view.min_alt_deg, time) {
+        match pushto::class(&target, Some(site), view.min_alt_deg, time) {
             pushto::Class::Pointable => Ok(target.clone()),
             pushto::Class::BelowHorizon => Err(format!("{name} is below the horizon")),
             pushto::Class::TooLow => Err(format!("{name} is below the minimum altitude")),
@@ -1215,17 +1216,18 @@ impl Session {
             return;
         };
         let now = pointing.time;
+        let (target_ra, target_dec) = target.place(now);
         let hand_over = |east: f64, north: f64| tracker.pointing(east, north);
         let error = |pointing: &Pointing| {
             (
-                ((pointing.ra_deg - target.ra_deg + 180.0).rem_euclid(360.0) - 180.0)
-                    * target.dec_deg.to_radians().cos()
+                ((pointing.ra_deg - target_ra + 180.0).rem_euclid(360.0) - 180.0)
+                    * target_dec.to_radians().cos()
                     * 3600.0,
-                (pointing.dec_deg - target.dec_deg) * 3600.0,
+                (pointing.dec_deg - target_dec) * 3600.0,
             )
         };
         let separation = |ra_deg: f64, dec_deg: f64| {
-            crate::model::separation(ra_deg, dec_deg, target.ra_deg, target.dec_deg)
+            crate::model::separation(ra_deg, dec_deg, target_ra, target_dec)
         };
         // Step 2: the check does not run while the tracker waits in the keyhole
         // or measures a backlash, and until a pointing within the threshold has

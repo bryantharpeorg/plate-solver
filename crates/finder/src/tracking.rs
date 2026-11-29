@@ -370,8 +370,7 @@ impl Tracker {
         let Some(target) = control.state.target.as_mut() else {
             return Err("the tracker holds no target".into());
         };
-        target.ra_deg = ra_deg;
-        target.dec_deg = dec_deg;
+        target.hold(ra_deg, dec_deg, self.shared.clock.now());
         control.followed = true;
         forget(&mut control, self.shared.clock.now());
         self.shared.mark(&mut control);
@@ -474,7 +473,11 @@ impl Tracker {
         if control.state.state == "off" {
             None
         } else {
-            control.state.target.as_ref().map(|t| (t.ra_deg, t.dec_deg))
+            control
+                .state
+                .target
+                .as_ref()
+                .map(|t| t.place(self.shared.clock.now()))
         }
     }
 
@@ -679,11 +682,12 @@ impl Shared {
         }
         let time = self.clock.now();
         let target = control.state.target.as_ref().unwrap();
+        let (ra_deg, dec_deg) = target.place(time);
         // Retain the night's cable travel through every solved azimuth, even
         // while waiting. A fresh Wind at the keyhole would forget earlier turns.
         let (_, az) = sky::alt_az(
-            target.ra_deg + east_arcsec / (3600.0 * target.dec_deg.to_radians().cos()),
-            target.dec_deg + north_arcsec / 3600.0,
+            ra_deg + east_arcsec / (3600.0 * dec_deg.to_radians().cos()),
+            dec_deg + north_arcsec / 3600.0,
             &Observer {
                 lat: self.site.lat_deg,
                 lon: self.site.lon_deg,
@@ -820,9 +824,10 @@ impl Shared {
     }
 
     fn place(&self, target: &Target, time: f64) -> (f64, f64) {
+        let (ra_deg, dec_deg) = target.place(time);
         sky::alt_az(
-            target.ra_deg,
-            target.dec_deg,
+            ra_deg,
+            dec_deg,
             &Observer {
                 lat: self.site.lat_deg,
                 lon: self.site.lon_deg,
@@ -834,12 +839,13 @@ impl Shared {
     /// Parallactic angle of J2000 north and apparent altitude, in radians.
     fn axis_frame(&self, target: &Target, time: f64) -> (f64, f64) {
         let (alt, az) = self.place(target, time);
+        let (ra_deg, dec_deg) = target.place(time);
         // The direction of J2000 north in the horizon tangent plane gives the
         // parallactic angle, including precession of north (as Sync::from_frame
         // does for camera up). This also avoids mixing J2000 errors with q of date.
         let (north_alt, north_az) = sky::alt_az(
-            target.ra_deg,
-            target.dec_deg + 1e-5,
+            ra_deg,
+            dec_deg + 1e-5,
             &Observer {
                 lat: self.site.lat_deg,
                 lon: self.site.lon_deg,
