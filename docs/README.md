@@ -4,7 +4,7 @@
 
 | Page | What it covers |
 |---|---|
-| [Architecture](architecture.md) | The pieces, where they run, how they talk, what happens on a GoTo or an imaging run, and the planned Raspberry Pi 5 layout. |
+| [Architecture](architecture.md) | The pieces, where they run, how they talk, what happens on a GoTo or an imaging run, and the Raspberry Pi 5 rig. |
 | [Parts lists](parts-list.md) | What to buy for a budget build (GoTo and tracking) or an imaging build, rough prices, and how the parts go together. |
 | [Known-good configurations](hardware.md) | The hardware this has run on, what it was shown to do, its limits, and what should work beyond it. |
 | [Safety and security](safety-and-security.md) | What stops the mount, what doesn't yet, and what is exposed on the network. |

@@ -1,11 +1,12 @@
 # A tour of the console page
 
-The console is one web page with three views:
+The console is one web page with four views:
 
 - **the console** (`/`): where the telescope points, and what to do next;
 - **Setup** (`/setup`): the site, the scope node, the mount and the pointing model;
-- **Imaging** (`/imaging`): the imaging camera, focus, calibration, the live stack and imaging
-  runs.
+- **Imaging** (`/imaging`): the imaging camera, preview frames, centring, focus, calibration,
+  the live stack and imaging runs;
+- **Tools** (`/tools`): aligning the finder camera, and focusing either camera.
 
 Every open copy of the page, on a phone or a laptop, shows the same observing session, as does
 an AI assistant connected over MCP. A move made from one shows up on the others.
@@ -18,6 +19,10 @@ It is built for one hand in the cold, glancing between the eyepiece and the scre
 
 To try every part without hardware, run `finder --simulate` ([quick start](guide/quick-start.md#2-the-whole-system-simulated)).
 
+When the console listens on the network, another device first sees **Pair with the finder
+console**: type the **Console token** once and press **Pair**. The browser keeps the pairing
+for that address or name ([the console manual](guide/console.md#open-it-from-a-phone)).
+
 ## The top bar
 
 Always visible, left to right:
@@ -26,7 +31,7 @@ Always visible, left to right:
 |---|---|---|
 | **Finder** | Home: the console view. | Always |
 | Frame chip | Opens **Choose a frame**: open a frame from this device (JPEG, PNG, BMP or PNM, up to 32 MB), pick a sample, or set the field of view and detection threshold. | Always |
-| **Target** | Opens **Choose a target**: search Messier, NGC, IC and common names from OpenNGC. Each result says whether it is pointable now, below the horizon, too low, inside the Sun guard, or needs a site. | Always |
+| **Target** | Opens **Choose a target**: search Messier, NGC, IC and common names from OpenNGC, or a planet's name. Each result says whether it is pointable now, below the horizon, too low, inside the Sun guard, or needs a site. | Always |
 | Site chip, **Setup** | Go to Setup. | Always |
 | **Imaging** | Go to the Imaging view. | Once a scope node is paired |
 | "Moved by an MCP client" | Says that an AI assistant is moving the telescope, and with which tool. | While an MCP client moves the mount |
@@ -98,6 +103,10 @@ With a mount connected, it adds **GoTo** and **Track**:
     Setup;
   - after a push by hand, **Recenter** to go back to the target;
   - when Track ends, the reason.
+- **Nudge** arrows move the telescope one step up, down, left or right: **Fine 30″** or
+  **Coarse 4′**. **Arrows follow** sets whose up and right they mean: the mount, the finder
+  camera or, with an imaging camera, the imaging camera. With Track on, Track holds the new
+  place.
 
 ### Below the chart
 
@@ -125,6 +134,8 @@ In order down the page:
 | **Recording** | Record the night's star frames for later replay and, while recording, save three raw frames. Shown once a node is paired. |
 | **MCP** | The address to give an MCP client. Says when it is reachable only from this machine, when MCP is off, and which host names are allowed. |
 
+Once a scope node is paired, a **Tools** link under the title opens the Tools page.
+
 ## Imaging page
 
 Below the Imaging run block, a line says when imaging isn't ready, for example "The scope node
@@ -149,30 +160,51 @@ is not connected" or "has no imaging camera". The blocks, top to bottom:
    (exposing, receiving, saved), and a preview. In night mode, **Hold to see colour** shows the
    true colours for up to 10 seconds. This, and the same control on the stack, are the only
    exceptions to the red-only rule.
-5. **Imaging solve.** **Solve imaging frame** gives the centre, orientation, scale and star
+5. **Preview frames.** **Start preview frames** takes imaging frames one after another at the
+   settings above, shown and never saved, to focus or frame by eye. The whole frame shows under
+   Imaging frame, and its brightest part here, one pixel a cell. **Stop preview frames** ends
+   them.
+6. **Nudge.** The same arrows as the console view's, following the imaging camera first.
+7. **Imaging solve.** **Solve imaging frame** gives the centre, orientation, scale and star
    count. The first solve keeps the scale and measures the aim point: where the imaging
    camera points in the finder's frame. A new aim point waits until Track is off.
-6. **Focus.** Needs an imaging solver.
+8. **Centre.** With Track on, take an imaging frame and solve it, then press the button that
+   names the target (for example **Centre M42**), or tap a point of the solved frame. It needs
+   no solve of the finder camera.
+9. **Focus.** Needs an imaging solver.
    - **Start focus aid** repeats short frames and reads focus from a star region, the sharpest
      tile or one you keep.
    - **Check focus** compares one frame with the focus record.
    - It shows the reading, the best so far, the trend and a verdict.
-7. **Calibration.** Take and manage master frames.
-   - **Take darks** with the telescope covered.
-   - **Take flats** with a label for the optical setup, then **Take the flats' darks**.
-   - The block says which masters the latest frame would get. **Remove** a master you don't want.
-   - **Take them anyway** overrides a dark test that thinks light is getting in.
-8. **Stack.** **Start stacking** and **Stop stacking** run a live stack outside a run.
-   - Colour gains for red, green and blue, and a stretch, then **Apply colour**.
-   - It counts dropped subs by reason (for example not solved, too few stars, soft, or taken
-     while the mount was not steady).
-   - The stacked picture, with Hold to see colour at night.
-9. **Tracking from the subs.** Each sub's solve can steer Track.
-   - It shows what is steering and why steering is paused, the tracking error and drift, and the
-     longest exposure the tracking allows.
-   - Settings: corner smear in pixels, **Steer the tracker from the subs**, and tuning.
+10. **Calibration.** Take and manage master frames.
+    - **Take darks** with the telescope covered.
+    - **Take flats** with a label for the optical setup, then **Take the flats' darks**.
+    - The block says which masters the latest frame would get. **Remove** a master you don't want.
+    - **Take them anyway** overrides a dark test that thinks light is getting in.
+11. **Stack.** **Start stacking** and **Stop stacking** run a live stack outside a run.
+    - **Stop after (subs)** ends the stack by itself once that many subs are stacked.
+    - Colour gains for red, green and blue, and a stretch, then **Apply colour**.
+    - It counts dropped subs by reason (for example not solved, too few stars, soft, or taken
+      while the mount was not steady).
+    - The stacked picture, with Hold to see colour at night.
+12. **Tracking from the subs.** Each sub's solve can steer Track.
+    - It shows what is steering and why steering is paused, the tracking error and drift, and the
+      longest exposure the tracking allows.
+    - Settings: corner smear in pixels, **Steer the tracker from the subs**, and tuning.
 
 The Imaging view refreshes once a second.
+
+## Tools page
+
+Two blocks for work at the telescope:
+
+- **Align the finder camera.** Imaging frames show where the imaging camera points from the
+  finder camera's centre. Turn Track off, press **Start aligning**, then turn the finder
+  camera's ring screws until it says Done. Nothing moves the telescope.
+- **Focus a camera.** Choose **Finder camera** or **Imaging camera**.
+  - The finder camera's focus aid reads its live frames and says whether the stars are sharper
+    or softer than before the last change, and when focus has been passed and come back.
+  - The imaging camera's is the Imaging page's **Focus** block.
 
 ## Night mode
 

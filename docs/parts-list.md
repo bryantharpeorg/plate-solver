@@ -6,12 +6,13 @@ what to buy and what has been proven, and shows how the parts go together.
 
 | Build | For | Status | Parts, about |
 |---|---|---|---|
-| [Budget: GoTo and tracking](#budget-goto-and-tracking) | The live finder, push-to, GoTo and Track, for visual observing | Proven at the telescope, except GoTo: no field GoTo on record yet | $255–320 |
-| [Imaging](#imaging) | Everything above, plus an imaging camera: focus aid, darks and flats, a live stack and one-button imaging runs. The console runs on the telescope. | Planned. Parts on order; it has not run as a whole. | $1,780–2,100, about half of it the imaging camera |
+| [Budget: GoTo and tracking](#budget-goto-and-tracking) | The live finder, push-to, GoTo and Track, for visual observing | Proven at the telescope, except GoTo: no GoTo on record on this rig | $255–320 |
+| [Imaging](#imaging) | Everything above, plus an imaging camera: focus aid, darks and flats, a live stack and one-button imaging runs. The console runs on the telescope. | Built, and at the telescope since 26 November 2026. No whole imaging run there yet. | $1,770–2,060, about half of it the imaging camera |
 
-**Prices** are rough US retail prices checked on 2026-11-21, rounded. Several came from search
-listings rather than a store page, and Raspberry Pi and SSD prices were moving, so check before
-you buy. The totals leave out the telescope, a laptop or phone, and anything marked "not counted".
+**Prices** are rough US retail prices checked on 2026-11-21 (the guide scope's on 2026-11-29),
+rounded. Several came from search listings rather than a store page, and Raspberry Pi and SSD
+prices were moving, so check before you buy. The totals leave out the telescope, a laptop or
+phone, and anything marked "not counted".
 
 ## What either build needs
 
@@ -30,12 +31,13 @@ you buy. The totals leave out the telescope, a laptop or phone, and anything mar
 
 ## Budget: GoTo and tracking
 
-This is the rig every field night so far has used, without the imaging camera. A Raspberry Pi
-on the telescope runs the finder camera and the mount. The console runs on a laptop beside it.
+This is the rig every field night up to 20 November used, without the imaging camera. A
+Raspberry Pi on the telescope runs the finder camera and the mount. The console runs on a
+laptop beside it.
 
 | Part | What to buy | About | Notes |
 |---|---|---|---|
-| Scope node | Raspberry Pi 3 Model B+ | $45 | Rides on the telescope. A Pi 5 gets no finder frames at the usual 1296 × 972 mode until spec 046 lands. |
+| Scope node | Raspberry Pi 3 Model B+ | $45 | Rides on the telescope. A Pi 5 also reads this camera (spec 046), though not yet at the telescope. |
 | Pi power | A 5 V 2.5 A micro-USB supply, or a power bank and a short, thick cable | $10 | A weak cable undervolts the Pi. |
 | Storage | SanDisk Max Endurance microSD, 64 GB | $45–60 | One card has failed at the telescope. Keep a flashed spare (not counted). |
 | Finder camera | Arducam B0032 (OmniVision OV5647, CS mount) | $25–30 | Set its stock lens aside: its field, about 50°, is too wide for the default database. |
@@ -72,16 +74,15 @@ Then put the software on the Pi with the [scope node manual](guide/scope-node.md
 
 The imaging build moves both programs onto a Raspberry Pi 5 on the telescope. That keeps full
 imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
-[Architecture](architecture.md#the-raspberry-pi-5-plan-tentative) shows the layout.
+[Architecture](architecture.md#the-raspberry-pi-5-rig) shows the layout.
 
-**Status.** The parts are on order, and the build has not run as a whole.
+**Status.** Built, and at the telescope since 26 November 2026
+([what it has done](hardware.md#raspberry-pi-5-rig)).
 
-- **Proven:**
-  - the imaging camera, on a bench and on the Pi 3B+;
-  - the 16 mm lens.
+- **Field-proven:** the finder camera behind its guide scope, GoTo, Track, focusing the imaging
+  camera, imaging solves on the Pi, and live stacks.
+- **Not yet at the telescope:** a whole imaging run, a paired phone, and the metal case.
 - **Not built yet:**
-  - the ASI120MM Mini as the finder camera (spec 045, the finder over INDI);
-  - the Pi 5's camera frames (spec 046), needed only if you keep the OV5647 finder;
   - the power-loss service;
   - the install tooling.
 
@@ -104,24 +105,37 @@ sub back before adding it, and the page shows the longest exposure that stays sh
 | Cooling | Raspberry Pi Active Cooler | $15 | The case below takes this cooler only. |
 | UPS and SSD board | Geekworm X1208 | $50–60 | One 21700 cell, an M.2 NVMe slot, a power-loss signal, and power-on by itself. |
 | Battery cell | Samsung 50E 21700, flat top, unprotected | $6–9 | For the X1208. |
-| SSD | An M.2 2280 NVMe SSD, 500 GB or more | $100–150 | The Pi boots from it, and frames go to it. A full ASI071 sub is about 32 MB. |
+| SSD | An M.2 2280 NVMe SSD, 500 GB or more | $100–150 | The Pi boots from it, and frames go to it. A full ASI071 sub is about 32 MB. Fit it with the steps below. |
 | Case | Geekworm X1207-C1 metal case | $15 | For a Pi 5 with the X1208. |
-| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | The metal case weakens the Pi's own antenna. It should work with Linux's own driver; untested. |
-| Finder camera | ZWO ASI120MM Mini | $180–200 | Mono, 1280 × 960, USB 2. About 17° × 13° on the 16 mm lens. Needs spec 045. |
-| Finder lens | The Arducam 16 mm f/1.4 C-mount lens, as above | $65–110 | The camera's 4 mm M28.5-to-CS adapter (in the box) and the lens's 5 mm C-to-CS ring set the lens at its 17.5 mm. |
-| Finder holder | A rigid holder with a dovetail foot | — | A 3D-printed design is in progress and not published yet. |
+| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | In case the metal case weakens the Pi's own antenna, which held on 26 November before the case. Linux's own driver (`rtw88`) runs it on the Pi 5: it is detected and scans, but has not yet been the main link at the telescope. |
+| Finder camera | ZWO ASI120MM Mini | $180–200 | Mono, 1280 × 960, USB 2, through INDI. Behind the guide scope it sees 1.62° × 1.21° at 4.55″ per pixel, measured. |
+| Finder optic | SVBONY SV165, a 40 mm f/4 guide scope | $60–70 | Holds the camera at its focus, and slides into the telescope's finder shoe on its own foot. No separate holder is needed. |
+| Pattern database | A 1.6–1.85° database built from the Tycho catalog | free | The default 10–30° database is far too wide for this field. See the [console manual](guide/console.md#a-pattern-database-for-your-finder). |
 | Imaging camera | ZWO ASI071MC Pro, or any INDI camera that sends FITS | $900–1,000 | Cooled colour camera. Use a USB 3 cable: the one used so far linked at USB 2. |
 | 12 V power | A 12 V lithium pack for the mount and the camera's cooler | $220–260 | A Celestron PowerTank Lithium Pro was used. |
 | Pi power in the field | A 12 V to 5 V 5 A USB-C PD converter | $10–25 | Not chosen yet. It must offer 5 A over USB-C PD, or the Pi limits its USB ports. |
 
-**How it goes together (planned):**
+**How it goes together:**
 
-- **The Pi** sits in its case on the rocker box. USB cables run up to the imaging camera and the
+- **The Pi** rides on the telescope in its case. USB cables run to the imaging camera and the
   finder camera, and the mount cable goes to the motor box.
-- **The finder camera** sits in its holder in the finder shoe, and is aligned in software as in
-  the budget build.
+- **The finder camera** sits behind the guide scope in the finder shoe. Focus it on stars with
+  the guide scope's own focus. Then, with Track off, turn the guide scope's ring screws until the
+  Tools page's **Align the finder camera** says Done.
 - **The 12 V pack** powers the mount and the camera's cooler. Connect the camera's 12 V before
   its USB. The converter feeds the X1208, and the cell carries the Pi through a bumped cable.
+
+**Fitting the X1208 and its SSD:**
+
+1. **Power off fully first.** After a shutdown the X1208 keeps the Pi and its M.2 slot powered
+   from the cell. Unplug the charger **and** take out the 21700 before you touch the ribbon or
+   the drive.
+2. **Check the ribbon's X1208 end** (the "PIP" end). Its contacts must face the connector's
+   contacts. Inserted the other way, the slot never powers: the SSD's light stays dark and the
+   Pi's log says `link down`. Flip that end.
+3. **PCIe speed.** Gen 2 is what Raspberry Pi supports on the Pi 5's PCIe connector.
+   `dtparam=pciex1_gen=3` in `/boot/firmware/config.txt` selects Gen 3, which is an option and
+   is not officially supported.
 
 Install tooling for the Pi isn't in this repository yet. The
 [scope node manual](guide/scope-node.md) covers the node by hand, and the

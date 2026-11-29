@@ -15,14 +15,15 @@ To buy parts for a build, start from the [parts lists](parts-list.md).
 | Configuration | Status | Use it for |
 |---|---|---|
 | [Budget rig: Raspberry Pi 3B+ and an Arducam OV5647](#budget-rig-raspberry-pi-3b-and-arducam-ov5647) | Supported. The finder, push-to and mount link are field-proven; the imaging camera is bench-proven, with limits. | Finder, push-to, GoTo and Track. Imaging works, but slowly. |
-| [Raspberry Pi 5 rig](#raspberry-pi-5-rig-planned) | Planned. Parts on order, not run yet. | Everything, with the console on the telescope and full frames kept local. |
+| [Raspberry Pi 5 rig](#raspberry-pi-5-rig) | Supported. The finder, GoTo, Track, imaging focus, imaging solves and live stacks are field-proven since 26 November; a whole imaging run is not yet. | Everything, with the console on the telescope and full frames kept local. |
 | [No hardware: `finder --simulate`](guide/quick-start.md#2-the-whole-system-simulated) | Simulated. Runs in CI on every pull request. | Trying the console, development, testing. |
 
 ## Budget rig: Raspberry Pi 3B+ and Arducam OV5647
 
-This is the configuration every field night so far has used. It is supported: the finder and
-push-to are field-proven on it, the mount link and its moves are field-proven, and Track has
-been used in the field. No field GoTo is on record yet. The
+This is the configuration every field night up to 20 November used. It is supported: the
+finder and push-to are field-proven on it, the mount link and its moves are field-proven, and
+Track has been used in the field. No field GoTo is on record on this rig; the
+[Pi 5 rig](#raspberry-pi-5-rig) has them. The
 [first-light report](field/2026-11-13-first-light.md) records the first three nights, and the
 [20 November report](field/2026-11-20-driveway-track.md) the first Track. The imaging camera
 works on it too, but USB 2 and the Pi 3B+'s Wi-Fi make full-size imaging frames slow. See
@@ -33,12 +34,12 @@ works on it too, but USB 2 and the Pi 3B+'s Wi-Fi make full-size imaging frames 
 | Scope node | Raspberry Pi 3 Model B+, 64-bit Debian 13 (trixie) / Raspberry Pi OS Lite | Rides on the telescope; micro-USB power | the `scope-node` static aarch64 binary | Field-proven |
 | Finder camera | Arducam B0032 (OmniVision OV5647), CS mount | CSI ribbon; `rpicam-vid` | `adapter = "rpicam"`, `mode = "1296x972"` | Field-proven |
 | Finder lens | Arducam 16 mm f/1.4 C-mount, on a C-to-CS ring | — | — | Field-proven: measured 13.0° × 9.75°, 36″ per pixel |
-| Mount | Sky-Watcher 400P (16-inch) collapsible GoTo Dobsonian, motor firmware 2.09 | USB serial adapter (Prolific chip) into the motor box's 6-pin RJ-12 hand-control jack. No hand controller. | `[mount] device = "/dev/serial/by-id/…"` | Connect and 1° moves field-proven; Track used in the field; no GoTo recorded yet |
+| Mount | Sky-Watcher 400P (16-inch) collapsible GoTo Dobsonian, motor firmware 2.09 | USB serial adapter (Prolific chip) into the motor box's 6-pin RJ-12 hand-control jack. No hand controller. | `[mount] device = "/dev/serial/by-id/…"` | Connect and 1° moves field-proven; Track used in the field; no GoTo recorded on this rig |
 | Mount power | 12 V 5 A lithium power pack | The mount's 12 V input | — | Used in the field |
 | Imaging camera | ZWO ASI071MC Pro (4944 × 3284, colour RGGB, cooled) | USB into the Pi (USB 2 on a 3B+). The cooler needs its own 12 V. | `[imaging] adapter = "indi"`, with `indiserver` + `indi_asi_ccd` | The node's probe passed on the Pi; the camera's other checks passed on a desktop bench; see limits |
 | Console | `finder` on a Windows-on-ARM laptop under WSL2 | Wi-Fi to the scope node | `finder` flags | Field-proven |
 | Pattern database | cedar's default database (10–30° fields), shipped in `reference-solutions/` | — | `--db` (the default) | Field-proven with the 13° finder field |
-| Imaging solver | ASTAP's `astap_cli` with its D50 star database | Run by the console | `--astap`, `--astap-db-name d50`, and `--astap-db /opt/astap` for the Ubuntu packages | Tested on recorded ASTAP output; no field solve on record yet |
+| Imaging solver | ASTAP's `astap_cli` with its D50 star database | Run by the console | `--astap`, `--astap-db-name d50`, and `--astap-db /opt/astap` for the Ubuntu packages | Tested on recorded ASTAP output; no field solve on this rig (field-proven on the Pi 5 rig) |
 
 The stock lens that comes with the OV5647 board (about 3.9 mm) is **not** supported. Its field,
 about 50° × 38°, is far outside the default database's 10–30°.
@@ -81,40 +82,60 @@ about 50° × 38°, is far outside the default database's 10–30°.
 The imaging camera on this rig is best kept to binned frames and modest sub counts. Full-frame
 runs work, but each sub waits on USB 2 and then on the Wi-Fi relay.
 
-## Raspberry Pi 5 rig (planned)
+## Raspberry Pi 5 rig
 
-The next rig replaces the Pi 3B+ and puts the console on the telescope as well. Nothing here
-has run yet. The [architecture page](architecture.md#the-raspberry-pi-5-plan-tentative) shows
-how the pieces fit.
+This rig replaces the Pi 3B+ and puts the console on the telescope as well. It went to the
+telescope for the first time on 26 November 2026. The
+[architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pieces fit.
 
-| Part | Choice | Why |
+| Part | What was used | How it connects | Configured by | Status |
+|---|---|---|---|---|
+| Computer | Raspberry Pi 5, 8 GB, with the official active cooler | Rides on the telescope | the `scope-node` and `finder` aarch64 binaries | Field-proven |
+| Power and storage | Geekworm X1208: a UPS board with one 21700 cell and an M.2 NVMe slot. The Pi boots from an NVMe SSD. | USB-C power into the X1208, not the Pi. On 26 November the SSD sat in a USB enclosure; since 29 November it is in the X1208's slot. | — | Field-proven with the SSD on USB; the M.2 slot is bench-proven |
+| Finder camera | ZWO ASI120MM Mini (mono, 1280 × 960, USB 2) | USB into the Pi; INDI's `indi_asi_ccd` | `adapter = "indi"`, `[indi] device = "ZWO CCD ASI120MM Mini"` | Field-proven |
+| Finder optic | SVBONY SV165, a 40 mm f/4 guide scope, in the telescope's finder shoe | The camera at the guide scope's focus | — | Field-proven: measured 1.62° wide, 4.55″ per pixel |
+| Pattern databases | A 1.6–1.85° database built from Tycho, beside cedar's default 10–30° | — | `--db` once for each; the console uses the one that fits | Field-proven with the 1.62° field |
+| Mount | The same 400P and USB serial adapter as the budget rig | As above | As above | GoTo and Track field-proven |
+| Imaging camera | The same ZWO ASI071MC Pro | USB into one of the Pi's USB 3 ports | `[imaging] adapter = "indi"`, on the same `indiserver` | Field-proven: focused, solved and live-stacked |
+| Imaging solver | ASTAP's `astap_cli` with its D50 star database, on the Pi | Run by the console | `--astap`, `--astap-db-name d50`, `--astap-db`, `--focal-length-mm 1800` | Field-proven |
+| Console | `finder` on the Pi, beside the node | A laptop over an SSH tunnel; with `--listen 0.0.0.0:8080`, a paired phone over the network | `finder` flags | Field-proven over the SSH tunnel; a paired phone not yet |
+| Wi-Fi | The Pi's own, with a TP-Link Archer T3U Plus USB adapter as a spare | USB adapter in a USB 2 port | — | The Pi's own held through the six hours logged on 26 November, before the metal case. Linux's own driver (`rtw88`) runs the adapter; it has not yet been the main link at the telescope. |
+| Case | Geekworm X1207-C1 metal case | — | — | Fitted on 29 November. Its effect on the Pi's own Wi-Fi at the telescope is not measured yet. |
+
+### What it has been shown to do
+
+All on 26 November 2026, unless a line says otherwise.
+
+- **Finder solving.** At 3 s and gain 80, frames solved with 65–75 stars detected. Later in the
+  night 1 to 1.5 s solved most fields. Crowded fields, and M42 near the centre, gave
+  `no_match`: the node's detection dropped the brightest, saturated stars. Spec 052 since keeps
+  them.
+- **GoTo.** M45 finished 35″ from the target after one correction, and M42 39″. A GoTo after
+  the second sync landed 5° off; spec 053 since changed how the second sync fits the base tilt
+  and which solves become syncs.
+- **Tracking.** Track held M45 to about 10″ RMS.
+- **Imaging focus.** The focus aid refused the first, far-out stars, so the focuser was turned
+  by eye first. From there the aid read down to a best of 4.6 px, about 2.5″.
+- **Imaging solves.** ASTAP solved the ASI071's frames on the Pi at 0.5475″ per pixel.
+- **Live stacks of M42.** Four, with Track holding throughout: 24 and 21 subs of 5 s, then 201
+  of 5 s, then 202 of 0.5 s for the bright core.
+- **Darks** at 0.5 s and 5 s, 20 frames each.
+- **Power.** The Pi logs one under-voltage early in most boots, even with nothing plugged in.
+  None followed it that night.
+- **Storage.** Since 29 November the Pi boots from the SSD in the X1208's M.2 slot.
+
+### Limits of the Pi 5 rig
+
+| Limit | Effect | What helps |
 |---|---|---|
-| Computer | Raspberry Pi 5 (4 or 8 GB, 8 recommended), official 27 W supply and active cooler | USB 3 for the imaging camera, and the memory to run the console and stack |
-| Power and storage | A UPS HAT with an M.2 NVMe slot and one 21700 cell (Geekworm X1208), with the Pi booting from an NVMe SSD | Ends microSD failures; rides through bumped power; reports power loss |
-| Case and Wi-Fi | A metal case, with a USB Wi-Fi adapter because the case weakens the on-board antenna | Range at the telescope |
-| Finder camera | ZWO ASI120MM Mini (mono, 1280 × 960, USB 2) with the same 16 mm C-mount lens | About 17° × 13° at about 48″ per pixel, near the middle of the default 10–30° database. No exposure cap of a few seconds. |
-| Imaging camera | The same ASI071MC Pro on USB 3. The cable used so far linked at USB 2, so it needs a USB 3 cable. | Frame download expected to fall from seconds to a fraction of a second |
-| Console | `finder` on the Pi, on localhost, reached over an SSH tunnel | Full imaging frames stay on the Pi; only previews cross the Wi-Fi |
-
-**Expected, not measured:**
-
-- Frame saves on the NVMe drive should take a small fraction of the time they take on a
-  microSD card.
-- Imaging frames should download over USB 3 in a fraction of a second.
-- The UPS HAT should end the undervoltage seen when the camera plugs in.
-- Finder solve rates should stay camera-limited, at about two a second for 500 ms exposures.
-- Tracking error should not change, since it isn't set by the computer.
+| **No whole imaging run yet** | Both runs that night ended at the focus pause's **Go anyway**, because the pause left the camera cropped. | Spec 054 since gives the camera back. Until a run has finished at the telescope, a live stack (Imaging › Stack) is the tested path. |
+| **The dark check reads amp glow as light** | It refused both sets of darks. | **Take them anyway**, with the telescope covered. |
+| **Short subs fall behind** | At 0.5 s, 175 of 382 subs were dropped as `behind`. | Use subs of a few seconds, or accept the drops. |
+| **The finder's field is narrow** | At 1.62° × 1.21°, the imaging camera's centre leaves the finder frame once the two cameras point about 0.6–0.8° apart. | Align the finder camera on the Tools page (**Align the finder camera**). |
+| **The X1208 keeps power on after a shutdown** | Its cell keeps the halted Pi and the M.2 slot powered. | Before you touch the ribbon or the drive, unplug the charger **and** take out the cell ([parts lists](parts-list.md#imaging)). |
 
 **Not built yet:**
 
-- The ASI120MM Mini cannot be the finder camera until the scope node has a finder adapter
-  for INDI cameras (planned as spec 045). Until then a Pi 5 can run the existing OV5647 on a
-  Pi 5 camera cable, through `rpicam`, with one catch:
-  - The Pi 5 pads each frame row to a multiple of 128 bytes; the node expects the Pi 3B+'s 64.
-    A capture from a Pi 5's camera (`fixtures/scope-node/pi5/`) shows that at 1296 × 972 the
-    node would stall with nothing logged.
-  - Spec 046 has the node learn the stride from the camera listing. It is specified, not built.
-  - Widths that are already a multiple of 128, such as 640, are not affected.
 - A power-loss service that presses Stop and then shuts the Pi down.
 - Install and deploy tooling for the Pi in this repository.
 
@@ -149,16 +170,19 @@ These are reasoned from the code, not tested.
 
 **Finder cameras**
 
-- **Should work:** other libcamera CSI sensors with YUV420 modes, whose field with your lens
-  is inside your pattern database's range.
-  - For a narrower field (a 35 mm or 50 mm lens), build a matching database with
-    `database-generation` (see [the solver](solver.md#build-a-pattern-database)).
-- **Not yet:** USB or INDI finder cameras (spec 045).
+- **Should work:**
+  - other libcamera CSI sensors with YUV420 modes, whose field with your lens is inside your
+    pattern database's range;
+  - other mono INDI cameras, through `adapter = "indi"`. The node reads the sensor size,
+    exposure range and gain from the camera.
+- **A colour INDI camera** as the finder is refused.
+- **For a narrower field** (a longer lens, or a guide scope), build a matching database with
+  `database-generation` (see [the solver](solver.md#build-a-pattern-database)), and give the
+  console `--db` once for each database.
 
 **Computers**
 
-- **Scope node:** proven on a Pi 3B+ (64-bit OS). It needs `rpicam-apps` for a CSI finder and
-  an INDI server for the imaging camera. It has not run on a Pi 5 yet, and needs spec 046 there
-  for full-size CSI frames.
-- **Console:** proven on Linux under WSL2, and CI runs it on x86-64 Linux. It has been built
-  for 64-bit ARM Linux, but has not yet run on a Pi.
+- **Scope node:** proven on a Pi 3B+ and a Pi 5 (64-bit OS). It needs `rpicam-apps` for a CSI
+  finder and an INDI server for INDI cameras. A CSI finder camera on a Pi 5 is covered by
+  tests on a recorded Pi 5 capture (spec 046), but has not been used at the telescope.
+- **Console:** proven on Linux under WSL2 and on a Pi 5, and CI runs it on x86-64 Linux.
