@@ -469,15 +469,17 @@ impl Tracker {
 
     /// The J2000 place being tracked; `None` when off.
     pub fn target(&self) -> Option<(f64, f64)> {
+        self.target_at(self.shared.clock.now())
+    }
+
+    /// The J2000 place being tracked as it stands at console time `time`, which
+    /// a planet's moves on to (060); `None` when off.
+    pub fn target_at(&self, time: f64) -> Option<(f64, f64)> {
         let control = self.shared.control.lock().unwrap();
         if control.state.state == "off" {
             None
         } else {
-            control
-                .state
-                .target
-                .as_ref()
-                .map(|t| t.place(self.shared.clock.now()))
+            control.state.target.as_ref().map(|t| t.place(time))
         }
     }
 
@@ -641,6 +643,9 @@ impl Tracker {
 impl Steered for Tracker {
     fn target(&self) -> Option<(f64, f64)> {
         self.target()
+    }
+    fn target_at(&self, time: f64) -> Option<(f64, f64)> {
+        self.target_at(time)
     }
     fn steer(&self, error: TrackingError) {
         self.steer(error);

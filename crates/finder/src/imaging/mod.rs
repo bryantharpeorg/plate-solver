@@ -410,7 +410,7 @@ impl Default for Held {
 /// The centre of the last solved imaging frame, with the session's target of
 /// that moment: the `last_solve` hint's place and the target it was solved
 /// under (032 US3, FR-014).
-type LastSolve = ((f64, f64), Option<(f64, f64)>);
+type LastSolve = ((f64, f64), Option<String>);
 
 /// The paired node's imaging camera as the console holds it: the task that
 /// follows the link and the state it keeps. Dropping the `Imaging` ends the task.

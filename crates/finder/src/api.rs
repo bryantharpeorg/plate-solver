@@ -1692,8 +1692,13 @@ pub(crate) fn search(
         ));
     }
     let session = state.session.snapshot(state.clock.now());
-    Ok(targets::search(q, limit.unwrap_or(20).clamp(1, 50))
-        .into_iter()
+    let limit = limit.unwrap_or(20).clamp(1, 50);
+    let typed = q.to_lowercase();
+    Ok(targets::planets()
+        .iter()
+        .filter(|planet| planet.id.to_lowercase().starts_with(&typed))
+        .chain(targets::search(q, limit))
+        .take(limit)
         .map(|object| SearchResult::at(object, session.site, session.min_alt_deg, session.time))
         .collect())
 }

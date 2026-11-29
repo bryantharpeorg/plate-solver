@@ -20,7 +20,7 @@ use crate::{
     api,
     imaging::{focus::run::FocusAsk, stack::service::StartRequest, ImagingView, Lease},
     model::separation,
-    AppState,
+    targets, AppState,
 };
 
 /// Share of the imaging frame's shorter side used as the centring tolerance.
@@ -510,11 +510,15 @@ impl SolveSteps for ConsoleSolver {
                 });
             }
             let scale = solve.arcsec_per_px.expect("solved scale");
-            let shorter = imaging
-                .view()
-                .frame
-                .filter(|latest| latest.id == frame.id)
-                .and_then(|latest| Some(f64::from(latest.width?.min(latest.height?))));
+            let latest = imaging.view().frame.filter(|latest| latest.id == frame.id);
+            let time = latest
+                .as_ref()
+                .and_then(|latest| Some(latest.start? + latest.exposure_ms / 2000.0))
+                .unwrap_or_else(|| self.state.clock.now());
+            let (ra_deg, dec_deg) = targets::find(&target.id)
+                .map_or((target.ra_deg, target.dec_deg), |found| found.place(time));
+            let shorter =
+                latest.and_then(|latest| Some(f64::from(latest.width?.min(latest.height?))));
             let tolerance_arcsec = shorter.map_or(CENTRE_FLOOR_ARCSEC, |shorter| {
                 (CENTRE_SHARE * shorter * scale).max(CENTRE_FLOOR_ARCSEC)
             });
@@ -530,8 +534,8 @@ impl SolveSteps for ConsoleSolver {
                 offset_arcsec: separation(
                     solve.ra_deg.expect("solved centre"),
                     solve.dec_deg.expect("solved centre"),
-                    target.ra_deg,
-                    target.dec_deg,
+                    ra_deg,
+                    dec_deg,
                 ) * 3600.0,
                 tolerance_arcsec,
                 near_arcsec,

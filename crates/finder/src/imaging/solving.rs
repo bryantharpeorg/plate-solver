@@ -638,7 +638,7 @@ impl Imaging {
             .session
             .as_ref()
             .map(|session| session.0.clone());
-        let (latest, target, aim) = match &session {
+        let (latest, target, target_id, aim) = match &session {
             Some(session) => {
                 let view = session.snapshot(now);
                 (
@@ -646,22 +646,26 @@ impl Imaging {
                         .as_ref()
                         .filter(|pointing| pointing.source == PointingSource::Live)
                         .map(|pointing| (pointing.ra_deg, pointing.dec_deg, pointing.time)),
-                    view.target.map(|target| (target.ra_deg, target.dec_deg)),
+                    view.target
+                        .as_ref()
+                        .map(|target| (target.ra_deg, target.dec_deg)),
+                    view.target.map(|target| target.id),
                     view.aim,
                 )
             }
-            None => (None, None, None),
+            None => (None, None, None, None),
         };
         let (sensor, pixel_um, scale, focal_length_mm, skip, last_solve, fixes) = {
             let held = self.state.lock().expect("imaging state");
             let (scale, focal_length_mm) = held.relation.height_inputs();
             let skip = held.relation.hint_skip();
             // The last imaging solve stops counting once the target changes
-            // (FR-014).
+            // (FR-014): its id, since a planet's place moves (060).
             let last_solve = held
                 .last_solve
-                .filter(|(_, solved_with)| *solved_with == target)
-                .map(|(centre, _)| centre);
+                .as_ref()
+                .filter(|(_, solved_with)| *solved_with == target_id)
+                .map(|(centre, _)| *centre);
             let fixes = held.relation.fixes();
             match &held.camera {
                 Some(camera) => (
@@ -805,7 +809,7 @@ async fn run(task: SolveTask) {
         .session
         .as_ref()
         .and_then(|session| session.snapshot(now).target)
-        .map(|target| (target.ra_deg, target.dec_deg));
+        .map(|target| target.id);
     // 1. The relation: the scale a solved solve measured, the miss a failed
     //    one counts, the centre kept with the target.
     {
