@@ -11,6 +11,8 @@ use math_core::UnitVector;
 use serde::Serialize;
 
 use crate::catalog::{kind_of, Family};
+use crate::constellation;
+use crate::planets::Body;
 use crate::pushto::{self, Class};
 use crate::session::Site;
 
@@ -63,9 +65,53 @@ pub struct Target {
     pub pa_deg: Option<f64>,
     /// Visual magnitude, falling back to blue magnitude, when known.
     pub mag: Option<f64>,
+    /// The planet it is, absent for a catalog object (060).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body>,
+    /// For a planet, the console time at which `ra_deg` and `dec_deg` are its place:
+    /// a writer of a place holds it with [`Target::hold`]; a writer of an offset to
+    /// the place keeps `at`.
+    #[serde(skip)]
+    pub at: f64,
 }
 
 impl Target {
+    /// Its J2000 place at console time `time`, in degrees: a catalog object's never
+    /// moves; a planet's is `ra_deg` and `dec_deg` moved on as the planet has moved
+    /// since `at` (060).
+    pub fn place(&self, time: f64) -> (f64, f64) {
+        let Some(body) = self.body else {
+            return (self.ra_deg, self.dec_deg);
+        };
+        let (ra0, dec0) = body.place(self.at);
+        let (ra1, dec1) = body.place(time);
+        let turn = (ra1 - ra0 + 180.0).rem_euclid(360.0) - 180.0;
+        (
+            (self.ra_deg + turn).rem_euclid(360.0),
+            self.dec_deg + dec1 - dec0,
+        )
+    }
+
+    /// The target as it stands at console time `time`: for a planet, its place and
+    /// constellation then, with `at` set to `time` (060).
+    pub fn at(&self, time: f64) -> Target {
+        let mut target = self.clone();
+        if self.body.is_some() {
+            let (ra_deg, dec_deg) = self.place(time);
+            target.hold(ra_deg, dec_deg, time);
+            target.constellation = constellation::containing(ra_deg, dec_deg).abbr.to_string();
+        }
+        target
+    }
+
+    /// Hold this place from console time `time`: a planet moves on from it as the
+    /// planet moves (060).
+    pub fn hold(&mut self, ra_deg: f64, dec_deg: f64, time: f64) {
+        self.ra_deg = ra_deg;
+        self.dec_deg = dec_deg;
+        self.at = time;
+    }
+
     /// Its J2000 direction on the sky.
     pub fn vector(&self) -> UnitVector {
         UnitVector::from_radec(self.ra_deg.to_radians(), self.dec_deg.to_radians())
@@ -148,6 +194,8 @@ impl Catalog {
                 minor_arcmin: opt(f[6]),
                 pa_deg: opt(f[7]),
                 mag: opt(f[8]),
+                body: None,
+                at: 0.0,
             });
         }
         // The extract resolves aliases directly to originals, which can occur later.
@@ -223,6 +271,37 @@ fn name_matches(name: &str, terms: &[String]) -> bool {
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| Catalog::parse(include_str!("../data/openngc.csv")))
+}
+
+/// The seven planets as targets, outward from the Sun, their places at J2000.0 (060).
+pub fn planets() -> &'static [Target] {
+    static PLANETS: OnceLock<Vec<Target>> = OnceLock::new();
+    PLANETS.get_or_init(|| {
+        let at = 946_728_000.0;
+        Body::ALL
+            .into_iter()
+            .map(|body| {
+                let (ra_deg, dec_deg) = body.place(at);
+                Target {
+                    id: body.name().to_string(),
+                    messier: None,
+                    common_names: Vec::new(),
+                    code: "Planet".to_string(),
+                    kind: "Planet",
+                    family: Family::Planet,
+                    ra_deg,
+                    dec_deg,
+                    constellation: constellation::containing(ra_deg, dec_deg).abbr.to_string(),
+                    major_arcmin: None,
+                    minor_arcmin: None,
+                    pa_deg: None,
+                    mag: None,
+                    body: Some(body),
+                    at,
+                }
+            })
+            .collect()
+    })
 }
 
 /// Every canonical object, excluding duplicate and nonexistent entries.
