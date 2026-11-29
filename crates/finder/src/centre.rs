@@ -179,3 +179,16 @@ pub async fn centre(
         moved: "track",
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::moments;
+
+    #[test]
+    fn centring_places_use_the_frame_mid_exposure_and_the_targets_moment() {
+        // A 4 s frame starting at 1000 s has its mid-exposure at 1002 s.
+        // The session's target is read at 1030 s; a tap belongs to the frame.
+        assert_eq!(moments(1000.0, 4000.0, 1030.0, false), (1002.0, 1030.0));
+        assert_eq!(moments(1000.0, 4000.0, 1030.0, true), (1002.0, 1002.0));
+    }
+}
