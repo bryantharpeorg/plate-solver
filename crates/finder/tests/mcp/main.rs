@@ -20,6 +20,7 @@ mod imaging_solve;
 mod motion;
 mod nudge;
 mod pairing;
+mod planets;
 mod push_tool;
 mod session_rotation;
 mod session_tools;
