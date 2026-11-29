@@ -89,7 +89,8 @@ horizontal field of view.
 **Pick a catalog deep enough for it.** Following tetra3's guidance:
 
 - The Hipparcos main catalog, `hip_main.dat` (53 MB), suits fields down to about 10°.
-- The Tycho catalog, `tyc_main.dat`, suits fields down to about 3°.
+- The Tycho catalog, `tyc_main.dat`, suits fields down to about 3°. A 1.6–1.85° database built
+  from it has solved a 1.62° finder field at the telescope ([the Pi 5 rig](hardware.md#raspberry-pi-5-rig)).
 - Both are in the CDS catalog [I/239](https://cdsarc.cds.unistra.fr/ftp/I/239/).
 - A BSC5 file also works for wide fields.
 

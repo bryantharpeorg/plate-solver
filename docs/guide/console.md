@@ -8,8 +8,8 @@ The console is the `finder` program. It does the following:
 - Saves, solves, calibrates and stacks imaging frames.
 - Serves MCP for an AI assistant.
 
-Today it runs on a laptop, and the scope node runs on the telescope. The planned Pi 5 rig runs
-both on the telescope (see [architecture](../architecture.md#the-raspberry-pi-5-plan-tentative)).
+It runs on a laptop beside the telescope, or on the telescope's Pi beside the scope node, as on
+the Pi 5 rig (see [architecture](../architecture.md#the-raspberry-pi-5-rig)).
 
 Try it with no hardware first: [quick start](quick-start.md). This manual covers a real night.
 [The console tour](../console-tour.md) describes every part of the page, and
@@ -31,15 +31,15 @@ sample frames and, for imaging, ASTAP.
 **Default paths are relative.** `--db` and `--samples` point into `reference-solutions/`, so
 either run from the repository root or pass both paths.
 
-**Platforms.** The console is tested on x86-64 Linux in CI and used on 64-bit ARM Linux under
-WSL2. It needs nothing Windows-specific.
+**Platforms.** The console is tested on x86-64 Linux in CI, and used on 64-bit ARM Linux under
+WSL2 and on a Raspberry Pi 5. It needs nothing Windows-specific.
 
 ## Options
 
 | Flag | Default | What it does |
 |---|---|---|
 | `--listen ADDR` | `127.0.0.1:8080` | Where the page, API and `/mcp` listen. `0.0.0.0:8080` opens them to your network; read [network exposure](../safety-and-security.md#network-exposure) first. |
-| `--db PATH` | cedar's 10–30° database in `reference-solutions/` | The pattern database for finder frames. It must cover your finder camera's field. |
+| `--db PATH` | cedar's 10–30° database in `reference-solutions/` | A pattern database for finder frames. Give it once for each database; the console uses the one that fits the field. One of them must cover your finder camera's field. |
 | `--samples DIR` | cedar's sample frames | Frames offered on the start screen. |
 | `--state DIR` | `$XDG_STATE_HOME/finder` or `~/.local/state/finder` | The session (site, pairing, pointing model, settings) and recordings. |
 | `--imaging-dir DIR` | `imaging/` inside the state folder | Imaging frames, runs, stacks and calibration masters. |
@@ -57,17 +57,28 @@ WSL2. It needs nothing Windows-specific.
 
 ## A pattern database for your finder
 
-The default database covers horizontal fields of 10–30°. The budget rig's 13° finder and the
-planned 17° finder both fit. For a narrower lens, build one that brackets your field, and
-pass it with `--db`:
+The default database covers horizontal fields of 10–30°. The budget rig's 13° finder fits. For
+a narrower lens, build one that brackets your field, and pass it with `--db`:
 
 ```sh
 cargo run --release -p database-generation -- tyc_main.dat tyc_5_15.npz --min-fov 5 --max-fov 15
 ```
 
-Fields under about 10° need the Tycho catalog, as here. [The solver](../solver.md#build-a-pattern-database)
-explains catalogs and options. After pairing, Setup's **Camera field** and **Database range**
-lines warn you if the live field is near or outside the database's range.
+Fields under about 10° need the Tycho catalog, as here. The Pi 5 rig's finder, a camera behind
+a guide scope, sees 1.62°, and uses a database built like this:
+
+```sh
+cargo run --release -p database-generation -- tyc_main.dat tyc_1p6_1p85.npz \
+    --min-fov 1.6 --max-fov 1.85 --epoch-proper-motion 2026.9
+```
+
+Give `--db` once for each database, in the order to try them. The console then uses the one
+whose range holds the solved field, so one console serves either finder; the crate
+reference's [several databases](../../crates/finder/README.md#several-databases) section says
+how it chooses. Every database is held in memory.
+[The solver](../solver.md#build-a-pattern-database) explains catalogs and options. After
+pairing, Setup's **Camera field** and **Database range** lines warn you if the live field is
+near or outside the database's range.
 
 ## Pair a scope node
 
@@ -179,32 +190,40 @@ claude mcp add --transport http finder http://localhost:8080/mcp
   second, and each call is logged to standard error as `mcp <tool> <args> -> <result>`.
 - **`stop` and `stop_all` are always accepted.**
 
-The 32 tools fall into three groups:
+The 39 tools fall into four groups:
 
 | Group | Tools |
 |---|---|
-| Mount (8) | `describe_axes`, `get_axis_state`, `goto_target`, `goto_axis_position`, `move_axis`, `set_tracking`, `stop`, `stop_all` |
+| Mount (9) | `describe_axes`, `get_axis_state`, `goto_target`, `goto_axis_position`, `move_axis`, `nudge`, `set_tracking`, `stop`, `stop_all` |
 | Session and pointing (8) | `get_session`, `set_session`, `set_target`, `search_targets`, `get_guidance`, `solve_frame`, `get_pointing`, `get_link` |
-| Imaging (16) | `get_imaging_camera`, `set_imaging_camera`, `take_imaging_frame`, `solve_imaging_frame`, `get_focus_reading`, `set_focus_aid`, `list_calibration`, `take_darks`, `take_flats`, `set_stacking`, `get_stack`, `set_steering`, `start_imaging_run`, `stop_imaging_run`, `continue_imaging_run`, `get_imaging_run` |
+| Finder camera (4) | `get_finder_alignment`, `set_finder_alignment`, `get_finder_focus`, `set_finder_focus` |
+| Imaging (18) | `get_imaging_camera`, `set_imaging_camera`, `take_imaging_frame`, `take_preview_frame`, `solve_imaging_frame`, `centre`, `get_focus_reading`, `set_focus_aid`, `list_calibration`, `take_darks`, `take_flats`, `set_stacking`, `get_stack`, `set_steering`, `start_imaging_run`, `stop_imaging_run`, `continue_imaging_run`, `get_imaging_run` |
+
+A planet is a target by its name: `set_target` takes `Saturn` as it takes `M42`.
 
 The crate reference's [MCP clients](../../crates/finder/README.md#mcp-clients) section describes
 each tool's arguments and answers.
 
-## Running the console on the Pi (planned)
+## Running the console on the Pi
 
-The Pi 5 plan runs `finder` on the telescope's Pi beside the node.
+The Pi 5 rig runs `finder` on the telescope's Pi beside the node.
 
 - **Nothing in the console changes.** `--db` and `--samples` point into a checkout by default,
   so give them explicitly. Set `--state` and `--imaging-dir` only to put the data on the NVMe
   drive.
-- **Listen on `127.0.0.1:8080` and reach it over SSH:**
+- **ASTAP runs on the Pi too:** Debian's `astap-cli` package with the D50 database, passed as
+  in [imaging prerequisites](#imaging-prerequisites).
+- **From a laptop, reach it over SSH.** With the console on `127.0.0.1:8080`:
 
   ```sh
   ssh -N -L 8080:127.0.0.1:8080 <pi>
   ```
 
   Then open <http://localhost:8080> on the laptop, and point the MCP client at
-  `http://localhost:8080/mcp`.
+  `http://localhost:8080/mcp`. Through the tunnel the laptop counts as the console's own
+  machine.
+- **From a phone, listen on the network** with `--listen 0.0.0.0:8080`, and pair the phone once
+  ([open it from a phone](#open-it-from-a-phone)). The SSH tunnel still works beside it.
 - **Cross-building the console for 64-bit ARM needs more than the node does:** an aarch64 C
   cross-compiler and musl headers, because one of its dependencies compiles C. The packaged
   build and deploy tooling is not in this repository yet.

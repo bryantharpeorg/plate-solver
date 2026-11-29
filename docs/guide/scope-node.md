@@ -20,12 +20,13 @@ reference for every setting and log line is
 ## What you need
 
 - **A Raspberry Pi with a 64-bit OS.** The node is proven on a Pi 3 Model B+ running 64-bit
-  Raspberry Pi OS Lite (Debian 13, trixie). On a Pi 5, full-size CSI frames need spec 046,
-  which is not built yet. See [known-good configurations](../hardware.md).
+  Raspberry Pi OS Lite (Debian 13, trixie), and on a Pi 5. See
+  [known-good configurations](../hardware.md).
 - **A good 5 V supply and cable.** A weak micro-USB cable undervolts a Pi 3B+. Check with
   `vcgencmd get_throttled`, where `throttled=0x0` is good.
-- **A finder camera:** a CSI camera module that `rpicam-hello --list-cameras` lists, with a lens
-  whose field is inside your pattern database's range (10–30° for the default database).
+- **A finder camera:** a CSI camera module that `rpicam-hello --list-cameras` lists, or a mono
+  INDI camera such as ZWO's ASI120MM Mini. Its field, through your lens or guide scope, must be
+  inside one of your pattern databases' ranges (10–30° for the default database).
 - **For the mount:** a USB serial adapter for your mount's hand-control jack. On a Sky-Watcher
   GoTo Dobsonian this is the 6-pin RJ-12 jack, not the RJ-45 "Az Motor" jack.
 - **For the imaging camera:** INDI and the camera's driver, and the camera's own 12 V supply if
@@ -53,7 +54,7 @@ simulated imaging camera.
 
    The second command must list your camera and its modes.
 
-4. **For an imaging camera**, install INDI and the driver:
+4. **For an imaging camera or an INDI finder camera**, install INDI and the driver:
    - Enable the `contrib` and `non-free` components in the apt sources: `indi-asi` is in
      contrib and `libasi` in non-free.
    - Install the packages **before you plug the camera in**:
@@ -116,7 +117,7 @@ link before any hardware:
 ```toml
 listen = "0.0.0.0:50051"     # "127.0.0.1:50051" if the console runs on this Pi
 token = "<a long random token, e.g. from: openssl rand -hex 32>"
-adapter = "simulated"        # then "rpicam" for a CSI finder camera
+adapter = "simulated"        # then "rpicam" for a CSI finder camera, or "indi"
 mode = "auto"                # for an OV5647, use "1296x972"
 exposure_ms = "auto"
 gain = "auto"
@@ -131,6 +132,25 @@ gain = "auto"
 # device = "<INDI device name, e.g. ZWO CCD ASI071MC Pro>"  # optional: first camera found
 # save_dir = "/var/lib/scope-node/frames"                    # optional: keep a copy here
 ```
+
+**For an INDI finder camera**, set `adapter = "indi"` and name the device in an `[indi]`
+table:
+
+```toml
+adapter = "indi"
+exposure_ms = 1000
+gain = 30
+
+[indi]
+address = "127.0.0.1:7624"
+device = "ZWO CCD ASI120MM Mini"
+```
+
+The finder camera and the imaging camera can share one INDI server. Then both tables must name
+their device, and the two names must differ. Run `indi_getprop -p 7624` to read the names the
+server gives. The crate reference's
+[finder camera over INDI](../../crates/scope-node/README.md#the-finder-camera-over-indi) section
+has the rest.
 
 Protect it, because it holds the token:
 
@@ -183,7 +203,8 @@ On `systemctl stop` or `restart`, a reboot or shutdown, the node stops the mount
 exits. It waits up to 8 s for the mount to confirm, and `TimeoutStopSec=10` gives it that long
 plus 2 s before systemd kills it. Without the line, systemd waits 90 s.
 
-**For an imaging camera, also write `/etc/systemd/system/indiserver.service`:**
+**For an imaging camera or an INDI finder camera, also write
+`/etc/systemd/system/indiserver.service`:**
 
 ```ini
 [Unit]
@@ -239,6 +260,8 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
    - Set `adapter = "rpicam"` and `mode = "1296x972"` (or your camera's mode), restart, and
      watch the log.
    - `camera capture failed:` lines mean the camera isn't working.
+   - For an INDI finder camera, set `adapter = "indi"` and check
+     `systemctl is-active indiserver` first.
    - If the camera is missing altogether, the node exits at start and systemd restarts it in a
      loop. Until it starts, the mount and imaging camera are down too.
 3. **The mount.** With the mount at rest, stop the service first, so that only one program
@@ -268,7 +291,7 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
      simulator instead: `indiserver -p 7624 indi_simulator_ccd`.
    - Restart the node after adding or changing `[imaging]`.
 5. **Stop.** On the first night, after the first sync, start a slow move and press **Stop**. The
-   mount must halt. The page has no jog control, so use MCP's `move_axis` or a short GoTo. See
+   mount must halt. Use a short GoTo, or MCP's `move_axis`. See
    [first night](first-night.md#the-mount), step 7.
 
 ## 6. Pair the console
@@ -282,8 +305,8 @@ In the console, open **Setup › Scope node and camera**:
 
 The console stores the token write-only, with mode `0600`, and never shows it again.
 
-On the [Pi 5 plan](../architecture.md#the-raspberry-pi-5-plan-tentative), the console runs on the
-same Pi: give the node `listen = "127.0.0.1:50051"` and pair it as `127.0.0.1:50051`.
+On the [Pi 5 rig](../architecture.md#the-raspberry-pi-5-rig), the console runs on the same Pi:
+give the node `listen = "127.0.0.1:50051"` and pair it as `127.0.0.1:50051`.
 
 ## Known quirks
 
@@ -302,8 +325,3 @@ same Pi: give the node `listen = "127.0.0.1:50051"` and pair it as `127.0.0.1:50
 
 - An install script or package. The steps above are the manual equivalent.
 - An aarch64 build in CI.
-- USB or INDI finder cameras (planned as spec 045). Today the finder is a CSI module through
-  `rpicam`, or the simulator.
-- Full-size CSI frames on a Pi 5 (spec 046, specified, not built). The Pi 5 pads frame rows to
-  a multiple of 128 bytes, and today the node stalls at the OV5647's 1296 × 972 mode with
-  nothing logged.

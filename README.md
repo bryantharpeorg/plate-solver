@@ -37,17 +37,22 @@ model, GoTo and tracking, the imaging side, the page and the MCP server.
 
 Working at one telescope, and looking for feedback.
 
-- **Proven at the telescope:** the live finder, push-to and powered moves on the mount's own
-  motors, on a Sky-Watcher 400P (16-inch) GoTo Dobsonian driven from a Raspberry Pi 3B+ with
-  an Arducam OV5647 finder camera, 12 to 14 November 2026
+- **Proven at the telescope on a Raspberry Pi 3B+:** the live finder, push-to and powered
+  moves on the mount's own motors, on a Sky-Watcher 400P (16-inch) GoTo Dobsonian, with an
+  Arducam OV5647 finder camera, 12 to 14 November 2026
   ([field report](docs/field/2026-11-13-first-light.md)). Track was used on a later night,
   20 November, for about 13 minutes at 14–24″ RMS ([field report](docs/field/2026-11-20-driveway-track.md)).
-- **Simulator and CI only:** GoTo to a target, with no field GoTo on record yet, and full
-  imaging runs.
-- **Bench-proven:** a ZWO ASI071MC Pro imaging camera through INDI, including full frames
-  received on that Pi.
-- **Planned:** a Raspberry Pi 5 rig, which moves everything onto the telescope; a hands-free
-  [voice mode](docs/voice/README.md), designed but not built.
+- **Proven at the telescope on the Raspberry Pi 5 rig:** on 26 November the console and the
+  scope node both ran on one Pi 5 on the telescope, with a ZWO ASI120MM Mini finder camera
+  behind a 40 mm guide scope. GoTo finished 35″ and 39″ from its targets, Track held M45 to
+  about 10″ RMS, and a ZWO ASI071MC Pro imaging camera was focused, solved by ASTAP and
+  live-stacked on M42, up to 201 subs of 5 s
+  ([known-good configurations](docs/hardware.md#raspberry-pi-5-rig)).
+- **Simulator and CI only:** a whole imaging run, which failed at its focus pause both times
+  that night (fixed since), and everything built after that night: the nudge arrows, a paired
+  phone, centring from an imaging solve, preview frames, a stack that stops at a count, and
+  planets.
+- **Designed, not built:** a hands-free [voice mode](docs/voice/README.md).
 
 [Known-good configurations](docs/hardware.md) has the details and the limits. If you use
 Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on your hardware
@@ -56,24 +61,36 @@ Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on 
 ## What it does
 
 - **Plate solving.** It gives cedar's answers on cedar's reference frames, and solves about 4×
-  faster as a frame stream ([the solver](docs/solver.md)).
+  faster as a frame stream ([the solver](docs/solver.md)). The console can hold several
+  pattern databases and uses the one that fits the finder's field.
 - **Live finder.** The chart updates with every frame. It shows where the telescope points,
-  the matched stars as proof, what's in the field and what to look at next.
-- **Push-to.** "Turn right 2.7°, tilt down 1.4°" to any of 13,000 objects from OpenNGC.
+  the matched stars as proof, what's in the field and what to look at next. The finder camera
+  can be a Raspberry Pi camera module or a mono INDI camera.
+- **Push-to.** "Turn right 2.7°, tilt down 1.4°" to any of 13,000 objects from OpenNGC, or to
+  a planet by name.
 - **GoTo with no alignment.** Every solve taken while the mount is still is a sync, and a
   pointing model is fitted from them.
   GoTo corrects from fresh solves until it is within 60″.
 - **Tracking.** Rates come from the pointing model, and live solves correct them. A push by
-  hand is followed, not fought.
+  hand is followed, not fought. A planet is followed as it moves against the stars.
+- **Nudge arrows.** Fine (30″) or coarse (4′) steps up, down, left or right, as the mount, the
+  finder frame or the imaging frame sees them.
 - **Imaging.** Any INDI camera. Each frame is saved as FITS, and ASTAP solves the subs and any
-  frame you ask about. The page
-  offers a focus aid, a calibration library and a live stack that is derotated sub by sub.
+  frame you ask about. The page offers:
+  - a focus aid for either camera, and preview frames, shown and never saved, for focusing or
+    framing by eye;
+  - centring from an imaging solve: the target, or a point you tap on the solved frame;
+  - a calibration library;
+  - a live stack that is derotated sub by sub, and can stop itself after a set number of subs.
+
   Tracking can be steered from the subs. One button, or one MCP tool, runs the whole sequence.
+- **Phones.** With the console on the network, a phone pairs once with the console token, and
+  its browser keeps the pairing.
 - **Safety built in.** One Stop for everything. A watchdog stops the mount when the console goes
   quiet. Guards cover the Sun, altitude, cable wind and axis range.
   [Safety and security](docs/safety-and-security.md) also lists what isn't covered yet.
 - **Night mode.** Red on black and dim, with no white flashes.
-- **MCP.** 32 tools let an AI assistant observe and steer through the same guards as the page.
+- **MCP.** 39 tools let an AI assistant observe and steer through the same guards as the page.
 
 ## How it fits together
 
@@ -82,11 +99,13 @@ Two programs run at night:
 - **`scope-node`** runs on a Raspberry Pi riding on the telescope. It captures finder frames and
   finds their stars, drives the mount's two axes over USB serial, and relays the imaging
   camera's frames through INDI.
-- **`finder`** (the console) runs on a laptop today. It solves, keeps the pointing model, plans
-  GoTo, runs Track, and saves, solves and stacks imaging frames. It serves the page and MCP.
+- **`finder`** (the console) solves, keeps the pointing model, plans GoTo, runs Track, and
+  saves, solves and stacks imaging frames. It serves the page and MCP. It runs on a laptop
+  beside the telescope, or on the same Pi as the node.
 
-The planned Pi 5 rig runs both programs on the telescope and reaches them over an SSH tunnel.
-[Architecture](docs/architecture.md) has the diagrams, the data flows and the plan.
+On the Pi 5 rig both programs run on the telescope, and full imaging frames stay on the Pi. A
+laptop reaches the console over an SSH tunnel, and a paired phone over the network.
+[Architecture](docs/architecture.md) has the diagrams and the data flows.
 
 ## Get started
 
@@ -187,7 +206,7 @@ Here is a session with the simulated telescope. The tool calls and replies are r
 | Build | For | Status | Parts, about |
 |---|---|---|---|
 | Budget | The live finder, push-to, GoTo and Track, for visual observing: a Pi 3B+, a small camera with a 16 mm lens, and a USB cable to the mount | Proven at the telescope, except GoTo | $255–320 |
-| Imaging | Everything above, plus a cooled imaging camera, a live stack and imaging runs, on a Pi 5 with an SSD and a UPS board | Planned: parts on order | $1,780–2,100 |
+| Imaging | Everything above, plus a cooled imaging camera, a live stack and imaging runs, on a Pi 5 with an SSD and a UPS board, and a finder camera behind a guide scope | Used at the telescope since 26 November, GoTo included; no whole imaging run there yet | $1,770–2,060 |
 
 Both builds need a Sky-Watcher alt-az GoTo mount. Equatorial mounts are not supported yet.
 
@@ -200,7 +219,7 @@ Both builds need a Sky-Watcher alt-az GoTo mount. Equatorial mounts are not supp
 | [Scope node manual](docs/guide/scope-node.md) | Putting the scope node on a Raspberry Pi. |
 | [First night at the telescope](docs/guide/first-night.md) | The order of checks, and troubleshooting. |
 | [A tour of the console page](docs/console-tour.md) | Every view and control. |
-| [Architecture](docs/architecture.md) | The pieces, the links and the Pi 5 plan. |
+| [Architecture](docs/architecture.md) | The pieces, the links and the Pi 5 rig. |
 | [Parts lists](docs/parts-list.md) | What to buy for a budget build or an imaging build, and how it goes together. |
 | [Known-good configurations](docs/hardware.md) | Hardware that has run, its limits, and what else should work. |
 | [Safety and security](docs/safety-and-security.md) | What stops the mount, and what is exposed on the network. |

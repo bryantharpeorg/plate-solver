@@ -42,8 +42,8 @@ The driveway slopes: a level on the base read about one bubble length off.
 
 | Found | Since |
 |---|---|
-| On the driveway the Pi 3B+'s on-board Wi-Fi could not join the house network, though a phone and a tablet beside it could. | A phone hotspot was used instead. The Pi was off the network, so the hotspot was added by putting its card in the laptop and leaving a one-time setup step on the boot partition. The Pi 5 rig adds a USB Wi-Fi adapter ([hardware](../hardware.md#raspberry-pi-5-rig-planned)). |
-| The hotspot link dropped at times. | Open. A drop of over a second stops the mount, by design. The Pi 5 plan moves the console onto the Pi, so that link no longer crosses Wi-Fi ([architecture](../architecture.md#the-raspberry-pi-5-plan-tentative)). |
+| On the driveway the Pi 3B+'s on-board Wi-Fi could not join the house network, though a phone and a tablet beside it could. | A phone hotspot was used instead. The Pi was off the network, so the hotspot was added by putting its card in the laptop and leaving a one-time setup step on the boot partition. The Pi 5 rig adds a USB Wi-Fi adapter ([hardware](../hardware.md#raspberry-pi-5-rig)). |
+| The hotspot link dropped at times. | Open. A drop of over a second stops the mount, by design. The Pi 5 plan moves the console onto the Pi, so that link no longer crosses Wi-Fi ([architecture](../architecture.md#the-raspberry-pi-5-rig)). |
 | One under-voltage of about 6 s when the ASI071 was plugged in, in the same minute as the camera's first USB reset. `vcgencmd get_throttled` read `0x50000`: it had happened, and was over. | The Pi went onto a new 5.1 V supply later that night; no reading on it is recorded. Connect the camera's 12 V before its USB. The Pi 5 rig's UPS HAT is expected to end it. |
 | The ASI071 reset on the USB bus each time the INDI driver started. | Read as the driver opening the camera, not a fault. No failure was traced to them. |
 | The previous microSD card failed earlier that day. | Replaced the same evening. Keep a spare, flashed card. The Pi 5 rig boots from an NVMe SSD instead. |

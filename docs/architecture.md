@@ -5,10 +5,10 @@ GoTo telescope. A small computer rides on the telescope and runs the cameras and
 A console program does the thinking: plate solving, the pointing model, GoTo, tracking,
 imaging and the web page. You use it from a browser, or an AI assistant uses it over MCP.
 
-This page covers how the system is built today, then the Raspberry Pi 5 layout now being
-planned. [Known-good configurations](hardware.md) lists the hardware it has run on, and
-[safety and security](safety-and-security.md) covers what stops the mount and what is exposed
-on the network.
+This page covers how the system is built with the console on a laptop, then the Raspberry Pi 5
+rig, which runs everything on the telescope. [Known-good configurations](hardware.md) lists the
+hardware it has run on, and [safety and security](safety-and-security.md) covers what stops the
+mount and what is exposed on the network.
 
 ## The pieces
 
@@ -28,7 +28,7 @@ on the network.
 Two programs run at night: **`finder`** (the console) and **`scope-node`** (on the telescope).
 `database-generation` and the `solve_image` example are offline tools.
 
-## How it runs today
+## How it runs with a laptop
 
 ```mermaid
 flowchart LR
@@ -67,7 +67,8 @@ flowchart LR
 **On the telescope, a Raspberry Pi runs:**
 
 - `scope-node`, a gRPC server, on port 50051 by default.
-- `rpicam-vid`, which `scope-node` starts for the CSI finder camera.
+- `rpicam-vid`, which `scope-node` starts for a CSI finder camera. A finder camera on INDI
+  comes through `indiserver` instead, as on the [Pi 5 rig](#the-raspberry-pi-5-rig).
 - `indiserver` with the imaging camera's INDI driver (for a ZWO camera, `indi_asi_ccd`), on
   port 7624.
 
@@ -77,7 +78,7 @@ flowchart LR
 - the page;
 - a JSON API;
 - live reports as server-sent events (`/api/live`);
-- an MCP endpoint (`/mcp`) with 32 tools.
+- an MCP endpoint (`/mcp`) with 39 tools.
 
 For imaging solves it calls ASTAP's `astap_cli` as a separate program.
 
@@ -196,23 +197,24 @@ One button on the page, or one MCP tool, starts the same run. The console sequen
 - **Known gap.** A crash, `kill -9` or a power cut to the Pi ends the node without a stop, and
   the mount can keep moving. Keep the mount's power switch within reach.
 
-## The Raspberry Pi 5 plan (tentative)
+## The Raspberry Pi 5 rig
 
-The next rig moves everything onto one Raspberry Pi 5 on the telescope. This is a plan, not
-something that has run yet.
+This rig moves everything onto one Raspberry Pi 5 on the telescope. It has been at the
+telescope since 26 November 2026.
 
 ```mermaid
 flowchart LR
-  subgraph L["Laptop or phone"]
+  subgraph L["Laptop"]
     B["Browser"]
     M["MCP client"]
     T["SSH tunnel: localhost:8080 to the Pi"]
   end
-  subgraph Pi["Raspberry Pi 5 on the telescope (planned)"]
-    F["finder console on 127.0.0.1:8080"]
+  PH["Paired phone: browser"]
+  subgraph Pi["Raspberry Pi 5 on the telescope"]
+    F["finder console on :8080"]
     A["ASTAP + star database"]
     SN["scope-node on 127.0.0.1:50051"]
-    X["indiserver :7624, firewalled"]
+    X["indiserver :7624"]
     D[("NVMe: session, subs, stacks")]
     U["Power-loss service: Stop, then shut down"]
   end
@@ -222,61 +224,61 @@ flowchart LR
   B --> T
   M --> T
   T -->|HTTP, live updates, MCP| F
+  PH -->|"HTTP + console token, over Wi-Fi"| F
   F --- A
   F --- D
   F <-->|scope link over loopback| SN
   SN <-->|INDI| X
   X --> IC
-  X -.->|"planned: finder camera over INDI"| FC
+  X --> FC
   SN -->|axis commands| MO
   U -.->|POST /api/stop| F
 ```
 
-Dashed lines are not built yet.
+The dashed line is not built yet.
 
-**Hardware.** The planned rig has these parts:
+**Hardware.** The rig has these parts:
 
 - A Pi 5 with an active cooler.
-- A UPS HAT with an NVMe slot, so the Pi boots from an SSD instead of a microSD card.
-- A metal case with a USB Wi-Fi adapter.
-- A USB mono finder camera (a ZWO ASI120MM Mini with the same 16 mm lens, about 17° × 13°,
-  inside the default database's 10–30° range).
+- A UPS board with an NVMe slot (Geekworm X1208), so the Pi boots from an SSD instead of a
+  microSD card.
+- A metal case, and a USB Wi-Fi adapter if the case weakens the Pi's own.
+- A USB mono finder camera (a ZWO ASI120MM Mini) behind a 40 mm guide scope: about 1.6° wide,
+  with a pattern database built for that field beside cedar's 10–30° one.
 - The same imaging camera, on USB 3.
 
-[Known-good configurations](hardware.md#raspberry-pi-5-rig-planned) has the parts and what
-each is expected to fix.
+[Known-good configurations](hardware.md#raspberry-pi-5-rig) has the parts, what each has been
+shown to do and the limits.
 
 **What changes:**
 
-- **The console runs on the Pi, next to the scope node.** Both are set to listen on localhost
-  only. ADR-0002 already allowed for this: a stronger node could host the console itself.
-- **You reach it through an SSH tunnel.** The laptop forwards a local port
+- **The console runs on the Pi, next to the scope node.** The node listens on localhost only.
+  ADR-0002 already allowed for this: a stronger node could host the console itself.
+- **A laptop reaches it through an SSH tunnel.** The laptop forwards a local port
   (`ssh -N -L 8080:127.0.0.1:8080 <pi>`), and the browser and MCP client use
-  `http://localhost:8080` as before. With INDI's port firewalled (it binds every interface), only
-  SSH is reachable from the network, and the node's pairing token never leaves the Pi.
+  `http://localhost:8080` as before. The node's pairing token never leaves the Pi.
+- **A phone can open it directly.** With `--listen 0.0.0.0:8080`, the console also answers on
+  the Pi's network, and every device but the Pi itself must present the console token. A phone
+  pairs once. The page and the token cross the network as plain HTTP
+  ([network exposure](safety-and-security.md#network-exposure)).
+- **INDI binds every interface and has no authentication.** Keep port 7624 off untrusted
+  networks.
 - **Full imaging frames stay on the Pi.** Each frame is about 31 MiB from the ASI071. Only JPEG
   previews cross the Wi-Fi.
 - **A Wi-Fi drop no longer stops the mount.** The heartbeat now runs over localhost. Track and a
-  run carry on under the console's own guards while the page goes dark until the tunnel comes
+  run carry on under the console's own guards while the page goes dark until the link comes
   back. How to treat this is still an open decision.
 
 **What stays:**
 
 - The same two binaries and the same scope-link protocol.
 - INDI for the cameras and ASTAP for imaging solves.
-- The page, the API and all 32 MCP tools.
+- The page, the API and all 39 MCP tools.
 - ADR-0001's ownership split: the console owns pointing, the node drives the axes. Only where
   they run changes.
 
 **Not built yet:**
 
-- **The finder camera over INDI** (planned as spec 045). Today the scope node's finder camera
-  can only be a CSI module through `rpicam`, or the simulator. Until this lands, the Pi 5 runs
-  the existing CSI finder camera.
-- **Full-size CSI frames on a Pi 5** (spec 046, specified, not built). The Pi 5 pads each
-  frame row to a multiple of 128 bytes, where the node expects the Pi 3B+'s 64, so at the
-  OV5647's 1296 × 972 mode the node stalls with nothing logged. Spec 046 has the node learn
-  the stride from the camera listing.
 - **A power-loss service** that presses Stop through the console and then shuts the Pi down.
 - **Packaged install and deploy scripts.** Building and installing by hand is covered in the
   [scope node manual](guide/scope-node.md). The tooling that installs both programs on the Pi

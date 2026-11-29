@@ -49,7 +49,7 @@ move carries on. So:
 - Before you update the node, press **Stop** anyway, and check that its last line says the
   mount confirmed the stop.
 
-On the planned [Pi 5 rig](hardware.md#raspberry-pi-5-rig-planned), the console runs on the same
+On the [Pi 5 rig](hardware.md#raspberry-pi-5-rig), the console runs on the same
 Pi as the node, so a Wi-Fi drop no longer stops the mount: Track and an imaging run carry on
 under the console's own guards. How to handle that case is still an open design decision.
 
@@ -89,7 +89,8 @@ under the console's own guards. How to handle that case is still an open design 
 - The node's config file holds the token. Keep it mode `0600`; the node does not check. The
   console stores its copy
   in its session file, written with mode `0600`, and never returns it over the API.
-- On the Pi 5 plan both ends listen on localhost only, so the token never leaves the Pi.
+- On the Pi 5 rig the node listens on localhost only and the console reaches it there, so the
+  token never leaves the Pi.
 
 **INDI has no authentication.**
 
