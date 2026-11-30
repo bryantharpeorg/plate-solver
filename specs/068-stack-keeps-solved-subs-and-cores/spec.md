@@ -11,13 +11,16 @@ depends_on_landed: ["030-imaging-camera-link", "033-focus-reading-and-aid", "035
 # field night's subs and stacks with the repository's own code and the real imaging
 # solver, the night picture measured on 22 real pictures of the three kinds the page
 # shows, and the three stories built with every `lint` and `test` gate command passing at
-# the tip (plan.md § What was run and what was read). Every `path:line` here was read at
-# 21d5354a. The owner has not answered the five decisions; the scenarios are written to
-# their recommendations, which differ from the draft's on decisions 1 and 3. 030 is named
-# for the stand-in rig's synthetic imaging camera; 033 for the focus reading the gate
-# takes; 035 for the stack, whose FR-022, FR-029 and FR-037 this spec changes; 042, 059
-# and 060 because each last changed on `main` a file this spec writes (plan.md
-# § Refinement Record).
+# the tip (plan.md § What was run and what was read). Probe round 1 then built the three
+# stories from this trio alone on `probe/068-r1` (from 3a0cf290, tip 36205773): 0 blocking
+# and 4 clarity defects, folded the same day (US2-S7's γ, US2-S8, a third pixel in US2-S2
+# and US1-S4), each new scenario proven on `probe/068-r1` at 246f928e. Every `path:line`
+# here was read at 21d5354a. The owner has not answered the five decisions; the
+# scenarios are written to their recommendations, which differ from the draft's on
+# decisions 1 and 3. 030 is named for the stand-in rig's synthetic imaging camera; 033
+# for the focus reading the gate takes; 035 for the stack, whose FR-022, FR-029 and
+# FR-037 this spec changes; 042, 059 and 060 because each last changed on `main` a file
+# this spec writes (plan.md § Refinement Record).
 ---
 
 # Feature Specification: The Live Stack Keeps the Subs That Solve, and Its Picture Keeps the Cores
@@ -308,11 +311,13 @@ Every scenario shares these definitions.
   unless its `measure_script` (`crates/finder/tests/console/stack_loop.rs:69`) names an
   answer for the n-th measure, counted from 1 over the console's whole life; its
   `measure_log` (`crates/finder/tests/console/stack_loop.rs:70`) records each measure's
-  frame width and region. **A star measure of too few stars** is the answer
-  `Err(SolveError::TooFewStars { detail: Some("4 stars") })`. **The kept focus region**
-  is the one 033's focus aid keeps when `POST /api/imaging/focus` is sent
-  `{"tile":{"col":1,"row":1}}`, read back once the aid's view shows a reading and
-  `DELETE /api/imaging/focus` has stopped it: x 20, y 16, 20 × 16 in sensor pixels, as
+  frame width and region as the measure starts, and its `measure_wait`
+  (`crates/finder/tests/console/stack_loop.rs:71`), zero unless a test sets it, is how long
+  each measure then waits in the rig's time before it answers. **A star measure of too few
+  stars** is the answer `Err(SolveError::TooFewStars { detail: Some("4 stars") })`.
+  **The kept focus region** is the one 033's focus aid keeps when
+  `POST /api/imaging/focus` is sent `{"tile":{"col":1,"row":1}}`, read back once the aid's
+  view shows a reading and `DELETE /api/imaging/focus` has stopped it: x 20, y 16, 20 × 16 in sensor pixels, as
   `crates/finder/tests/console/stack_gate.rs:697` finds it. A request is sent as
   `crate::support::live::request` sends one; **waits until** means reading the stack's view
   every 100 ms, as `wait_stack` (`crates/finder/tests/console/stack_loop.rs:302`) does,
@@ -331,7 +336,8 @@ Every scenario shares these definitions.
   solve, 2.0 px × 2.16″ = 4.32″ and 2.7 px × 2.16″ = 5.832″, and 035's worked
   `round(255·asinh(5)/asinh(10))` = 197; the curve's bytes worked by hand from its
   definition in FR-004 (`asinh`, 255 counts, `SHOULDER` 0.5, and γ from the slope rule,
-  838.7 for US2-S1, 481.3 for US2-S3 and 79.8 for US2-S7), each at least 0.1 from a half;
+  838.7 for US2-S1, 481.3 for US2-S3 and 92.0 for US2-S7 and US2-S8), each at least 0.1
+  from a half;
   the night filter's bytes worked by hand from FR-007 and SVG's definitions of its
   primitives; the scenes' own values; and the README's and `DESIGN.md`'s words. No
   expected value comes from the code under test: no test reads `SHOULDER`,
@@ -357,6 +363,7 @@ gate's nextest command runs it; during development,
 1. **Given** the stand-in rig with the kept focus region, and the star measures after the focus aid's, counted from 1, answering too few stars at the 1st, 2nd, 3rd, 5th, 7th and 11th and 2.7 px at the 12th, **When** a committed test posts `{}` to `/api/imaging/stack`, waits until `stacked` is at least 8, sends `DELETE /api/imaging/stack` and reads its answer, `stack.json` and the solver's `measure_log`, **Then** it asserts that the answer's `stack.dropped.too_few_stars` is 0 and `stack.dropped.soft` 1, every other dropped reason but `unprocessed` 0, and `taken` equal to `stacked` plus `soft` plus `unprocessed`; that `stack.focus_median_arcsec` is 4.32 within 1e-9; that `stack.json`'s `reference.frame_id` is its first sub's `frame_id`, and its subs before the first `unprocessed` one, at least 9, are all `stacked` but the 7th, which is `soft`, the 1st with no `focus_arcsec`, the 7th with 5.832 and every other with 4.32, each within 1e-9; and that the star measures after the focus aid's, at least 13, were each of a 64-pixel-wide sub, the 2nd, 4th, 6th, 8th and 12th over the whole sub with no region and every other in the region x 20, y 16, 20 × 16.
 2. **Given** the stand-in rig with no focus region kept, its first four star measures answering too few stars, its next seven answering 2.0, 2.0, 2.0, 2.0, 2.7, 2.0 and 2.7 px, and its twelfth solve answering `SolveError::TooFewStars { detail: None }`, **When** a committed test posts `{}` to `/api/imaging/stack`, waits until `last.frame_id` is at least 12, sends `DELETE /api/imaging/stack` and reads its answer, `stack.json` and the `measure_log`, **Then** it asserts that `stack.dropped.too_few_stars` is 1 and `stack.dropped.soft` 1, and `stack.focus_median_arcsec` is 4.32 within 1e-9; that `stack.json`'s first twelve subs are frames 1 to 12 in order, 1 to 10 `stacked`, 11 `soft` and 12 `too_few_stars`; that subs 1 to 4 and 12 have no `focus_arcsec`, subs 9 and 11 have 5.832 and subs 5 to 8 and 10 have 4.32, each within 1e-9; and that the first eleven star measures were of the whole sub, with no region.
 3. **Given** the finder README, **When** a committed test reads it and joins its white space, **Then** it asserts that it holds ``- `too_few_stars`: the imaging solve found too few stars.`` and `it is taken in the console's kept focus region when that region lies inside the sub and holds enough stars to measure, otherwise over the whole sub. A sub with too few stars to measure even over the whole sub has no focus reading and is stacked as with the gate off; it is not one of the readings the median counts.`, and no longer holds `the solve or focus reading found too few stars`.
+4. **Given** the stand-in rig with the kept focus region, the first star measure after the focus aid's answering too few stars and every star measure after the aid's waiting 30 s (`measure_wait`), **When** a committed test posts `{}` to `/api/imaging/stack`, waits until the `measure_log` holds two measures after the aid's, and sends `DELETE /api/imaging/stack` within a 1 s `tokio::time::timeout`, **Then** it asserts that the second measure after the aid's had no region, that the answer came within 1 s, that `stack.stacked` is 0 and that `stack.dropped.unprocessed` is at least 1.
 
 ### User Story 2 - The stack's picture keeps the cores (Priority: P2)
 
@@ -374,12 +381,13 @@ gate's nextest command runs it; during development,
 **Acceptance Scenarios**:
 
 1. **Given** a grey picture holding 500 in its first 100 pixels, row by row from the top left, and 250, 1500, 4000, 6000 and 20000 at (10, 40), (20, 40), (30, 40), (40, 40) and (50, 40), **When** a committed test tones it with `display::tone_rolled`, **Then** it asserts that the pixels at (0, 0), (10, 40), (20, 40), (30, 40), (40, 40), (50, 40) and (60, 40) are exactly `[221, 221, 221]`, `[197, 197, 197]`, `[233, 233, 233]`, `[242, 242, 242]`, `[245, 245, 245]`, `[255, 255, 255]` and `[0, 0, 0]`.
-2. **Given** a grey picture holding 500 in its first 100 pixels and 250 at (10, 40), **When** a committed test tones it with `display::tone_rolled`, **Then** it asserts that the pixels at (0, 0), (10, 40) and (60, 40) are exactly `[255, 255, 255]`, `[197, 197, 197]` and `[0, 0, 0]`.
+2. **Given** a grey picture holding 500 in its first 100 pixels, 250 at (10, 40) and 400 at (20, 40), **When** a committed test tones it with `display::tone_rolled`, **Then** it asserts that the pixels at (0, 0), (10, 40), (20, 40) and (60, 40) are exactly `[255, 255, 255]`, `[197, 197, 197]`, `[236, 236, 236]` and `[0, 0, 0]`.
 3. **Given** a grey picture holding 400 over the 20 × 20 square from (22, 12), four stars of 30000 at (30, 20), (33, 20), (30, 23) and (33, 23), and saddles of 1200 at (31, 20), (32, 20), (31, 23), (32, 23), (30, 21), (30, 22), (33, 21) and (33, 22), **When** a committed test tones it with `display::tone_rolled` and with `display::tone`, **Then** it asserts that with `tone_rolled` each star is exactly `[255, 255, 255]`, each saddle `[222, 222, 222]` and (31, 21) `[163, 163, 163]`; and that with `tone` every star and every saddle is `[255, 255, 255]`.
 4. **Given** the stand-in rig with the scene camera, **When** a committed test posts `{}` to `/api/imaging/stack`, waits until `stacked` is at least 2, sends `DELETE /api/imaging/stack` and decodes `runs/<id>/stack.png`, **Then** it asserts that in each of its three channels at least 1 and at most 4 pixels are 255.
 5. **Given** the finder README, **When** a committed test reads it and joins its white space, **Then** it asserts that it holds `A pixel whose brightest channel passes half of that span reaches the top of the range only at the stack's brightest value, keeping its colour, so star cores and a bright nebula's core are not clipped to white; every other pixel is as the `asinh` curve alone makes it.` and `its brightest values kept as the page's are.`
 6. **Given** the stand-in rig with the scene camera, **When** a committed test posts `{}` to `/api/imaging/stack`, waits until `stacked` is at least 2, sends `DELETE /api/imaging/stack`, then `GET /api/imaging/stack/preview.jpg`, and decodes that JPEG and `runs/<id>/stack.png`, **Then** it asserts that the request answers 200, that the two pictures have the same size, and that over the star's 2 × 2 block, columns 32 and 33 of rows 24 and 25, the JPEG's mean in each channel is within 10 of `stack.png`'s.
 7. **Given** a 64 × 48 `display::Reduced`, every pixel covered, 600 in all three channels of its first 100 pixels, row by row from the top left, red 8000, green 4000 and blue 2000 at (20, 40), and 0 elsewhere, **When** a committed test tones it with `display::tone_rolled`, flat planes, gains `[1.0, 1.0, 2.0]` and stretch 10, **Then** it asserts that the pixels at (0, 0), (20, 40) and (60, 40) are exactly `[175, 175, 227]`, `[255, 219, 219]` and `[0, 0, 0]`.
+8. **Given** a 64 × 48 `display::Reduced`, every pixel covered, 600 in all three channels of its first 100 pixels, row by row from the top left, red 2000, green 4000 and blue 4000 at (20, 40), and 0 elsewhere, **When** a committed test tones it with `display::tone_rolled`, flat planes, gains `[1.0, 1.0, 2.0]` and stretch 10, **Then** it asserts that the pixels at (0, 0), (20, 40) and (60, 40) are exactly `[175, 175, 227]`, `[183, 219, 255]` and `[0, 0, 0]`.
 
 ### User Story 3 - A picture's faint half shows at night (Priority: P3)
 
@@ -420,7 +428,7 @@ on a red screen, and a picture's detail is what the observer checks at the teles
 - **A sub that does not solve** for too few stars: `too_few_stars`, a solve miss (035
   FR-025), as today; the only `too_few_stars` left.
 - **A stop while the whole sub is read**: `unprocessed`, as a stop during the region's
-  read is today.
+  read is today (US1-S4).
 - **A picture with no value above today's white** (a flat field, or more than 0.1 % of
   the picture at its brightest value): today's picture, byte for byte (US2-S2).
 - **A picture with no covered pixel**: black, as today.
@@ -432,7 +440,7 @@ on a red screen, and a picture's detail is what the observer checks at the teles
   the stack's brightest; they show at the top, each its own disc, with the nebula between
   them below it.
 - **Gains**: the top is taken after the gains, one for the three channels, so a raised
-  channel rises with the others and a pixel keeps the colour its gains give it (US2-S7).
+  channel rises with the others and a pixel keeps the colour its gains give it (US2-S8).
 - **A sky brighter than 0.03 of luminance at night** (twilight, the Moon, a picture left
   unstretched): it is lifted to red as the rest is; today's filter shows it too, dimmer.
 - **Hold to see colour at night**: the held picture leaves `.photo` and shows its colours
@@ -598,8 +606,8 @@ US3:
 ```
 
 Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe size (plan.md
-§ Plan traps 1): US1 the gate, 14,528 B on the probe; US2 the picture, 20,379 B; US3 the
-night picture, 9,309 B. US2 merges after US1: both write
+§ Plan traps 1): US1 the gate, 16,385 B on probe round 1 with its fold; US2 the picture,
+21,355 B; US3 the night picture, 10,235 B. US2 merges after US1: both write
 `crates/finder/src/imaging/stack/service.rs`, the README's `## Live stack` and
 `crates/finder/tests/console/main.rs`. Plain `depends_on` would order them without putting
 US1's code in US2's base. US3 shares no file with either and stands alone. The picture's

@@ -7,14 +7,16 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at 21d5354a;
 - this spec is re-anchored on whichever of 065, 066, 067 and any later page spec has
-  landed: not met until the flip;
-- the owner decisions in spec.md are answered and the approvals given: not met;
-- a cynical review of this trio, folded: round 1 folded; a second round is the operator
-  seat's call;
-- every story has been probe-built from this text: not met (the stories were built on
-  `probe/068` while the text was written);
-- the page half has run once: met on `probe/068`'s tip 02e9f8bd (Vitest 634 of 634,
-  `CI=1 npm run e2e` 46 of 46);
+  landed: met while `main` is 21d5354a (none has landed); if one lands before the flip,
+  waits for that re-anchor;
+- the owner decisions in spec.md are answered and the approvals given: not met, waits for
+  the owner's answers and the flip;
+- a cynical review of this trio, folded: met, round 1 folded;
+- every story has been probe-built from this text: met, probe round 1 on `probe/068-r1`
+  (tip 36205773; 0 blocking, 4 clarity), its four defects folded and the new scenarios
+  proven at 246f928e;
+- the page half has run once: met on `probe/068`'s tip 02e9f8bd, on `probe/068-r1`'s
+  36205773 and on its fold's 246f928e (Vitest 634 of 634, `CI=1 npm run e2e` 46 of 46);
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
@@ -47,9 +49,10 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 
 ### Tests first
 
-- [ ] T001 [US1] Create `crates/finder/tests/console/stack_unmeasured.rs` with US1-S1 and
-  US1-S2 under `#[tokio::test(start_paused = true)]` on the stand-in rig of spec.md § User
-  Scenarios (`crate::stack_loop::{stand_in_rig, wait_stack, Rig, Scripted, ScriptedSolver}`,
+- [ ] T001 [US1] Create `crates/finder/tests/console/stack_unmeasured.rs` with US1-S1,
+  US1-S2 and US1-S4 under `#[tokio::test(start_paused = true)]` on the stand-in rig of
+  spec.md § User Scenarios
+  (`crate::stack_loop::{stand_in_rig, wait_stack, Rig, Scripted, ScriptedSolver}`,
   no camera of its own; requests through `crate::support::live::request`), and US1-S3
   under `#[test]`, reading `concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")` with its
   white space joined. Script the star measures through `ScriptedSolver`'s
@@ -58,11 +61,16 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
   `GET /api/imaging` every 100 ms until `focus.aid.readings` is at least 1, stop it with
   `DELETE /api/imaging/focus`, check the kept region, then push the answers for the
   measures after the `measure_log`'s length as US1-S1 numbers them, the whole sub's reads
-  among them (plan.md § Plan traps 3). Read `stack.json` from `runs/<id>/` under the rig's
-  `root`. Add `mod stack_unmeasured;` to `crates/finder/tests/console/main.rs` after
-  `mod stack_reject;`. On 21d5354a's source all three fail: US1-S1 with
-  `dropped.too_few_stars` 6, US1-S2 with 5, US1-S3 on the README's old line; with T002's
-  match but no whole-sub read, US1-S1 fails with `soft` 0 (run).
+  among them (plan.md § Plan traps 3). For US1-S4, keep the region the same way, push too
+  few stars for the first measure after the aid's, set `ScriptedSolver`'s `measure_wait` to
+  30 s, post `{}`, read the `measure_log` every 100 ms until it holds two measures after
+  the aid's, and send the `DELETE` inside a 1 s `tokio::time::timeout`. Read `stack.json`
+  from `runs/<id>/` under the rig's `root`. Add `mod stack_unmeasured;` to
+  `crates/finder/tests/console/main.rs` after `mod stack_reject;`. On 21d5354a's source
+  all four fail: US1-S1 with `dropped.too_few_stars` 6, US1-S2 with 5, US1-S3 on the
+  README's old line, US1-S4 with its second measure in the kept region where it expects
+  none; with T002's match but no whole-sub read, US1-S1 fails with `soft` 0; with the
+  whole sub's read not under the stop, US1-S4 fails on its 1 s timeout (run).
 
 ### Implementation
 
@@ -94,9 +102,9 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 ### Tests first
 
 - [ ] T006 [US2] Create `crates/finder/tests/console/stack_picture.rs` with US2-S1,
-  US2-S2, US2-S3, US2-S5 and US2-S7 under `#[test]` and US2-S4 and US2-S6 under
-  `#[tokio::test(start_paused = true)]`. For US2-S1, US2-S2, US2-S3 and US2-S7 build each
-  picture as a `finder::imaging::stack::display::Reduced` over a
+  US2-S2, US2-S3, US2-S5, US2-S7 and US2-S8 under `#[test]` and US2-S4 and US2-S6 under
+  `#[tokio::test(start_paused = true)]`. For US2-S1, US2-S2, US2-S3, US2-S7 and US2-S8
+  build each picture as a `finder::imaging::stack::display::Reduced` over a
   `finder::imaging::stack::Colour::new(64, 48)`, every pixel covered, and tone it with
   flat `display::Plane`s, the scenario's gains and stretch 10. For US2-S4 and US2-S6 give
   `crate::stack_loop::stand_in_rig` a camera of the test's own that wraps
@@ -110,7 +118,9 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
   `crates/finder/tests/console/main.rs` after `mod stack_loop;`. On US1's tip the file
   does not build (`tone_rolled` is absent); with the function but `stack.png` left on
   `tone`, US2-S4 fails with 5 pixels at 255; with the live picture left on `tone`, US2-S6
-  fails, the star's block 245.25 against 210.75 (run).
+  fails, the star's block 245.25 against 210.75; with `top` taken before the gains,
+  US2-S8 fails, `(0, 0)` `[178, 178, 231]`; with no `tone` for a `top` at most `span`,
+  US2-S2 fails, (20, 40) `[238, 238, 238]` (run).
 
 ### Implementation
 

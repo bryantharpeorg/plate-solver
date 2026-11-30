@@ -27,9 +27,9 @@ stack holds and changes nothing below half today's white**; and **at night the s
 black and the rest is lifted, in the one filter every photograph already takes**.
 
 Three stories: the gate, with the README's reason lines; the picture, with the README's
-display words; the night picture, in the page's filter with `DESIGN.md`'s words. On the
-probe they measure 14,528 B, 20,379 B and 9,309 B, at most 42.0 % of 65,536 B at the
-factory's 1.35 times (§ Plan traps 1).
+display words; the night picture, in the page's filter with `DESIGN.md`'s words. Built
+from this text by probe round 1, with its fold, they measure 16,385 B, 21,355 B and
+10,235 B, at most 44.0 % of 65,536 B at the factory's 1.35 times (§ Plan traps 1).
 
 ## Technical Context
 
@@ -43,13 +43,13 @@ factory's 1.35 times (§ Plan traps 1).
 `focus_arcsec`, as with the gate off. `stack.png` changes its bytes, `stack.fits` none.
 
 **Testing**:
-- `crates/finder/tests/console/stack_unmeasured.rs` (new, US1): US1-S1 and US1-S2 on the
-  stand-in rig under `#[tokio::test(start_paused = true)]`, US1-S3 under `#[test]`;
+- `crates/finder/tests/console/stack_unmeasured.rs` (new, US1): US1-S1, US1-S2 and US1-S4
+  on the stand-in rig under `#[tokio::test(start_paused = true)]`, US1-S3 under `#[test]`;
   `crates/finder/tests/console/stack_gate.rs` (existing, two literals replaced, owner
   approval 1).
-- `crates/finder/tests/console/stack_picture.rs` (new, US2): US2-S1 to US2-S3, US2-S5 and
-  US2-S7 under `#[test]`, US2-S4 and US2-S6 on the stand-in rig with the scene camera under
-  `#[tokio::test(start_paused = true)]`.
+- `crates/finder/tests/console/stack_picture.rs` (new, US2): US2-S1 to US2-S3, US2-S5,
+  US2-S7 and US2-S8 under `#[test]`, US2-S4 and US2-S6 on the stand-in rig with the scene
+  camera under `#[tokio::test(start_paused = true)]`.
 - `crates/finder/web/src/nightPicture.test.ts` (new, US3, Vitest): US3-S1 and US3-S2;
   `crates/finder/web/e2e/night-picture.spec.ts` (new, US3, Playwright in the `default`
   project): US3-S3 and US3-S4.
@@ -391,6 +391,37 @@ the whole workspace (1,681 of 1,681) and the doc tests passed; in `crates/finder
 the dist check passed, and `CI=1 npm run e2e`, with the gates' Playwright browser cache,
 passed (§ Prerequisites 6).
 
+**Probe round 1, from this trio alone** (run; the operator's `probe-068-r1-logs` and the
+round's report). `probe/068-r1` from 3a0cf290 (21d5354a and this trio): 11f17a29 and
+27527a7c US1, 8ca2b619 and dac52a14 US2, 79cd8361 and 36205773 US3, built from spec.md,
+plan.md and tasks.md alone. 0 blocking and 4 clarity defects; every scenario's bytes
+matched an independent working of FR-004 and FR-007, § Interfaces compiled as written,
+and each story's tests failed before it as tasks.md says. Each story's whole diff from its
+own base: US1 15,099 B, US2 20,612 B, US3 10,235 B. At 36205773 every command
+`ergane.yaml` names passed: nextest 1,681 of 1,681, Vitest 634 of 634 in 71 files and
+`CI=1 npm run e2e` 46 of 46 among them. Of its mutations 26 bit and four survived: a stop
+not abandoning the whole sub's read, `top` taken before the gains, no `tone` for a `top`
+at most `span` (in two forms), and γ from 10 halvings.
+
+**The fold of probe round 1** (run, logs `fold-probe-r1-*`). US2-S7's γ in spec.md's
+oracles is 92.0, as FR-004 gives it (79.8 would draw `(0, 0)` `[174, 174, 226]`), and
+every number here that FR-004 gives from a scene or from a stack's span and top was
+checked against a fresh working of it (log `fold-probe-r1-01-oracle`): the scenarios'
+bytes and γ, the mutations' bytes, and the night's three stacks' γ (1729, 261, 600) and
+today's white (219, 224, 221); the dips and shares measured on the night's pictures were
+not run again. US1-S4, US2-S8 and US2-S2's third pixel were committed on `probe/068-r1`,
+tests only: be4359ac (US1) and 246f928e (US2). Each passed on the code and failed under
+the mutation round 1 found surviving: US1-S4 on its 1 s timeout with the whole sub's read not under the stop (and on
+21d5354a's gate, its second measure in the kept region); US2-S8 with `top` taken before
+the gains, `(0, 0)` `[178, 178, 231]`; US2-S2 with no `tone` for a `top` at most `span`,
+or `top` forced above `span`, (20, 40) `[238, 238, 238]`. Round 1's US1 and US2 mutations,
+run again at 246f928e, all bit but γ from 10 halvings (§ Read from the diff); US3's six
+stand, its files untouched. Each story's whole diff with the fold, from its own base: US1
+16,385 B, US2 21,355 B, US3 10,235 B. At 246f928e each story's focused commands passed
+three times, and every gate command passed: fmt, clippy, both `cargo doc` runs, nextest
+1,683 of 1,683, the doc tests; `npm ci --offline`, the typecheck, Prettier, Vitest 634 of
+634 in 71 files, the build, the dist check and `CI=1 npm run e2e` 46 of 46.
+
 **Read, not run:** that MCP's `get_stack` shows the new picture (it shrinks the kept
 picture that US2-S6 decodes, `crates/finder/src/imaging/stack/service.rs:669`); that an
 imaging run's stack takes the same gate (it starts the stack with
@@ -402,10 +433,13 @@ night filter as Chromium does.
 
 - FR-002's "no new key, reason or word": US1-S2 asserts the counts and US1-S3 the README;
   the absence of a new view key is read in the diff (`Dropped` and `StackView` unchanged).
-- FR-004's γ to a relative 1e-6 or better: US2-S1's bytes hold for any γ within 1e-3 of
-  838.7; the bisection's 200 halvings are read in the diff. FR-004's `top` from the same f32
-  values as the percentiles: no integer scene can tell f32 from f64, so it is read in the
-  diff (`levels` takes both from one list).
+- FR-004's γ to a relative 1e-6 or better: the scenarios' bytes hold for any γ from 4.1 %
+  below to 6.4 % above the slope rule's (US2-S1, the tightest: 804.3 to 892.6 against
+  838.7, worked from FR-004), so a coarse γ passes them (probe round 1: γ from 10
+  halvings, 1.3 % off on US2-S1, passed every scenario); the bisection's 200 halvings are
+  read in the diff. FR-004's `top` from the same f32 values as the percentiles: no integer
+  scene can tell f32 from f64, so it is read in the diff (`levels` takes both from one
+  list).
 - FR-005 for MCP's `get_stack`: it shrinks the kept picture (035 FR-030), which US2-S6
   checks at its making.
 - FR-007's comment sentence in `index.html` and that no other page file changes: read in
@@ -521,20 +555,25 @@ The two filter primitives in `crates/finder/web/index.html` and the build in
 1. **The earlier specs have landed:** every spec in `depends_on_landed`. Met: each is on
    `main` at 21d5354a.
 2. **This spec is re-anchored on whichever of 065, 066, 067 and any later page spec has
-   landed.** Not met until the flip: re-read every file of § Project Structure and every
-   test of § Shapes on the landed `main`, move every `path:line`, name the landed stories
-   in the record's `shared_writes`, add their specs to `depends_on_landed`, and run the
-   validator and preflight again.
+   landed.** Met while `main` is 21d5354a, as it was at probe round 1's fold: none of them
+   has landed. If one lands before the flip, this waits for that re-anchor: re-read every
+   file of § Project Structure and every test of § Shapes on the landed `main`, move every
+   `path:line`, name the landed stories in the record's `shared_writes`, add their specs to
+   `depends_on_landed`, and run the validator and preflight again.
 3. **The owner decisions are answered and the owner approvals given** (spec.md § Owner
-   decisions, § Owner approvals). Not met: decisions 1 and 3 now recommend other answers
-   than the mockups of 11-30 showed, and decision 5 is new.
-4. **A cynical review** of this trio, folded. Round 1 (0 blockers, 3 majors, 7 minors) is
-   folded here; whether a second round runs is the operator seat's call.
+   decisions, § Owner approvals). Not met: waits for the owner's answers and the flip;
+   decisions 1 and 3 now recommend other answers than the mockups of 11-30 showed, and
+   decision 5 is new.
+4. **A cynical review** of this trio, folded. Met: round 1 (0 blockers, 3 majors, 7
+   minors) is folded here (§ Refinement Record); a second round would be the operator
+   seat's call.
 5. **Probe builds.** A probe round builds the stories from this text alone, and its
-   defects are folded. Not met: the stories were built on `probe/068` while the text was
-   written.
-6. **The page half has run once.** Met on the probe's tip, 02e9f8bd: Vitest 634 of 634 and
-   `CI=1 npm run e2e` (§ What was run); a probe round runs it again on its own tip.
+   defects are folded. Met: round 1 built all three on `probe/068-r1` from 3a0cf290 (tip
+   36205773; 0 blocking, 4 clarity), and its four defects are folded here, the new
+   scenarios proven on `probe/068-r1` at 246f928e (§ What was run).
+6. **The page half has run once.** Met on the probe's tip, 02e9f8bd, on probe round 1's
+   tip, 36205773, and on its fold's, 246f928e: Vitest 634 of 634 and `CI=1 npm run e2e` 46
+   of 46 each time (§ What was run).
 7. **No operator-staged files are needed.** Met: no story reads a file outside the
    repository.
 
@@ -568,10 +607,10 @@ in red while the sky stays black; Hold to see colour shows the colours as before
 
 1. **The story size.** Mechanism: a story's whole diff is judged up to 64 KiB, and the
    factory's builds have run up to 1.35 times a probe's; the line is 60 % of 65,536 B at
-   that overrun, 39,321 B, or 29,127 B on the probe. US2 is the largest, 20,379 B on the
-   probe, 42.0 % at the overrun (8,748 B under the line); US1 14,528 B, 29.9 %; US3 9,309
-   B, 19.2 %. Check: the record's `writes`, and the story's diff against § What was run's
-   sizes.
+   that overrun, 39,321 B, or 29,127 B on the probe. US2 is the largest, 21,355 B on probe
+   round 1 with its fold, 44.0 % at the overrun (7,772 B under the line); US1 16,385 B,
+   33.8 %; US3 10,235 B, 21.1 %. Check: the record's `writes`, and the story's diff against
+   § What was run's sizes.
 2. **The layout test** (`crates/finder/tests/layout/main.rs:154`). Mechanism: a test
    binary's `main.rs` may hold only `mod` lines of lower-case letters and `_`. Check:
    `mod stack_unmeasured;` after `mod stack_reject;` (US1) and `mod stack_picture;` after
@@ -581,7 +620,8 @@ in red while the sky stays black; Hold to see colour shows the colours as before
    the console's start; the focus aid's frames are measured too, and a sub whose kept
    region answers too few stars is measured again over the whole sub. Check: US1-S1 reads
    the `measure_log`'s length once the aid has stopped and scripts the measures after it,
-   the whole sub's reads included, as US1-S1 numbers them.
+   the whole sub's reads included, as US1-S1 numbers them; US1-S4 counts from the same
+   length.
 4. **The two literals and nothing else.** Mechanism: the oracle rule forbids editing an
    existing test beyond what the spec names. Check: the diff of `stack_gate.rs` is the two
    lines, `1` to `0`.
@@ -591,11 +631,12 @@ in red while the sky stays black; Hold to see colour shows the colours as before
 6. **The rise divides by `1 − T(j)`, `top − j`, `span` and T(M).** Mechanism: `span` is at
    least 1.0 (035 FR-028), T(j) is below 1 for `SHOULDER` below 1, `top` above `span`
    exceeds j, and M above j makes T(M) positive; a `top` no larger than `span` takes `tone`
-   before any matters. Check: US2-S2.
+   before any matters. Check: US2-S2, whose 400 at (20, 40) lies between the shoulder and
+   the white: `tone`'s 236 where the rise would draw 238.
 7. **A half in a worked byte.** Mechanism: `round` of a value near .5 can fall either way
    with a γ a hair different. Check: US2-S1's bytes are 220.69, 196.67, 233.32, 241.95,
-   245.31 and 255 before rounding, US2-S3's 255, 221.98 and 163.20, US2-S7's 175.04,
-   226.95 and 218.89.
+   245.31 and 255 before rounding, US2-S2's 236.14, US2-S3's 255, 221.98 and 163.20,
+   US2-S7's 175.04, 226.95 and 218.89, and US2-S8's 175.04, 226.95, 182.80, 218.89 and 255.
 8. **The scene camera's frame.** Mechanism: the stand-in's synthetic frames are a ramp, so
    no value stands above the white; US2-S4 and US2-S6 rewrite each sub's samples by column
    and row before the console reads them, keeping the frame's size, Bayer pattern, timing
@@ -656,7 +697,13 @@ built; decision 3 re-measured with knee 0.9, two shoulders and a colour-keeping 
 now recommended and built; US2-S6 proves the live picture and US2-S7 a coloured pixel; the
 night picture of the owner's 11-30 proposal measured on 22 real pictures and built as US3;
 the probe's tip, 02e9f8bd, passed every `lint` and `test` gate command, each story's tests
-failing before it and one mutation per FR bitten. Writes come from the task text. Shared
+failing before it and one mutation per FR bitten. Probe round 1 then built the three
+stories from this text alone on `probe/068-r1` (from 3a0cf290, tip 36205773; 0 blocking,
+4 clarity), and a fold session folded its four defects the same day: US2-S7's γ in
+spec.md's oracles, US2-S8 (the top after the gains), a third pixel in US2-S2 (the
+fallback at `top` at most `span`) and US1-S4 (a stop during the whole sub's read), each
+committed on `probe/068-r1` (246f928e), passing on the code and failing under the
+mutation round 1 found surviving. Writes come from the task text. Shared
 writes name the spec story that last wrote the same file on `main`; within the spec, US2's
 files written by US1 are ordered by `depends_on_merged`; 065, 066, 067 and later page specs
 are re-anchored at the flip (§ Prerequisites 2). `crates/finder/web/index.html` was last
@@ -687,6 +734,11 @@ stories:
         disposition: add
         assertion: "README white space joined holds '- `too_few_stars`: the imaging solve found too few stars.' and 'it is taken in the console's kept focus region when that region lies inside the sub and holds enough stars to measure, otherwise over the whole sub. A sub with too few stars to measure even over the whole sub has no focus reading and is stacked as with the gate off; it is not one of the readings the median counts.', and not 'the solve or focus reading found too few stars'"
         decision: "spec.md:US1-S3"
+      - path: crates/finder/tests/console/stack_unmeasured.rs
+        status: new
+        disposition: add
+        assertion: "stand-in rig with the kept focus region; the first star measure after the aid's answers too few stars, every measure after the aid's waits 30 s (measure_wait); POST /api/imaging/stack {}, wait until the measure_log holds two measures after the aid's, DELETE /api/imaging/stack within a 1 s tokio::time::timeout: the second measure after the aid's had no region, the answer came within 1 s, stack.stacked 0, stack.dropped.unprocessed >= 1"
+        decision: "spec.md:US1-S4"
       - path: crates/finder/tests/console/stack_gate.rs
         status: existing
         disposition: replace
@@ -753,7 +805,7 @@ stories:
       - path: crates/finder/tests/console/stack_picture.rs
         status: new
         disposition: add
-        assertion: "grey picture, 500 in its first 100 pixels and 250 at (10,40); tone_rolled: (0,0) [255;3], (10,40) [197;3], (60,40) [0;3]"
+        assertion: "grey picture, 500 in its first 100 pixels, 250 at (10,40) and 400 at (20,40); tone_rolled: (0,0) [255;3], (10,40) [197;3], (20,40) [236;3], (60,40) [0;3]"
         decision: "spec.md:US2-S2"
       - path: crates/finder/tests/console/stack_picture.rs
         status: new
@@ -780,6 +832,11 @@ stories:
         disposition: add
         assertion: "64 x 48 Reduced, all covered, 600 in all three channels of its first 100 pixels, red 8000, green 4000, blue 2000 at (20,40), 0 elsewhere; tone_rolled with flat planes, gains [1, 1, 2], stretch 10: (0,0) [175, 175, 227], (20,40) [255, 219, 219], (60,40) [0, 0, 0]"
         decision: "spec.md:US2-S7"
+      - path: crates/finder/tests/console/stack_picture.rs
+        status: new
+        disposition: add
+        assertion: "64 x 48 Reduced, all covered, 600 in all three channels of its first 100 pixels, red 2000, green 4000, blue 4000 at (20,40), 0 elsewhere; tone_rolled with flat planes, gains [1, 1, 2], stretch 10: (0,0) [175, 175, 227], (20,40) [183, 219, 255], (60,40) [0, 0, 0]"
+        decision: "spec.md:US2-S8"
       - path: crates/finder/tests/console/stack_display.rs
         status: existing
         disposition: preserve
