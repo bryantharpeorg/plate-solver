@@ -7,17 +7,17 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at 21d5354a;
 - `main` is still as read: met at 21d5354a when drafted;
-- the owner decisions in spec.md are settled: not met, three open, each with its
-  recommendation, which the scenarios are written to;
-- the story has been probe-built from this text: not met;
+- the owner decisions in spec.md are settled: met, the owner answered all three on
+  2026-11-30, and the scenarios are written to the answers;
+- the stories have been probe-built from this text: not met;
 - no operator-staged file is needed: met.
 
-**Rules for the story:**
+**Rules for both stories:**
 - Never edit a golden, fixture, `crates/scope-node/tests/support/`, `scripts/ci/`,
   `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or `.specify/`. Of the existing
   tests, change only the eight lines plan.md § Interfaces names (spec.md owner approval
   3). If any other existing test fails, stop and escalate with its exact output.
-- Write only the files the tasks name; they are the story's `writes` in plan.md
+- Write only the files the tasks name; they are each story's `writes` in plan.md
   § Refinement Record. A story that needs another file escalates.
 - `crates/finder`, `crates/simulator`, `crates/scope-link`, `proto/`, the plate
   solver's crates and the databases are never touched.
@@ -62,11 +62,34 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
   unchanged and green, then commit the green story (FR-001 to FR-003; US1-S1, US1-S2,
   US1-S3, US1-S4, US1-S5, US1-S6, US1-S7).
 
+## Phase 2: User Story 2 - A refusal fails with the camera's own words (Priority: P2)
+
+### Tests first
+
+- [ ] T006 [US2] In `crates/scope-node/tests/indi_region_answer.rs`, add one test,
+  `a_refusal_fails_with_the_camera_s_own_words` under
+  `#[tokio::test(start_paused = true)]`, playing US2-S1's script to its end with
+  `Scripts::finish` and comparing each change's whole `Result` with `assert_eq!`, its
+  `message` elements written whole in the script as plan.md § Interfaces gives them;
+  change no other test. Before T007 it fails (run: at US1's tip the first refusal reads
+  `the camera refused CCD_FRAME: `).
+
+### Implementation
+
+- [ ] T007 [US2] In `crates/scope-node/src/imaging/indi/mod.rs`, add `words` after
+  `parse_number`, read a `message` element's words with it in `Devices::record`, give
+  `Device`'s `message` its new doc comment, and start `message_of` from
+  `words(element.attr("message"))`, as plan.md § Interfaces (US2) gives them (FR-004).
+- [ ] T008 [US2] Run the `lint` and `test` gates with every other test unchanged and
+  green, then commit the green story (FR-004; US2-S1).
+
 ## Execution Order
 
 ```text
-US1
+US1 -> US2 (depends_on_merged)
 ```
 
 - **US1** starts from a `main` that holds every spec of `depends_on_landed`.
+- **US2** starts from a `main` that holds US1: it adds a test to US1's new test file,
+  changes the adapter US1 changes, and its first refusal is judged by US1's rule.
 - **`[P]`** marks nothing here: the implementation follows the tests.

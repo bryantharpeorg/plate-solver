@@ -16,14 +16,18 @@ answers a `CCD_BINNING` write with its echo, a `CCD_FRAME` holding the region it
 check's put-back of the whole sensor was answered with the focus region, the console kept
 it and the imaging run refused it.
 
-One story, one general rule: **a vector's answer is the camera's last word on it, the
-last message of the awaited property once that property has been quiet for 500 ms
-(`ANSWER_QUIET`), within the vector's 5 s; the next vector is sent only then.** A device
-program sends a write's messages back to back, echo first and verdict last, so the rule
-needs no list of drivers and no count of re-sent messages (spec.md § Owner decisions, with
-the seven rules measured). A new node test file plays the deployed orders,
-`crates/scope-node/README.md` says how a settings change is answered, and eight lines of
-four existing tests move by the quiet. The story's diff is about 41.2 % of 65,536 B on the
+US1, one general rule, the owner's answer to decision 1: **a vector's answer is the
+camera's last word on it, the last message of the awaited property once that property
+has been quiet for 500 ms (`ANSWER_QUIET`), within the vector's 5 s; the next vector is
+sent only then.** A device program sends a write's messages back to back, echo first and
+verdict last, so the rule needs no list of drivers and no count of re-sent messages
+(spec.md § Owner decisions, with the seven rules measured). A new node test file plays
+the deployed orders, `crates/scope-node/README.md` says how a settings change is
+answered, and eight lines of four existing tests move by the quiet.
+
+US2, the owner's ask of the same day: a refusal fails with the camera's own words, read
+from the `message` attribute where INDI carries them, not from a `message` element's
+text, which is empty. The stories' diffs are about 41.2 % and 7.0 % of 65,536 B on the
 probe's commits (§ Plan traps 2).
 
 ## Technical Context
@@ -35,7 +39,7 @@ probe's commits (§ Plan traps 2).
 **Storage**: none.
 
 **Testing**: `crates/scope-node/tests/indi_region_answer.rs` (new): `mod support;`, the
-INDI rig of spec.md § User Scenarios, US1-S1 to US1-S5 and US1-S7 under
+INDI rig of spec.md § User Scenarios, US1-S1 to US1-S5, US1-S7 and US2-S1 under
 `#[tokio::test(start_paused = true)]` and US1-S6 under `#[test]`.
 
 **Target Platform**: the scope node on the rig, a client of `indiserver` and
@@ -48,9 +52,9 @@ INDI rig of spec.md § User Scenarios, US1-S1 to US1-S5 and US1-S7 under
 - `RUSTFLAGS="-D warnings"`, `--all-features` clippy, and rustdoc with warnings denied.
 - No test uses a camera, an INDI server, Docker or the network.
 
-**Scale/Scope**: one story; one changed Rust file (`crates/scope-node/src/imaging/indi/mod.rs`,
-about 60 lines), one new test file, one README paragraph, eight lines of four existing
-test files.
+**Scale/Scope**: two stories; one changed Rust file
+(`crates/scope-node/src/imaging/indi/mod.rs`, about 60 lines for US1 and 15 for US2), one
+new test file, one README paragraph, eight lines of four existing test files.
 
 ## Constitution Check
 
@@ -60,7 +64,7 @@ test files.
 |---|---|
 | I. Agreeing with cedar is correctness | No solver, detection or numerics code is touched. The behaviour is grounded in the deployed packages, read in their binaries (`ASIBase::UpdateCCDBin`, `ASIBase::UpdateCCDFrame`, libindi's `CCD::ISNewNumber`), and in INDI's CCD simulator, run here on libindi 1.9.9 (§ What was run and what was read). |
 | II. Never weaken a gate | No golden, fixture, `tests/support/` file, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Eight lines of four existing tests move an instant or a pause by the quiet (spec.md owner approval 3); no tolerance is added, no assertion dropped, and every assertion stays an exact equality. |
-| III. Tests first, independent expectations | The oracles are the scripts' own messages, the orders read in the deployed binaries and run on the simulator, 030's words for a refusal, and the scenarios' words, instants and quiet. No test reads the adapter's private state or calls it for an expected value. Time comes from a paused tokio clock; US1-S4 spreads one write's messages to pin the quiet and the 5 s. Each new test fails at 21d5354a (run). |
+| III. Tests first, independent expectations | The oracles are the scripts' own messages, the orders read in the deployed binaries and run on the simulator, 030's words for a refusal, the words a script's `message` attribute carries, and the scenarios' words, instants and quiet. No test reads the adapter's private state or calls it for an expected value. Time comes from a paused tokio clock; US1-S4 spreads one write's messages to pin the quiet and the 5 s. Each new test fails at 21d5354a, and US2-S1 at US1's tip too (run). |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml` or `Cargo.lock` change, no `unsafe`, nothing under `proto/`, `crates/math-core`, `crates/pattern-database` or `crates/database-generation`, no `build.rs` or `.cargo/`. |
 | V. Proven open source first, with honest licensing | Looked for, in local sources only (no download): the repository's survey, § 2 INDI (`docs/research/2026-11-15-imaging-camera.md:53`), which names one client library, the `indi` crate 5.1.1 (MIT OR Apache-2.0, `docs/research/2026-11-15-imaging-camera.md:106`); the local cargo registries (no INDI crate in them); and `reference-solutions/` (cedar-detect and cedar-solve: no INDI). No client's source is on this machine, but `libindiclient1` 1.9.9 is, in the local bench image: its API is fire-and-forget `sendNew…` calls and `watchDevice` and `watchProperty` callbacks over a live copy of the properties, with no pairing of a write to an answer, so no proven component gives the node a write's answer. The adapter's per-vector answer is 030's design (FR-024: our own INDI client behind the camera port, ADR 0002), and the change is a rule of about 60 lines inside it. INDI's server and device programs stay separate programs behind the port, and the README names them and their licence as before. INDI's CCD simulator was run as a separate program, in a local container, only to see its order (§ What was run). |
 
@@ -69,9 +73,9 @@ test files.
 ```text
 crates/scope-node/
 ├── README.md                                   # US1: one paragraph in ## The imaging camera
-├── src/imaging/indi/mod.rs                     # US1: ANSWER_QUIET, ApplyFlight, apply_heard, apply_judge
+├── src/imaging/indi/mod.rs                     # US1: ANSWER_QUIET, ApplyFlight, apply_heard, apply_judge; US2: words, record, message_of
 └── tests/
-    ├── indi_region_answer.rs                   # US1, new
+    ├── indi_region_answer.rs                   # US1, new; US2: one test more
     ├── indi_settings.rs                        # US1: one pause (owner approval 3)
     ├── indi_expose.rs                          # US1: one pause (owner approval 3)
     ├── indi_finder.rs                          # US1: two instants (owner approval 3)
@@ -129,7 +133,8 @@ fields:
 
 Every message is recorded before it is heard (`crates/scope-node/src/imaging/indi/mod.rs:733`),
 so `in_force()` at the judgement holds the camera's last report. `is_answer`, `in_force`,
-`message_of`, the neutral controls and their words are as they are.
+`message_of`, the neutral controls and their words are as they are (US2 changes
+`message_of`'s reading of the words, below).
 
 ### The README (`crates/scope-node/README.md`, US1)
 
@@ -149,7 +154,39 @@ the change with `the camera did not answer <property> within 5 s`, and one whose
 is `Alert` with `the camera refused <property>: <message>`.
 ```
 
-### The test file (`crates/scope-node/tests/indi_region_answer.rs`, US1)
+### `crates/scope-node/src/imaging/indi/mod.rs` (US2)
+
+After `parse_number` (`crates/scope-node/src/imaging/indi/mod.rs:173`), one private
+function:
+
+```rust
+/// Words with their ends trimmed, or `None` when there are none: INDI carries
+/// a message's words in a `message` attribute, which may be absent or blank
+/// (spec 065).
+fn words(text: Option<&str>) -> Option<String> {
+    text.map(str::trim)
+        .filter(|words| !words.is_empty())
+        .map(str::to_string)
+}
+```
+
+- `Devices::record`'s `message` branch (`crates/scope-node/src/imaging/indi/mod.rs:183`)
+  sets the device's message to
+  `words(element.attr("message")).or_else(|| words(Some(&element.text)))`.
+- `Device`'s `message` field (`crates/scope-node/src/imaging/indi/mod.rs:120-121`), doc
+  comment: "The device's latest `message` element's words: its `message` attribute, or
+  its text without one; `None` when it has neither."
+- `message_of` (`crates/scope-node/src/imaging/indi/mod.rs:758`) starts from
+  `words(element.attr("message"))`, not the attribute as it is. Doc comment: "An Alert
+  answer's message: its own `message` attribute, the words of the device's latest
+  `message` element, or `no reason given`; a blank attribute counts as none (spec 065)."
+
+Its callers, US1's `apply_heard` and the neutral controls' refusal
+(`crates/scope-node/src/imaging/indi/mod.rs:985`), are as they are. The exposure's
+`Alert` reads its own attribute (`crates/scope-node/src/imaging/indi/mod.rs:1489`) and is
+not touched.
+
+### The test file (`crates/scope-node/tests/indi_region_answer.rs`, US1 and US2)
 
 `mod support;` and `support::{colour, set_number, Scripts, COLOUR_DEVICE}`; its own
 `Clock` (1000.0 plus the paused time elapsed) and `camera(&Scripts) -> IndiCamera`, as
@@ -168,11 +205,15 @@ is `Alert` with `the camera refused <property>: <message>`.
 | US1-S5 | `a_refused_region_fails_and_the_next_change_answers_the_tile` |
 | US1-S6 | `the_readme_says_how_a_settings_change_is_answered` |
 | US1-S7 | `the_put_backs_at_binnings_3_and_4_answer_the_whole_sensor` |
+| US2-S1 | `a_refusal_fails_with_the_camera_s_own_words` (US2, added to US1's file) |
 
 US1-S4's script sends the tile's verdict with `@ send after 499` and whole's thirteen
-messages each `@ send after 400` the one before; US1-S5's `message` element is written
-whole in the script, `<message device="ZWO CCD ASI071MC Pro" timestamp="…"
-message="[ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE)."/>`.
+messages each `@ send after 400` the one before; US1-S5's and US2-S1's `message`
+elements are written whole in the script, `<message device="ZWO CCD ASI071MC Pro"
+timestamp="…" message="[ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE)."/>`, and
+US2-S1's second with `message=""`. US1-S5 checks the refusal's opening words,
+`the camera refused CCD_FRAME:`, which hold before US2 and after it; US2-S1 checks the
+whole words.
 
 ### The existing tests (owner approval 3, US1)
 
@@ -250,6 +291,25 @@ answered `Alert`, then `Ok`.
   for one device to its driver, and the device's definitions come after every message
   of a write sent just before it; the whole set each time, 86 properties.
 
+**Run, the fold of the owner's answers** (2026-11-30), on `probe/065` from 41311ff1:
+
+- **The commits.** eea20c89 (US1-S5 asserts the refusal's whole words), 2c72134c (the
+  words read from the `message` attribute), b436e526 (the words moved to US2: US1-S5
+  back to its opening words as at 41311ff1, US2-S1 added), the tip.
+- **Red first.** US1-S5 with the whole words fails at 41311ff1 (it reads
+  `the camera refused CCD_FRAME: `) and at 21d5354a (the refusal answered as the
+  re-sent region); US2-S1 fails at 41311ff1's adapter the same way and at 21d5354a's.
+- **The size.** US1 with the words, 21d5354a to 2c72134c: 29,142 B, 39,342 B at 1.35
+  times, past the 39,321 B budget; so US2 (§ Plan traps 2). Every INDI test file and the
+  adapter's unit tests pass on 2c72134c (127 tests), and every Rust gate (1,682 of
+  1,682).
+- **Mutations of US2**, each caught by US2-S1: a `message` element read by its text, as
+  at 21d5354a (the first refusal reads `the camera refused CCD_FRAME: `); an empty
+  attribute kept as words (the second reads `the camera refused CCD_FRAME: `).
+- **The gates** on the tip b436e526: `cargo fmt --check`, clippy with `-D warnings`,
+  both `cargo doc` runs, nextest of the whole workspace (1,683 of 1,683) and the doc tests,
+  all passing; the web half not run, the page untouched.
+
 **Read in the deployed packages' binaries, not run** (the review disassembled the local
 image's `indi_asi_ccd` 2.2 and libindi 1.9.9, an x86 build of the rig's versions):
 
@@ -267,6 +327,11 @@ image's `indi_asi_ccd` 2.2 and libindi 1.9.9, an x86 build of the rig's versions
   before a region's echo; how long those calls take on the rig is § Outside the factory
   (c).
 - That the ASI driver's `ISGetProperties` only calls libindi's (for option (g)).
+- That libindi 1.9.9 writes a `message` element with its words in the `message`
+  attribute (its strings: `<message`, `message='`), as the simulator's refusals came
+  (run, review round 1). The ASI driver's own region checks run before libindi's range
+  check, and refuse with a `message` element and one `Alert` (review round 1; US2-S1's
+  order).
 
 **Read, not run:**
 
@@ -285,6 +350,10 @@ image's `indi_asi_ccd` 2.2 and libindi 1.9.9, an x86 build of the rig's versions
   `apply_judge`.
 - That the README paragraph sits after the `neutral` paragraph (US1-S6 reads the section,
   not the place in it).
+- That the neutral controls' refusal on connection
+  (`crates/scope-node/src/imaging/indi/mod.rs:985`) reads its words through the same
+  `message_of`, so US2 gives it the camera's words too; no scenario sets it.
+- The doc comments of `words`, `Device`'s `message` and `message_of`.
 
 ## Shapes that existing tests pin
 
@@ -302,25 +371,36 @@ image's `indi_asi_ccd` 2.2 and libindi 1.9.9, an x86 build of the rig's versions
   pass, unchanged).
 - **The README.** No test reads `## The imaging camera` today; `saturated_readme.rs`
   reads `## Bright stars: saturated stars` only (run: passes).
+- **The adapter's unit test** `a_blob_vector_keeps_its_state_and_never_its_text`
+  (`crates/scope-node/src/imaging/indi/mod.rs:1926`): its `message` element has a text
+  and no `message` attribute, and the device keeps that text, as US2 reads an element
+  without the attribute (run: passes, unchanged).
 
 ## Decisions and the alternatives rejected
 
-The three owner decisions are in spec.md § Owner decisions, each with its
-recommendation and the measured rules. Below them:
+The three owner decisions are in spec.md § Owner decisions, each with the owner's
+answer of 2026-11-30 and the measured rules. Below them:
 
 | Decision | Chosen | Rejected |
 |---|---|---|
 | Where the rule lives | the adapter's answer to a vector, the one place an answer is taken | the console re-reading the settings before a run (a console change for a node defect; every other reader keeps the stale copy) |
-| Which message answers | the last, once the property is quiet | the first (the field's defect); one passed over by content, (a), (a+) or (b) (a list of driver shapes, and D2 to D6 fail); a barrier, (g) (every existing script, and the whole definition set per vector) |
+| Which message answers | the last, once the property is quiet ((f), the owner's answer of 2026-11-30) | the first (the field's defect); one passed over by content, (a), (a+) or (b) (a list of driver shapes, and D2 to D6 fail); a barrier, (g) (every existing script, and the whole definition set per vector) |
 | The quiet | 500 ms per vector, on the awaited property only | 030's `SETTLE`, 200 ms (less margin over the driver's calls to the camera); the whole device's messages (a cooling camera never goes quiet) |
 | A property that never goes quiet | judged at the vector's 5 s | waited for without end; failed as unanswered |
 | The draft's (c) and (d) | not taken | (c) skip a binning already in force (fixes binning 1 only; changes 030 FR-024's one vector a setting); (d) the region before the binning (keeps the rows a coarser binning rounded off; changes 030's order) |
 | The tests | a new file of its own with the deployed orders; eight pinned instants moved | lines in `indi_settings.rs` or helpers in `tests/support/mod.rs` (decision 2) |
 | A saved capture of the driver | none: the ASI driver needs the camera | a capture of INDI's simulator as a fixture (it re-sends no region; an operator-staged file) |
+| A refusal's words (the owner's ask of 2026-11-30) | the `message` attribute, an element's text only without one, an empty one none | the element's text alone (empty in INDI, the defect); words kept to those since the vector's write (a second rule over 030's; § Risks) |
+| Where the words go | US2, after US1 | in US1 (29,142 B, past 60 % at 1.35 times) |
 
 ## User Story 1 - The camera's last word on each vector
 
 The adapter's rule, its test file, the README paragraph and the eight instants.
+
+## User Story 2 - A refusal fails with the camera's own words
+
+`words`, `Devices::record`'s `message` branch, `message_of`, and US2-S1 in US1's test
+file. It merges after US1.
 
 ## Verification (before proposing)
 
@@ -335,7 +415,7 @@ The adapter's rule, its test file, the README paragraph and the eight instants.
     `npm test`, `npm run build`, `git status --porcelain -- dist | (! grep .)` and
     `CI=1 npm run e2e`.
 
-  The story runs both, and the judge sees their results. The page is not touched, so the
+  Each story runs both, and the judge sees their results. The page is not touched, so the
   web half runs as on `main` (not run by the probe).
 - **CI in the merge queue** runs every required `ci.yml` job.
 
@@ -346,9 +426,9 @@ The adapter's rule, its test file, the README paragraph and the eight instants.
 2. **`main` is still as read.** Every citation here was read at 21d5354a. If `main` moves
    in a file § Project Structure names, or in a test § Shapes names, re-read them and
    re-run the validator.
-3. **The owner decisions are settled** (spec.md § Owner decisions). Not met: three are
-   open, each with its recommendation.
-4. **Probe builds.** A probe round builds the story from this text alone, and its
+3. **The owner decisions are settled** (spec.md § Owner decisions). Met: the owner
+   answered all three on 2026-11-30.
+4. **Probe builds.** A probe round builds the stories from this text alone, and its
    defects are folded. Not met: the seat's to run or waive.
 5. **No operator-staged files are needed.** Met.
 
@@ -366,7 +446,8 @@ Written, not run. The owner's, on the next field night, with the ASI071 on the r
 - **(b) With the fix**: start a plain imaging run with its focus check; its state goes
   from `focus_check` to `solving`, and `settings.roi` reads the whole sensor after the
   check. If the owner images at binning 2, 3 or 4, one run there too. 054's "Go anyway"
-  after a pause (a put-back right after an abort) is still untried on the rig.
+  after a pause (a put-back right after an abort) is still untried on the rig. With US2,
+  a refused setting's error names the driver's words, not an empty reason.
 - **(c) Optional, a bench of the driver's order**: with the console stopped (a second
   client's writes reach the node's copy of the camera but not the console's), the
   probe's client (outside the repository) against the rig's `indiserver` prints every
@@ -374,23 +455,26 @@ Written, not run. The owner's, on the next field night, with the ASI071 on the r
   0.5 s apart. Expected: for a binning write, `CCD_BINNING`, `CCD_FRAME` (the old
   region), `CCD_BINNING`; for a region the driver rounds at binning 2, its echo rounded,
   then its verdict as asked; for a refused region (`WIDTH` beyond the sensor), a
-  `message` element and one `Alert` holding the region in force; for the region write
+  `message` element, its words in its `message` attribute, and one `Alert` holding the
+  region in force; for the region write
   after it, an echo in `Alert`, then `Ok`; for gain, cooler and temperature, what
   decision 3 lists; no two messages of one write 0.5 s apart. Set the camera's settings
   back afterwards, or restart the node.
 
 ## Plan traps
 
-They bind the story.
+They bind both stories.
 
 1. **Gate evidence or nothing.** The judge credits only gate results and the story's
    diff. *Check:* every Then names a committed test the `test` gate runs.
-2. **One evidence budget.** *Check:* the story's whole diff stays under 60 % of 65,536 B
-   (39,321 B), measured with `git diff <base> | wc -c`. The probe's diff from 21d5354a
-   to its tip 41311ff1: 27,019 B (41.2 %: the adapter 6,323 B, the test file 16,147 B,
-   the README 1,529 B, the four existing test files 3,020 B). At the 1.35 times a
-   factory build has run over its probe on earlier specs, about 36,476 B (55.7 %), under
-   the 60 %.
+2. **One evidence budget.** *Check:* each story's whole diff stays under 60 % of
+   65,536 B (39,321 B), measured with `git diff <base> | wc -c`. US1, the probe's diff
+   from 21d5354a to 41311ff1: 27,019 B (41.2 %: the adapter 6,323 B, the test file
+   16,147 B, the README 1,529 B, the four existing test files 3,020 B). At the 1.35 times
+   a factory build has run over its probe on earlier specs, about 36,476 B (55.7 %),
+   under the 60 %. US2, from 41311ff1 to b436e526: 4,572 B (7.0 %: the adapter 2,211 B,
+   the test file 2,361 B), about 6,172 B (9.4 %) at 1.35 times. The words in US1 would
+   measure 29,142 B, 39,342 B at 1.35 times, past the 60 %.
 3. **A spec fixed mid-epic needs a relaunch.** *Check:* the builder edits nothing under
    `specs/065-node-answers-the-region-it-set/` or `.specify/`.
 4. **Only the eight named lines of existing tests change.** *Check:* the diff of
@@ -401,8 +485,9 @@ They bind the story.
    the script's own message or 030's words, written as literals, and every instant a
    literal; no test calls the adapter for an expected value.
 6. **A negative assertion passes when nothing happens.** *Check:* US1-S5's refusal
-   stands beside the second change's answer; every test plays its script to its end, so
-   a vector not sent fails it.
+   stands beside the second change's answer; US2-S1 compares each change's whole
+   `Result` with `assert_eq!`; every test plays its script to its end, so a vector not
+   sent fails it.
 7. **Paused time makes every message instant.** *Check:* a `@ send` block is one write,
    as a device program's messages are back to back; US1-S4 spreads its messages with
    `@ send after`, so the quiet and the 5 s are pinned to the millisecond.
@@ -429,8 +514,8 @@ They bind the story.
 | Every vector takes 0.5 s more: the focus check's region and its put-back a second each, the finder camera's gain steps half a second each. | The run's exposures are seconds to minutes; option (f') of decision 1 takes a success at once, at the cost of an exception to the rule. |
 | A property that keeps sending more often than every 0.5 s is judged at the vector's 5 s. | 030's bound per vector is the same 5 s. |
 | A connection lost within the quiet fails the change with 030's closed words, though the answer had come. | As a connection lost while it waits; the console's change is tried again (054). |
-| A refusal's reason reads empty: the adapter reads a `message` element's text, INDI puts it in the `message` attribute (`crates/scope-node/src/imaging/indi/mod.rs:183`). | Out of scope; the refusal's words still name the property. |
-| The story grows past 60 % in the factory. | The probe measures 41.2 %; at 1.35 times, about 55.7 %. |
+| A refusal with no words of its own reads the device's latest `message` element even when it came before the write (030's design), and libindi's range refusal, `Alert` with its words then `Alert` without (simulator, run in review round 1), is judged on the second by US1's rule and reads the same way: stale words, or `no reason given`. | The ASI driver's own region checks refuse before libindi's range check, with their `message` element just before their one `Alert` (read, review round 1). Words kept to those since the vector's write would be a rule of their own, out of scope (spec.md § Assumptions). |
+| A story grows past 60 % in the factory. | The probe measures US1 at 41.2 %, about 55.7 % at 1.35 times, and US2 at 7.0 %, about 9.4 %. |
 
 ## Refinement Record
 
@@ -443,11 +528,15 @@ field review, the constitution, the glossary and the ADRs. Round 1 of a cynical 
 was folded the same day: the deployed packages read in their binaries, seven rules
 measured on the review's cases, the recommended one built at the probe's tip 41311ff1
 with six mutations caught and every Rust gate passing, and indiserver's forwarding of a
-device's `getProperties` run on the simulator. Writes come from the task text. Shared
-writes name the spec story that last wrote the same file on `main`.
+device's `getProperties` run on the simulator. The owner's answers of the same day were
+folded then: decision 1 (f), 2 and 3 as recommended, owner approval 3, and a refusal's
+words as US2, built on the probe from 41311ff1 to b436e526 with US2-S1 failing first at
+41311ff1 and 21d5354a, two mutations caught and every Rust gate passing. Writes come
+from the task text. Shared writes name the spec story that last wrote the same file on
+`main`; within the spec, US2's files written by US1 are ordered by `depends_on_merged`.
 
-None of the three owner decisions of spec.md is answered; this record is written to
-their recommendations, and approves nothing. The flip is the owner's.
+The owner answered the three decisions of spec.md on 2026-11-30, and this record is
+written to the answers; it approves nothing. The flip is the owner's.
 
 ```yaml
 version: 1
@@ -562,5 +651,36 @@ stories:
         other_story: US2
         disposition: merge_order
         reason: "065 depends_on_landed 045, whose US2 last changed the finder service's INDI tests (ea3d6a9b)"
+    open_questions: []
+  US2:
+    tests:
+      - path: crates/scope-node/tests/indi_region_answer.rs
+        status: new
+        disposition: add
+        assertion: "the INDI rig; binning 1 + tile with the ASI order re-sending whole, the tile's write answered by a message element whose message attribute is '[ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE).' and one CCD_FRAME Alert holding whole with no message attribute; then, synthetic, the tile alone answered by a message element with message='' and one CCD_FRAME Alert holding whole with message=''; script played to its end: the first is exactly Err(ImagingError::Failed('the camera refused CCD_FRAME: [ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE).')), the second exactly Err(ImagingError::Failed('the camera refused CCD_FRAME: no reason given'))"
+        decision: "spec.md:US2-S1"
+    preserved_behavior:
+      - "030 FR-024's refusal words, the camera refused <property>: <message>, with <message> the Alert answer's own message attribute first and no reason given last"
+      - "a message element without a message attribute still gives its text (the adapter's unit test a_blob_vector_keeps_its_state_and_never_its_text)"
+      - "the exposure's Alert reads its own message attribute alone, as before"
+      - "US1's rule, its scenarios and the eight instants, unchanged"
+    checks:
+      development:
+        - "cargo nextest run -p scope-node --locked --test indi_region_answer"
+        - "cargo nextest run -p scope-node --locked --lib --test indi_settings --test indi_expose --test indi --test indi_finder --test indi_finder_node --test imaging_port --test imaging_service"
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+        - "release owner: the repository owner, through the merge queue's ci.yml jobs and the field night of plan.md § Outside the factory"
+    writes:
+      - crates/scope-node/src/imaging/indi/mod.rs
+      - crates/scope-node/tests/indi_region_answer.rs
+    no_write_reason: ""
+    shared_writes:
+      - path: crates/scope-node/src/imaging/indi/mod.rs
+        other_spec: 045-node-runs-finder-over-indi
+        other_story: US1
+        disposition: merge_order
+        reason: "065 depends_on_landed 045, whose US1 last changed the INDI adapter (22d41bf9)"
     open_questions: []
 ```
