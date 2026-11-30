@@ -6,21 +6,22 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at 21d5354a;
-- this spec is re-anchored on whichever of 065, 066 and 067 has landed: not met until
-  the flip;
-- the owner decisions in spec.md are answered and the approvals given: not met (decision
-  3 waits on the mockups);
-- a cynical review of this trio, folded: not met;
+- this spec is re-anchored on whichever of 065, 066, 067 and any later page spec has
+  landed: not met until the flip;
+- the owner decisions in spec.md are answered and the approvals given: not met;
+- a cynical review of this trio, folded: round 1 folded; a second round is the operator
+  seat's call;
 - every story has been probe-built from this text: not met (the stories were built on
   `probe/068` while the text was written);
-- the page half has run once: met on `probe/068`'s tip (Vitest 632 of 632, e2e 44 of 44);
+- the page half has run once: met on `probe/068`'s tip 02e9f8bd (Vitest 634 of 634,
+  `CI=1 npm run e2e` 46 of 46);
 - no operator-staged file is needed: met.
 
 **Rules for every story:**
 - Never edit an existing test, golden, fixture, `scripts/ci/`, `.github/`, `deny.toml`,
   `CODEOWNERS`, `ergane.yaml` or `.specify/`. If an existing test fails, stop and
   escalate with its exact output. A test file an earlier story of this spec created is
-  an existing test. The exceptions: each story's `mod` line in
+  an existing test. The exceptions: each Rust story's `mod` line in
   `crates/finder/tests/console/main.rs`, in its alphabetical place and naming a module of
   lower-case letters and `_` only; and US1's two literals of
   `crates/finder/tests/console/stack_gate.rs` (spec.md owner approval 1).
@@ -29,13 +30,16 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 - In `crates/finder/src/imaging/`, only `stack/service.rs` and `stack/display.rs` change;
   `focus.rs`, `focus/`, the steering, the imaging run, the solving and the calibration
   library are not edited. `crates/scope-node`, `crates/scope-link`, `proto/`,
-  `crates/simulator`, the page (`crates/finder/web/`), the plate solver's crates and the
-  databases are never touched. Nothing is added under `crates/finder/tests/support/`.
-- Copy the words of spec.md's FRs and of plan.md § Interfaces exactly, the README's among
-  them.
+  `crates/simulator`, the plate solver's crates and the databases are never touched.
+  Nothing is added under `crates/finder/tests/support/`.
+- In `crates/finder/web/`, only US3 writes, and only `index.html`, `dist/index.html`,
+  `src/nightPicture.test.ts` and `e2e/night-picture.spec.ts`; no component, stylesheet,
+  `package.json` or `package-lock.json` changes.
+- Copy the words of spec.md's FRs and of plan.md § Interfaces exactly, the README's and
+  `DESIGN.md`'s among them.
 - No test downloads anything, reads a field frame, or writes outside
-  `CARGO_TARGET_TMPDIR`. Run no tool the gates don't run, and do not set
-  `CARGO_TARGET_DIR`.
+  `CARGO_TARGET_TMPDIR` or the e2e servers' own state folders. Run no tool the gates
+  don't run, and do not set `CARGO_TARGET_DIR`.
 - The results said here before each story's implementation are the probe's (plan.md
   § What was run and what was read), where it ran them.
 
@@ -52,21 +56,24 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
   `measure_script` and read them back through its `measure_log`; for US1-S1, start the
   focus aid with `POST /api/imaging/focus` `{"tile":{"col":1,"row":1}}`, read
   `GET /api/imaging` every 100 ms until `focus.aid.readings` is at least 1, stop it with
-  `DELETE /api/imaging/focus`, check the kept region, then push the too-few answers for
-  the next four measures after the `measure_log`'s length (plan.md § Plan traps 3). Read
-  `stack.json` from `runs/<id>/` under the rig's `root`. Add `mod stack_unmeasured;` to
-  `crates/finder/tests/console/main.rs` after `mod stack_reject;`. On 21d5354a's source
-  all three fail: US1-S1 with `dropped.too_few_stars` 4, US1-S2 with 5, US1-S3 on the
-  README's old line (run).
+  `DELETE /api/imaging/focus`, check the kept region, then push the answers for the
+  measures after the `measure_log`'s length as US1-S1 numbers them, the whole sub's reads
+  among them (plan.md § Plan traps 3). Read `stack.json` from `runs/<id>/` under the rig's
+  `root`. Add `mod stack_unmeasured;` to `crates/finder/tests/console/main.rs` after
+  `mod stack_reject;`. On 21d5354a's source all three fail: US1-S1 with
+  `dropped.too_few_stars` 6, US1-S2 with 5, US1-S3 on the README's old line; with T002's
+  match but no whole-sub read, US1-S1 fails with `soft` 0 (run).
 
 ### Implementation
 
 - [ ] T002 [US1] In `crates/finder/src/imaging/stack/service.rs`, in the worker's focus
-  gate (`crates/finder/src/imaging/stack/service.rs:1294`), answer `None` for
-  `focus::Unmeasurable::TooFewStars`, `Some` of the reading's arcseconds for a reading,
-  and set `last.focus_arcsec` and apply the 30 % test only for `Some`, as plan.md
-  § Interfaces shows; leave the region rule, `FarOut`'s `soft`, a measure error's
-  `solver_failed` and the push of an accepted sub's reading as they are (FR-001, FR-002).
+  gate (`crates/finder/src/imaging/stack/service.rs:1289`), read the sub again over the
+  whole sub (region `None`, under the same stop) when the kept region's read answers
+  `focus::Unmeasurable::TooFewStars`; then answer `None` for `TooFewStars`, `Some` of the
+  reading's arcseconds for a reading, and set `last.focus_arcsec` and apply the 30 % test
+  only for `Some`, as plan.md § Interfaces shows; leave the region rule, `FarOut`'s
+  `soft`, a measure error's `solver_failed` and the push of an accepted sub's reading as
+  they are (FR-001, FR-002).
 - [ ] T003 [US1] In `crates/finder/tests/console/stack_gate.rs`, replace the literal `1`
   with `0` in `assert_eq!(end.dropped.too_few_stars, 1);` at
   `crates/finder/tests/console/stack_gate.rs:413` and
@@ -87,23 +94,27 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 ### Tests first
 
 - [ ] T006 [US2] Create `crates/finder/tests/console/stack_picture.rs` with US2-S1,
-  US2-S2, US2-S3 and US2-S5 under `#[test]` and US2-S4 under `#[tokio::test(start_paused = true)]`.
-  For US2-S1, US2-S2 and US2-S3 build each grey picture as a `finder::imaging::stack::display::Reduced`
-  over a `finder::imaging::stack::Colour::new(64, 48)`, every pixel covered, and tone it
-  with flat `display::Plane`s, gains `[1.0; 3]` and stretch 10. For US2-S4 give
+  US2-S2, US2-S3, US2-S5 and US2-S7 under `#[test]` and US2-S4 and US2-S6 under
+  `#[tokio::test(start_paused = true)]`. For US2-S1, US2-S2, US2-S3 and US2-S7 build each
+  picture as a `finder::imaging::stack::display::Reduced` over a
+  `finder::imaging::stack::Colour::new(64, 48)`, every pixel covered, and tone it with
+  flat `display::Plane`s, the scenario's gains and stretch 10. For US2-S4 and US2-S6 give
   `crate::stack_loop::stand_in_rig` a camera of the test's own that wraps
   `scope_node::imaging::synthetic::SyntheticImagingCamera` (made with a
   `scope_node::clock::NodeClock` over `simulator::VirtualClock::new(crate::support::live::START)`),
   answers its `describe`, `status`, `apply` and `abort`, and in `expose` rewrites each
-  frame's little-endian samples by column and row as the scenario says; decode
-  `stack.png` with `image::load_from_memory`. Add `mod stack_picture;` to
+  frame's little-endian samples by column and row as the scene camera says; decode
+  `stack.png` and the JPEG with `image::load_from_memory`. For US2-S6 send
+  `GET /api/imaging/stack/preview.jpg` to `rig.app` with `tower::ServiceExt::oneshot` and
+  read its body with `axum::body::to_bytes`. Add `mod stack_picture;` to
   `crates/finder/tests/console/main.rs` after `mod stack_loop;`. On US1's tip the file
-  does not build (`tone_rolled` is absent); with the function but the service's calls
-  left on `tone`, US2-S4 fails with 5 pixels at 255 (run).
+  does not build (`tone_rolled` is absent); with the function but `stack.png` left on
+  `tone`, US2-S4 fails with 5 pixels at 255; with the live picture left on `tone`, US2-S6
+  fails, the star's block 245.25 against 210.75 (run).
 
 ### Implementation
 
-- [ ] T007 [US2] In `crates/finder/src/imaging/stack/display.rs`, add `KNEE` and
+- [ ] T007 [US2] In `crates/finder/src/imaging/stack/display.rs`, add `SHOULDER` and
   `tone_rolled` with the private `levels`, `value`, `paint` and `strength` of plan.md
   § Interfaces, `tone` answered through `levels`, `value` and `paint` with its arithmetic
   and bytes unchanged (FR-004).
@@ -120,9 +131,44 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 - [ ] T010 [US2] Run `cargo nextest run -p finder --locked --test console -E 'test(/^stack_picture::|^stack_display::/)'`,
   then both gates (plan.md § Verification).
 
+## Phase 3: User Story 3 - A picture's faint half shows at night (Priority: P3)
+
+### Tests first
+
+- [ ] T011 [US3] Create `crates/finder/web/src/nightPicture.test.ts` with US3-S1 and
+  US3-S2, reading `index.html` and `../../../DESIGN.md` through `readWebFile` of
+  `crates/finder/web/src/test/files.ts`, and working each grey's red primitive by
+  primitive from the tags it finds, so the expected bytes are the scenario's and never the
+  filter's numbers. Create `crates/finder/web/e2e/night-picture.spec.ts` with US3-S3 and
+  US3-S4 at a 412 × 915 viewport, storing `finder.night` with `page.addInitScript` before
+  `page.goto("/")`, adding the row to `document.body` at the page's top left above the
+  page, screenshotting the row's element and reading each square's middle pixel from the
+  PNG through a canvas. On US2's tip both Vitest tests fail and US3-S3 fails, Chromium
+  drawing 0, 4, 14, 28, 42, 84, 140 and 223; US3-S4 passes (run).
+
+### Implementation
+
+- [ ] T012 [US3] In `crates/finder/web/index.html`, add FR-007's two
+  `feComponentTransfer` elements after the `#red-only` filter's `feColorMatrix`
+  (`crates/finder/web/index.html:31`), the matrix unchanged and first, and add to the
+  comment above the `svg` a sentence naming the night picture's black point and square
+  root (FR-007, plan.md § Interfaces).
+- [ ] T013 [US3] In `DESIGN.md:191`, make the `#red-only` filter's parenthesis read
+  FR-008's (FR-008).
+- [ ] T014 [US3] In `crates/finder/web`, run `npm run build` and commit
+  `crates/finder/web/dist/index.html`, the only file of `dist/` it changes; run
+  `npm run format:check` (plan.md § Plan traps 10 and 11).
+
+### Checks
+
+- [ ] T015 [US3] In `crates/finder/web`, run `npx vitest run src/nightPicture.test.ts src/theme.test.ts`
+  and `CI=1 npm run e2e -- e2e/night-picture.spec.ts e2e/stack.spec.ts e2e/console.spec.ts`,
+  then both gates (plan.md § Verification).
+
 ## Dependencies
 
 - US2 merges after US1 (`depends_on_merged`): both write
   `crates/finder/src/imaging/stack/service.rs`, the README's `## Live stack` and
   `crates/finder/tests/console/main.rs`.
+- US3 shares no file with US1 or US2 and depends on neither; it may merge in any order.
 - Within a story, the tests first, then the implementation, then the checks.
