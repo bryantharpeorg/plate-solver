@@ -9,8 +9,11 @@ depends_on_landed: ["030-imaging-camera-link", "045-node-runs-finder-over-indi",
 # recommended one built, six mutations each caught, every Rust gate passing; plan.md
 # § What was run and what was read). The owner answered the same day ("065 f fold it
 # in"): decision 1 (f), decisions 2 and 3 as recommended, owner approval 3 granted, and
-# a refusal's words folded in as US2 (probe tip b436e526). Every `path:line` here was
-# read at 21d5354a. 030 is
+# a refusal's words folded in as US2 (probe tip b436e526). Probe round 1 built both
+# stories from this text alone the same day (`probe/065-r1`, tip 7bd47a82): 0 blocking
+# and 6 clarity defects, folded then with US1-S8 and US1-S9 (tip 27db281e, every Rust
+# gate passing; plan.md § What was run). Every `path:line` here was read at 21d5354a.
+# 030 is
 # named because this spec changes its FR-024, the INDI adapter's answer to a settings
 # change, and two instants its tests pin; 054 because its put-back is the settings change
 # whose answer was stale on the field; 045 because it last changed the adapter and two of
@@ -256,7 +259,8 @@ fixture, `tests/support/` file or CI file changes.
    and no assertion dropped.
 4. **A change to how the INDI adapter reads a refusal's words** (FR-004, US2), asked for
    by the owner on 2026-11-30: `Devices::record` reads a `message` element's `message`
-   attribute, its text only without one; `message_of` takes an empty attribute as none;
+   attribute, its text when that attribute is absent or blank; `message_of` takes an
+   empty attribute as none;
    one private function, `words`, is added. The neutral controls' refusal on connection
    reads its words through the same `message_of`
    (`crates/scope-node/src/imaging/indi/mod.rs:985`) and gains them too. No public
@@ -376,6 +380,18 @@ gate's nextest command runs it; during development,
    binning 3 and whole, binning 1 and the tile, and binning 4 and whole, and plays the
    script to its end, **Then** it asserts that they answer reported (90, 1, the tile),
    reported (90, 3, whole), reported (90, 1, the tile) and reported (90, 4, whole).
+8. **Given** the INDI rig whose script holds, after `colour()`, a `CCD_BINNING` write of
+   1 in the ASI order re-sending whole, then the tile's write answered `CCD_FRAME` `Ok`
+   holding the tile at once and every 400 ms after, 12 more times, **When** a committed
+   test makes the change binning 1 and the tile, noting the virtual instant before the
+   call, and plays the script to its end, **Then** it asserts that it answers reported
+   (90, 1, the tile) exactly 5,500 ms after its call.
+9. **Given** the INDI rig whose script holds, after `colour()`, the tile's write answered
+   `CCD_FRAME` `Ok` holding the tile at once, then `setNumberVector CCD_TEMPERATURE` `Ok`
+   holding 12.5 every 400 ms, 12 times, **When** a committed test makes the change of the
+   tile alone, noting the virtual instant before the call, waits 5 s and plays the script
+   to its end, **Then** it asserts that it answers reported (90, 1, the tile) exactly
+   500 ms after its call.
 
 ### User Story 2 - A refusal fails with the camera's own words (Priority: P2)
 
@@ -418,8 +434,10 @@ test more. The `test` gate's nextest command runs it; during development,
   US1-S7).
 - **A refusal on a driver that re-sends no region** (INDI's CCD simulator): its one
   `Alert` is judged after the quiet, with 030's refusal words, not a timeout (run: D2).
-- **A property that keeps sending**, as a cooling camera's temperature does: it is
-  judged on its last message when the vector's 5 s run out (US1-S4).
+- **The awaited property keeps sending**: it is judged on its last message when 5 s
+  have run from the vector's own write, not from the change's (US1-S4, US1-S8).
+- **Another property keeps sending**, as a cooling camera's temperature does: it does
+  not hold the quiet, which is the awaited property's alone (US1-S9).
 - **No message within 5 s of the vector**: 030's words, exactly 5 s after the write, as
   before (030's `indi_settings.rs` test, unchanged).
 - **A device program that pauses longer than 0.5 s inside one write's messages**: the
@@ -428,7 +446,8 @@ test more. The `test` gate's nextest command runs it; during development,
   a closed connection, as one lost while it waits (owner approval 3).
 - **A refusal's reason**: the ASI driver gives it in a `message` element, in the
   element's `message` attribute, before its one `Alert`; the refusal reads those words
-  (US2-S1). An empty attribute gives none, and a refusal with none reads
+  (US2-S1). An element whose `message` attribute is absent or holds no words gives its
+  text's words, one with neither gives none, and a refusal with none reads
   `no reason given` (US2-S1). Before US2 lands, US1-S5's refusal reads
   `the camera refused CCD_FRAME: `, and US1-S5 checks those opening words only.
 - **A refusal with no words of its own and no `message` element since the write** reads
@@ -449,7 +468,7 @@ test more. The `test` gate's nextest command runs it; during development,
   vector's write; the next vector SHALL be sent only then; and a vector whose property
   sends nothing within 5 s of its write SHALL fail the change with
   `the camera did not answer <property> within 5 s` (US1-S1, US1-S2, US1-S4, US1-S5,
-  US1-S7).
+  US1-S7, US1-S8, US1-S9).
 - **FR-002**: Everything else of 030 FR-024 SHALL stand: the vectors and their order,
   binning, the region, gain and offset, the cooler, the set temperature; the change's
   answer SHALL be the settings in force as the device reports them when its last vector
@@ -478,8 +497,8 @@ test more. The `test` gate's nextest command runs it; during development,
   text (`crates/scope-node/src/imaging/indi/mod.rs:183`), where INDI carries none. A
   refusal SHALL fail with the camera's own words: the `Alert` answer's own `message`
   attribute; without one, the `message` attribute of the chosen device's latest
-  `message` element, or, for an element without that attribute, its text, as 030 reads
-  it; and with neither, `no reason given`
+  `message` element, or, for an element whose `message` attribute is absent or holds no
+  words, its text, as 030 reads it; and with neither, `no reason given`
   (`crates/scope-node/src/imaging/indi/mod.rs:758`). An attribute or a text that is
   empty or only whitespace SHALL count as none, so a `message` element with no words
   leaves the device none (US2-S1).
@@ -510,7 +529,8 @@ test more. The `test` gate's nextest command runs it; during development,
 - **SC-003**: The field's focus region and put-back answer the regions asked for in the
   deployed order (US1-S1), across changes of binning (US1-S2) and at binnings 3 and 4
   (US1-S7); a refusal still fails with 030's words and the change after it answers the
-  region asked for (US1-S5); the quiet and the 5 s are pinned (US1-S4); and a driver
+  region asked for (US1-S5); the quiet and the 5 s are pinned (US1-S4), the 5 s to each
+  vector's write (US1-S8) and the quiet to the awaited property (US1-S9); and a driver
   that re-sends nothing is answered with its last report (US1-S3).
 - **SC-004**: A region the ASI driver refuses fails with the driver's own words, and a
   refusal with no words with `no reason given`, never an empty reason (US2-S1).
@@ -552,10 +572,11 @@ US2:
   implements: [FR-004]
 ```
 
-Two stories, as the probe's commits measure them (plan.md § Plan traps 2): US1 about
-41.2 % of 65,536 B (27,019 B), about 55.7 % at the factory's worst overrun seen, 1.35
-times; US2 about 7.0 % (4,572 B), about 9.4 % at 1.35 times. The edge is a merge edge:
-US2 writes US1's new test file and the adapter US1 changes, and its first change's
-refusal is judged by US1's rule (at 21d5354a the re-sent region answers it, run). The
-words are a story of their own because US1 with them measures 29,142 B, 39,342 B at 1.35
-times, past the 39,321 B (60 %) budget.
+Two stories, as probe round 1's commits with its fold measure them (plan.md § Plan
+traps 2): US1 about 41.8 % of 65,536 B (27,376 B), about 56.4 % at the factory's worst
+overrun seen, 1.35 times; US2 about 6.3 % (4,130 B), about 8.5 % at 1.35 times. The
+edge is a merge edge: US2 writes US1's new test file and the adapter US1 changes, and
+its first change's refusal is judged by US1's rule (at 21d5354a the re-sent region
+answers it, run). The words are a story of their own because US1 with them measured
+29,142 B on the first probe, 39,342 B at 1.35 times, past the 39,321 B (60 %) budget,
+before US1-S8 and US1-S9 were added.

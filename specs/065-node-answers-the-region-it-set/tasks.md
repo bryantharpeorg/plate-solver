@@ -6,11 +6,14 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at 21d5354a;
-- `main` is still as read: met at 21d5354a when drafted;
+- `main` is still as read: met, `main` is 21d5354a at the fold of probe round 1;
 - the owner decisions in spec.md are settled: met, the owner answered all three on
   2026-11-30, and the scenarios are written to the answers;
-- the stories have been probe-built from this text: not met;
+- the stories have been probe-built from this text: met, probe round 1 built both from
+  it alone (0 blocking, 6 clarity defects, all folded);
 - no operator-staged file is needed: met.
+
+All met; the spec waits for the owner's flip to `ready`.
 
 **Rules for both stories:**
 - Never edit a golden, fixture, `crates/scope-node/tests/support/`, `scripts/ci/`,
@@ -35,14 +38,15 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
 - [ ] T001 [US1] Create `crates/scope-node/tests/indi_region_answer.rs` with `mod support;`,
   its own `Clock` and `camera`, the constants `WHOLE`, `TILE`, `TILE_AT_2`, `TILE_AT_3`,
   `WHOLE_AT_3`, `TILE_AT_4` and `WHOLE_AT_4`, the helpers of plan.md § Interfaces, one
-  test for each of US1-S1 to US1-S5 and US1-S7 under
+  test for each of US1-S1 to US1-S5 and US1-S7 to US1-S9 under
   `#[tokio::test(start_paused = true)]`, each playing its script to its end with
   `Scripts::finish`, and one for US1-S6 under `#[test]`, named as plan.md § Interfaces
   names them, every expected answer and instant written as a literal from the script's
-  own messages and the scenarios. Before T002 and T003, all seven fail (run: at
+  own messages and the scenarios. Before T002 and T003, all nine fail (run: at
   21d5354a the focus region is answered with the whole sensor, the put-back with the
-  tile, a refused region's next change with the region re-sent, a rounded echo instead of
-  the verdict; the README has no such paragraph).
+  tile, a refused region answered, not refused, with the whole sensor the driver
+  re-sent, a rounded echo instead of the verdict, US1-S8's tile with the re-sent whole
+  sensor, US1-S9's tile at once, not 500 ms after; the README has no such paragraph).
 
 ### Implementation
 
@@ -60,7 +64,7 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
   § Interfaces names, and nothing else (FR-001, SC-002; spec.md owner approval 3).
 - [ ] T005 [US1] Run the `lint` and `test` gates with every other existing test
   unchanged and green, then commit the green story (FR-001 to FR-003; US1-S1, US1-S2,
-  US1-S3, US1-S4, US1-S5, US1-S6, US1-S7).
+  US1-S3, US1-S4, US1-S5, US1-S6, US1-S7, US1-S8, US1-S9).
 
 ## Phase 2: User Story 2 - A refusal fails with the camera's own words (Priority: P2)
 
