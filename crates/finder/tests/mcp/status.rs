@@ -144,7 +144,8 @@ async fn status_counts_admitted_tool_messages_even_when_the_sdk_rejects_them() {
         ])),
     )
     .await;
-    assert_eq!(response.status(), 400);
+    // Same SDK refusal as endpoint::sdk_owns_accept_content_type_and_batch_refusals.
+    assert_eq!(response.status(), 415);
     assert_eq!(
         row(&status(&local).await, "mcp")["words"],
         "On · last call 0 s ago"
