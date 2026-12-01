@@ -15,8 +15,9 @@ use tokio::{sync::Notify, task::JoinHandle};
 
 use super::{
     aid::{Aid, Sample},
-    carry, judge, FocusReading, Kept, KeptRegion, Mark, Of, Read, Source, Tile, Unmeasurable,
-    Verdict,
+    carry, judge,
+    star::{self, Plane, Running, Star},
+    FocusReading, Kept, KeptRegion, Mark, Of, Read, Source, Tile, Unmeasurable, Verdict,
 };
 use crate::imaging::{
     frames::FrameView,
@@ -31,6 +32,8 @@ pub const PURPOSE: &str = "focus";
 pub const HOLDER: &str = "the focus aid";
 /// The focus exposure when the request names none (FR-021).
 pub const FOCUS_EXPOSURE_MS: f64 = 1000.0;
+/// Whole-sensor Rough frames use this binning when the camera offers it (066).
+pub const ROUGH_BINNING: u32 = 2;
 /// A focus check ends after this many imaging frames at the latest (FR-026).
 pub const CHECK_FRAMES: u64 = 9;
 /// A put-back the scope node refuses while the camera is `ready` is tried
@@ -41,12 +44,14 @@ pub const RESTORE_WAIT: Duration = Duration::from_secs(5);
 /// The words of a search that found no tile to read (FR-022).
 const NO_REGION: &str = "no tile of the imaging frame had five stars to measure";
 
-/// The body of `POST /api/imaging/focus` (FR-020, FR-026). Non-exhaustive: US8
-/// adds `check`.
+/// The body of `POST /api/imaging/focus` (FR-020, FR-026; 066 FR-008).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct FocusAsk {
+    /// Follow one focus star, starting with binned whole-sensor frames.
+    #[serde(default)]
+    pub star: bool,
     /// With `check` the aid runs a focus check, which stops by itself with a
     /// verdict and notes nothing in the record (FR-026).
     #[serde(default)]
@@ -67,8 +72,9 @@ pub struct TileAsk {
     pub row: u32,
 }
 
-/// `focus` in the imaging view (FR-029). Every size is in `unit`. Every
-/// `Option` is skipped while `None`. Non-exhaustive: US8 adds `check`.
+/// `focus` in the imaging view (FR-029). Sizes are in `unit`, except `star`
+/// and `whole`, whose sizes and places are always in sensor pixels (066).
+/// Every `Option` is skipped while `None`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct FocusView {
@@ -128,6 +134,11 @@ pub struct AidView {
     pub state: &'static str,
     /// Whether this run is a focus check (FR-026).
     pub check: bool,
+    /// `rough` or `fine` while following a focus star (066 FR-010).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub star: Option<StarView>,
     /// Console Unix seconds at the start.
     pub since: f64,
     pub exposure_ms: f64,
@@ -160,6 +171,32 @@ pub struct AidView {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restore_error: Option<String>,
+}
+
+/// The focus star while Fine (066 FR-010). Every size and place is in sensor
+/// pixels, whatever the focus view's unit. Sizes are absent until measured
+/// in a window frame; the pick's size only seeds the first measurement.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StarView {
+    pub window: RoiView,
+    pub x: f64,
+    pub y: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_px: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub px: Option<f64>,
+    pub held: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub best_px: Option<f64>,
+    pub passed: bool,
+    pub found: bool,
+    pub saturated: bool,
+    pub lost: u32,
+    pub picks: u32,
+    pub history: Vec<Option<f64>>,
+    /// Last window frame read; its picture is `/api/imaging/frames/N/preview.jpg`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_id: Option<u64>,
 }
 
 /// The last sample in the view (FR-025): whatever the frame was.
@@ -306,6 +343,10 @@ struct Run {
     since: f64,
     exposure_ms: f64,
     aid: Aid,
+    stage: Option<&'static str>,
+    star: Option<StarRun>,
+    /// Rough and window frames, never reset by a pick (066 FR-010).
+    star_frames: u64,
     /// A stop was asked for (FR-027).
     stop: bool,
     /// The run's task; taken by `abort_task`.
@@ -334,13 +375,16 @@ struct Run {
 }
 
 impl Run {
-    fn new(since: f64, exposure_ms: f64, check: bool) -> Self {
+    fn new(since: f64, exposure_ms: f64, check: bool, star: bool) -> Self {
         Self {
             lifecycle: "starting",
             check,
             since,
             exposure_ms,
             aid: Aid::new(),
+            stage: star.then_some("rough"),
+            star: None,
+            star_frames: 0,
             stop: false,
             task: None,
             sampled_at: None,
@@ -360,6 +404,21 @@ impl Run {
     fn running(&self) -> bool {
         matches!(self.lifecycle, "starting" | "finding" | "running")
     }
+}
+
+/// One pick's window and measurements; a fresh pick starts a fresh `Running`.
+#[derive(Debug)]
+struct StarRun {
+    window: RoiView,
+    running: Running,
+    x: f64,
+    y: f64,
+    pick_px: f64,
+    last_px: Option<f64>,
+    saturated: bool,
+    lost: u32,
+    picks: u32,
+    frame_id: Option<u64>,
 }
 
 /// The words of each state that is not `ready`, as 031's own `set` refuses
@@ -436,6 +495,11 @@ impl Imaging {
             if ask.find && ask.tile.is_some() {
                 return Err(Refusal::bad_request("give find or tile, not both"));
             }
+            if ask.star && (ask.find || ask.tile.is_some() || ask.check) {
+                return Err(Refusal::bad_request(
+                    "give star alone, without find, tile or check",
+                ));
+            }
             // 6. A tile the grid does not hold (FR-020).
             tile = match ask.tile {
                 Some(tile) => match Tile::new(tile.col, tile.row) {
@@ -471,14 +535,19 @@ impl Imaging {
             solver,
             camera,
             check: ask.check,
+            star: ask.star,
             find: ask.find,
             tile,
             exposure_ms: ask.exposure_ms.unwrap_or(FOCUS_EXPOSURE_MS),
         };
         {
             let mut held = self.state.lock().expect("imaging state");
-            held.focus
-                .begin(Run::new(self.clock.now(), config.exposure_ms, config.check));
+            held.focus.begin(Run::new(
+                self.clock.now(),
+                config.exposure_ms,
+                config.check,
+                config.star,
+            ));
         }
         let task = tokio::spawn(run(Arc::downgrade(self), lease, config, self.root.clone()));
         self.state
@@ -542,6 +611,7 @@ struct Config {
     camera: CameraView,
     /// Whether this run is a focus check (FR-026).
     check: bool,
+    star: bool,
     find: bool,
     tile: Option<Tile>,
     exposure_ms: f64,
@@ -618,6 +688,9 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
     let Some(remembered) = remember(imaging) else {
         return state_ended(imaging);
     };
+    if config.star {
+        return with(star_steps(imaging, lease, config, root).await, remembered);
+    }
     let sensor = Region {
         x: 0,
         y: 0,
@@ -754,6 +827,168 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                 return with(Ended::failed(refusal.message), remembered);
             }
             set_lifecycle(imaging, "running");
+        }
+    }
+}
+
+/// Rough retries whole-sensor frames until a pick; Fine reads every window
+/// frame directly, without the imaging solver or the focus record (066 FR-009).
+async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Path) -> Ended {
+    let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
+    let rough = if config.camera.binnings.contains(&ROUGH_BINNING) {
+        ROUGH_BINNING
+    } else {
+        b0
+    };
+    if let Err(refusal) = lease
+        .set(edit(config.exposure_ms, rough, None, false))
+        .await
+    {
+        return Ended::failed(refusal.message);
+    }
+    set_lifecycle(imaging, "finding");
+    loop {
+        if stop_asked(imaging) {
+            return Ended::stopped();
+        }
+        let frame = match one_frame(imaging, lease, root).await {
+            Ok(frame) => frame,
+            Err(end) => return end,
+        };
+        let plane = match star_frame(root, &frame).await {
+            Ok(plane) => plane,
+            Err(end) => return end,
+        };
+        let expect = {
+            let mut held = imaging.state.lock().expect("imaging state");
+            let run = held.focus.run.as_mut().expect("the run");
+            run.star_frames += 1;
+            let now = imaging.clock.now();
+            run.cadence_ms = run.sampled_at.map(|at| (now - at) * 1000.0);
+            run.sampled_at = Some(now);
+            run.star
+                .as_ref()
+                .map(|star| star.running.median().unwrap_or(star.pick_px))
+        };
+        match expect {
+            None => {
+                let Some(picked) = star::pick(&plane) else {
+                    continue;
+                };
+                let window = match set_window(lease, config, b0, picked.x, picked.y).await {
+                    Ok(window) => window,
+                    Err(refusal) => return Ended::failed(refusal.message),
+                };
+                let mut held = imaging.state.lock().expect("imaging state");
+                let run = held.focus.run.as_mut().expect("the run");
+                let picks = run.star.as_ref().map_or(1, |star| star.picks + 1);
+                run.star = Some(StarRun {
+                    window,
+                    running: Running::new(),
+                    x: picked.x,
+                    y: picked.y,
+                    pick_px: picked.px,
+                    last_px: None,
+                    saturated: false,
+                    lost: 0,
+                    picks,
+                    frame_id: None,
+                });
+                run.stage = Some("fine");
+                run.lifecycle = "running";
+            }
+            Some(expect) => {
+                let reading = star::measure_window(&plane, expect);
+                let recenter = note_star(imaging, &frame, &reading);
+                if let Some((x, y)) = recenter {
+                    let window = match set_window(lease, config, b0, x, y).await {
+                        Ok(window) => window,
+                        Err(refusal) => return Ended::failed(refusal.message),
+                    };
+                    let mut held = imaging.state.lock().expect("imaging state");
+                    let star = held.focus.run.as_mut().unwrap().star.as_mut().unwrap();
+                    star.window = window;
+                }
+            }
+        }
+    }
+}
+
+/// Read the saved linear samples off the async executor, one decode per frame.
+async fn star_frame(root: &Path, frame: &FrameView) -> Result<Plane, Ended> {
+    let (Some(file), Some(binning)) = (&frame.file, frame.binning) else {
+        return Err(Ended::failed("the imaging frame was not saved".into()));
+    };
+    let path = place(root, file);
+    let bayer = frame.bayer.clone();
+    tokio::task::spawn_blocking(move || {
+        let bytes = std::fs::read(path).map_err(|error| Ended::failed(error.to_string()))?;
+        let image = crate::imaging::fits::decode(&bytes)
+            .map_err(|error| Ended::failed(error.to_string()))?;
+        Ok(Plane::new(
+            &image.samples,
+            image.width,
+            image.height,
+            image.bits,
+            bayer.as_deref(),
+            binning,
+        ))
+    })
+    .await
+    .unwrap_or_else(|error| Err(Ended::failed(error.to_string())))
+}
+
+/// Binning and the window are always set together through the held lease.
+async fn set_window(
+    lease: &Lease,
+    config: &Config,
+    b0: u32,
+    x: f64,
+    y: f64,
+) -> Result<RoiView, Refusal> {
+    let (x, y, width, height) = star::window(x, y, config.camera.width, config.camera.height);
+    lease
+        .set(edit(
+            config.exposure_ms,
+            b0,
+            Some(RoiEdit {
+                x,
+                y,
+                width,
+                height,
+            }),
+            false,
+        ))
+        .await?;
+    Ok(RoiView {
+        x,
+        y,
+        width,
+        height,
+    })
+}
+
+/// Keep the last window reading in sensor coordinates and the middle of five.
+/// A drift over a quarter window asks the task to move it, retaining `Running`.
+fn note_star(imaging: &Arc<Imaging>, frame: &FrameView, reading: &Star) -> Option<(f64, f64)> {
+    let mut held = imaging.state.lock().expect("imaging state");
+    let star = held.focus.run.as_mut()?.star.as_mut()?;
+    star.frame_id = Some(frame.id);
+    star.running.push(reading);
+    match reading {
+        Star::Measured(m) => {
+            star.x = f64::from(frame.roi.x) + m.x;
+            star.y = f64::from(frame.roi.y) + m.y;
+            star.last_px = Some(m.px);
+            star.saturated = m.saturated;
+            star.lost = 0;
+            let dx = m.x - f64::from(frame.roi.width) / 2.0;
+            let dy = m.y - f64::from(frame.roi.height) / 2.0;
+            (dx.hypot(dy) > f64::from(star::WINDOW_PX) / 4.0).then_some((star.x, star.y))
+        }
+        Star::Lost { .. } => {
+            star.lost += 1;
+            None
         }
     }
 }
@@ -1201,6 +1436,7 @@ async fn finish(imaging: &Arc<Imaging>, lease: Lease, end: Ended) {
         }
         let run = held.focus.run.as_mut().expect("the run");
         run.lifecycle = "ended";
+        run.stage = None;
         run.ended_reason = Some(end.reason);
         run.error = end.error;
         run.restore_error = restore_error;
@@ -1281,9 +1517,30 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
         aid: held.focus.run.as_ref().map(|run| AidView {
             state: run.lifecycle,
             check: run.check,
+            stage: run.stage,
+            star: run
+                .star
+                .as_ref()
+                .filter(|_| run.stage == Some("fine"))
+                .map(|star| StarView {
+                    window: star.window,
+                    x: star.x,
+                    y: star.y,
+                    last_px: star.last_px,
+                    px: star.running.median(),
+                    held: star.running.held(),
+                    best_px: star.running.best(),
+                    passed: star.running.passed(),
+                    found: star.running.found(),
+                    saturated: star.saturated,
+                    lost: star.lost,
+                    picks: star.picks,
+                    history: star.running.history(),
+                    frame_id: star.frame_id,
+                }),
             since: run.since,
             exposure_ms: run.exposure_ms,
-            readings: run.aid.readings(),
+            readings: run.aid.readings() + run.star_frames,
             cadence_ms: run.cadence_ms,
             last: run.last.map(|last| LastView {
                 value: last.value.map(|value| value * s),
