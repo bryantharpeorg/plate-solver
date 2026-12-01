@@ -1658,9 +1658,9 @@ median, so changing sky brightness does not itself become an outlier.
 The twelve dropped-sub reasons are:
 
 - `not_solved`: the imaging solver found no solution.
-- `too_few_stars`: the solve or focus reading found too few stars.
+- `too_few_stars`: the imaging solve found too few stars.
 - `solver_failed`: the solver, focus measure or solve-sidecar write failed.
-- `soft`: the focus reading was far out, or more than 30% above the median of at least five stacked subs' readings; it is taken in the console's kept focus region when that region lies inside the sub, otherwise over the whole sub.
+- `soft`: the focus reading was far out, or more than 30% above the median of at least five stacked subs' readings; it is taken in the console's kept focus region when that region lies inside the sub and holds enough stars to measure, otherwise over the whole sub. A sub with too few stars to measure even over the whole sub has no focus reading and is stacked as with the gate off; it is not one of the readings the median counts.
 - `off_field`: the placing map failed its corner check, or the centre shifted too far.
 - `solve_differs`: the placing map has a wrong area scale, a mirror or no inverse.
 - `settings`: size, depth, Bayer pattern, binning, region, gain, offset or exposure differs from the reference sub's settings.

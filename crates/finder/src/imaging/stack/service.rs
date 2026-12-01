@@ -1286,28 +1286,43 @@ impl Worker {
                         height: region.height / binning,
                     })
                 });
-            let read = tokio::select! {
+            let scale = Some(solve.arcsec_per_px / f64::from(binning));
+            let mut read = tokio::select! {
                 biased;
                 _ = self.stopping.wait_for(|stopping| *stopping) => return Err("unprocessed"),
-                read = focus::read(self.solver.as_ref(), frame.clone(), sub.id, region, Some(solve.arcsec_per_px / f64::from(binning))) => read,
+                read = focus::read(self.solver.as_ref(), frame.clone(), sub.id, region, scale) => read,
             };
+            // A sparse kept region is read again over the whole sub, as a
+            // region outside the sub is (068).
+            if region.is_some() && matches!(read, Ok(Err(focus::Unmeasurable::TooFewStars { .. })))
+            {
+                read = tokio::select! {
+                    biased;
+                    _ = self.stopping.wait_for(|stopping| *stopping) => return Err("unprocessed"),
+                    read = focus::read(self.solver.as_ref(), frame.clone(), sub.id, None, scale) => read,
+                };
+            }
             let reading = match read {
                 Err(_) => return Err("solver_failed"),
-                Ok(Err(focus::Unmeasurable::TooFewStars { .. })) => return Err("too_few_stars"),
+                // A solved sub with too few stars even over the whole sub has
+                // no focus reading and goes on as with the gate off (068).
+                Ok(Err(focus::Unmeasurable::TooFewStars { .. })) => None,
                 Ok(Err(focus::Unmeasurable::FarOut { .. })) => return Err("soft"),
-                Ok(Ok(reading)) => reading.arcsec.expect("the sub's solve supplies a scale"),
+                Ok(Ok(reading)) => Some(reading.arcsec.expect("the sub's solve supplies a scale")),
             };
-            last.as_mut()
-                .expect("this sub reached the solve")
-                .focus_arcsec = Some(reading);
-            if self.focus_readings.len() >= FOCUS_GATE_MIN
-                && reading
-                    > (1.0 + FOCUS_GATE_EXCESS)
-                        * median(&self.focus_readings).expect("five readings")
-            {
-                return Err("soft");
+            if let Some(reading) = reading {
+                last.as_mut()
+                    .expect("this sub reached the solve")
+                    .focus_arcsec = Some(reading);
+                if self.focus_readings.len() >= FOCUS_GATE_MIN
+                    && reading
+                        > (1.0 + FOCUS_GATE_EXCESS)
+                            * median(&self.focus_readings).expect("five readings")
+                {
+                    return Err("soft");
+                }
             }
-            Some(reading)
+            reading
         } else {
             None
         };
