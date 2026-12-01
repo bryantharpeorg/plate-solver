@@ -4,7 +4,11 @@
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use axum::{http::StatusCode, Router};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+    Router,
+};
 use finder::{
     imaging::simulated::SimulatedSolver, link::Transport, samples::Samples, session::Session,
     AppState,
@@ -12,6 +16,7 @@ use finder::{
 use scope_link::memory;
 use serde_json::{json, Value};
 use simulator::{LightPath, SimNode, Simulator, Site, VirtualClock};
+use tower::ServiceExt;
 
 use crate::support::{live as support, Scratch};
 
@@ -83,6 +88,20 @@ async fn wait_until(app: &Router, check: impl Fn(&Value) -> bool) -> Value {
     }
     let (_, view) = support::request(app, "GET", "/api/imaging", json!(null)).await;
     panic!("star run never reached the awaited state: {view}");
+}
+
+async fn picture(app: &Router, path: &str) -> (StatusCode, String) {
+    let response = app
+        .clone()
+        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    (response.status(), content_type)
 }
 
 fn h(error: f64) -> f64 {
@@ -224,4 +243,39 @@ async fn rough_keeps_waiting_for_a_star_until_the_cover_is_removed() {
     let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(end["settings"], before["settings"]);
+}
+
+/// US11-S1: the scenario's exact oracle is a JPEG crop of the last Rough
+/// frame at readings 3, and no rough_frame key once Fine holds a reading.
+#[tokio::test(start_paused = true)]
+async fn rough_keeps_its_frame_and_crop_until_fine() {
+    let scratch = Scratch::new("focus-star-rough-crop");
+    let rig = star_rig(&scratch.0);
+    rig.sim.set_light_path(LightPath {
+        cover: true,
+        ..Default::default()
+    });
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, start) = support::request(&rig.app, "POST", FOCUS, json!({"star": true})).await;
+    assert_eq!(status, StatusCode::OK, "{start}");
+    assert!(start["focus"]["aid"].get("rough_frame").is_none());
+
+    let view = wait_until(&rig.app, |v| v["focus"]["aid"]["readings"] == 3).await;
+    let aid = &view["focus"]["aid"];
+    assert_eq!(aid["stage"], "rough");
+    let id = aid["rough_frame"].as_u64().expect("the last Rough frame");
+    assert_eq!(id, 3);
+    for name in ["crop", "preview"] {
+        let (status, content_type) =
+            picture(&rig.app, &format!("/api/imaging/frames/{id}/{name}.jpg")).await;
+        assert_eq!(status, StatusCode::OK, "{name} of frame {id}");
+        assert_eq!(content_type, "image/jpeg");
+    }
+
+    rig.sim.set_light_path(LightPath::default());
+    let view = wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["held"] == 1).await;
+    assert_eq!(view["focus"]["aid"]["stage"], "fine");
+    assert!(view["focus"]["aid"].get("rough_frame").is_none());
+    let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
 }

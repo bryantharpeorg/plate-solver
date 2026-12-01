@@ -21,6 +21,7 @@ use super::{
 };
 use crate::imaging::{
     frames::FrameView,
+    preview,
     relation::CameraId,
     solver::{ImagingSolver, Region, SolveFrame},
     CameraView, Held, Imaging, ImagingView, Lease, Refusal, RoiEdit, RoiView, SettingsEdit,
@@ -137,6 +138,10 @@ pub struct AidView {
     /// `rough` or `fine` while following a focus star (066 FR-010).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage: Option<&'static str>,
+    /// Last Rough frame with no picked star; its preview and crop share this id
+    /// (066 FR-037). Absent before the first such frame and outside Rough.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rough_frame: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub star: Option<StarView>,
     /// Console Unix seconds at the start.
@@ -344,6 +349,7 @@ struct Run {
     exposure_ms: f64,
     aid: Aid,
     stage: Option<&'static str>,
+    rough_frame: Option<u64>,
     star: Option<StarRun>,
     /// Rough and window frames, never reset by a pick (066 FR-010).
     star_frames: u64,
@@ -383,6 +389,7 @@ impl Run {
             exposure_ms,
             aid: Aid::new(),
             stage: star.then_some("rough"),
+            rough_frame: None,
             star: None,
             star_frames: 0,
             stop: false,
@@ -855,24 +862,39 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
             Ok(frame) => frame,
             Err(end) => return end,
         };
-        let plane = match star_frame(root, &frame).await {
-            Ok(plane) => plane,
+        let expect = {
+            let held = imaging.state.lock().expect("imaging state");
+            held.focus
+                .run
+                .as_ref()
+                .expect("the run")
+                .star
+                .as_ref()
+                .map(|star| star.running.median().unwrap_or(star.pick_px))
+        };
+        let (plane, crop) = match star_frame(root, &frame, expect.is_none()).await {
+            Ok(decoded) => decoded,
             Err(end) => return end,
         };
-        let expect = {
+        {
             let mut held = imaging.state.lock().expect("imaging state");
             let run = held.focus.run.as_mut().expect("the run");
             run.star_frames += 1;
             let now = imaging.clock.now();
             run.cadence_ms = run.sampled_at.map(|at| (now - at) * 1000.0);
             run.sampled_at = Some(now);
-            run.star
-                .as_ref()
-                .map(|star| star.running.median().unwrap_or(star.pick_px))
-        };
+        }
         match expect {
             None => {
                 let Some(picked) = star::pick(&plane) else {
+                    let mut held = imaging.state.lock().expect("imaging state");
+                    if let Some(jpeg) = crop {
+                        held.crops.push((frame.id, jpeg));
+                        while held.crops.len() > preview::PREVIEWS_KEPT {
+                            held.crops.remove(0);
+                        }
+                    }
+                    held.focus.run.as_mut().expect("the run").rough_frame = Some(frame.id);
                     continue;
                 };
                 let window = match set_window(lease, config, b0, picked.x, picked.y).await {
@@ -895,6 +917,7 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
                     frame_id: None,
                 });
                 run.stage = Some("fine");
+                run.rough_frame = None;
                 run.lifecycle = "running";
             }
             Some(expect) => {
@@ -915,7 +938,12 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
 }
 
 /// Read the saved linear samples off the async executor, one decode per frame.
-async fn star_frame(root: &Path, frame: &FrameView) -> Result<Plane, Ended> {
+/// Rough also makes its crop here from the same samples (066 FR-037).
+async fn star_frame(
+    root: &Path,
+    frame: &FrameView,
+    rough: bool,
+) -> Result<(Plane, Option<Vec<u8>>), Ended> {
     let (Some(file), Some(binning)) = (&frame.file, frame.binning) else {
         return Err(Ended::failed("the imaging frame was not saved".into()));
     };
@@ -925,14 +953,26 @@ async fn star_frame(root: &Path, frame: &FrameView) -> Result<Plane, Ended> {
         let bytes = std::fs::read(path).map_err(|error| Ended::failed(error.to_string()))?;
         let image = crate::imaging::fits::decode(&bytes)
             .map_err(|error| Ended::failed(error.to_string()))?;
-        Ok(Plane::new(
+        let plane = Plane::new(
             &image.samples,
             image.width,
             image.height,
             image.bits,
             bayer.as_deref(),
             binning,
-        ))
+        );
+        let crop = if rough {
+            preview::jpeg(&preview::crop(
+                &image.samples,
+                image.width,
+                image.height,
+                image.bits,
+                bayer.as_deref(),
+            ))
+        } else {
+            None
+        };
+        Ok((plane, crop))
     })
     .await
     .unwrap_or_else(|error| Err(Ended::failed(error.to_string())))
@@ -1437,6 +1477,7 @@ async fn finish(imaging: &Arc<Imaging>, lease: Lease, end: Ended) {
         let run = held.focus.run.as_mut().expect("the run");
         run.lifecycle = "ended";
         run.stage = None;
+        run.rough_frame = None;
         run.ended_reason = Some(end.reason);
         run.error = end.error;
         run.restore_error = restore_error;
@@ -1518,6 +1559,7 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
             state: run.lifecycle,
             check: run.check,
             stage: run.stage,
+            rough_frame: run.rough_frame.filter(|_| run.stage == Some("rough")),
             star: run
                 .star
                 .as_ref()
