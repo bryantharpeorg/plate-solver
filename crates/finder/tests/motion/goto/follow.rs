@@ -8,6 +8,107 @@ use serde_json::Value;
 use simulator::mount::MountConfig;
 use std::sync::Arc;
 
+// Hold a real solve across the owner's model reset. The frame's own mapped
+// exposure and the simulator's new direction are independent timing/sky oracles.
+struct HeldSolve {
+    starts: tokio::sync::mpsc::UnboundedSender<scope_link::proto::StarFrame>,
+    release: tokio::sync::Semaphore,
+}
+
+impl finder::live::Solver for HeldSolve {
+    fn solve(
+        &self,
+        frame: scope_link::proto::StarFrame,
+        options: finder::solve::SolveOptions,
+    ) -> finder::live::SolveFuture<'_> {
+        self.starts.send(frame.clone()).unwrap();
+        Box::pin(async move {
+            self.release.acquire().await.unwrap().forget();
+            finder::live::Solver::solve(&Stars, frame, options).await
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn pre_reset_exposures_cannot_seed_the_new_model_or_pointing() {
+    for fixed in [false, true] {
+        let (starts, mut started) = tokio::sync::mpsc::unbounded_channel();
+        let solver = Arc::new(HeldSolve {
+            starts,
+            release: tokio::sync::Semaphore::new(0),
+        });
+        let rig = super::tilt::rig_with(
+            MountConfig {
+                base_tilt_deg: 0.0,
+                base_tilt_toward_deg: 130.0,
+                zero_points_deg: [120.0, 50.0],
+                backlash_deg: 0.3,
+            },
+            solver.clone(),
+        )
+        .await;
+        let mut reports = rig.state.live().unwrap().subscribe();
+        let first = started.recv().await.unwrap();
+        solver.release.add_permits(1);
+        let report = crate::support::live::event(&mut reports).await;
+        assert_eq!(report.frame_id, first.id);
+        assert!(report.pointing_seq.is_some());
+        assert!(!rig.state.session().model(rig.now()).syncs.is_empty());
+        let previous = rig.state.session().snapshot(rig.now()).pointing.unwrap();
+
+        let stale = started.recv().await.unwrap();
+        let offset = rig.state.link().unwrap().status().borrow().offset_s.unwrap();
+        let reset = rig.now();
+        assert!(stale.start_s - offset < reset);
+        rig.mount.push_to(45.0, 150.0);
+        rig.state.session().reset_model(fixed, reset).unwrap();
+        solver.release.add_permits(1);
+        let dropped = crate::support::live::event(&mut reports).await;
+        assert_eq!(dropped.frame_id, stale.id);
+        assert_eq!(dropped.report.status, finder::solve::Status::MatchFound);
+        assert_eq!(dropped.pointing_seq, None);
+        assert!(rig.state.session().model(rig.now()).syncs.is_empty());
+        assert_eq!(
+            rig.state.session().snapshot(rig.now()).pointing.unwrap().seq,
+            previous.seq
+        );
+        // A midpoint after the reset is insufficient: the entire exposure
+        // must begin in the new model's time, even if it arrives much later.
+        assert_eq!(
+            rig.state.session().record_exposed_pointing(
+                previous.frame,
+                reset + 0.05,
+                (reset - 0.05, reset + 0.15),
+                stale.id,
+            ),
+            None
+        );
+
+        // The first wholly post-reset exposure can seed the model again, and
+        // it must describe the pushed tube, within 30 arcseconds of its truth.
+        let mut accepted = false;
+        for _ in 0..10 {
+            let frame = started.recv().await.unwrap();
+            solver.release.add_permits(1);
+            let report = crate::support::live::event(&mut reports).await;
+            if frame.start_s - offset < reset {
+                assert_eq!(report.pointing_seq, None);
+                continue;
+            }
+            assert!(report.pointing_seq.is_some());
+            let model = rig.state.session().model(rig.now());
+            assert_eq!(model.syncs.len(), 1);
+            let sync = &model.syncs[0];
+            let truth = rig.mount.true_direction();
+            assert!((sync.alt_deg - truth.alt).abs() * 3600.0 < 30.0);
+            assert!(wrap(sync.az_deg - truth.az).abs() * 3600.0 < 30.0);
+            accepted = true;
+            break;
+        }
+        assert!(accepted, "no post-reset exposure was taken");
+    }
+}
+
 async fn level() -> Rig {
     super::tilt::rig_with(
         MountConfig {
