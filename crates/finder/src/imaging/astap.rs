@@ -14,7 +14,8 @@ use std::{
 use super::{
     fits::{decode, encode, FitsImage},
     solver::{
-        Answer, ImagingSolve, Prepared, Region, SolveError, SolveFrame, SolveHint, StarMeasure,
+        Answer, ImagingSolve, Prepared, Region, SolveError, SolveFrame, SolveHint, SolverCheck,
+        StarMeasure,
     },
 };
 
@@ -74,6 +75,36 @@ impl AstapSolver {
 impl super::solver::ImagingSolver for AstapSolver {
     fn name(&self) -> &'static str {
         "astap"
+    }
+
+    fn check(&self) -> Option<SolverCheck> {
+        let program = &self.config.program;
+        let program_found = if program.components().count() == 1 {
+            std::env::var_os("PATH").is_some_and(|path| {
+                std::env::split_paths(&path).any(|dir| dir.join(program).is_file())
+            })
+        } else {
+            program.is_file()
+        };
+        let prefix = format!("{}_", self.config.database_name.to_lowercase());
+        let database_found = self.config.database_dir.as_ref().map(|dir| {
+            std::fs::read_dir(dir).is_ok_and(|entries| {
+                entries.filter_map(Result::ok).any(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .to_lowercase()
+                        .starts_with(&prefix)
+                        && entry.path().is_file()
+                })
+            })
+        });
+        Some(SolverCheck {
+            program: "ASTAP".into(),
+            program_found,
+            database: self.config.database_name.clone(),
+            database_found,
+        })
     }
 
     fn solve(&self, frame: SolveFrame, hint: SolveHint) -> super::solver::SolveFuture<'_> {
