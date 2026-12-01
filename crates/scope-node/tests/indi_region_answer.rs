@@ -457,3 +457,45 @@ async fn another_property_does_not_hold_the_quiet() {
     tokio::time::sleep(Duration::from_secs(5)).await;
     scripts.finish().await;
 }
+
+/// US2-S1: INDI carries the camera's words in a message attribute. A later
+/// message with no words clears them, and a blank Alert attribute is none.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_fails_with_the_camera_s_own_words() {
+    let script = colour()
+        + &asi_binning(1, &frame("Ok", None, WHOLE))
+        + &region(
+            TILE,
+            &format!(
+                "<message device=\"ZWO CCD ASI071MC Pro\" timestamp=\"2026-11-30T20:00:00\" \
+                 message=\"[ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE).\"/>\n{}",
+                frame("Alert", None, WHOLE)
+            ),
+        )
+        + &region(
+            TILE,
+            &format!(
+                "<message device=\"ZWO CCD ASI071MC Pro\" timestamp=\"2026-11-30T20:00:01\" \
+                 message=\"\"/>\n{}",
+                frame("Alert", Some(""), WHOLE)
+            ),
+        );
+    let scripts = Scripts::new(vec![script]);
+    let camera = camera(&scripts);
+    camera.describe().await.unwrap();
+
+    assert_eq!(
+        camera.apply(&edit(Some(1), TILE)).await,
+        Err(ImagingError::Failed(
+            "the camera refused CCD_FRAME: [ERROR] Failed to set ROI (ASI_ERROR_INVALID_SIZE)."
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        camera.apply(&edit(None, TILE)).await,
+        Err(ImagingError::Failed(
+            "the camera refused CCD_FRAME: no reason given".to_string()
+        ))
+    );
+    scripts.finish().await;
+}

@@ -122,7 +122,8 @@ struct Prop {
 #[derive(Clone, Debug, Default)]
 struct Device {
     props: HashMap<String, Prop>,
-    /// The device's latest `message` element.
+    /// The device's latest `message` element's words: its `message` attribute, or
+    /// its text when that attribute is absent or blank; `None` when it has neither.
     message: Option<String>,
 }
 
@@ -179,13 +180,23 @@ fn parse_number(text: &str) -> Option<f64> {
     text.trim().parse().ok()
 }
 
+/// Words with their ends trimmed, or `None` when there are none: INDI carries
+/// a message's words in a `message` attribute, which may be absent or blank
+/// (spec 065).
+fn words(text: Option<&str>) -> Option<String> {
+    text.map(str::trim)
+        .filter(|words| !words.is_empty())
+        .map(str::to_string)
+}
+
 impl Devices {
     fn record(&mut self, element: &protocol::Element) {
         let tag = element.tag.as_str();
         if tag == "message" {
             if let Some(device) = element.attr("device") {
                 if let Some(device) = self.map.get_mut(device) {
-                    device.message = Some(element.text.trim().to_string());
+                    device.message =
+                        words(element.attr("message")).or_else(|| words(Some(&element.text)));
                 }
             }
             return;
@@ -763,12 +774,11 @@ impl Adapter {
         })
     }
 
-    /// An Alert answer's message: its own `message` attribute, the device's
-    /// latest `message` element, or `no reason given`.
+    /// An Alert answer's message: its own `message` attribute, the words of the
+    /// device's latest `message` element, or `no reason given`; a blank attribute
+    /// counts as none (spec 065).
     fn message_of(&self, element: &protocol::Element) -> String {
-        element
-            .attr("message")
-            .map(str::to_string)
+        words(element.attr("message"))
             .or_else(|| {
                 self.chosen
                     .as_ref()
