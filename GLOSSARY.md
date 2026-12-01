@@ -347,6 +347,14 @@ _Avoid_: autofocus (there is no motor), focus test
 The median of three focus readings taken one after another at one focuser position. The focus aid shows it, and only it can set the focus record.
 _Avoid_: average, smoothed HFD
 
+**Status**:
+Every part of the rig read at once, each a row with its state, up, look or down, and its words: what it is doing, or what to try, in groups that are the status bar's items. The console judges every row in one place, by one rule; `GET /api/status` and the MCP tool `get_status` read it.
+_Avoid_: health (alone), dashboard
+
+**Node health**:
+What the scope node reads of the computer it runs on, through the scope link's health service: its uptime, the firmware's throttled bits now and at boot, the temperature, the free space of its data folder, whether its clock is synchronised, its INDI servers and its UPS board.
+_Avoid_: telemetry, the Pi's status
+
 ### Solving
 
 **Centroid**:

@@ -220,6 +220,12 @@ Centring from an imaging solve has one tool:
   rate-limited and logged, and answers `frame_id`, `offset_arcsec` and `moved`
   (`track`), or the route's refusal as a tool error.
 
+The status has one tool:
+
+- `get_status` takes no arguments and reads `{"status": ...}`, as
+  `GET /api/status` does without a query: every part of the rig, each row's
+  state and words (§ Status).
+
 A planet is a target by its name: `set_target` and `set_session` take `Saturn`
 as they take `M42`, `search_targets` lists the planets whose name the query
 begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a planet
@@ -266,6 +272,58 @@ Use the Surface's LAN address in the phone's `/mcp` URL. Windows localhost still
 works for clients on the Surface. Microsoft's [WSL networking guide](https://learn.microsoft.com/en-us/windows/wsl/networking)
 describes NAT forwarding and mirrored networking; its [Hyper-V firewall guide](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallhypervrule)
 describes the firewall rules.
+
+## Status
+
+`GET /api/status`, and the MCP tool `get_status`, read every part of the rig at
+once, in the groups the status bar shows: the scope node, the mount, the finder
+camera, the imaging camera, MCP, and the console. Each row has a `state`, `up`
+(working), `look` (working, but worth a look) or `down` (not working), `words`:
+what it is doing, or what to try, and, when it is not up, a `short` word for the
+bar. A camera's row also has its `model`, as the camera describes itself. Each
+group has its worst row's `state` and `short` word. The status's own `state` is
+the worst row's, and `summary` counts the rows, such as `14 up · 1 to look at ·
+nothing down`. A row is absent when the rig has no such part, and a part reached
+through a scope node that is not connected is down with the words `No scope node`.
+
+One rule decides every row: a part is down when it cannot do its next job by its
+own measure, a look when it reports trouble itself or will reach its own limit
+within the hour, and up otherwise. Numbers are shown, not judged: the temperature
+is the firmware's to judge, through its throttled bits on the power row.
+
+Each reading is taken beside what it reads. The scope node reads the computer it
+runs on through the scope link's health service, and the console asks for that
+every 10 s (crates/scope-node/README.md § The health service): the firmware's
+throttled bits, the temperature, the free space of the node's data folder,
+whether its clock is synchronised, the INDI servers its config names, and the UPS
+board's power source and charge. The console reads its own parts. What only the
+viewer can measure, it hands in with its read:
+`round_trip_ms`, the round trip of its previous read, and `device_time`, its own
+clock in Unix seconds. `get_status` has neither, so it has no row for the device
+and compares the clock with nothing.
+
+| Row | Look | Down |
+|-----|------|------|
+| Power | a low voltage, a capped speed, throttling or the soft temperature limit now, or since the computer started unless seen at boot | never |
+| Power source | on battery | never |
+| Storage | under an hour of the imaging camera's frames at the exposure in force | no room for one frame |
+| Clock | the scope node's clock not synchronised | never |
+| INDI server | a named device not answering | the server not answering |
+| Mount | reset since the scope node started | not answering |
+| Finder camera | a setting outside its range | no star frame for its exposure and 5 s |
+| Star database | no solve for 30 s, or a field outside 5 % of the database in use's range | never |
+| Imaging camera | its cooler at full power and more than 1 °C above its set point | not answering |
+| Imaging solver | none set up | its program or its database not found |
+| MCP | its latest request refused | never |
+| This device | a round trip of 500 ms or more | never |
+| Site | not set | never |
+
+The scope node is down while it is not connected. The temperature and the console
+are up whenever they are read; MCP turned off with `--no-mcp` reads `Off`.
+Throttled bits already set when the node first read them within a minute of the
+computer's boot are said and leave the power row up.
+No row names a network, an address or a
+host, and a camera's error text is never repeated.
 
 ## Night mode
 
@@ -360,6 +418,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/track` | JSON `{"on":true}` or `{"on":false}`. Answers 200 with the session; on refusal, 409 with a JSON `error`. Track on while it follows a push by hand sends the telescope back to the target. Same-origin writes only. |
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
+| `GET /api/status` | `{"status": ...}`: every part of the rig at once, each row's `state` (`up`, `look` or `down`) and `words`, in groups, with the counts (§ Status). The query may hold `round_trip_ms`, a whole number of milliseconds, and `device_time`, Unix seconds, and nothing else; else 400 with a JSON `error`. |
 | `GET /api/imaging` | The imaging camera the paired scope node relays: `state`, one of `off` (this console takes no imaging frames), `no_link`, `no_service` (the node was built before 030), `no_camera`, `error` and `ready`; with `error`, the node's words as `error`; with `ready`, the camera's `camera` description, its `status`, and the `settings` in force. |
 | `PUT /api/imaging/settings` | JSON partial edit of `exposure_ms`, `gain`, `offset`, `binning`, `roi` (a region or null for the whole sensor), `cooler_on`, `set_temp_c`, `forward_kib_per_s` (a whole number from 64 to 1048576 KiB/s, or null for no limit) and `save_at_node`. Answers 200 with the imaging view; 400 with a JSON `error` for a value the console or the camera refuses, 403 for a foreign origin, 415 for another content type, 409 while the state is not `ready` or an exposure is in progress, and 502 with `the scope node did not apply the settings: <message>` when the node's call fails otherwise. Same-origin writes only. |
 | `POST /api/imaging/frame` | No body. Take one imaging frame with the settings' `exposure_ms` and the purpose `frame`, receiving the samples on the imaging connection while the mount keeps tracking, and save them untouched as a FITS file. Answers 200 at once with the imaging view, whose `frame` is the exposure just asked for, `exposing`; the frame moves on through `receiving` to `saved`, `failed` or `aborted`, each state read from `GET /api/imaging`. 409 with the state's words while the state is not `ready`, and 409 `an exposure is already in progress` while a frame is `exposing` or `receiving`. Same-origin writes only. |
