@@ -217,7 +217,7 @@ impl ImagingCamera for SceneCamera {
     fn expose<'a>(&'a self, exposure: &'a Exposure) -> ImagingFuture<'a, ImagingFrame> {
         Box::pin(async move {
             let mut frame = self.0.expose(exposure).await?;
-            for (i, sample) in frame.samples.chunks_exact_mut(2).enumerate() {
+            for (i, sample) in frame.samples.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                 let x = i as u32 % frame.width;
                 let y = i as u32 / frame.width;
                 let value: u16 = if (32..34).contains(&x) && (24..26).contains(&y) {
