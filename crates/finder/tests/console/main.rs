@@ -36,6 +36,7 @@ mod imaging_focus_far_out;
 mod imaging_focus_reading;
 mod imaging_focus_record;
 mod imaging_focus_region;
+mod imaging_focus_star;
 mod imaging_frames;
 mod imaging_hints;
 mod imaging_lease;

@@ -11,6 +11,7 @@ use super::{
 
 pub mod aid;
 pub mod run;
+pub mod star;
 
 /// Fewer stars than this in a star measure are no reading.
 pub const MIN_STARS: u32 = 5;
