@@ -11,6 +11,8 @@ pub const DEFAULT_STRETCH: f64 = 10.0;
 /// White is this percentile of what is left above the background.
 pub const WHITE_PERCENTILE: f64 = 0.999;
 pub const NOISE_SPANS: f64 = 30.0;
+/// The share of `tone`'s white below which `tone_rolled` keeps `tone`'s bytes (068).
+pub const SHOULDER: f64 = 0.5;
 
 /// A stack reduced by whole blocks to a mean, and which pixels any sub reached.
 #[derive(Debug, Clone, PartialEq)]
@@ -169,14 +171,68 @@ fn fit(tiles: &[(f64, f64, f32)]) -> Option<Plane> {
 /// Remove each plane, apply gains, and asinh-stretch about the channel medians
 /// with one span shared by all three channels. Uncovered pixels stay black.
 pub fn tone(reduced: &Reduced, planes: &[Plane; 3], gains: [f64; 3], stretch: f64) -> preview::Rgb {
-    let colour = &reduced.colour;
-    let value = |channel: usize, i: usize| {
-        let x = (i % colour.width as usize) as f64 + 0.5;
-        let y = (i / colour.width as usize) as f64 + 0.5;
-        gains[channel] * (f64::from(colour.plane(channel)[i]) - planes[channel].at(x, y))
-    };
+    let (medians, span, _) = levels(reduced, planes, gains);
+    let scale = 255.0 / stretch.asinh();
+    paint(reduced, |i| {
+        std::array::from_fn(|channel| {
+            let t = ((value(reduced, planes, gains, channel, i) - medians[channel]) / span)
+                .clamp(0.0, 1.0);
+            ((stretch * t).asinh() * scale).round() as u8
+        })
+    })
+}
+
+/// Keep the values `tone` would clip (068). With nothing above its white,
+/// return `tone`. Otherwise pixels whose brightest channel is at most
+/// `SHOULDER` of the span keep its bytes. Above that shoulder, the brightest
+/// channel rises to white only at the picture's top, with the slope matched
+/// at the shoulder. Other channels keep their shares under the unclamped
+/// asinh curve, preserving the pixel's colour.
+pub fn tone_rolled(
+    reduced: &Reduced,
+    planes: &[Plane; 3],
+    gains: [f64; 3],
+    stretch: f64,
+) -> preview::Rgb {
+    let (medians, span, top) = levels(reduced, planes, gains);
+    if top <= span {
+        return tone(reduced, planes, gains, stretch);
+    }
+    let denominator = stretch.asinh();
+    let curve = |x: f64| (stretch * (x / span).max(0.0)).asinh() / denominator;
+    let j = SHOULDER * span;
+    let shoulder = curve(j);
+    let slope = stretch / (span * denominator * (1.0 + (stretch * SHOULDER).powi(2)).sqrt());
+    let gamma = strength(slope * (top - j) / (1.0 - shoulder));
+    let scale = 255.0 / denominator;
+    paint(reduced, |i| {
+        let x: [f64; 3] = std::array::from_fn(|channel| {
+            value(reduced, planes, gains, channel, i) - medians[channel]
+        });
+        let brightest = x.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        if brightest <= j {
+            // Keep tone's operation order as well as its curve below the shoulder.
+            return x
+                .map(|x| ((stretch * (x / span).clamp(0.0, 1.0)).asinh() * scale).round() as u8);
+        }
+        let u = ((brightest - j) / (top - j)).min(1.0);
+        let rise = if gamma == 0.0 {
+            u
+        } else {
+            (gamma * u).asinh() / gamma.asinh()
+        };
+        let y = shoulder + (1.0 - shoulder) * rise;
+        let peak = curve(brightest);
+        x.map(|x| (255.0 * y * curve(x) / peak).round() as u8)
+    })
+}
+
+/// Channel medians, shared span and shared top, all from the same f32 samples
+/// after background removal and gains, as used by the percentile statistics.
+fn levels(reduced: &Reduced, planes: &[Plane; 3], gains: [f64; 3]) -> ([f64; 3], f64, f64) {
     let mut medians = [0.0; 3];
     let mut span = 1.0_f64;
+    let mut top = 0.0_f64;
     for (channel, median) in medians.iter_mut().enumerate() {
         // Percentiles use 034's lower-order statistic, a channel at a time.
         let values: Vec<_> = reduced
@@ -184,28 +240,56 @@ pub fn tone(reduced: &Reduced, planes: &[Plane; 3], gains: [f64; 3], stretch: f6
             .iter()
             .enumerate()
             .filter(|&(_, &covered)| covered)
-            .map(|(i, _)| value(channel, i) as f32)
+            .map(|(i, _)| value(reduced, planes, gains, channel, i) as f32)
             .collect();
         *median = f64::from(percentile(&values, 0.5).unwrap_or(0.0));
         let noise = *median - f64::from(percentile(&values, 0.16).unwrap_or(0.0));
         let white = f64::from(percentile(&values, WHITE_PERCENTILE).unwrap_or(0.0));
         span = span.max(white - *median).max(NOISE_SPANS * noise);
+        let brightest = values.iter().copied().reduce(f32::max).unwrap_or(0.0);
+        top = top.max(f64::from(brightest) - *median);
     }
+    (medians, span, top)
+}
+
+fn value(reduced: &Reduced, planes: &[Plane; 3], gains: [f64; 3], channel: usize, i: usize) -> f64 {
+    let colour = &reduced.colour;
+    let x = (i % colour.width as usize) as f64 + 0.5;
+    let y = (i / colour.width as usize) as f64 + 0.5;
+    gains[channel] * (f64::from(colour.plane(channel)[i]) - planes[channel].at(x, y))
+}
+
+fn paint(reduced: &Reduced, bytes: impl Fn(usize) -> [u8; 3]) -> preview::Rgb {
     let mut pixels = vec![0; reduced.covered.len() * 3];
-    let scale = 255.0 / stretch.asinh();
     for (i, &covered) in reduced.covered.iter().enumerate() {
         if covered {
-            for channel in 0..3 {
-                let t = ((value(channel, i) - medians[channel]) / span).clamp(0.0, 1.0);
-                pixels[3 * i + channel] = ((stretch * t).asinh() * scale).round() as u8;
-            }
+            pixels[3 * i..3 * i + 3].copy_from_slice(&bytes(i));
         }
     }
     preview::Rgb {
-        width: colour.width,
-        height: colour.height,
+        width: reduced.colour.width,
+        height: reduced.colour.height,
         pixels,
     }
+}
+
+/// Solve gamma/asinh(gamma) = ratio. Bisect in the logarithm for relative
+/// accuracy across the range; 200 halvings exceed the required 1e-6 precision.
+fn strength(ratio: f64) -> f64 {
+    if ratio <= 1.0 {
+        return 0.0;
+    }
+    let (mut low, mut high) = (1e-9_f64.ln(), 1e15_f64.ln());
+    for _ in 0..200 {
+        let middle = (low + high) / 2.0;
+        let gamma = middle.exp();
+        if gamma / gamma.asinh() < ratio {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    ((low + high) / 2.0).exp()
 }
 
 /// Reduce the sums and weights, fit the background and tone the result.

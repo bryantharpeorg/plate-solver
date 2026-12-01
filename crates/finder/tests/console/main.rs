@@ -82,6 +82,7 @@ mod stack_count;
 mod stack_display;
 mod stack_gate;
 mod stack_loop;
+mod stack_picture;
 mod stack_placement;
 mod stack_reject;
 mod stack_unmeasured;

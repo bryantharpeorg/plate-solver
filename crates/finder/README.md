@@ -1699,7 +1699,10 @@ held, for at most ten seconds per hold.
 For display, whole blocks reduce the sums and weights directly; each
 channel has a fitted background plane taken away, then the observer's
 gains are applied. One span shared by all three channels and an `asinh`
-curve produce the picture. These display steps change nothing saved in
+curve produce the picture. A pixel whose brightest channel passes half of that span
+reaches the top of the range only at the stack's brightest value, keeping its colour,
+so star cores and a bright nebula's core are not clipped to white; every other pixel
+is as the `asinh` curve alone makes it. These display steps change nothing saved in
 the FITS samples. Gains default to `[1,1,1]` and each may be from 0.1 to
 10; stretch defaults to 10 and may be from 1 to 1000. A start can also set
 `reject` and `focus_gate`, both true by default. On a running stack only
@@ -1735,7 +1738,8 @@ structural cards are `SIMPLE`, `BITPIX` (-32), `NAXIS` (3), `NAXIS1`,
 `CRVAL2`, `CD1_1`, `CD1_2`, `CD2_1` and `CD2_2`. The celestial cards come
 from the reference sub's imaging solve; the FITS reference pixel is
 (width/2 + 0.5, height/2 + 0.5). `stack.png` is the full-size 8-bit RGB
-picture with the final gains, background removal and stretch.
+picture with the final gains, background removal and stretch, its brightest
+values kept as the page's are.
 
 `stack.json` records `format` (`finder-stack/1`), `finder` (version), `id`,
 `started_at`, `started_utc`, `target`, `options` and `camera` (model and
