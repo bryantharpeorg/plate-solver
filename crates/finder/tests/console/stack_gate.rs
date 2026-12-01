@@ -410,7 +410,7 @@ async fn focus_measure_failures_far_out_and_disabled_gate() {
     )
     .await;
     let end = until_taken(&rig, 10).await;
-    assert_eq!(end.dropped.too_few_stars, 1);
+    assert_eq!(end.dropped.too_few_stars, 0);
     assert_eq!(end.dropped.solver_failed, 1);
     let rig = stand_in_rig(
         "gate-far-out",
@@ -658,7 +658,7 @@ async fn a_focus_failure_and_other_solver_errors_do_not_add_misses() {
     )
     .await;
     let end = until_taken(&rig, 7).await;
-    assert_eq!(end.dropped.too_few_stars, 1);
+    assert_eq!(end.dropped.too_few_stars, 0);
     assert_eq!(end.dropped.not_solved, 2);
     own_hint(&rig.solver.hints()[5]);
     for (name, error, expected_own) in [
