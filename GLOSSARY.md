@@ -92,6 +92,10 @@ _Avoid_: refracted altitude
 Where the most recent solved frame points: its J2000 RA and Dec at the aim point, the frame's time on the console's clock, and its altitude and azimuth at that time when a site is set.
 _Avoid_: current position, last solve
 
+**Counted pointing**:
+Where the pointing model puts the telescope from the axis positions alone, read about four times a second: it follows a slew while no frame solves, and it is only as good as the model.
+_Avoid_: live position, mount position
+
 **Tracking**:
 The mount following the target across the sky so that it stays at the aim point.
 _Avoid_: tracking mode (that is the solver's hinted solving)

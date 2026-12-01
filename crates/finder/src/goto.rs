@@ -683,7 +683,9 @@ pub struct Progress {
     pub state: &'static str,
     /// Number of correction slews started (zero for the initial slew).
     pub correction: u8,
-    /// Last solved separation at the aim point, in arcseconds.
+    /// The last move's error: the target's distance from the aim point's place at the
+    /// moment the move aimed for, in arcseconds; the resting telescope then drifts from it
+    /// with the sky (067).
     pub error_arcsec: Option<f64>,
     /// That error's part along increasing right ascension, in arcseconds on the
     /// sky: the aim point's less the target's (067).
@@ -701,12 +703,29 @@ pub struct Progress {
     /// That frame's mid-exposure, console Unix seconds (053).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_time: Option<f64>,
+    /// Where the move under way is going, while the GoTo or second sync runs (067).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<Destination>,
+}
+
+/// Where a move of a GoTo or second sync is going: the pointing model's place
+/// for its destination's counts, in the counted pointing's terms (067).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Destination {
+    /// Altitude in degrees, with refraction removed.
+    pub alt_deg: f64,
+    /// Azimuth in degrees north through east.
+    pub az_deg: f64,
+    /// Distance on the sky from the session's counted pointing, in degrees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_go_deg: Option<f64>,
 }
 #[derive(Default)]
 struct State {
     progress: Option<Progress>,
     frame: Option<(u64, f64)>,
     parts: Option<(f64, f64)>,
+    destination: Option<Destination>,
     busy: bool,
     generation: u64,
     wind: Wind,
@@ -844,6 +863,7 @@ impl GoTo {
             state.generation = generation;
             state.frame = None;
             state.parts = None;
+            state.destination = None;
             state.progress = Some(Progress {
                 state: "slewing",
                 correction: 0,
@@ -853,6 +873,7 @@ impl GoTo {
                 reason: None,
                 frame_id: None,
                 frame_time: None,
+                destination: None,
             });
         }
         let owner = self.clone();
@@ -1059,6 +1080,17 @@ impl GoTo {
         }
         None
     }
+    fn destination(&self, plan: &Plan) -> Option<Destination> {
+        let model = self.session.model(self.clock.now());
+        let counts = model.syncs.last()?.counts_per_revolution;
+        let prediction = model.predict(plan.destination.map(f64::from), counts)?;
+        Some(Destination {
+            alt_deg: ephemeris::true_from_apparent(prediction.alt_deg),
+            az_deg: prediction.az_deg,
+            to_go_deg: None,
+        })
+    }
+
     fn update(
         &self,
         generation: u64,
@@ -1069,6 +1101,9 @@ impl GoTo {
     ) {
         let mut state = self.state.lock().unwrap();
         if state.busy && state.generation == generation && *self.cancel.borrow() == generation {
+            if matches!(phase, "done" | "failed" | "halted") {
+                state.destination = None;
+            }
             state.progress = Some(Progress {
                 state: phase,
                 correction,
@@ -1078,6 +1113,7 @@ impl GoTo {
                 reason,
                 frame_id: state.frame.map(|frame| frame.0),
                 frame_time: state.frame.map(|frame| frame.1),
+                destination: state.destination,
             });
         }
     }
@@ -1086,10 +1122,12 @@ impl GoTo {
         self.cancel.send_modify(|n| *n = n.wrapping_add(1));
         {
             let mut state = self.state.lock().unwrap();
+            state.destination = None;
             if state.busy {
                 if let Some(progress) = &mut state.progress {
                     progress.state = "halted";
                     progress.reason = Some("the observer stopped it".into());
+                    progress.destination = None;
                 }
             }
         }
@@ -1188,6 +1226,8 @@ impl GoTo {
                     })
                     .cloned()
             };
+            let destination = self.destination(&plan);
+            self.state.lock().unwrap().destination = destination;
             self.update(generation, "slewing", correction, error, None);
             let sent = self.clock.now();
             for waypoint in &plan.waypoints {

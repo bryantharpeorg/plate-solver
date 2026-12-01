@@ -369,6 +369,7 @@ impl MountMonitor {
                             info.axes[0].counts_per_revolution,
                             info.axes[1].counts_per_revolution,
                         ]),
+                        positions: Some([az.position, alt.position]),
                         connected: true,
                         moving: az.moving || alt.moving,
                         firmware: (!info.firmware.is_empty()).then_some(info.firmware),

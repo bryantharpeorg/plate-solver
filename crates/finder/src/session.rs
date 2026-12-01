@@ -636,6 +636,28 @@ pub struct MountView {
     /// Motor board resets seen by the scope node since it started.
     #[serde(skip_serializing_if = "is_zero")]
     pub resets: u64,
+    /// Where the pointing model puts the telescope from the axis positions last
+    /// read, with no solve: present once the night has a sync (067).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counted: Option<CountedPointing>,
+}
+
+/// The counted pointing: the pointing model's direction for the axis
+/// positions read at `time`, marked as from the counts (067).
+#[derive(Debug, Clone, Serialize)]
+pub struct CountedPointing {
+    /// Always `counts`.
+    pub source: &'static str,
+    /// Altitude in degrees, with refraction removed.
+    pub alt_deg: f64,
+    /// Azimuth in degrees north through east.
+    pub az_deg: f64,
+    /// J2000 right ascension in degrees, within [0, 360).
+    pub ra_deg: f64,
+    /// J2000 declination in degrees.
+    pub dec_deg: f64,
+    /// Console time of the axis reading, in Unix seconds.
+    pub time: f64,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -645,6 +667,7 @@ fn is_zero(n: &u64) -> bool {
 #[derive(Default)]
 pub(crate) struct MountReading {
     pub(crate) counts: Option<[u32; 2]>,
+    pub(crate) positions: Option<[i32; 2]>,
     pub(crate) connected: bool,
     pub(crate) moving: bool,
     pub(crate) firmware: Option<String>,
@@ -719,6 +742,7 @@ struct Values {
     mount_resets: Option<u64>,
     sync_needed: Option<f64>,
     counts_per_revolution: Option<[u32; 2]>,
+    mount_positions: Option<([i32; 2], f64)>,
     site: Option<Site>,
     min_alt_deg: f64,
     target: Option<&'static Target>,
@@ -752,6 +776,7 @@ impl Default for Values {
             mount_resets: None,
             sync_needed: None,
             counts_per_revolution: None,
+            mount_positions: None,
             site: None,
             min_alt_deg: 15.0,
             target: None,
@@ -771,13 +796,43 @@ impl Default for Values {
 }
 
 impl Values {
+    fn counted(&self) -> Option<CountedPointing> {
+        let (positions, time) = self.mount_positions?;
+        let site = self.site?;
+        let prediction = self
+            .model
+            .predict(positions.map(f64::from), self.counts_per_revolution?)?;
+        let alt_deg = ephemeris::true_from_apparent(prediction.alt_deg);
+        let date = simulator::sky::horizontal_to_date(
+            alt_deg,
+            prediction.az_deg,
+            simulator::sky::Site {
+                lat_deg: site.lat_deg,
+                lon_deg: site.lon_deg,
+            },
+            time,
+        );
+        let (ra, dec) = simulator::sky::to_j2000(date, sky::julian_date(time)).to_radec();
+        Some(CountedPointing {
+            source: "counts",
+            alt_deg,
+            az_deg: prediction.az_deg,
+            ra_deg: ra.to_degrees().rem_euclid(360.0),
+            dec_deg: dec.to_degrees(),
+            time,
+        })
+    }
+
     fn view(&self, time: f64) -> SessionView {
         SessionView {
             track: self.track.as_ref().map(|t| t.view(self, time)),
             imaging_camera: self.imaging_camera,
             backlash: self.backlash,
             model: self.model.view(),
-            mount: self.mount.clone(),
+            mount: self.mount.clone().map(|mut mount| {
+                mount.counted = self.counted();
+                mount
+            }),
             site: self.site,
             min_alt_deg: self.min_alt_deg,
             target: self.target.map(|target| target.at(time)),
@@ -1458,6 +1513,10 @@ impl Session {
             values.mount_resets = Some(resets);
         }
         values.counts_per_revolution = reading.counts.filter(|_| reading.connected);
+        values.mount_positions = reading
+            .positions
+            .filter(|_| reading.connected)
+            .map(|positions| (positions, time));
         if reading.counts.is_some() {
             values.mount = Some(MountView {
                 connected: reading.connected,
@@ -1465,6 +1524,7 @@ impl Session {
                 board: reading.board,
                 firmware: reading.firmware,
                 resets: values.mount_resets.unwrap_or(0),
+                counted: None,
             });
         } else if let Some(mount) = &mut values.mount {
             mount.connected = false;
