@@ -88,6 +88,7 @@ mod stack_reject;
 mod stack_unmeasured;
 mod star_detected;
 mod status;
+mod status_counts;
 mod status_rules;
 mod steering_cap;
 mod steering_error;
