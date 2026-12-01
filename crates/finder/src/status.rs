@@ -1,0 +1,242 @@
+//! Read the rig's facts and judge every status row in one place (071).
+
+use axum::{extract, routing::get, Json, Router};
+use serde::Serialize;
+use serde_json::json;
+
+use crate::AppState;
+
+// The console's live freshness line, crates/finder/src/pushto.rs:200.
+const LIVE_FRESH_S: f64 = 5.0;
+
+/// A part working, worth a look, or unable to do its next job, in severity order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    Up,
+    Look,
+    Down,
+}
+
+/// A part's state and what it is doing, or what to try.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Row {
+    pub key: &'static str,
+    pub name: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub state: State,
+    pub words: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+}
+
+/// The rows of a status bar item, with the first worst row's short word.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Group {
+    pub name: &'static str,
+    pub state: State,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    pub rows: Vec<Row>,
+}
+
+/// Every part of the rig, grouped as the status bar shows it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StatusView {
+    pub state: State,
+    pub groups: Vec<Group>,
+}
+
+impl StatusView {
+    /// Find a row by its stable key, wherever it sits in the groups.
+    pub fn row(&self, key: &str) -> Option<&Row> {
+        self.groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .find(|row| row.key == key)
+    }
+}
+
+/// The stored pairing and the scope link's current connection.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NodeFacts {
+    pub paired: bool,
+    pub connected: bool,
+}
+
+/// What the finder camera describes and its latest star frame reports.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FinderFacts {
+    pub model: Option<String>,
+    pub frame_age_s: Option<f64>,
+    pub exposure_s: Option<f64>,
+    pub stars: Option<usize>,
+    pub out_of_range: usize,
+}
+
+/// Readings gathered without deciding their status.
+#[derive(Clone, Debug, Default)]
+pub struct Facts {
+    pub node: NodeFacts,
+    pub finder_camera: FinderFacts,
+}
+
+/// Status readings shared by every clone of the console; later rows add history.
+#[derive(Default)]
+pub struct Board {}
+
+/// Judge every row by the part's own ability to do its next job.
+pub fn judge(facts: &Facts) -> StatusView {
+    let node = if facts.node.connected {
+        row("scope_node", "Scope node", State::Up, "Connected", None)
+    } else if facts.node.paired {
+        row(
+            "scope_node",
+            "Scope node",
+            State::Down,
+            "Not connected · check that scope-node is running",
+            Some("not connected"),
+        )
+    } else {
+        row(
+            "scope_node",
+            "Scope node",
+            State::Down,
+            "Not paired · pair it in Settings",
+            Some("not paired"),
+        )
+    };
+
+    let camera = &facts.finder_camera;
+    let (state, words, short) = if !facts.node.connected {
+        (State::Down, "No scope node".into(), Some("no scope node"))
+    } else if let Some(age) = camera.frame_age_s {
+        if age >= camera.exposure_s.unwrap_or(0.0) + LIVE_FRESH_S {
+            (
+                State::Down,
+                format!("No frame for {} · check its cable", duration(age)),
+                Some("no frames"),
+            )
+        } else {
+            let words = format!("Live · {} stars", camera.stars.unwrap_or(0));
+            if camera.out_of_range > 0 {
+                (
+                    State::Look,
+                    format!("{words} · a setting outside its range, sent as automatic"),
+                    Some("setting out of range"),
+                )
+            } else {
+                (State::Up, words, None)
+            }
+        }
+    } else {
+        (
+            State::Down,
+            "No frame yet · check its cable".into(),
+            Some("no frames"),
+        )
+    };
+    let mut finder_camera = row("finder_camera", "Finder camera", state, words, short);
+    finder_camera.model = camera.model.clone();
+    let groups = vec![
+        group("Scope node", vec![node]),
+        group("Finder camera", vec![finder_camera]),
+    ];
+    StatusView {
+        state: groups
+            .iter()
+            .map(|group| group.state)
+            .max()
+            .unwrap_or(State::Up),
+        groups,
+    }
+}
+
+fn row(
+    key: &'static str,
+    name: &'static str,
+    state: State,
+    words: impl Into<String>,
+    short: Option<&str>,
+) -> Row {
+    Row {
+        key,
+        name,
+        model: None,
+        state,
+        words: words.into(),
+        short: short.map(str::to_owned),
+    }
+}
+
+fn group(name: &'static str, rows: Vec<Row>) -> Group {
+    let state = rows.iter().map(|row| row.state).max().unwrap_or(State::Up);
+    let short = rows
+        .iter()
+        .find(|row| row.state == state)
+        .and_then(|row| row.short.clone());
+    Group {
+        name,
+        state,
+        short,
+        rows,
+    }
+}
+
+fn duration(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    if seconds < 60 {
+        format!("{seconds} s")
+    } else if seconds < 3600 {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{} h {} min", seconds / 3600, seconds % 3600 / 60)
+    }
+}
+
+/// Gather the console's current readings and pass them to the one judge.
+pub async fn read(state: &AppState) -> StatusView {
+    let _board = state.status_board();
+    let now = state.clock.now();
+    let link = state.link();
+    let status = link
+        .as_ref()
+        .map(|link| link.status().borrow().clone())
+        .unwrap_or_default();
+    let exposure_s = link.as_ref().and_then(|link| {
+        link.frames()
+            .borrow()
+            .as_ref()
+            .map(|frame| frame.exposure_ms / 1000.0)
+    });
+    let session = state.session().snapshot(now);
+    judge(&Facts {
+        node: NodeFacts {
+            paired: session
+                .node
+                .as_ref()
+                .is_some_and(|node| node.address.is_some() && node.token_set),
+            connected: status.connected,
+        },
+        finder_camera: FinderFacts {
+            model: status.camera.map(|camera| camera.model),
+            frame_age_s: status.last_frame_at.map(|at| (now - at).max(0.0)),
+            exposure_s,
+            stars: status.stars,
+            out_of_range: session
+                .node
+                .as_ref()
+                .map_or(0, |node| node.out_of_range.len()),
+        },
+    })
+}
+
+/// The status route, merged inside the console's pairing gate.
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/api/status", get(get_status))
+}
+
+async fn get_status(extract::State(state): extract::State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({"status": read(&state).await}))
+}
