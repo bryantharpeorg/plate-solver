@@ -25,9 +25,17 @@ const ACCELERATION: f64 = 3.0;
 /// The second sync's altitude band, degrees (053): searched first.
 const SECOND_SYNC_BAND: [f64; 2] = [30.0, 60.0];
 pub(crate) const TICK: Duration = Duration::from_millis(50);
+/// The wait after both axes stop before a measuring frame may start.
+const SETTLE: Duration = Duration::from_millis(500);
+/// How much later than the estimate a move may end and still be measured by
+/// the frame it aimed at (067).
+const MARGIN: Duration = Duration::from_millis(250);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const WATCHDOG_HALT: &str = "halted by the scope node's watchdog";
 const RESET_FAILURE: &str = "mount power-cycled during the move";
+/// The Earth's turn against the stars, degrees a second: a telescope at rest
+/// keeps its place on the ground, so its right ascension grows by this (067).
+const SIDEREAL_DEG_PER_S: f64 = 360.985_647_366_29 / 86_400.0;
 fn wrap(angle: f64) -> f64 {
     (angle + 180.0).rem_euclid(360.0) - 180.0
 }
@@ -95,7 +103,8 @@ pub struct Plan {
     pub waypoints: Vec<[i32; 2]>,
     /// Final aim point in counts.
     pub destination: [i32; 2],
-    /// Console time at which the target's apparent place was evaluated.
+    /// Console time at which the target's apparent place was evaluated: for a
+    /// GoTo, the expected mid-exposure of the frame that will measure it (067).
     pub arrival: f64,
     /// Estimated motion duration, including acceleration and the last approach.
     pub duration: f64,
@@ -341,6 +350,29 @@ impl Planner<'_> {
             )
         })
     }
+    /// Plan to the target's place at the time `when` gives for a move of the
+    /// estimated seconds through the given number of waypoints (067).
+    pub fn plan_at(
+        &self,
+        target: &Target,
+        when: impl Fn(f64, usize) -> f64,
+    ) -> Result<Plan, String> {
+        self.plan_place_at(
+            |time| {
+                let (ra_deg, dec_deg) = target.place(time);
+                sky::alt_az(
+                    ra_deg,
+                    dec_deg,
+                    &Observer {
+                        lat: self.site.lat_deg,
+                        lon: self.site.lon_deg,
+                        time,
+                    },
+                )
+            },
+            when,
+        )
+    }
     /// Choose the nearest pointable second-sync spot in turn/tilt coordinates.
     /// Include every exact 90° boundary, including gaps crossing north. The
     /// half-degree mesh also searches alternate altitudes when a path is blocked,
@@ -425,10 +457,18 @@ impl Planner<'_> {
         Ok(())
     }
     fn plan_place(&self, place: impl Fn(f64) -> (f64, f64)) -> Result<Plan, String> {
+        self.plan_place_at(place, |estimate, _| self.start + estimate)
+    }
+    fn plan_place_at(
+        &self,
+        place: impl Fn(f64) -> (f64, f64),
+        when: impl Fn(f64, usize) -> f64,
+    ) -> Result<Plan, String> {
         self.ready()?;
         let mut estimate = 0.0;
+        let mut legs = 2;
         for iteration in 0..=2 {
-            let arrival = self.start + estimate;
+            let arrival = when(estimate, legs);
             let (alt, az) = place(arrival);
             if alt < self.min_alt {
                 return Err("target is below the minimum altitude at arrival".into());
@@ -509,6 +549,7 @@ impl Planner<'_> {
                 return Ok(plan);
             }
             estimate = plan.duration;
+            legs = plan.waypoints.len();
         }
         unreachable!()
     }
@@ -607,6 +648,8 @@ struct State {
     wind: Wind,
     wind_time: f64,
     night: Option<f64>,
+    cadence: Option<(u64, f64, f64)>,
+    lag_per_leg: f64,
 }
 /// One session's motion owner. Dropping it cancels its observation task.
 pub struct GoTo {
@@ -637,12 +680,22 @@ impl GoTo {
         let mut reports = live.subscribe();
         let sync_session = session.clone();
         let monitor = tokio::spawn(async move {
+            let mut last: Option<(u64, f64, f64)> = None;
             loop {
                 let report = match reports.recv().await {
                     Ok(r) => r,
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => return,
                 };
+                let every = last.map_or(0.0, |(id, time, every)| {
+                    if report.frame_id > id {
+                        (report.time - time) / (report.frame_id - id) as f64
+                    } else {
+                        every
+                    }
+                });
+                last = Some((report.frame_id, report.time, every));
+                observed.lock().unwrap().cadence = last.filter(|c| c.2 > 0.0);
                 if report.pointing_seq.is_none() {
                     continue;
                 }
@@ -766,10 +819,31 @@ impl GoTo {
         anchor: bool,
     ) -> Result<(Plan, [proto::AxisInfo; 2]), String> {
         self.prepare_with(target, client, anchor, false, |planner| match target {
-            Some(target) => planner.plan(target),
+            Some(target) => planner.plan_at(target, |estimate, legs| {
+                self.measuring(planner.start + estimate, legs)
+            }),
             None => planner.second_sync(),
         })
         .await
+    }
+    /// Expected mid-exposure of the first finder camera frame after settling.
+    fn measuring(&self, end: f64, legs: usize) -> f64 {
+        let exposure = self
+            .link
+            .frames()
+            .borrow()
+            .as_ref()
+            .map_or(0.0, |frame| frame.end_s - frame.start_s);
+        let state = self.state.lock().unwrap();
+        let settled =
+            end + state.lag_per_leg * legs as f64 + SETTLE.as_secs_f64() + MARGIN.as_secs_f64();
+        if let Some((_, mid, every)) = state.cadence {
+            let start = mid - exposure / 2.0;
+            let frames = ((settled - start) / every).ceil().max(1.0);
+            start + frames * every + exposure / 2.0
+        } else {
+            settled + exposure / 2.0
+        }
     }
     async fn prepare_with<T>(
         &self,
@@ -1023,6 +1097,7 @@ impl GoTo {
         let watchdog_stops = initial.watchdog_stops;
         loop {
             self.update(generation, "slewing", correction, error, None);
+            let sent = self.clock.now();
             for waypoint in &plan.waypoints {
                 for (i, axis) in AXES.into_iter().enumerate() {
                     client
@@ -1051,8 +1126,11 @@ impl GoTo {
                     tokio::time::sleep(TICK).await;
                 }
             }
+            self.state.lock().unwrap().lag_per_leg = ((self.clock.now() - sent - plan.duration)
+                / plan.waypoints.len().max(1) as f64)
+                .max(0.0);
             self.update(generation, "solving", correction, error, None);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            tokio::time::sleep(SETTLE).await;
             let settled = self.clock.now();
             // Identify the first exposure STARTING after settle, not a late solve
             // of an exposure made during motion. The live loop takes the sync.
@@ -1098,10 +1176,14 @@ impl GoTo {
                         }
                         self.state.lock().unwrap().frame = Some((report.frame_id, report.time));
                         if let Some(target) = target {
-                            let (ra_deg, dec_deg) = target.place(pointing.time);
+                            let aim = plan.arrival;
+                            // The telescope rests from the move's end to the frame, so its
+                            // place at the moment the move aimed for is the solve's with
+                            // the Earth's turn between them (067).
+                            let ra = pointing.ra_deg + (aim - pointing.time) * SIDEREAL_DEG_PER_S;
+                            let (ra_deg, dec_deg) = target.place(aim);
                             return Ok(Some(
-                                separation(pointing.ra_deg, pointing.dec_deg, ra_deg, dec_deg)
-                                    * 3600.0,
+                                separation(ra, pointing.dec_deg, ra_deg, dec_deg) * 3600.0,
                             ));
                         }
                         return Ok(None);
