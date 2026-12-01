@@ -815,6 +815,18 @@ pub(crate) struct Motion {
     since: f64,
 }
 
+/// The page's answer to a second sync while Track is on (067).
+pub(crate) const TRACK_ON: &str = "Track is on: turn Track off first";
+
+fn track_on(state: &AppState) -> bool {
+    state
+        .session
+        .snapshot(state.clock.now())
+        .track
+        .as_ref()
+        .is_some_and(|track| track.state != "off")
+}
+
 /// Serialize starts and session reads together: attribution precedes motion and
 /// a refusal restores the previous owner without exposing a partial start.
 pub(crate) async fn start_motion<F, Fut>(
@@ -838,6 +850,9 @@ where
             .is_some_and(|t| t.state != "off")
     {
         return Err(ApiError::new(StatusCode::CONFLICT, "Track is on"));
+    }
+    if by == "page" && tool == "second_sync" && track_on(state) {
+        return Err(ApiError::new(StatusCode::CONFLICT, TRACK_ON));
     }
     // Reserve the whole direct move, including a zero rate or a Stop whose
     // watcher has not finished yet. Telemetry alone may already report rest.
@@ -914,7 +929,13 @@ async fn get_session(State(state): State<AppState>) -> Json<SessionResponse> {
 pub(crate) async fn session_response(state: &AppState) -> SessionResponse {
     let record = state.motion.lock().await;
     let session = state.session.snapshot(state.clock.now());
-    let goto_refusal = if session.mount.as_ref().is_some_and(|m| m.connected) {
+    let goto_refusal = if session
+        .track
+        .as_ref()
+        .is_some_and(|track| track.state != "off")
+    {
+        None
+    } else if session.mount.as_ref().is_some_and(|m| m.connected) {
         match &state.goto {
             Some(goto) => goto.refusal().await,
             None => None,
@@ -1056,7 +1077,11 @@ async fn start_goto(
     State(state): State<AppState>,
     _write: SessionWrite,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    start_motion(&state, "page", "goto", || goto_target(&state)).await?;
+    if track_on(&state) {
+        start_motion(&state, "page", "track", || start_tracking(&state)).await?;
+    } else {
+        start_motion(&state, "page", "goto", || goto_target(&state)).await?;
+    }
     Ok(Json(serde_json::json!({"started": true})))
 }
 
