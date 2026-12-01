@@ -112,6 +112,8 @@ fn us3_s3_finder_camera_exposure_freshness_and_settings() {
     ] {
         let facts = Facts {
             node: node(true, true),
+            // Keep the other parts healthy so the camera decides the whole status.
+            site: true,
             finder_camera: FinderFacts {
                 model: Some("ZWO CCD ASI120MM Mini".into()),
                 frame_age_s: age,

@@ -21,12 +21,16 @@ pub(crate) async fn door(State(state): State<AppState>, request: Request, next: 
         Ok(bytes) => bytes,
         Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
     };
+    let mut tool_call = false;
     // The console owns Stop. Nothing in the SDK, headers or peer policy may
     // stand before it, including the SDK's rejection of JSON-RPC batches.
     if let Ok(message) = serde_json::from_slice::<Value>(&bytes) {
         let messages = message
             .as_array()
             .map_or_else(|| std::slice::from_ref(&message), Vec::as_slice);
+        tool_call = messages
+            .iter()
+            .any(|message| message["method"] == "tools/call");
         let stops: Vec<_> = messages
             .iter()
             .filter(|message| {
@@ -56,16 +60,22 @@ pub(crate) async fn door(State(state): State<AppState>, request: Request, next: 
     if api::check_origin(&parts, &state.allowed_hosts).is_err()
         || !api::host_allowed(&parts, &state.allowed_hosts)
     {
+        state.status_board().note_mcp_refusal();
         return denied();
     }
     let peer_allowed = ConnectInfo::<SocketAddr>::from_request_parts(&mut parts, &state)
         .await
         .is_ok_and(|peer| lan_peer(peer.0.ip()));
     if !peer_allowed {
+        state.status_board().note_mcp_refusal();
         return denied();
     }
     if let Some(refusal) = crate::pairing::admits_mcp(&mut parts, &state).await {
+        state.status_board().note_mcp_refusal();
         return refusal;
+    }
+    if tool_call {
+        state.status_board().note_mcp_call();
     }
 
     next.run(Request::from_parts(parts, Body::from(bytes)))
