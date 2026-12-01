@@ -173,21 +173,24 @@ async fn us5_s1_node_readings_reach_the_status_and_change_on_later_polls() {
     let words = node["words"].as_str().unwrap();
     assert!(words.starts_with("Up ") && words.ends_with(" s"));
     assert_eq!(view["state"], "up");
+    // Check this story's ordering while allowing later stories to add node rows.
+    let keys = [
+        "scope_node",
+        "power",
+        "power_source",
+        "temperature",
+        "clock",
+        "indi",
+    ];
     assert_eq!(
         view["groups"][0]["rows"]
             .as_array()
             .unwrap()
             .iter()
             .map(|row| row["key"].as_str().unwrap())
+            .filter(|key| keys.contains(key))
             .collect::<Vec<_>>(),
-        [
-            "scope_node",
-            "power",
-            "power_source",
-            "temperature",
-            "clock",
-            "indi"
-        ]
+        keys
     );
 
     host.bits(0x50005);
