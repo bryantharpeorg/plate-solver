@@ -685,6 +685,13 @@ pub struct Progress {
     pub correction: u8,
     /// Last solved separation at the aim point, in arcseconds.
     pub error_arcsec: Option<f64>,
+    /// That error's part along increasing right ascension, in arcseconds on the
+    /// sky: the aim point's less the target's (067).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_east_arcsec: Option<f64>,
+    /// That error's part toward the north celestial pole, in arcseconds (067).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_north_arcsec: Option<f64>,
     /// Terminal failure or halt reason.
     pub reason: Option<String>,
     /// The star frame whose solve, taken as a sync, gave `error_arcsec` or ended
@@ -699,6 +706,7 @@ pub struct Progress {
 struct State {
     progress: Option<Progress>,
     frame: Option<(u64, f64)>,
+    parts: Option<(f64, f64)>,
     busy: bool,
     generation: u64,
     wind: Wind,
@@ -835,10 +843,13 @@ impl GoTo {
             state.busy = true;
             state.generation = generation;
             state.frame = None;
+            state.parts = None;
             state.progress = Some(Progress {
                 state: "slewing",
                 correction: 0,
                 error_arcsec: None,
+                error_east_arcsec: None,
+                error_north_arcsec: None,
                 reason: None,
                 frame_id: None,
                 frame_time: None,
@@ -1062,6 +1073,8 @@ impl GoTo {
                 state: phase,
                 correction,
                 error_arcsec: error,
+                error_east_arcsec: error.and(state.parts.map(|parts| parts.0)),
+                error_north_arcsec: error.and(state.parts.map(|parts| parts.1)),
                 reason,
                 frame_id: state.frame.map(|frame| frame.0),
                 frame_time: state.frame.map(|frame| frame.1),
@@ -1264,6 +1277,10 @@ impl GoTo {
                             // the Earth's turn between them (067).
                             let ra = pointing.ra_deg + (aim - pointing.time) * SIDEREAL_DEG_PER_S;
                             let (ra_deg, dec_deg) = target.place(aim);
+                            self.state.lock().unwrap().parts = Some((
+                                wrap(ra - ra_deg) * dec_deg.to_radians().cos() * 3600.0,
+                                (pointing.dec_deg - dec_deg) * 3600.0,
+                            ));
                             return Ok(Some(
                                 separation(ra, pointing.dec_deg, ra_deg, dec_deg) * 3600.0,
                             ));
