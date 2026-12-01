@@ -398,3 +398,27 @@ fn a_bright_glow_does_not_take_the_focus_stars_place() {
     let picked = star::pick(&plane).expect("the compact star, rather than the glow");
     candidate_centre(&picked, 600.0, 580.0, 1.0);
 }
+
+/// US4-S1: US2-S1's drawn stars and ordering are the oracle (1 px).
+/// Skip every previous place by over 256 px, falling back when all are near.
+#[test]
+fn another_pick_skips_previous_stars_until_all_candidates_have_been_tried() {
+    let stars: Vec<_> = [
+        (200_000.0, 2.5, 600.0, 300.0),
+        (400_000.0, 2.5, 700.0, 450.0),
+        (2_000_000.0, 2.5, 150.0, 150.0),
+        (900_000.0, 2.5, 4.0, 600.0),
+        (1_500_000.0, 2.5, 1180.0, 400.0),
+        (60_000_000.0, 2.0, 560.0, 420.0),
+    ]
+    .into_iter()
+    .map(|(flux, sigma, x, y)| Gaussian { flux, sigma, x, y })
+    .collect();
+    let plane = drawn(1200, 800, 9, &stars, &[]);
+    let other = star::pick_other(&plane, &[(700.0, 450.0)]).expect("another followable star");
+    candidate_centre(&other, 150.0, 150.0, 1.0);
+    let again = star::pick_other(&plane, &[(700.0, 450.0), (600.0, 300.0), (150.0, 150.0)])
+        .expect("the first followable star when all are near");
+    candidate_centre(&again, 700.0, 450.0, 1.0);
+    assert!(star::pick_other(&drawn(800, 600, 17, &[], &[]), &[]).is_none());
+}

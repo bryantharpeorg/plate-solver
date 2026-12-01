@@ -279,3 +279,218 @@ async fn rough_keeps_its_frame_and_crop_until_fine() {
     let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
     assert_eq!(status, StatusCode::OK);
 }
+
+const PICK: &str = "/api/imaging/focus/pick";
+
+async fn following(rig: &Rig) -> Value {
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, view) = support::request(&rig.app, "POST", FOCUS, json!({"star": true})).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["held"] == 5).await
+}
+
+fn star_place(view: &Value) -> (f64, f64) {
+    let star = &view["focus"]["aid"]["star"];
+    (star["x"].as_f64().unwrap(), star["y"].as_f64().unwrap())
+}
+
+/// US4-S2 / FR-015: exact statuses and refusal words from the route contract.
+/// No request accepts a hand-picked place, unknown key, other media or origin.
+#[tokio::test(start_paused = true)]
+async fn picking_requires_a_followed_star_and_an_empty_same_origin_json_body() {
+    let scratch = Scratch::new("focus-star-pick-refusals");
+    let rig = star_rig(&scratch.0);
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, view) = support::request(&rig.app, "POST", PICK, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(view["error"], "no focus star is being followed");
+    for (path, body) in [
+        (PICK, json!({"at": {"x": 600, "y": 400}})),
+        (FOCUS, json!({"star": true, "at": {"x": 600, "y": 400}})),
+    ] {
+        let (status, view) = support::request(&rig.app, "POST", path, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{view}");
+        assert!(
+            view["error"]
+                .as_str()
+                .unwrap()
+                .contains("unknown field `at`"),
+            "{view}"
+        );
+    }
+    let (status, view) = support::request(&rig.app, "POST", PICK, json!({"star": true})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{view}");
+    for (content_type, origin, expected) in [
+        (
+            "text/plain",
+            "http://localhost",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (
+            "application/json",
+            "http://elsewhere.invalid",
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let response = rig
+            .app
+            .clone()
+            .oneshot(
+                Request::post(PICK)
+                    .header("host", "localhost")
+                    .header("origin", origin)
+                    .header("content-type", content_type)
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+    // An ordinary region aid is not a star run, even when it is running.
+    let (status, _) = support::request(
+        &rig.app,
+        "POST",
+        FOCUS,
+        json!({"tile": {"col": 1, "row": 1}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, view) = support::request(&rig.app, "POST", PICK, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(view["error"], "no focus star is being followed");
+    support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+}
+
+/// US4-S3: the scenario requires a different window's star (at least 256 px),
+/// a fresh five-size history, and a strictly increasing total frame count.
+#[tokio::test(start_paused = true)]
+async fn pick_another_star_starts_a_fresh_window_without_resetting_readings() {
+    let scratch = Scratch::new("focus-star-pick-other");
+    let rig = star_rig(&scratch.0);
+    let before = following(&rig).await;
+    let p = star_place(&before);
+    let readings = before["focus"]["aid"]["readings"].as_u64().unwrap();
+    let (status, view) = support::request(&rig.app, "POST", PICK, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let view = wait_until(&rig.app, |v| {
+        v["focus"]["aid"]["star"]["picks"] == 2 && v["focus"]["aid"]["star"]["held"] == 1
+    })
+    .await;
+    let q = star_place(&view);
+    assert!((q.0 - p.0).hypot(q.1 - p.1) >= 256.0, "{p:?} -> {q:?}");
+    assert!(view["focus"]["aid"]["readings"].as_u64().unwrap() > readings);
+    assert_eq!(view["focus"]["aid"]["stage"], "fine");
+    let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// US4-S4: H(45) = 106.0 px exceeds the window's 85.33 px limit.
+/// Three consecutive losses hide the star at Rough (largest visible loss 2);
+/// Rough continues at binning 2 and stopping restores the original binning.
+#[tokio::test(start_paused = true)]
+async fn a_star_grown_too_large_returns_to_rough_after_three_losses() {
+    let scratch = Scratch::new("focus-star-grown");
+    let rig = star_rig(&scratch.0);
+    let before = wait_until(&rig.app, |v| v["state"] == "ready").await;
+    following(&rig).await;
+    assert!(h(45.0) > 256.0 / 3.0);
+    rig.sim.set_focus_error(45.0);
+    let largest_lost = std::cell::Cell::new(0);
+    let view = wait_until(&rig.app, |v| {
+        let aid = &v["focus"]["aid"];
+        largest_lost.set(
+            largest_lost
+                .get()
+                .max(aid["star"]["lost"].as_u64().unwrap_or(0)),
+        );
+        aid["stage"] == "rough" && aid["rough_frame"].is_u64()
+    })
+    .await;
+    assert_eq!(largest_lost.get(), 2);
+    let aid = &view["focus"]["aid"];
+    assert_ne!(aid["state"], "ended");
+    assert!(aid.get("star").is_none());
+    assert_eq!(view["settings"]["binning"], 2);
+    assert_eq!(view["settings"]["roi"]["width"], 1236);
+    let (status, view) = support::request(&rig.app, "POST", PICK, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(view["error"], "no focus star is being followed");
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(end["focus"]["aid"]["ended_reason"], "stopped");
+    assert!(end["focus"]["aid"].get("field").is_none());
+    assert_eq!(end["settings"]["roi"]["width"], 1236);
+    assert_eq!(end["settings"]["binning"], before["settings"]["binning"]);
+}
+
+/// Gnomonic projection of the old centre on the new frame, minus its centre.
+/// This uses only simulator truth, independently of the focus implementation.
+fn sky_shift(before: simulator::ImagingTruth, after: simulator::ImagingTruth) -> (f64, f64) {
+    let da = (before.ra_deg - after.ra_deg).to_radians();
+    let (sd, cd) = before.dec_deg.to_radians().sin_cos();
+    let (s0, c0) = after.dec_deg.to_radians().sin_cos();
+    let denominator = s0 * sd + c0 * cd * da.cos();
+    let east = cd * da.sin() / denominator;
+    let north = (c0 * sd - s0 * cd * da.cos()) / denominator;
+    let (sin, cos) = after.up_east_of_north_deg.to_radians().sin_cos();
+    let scale = (after.arcsec_per_px / 3600.0).to_radians();
+    (
+        (-cos * east + sin * north) / scale,
+        (-sin * east - cos * north) / scale,
+    )
+}
+
+/// US4-S5: simulator truth predicts a 64..96 px drift, followed by a >256 px
+/// jump. Drift follows within 16 px and moves the window; a jump goes Rough
+/// before a fresh pick, rather than silently following a neighbouring star.
+#[tokio::test(start_paused = true)]
+async fn drift_moves_the_window_but_a_jump_loses_the_star_and_picks_again() {
+    let scratch = Scratch::new("focus-star-push");
+    let rig = star_rig(&scratch.0);
+    let before = following(&rig).await;
+    let p = star_place(&before);
+    let truth = rig.sim.imaging_truth();
+    rig.sim.push_by(-0.06, 0.0);
+    let d1 = sky_shift(truth, rig.sim.imaging_truth());
+    assert!(d1.0.hypot(d1.1) > 64.0 && d1.0.hypot(d1.1) < 96.0, "{d1:?}");
+    let moved = wait_until(&rig.app, |v| {
+        v["focus"]["aid"]["star"]["window"].is_object()
+            && v["focus"]["aid"]["star"]["window"] != before["focus"]["aid"]["star"]["window"]
+    })
+    .await;
+    assert_eq!(moved["focus"]["aid"]["star"]["picks"], 1);
+    let q = star_place(&moved);
+    assert!(
+        (q.0 - p.0 - d1.0).hypot(q.1 - p.1 - d1.1) <= 16.0,
+        "{p:?} + {d1:?} vs {q:?}"
+    );
+    let mut id = moved["focus"]["aid"]["star"]["frame_id"].as_u64().unwrap();
+    for _ in 0..3 {
+        let view = wait_until(&rig.app, |v| {
+            v["focus"]["aid"]["star"]["frame_id"]
+                .as_u64()
+                .is_some_and(|next| next > id)
+        })
+        .await;
+        id = view["focus"]["aid"]["star"]["frame_id"].as_u64().unwrap();
+        assert_eq!(view["focus"]["aid"]["star"]["picks"], 1);
+    }
+    let truth = rig.sim.imaging_truth();
+    rig.sim.push_by(0.0, -0.22);
+    let d2 = sky_shift(truth, rig.sim.imaging_truth());
+    assert!(d2.0.hypot(d2.1) > 256.0, "{d2:?}");
+    let saw_rough = std::cell::Cell::new(false);
+    let view = wait_until(&rig.app, |v| {
+        let aid = &v["focus"]["aid"];
+        if aid["stage"] == "rough" {
+            saw_rough.set(true);
+        }
+        aid["star"]["picks"] == 2 && aid["star"]["held"] == 1
+    })
+    .await;
+    assert!(saw_rough.get(), "the jump must lose the original star");
+    assert_eq!(view["focus"]["aid"]["stage"], "fine");
+    let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+}

@@ -35,6 +35,8 @@ pub const HOLDER: &str = "the focus aid";
 pub const FOCUS_EXPOSURE_MS: f64 = 1000.0;
 /// Whole-sensor Rough frames use this binning when the camera offers it (066).
 pub const ROUGH_BINNING: u32 = 2;
+/// Consecutive lost window frames before returning to Rough (066 FR-012).
+pub const LOST_FRAMES: u32 = 3;
 /// A focus check ends after this many imaging frames at the latest (FR-026).
 pub const CHECK_FRAMES: u64 = 9;
 /// A put-back the scope node refuses while the camera is `ready` is tried
@@ -64,6 +66,11 @@ pub struct FocusAsk {
     #[serde(default)]
     pub exposure_ms: Option<f64>,
 }
+
+/// The empty JSON body of `POST /api/imaging/focus/pick` (066 FR-015).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PickAsk {}
 
 /// A tile fixed by hand in the body of `POST /api/imaging/focus` (FR-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -353,6 +360,10 @@ struct Run {
     star: Option<StarRun>,
     /// Rough and window frames, never reset by a pick (066 FR-010).
     star_frames: u64,
+    /// Pick another star on the next Rough frame (066 FR-015).
+    repick: bool,
+    /// Each picked star's last measured place, in sensor pixels (066 FR-013).
+    picked: Vec<(f64, f64)>,
     /// A stop was asked for (FR-027).
     stop: bool,
     /// The run's task; taken by `abort_task`.
@@ -392,6 +403,8 @@ impl Run {
             rough_frame: None,
             star: None,
             star_frames: 0,
+            repick: false,
+            picked: Vec::new(),
             stop: false,
             task: None,
             sampled_at: None,
@@ -562,6 +575,21 @@ impl Imaging {
             .expect("imaging state")
             .focus
             .set_task(task);
+        Ok(self.view())
+    }
+
+    /// Ask a Fine star run for another pick between frames (066 FR-015).
+    pub fn focus_pick(&self, _ask: PickAsk) -> Result<ImagingView, Refusal> {
+        {
+            let mut held = self.state.lock().expect("imaging state");
+            let run = held
+                .focus
+                .run
+                .as_mut()
+                .filter(|run| run.running() && run.stage == Some("fine") && !run.stop)
+                .ok_or_else(|| Refusal::conflict("no focus star is being followed"))?;
+            run.repick = true;
+        }
         Ok(self.view())
     }
 
@@ -854,9 +882,28 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
         return Ended::failed(refusal.message);
     }
     set_lifecycle(imaging, "finding");
+    let mut windowed = false;
     loop {
         if stop_asked(imaging) {
             return Ended::stopped();
+        }
+        let fine = {
+            let mut held = imaging.state.lock().expect("imaging state");
+            let run = held.focus.run.as_mut().expect("the run");
+            if run.repick {
+                run.stage = Some("rough");
+                run.lifecycle = "finding";
+            }
+            run.stage == Some("fine")
+        };
+        if !fine && windowed {
+            if let Err(refusal) = lease
+                .set(edit(config.exposure_ms, rough, None, false))
+                .await
+            {
+                return Ended::failed(refusal.message);
+            }
+            windowed = false;
         }
         let frame = match one_frame(imaging, lease, root).await {
             Ok(frame) => frame,
@@ -870,6 +917,7 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
                 .expect("the run")
                 .star
                 .as_ref()
+                .filter(|_| fine)
                 .map(|star| star.running.median().unwrap_or(star.pick_px))
         };
         let (plane, crop) = match star_frame(root, &frame, expect.is_none()).await {
@@ -886,7 +934,16 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
         }
         match expect {
             None => {
-                let Some(picked) = star::pick(&plane) else {
+                let before = {
+                    let held = imaging.state.lock().expect("imaging state");
+                    let run = held.focus.run.as_ref().expect("the run");
+                    run.repick.then(|| run.picked.clone())
+                };
+                let picked = match before {
+                    Some(before) => star::pick_other(&plane, &before),
+                    None => star::pick(&plane),
+                };
+                let Some(picked) = picked else {
                     let mut held = imaging.state.lock().expect("imaging state");
                     if let Some(jpeg) = crop {
                         held.crops.push((frame.id, jpeg));
@@ -904,6 +961,8 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
                 let mut held = imaging.state.lock().expect("imaging state");
                 let run = held.focus.run.as_mut().expect("the run");
                 let picks = run.star.as_ref().map_or(1, |star| star.picks + 1);
+                run.picked.push((picked.x, picked.y));
+                run.repick = false;
                 run.star = Some(StarRun {
                     window,
                     running: Running::new(),
@@ -919,6 +978,7 @@ async fn star_steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
                 run.stage = Some("fine");
                 run.rough_frame = None;
                 run.lifecycle = "running";
+                windowed = true;
             }
             Some(expect) => {
                 let reading = star::measure_window(&plane, expect);
@@ -1012,13 +1072,22 @@ async fn set_window(
 /// A drift over a quarter window asks the task to move it, retaining `Running`.
 fn note_star(imaging: &Arc<Imaging>, frame: &FrameView, reading: &Star) -> Option<(f64, f64)> {
     let mut held = imaging.state.lock().expect("imaging state");
-    let star = held.focus.run.as_mut()?.star.as_mut()?;
+    let run = held.focus.run.as_mut()?;
+    let star = run.star.as_mut()?;
     star.frame_id = Some(frame.id);
-    star.running.push(reading);
     match reading {
-        Star::Measured(m) => {
+        Star::Measured(m)
+            if m.px <= star::LARGEST_PX
+                && (f64::from(frame.roi.x) + m.x - star.x)
+                    .hypot(f64::from(frame.roi.y) + m.y - star.y)
+                    <= star::FOLLOW_PX =>
+        {
+            star.running.push(reading);
             star.x = f64::from(frame.roi.x) + m.x;
             star.y = f64::from(frame.roi.y) + m.y;
+            if let Some(place) = run.picked.last_mut() {
+                *place = (star.x, star.y);
+            }
             star.last_px = Some(m.px);
             star.saturated = m.saturated;
             star.lost = 0;
@@ -1026,8 +1095,17 @@ fn note_star(imaging: &Arc<Imaging>, frame: &FrameView, reading: &Star) -> Optio
             let dy = m.y - f64::from(frame.roi.height) / 2.0;
             (dx.hypot(dy) > f64::from(star::WINDOW_PX) / 4.0).then_some((star.x, star.y))
         }
-        Star::Lost { .. } => {
+        _ => {
+            let snr = match reading {
+                Star::Measured(m) => m.snr,
+                Star::Lost { snr } => *snr,
+            };
+            star.running.push(&Star::Lost { snr });
             star.lost += 1;
+            if star.lost >= LOST_FRAMES {
+                run.stage = Some("rough");
+                run.lifecycle = "finding";
+            }
             None
         }
     }
