@@ -25,10 +25,17 @@
   <body>
     <!-- Night mode's photo filter: luminance into the red channel only, scaled so white comes
          out just under the night ink (#e00000, 224/255; scaling a frame can round up one level)
-         and no star is brighter than the ink. -->
+         and no star is brighter than the ink. The night picture keeps luminance at or below
+         3% black and lifts the rest by a square root to the same white. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <filter id="red-only" color-interpolation-filters="sRGB">
         <feColorMatrix type="matrix" values="0.1860 0.6258 0.0632 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+        <feComponentTransfer>
+          <feFuncR type="linear" slope="1.1782" intercept="-0.0309" />
+        </feComponentTransfer>
+        <feComponentTransfer>
+          <feFuncR type="gamma" amplitude="0.875" exponent="0.5" offset="0" />
+        </feComponentTransfer>
       </filter>
     </svg>
     <div id="root"></div>
