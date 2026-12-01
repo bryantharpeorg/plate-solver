@@ -533,3 +533,30 @@ exposure 3: 64 x 48, 6144 bytes, in hand 0 ms after the end of the exposure
 The stand-in's 0 or 1 ms is the timer's step: in real time tokio's timer rounds the
 stand-in's wait up to the millisecond, so the sample does not copy the 0 ms a paused
 clock measures.
+
+## The health service
+
+The node answers the scope link's `ScopeNodeHealth` service (071) with its node
+health: its uptime and, read when asked, together and each part within 2 s:
+
+- the firmware's throttled bits, from `vcgencmd get_throttled` (the node's user is
+  in the `video` group, § Config and systemd), and the same bits as first read when
+  that reading came within a minute of the computer's boot (`CLOCK_BOOTTIME`);
+- the temperature, from `/sys/class/thermal/thermal_zone0/temp`;
+- whether the kernel's clock is synchronised, from
+  `timedatectl show --property=NTPSynchronized --value`;
+- the free space of the filesystem holding `[imaging] save_dir`, or `/` without one;
+- the INDI servers the config names (`adapter = "indi"` and an `[imaging]` table on
+  INDI), all asked at once for the `CONNECTION` property of each device the config
+  names on them: whether each server answered, and how many of those devices did;
+- a Geekworm X1208 UPS board's power-loss line, from `pinctrl get 6` (`hi` while
+  its charger has power), and its fuel gauge's charge, from
+  `i2cget -y 1 0x36 0x04 w`; the node's user needs the `gpio` and `i2c` groups.
+
+The node runs each program as its own process and links none of them: `vcgencmd`
+and `pinctrl` are the Raspberry Pi's utilities (BSD-3-Clause), `timedatectl` is
+systemd's (LGPL-2.1-or-later), and `i2cget` is i2c-tools' (GPL-2.0-or-later).
+
+A part the node cannot read is left out of the answer, and the console's status
+leaves its row out. A node built before 071 answers `UNIMPLEMENTED`, and the
+console's status shows the scope node as connected with none of these rows.
