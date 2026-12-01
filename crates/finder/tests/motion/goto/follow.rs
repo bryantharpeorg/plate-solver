@@ -57,19 +57,37 @@ async fn pre_reset_exposures_cannot_seed_the_new_model_or_pointing() {
         let previous = rig.state.session().snapshot(rig.now()).pointing.unwrap();
 
         let stale = started.recv().await.unwrap();
-        let offset = rig.state.link().unwrap().status().borrow().offset_s.unwrap();
+        let offset = rig
+            .state
+            .link()
+            .unwrap()
+            .status()
+            .borrow()
+            .offset_s
+            .unwrap();
         let reset = rig.now();
         assert!(stale.start_s - offset < reset);
         rig.mount.push_to(45.0, 150.0);
         rig.state.session().reset_model(fixed, reset).unwrap();
+        // A hardware reset keeps the nightly syncs; a nightly reset clears
+        // them. Neither may gain a sync from the pending old exposure.
+        let retained = rig.state.session().model(rig.now()).syncs.len();
+        assert_eq!(retained, usize::from(fixed));
         solver.release.add_permits(1);
         let dropped = crate::support::live::event(&mut reports).await;
         assert_eq!(dropped.frame_id, stale.id);
         assert_eq!(dropped.report.status, finder::solve::Status::MatchFound);
         assert_eq!(dropped.pointing_seq, None);
-        assert!(rig.state.session().model(rig.now()).syncs.is_empty());
+        let model = rig.state.session().model(rig.now());
+        assert_eq!(model.syncs.len(), retained);
+        assert!(model.syncs.iter().all(|s| s.time == report.time));
         assert_eq!(
-            rig.state.session().snapshot(rig.now()).pointing.unwrap().seq,
+            rig.state
+                .session()
+                .snapshot(rig.now())
+                .pointing
+                .unwrap()
+                .seq,
             previous.seq
         );
         // A midpoint after the reset is insufficient: the entire exposure
@@ -97,11 +115,14 @@ async fn pre_reset_exposures_cannot_seed_the_new_model_or_pointing() {
             }
             assert!(report.pointing_seq.is_some());
             let model = rig.state.session().model(rig.now());
-            assert_eq!(model.syncs.len(), 1);
-            let sync = &model.syncs[0];
+            assert_eq!(model.syncs.len(), retained + 1);
+            assert_eq!(model.syncs.last().unwrap().time, report.time);
+            // Pointing and simulator truth both exclude atmospheric refraction;
+            // the model's sync altitude includes it.
+            let pointing = rig.state.session().snapshot(rig.now()).pointing.unwrap();
             let truth = rig.mount.true_direction();
-            assert!((sync.alt_deg - truth.alt).abs() * 3600.0 < 30.0);
-            assert!(wrap(sync.az_deg - truth.az).abs() * 3600.0 < 30.0);
+            assert!((pointing.alt_deg.unwrap() - truth.alt).abs() * 3600.0 < 30.0);
+            assert!(wrap(pointing.az_deg.unwrap() - truth.az).abs() * 3600.0 < 30.0);
             accepted = true;
             break;
         }

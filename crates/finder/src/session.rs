@@ -711,6 +711,10 @@ struct Values {
     imaging_camera: Option<ImagingCamera>,
     backlash: Option<Backlash>,
     model: Model,
+    /// Console time of the last explicit reset. In-flight exposures from the
+    /// previous model must not seed its replacement (067, owner decision).
+    /// Run-only: never written to the state file.
+    model_reset_at: Option<f64>,
     mount: Option<MountView>,
     mount_resets: Option<u64>,
     sync_needed: Option<f64>,
@@ -743,6 +747,7 @@ impl Default for Values {
             imaging_camera: None,
             backlash: None,
             model: Model::default(),
+            model_reset_at: None,
             mount: None,
             mount_resets: None,
             sync_needed: None,
@@ -1470,7 +1475,22 @@ impl Session {
     /// Persist a qualified sync, starting this night's expiry at the next solar
     /// upper transit. Writes are atomic and a failed write leaves the fit intact.
     pub fn record_sync(&self, sync: ModelSync) -> Result<bool, SessionError> {
+        self.record_sync_exposure(sync, None)
+    }
+
+    fn record_sync_exposure(
+        &self,
+        sync: ModelSync,
+        exposure_start: Option<f64>,
+    ) -> Result<bool, SessionError> {
         let mut values = self.values.lock().expect("observing session");
+        // Recheck under the same lock that commits the sync: a reset may have
+        // overtaken the pointing intake or the construction of this sync.
+        if exposure_start
+            .is_some_and(|start| values.model_reset_at.is_some_and(|reset| start < reset))
+        {
+            return Ok(false);
+        }
         let Some(site) = values.site else {
             return Ok(false);
         };
@@ -1523,6 +1543,10 @@ impl Session {
         }
         let (aim, site, counts, range) = {
             let values = self.values.lock().expect("observing session");
+            let start = time - (frame.end_s - frame.start_s) / 2.0;
+            if values.model_reset_at.is_some_and(|reset| start < reset) {
+                return Ok(false);
+            }
             (
                 values.aim,
                 values.site,
@@ -1560,12 +1584,12 @@ impl Session {
             lon: site.lon_deg,
             time,
         };
+        let exposure_start = time - (frame.end_s - frame.start_s) / 2.0;
         let recorded = match ModelSync::from_frame(frame, solved, aim, observer, counts, rms) {
-            Some(sync) => self.record_sync(sync)?,
+            Some(sync) => self.record_sync_exposure(sync, Some(exposure_start))?,
             None => false,
         };
         if recorded {
-            let exposure_start = time - (frame.end_s - frame.start_s) / 2.0;
             let mut hand_over = None;
             {
                 let mut values = self.values.lock().expect("observing session");
@@ -1603,6 +1627,7 @@ impl Session {
         } else {
             next.model.reset_night();
         }
+        next.model_reset_at = Some(time);
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
@@ -1667,6 +1692,12 @@ impl Session {
         frame_id: u64,
     ) -> Option<u64> {
         let mut values = self.values.lock().expect("observing session");
+        if values
+            .model_reset_at
+            .is_some_and(|reset| exposure.0 < reset)
+        {
+            return None;
+        }
         if values.held_aim.is_some() && !track_on(&values) {
             let aim = values.held_aim.take().expect("held_aim just checked");
             let mut next = values.clone();
