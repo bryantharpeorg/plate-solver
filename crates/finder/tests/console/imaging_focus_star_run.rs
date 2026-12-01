@@ -10,7 +10,15 @@ use axum::{
     Router,
 };
 use finder::{
-    imaging::simulated::SimulatedSolver, link::Transport, samples::Samples, session::Session,
+    imaging::{
+        simulated::SimulatedSolver,
+        solver::{
+            ImagingSolver, MeasureFuture, Region, SolveFrame, SolveFuture, SolveHint, StarMeasure,
+        },
+    },
+    link::Transport,
+    samples::Samples,
+    session::Session,
     AppState,
 };
 use scope_link::memory;
@@ -29,6 +37,10 @@ struct Rig {
 
 /// The specified star rig, with its own saved frames and an in-memory link.
 fn star_rig(root: &Path) -> Rig {
+    star_rig_with_solver(root, None)
+}
+
+fn star_rig_with_solver(root: &Path, solver: Option<Arc<dyn ImagingSolver>>) -> Rig {
     let sim = Simulator::new(
         support::DB.clone(),
         Site::default(),
@@ -69,7 +81,7 @@ fn star_rig(root: &Path) -> Rig {
         .with_link(transport)
         .with_live()
         .with_imaging(root)
-        .with_imaging_solver(Arc::new(SimulatedSolver::new(sim.clone())));
+        .with_imaging_solver(solver.unwrap_or_else(|| Arc::new(SimulatedSolver::new(sim.clone()))));
     Rig {
         app: finder::router(state),
         sim,
@@ -493,4 +505,188 @@ async fn drift_moves_the_window_but_a_jump_loses_the_star_and_picks_again() {
     assert_eq!(view["focus"]["aid"]["stage"], "fine");
     let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// A sparse field's saved measure: 11 stars at 15.6 px over the sensor,
+/// only three in each tile. Star frames still come from the simulator.
+struct SparseSolver;
+
+impl ImagingSolver for SparseSolver {
+    fn name(&self) -> &'static str {
+        "sparse"
+    }
+
+    fn solve(&self, _frame: SolveFrame, _hint: SolveHint) -> SolveFuture<'_> {
+        panic!("the focus aid must never solve a frame")
+    }
+
+    fn measure(&self, frame: SolveFrame, region: Option<Region>) -> MeasureFuture<'_> {
+        let stars = if region.is_none() && frame.roi.width == 1236 {
+            11
+        } else {
+            3
+        };
+        Box::pin(async move {
+            Ok(StarMeasure {
+                half_flux_px: 15.6,
+                stars,
+            })
+        })
+    }
+}
+
+fn assert_record(view: &Value, error: f64) {
+    let px = view["focus"]["record"]["tonight"]["value"]
+        .as_f64()
+        .expect("a settled field reading in tonight's record");
+    assert!((px / h(error) - 1.0).abs() <= 0.02, "{px} vs H({error})");
+}
+
+/// US5-S1: a Fine stop judges the settled solver reading before noting it.
+/// Oracle: simulator H(6), within 2%; exact ending, source and restored sensor.
+#[tokio::test(start_paused = true)]
+async fn field_read_on_stop_notes_the_solver_reading_and_restores_the_sensor() {
+    let scratch = Scratch::new("focus-star-field");
+    let rig = star_rig(&scratch.0);
+    rig.sim.set_focus_error(6.0);
+    following(&rig).await;
+    assert!(!scratch.0.join("focus.json").exists());
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    let aid = &end["focus"]["aid"];
+    assert_eq!(aid["ended_reason"], "done");
+    assert_eq!(aid["field"], true);
+    assert!(aid.get("star").is_none());
+    assert_eq!(aid["verdict"], "no_record");
+    assert_eq!(end["focus"]["region"]["source"], "found");
+    assert_record(&end, 6.0);
+    assert_eq!(end["settings"]["roi"]["width"], 1236);
+    assert_eq!(end["frame"]["purpose"], "focus");
+}
+
+/// US5-S2: only a return after a rise on both sides marks the record passed.
+/// Oracle: the simulator's H(3) / H(0), within 2%, and the persisted flag;
+/// star sizes used to await each turn are within the specified 8% of H(3).
+#[tokio::test(start_paused = true)]
+async fn field_read_marks_passed_only_when_the_star_has_found_focus_again() {
+    for both_sides in [false, true] {
+        let scratch = Scratch::new("focus-star-field-passed");
+        let rig = star_rig(&scratch.0);
+        rig.sim.set_focus_error(if both_sides { 6.0 } else { 3.0 });
+        following(&rig).await;
+        if both_sides {
+            rig.sim.set_focus_error(0.0);
+            wait_until(&rig.app, |v| {
+                v["focus"]["aid"]["star"]["px"]
+                    .as_f64()
+                    .is_some_and(|px| px < h(1.0))
+            })
+            .await;
+            rig.sim.set_focus_error(3.0);
+        } else {
+            rig.sim.set_focus_error(6.0);
+        }
+        wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["passed"] == true).await;
+        let error = if both_sides { 0.0 } else { 3.0 };
+        rig.sim.set_focus_error(error);
+        let view = wait_until(&rig.app, |v| {
+            if both_sides {
+                v["focus"]["aid"]["star"]["found"] == true
+            } else {
+                near(&v["focus"]["aid"]["star"]["px"], h(3.0))
+            }
+        })
+        .await;
+        assert_eq!(view["focus"]["aid"]["star"]["found"], both_sides);
+        let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(end["focus"]["aid"]["ended_reason"], "done");
+        assert_record(&end, error);
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(scratch.0.join("focus.json")).unwrap()).unwrap();
+        assert_eq!(saved["record"]["tonight"]["passed"] == true, both_sides);
+    }
+}
+
+/// US5-S3: the saved sparse-field measure is shown verbatim, never judged
+/// or persisted. No tolerance: the scripted port returns exactly 15.6 / 11.
+#[tokio::test(start_paused = true)]
+async fn field_read_of_a_sparse_field_shows_the_whole_without_keeping_a_record() {
+    let scratch = Scratch::new("focus-star-field-sparse");
+    let rig = star_rig_with_solver(&scratch.0, Some(Arc::new(SparseSolver)));
+    following(&rig).await;
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    let focus = &end["focus"];
+    let aid = &focus["aid"];
+    assert_eq!(aid["ended_reason"], "done");
+    assert_eq!(aid["field"], true);
+    assert_eq!(aid["whole"], json!({"px": 15.6, "stars": 11}));
+    assert!(aid.get("star").is_none());
+    assert!(aid.get("verdict").is_none());
+    assert!(focus.get("record").is_none());
+    assert!(focus.get("region").is_none());
+    assert!(!scratch.0.join("focus.json").exists());
+}
+
+/// US5-S4: a hand-fixed region survives the star run and its field read.
+/// Oracle: the prior tile (1, 1), verdict against H(6), and H(3) within 2%.
+#[tokio::test(start_paused = true)]
+async fn field_read_keeps_the_hand_fixed_tile_and_judges_against_the_old_record() {
+    let scratch = Scratch::new("focus-star-field-fixed");
+    let rig = star_rig(&scratch.0);
+    rig.sim.set_focus_error(6.0);
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, _) = support::request(
+        &rig.app,
+        "POST",
+        FOCUS,
+        json!({"tile": {"col": 1, "row": 1}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let before = wait_until(&rig.app, |v| v["focus"]["record"]["tonight"].is_object()).await;
+    assert_record(&before, 6.0);
+    let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    rig.sim.set_focus_error(3.0);
+    following(&rig).await;
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    let aid = &end["focus"]["aid"];
+    assert_eq!(aid["ended_reason"], "done");
+    assert_eq!(aid["field"], true);
+    assert_eq!(aid["verdict"], "good");
+    assert_eq!(end["focus"]["region"], before["focus"]["region"]);
+    assert_eq!(end["focus"]["region"]["source"], "fixed");
+    assert_eq!(end["focus"]["region"]["col"], 1);
+    assert_eq!(end["focus"]["region"]["row"], 1);
+    assert_record(&end, 3.0);
+}
+
+/// FR-017: a second stop cancels the field read, with no settled record.
+/// Oracle: exact states, absent star and restored whole-sensor settings.
+#[tokio::test(start_paused = true)]
+async fn field_read_is_visible_and_a_second_stop_cancels_it() {
+    let scratch = Scratch::new("focus-star-field-cancel");
+    let rig = star_rig(&scratch.0);
+    following(&rig).await;
+    let app = rig.app.clone();
+    let stopping =
+        tokio::spawn(async move { support::request(&app, "DELETE", FOCUS, json!(null)).await });
+    let field = wait_until(&rig.app, |v| {
+        v["focus"]["aid"]["field"] == true
+            && v["frame"]["state"] == "exposing"
+            && v["settings"]["roi"]["width"] == 1236
+    })
+    .await;
+    assert!(field["focus"]["aid"].get("star").is_none());
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(end["focus"]["aid"]["ended_reason"], "stopped");
+    assert_eq!(end["focus"]["aid"]["field"], true);
+    assert_eq!(end["settings"]["roi"]["width"], 1236);
+    assert!(end["focus"].get("record").is_none());
+    assert_eq!(stopping.await.unwrap().0, StatusCode::OK);
+    assert!(!scratch.0.join("focus.json").exists());
 }
