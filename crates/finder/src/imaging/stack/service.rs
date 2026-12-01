@@ -720,7 +720,7 @@ impl Stacker {
                 )
             };
             let planes = display::background(&reduced);
-            let picture = display::tone(
+            let picture = display::tone_rolled(
                 &reduced,
                 &planes,
                 manifest.options.gains,
@@ -777,7 +777,7 @@ impl Stacker {
                 )
             };
             let planes = display::background(&reduced);
-            let rgb = display::tone(&reduced, &planes, options.gains, options.stretch);
+            let rgb = display::tone_rolled(&reduced, &planes, options.gains, options.stretch);
             let Some(jpeg) = preview::jpeg(&rgb) else {
                 return;
             };
