@@ -84,6 +84,7 @@ mod stack_gate;
 mod stack_loop;
 mod stack_placement;
 mod stack_reject;
+mod stack_unmeasured;
 mod star_detected;
 mod steering_cap;
 mod steering_error;
