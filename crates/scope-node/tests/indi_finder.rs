@@ -65,8 +65,8 @@ async fn default_settings_take_the_high_bytes_at_the_answered_gain() {
     assert_eq!((frame.width, frame.height), (4, 2));
     assert_eq!(frame.exposure_ms, 1000.0);
     assert_eq!(frame.gain, 1.0);
-    assert_eq!(frame.start_s, reading(400));
-    assert_eq!(frame.end_s, reading(400) + 1.0);
+    assert_eq!(frame.start_s, reading(900));
+    assert_eq!(frame.end_s, reading(900) + 1.0);
     scripts.finish().await;
 }
 

@@ -465,6 +465,17 @@ frame. A name the camera does not define fails the connection with
 `the camera has no control <property>.<element>`, and a camera that refuses a vector
 fails it with its own message; the console shows the camera's error either way.
 
+A settings change sends the vectors for the settings it names (binning, region of
+interest, gain and offset, cooler, and, while the cooler is on, set temperature, in that
+order), each once the camera has answered the one before, and answers the settings the
+camera then reports. The camera's answer to a vector is that property's last message
+once it has sent none for 0.5 s, or when 5 s have passed since the vector: a device
+program may first echo the vector with the state from before it, or re-send a property
+it changed on the way (a ZWO camera re-sends the region of interest when the binning
+changes), and it sends its verdict last. A camera that sends none within those 5 s fails
+the change with `the camera did not answer <property> within 5 s`, and one whose answer
+is `Alert` with `the camera refused <property>: <message>`.
+
 An exposure that fails — the camera reports `Alert`, no frame arrives within the
 exposure plus 60 s of the request, or the server closes the connection — is aborted
 with `CCD_ABORT_EXPOSURE` where the connection still stands, waited out 1 s, and

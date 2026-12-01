@@ -412,7 +412,7 @@ async fn the_neutral_controls_are_set_on_each_connection() {
                 ("WB_B", 50.0),
             ],
         )
-        + "\n@ close\n";
+        + "\n@ send after 550\n@ close\n";
     let second = neutral_part;
     let scripts = Scripts::new(vec![first, second]);
     let camera = camera(&scripts, white_balance());
