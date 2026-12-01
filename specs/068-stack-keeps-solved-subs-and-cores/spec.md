@@ -611,7 +611,6 @@ US2:
 US3:
   depends_on: []
   implements: [FR-007, FR-008]
-  persona: glm-implementer
 ```
 
 Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe size (plan.md
@@ -619,7 +618,6 @@ Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe si
 21,355 B; US3 the night picture, 10,235 B. US2 merges after US1: both write
 `crates/finder/src/imaging/stack/service.rs`, the README's `## Live stack` and
 `crates/finder/tests/console/main.rs`. Plain `depends_on` would order them without putting
-US1's code in US2's base. US3 shares no file with either and stands alone, built by GLM 5.3 (`glm-implementer`) beside
-US1 so it does not wait for the one Sol builder. The picture's
+US1's code in US2's base. US3 shares no file with either and stands alone. The picture's
 and the night picture's stories stand apart so that the owner's answers to decisions 3 and
 5 fold into each without touching US1.
