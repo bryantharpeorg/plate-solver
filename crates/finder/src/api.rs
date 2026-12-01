@@ -119,6 +119,7 @@ pub struct AppState {
     live: Option<Arc<Live>>,
     recordings: Option<Arc<Recorder>>,
     finder_focus: Arc<crate::finder_focus::FinderFocus>,
+    status: Arc<crate::status::Board>,
     /// The imaging camera's frame for the nudge arrows, kept from the latest imaging
     /// solve that solved (055 FR-005).
     pub(crate) nudge_kept: Arc<Mutex<Option<crate::nudge::Kept>>>,
@@ -164,6 +165,7 @@ impl AppState {
             live: None,
             recordings: None,
             finder_focus: Arc::default(),
+            status: Arc::default(),
             nudge_kept: Arc::default(),
             imaging: None,
             imaging_runner: None,
@@ -307,6 +309,10 @@ impl AppState {
     /// Shared session, for integrations recording live pointings.
     pub fn session(&self) -> Arc<Session> {
         self.session.clone()
+    }
+
+    pub(crate) fn status_board(&self) -> Arc<crate::status::Board> {
+        self.status.clone()
     }
 
     /// Start live solving after setting the session, clock and link.
@@ -673,6 +679,7 @@ fn console_routes(state: AppState) -> Router {
     }
     routes = routes.merge(crate::imaging::routes::routes());
     routes = routes.merge(crate::finder_focus::routes());
+    routes = routes.merge(crate::status::routes());
     routes = routes.merge(crate::nudge::routes());
     routes = routes.merge(crate::centre::routes());
     routes.with_state(state)

@@ -33,6 +33,7 @@
 //!   error in arcseconds or halt reason.
 //! * POST /api/record: {"on":true} or {"on":false}; records star frames, live reports and previews to a folder.
 //! * POST /api/record/raw: {"frames":N}, N from 1 to 10; saves the next N star frames' pixels into the recording on.
+//! * GET /api/status: every part of the rig at once, each row's state (up, look or down) and its words (071).
 //! * GET /api/imaging: the imaging camera's state, description, status, settings and latest imaging frame.
 //! * PUT /api/imaging/settings: a partial edit of exposure_ms, gain, offset, binning, roi, cooler_on, set_temp_c, forward_kib_per_s and save_at_node.
 //! * POST /api/imaging/frame: no body; take one imaging frame and save it as FITS.
@@ -110,6 +111,7 @@ pub mod simulate;
 pub mod sky;
 pub mod solve;
 pub mod stars;
+pub mod status;
 pub mod targets;
 pub mod tracking;
 
