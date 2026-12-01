@@ -561,9 +561,9 @@ The two filter primitives in `crates/finder/web/index.html` and the build in
    `path:line`, name the landed stories in the record's `shared_writes`, add their specs to
    `depends_on_landed`, and run the validator and preflight again.
 3. **The owner decisions are answered and the owner approvals given** (spec.md § Owner
-   decisions, § Owner approvals). Not met: waits for the owner's answers and the flip;
-   decisions 1 and 3 now recommend other answers than the mockups of 11-30 showed, and
-   decision 5 is new.
+   decisions, § Owner approvals). Met: the owner answered all five with their
+   recommendations and flipped the spec on 2026-11-30 ("All 5 recs, flip"), after the
+   mockups of 11-30 were updated to the recommended pictures.
 4. **A cynical review** of this trio, folded. Met: round 1 (0 blockers, 3 majors, 7
    minors) is folded here (§ Refinement Record); a second round would be the operator
    seat's call.
@@ -709,8 +709,8 @@ files written by US1 are ordered by `depends_on_merged`; 065, 066, 067 and later
 are re-anchored at the flip (§ Prerequisites 2). `crates/finder/web/index.html` was last
 written before the factory's specs (11989bc6), so no story is named for it.
 
-No owner decision is answered, and this record is written to their recommendations and
-approves nothing. The flip is the owner's. No open question is left: each choice is an
+The owner answered every decision with its recommendation and flipped the spec on
+2026-11-30 ("All 5 recs, flip"); this record is written to those answers. No open question is left: each choice is an
 owner decision with a recommendation.
 
 ```yaml

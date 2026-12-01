@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["030-imaging-camera-link", "033-focus-reading-and-aid", "035-live-stack", "042-imaging-run-page-and-mcp", "059-stack-stops-at-a-count", "060-goto-and-track-follow-a-planet"]
 # Drafted 2026-11-30 against `main` at 21d5354a, at the owner's ask of 2026-11-30 ("triage
 # all": draft every spec the operator seat's triage of a field night proposed; this is its
@@ -15,9 +15,9 @@ depends_on_landed: ["030-imaging-camera-link", "033-focus-reading-and-aid", "035
 # stories from this trio alone on `probe/068-r1` (from 3a0cf290, tip 36205773): 0 blocking
 # and 4 clarity defects, folded the same day (US2-S7's γ, US2-S8, a third pixel in US2-S2
 # and US1-S4), each new scenario proven on `probe/068-r1` at 246f928e. Every `path:line`
-# here was read at 21d5354a. The owner has not answered the five decisions; the
-# scenarios are written to their recommendations, which differ from the draft's on
-# decisions 1 and 3. 030 is named for the stand-in rig's synthetic imaging camera; 033
+# here was read at 21d5354a. The owner answered the five decisions with their
+# recommendations, which differ from the draft's on decisions 1 and 3, and flipped it to
+# `ready` on 2026-11-30 ("All 5 recs, flip"). 030 is named for the stand-in rig's synthetic imaging camera; 033
 # for the focus reading the gate takes; 035 for the stack, whose FR-022, FR-029 and
 # FR-037 this spec changes; 042, 059 and 060 because each last changed on `main` a file
 # this spec writes (plan.md § Refinement Record).
@@ -138,10 +138,18 @@ picture's faint half show at night.
   files show what it makes. US3 changes the page's night filter only: two filter primitives
   in `crates/finder/web/index.html` and its build, no component.
 
+### Session 2026-11-30 (the owner's answers and the flip)
+
+- Q: The five decisions, and the flip? → A: The owner: "All 5 recs, flip". Each decision
+  takes its recommendation: 1 (e), 2 (a), 3 (h), 4 (a), 5 (a); the spec goes to `ready`
+  with every owner approval it lists (1 to 5). The owner saw the recommended pictures on
+  the mockup canvas first.
+
 ## Owner decisions
 
-None is answered. Each keeps its options and its evidence; the scenarios and the record
-are written to the recommendations. One general rule is behind decisions 1, 2 and 4: **the
+The owner answered all five on 2026-11-30 with their recommendations ("All 5 recs,
+flip"). Each keeps its options and its evidence; the scenarios and the record are
+written to the answers. One general rule is behind decisions 1, 2 and 4: **the
 focus gate drops only a sub it judged soft** (or whose measure failed), reading the whole
 sub wherever the kept region cannot be measured; a solved sub with too few stars even
 there has no focus reading, as with the gate off, so no new reason word, key or page line
@@ -151,7 +159,7 @@ half today's white**. One is behind decision 5: **at night the sky stays black a
 rest is lifted, in the one filter every photograph already takes**.
 
 1. **The gate's rule for a solved sub whose kept region it cannot count** (FR-001,
-   FR-002). Recommended (e): **widen 035 FR-022's own fallback**: the gate reads the kept
+   FR-002). Answered by the owner on 2026-11-30, as recommended: (e): **widen 035 FR-022's own fallback**: the gate reads the kept
    focus region when it lies inside the sub, and the whole sub when it does not or when the
    region holds too few stars to measure; a sub with too few stars even over the whole sub
    has no focus reading and is stacked as with the gate off; a reading from either is
@@ -178,7 +186,7 @@ rest is lifted, in the one filter every photograph already takes**.
    0.04 and 0.10 of a solve a sub after a nine-tile search on the reference sub (0.33 to
    1.63 of a solve), and its best tile can hold 5 stars, so (a)'s rule is still needed;
    (d) **today's rule**: N12 stays. No option changes 035's queue rule.
-2. **The word** (FR-002). Recommended (a): **no new word**: `too_few_stars` is counted only
+2. **The word** (FR-002). Answered by the owner on 2026-11-30, as recommended: (a): **no new word**: `too_few_stars` is counted only
    for a sub whose imaging solve found too few stars, so the page's `too few stars`
    (`crates/finder/web/src/components/StackBlock.tsx:8`), MCP's `get_stack`, the view and
    `stack.json` mean what the field read them as; a gated sub with no reading is a
@@ -194,7 +202,7 @@ rest is lifted, in the one filter every photograph already takes**.
    `focus_unmeasured`**: the word is honest, but the good subs are still dropped;
    (d) **the page's words `too few stars to solve`**: clearer, but it replaces literals in
    two existing page tests for a meaning (a) already makes true.
-3. **The picture's rule and look** (FR-004, FR-005). Recommended (h): **one picture that
+3. **The picture's rule and look** (FR-004, FR-005). Answered by the owner on 2026-11-30, as recommended: (h): **one picture that
    keeps today's bytes below half today's white and each brighter pixel's colour**:
    `SHOULDER` 0.5; a pixel whose brightest channel is above half today's white has that
    channel rise from today's curve there to 255 at the stack's brightest value, with the
@@ -230,7 +238,7 @@ rest is lifted, in the one filter every photograph already takes**.
    forbids there; (d) **a white control on the page**: a field and a choice at the
    telescope; (e) **a white at the brightest value with the strength fitted**: washed the 1 s
    picture grey at any strength; (f) **today's picture**.
-4. **Whether the gate's default changes for short subs** (FR-001). Recommended (a):
+4. **Whether the gate's default changes for short subs** (FR-001). Answered by the owner on 2026-11-30, as recommended: (a):
    **unchanged, on for every exposure**: with decision 1 (e) the gate no longer drops a
    solved sub for a count. Instead: (b) **off below an exposure**: a number of seconds in
    the stack, which 035 FR-019 forbids there; (c) **off by default**: the field's `soft`
@@ -238,7 +246,7 @@ rest is lifted, in the one filter every photograph already takes**.
    while another sub waits**: no seconds, and it would remove decision 1 (e)'s price on short
    subs exactly when subs come fast, but it is the `behind` rule's business, which the
    tracking work owns (plan.md § Interplay); this spec names it to them.
-5. **The night picture** (FR-007, FR-008). Recommended (a): **in the page's `#red-only`
+5. **The night picture** (FR-007, FR-008). Answered by the owner on 2026-11-30, as recommended: (a): **in the page's `#red-only`
    filter, with fixed numbers**: after today's luminance-to-red matrix, luminance at or
    below 0.03 is black and the rest rises as a square root to today's white, 0.875; night
    only and automatic, for every photograph the filter already takes (the stack's picture,
@@ -603,6 +611,7 @@ US2:
 US3:
   depends_on: []
   implements: [FR-007, FR-008]
+  persona: glm-implementer
 ```
 
 Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe size (plan.md
@@ -610,6 +619,7 @@ Three stories, each under 60 % of 65,536 B (39,321 B) at 1.35 times its probe si
 21,355 B; US3 the night picture, 10,235 B. US2 merges after US1: both write
 `crates/finder/src/imaging/stack/service.rs`, the README's `## Live stack` and
 `crates/finder/tests/console/main.rs`. Plain `depends_on` would order them without putting
-US1's code in US2's base. US3 shares no file with either and stands alone. The picture's
+US1's code in US2's base. US3 shares no file with either and stands alone, built by GLM 5.3 (`glm-implementer`) beside
+US1 so it does not wait for the one Sol builder. The picture's
 and the night picture's stories stand apart so that the owner's answers to decisions 3 and
 5 fold into each without touching US1.

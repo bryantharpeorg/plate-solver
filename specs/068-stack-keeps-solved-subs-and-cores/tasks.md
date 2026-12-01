@@ -9,8 +9,8 @@ description: "Task list for 068-stack-keeps-solved-subs-and-cores: The Live Stac
 - this spec is re-anchored on whichever of 065, 066, 067 and any later page spec has
   landed: met while `main` is 21d5354a (none has landed); if one lands before the flip,
   waits for that re-anchor;
-- the owner decisions in spec.md are answered and the approvals given: not met, waits for
-  the owner's answers and the flip;
+- the owner decisions in spec.md are answered and the approvals given: met, answered with
+  the recommendations and flipped by the owner on 2026-11-30;
 - a cynical review of this trio, folded: met, round 1 folded;
 - every story has been probe-built from this text: met, probe round 1 on `probe/068-r1`
   (tip 36205773; 0 blocking, 4 clarity), its four defects folded and the new scenarios
