@@ -4,8 +4,8 @@
 use scope_node::{
     config::Config,
     health::{
-        Host, IndiReading, IndiServer, LinuxHost, parse_charge, parse_level, parse_millidegrees,
-        parse_synced, parse_throttled,
+        parse_charge, parse_level, parse_millidegrees, parse_synced, parse_throttled, Host,
+        IndiReading, IndiServer, LinuxHost,
     },
 };
 use std::{
