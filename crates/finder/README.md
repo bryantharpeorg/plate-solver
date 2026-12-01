@@ -453,7 +453,11 @@ hand sends the telescope back: the tracker ends, the push clears, both axes are
 waited to rest, and the request starts a GoTo to the target and tracks it. With
 no push, Track on for the target already being tracked stays the no-op it always
 was. Track on for another target while Track is on goes the same way: the old
-tracker ends and the request starts a GoTo to the new target. The page offers a
+tracker ends and the request starts a GoTo to the new target. While Track
+is on, the page's GoTo hands Track the session's target as Track on does,
+`goto_refusal` is absent, and Track's own refusal answers the press; the page's second
+sync answers 409 `Track is on: turn Track off first`, and MCP's `goto_target` keeps its
+`Track is on`. The page offers a
 Recenter button while a push is shown and the session's target is the tracked
 one.
 
@@ -601,8 +605,8 @@ are those at the read's time, in the session, `track` and search results alike.
 Its rising, transit and setting come from its places of date on the day before,
 the day of and the day after.
 
-A GoTo plans to the place at the expected arrival and corrects to the place when
-each frame was taken. Track holds the place as it moves, in its rates, corrections,
+A GoTo plans to the place when its measuring frame is expected and judges each frame
+against the place at that moment. Track holds the place as it moves, in its rates, corrections,
 reversal forecasts, keyhole plan and endings: Mercury moves up to 5.5′ an hour,
 Venus 3.1′, Mars 2.0′, Jupiter 36″, Saturn 20″, Uranus 9″ and Neptune 6″. A push by
 hand that Track follows moves on with the planet from the place followed. An
@@ -675,15 +679,36 @@ It refuses a target below the horizon or minimum altitude, an approach that woul
 go below that minimum, the Sun up (centre at or above −0.83°), and any path that
 cannot stay 15° clear of the Sun. The Sun guard is always on.
 
-The planner uses the apparent place at arrival and the pointing model, keeps cable
-wind within one revolution across zero-point epochs, and approaches both axes from
-below by 0.5°. It tries alternate axis orders and a higher path for Sun clearance.
+The planner uses the pointing model and the target's apparent place when the frame
+that will measure the move is expected: the first frame of the finder camera's
+cadence to start after the move's estimate, as long again as the last move ran over
+its estimate a waypoint, and the 0.5 s wait, at half its exposure. A telescope at
+rest does not follow the sky, so the target comes to the aim point as that frame is
+taken. The planner keeps cable wind within one revolution across zero-point epochs,
+and approaches both axes from below by 0.5°.
+It tries alternate axis orders and a higher path for Sun clearance.
 A telescope below the minimum must first lift without turning in azimuth.
 
 After slewing at the mount's top speed, it waits for both axes to stop plus 0.5 s,
 then for a solved exposure starting after that wait that the pointing model takes
-as a sync, and measures the error from that sync. It corrects at most five times
+as a sync, and measures the error from that sync. The error is judged at the moment
+the move aimed for: the telescope rests from the move's end to the frame and turns
+with the Earth, so its place then is the solve's with its right ascension grown by
+the sidereal turn between them, 360.9856° a day, and a frame that does not solve
+leaves the next to measure the same move. It corrects at most five times
 to bring the target within 1′ of the calibrated aim point.
+`done` means the target was within 1′ of the aim point at the moment the last move
+aimed for; the resting telescope then drifts with the sky, so the target can lie a
+frame's drift further off when the GoTo ends, until Track or the next GoTo holds it.
+Each move is checked against the telescope, from the sync where it started (for a
+correction, the last move's measuring sync) to its own: an axis is read where its
+turn on the sky, as the pointing model maps the counts, is more than twice what the
+counts may turn without the telescope (1′ at least, and, while the night's model holds
+no base tilt, 6° of tilt over the move's chord), and one that carried the telescope
+less than half its turn its way ends the GoTo `failed` with `the <axis> axis turned
+<turn> but the telescope moved <moved>: check the mount for a snag or a slipping
+clutch`, angles in degrees from 1° up and in arcminutes below.
+
 `GET /api/session` adds
 `goto: {state, correction, error_arcsec, reason, frame_id, frame_time}` only after
 one starts, retaining its result until the next GoTo; `frame_id` is the star frame
@@ -691,6 +716,20 @@ whose sync gave `error_arcsec` or ended the second sync, and `frame_time` its
 mid-exposure, so its age is the session's `time` less `frame_time`. States are `slewing`,
 `solving` (including the settle wait), `correcting` (numbered 1–5), `done`,
 `failed`, and `halted`.
+With `error_arcsec` come `error_east_arcsec` and `error_north_arcsec`, its parts along
+increasing right ascension and toward the north celestial pole: the aim point's place
+less the target's, both at the moment the move aimed for. While a GoTo or second
+sync runs, `destination` is where the move under way is going, `{alt_deg, az_deg,
+to_go_deg?}`: the pointing model's place for its destination counts, refraction
+removed, and, with the counted pointing, the distance on the sky still to go, in
+degrees.
+Session reads carry `mount` once a scope node describes two axes:
+`{connected, board, firmware, moving, resets?, counted?}`, `resets` omitted at 0.
+Once the night has a sync, `counted` is `{source, alt_deg, az_deg, ra_deg, dec_deg,
+time}` with `source` `counts`: the counted pointing, where the pointing model puts the
+telescope from the axis positions read about every 250 ms. It needs no solve, so it
+follows a slew while no frame solves, and it is only as good as the model.
+
 The final error is in arcseconds. Stop reports the observer; heartbeat silence of
 one second reports a lost link; sunrise reports the Sun guard. A change in the
 scope node's watchdog stop count during a GoTo reports
@@ -706,7 +745,8 @@ for the initial model's uncertainty before the base tilt is fitted. It looks fir
 between 30° and 60° up, as the model predicts the altitude, and only when no spot
 there has a safe path does it take the nearest outside it. It uses the same Sun
 guard, cable-wind and approach checks as GoTo, waits for a settled solve and takes
-the sync, with no correction slews. When that sync is taken as a slip and no base
+the sync, with no correction slews. It first checks its move against the telescope
+as a GoTo checks its first slew. When that sync is taken as a slip and no base
 tilt is fitted, it ends `failed` with `taken as a slip: no base tilt fitted`.
 It leaves the selected target unchanged and reports progress through the same
 `goto` session field. Stop also halts a second sync. No suitable spot, missing sync,

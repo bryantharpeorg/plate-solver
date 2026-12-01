@@ -943,7 +943,21 @@ pub(crate) async fn session_response(state: &AppState) -> SessionResponse {
     } else {
         None
     };
-    let goto = state.goto.as_ref().and_then(|g| g.progress());
+    let mut goto = state.goto.as_ref().and_then(|g| g.progress());
+    if let Some(destination) = goto.as_mut().and_then(|g| g.destination.as_mut()) {
+        destination.to_go_deg = session
+            .mount
+            .as_ref()
+            .and_then(|mount| mount.counted.as_ref())
+            .map(|counted| {
+                crate::model::separation(
+                    counted.az_deg,
+                    counted.alt_deg,
+                    destination.az_deg,
+                    destination.alt_deg,
+                )
+            });
+    }
     let axis_move = state.axis_move.lock().unwrap().clone();
     let running = motion_running(axis_move.as_ref(), goto.as_ref(), &session);
     SessionResponse {
