@@ -2,6 +2,7 @@ use clap::Parser;
 use scope_node::{
     clock::SystemClock,
     config::{Adapter, Config, ImagingAdapter, ImagingConfig},
+    health::LinuxHost,
     imaging::{
         indi::IndiCamera, probe as imaging_probe, synthetic::SyntheticImagingCamera, ImagingCamera,
     },
@@ -187,7 +188,8 @@ async fn serve(
         settings,
         Default::default(),
         mount,
-    )?;
+    )?
+    .with_host(LinuxHost::for_config(config));
     // The imaging camera the `[imaging]` table names, attached beside the
     // finder camera. The adapter connects at its first use, so the node
     // starts whether or not the INDI server is up.
