@@ -5,7 +5,7 @@ use std::{future::Future, io, pin::Pin, sync::Arc, time::Duration};
 use hyper_util::rt::TokioIo;
 use scope_link::{
     proto::{
-        self, scope_node_client::ScopeNodeClient,
+        self, scope_node_client::ScopeNodeClient, scope_node_health_client::ScopeNodeHealthClient,
         scope_node_imaging_client::ScopeNodeImagingClient,
         scope_node_mount_client::ScopeNodeMountClient, scope_node_raw_client::ScopeNodeRawClient,
         scope_node_stop_client::ScopeNodeStopClient,
@@ -47,6 +47,30 @@ type Configure =
 
 /// The largest raw-frame reply the console accepts; a 2592 × 1944 frame is about 5 MB.
 pub const RAW_MESSAGE_LIMIT: usize = 16 * 1024 * 1024;
+
+/// Node health calls on the console's paired channel (071).
+#[derive(Clone)]
+pub struct HealthClient {
+    client: ScopeNodeHealthClient<InterceptedService<Channel, BearerToken>>,
+}
+impl HealthClient {
+    /// Reuse a scope link channel and the session's bearer token.
+    pub fn new(channel: Channel, token: &str) -> Result<Self, Status> {
+        let bearer = BearerToken::new(token)
+            .map_err(|_| Status::invalid_argument("invalid scope node token"))?;
+        Ok(Self {
+            client: ScopeNodeHealthClient::with_interceptor(channel, bearer),
+        })
+    }
+    /// Read the node's computer. A node built before 071 answers `Unimplemented`.
+    pub async fn health(&mut self) -> Result<proto::HealthReply, Status> {
+        Ok(self
+            .client
+            .health(proto::HealthRequest {})
+            .await?
+            .into_inner())
+    }
+}
 
 /// Raw-frame calls on the console's paired channel (025).
 #[derive(Clone)]
@@ -281,6 +305,7 @@ pub struct LinkManager {
     frames: watch::Receiver<Option<proto::StarFrame>>,
     mount: watch::Receiver<Option<MountClient>>,
     raw: watch::Receiver<Option<RawClient>>,
+    health: watch::Receiver<Option<HealthClient>>,
     /// The session this manager was started with, whose pairing the imaging
     /// connection is opened from (031): under `--simulate` that is the private
     /// pairing session, not the console's own.
@@ -310,6 +335,7 @@ impl LinkManager {
         let (frame_tx, frames) = watch::channel(None);
         let (mount_tx, mount) = watch::channel(None);
         let (raw_tx, raw) = watch::channel(None);
+        let (health_tx, health) = watch::channel(None);
         let task = tokio::spawn(run(
             session.clone(),
             clock,
@@ -318,6 +344,7 @@ impl LinkManager {
             frame_tx,
             mount_tx,
             raw_tx,
+            health_tx,
             filter,
         ));
         Self {
@@ -326,6 +353,7 @@ impl LinkManager {
             frames,
             mount,
             raw,
+            health,
             session,
             transport,
         }
@@ -346,6 +374,11 @@ impl LinkManager {
     /// Raw-frame calls on the current connection; absent while unpaired or disconnected.
     pub fn raw(&self) -> Option<RawClient> {
         self.raw.borrow().clone()
+    }
+
+    /// Node health calls on the current connection; absent while unpaired or disconnected.
+    pub fn health(&self) -> Option<HealthClient> {
+        self.health.borrow().clone()
     }
 
     /// A new connection to the paired node, for the imaging service only. It
@@ -457,6 +490,7 @@ struct Paired {
     camera: proto::CameraInfo,
     mount: MountClient,
     raw: RawClient,
+    health: HealthClient,
 }
 
 async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Status> {
@@ -468,6 +502,7 @@ async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Stat
         .map_err(|_| Status::invalid_argument("invalid scope node token"))?;
     let mount = MountClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
     let raw = RawClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
+    let health = HealthClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
     let mut client = ScopeNodeClient::with_interceptor(channel, bearer);
     let camera = client
         .describe(proto::DescribeRequest {})
@@ -482,6 +517,7 @@ async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Stat
         camera,
         mount,
         raw,
+        health,
     })
 }
 
@@ -494,6 +530,7 @@ async fn run(
     frame_tx: watch::Sender<Option<proto::StarFrame>>,
     mount_tx: watch::Sender<Option<MountClient>>,
     raw_tx: watch::Sender<Option<RawClient>>,
+    health_tx: watch::Sender<Option<HealthClient>>,
     filter: Option<Arc<dyn FrameFilter>>,
 ) {
     let mut changes = session.link_changes();
@@ -526,10 +563,12 @@ async fn run(
             camera,
             mount,
             raw,
+            health,
         })) = paired
         {
             mount_tx.send_replace(Some(mount));
             raw_tx.send_replace(Some(raw));
+            health_tx.send_replace(Some(health));
             status.out_of_range = camera_settings(&config.settings, &camera).1;
             status.camera = Some(camera);
             publish(&session, &status_tx, &status);
@@ -549,6 +588,7 @@ async fn run(
             .await;
             mount_tx.send_replace(None);
             raw_tx.send_replace(None);
+            health_tx.send_replace(None);
             status.connected = false;
             publish(&session, &status_tx, &status);
             if reconfigured {

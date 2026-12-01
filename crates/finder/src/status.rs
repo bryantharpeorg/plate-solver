@@ -1,16 +1,28 @@
 //! Read the rig's facts and judge every status row in one place (071).
 
-use std::sync::Mutex;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{extract, routing::get, Json, Router};
+use scope_link::proto;
 use serde::Serialize;
 use serde_json::json;
-use tokio::time::Instant;
+use tokio::{
+    task::JoinHandle,
+    time::{self, Instant},
+};
 
-use crate::AppState;
+use crate::{link::LinkManager, AppState};
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
 const LIVE_FRESH_S: f64 = 5.0;
+
+/// Ask the paired scope node for its health at this interval, bounding each ask too.
+pub const HEALTH_EVERY: Duration = Duration::from_secs(10);
+/// A reply can supply node health rows for this long after it arrives.
+pub const HEALTH_FRESH: Duration = Duration::from_secs(30);
 
 /// A part working, worth a look, or unable to do its next job, in severity order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -70,6 +82,7 @@ impl StatusView {
 pub struct NodeFacts {
     pub paired: bool,
     pub connected: bool,
+    pub health: Option<proto::HealthReply>,
 }
 
 /// What the finder camera describes and its latest star frame reports.
@@ -105,6 +118,8 @@ pub struct Facts {
 pub struct Board {
     started: Instant,
     mcp: Mutex<McpHistory>,
+    health: Mutex<Option<(Instant, proto::HealthReply)>>,
+    poll: Mutex<Option<JoinHandle<()>>>,
 }
 
 #[derive(Default)]
@@ -118,17 +133,53 @@ impl Default for Board {
         Self {
             started: Instant::now(),
             mcp: Mutex::default(),
+            health: Mutex::default(),
+            poll: Mutex::default(),
         }
     }
 }
 
 impl Board {
+    fn start_health(self: &Arc<Self>, link: Arc<LinkManager>) {
+        let mut poll = self.poll.lock().unwrap();
+        if poll.is_some() {
+            return;
+        }
+        let board = Arc::downgrade(self);
+        *poll = Some(tokio::spawn(async move {
+            let mut every = time::interval(HEALTH_EVERY);
+            every.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+            loop {
+                every.tick().await;
+                let Some(mut client) = link.health() else {
+                    continue;
+                };
+                let reply = time::timeout(HEALTH_EVERY, client.health()).await;
+                // No strong board reference, nor any lock, survives either await.
+                let Some(board) = board.upgrade() else {
+                    return;
+                };
+                if let Ok(Ok(reply)) = reply {
+                    *board.health.lock().unwrap() = Some((Instant::now(), reply));
+                }
+            }
+        }));
+    }
+
     pub(crate) fn note_mcp_call(&self) {
         self.mcp.lock().unwrap().last_call = Some(Instant::now());
     }
 
     pub(crate) fn note_mcp_refusal(&self) {
         self.mcp.lock().unwrap().last_refusal = Some(Instant::now());
+    }
+}
+
+impl Drop for Board {
+    fn drop(&mut self) {
+        if let Some(poll) = self.poll.get_mut().unwrap().take() {
+            poll.abort();
+        }
     }
 }
 
@@ -143,7 +194,16 @@ pub fn build() -> String {
 /// Judge every row by the part's own ability to do its next job.
 pub fn judge(facts: &Facts) -> StatusView {
     let node = if facts.node.connected {
-        row("scope_node", "Scope node", State::Up, "Connected", None)
+        row(
+            "scope_node",
+            "Scope node",
+            State::Up,
+            facts.node.health.map_or_else(
+                || "Connected".into(),
+                |health| format!("Up {}", duration(health.uptime_s)),
+            ),
+            None,
+        )
     } else if facts.node.paired {
         row(
             "scope_node",
@@ -161,6 +221,10 @@ pub fn judge(facts: &Facts) -> StatusView {
             Some("not paired"),
         )
     };
+    let mut node_rows = vec![node];
+    if let Some(health) = facts.node.health.filter(|_| facts.node.connected) {
+        node_rows.extend(health_rows(&health));
+    }
 
     let camera = &facts.finder_camera;
     let (state, words, short) = if !facts.node.connected {
@@ -235,7 +299,7 @@ pub fn judge(facts: &Facts) -> StatusView {
         None,
     );
     let groups = vec![
-        group("Scope node", vec![node]),
+        group("Scope node", node_rows),
         group("Finder camera", vec![finder_camera]),
         group("MCP", vec![mcp]),
         group("Console", vec![site, console]),
@@ -270,6 +334,116 @@ pub fn judge(facts: &Facts) -> StatusView {
         down,
         groups,
     }
+}
+
+fn health_rows(health: &proto::HealthReply) -> Vec<Row> {
+    let mut rows = Vec::new();
+    if let Some(bits) = health.throttled {
+        rows.push(power(bits, health.throttled_at_boot));
+    }
+    if let Some(on_mains) = health.on_mains {
+        let mut words = if on_mains { "On mains" } else { "On battery" }.to_owned();
+        if let Some(charge) = health.cell_pct {
+            let percent = charge.floor().clamp(0.0, 100.0) as u32;
+            if on_mains {
+                words.push_str(&format!(" · cell {percent} %"));
+            } else {
+                words.push_str(&format!(" · {percent} %"));
+            }
+        }
+        rows.push(row(
+            "power_source",
+            "Power source",
+            if on_mains { State::Up } else { State::Look },
+            words,
+            if on_mains { None } else { Some("on battery") },
+        ));
+    }
+    if let Some(temp) = health.temp_c {
+        rows.push(row(
+            "temperature",
+            "Temperature",
+            State::Up,
+            format!("{} °C", temp.floor()),
+            None,
+        ));
+    }
+    if let Some(synced) = health.clock_synced {
+        rows.push(row(
+            "clock",
+            "Clock",
+            if synced { State::Up } else { State::Look },
+            if synced { "Synced" } else { "Not synced" },
+            if synced { None } else { Some("not synced") },
+        ));
+    }
+    if let Some(indi) = health.indi {
+        let (state, words, short) = if !indi.reachable {
+            (
+                State::Down,
+                "Not answering · check that indiserver is running".into(),
+                Some("INDI not answering"),
+            )
+        } else if indi.devices < indi.named {
+            (
+                State::Look,
+                format!(
+                    "Up · {} of {} devices · check the cameras' cables",
+                    indi.devices, indi.named
+                ),
+                Some("camera missing"),
+            )
+        } else {
+            let words = match indi.devices {
+                0 => "Up".into(),
+                1 => "Up · 1 device".into(),
+                devices => format!("Up · {devices} devices"),
+            };
+            (State::Up, words, None)
+        };
+        rows.push(row("indi", "INDI server", state, words, short));
+    }
+    rows
+}
+
+fn power(bits: u32, boot: Option<u32>) -> Row {
+    let now = bits & 0xf;
+    let history = (bits >> 16) & 0xf;
+    let since = history & !(boot.unwrap_or(0) >> 16);
+    let (state, bits, suffix) = if now != 0 {
+        (State::Look, now, "now")
+    } else if since != 0 {
+        (State::Look, since, "since the computer started")
+    } else if history != 0 {
+        (State::Up, history, "at boot · OK since")
+    } else {
+        return row("power", "Power", State::Up, "OK", None);
+    };
+    let mut names = [
+        "low voltage",
+        "speed capped",
+        "throttled",
+        "soft temperature limit",
+    ]
+    .into_iter()
+    .enumerate()
+    .filter_map(|(bit, name)| (bits & (1 << bit) != 0).then_some(name))
+    .collect::<Vec<_>>();
+    let last = names.pop().expect("at least one known power bit");
+    let names = if names.is_empty() {
+        last.to_owned()
+    } else {
+        format!("{} and {last}", names.join(", "))
+    };
+    let mut words = names.clone();
+    words[..1].make_ascii_uppercase();
+    row(
+        "power",
+        "Power",
+        state,
+        format!("{words} {suffix}"),
+        (state == State::Look).then_some(names.as_str()),
+    )
 }
 
 fn row(
@@ -319,6 +493,9 @@ pub async fn read(state: &AppState) -> StatusView {
     let board = state.status_board();
     let now = state.clock.now();
     let link = state.link();
+    if let Some(link) = &link {
+        board.start_health(link.clone());
+    }
     let status = link
         .as_ref()
         .map(|link| link.status().borrow().clone())
@@ -332,6 +509,13 @@ pub async fn read(state: &AppState) -> StatusView {
     let session = state.session().snapshot(now);
     let history = board.mcp.lock().unwrap();
     let at = Instant::now();
+    let health = board
+        .health
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(received, _)| at.duration_since(*received) < HEALTH_FRESH)
+        .map(|(_, reply)| *reply);
     judge(&Facts {
         node: NodeFacts {
             paired: session
@@ -339,6 +523,7 @@ pub async fn read(state: &AppState) -> StatusView {
                 .as_ref()
                 .is_some_and(|node| node.address.is_some() && node.token_set),
             connected: status.connected,
+            health,
         },
         finder_camera: FinderFacts {
             model: status.camera.map(|camera| camera.model),
