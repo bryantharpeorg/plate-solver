@@ -95,6 +95,7 @@ mod status_imaging;
 mod status_node;
 mod status_parts;
 mod status_rules;
+mod status_viewer;
 mod steering_cap;
 mod steering_error;
 mod steering_gap;
