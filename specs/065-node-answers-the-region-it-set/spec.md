@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["030-imaging-camera-link", "045-node-runs-finder-over-indi", "052-node-keeps-saturated-stars", "054-focus-pause-gives-camera-back"]
 # Drafted 2026-11-30 against `main` at 21d5354a, at the owner's ask of 2026-11-30 ("triage
 # all", the owner's answer to the operator seat's triage of the field night of 2026-11-29,
@@ -12,7 +12,8 @@ depends_on_landed: ["030-imaging-camera-link", "045-node-runs-finder-over-indi",
 # a refusal's words folded in as US2 (probe tip b436e526). Probe round 1 built both
 # stories from this text alone the same day (`probe/065-r1`, tip 7bd47a82): 0 blocking
 # and 6 clarity defects, folded then with US1-S8 and US1-S9 (tip 27db281e, every Rust
-# gate passing; plan.md § What was run). Every `path:line` here was read at 21d5354a.
+# gate passing; plan.md § What was run). The owner flipped it to `ready` on 2026-11-30
+# ("Flip 065"). Every `path:line` here was read at 21d5354a.
 # 030 is
 # named because this spec changes its FR-024, the INDI adapter's answer to a settings
 # change, and two instants its tests pin; 054 because its put-back is the settings change
@@ -145,6 +146,11 @@ own words, which the adapter drops today.
   with decision 1; and a refusal's words, the camera's own, are folded in (US2, FR-004).
   US1 with the words measures 29,142 B, 39,342 B at 1.35 times, past the 39,321 B
   (60 %) of plan.md § Plan traps 2, so they are a story of their own (§ Work Graph).
+
+### Session 2026-11-30 (the flip)
+
+- Q: Flip 065? → A: The owner: "Flip 065". The spec goes to `ready` as written, with every
+  owner approval it lists (1 to 4).
 
 ## Owner decisions
 

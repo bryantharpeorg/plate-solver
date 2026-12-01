@@ -496,7 +496,7 @@ file. It merges after US1.
    run).
 5. **No operator-staged files are needed.** Met.
 
-All five are met; the spec waits for the owner's flip to `ready`.
+All five are met; the owner flipped the spec to `ready` on 2026-11-30 ("Flip 065").
 
 ## Outside the factory
 

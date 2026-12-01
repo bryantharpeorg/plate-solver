@@ -13,7 +13,7 @@ description: "Task list for 065-node-answers-the-region-it-set: The Node Answers
   it alone (0 blocking, 6 clarity defects, all folded);
 - no operator-staged file is needed: met.
 
-All met; the spec waits for the owner's flip to `ready`.
+All met; the owner flipped the spec to `ready` on 2026-11-30 ("Flip 065").
 
 **Rules for both stories:**
 - Never edit a golden, fixture, `crates/scope-node/tests/support/`, `scripts/ci/`,
