@@ -1,11 +1,12 @@
 //! Read the rig's facts and judge every status row in one place (071).
 
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use axum::{extract, routing::get, Json, Router};
+use axum::{extract, http::StatusCode, routing::get, Json, Router};
 use scope_link::proto;
 use serde::Serialize;
 use serde_json::json;
@@ -14,7 +15,9 @@ use tokio::{
     time::{self, Instant},
 };
 
-use crate::{imaging::solver::SolverCheck, link::LinkManager, session::FieldView, AppState};
+use crate::{
+    api::ApiError, imaging::solver::SolverCheck, link::LinkManager, session::FieldView, AppState,
+};
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
 const LIVE_FRESH_S: f64 = 5.0;
@@ -22,6 +25,8 @@ const LIVE_FRESH_S: f64 = 5.0;
 const UNSOLVED_S: f64 = 30.0;
 // Storage's look line: an hour of frames at the exposure in force (FR-017).
 const HOUR_S: f64 = 3600.0;
+// The page's read period with a mount, crates/finder/web/src/useSession.ts:64.
+const PAGE_READ_MS: u32 = 500;
 
 /// Ask the paired scope node for its health at this interval, bounding each ask too.
 pub const HEALTH_EVERY: Duration = Duration::from_secs(10);
@@ -135,6 +140,13 @@ pub struct MountFacts {
     pub resets: u64,
 }
 
+/// Measures only the viewer can supply, from its previous read and its own clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Viewer {
+    pub round_trip_ms: Option<u32>,
+    pub device_time: Option<f64>,
+}
+
 /// Readings gathered without deciding their status.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
@@ -149,6 +161,8 @@ pub struct Facts {
     pub mount: Option<MountFacts>,
     /// No imaging, imaging without a solver, or the configured solver.
     pub solver: Option<Option<SolverFacts>>,
+    pub viewer: Viewer,
+    pub console_time: f64,
 }
 
 /// Status history shared by every clone of the console, on tokio's monotonic clock.
@@ -260,7 +274,7 @@ pub fn judge(facts: &Facts) -> StatusView {
     };
     let mut node_rows = vec![node];
     if let Some(health) = facts.node.health.filter(|_| facts.node.connected) {
-        node_rows.extend(health_rows(&health, facts.imaging.as_ref()));
+        node_rows.extend(health_rows(&health, facts));
     }
 
     let camera = &facts.finder_camera;
@@ -356,7 +370,28 @@ pub fn judge(facts: &Facts) -> StatusView {
         groups.push(group("Imaging camera", rows));
     }
     groups.push(group("MCP", vec![mcp]));
-    groups.push(group("Console", vec![site, console]));
+    let mut console_rows = Vec::new();
+    if let Some(ms) = facts.viewer.round_trip_ms {
+        console_rows.push(if ms < PAGE_READ_MS {
+            row(
+                "device",
+                "This device",
+                State::Up,
+                format!("{ms} ms round trip"),
+                None,
+            )
+        } else {
+            row(
+                "device",
+                "This device",
+                State::Look,
+                format!("{:.1} s round trip · slow", f64::from(ms) / 1000.0),
+                Some("slow link"),
+            )
+        });
+    }
+    console_rows.extend([site, console]);
+    groups.push(group("Console", console_rows));
     let (mut up, mut look, mut down) = (0, 0, 0);
     for row in groups.iter().flat_map(|group| &group.rows) {
         match row.state {
@@ -570,7 +605,7 @@ fn storage(free_bytes: u64, imaging: Option<&ImagingFacts>) -> Row {
     row("storage", "Storage", state, words, short)
 }
 
-fn health_rows(health: &proto::HealthReply, imaging: Option<&ImagingFacts>) -> Vec<Row> {
+fn health_rows(health: &proto::HealthReply, facts: &Facts) -> Vec<Row> {
     let mut rows = Vec::new();
     if let Some(bits) = health.throttled {
         rows.push(power(bits, health.throttled_at_boot));
@@ -603,14 +638,31 @@ fn health_rows(health: &proto::HealthReply, imaging: Option<&ImagingFacts>) -> V
         ));
     }
     if let Some(bytes) = health.free_bytes {
-        rows.push(storage(bytes, imaging));
+        rows.push(storage(bytes, facts.imaging.as_ref()));
     }
     if let Some(synced) = health.clock_synced {
+        let mut words = if synced { "Synced" } else { "Not synced" }.to_owned();
+        if let Some(device_time) = facts.viewer.device_time.filter(|_| !synced) {
+            let difference = device_time - facts.console_time;
+            if difference.abs() < 1.0 {
+                words.push_str(" · within 1 s of this device");
+            } else {
+                let direction = if difference > 0.0 {
+                    "behind"
+                } else {
+                    "ahead of"
+                };
+                words.push_str(&format!(
+                    " · {} {direction} this device",
+                    duration(difference.abs())
+                ));
+            }
+        }
         rows.push(row(
             "clock",
             "Clock",
             if synced { State::Up } else { State::Look },
-            if synced { "Synced" } else { "Not synced" },
+            words,
             if synced { None } else { Some("not synced") },
         ));
     }
@@ -726,7 +778,7 @@ fn duration(seconds: f64) -> String {
 }
 
 /// Gather the console's current readings and pass them to the one judge.
-pub async fn read(state: &AppState) -> StatusView {
+pub async fn read(state: &AppState, viewer: Viewer) -> StatusView {
     // Await the blocking filesystem check before taking the session snapshot or
     // any board guard; neither lock may be held across an await.
     let solver = match state.imaging() {
@@ -835,6 +887,8 @@ pub async fn read(state: &AppState) -> StatusView {
         field: session.field,
         imaging,
         solver,
+        viewer,
+        console_time: now,
         mount: session.mount.map(|mount| MountFacts {
             connected: mount.connected,
             firmware: mount.firmware,
@@ -848,6 +902,45 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/api/status", get(get_status))
 }
 
-async fn get_status(extract::State(state): extract::State<AppState>) -> Json<serde_json::Value> {
-    Json(json!({"status": read(&state).await}))
+async fn get_status(
+    extract::State(state): extract::State<AppState>,
+    extract::Query(query): extract::Query<HashMap<String, String>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if query
+        .keys()
+        .any(|key| key != "round_trip_ms" && key != "device_time")
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "the status takes round_trip_ms and device_time and nothing else",
+        ));
+    }
+    let round_trip_ms = query
+        .get("round_trip_ms")
+        .map(|value| {
+            value.parse::<u32>().map_err(|_| {
+                ApiError::new(
+                    StatusCode::BAD_REQUEST,
+                    "round_trip_ms must be a whole number of milliseconds",
+                )
+            })
+        })
+        .transpose()?;
+    let device_time = query
+        .get("device_time")
+        .map(|value| {
+            value
+                .parse::<f64>()
+                .ok()
+                .filter(|time| time.is_finite() && *time > 0.0)
+                .ok_or_else(|| {
+                    ApiError::new(StatusCode::BAD_REQUEST, "device_time must be Unix seconds")
+                })
+        })
+        .transpose()?;
+    let viewer = Viewer {
+        round_trip_ms,
+        device_time,
+    };
+    Ok(Json(json!({"status": read(&state, viewer).await})))
 }
