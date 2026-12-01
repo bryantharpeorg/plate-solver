@@ -4,7 +4,7 @@ use crate::{
     ephemeris,
     link::{LinkManager, MountClient},
     live::Live,
-    model::{separation, Model},
+    model::{self, separation, Model},
     session::{Clock, Session, Site, POWER_CYCLED},
     sky::{self, Observer},
     targets::Target,
@@ -30,6 +30,13 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// How much later than the estimate a move may end and still be measured by
 /// the frame it aimed at (067).
 const MARGIN: Duration = Duration::from_millis(250);
+/// The done line, on the sky: the least the follow check allows the counts to
+/// turn an axis without the telescope (067).
+const FOLLOW_FLOOR_ARCSEC: f64 = 60.0;
+/// The largest base tilt the pointing model fits, degrees (053's limit): until
+/// the night's model holds one, its map of a move may differ from the sky's by
+/// up to this tilt times the move's chord (067).
+const MOST_BASE_TILT_DEG: f64 = 6.0;
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const WATCHDOG_HALT: &str = "halted by the scope node's watchdog";
 const RESET_FAILURE: &str = "mount power-cycled during the move";
@@ -38,6 +45,55 @@ const RESET_FAILURE: &str = "mount power-cycled during the move";
 const SIDEREAL_DEG_PER_S: f64 = 360.985_647_366_29 / 86_400.0;
 fn wrap(angle: f64) -> f64 {
     (angle + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// An angle on the sky in degrees from 1° up in size, or else in arcminutes,
+/// under 0.05′ in size as `0.0′` (067).
+fn angle(arcsec: f64) -> String {
+    if arcsec.abs() >= 3600.0 {
+        format!("{:.1}°", arcsec / 3600.0)
+    } else if arcsec.abs() < 0.05 * 60.0 {
+        "0.0′".into()
+    } else {
+        format!("{:.1}′", arcsec / 60.0)
+    }
+}
+
+/// Whether the telescope followed a move between two syncs at rest (067).
+fn unfollowed(model: &Model, before: &model::Sync, after: &model::Sync) -> Option<String> {
+    let from = model.predict(before.axis, after.counts_per_revolution)?;
+    let to = model.predict(after.axis, after.counts_per_revolution)?;
+    let chord = 2.0
+        * (separation(from.az_deg, from.alt_deg, to.az_deg, to.alt_deg).to_radians() / 2.0).sin();
+    let least = 2.0
+        * if model.base_tilt.is_none() {
+            FOLLOW_FLOOR_ARCSEC.max(MOST_BASE_TILT_DEG * 3600.0 * chord)
+        } else {
+            FOLLOW_FLOOR_ARCSEC
+        };
+    let turned = [wrap(to.az_deg - from.az_deg), to.alt_deg - from.alt_deg];
+    // Read the solved azimuth on the counts' side of the half turn: a solve
+    // just beyond 180° may have followed a turn just below it.
+    let moved = [
+        turned[0] + wrap(after.az_deg - before.az_deg - turned[0]),
+        after.alt_deg - before.alt_deg,
+    ];
+    for (i, axis) in ["azimuth", "altitude"].into_iter().enumerate() {
+        let scale = if i == 0 {
+            after.alt_deg.to_radians().cos()
+        } else {
+            1.0
+        };
+        let turn = turned[i].abs() * 3600.0;
+        let moved = moved[i] * turned[i].signum() * 3600.0;
+        if turn * scale > least && moved < turn / 2.0 {
+            return Some(format!(
+                "the {axis} axis turned {} but the telescope moved {}: check the mount for a snag or a slipping clutch",
+                angle(turn), angle(moved)
+            ));
+        }
+    }
+    None
 }
 
 /// A direct request in the mount's counts or signed degrees per second.
@@ -1086,6 +1142,7 @@ impl GoTo {
         let mut reports = self.live.subscribe();
         let mut correction = 0;
         let mut error = None;
+        let mut carried = None;
         let initial = client
             .axis_state(AXES[0])
             .await
@@ -1096,6 +1153,28 @@ impl GoTo {
         }
         let watchdog_stops = initial.watchdog_stops;
         loop {
+            let before = if let Some(sync) = carried.take() {
+                Some(sync)
+            } else {
+                let az = client
+                    .axis_state(Axis::Azimuth)
+                    .await
+                    .map_err(|_| "mount did not answer")?;
+                let alt = client
+                    .axis_state(Axis::Altitude)
+                    .await
+                    .map_err(|_| "mount did not answer")?;
+                self.session
+                    .model(self.clock.now())
+                    .syncs
+                    .iter()
+                    .rev()
+                    .find(|sync| {
+                        (sync.axis[0] - f64::from(az.position)).abs() <= 1.0
+                            && (sync.axis[1] - f64::from(alt.position)).abs() <= 1.0
+                    })
+                    .cloned()
+            };
             self.update(generation, "slewing", correction, error, None);
             let sent = self.clock.now();
             for waypoint in &plan.waypoints {
@@ -1135,6 +1214,7 @@ impl GoTo {
             // Identify the first exposure STARTING after settle, not a late solve
             // of an exposure made during motion. The live loop takes the sync.
             let mut passed_over = None;
+            let mut taken = None;
             let solve = async {
                 let mut frames = self.link.frames();
                 let first_id = loop {
@@ -1164,16 +1244,18 @@ impl GoTo {
                         }
                         // The live loop records first. Only a solve taken by
                         // the model may finish the second sync or steer a GoTo.
-                        if !self
+                        let sync = self
                             .session
                             .model(report.time)
                             .syncs
                             .iter()
-                            .any(|s| s.time == report.time)
-                        {
+                            .find(|s| s.time == report.time)
+                            .cloned();
+                        if sync.is_none() {
                             passed_over = Some(report.frame_id);
                             continue;
                         }
+                        taken = sync;
                         self.state.lock().unwrap().frame = Some((report.frame_id, report.time));
                         if let Some(target) = target {
                             let aim = plan.arrival;
@@ -1197,6 +1279,17 @@ impl GoTo {
                     None => "no frame solved after settling".into(),
                 })??;
             self.update(generation, "solving", correction, error, None);
+            if let (Some(before), Some(after)) = (&before, &taken) {
+                eprintln!("GoTo move {correction}: checked against the telescope");
+                if let Some(reason) =
+                    unfollowed(&self.session.model(self.clock.now()), before, after)
+                {
+                    return Err(reason);
+                }
+            } else {
+                eprintln!("GoTo move {correction}: not checked, no sync where it started");
+            }
+            carried = taken;
             if target.is_none() && self.session.model(self.clock.now()).base_tilt.is_none() {
                 return Err("taken as a slip: no base tilt fitted".into());
             }
