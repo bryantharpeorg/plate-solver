@@ -191,3 +191,210 @@ fn a_whole_frame_place_uses_sensor_pixels_at_either_binning() {
     relative(other.px, 2.0 * reading.px, 1e-12);
     centre(&other, 2.0 * reading.x, 2.0 * reading.y, 1e-12);
 }
+
+fn candidate_centre(candidate: &star::Candidate, x: f64, y: f64, tolerance: f64) {
+    assert!(
+        (candidate.x - x).hypot(candidate.y - y) <= tolerance,
+        "{candidate:?} versus ({x}, {y}), tolerance {tolerance} px"
+    );
+}
+
+fn size(px: f64) -> Star {
+    Star::Measured(Measure {
+        px,
+        x: 128.0,
+        y: 128.0,
+        flux: 400_000.0,
+        snr: 100.0,
+        saturated: false,
+    })
+}
+
+/// US2-S1: prefer the brightest middle star, then other followable stars.
+/// Gaussian H(2.5) within 8 %, centres within 1 px; clipping and edge flags exact.
+#[test]
+fn the_whole_frame_pick_prefers_the_middle_and_rejects_saturation_and_edges() {
+    let stars: Vec<_> = [
+        (200_000.0, 2.5, 600.0, 300.0),
+        (400_000.0, 2.5, 700.0, 450.0),
+        (2_000_000.0, 2.5, 150.0, 150.0),
+        (900_000.0, 2.5, 4.0, 600.0),
+        (1_500_000.0, 2.5, 1180.0, 400.0),
+        (60_000_000.0, 2.0, 560.0, 420.0),
+    ]
+    .into_iter()
+    .map(|(flux, sigma, x, y)| Gaussian { flux, sigma, x, y })
+    .collect();
+    let plane = drawn(1200, 800, 9, &stars, &[]);
+    let candidates = star::candidates(&plane);
+    assert!(candidates.len() >= 3, "{candidates:?}");
+    candidate_centre(&candidates[0], 700.0, 450.0, 1.0);
+    candidate_centre(&candidates[1], 600.0, 300.0, 1.0);
+    candidate_centre(&candidates[2], 150.0, 150.0, 1.0);
+    assert!(candidates[0].middle && candidates[1].middle);
+    assert!(!candidates[2].middle);
+    assert!(candidates[3..].iter().all(|c| c.saturated || c.edge));
+    let picked = star::pick(&plane).expect("a compact unsaturated middle star");
+    candidate_centre(&picked, 700.0, 450.0, 1.0);
+    relative(picked.px, h(2.5), 0.08);
+    assert!(!picked.saturated && !picked.edge);
+}
+
+/// US2-S2: H(40) is over 85.33 px and cannot be followed; H(28) is under it.
+/// Gaussian H(28) within 8 %, centres within 2 px; a blank frame has no pick.
+#[test]
+fn a_star_too_large_for_the_window_is_measured_but_never_picked() {
+    let frame = |sigma| {
+        drawn(
+            1200,
+            800,
+            13,
+            &[Gaussian {
+                flux: 4_000_000.0,
+                sigma,
+                x: 600.0,
+                y: 400.0,
+            }],
+            &[],
+        )
+    };
+    let large = frame(40.0);
+    let candidates = star::candidates(&large);
+    let candidate = candidates
+        .iter()
+        .find(|c| (c.x - 600.0).hypot(c.y - 400.0) <= 2.0)
+        .expect("the oversized star is still a candidate");
+    assert!(candidate.px > 256.0 / 3.0, "{candidate:?}");
+    assert!(star::pick(&large).is_none());
+    let smaller = frame(28.0);
+    let candidates = star::candidates(&smaller);
+    assert!(!candidates.is_empty());
+    let picked = star::pick(&smaller).expect("H(28) fits three times in the window");
+    candidate_centre(&picked, 600.0, 400.0, 2.0);
+    relative(picked.px, h(28.0), 0.08);
+    let blank = drawn(800, 600, 17, &[], &[]);
+    assert!(star::candidates(&blank).is_empty());
+    assert!(star::pick(&blank).is_none());
+}
+
+/// US2-S3: the hand-worked medians of the last five measured sizes are exact.
+/// A loss adds a history gap, retaining the median and the five sizes held.
+#[test]
+fn the_shown_size_is_the_middle_of_five_and_survives_a_lost_frame() {
+    let mut running = star::Running::new();
+    assert_eq!(running.median(), None);
+    assert_eq!(running.best(), None);
+    assert_eq!(running.held(), 0);
+    assert_eq!(running.frames(), 0);
+    assert!(running.history().is_empty());
+    assert!(!running.passed() && !running.found());
+    for (px, shown) in [
+        (20.0, 20.0),
+        (18.0, 19.0),
+        (30.0, 20.0),
+        (16.0, 19.0),
+        (15.0, 18.0),
+        (14.0, 16.0),
+    ] {
+        assert_eq!(running.push(&size(px)), Some(shown));
+        assert_eq!(running.median(), Some(shown));
+    }
+    assert_eq!(running.push(&Star::Lost { snr: 0.0 }), Some(16.0));
+    assert_eq!(running.median(), Some(16.0));
+    assert_eq!(
+        running.history(),
+        [
+            Some(20.0),
+            Some(19.0),
+            Some(20.0),
+            Some(19.0),
+            Some(18.0),
+            Some(16.0),
+            None
+        ]
+    );
+    assert_eq!(running.best(), Some(16.0));
+    assert_eq!(running.held(), 5);
+    assert!(!running.passed());
+    assert_eq!(running.frames(), 7);
+
+    // FR-007: the old minimum expires after 600 shown sizes; history holds
+    // the last 120 frames, including losses, independently of that minimum.
+    for _ in 0..610 {
+        running.push(&size(24.0));
+    }
+    assert_eq!(running.best(), Some(24.0));
+    assert_eq!(running.history(), vec![Some(24.0); 120]);
+    for _ in 0..125 {
+        assert_eq!(running.push(&Star::Lost { snr: 0.0 }), Some(24.0));
+    }
+    assert_eq!(running.history(), vec![None; 120]);
+    assert_eq!(running.best(), Some(24.0));
+    assert_eq!(running.held(), 5);
+    assert_eq!(running.frames(), 742);
+}
+
+/// US2-S4: 033 FR-018 needs far, near, far and latest near, against best 16.
+/// All sizes and frame counts below are the scenario's exact scripted oracle.
+#[test]
+fn finding_focus_requires_a_rise_on_both_sides() {
+    let mut running = star::Running::new();
+    for _ in 0..5 {
+        running.push(&size(16.0));
+    }
+    running.push(&Star::Lost { snr: 0.0 });
+    for _ in 0..3 {
+        running.push(&size(20.0));
+    }
+    assert_eq!(running.median(), Some(20.0));
+    assert!(running.passed());
+    assert!(!running.found());
+    for _ in 0..3 {
+        running.push(&size(16.0));
+    }
+    assert_eq!(running.median(), Some(16.0));
+    assert!(
+        !running.found(),
+        "one rise alone is not a pass through focus"
+    );
+    for _ in 0..3 {
+        running.push(&size(20.0));
+    }
+    assert!(running.passed());
+    assert!(
+        !running.found(),
+        "the latest shown size must be near the best"
+    );
+    for _ in 0..3 {
+        running.push(&size(16.0));
+    }
+    assert!(running.found());
+    assert!(!running.passed());
+    assert_eq!(running.best(), Some(16.0));
+    assert_eq!(running.frames(), 18);
+}
+
+/// US2-S5: a uniform disk's half-flux diameter is sqrt(2) × radius = 70.7 px.
+/// It fits under 85.33 px and is brighter, but the compact star is picked (1 px).
+#[test]
+fn a_bright_glow_does_not_take_the_focus_stars_place() {
+    let plane = drawn(
+        1200,
+        800,
+        9,
+        &[Gaussian {
+            flux: 400_000.0,
+            sigma: 2.5,
+            x: 600.0,
+            y: 580.0,
+        }],
+        &[Glow {
+            level: 80.0,
+            radius: 50.0,
+            x: 600.0,
+            y: 400.0,
+        }],
+    );
+    let picked = star::pick(&plane).expect("the compact star, rather than the glow");
+    candidate_centre(&picked, 600.0, 580.0, 1.0);
+}

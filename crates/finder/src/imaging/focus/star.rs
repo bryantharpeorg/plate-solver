@@ -1,8 +1,12 @@
-//! One focus star measured on linear samples (066 US1, FR-001 to FR-004).
+//! One focus star picked and measured on linear samples (066, FR-001 to FR-007).
 //! Mosaic samples are summed in whole 2 × 2 cells, without debayering. A
 //! background-subtracted circle is integrated in sub-cell parts to find the
 //! half-flux diameter. All places and sizes at the public boundary are sensor
 //! pixels; inside the measure they are cells. No exposure or transport is needed.
+
+use std::collections::VecDeque;
+
+use super::aid::{BEST_KEPT, NEAR_FRACTION, RISE_FRACTION};
 
 pub const SATURATED_SHARE: f64 = 0.98;
 pub const INNER_SHARE: f64 = 0.75;
@@ -14,6 +18,16 @@ pub const WINDOW_PX: u32 = 256;
 pub const WINDOW_UNIT_PX: u32 = 64;
 /// The largest star the window holds three times over, in sensor pixels.
 pub const LARGEST_PX: f64 = WINDOW_PX as f64 / WINDOW_TIMES;
+
+pub const BLOCK_CELLS: usize = 4;
+pub const SCALES: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
+pub const MIN_SNR: f64 = 10.0;
+pub const SOURCES_MEASURED: usize = 40;
+pub const COMPACT_SHARE: f64 = 0.5;
+pub const MIDDLE_SHARE: f64 = 0.5;
+pub const EDGE_PX: f64 = WINDOW_PX as f64 / 2.0 - FOLLOW_PX;
+pub const MEDIAN_FRAMES: usize = 5;
+pub const HISTORY: usize = 120;
 
 const SUB: usize = 3;
 const BINS_PER_CELL: f64 = 20.0;
@@ -299,6 +313,283 @@ pub fn window(x: f64, y: f64, width: u32, height: u32) -> (u32, u32, u32, u32) {
         (units * f64::from(WINDOW_UNIT_PX)).min(f64::from((sensor - side) / 2 * 2)) as u32
     };
     (corner(x, w, width), corner(y, h, height), w, h)
+}
+
+/// A compact whole-frame source, with places and size in sensor pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Candidate {
+    pub x: f64,
+    pub y: f64,
+    pub px: f64,
+    pub flux: f64,
+    pub snr: f64,
+    pub saturated: bool,
+    pub edge: bool,
+    pub middle: bool,
+}
+
+impl Candidate {
+    fn followable(&self) -> bool {
+        !self.saturated && !self.edge && self.px <= LARGEST_PX
+    }
+
+    fn group(&self) -> u8 {
+        match (self.followable(), self.middle) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, _) => 2,
+        }
+    }
+}
+
+// A peak's square and centre are in cells until measure_at's sensor boundary.
+struct Peak {
+    x: f64,
+    y: f64,
+    side: f64,
+    snr: f64,
+}
+
+impl Peak {
+    fn contains_centre(&self, other: &Self) -> bool {
+        (self.x - other.x).abs() <= self.side / 2.0 && (self.y - other.y).abs() <= self.side / 2.0
+    }
+}
+
+/// Find whole-frame sources at every fitting scale, then measure the strongest
+/// distinct peaks. Followable middle stars come first, each group brightest first.
+pub fn candidates(plane: &Plane) -> Vec<Candidate> {
+    let (w, h) = (plane.width / BLOCK_CELLS, plane.height / BLOCK_CELLS);
+    if w < 2 || h < 2 {
+        return Vec::new();
+    }
+    let mut blocks = vec![0.0; w * h];
+    for row in 0..h * BLOCK_CELLS {
+        for col in 0..w * BLOCK_CELLS {
+            let mut neighbour: f64 = 0.0;
+            for y in row.saturating_sub(1)..=(row + 1).min(plane.height - 1) {
+                for x in col.saturating_sub(1)..=(col + 1).min(plane.width - 1) {
+                    if (x, y) != (col, row) {
+                        neighbour = neighbour.max(plane.cells[y * plane.width + x]);
+                    }
+                }
+            }
+            blocks[row / BLOCK_CELLS * w + col / BLOCK_CELLS] +=
+                plane.cells[row * plane.width + col].min(neighbour);
+        }
+    }
+    let stride = w + 1;
+    let mut sums = vec![0.0; stride * (h + 1)];
+    for row in 0..h {
+        let mut sum = 0.0;
+        for col in 0..w {
+            sum += blocks[row * w + col];
+            sums[(row + 1) * stride + col + 1] = sums[row * stride + col + 1] + sum;
+        }
+    }
+
+    let mut peaks = Vec::new();
+    for scale in SCALES {
+        if scale > w || scale > h {
+            continue;
+        }
+        let (cols, rows) = (w - scale + 1, h - scale + 1);
+        let mut boxes = Vec::with_capacity(cols * rows);
+        for row in 0..rows {
+            for col in 0..cols {
+                boxes.push(
+                    sums[(row + scale) * stride + col + scale]
+                        - sums[row * stride + col + scale]
+                        - sums[(row + scale) * stride + col]
+                        + sums[row * stride + col],
+                );
+            }
+        }
+        let (background, noise) = level(boxes.iter().step_by(3).copied().collect());
+        for value in &mut boxes {
+            *value = (*value - background) / noise;
+        }
+        for row in 0..rows {
+            for col in 0..cols {
+                let index = row * cols + col;
+                let snr = boxes[index];
+                if snr < MIN_SNR {
+                    continue;
+                }
+                let higher = (row.saturating_sub(1)..=(row + 1).min(rows - 1)).any(|y| {
+                    (col.saturating_sub(1)..=(col + 1).min(cols - 1)).any(|x| {
+                        let other = y * cols + x;
+                        boxes[other] > snr || (boxes[other] == snr && other < index)
+                    })
+                });
+                if !higher {
+                    peaks.push(Peak {
+                        x: (col as f64 + scale as f64 / 2.0) * BLOCK_CELLS as f64,
+                        y: (row as f64 + scale as f64 / 2.0) * BLOCK_CELLS as f64,
+                        side: (scale * BLOCK_CELLS) as f64,
+                        snr,
+                    });
+                }
+            }
+        }
+    }
+    peaks.sort_by(|a, b| b.snr.total_cmp(&a.snr));
+    let mut kept: Vec<Peak> = Vec::new();
+    for peak in peaks {
+        if kept
+            .iter()
+            .any(|p| p.contains_centre(&peak) || peak.contains_centre(p))
+        {
+            continue;
+        }
+        kept.push(peak);
+        if kept.len() == SOURCES_MEASURED {
+            break;
+        }
+    }
+
+    let (width, height) = (
+        plane.width as f64 * plane.cell_px,
+        plane.height as f64 * plane.cell_px,
+    );
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for peak in kept {
+        let radius = peak.side.max(16.0) * plane.cell_px;
+        let Star::Measured(m) = measure_at(
+            plane,
+            peak.x * plane.cell_px,
+            peak.y * plane.cell_px,
+            radius,
+        ) else {
+            continue;
+        };
+        if m.px > COMPACT_SHARE * 2.0 * radius
+            || candidates
+                .iter()
+                .any(|c| (c.x - m.x).hypot(c.y - m.y) <= c.px.max(m.px) / 2.0)
+        {
+            continue;
+        }
+        let margin = (1.5 * m.px).max(EDGE_PX);
+        candidates.push(Candidate {
+            x: m.x,
+            y: m.y,
+            px: m.px,
+            flux: m.flux,
+            snr: m.snr,
+            saturated: m.saturated,
+            edge: m.x.min(width - m.x).min(m.y).min(height - m.y) <= margin,
+            middle: (m.x - width / 2.0).hypot(m.y - height / 2.0)
+                <= MIDDLE_SHARE * width.min(height) / 2.0,
+        });
+    }
+    candidates.sort_by(|a, b| a.group().cmp(&b.group()).then(b.flux.total_cmp(&a.flux)));
+    candidates
+}
+
+/// The brightest followable star in the middle, else elsewhere in the frame.
+pub fn pick(plane: &Plane) -> Option<Candidate> {
+    candidates(plane).into_iter().find(Candidate::followable)
+}
+
+/// The shown middle of five measured sizes, and a pass through focus on those
+/// shown sizes, using 033's best, near and rise rules without its settling frames.
+#[derive(Debug, Clone, Default)]
+pub struct Running {
+    sizes: VecDeque<f64>,
+    shown: VecDeque<f64>,
+    history: VecDeque<Option<f64>>,
+    frames: u64,
+}
+
+impl Running {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Count every frame; a loss keeps the sizes held and records a history gap.
+    pub fn push(&mut self, star: &Star) -> Option<f64> {
+        self.frames += 1;
+        let sample = match star {
+            Star::Measured(m) => {
+                self.sizes.push_back(m.px);
+                if self.sizes.len() > MEDIAN_FRAMES {
+                    self.sizes.pop_front();
+                }
+                let median = self.median().expect("a measured size is held");
+                self.shown.push_back(median);
+                if self.shown.len() > BEST_KEPT {
+                    self.shown.pop_front();
+                }
+                Some(median)
+            }
+            Star::Lost { .. } => None,
+        };
+        self.history.push_back(sample);
+        if self.history.len() > HISTORY {
+            self.history.pop_front();
+        }
+        self.median()
+    }
+
+    /// Middle of the measured sizes held, averaging the middle two if even.
+    pub fn median(&self) -> Option<f64> {
+        let mut sorted: Vec<_> = self.sizes.iter().copied().collect();
+        sorted.sort_by(f64::total_cmp);
+        let n = sorted.len();
+        (n > 0).then(|| {
+            if n % 2 == 1 {
+                sorted[n / 2]
+            } else {
+                (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
+            }
+        })
+    }
+
+    pub fn held(&self) -> usize {
+        self.sizes.len()
+    }
+
+    /// The smallest of the last 600 shown sizes, rather than raw measurements.
+    pub fn best(&self) -> Option<f64> {
+        self.shown.iter().copied().min_by(f64::total_cmp)
+    }
+
+    pub fn passed(&self) -> bool {
+        self.best().is_some_and(|best| {
+            self.shown
+                .back()
+                .is_some_and(|&px| px >= best * (1.0 + RISE_FRACTION))
+        })
+    }
+
+    /// 033 FR-018 on shown sizes: far, near, far, and the latest near.
+    pub fn found(&self) -> bool {
+        let Some(best) = self.best() else {
+            return false;
+        };
+        let near = best * (1.0 + NEAR_FRACTION);
+        let far = best * (1.0 + RISE_FRACTION);
+        let mut stage = 0;
+        for &px in &self.shown {
+            match stage {
+                0 if px >= far => stage = 1,
+                1 if px <= near => stage = 2,
+                2 if px >= far => stage = 3,
+                _ => {}
+            }
+        }
+        stage == 3 && self.shown.back().is_some_and(|&px| px <= near)
+    }
+
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
+    /// Shown sizes and loss gaps for the last 120 frames, oldest first.
+    pub fn history(&self) -> Vec<Option<f64>> {
+        self.history.iter().copied().collect()
+    }
 }
 
 #[cfg(test)]
