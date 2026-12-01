@@ -492,6 +492,21 @@ pub fn pick(plane: &Plane) -> Option<Candidate> {
     candidates(plane).into_iter().find(Candidate::followable)
 }
 
+/// First followable candidate farther than a window from every previous place,
+/// or the first followable candidate when all are near (066 FR-013).
+pub fn pick_other(plane: &Plane, before: &[(f64, f64)]) -> Option<Candidate> {
+    let candidates: Vec<_> = candidates(plane)
+        .into_iter()
+        .filter(Candidate::followable)
+        .collect();
+    let index = candidates.iter().position(|candidate| {
+        before
+            .iter()
+            .all(|&(x, y)| (candidate.x - x).hypot(candidate.y - y) > f64::from(WINDOW_PX))
+    });
+    candidates.into_iter().nth(index.unwrap_or(0))
+}
+
 /// The shown middle of five measured sizes, and a pass through focus on those
 /// shown sizes, using 033's best, near and rise rules without its settling frames.
 #[derive(Debug, Clone, Default)]

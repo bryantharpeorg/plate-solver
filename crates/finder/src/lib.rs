@@ -41,6 +41,7 @@
 //! * GET /api/imaging/frames/{id}/preview.jpg: a colour JPEG of one of the last eight imaging frames.
 //! * POST /api/imaging/solve: no body; solve the latest imaging frame and write its solve beside it.
 //! * POST /api/imaging/focus: {} or any of check, find, tile, star and exposure_ms; start the focus aid, with star follow one focus star, or with check a focus check.
+//! * POST /api/imaging/focus/pick: {}; pick another star while the focus aid follows one.
 //! * DELETE /api/imaging/focus: no body; stop the focus aid and put the imaging settings back.
 //! * GET /api/imaging/calibration: the calibration library's masters, the set being taken and what matches the latest imaging frame.
 //! * DELETE /api/imaging/calibration/{id}: remove a master dark or master flat, or stop or drop the set with that id.
