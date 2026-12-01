@@ -1,8 +1,11 @@
 //! Read the rig's facts and judge every status row in one place (071).
 
+use std::sync::Mutex;
+
 use axum::{extract, routing::get, Json, Router};
 use serde::Serialize;
 use serde_json::json;
+use tokio::time::Instant;
 
 use crate::AppState;
 
@@ -45,6 +48,10 @@ pub struct Group {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StatusView {
     pub state: State,
+    pub summary: String,
+    pub up: usize,
+    pub look: usize,
+    pub down: usize,
     pub groups: Vec<Group>,
 }
 
@@ -75,16 +82,63 @@ pub struct FinderFacts {
     pub out_of_range: usize,
 }
 
+/// MCP's configuration and the ages of the door's latest admitted call and refusal.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct McpFacts {
+    pub enabled: bool,
+    pub last_call_s: Option<f64>,
+    pub last_refusal_s: Option<f64>,
+}
+
 /// Readings gathered without deciding their status.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
     pub node: NodeFacts,
     pub finder_camera: FinderFacts,
+    pub site: bool,
+    pub mcp: McpFacts,
+    pub console_uptime_s: f64,
+    pub build: String,
 }
 
-/// Status readings shared by every clone of the console; later rows add history.
+/// Status history shared by every clone of the console, on tokio's monotonic clock.
+pub struct Board {
+    started: Instant,
+    mcp: Mutex<McpHistory>,
+}
+
 #[derive(Default)]
-pub struct Board {}
+struct McpHistory {
+    last_call: Option<Instant>,
+    last_refusal: Option<Instant>,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            started: Instant::now(),
+            mcp: Mutex::default(),
+        }
+    }
+}
+
+impl Board {
+    pub(crate) fn note_mcp_call(&self) {
+        self.mcp.lock().unwrap().last_call = Some(Instant::now());
+    }
+
+    pub(crate) fn note_mcp_refusal(&self) {
+        self.mcp.lock().unwrap().last_refusal = Some(Instant::now());
+    }
+}
+
+/// The field kit's commit when supplied by its build, otherwise the package version.
+pub fn build() -> String {
+    match option_env!("PLATE_SOLVER_COMMIT") {
+        Some(commit) => format!("kit {}", commit.chars().take(8).collect::<String>()),
+        None => format!("version {}", env!("CARGO_PKG_VERSION")),
+    }
+}
 
 /// Judge every row by the part's own ability to do its next job.
 pub fn judge(facts: &Facts) -> StatusView {
@@ -139,16 +193,81 @@ pub fn judge(facts: &Facts) -> StatusView {
     };
     let mut finder_camera = row("finder_camera", "Finder camera", state, words, short);
     finder_camera.model = camera.model.clone();
+
+    let site = if facts.site {
+        row("site", "Site", State::Up, "Set", None)
+    } else {
+        row(
+            "site",
+            "Site",
+            State::Look,
+            "Not set · set it on Start",
+            Some("site not set"),
+        )
+    };
+    let mcp = &facts.mcp;
+    let (state, words, short) = if !mcp.enabled {
+        (State::Up, "Off".into(), None)
+    } else if let Some(age) = mcp
+        .last_refusal_s
+        .filter(|age| mcp.last_call_s.is_none_or(|call| *age < call))
+    {
+        (
+            State::Look,
+            format!("On · refused a request {} ago", duration(age)),
+            Some("refused"),
+        )
+    } else if let Some(age) = mcp.last_call_s {
+        (
+            State::Up,
+            format!("On · last call {} ago", duration(age)),
+            None,
+        )
+    } else {
+        (State::Up, "On · no call yet".into(), None)
+    };
+    let mcp = row("mcp", "MCP", state, words, short);
+    let console = row(
+        "console",
+        "Console",
+        State::Up,
+        format!("Up {} · {}", duration(facts.console_uptime_s), facts.build),
+        None,
+    );
     let groups = vec![
         group("Scope node", vec![node]),
         group("Finder camera", vec![finder_camera]),
+        group("MCP", vec![mcp]),
+        group("Console", vec![site, console]),
     ];
+    let (mut up, mut look, mut down) = (0, 0, 0);
+    for row in groups.iter().flat_map(|group| &group.rows) {
+        match row.state {
+            State::Up => up += 1,
+            State::Look => look += 1,
+            State::Down => down += 1,
+        }
+    }
+    let look_words = if look == 0 {
+        "nothing to look at".into()
+    } else {
+        format!("{look} to look at")
+    };
+    let down_words = if down == 0 {
+        "nothing down".into()
+    } else {
+        format!("{down} down")
+    };
     StatusView {
         state: groups
             .iter()
             .map(|group| group.state)
             .max()
             .unwrap_or(State::Up),
+        summary: format!("{up} up · {look_words} · {down_words}"),
+        up,
+        look,
+        down,
         groups,
     }
 }
@@ -197,7 +316,7 @@ fn duration(seconds: f64) -> String {
 
 /// Gather the console's current readings and pass them to the one judge.
 pub async fn read(state: &AppState) -> StatusView {
-    let _board = state.status_board();
+    let board = state.status_board();
     let now = state.clock.now();
     let link = state.link();
     let status = link
@@ -211,6 +330,8 @@ pub async fn read(state: &AppState) -> StatusView {
             .map(|frame| frame.exposure_ms / 1000.0)
     });
     let session = state.session().snapshot(now);
+    let history = board.mcp.lock().unwrap();
+    let at = Instant::now();
     judge(&Facts {
         node: NodeFacts {
             paired: session
@@ -229,6 +350,18 @@ pub async fn read(state: &AppState) -> StatusView {
                 .as_ref()
                 .map_or(0, |node| node.out_of_range.len()),
         },
+        site: session.site.is_some(),
+        mcp: McpFacts {
+            enabled: state.mcp.enabled,
+            last_call_s: history
+                .last_call
+                .map(|call| at.duration_since(call).as_secs_f64()),
+            last_refusal_s: history
+                .last_refusal
+                .map(|refusal| at.duration_since(refusal).as_secs_f64()),
+        },
+        console_uptime_s: at.duration_since(board.started).as_secs_f64(),
+        build: build(),
     })
 }
 
