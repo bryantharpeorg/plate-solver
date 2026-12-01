@@ -455,11 +455,11 @@ async fn s7_the_service_recovers_after_three_refused_reconnections() {
     let second = rig.frame().await;
     assert_eq!(
         (first.id, first.gain, first.start_s),
-        (1, 30.0, reading(400))
+        (1, 30.0, reading(900))
     );
     assert_eq!(
         (second.id, second.gain, second.start_s),
-        (2, 30.0, reading(5300))
+        (2, 30.0, reading(6300))
     );
     assert_eq!(dials.load(Ordering::SeqCst), 5);
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -568,11 +568,11 @@ async fn s9_automatic_gain_recovers_from_a_server_restart_over_stars() {
     );
     assert_eq!(
         (first.id, first.gain, first.start_s),
-        (1, 1.0, reading(400))
+        (1, 1.0, reading(900))
     );
     assert_eq!(
         (second.id, second.gain, second.start_s),
-        (2, 1.0, reading(4000))
+        (2, 1.0, reading(5000))
     );
     tokio::time::sleep(Duration::from_millis(100)).await;
     scripts.finish().await;

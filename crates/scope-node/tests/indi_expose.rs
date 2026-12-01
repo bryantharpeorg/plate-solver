@@ -440,7 +440,7 @@ async fn the_roi_is_the_region_reported_when_the_exposure_was_asked_for() {
             height: 1200,
         })
     );
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let frame = camera
         .expose(&Exposure {
             exposure_ms: 500.0,

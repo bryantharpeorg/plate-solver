@@ -41,6 +41,11 @@ pub const SETUP_WAIT: Duration = Duration::from_secs(5);
 pub const READY_WAIT: Duration = Duration::from_secs(10);
 pub const SETTLE: Duration = Duration::from_millis(200);
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
+/// How long the property a settings change awaits must stay quiet before
+/// its last message is taken as the camera's answer to the vector (spec
+/// 065): a device program's echo, a region it re-sends and its verdict come
+/// back to back.
+pub const ANSWER_QUIET: Duration = Duration::from_millis(500);
 pub const DOWNLOAD_WAIT: Duration = Duration::from_secs(60);
 pub const RETRY_PAUSE: Duration = Duration::from_secs(1);
 
@@ -432,6 +437,11 @@ struct ApplyFlight {
     reply: oneshot::Sender<Result<ImagingSettings, ImagingError>>,
     wait: String,
     rest: VecDeque<(String, String)>,
+    /// The end of the awaited vector's `ANSWER_WAIT`, from its write.
+    until: Instant,
+    /// The awaited property's last message since the write: `Err` with the
+    /// camera's words when it was `Alert` (spec 065).
+    last: Option<Result<(), String>>,
 }
 
 /// Where an exposure stands between its tries (plan.md § The INDI adapter,
@@ -734,7 +744,7 @@ impl Adapter {
                 let wait = self.applying.as_ref().map(|flight| flight.wait.clone());
                 if let Some(wait) = wait {
                     if self.is_answer(&element, &wait) {
-                        self.apply_answer(&element).await;
+                        self.apply_heard(&element);
                     }
                 }
                 self.exposure_element(element).await;
@@ -866,10 +876,14 @@ impl Adapter {
             self.fail(format!("the camera did not answer {property} within 5 s"));
         } else if let Some(flight) = self.applying.take() {
             self.deadline = None;
-            let _ = flight.reply.send(Err(ImagingError::Failed(format!(
-                "the camera did not answer {} within 5 s",
-                flight.wait
-            ))));
+            if flight.last.is_some() {
+                self.apply_judge(flight).await;
+            } else {
+                let _ = flight.reply.send(Err(ImagingError::Failed(format!(
+                    "the camera did not answer {} within 5 s",
+                    flight.wait
+                ))));
+            }
         } else if matches!(self.phase, Phase::Choosing) {
             let text = match &self.device {
                 Some(name) => {
@@ -1411,29 +1425,44 @@ impl Adapter {
                     let _ = reply.send(Err(ImagingError::Failed(CLOSED.to_string())));
                     return;
                 }
+                let until = Instant::now() + ANSWER_WAIT;
                 self.applying = Some(ApplyFlight {
                     reply,
                     wait: property,
                     rest: steps,
+                    until,
+                    last: None,
                 });
-                self.deadline = Some(Instant::now() + ANSWER_WAIT);
+                self.deadline = Some(until);
             }
         }
     }
 
-    /// The device answered the vector an apply awaits: an `Alert` fails the
-    /// apply with the camera's message, any other answer sends the next
-    /// vector or answers the settings in force.
-    async fn apply_answer(&mut self, element: &protocol::Element) {
-        let Some(mut flight) = self.applying.take() else {
-            return;
+    /// A message of the property an apply awaits: it is kept as the latest, and
+    /// the vector is judged once the property has been quiet for `ANSWER_QUIET`, or when the
+    /// vector's `ANSWER_WAIT` runs out, whichever comes first (spec 065).
+    fn apply_heard(&mut self, element: &protocol::Element) {
+        let last = if State::parse(element.attr("state")) == State::Alert {
+            Err(self.message_of(element))
+        } else {
+            Ok(())
         };
-        let property = element.attr("name").unwrap_or_default().to_string();
-        if State::parse(element.attr("state")) == State::Alert {
+        if let Some(flight) = self.applying.as_mut() {
+            flight.last = Some(last);
+            self.deadline = Some((Instant::now() + ANSWER_QUIET).min(flight.until));
+        }
+    }
+
+    /// The awaited property has gone quiet, or the vector's `ANSWER_WAIT` has run
+    /// out after it sent something: its last message is the device's answer to the vector. An
+    /// `Alert` fails the apply with the camera's message, any other answer sends the next
+    /// vector or answers the settings in force.
+    async fn apply_judge(&mut self, mut flight: ApplyFlight) {
+        if let Some(Err(words)) = flight.last.take() {
             self.deadline = None;
             let _ = flight.reply.send(Err(ImagingError::Failed(format!(
-                "the camera refused {property}: {}",
-                self.message_of(element)
+                "the camera refused {}: {words}",
+                flight.wait
             ))));
             return;
         }
@@ -1446,12 +1475,15 @@ impl Adapter {
                         .send(Err(ImagingError::Failed(CLOSED.to_string())));
                     return;
                 }
+                let until = Instant::now() + ANSWER_WAIT;
                 self.applying = Some(ApplyFlight {
                     reply: flight.reply,
                     wait: next,
                     rest: flight.rest,
+                    until,
+                    last: None,
                 });
-                self.deadline = Some(Instant::now() + ANSWER_WAIT);
+                self.deadline = Some(until);
             }
             None => {
                 self.deadline = None;
