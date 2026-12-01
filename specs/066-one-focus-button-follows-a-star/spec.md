@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["013-live-finder", "016-mcp", "031-imaging-frames-on-console", "033-focus-reading-and-aid", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "051-tools-page-focuses-either-camera", "054-focus-pause-gives-camera-back", "057-imaging-solve-centres-the-target", "058-preview-frames-save-nothing", "060-goto-and-track-follow-a-planet", "068-stack-keeps-solved-subs-and-cores"]
 # Drafted 2026-11-30 against `main` at 21d5354a, at the owner's ask of 2026-11-30 after a
 # field night's review ("triage all"), and the owner's choice of that day of one Focus button
@@ -125,6 +125,10 @@ moves a focuser, but the measure is a library function that needs no page.
 
 The owner answered "all recs" to the seat's messages on decisions 1, 2, 3, 5 and 6 and on
 the owner approvals (§ Owner decisions, § Owner approvals).
+
+- Q: Is the spec flipped? → A: Yes. The owner flipped it to `ready` on 2026-12-01 ("Yes to 66 and
+  67") and had it started beside 071, which was then building; re-read at `main` 0c55f312
+  (071's US1 to US3 merged) at the flip, its citations moved by line only.
 
 - Q: When is the focus record written (decision 1)? → A: (a): the stop's one field read
   writes it, and the field read's reading is `passed` only after a rise on both sides.

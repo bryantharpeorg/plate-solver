@@ -6,7 +6,8 @@ description: "Task list for 066-one-focus-button-follows-a-star: One Focus Butto
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at cff604b0 (068 among them);
-- `main` is still as read: read at cff604b0; to check again at the flip;
+- `main` is still as read: met, read at cff604b0 and again at 0c55f312 at the flip (071's US1 to
+  US3 merged; one citation moved by a line);
 - the owner decisions in spec.md are settled and the approvals given: met, decision 4
   answered on 2026-11-30 and the others, with every approval, by the owner on 2026-12-01
   with their recommendations;

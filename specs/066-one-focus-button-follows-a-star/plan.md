@@ -169,7 +169,7 @@ cff604b0) on the shown sizes, with 033's constants; `passed` the latest shown si
 `.route("/api/imaging/focus/pick", post(post_focus_pick))` after the focus route
 (`crates/finder/src/imaging/routes.rs:35`), under `SessionWrite`, its body
 `Result<Json<PickAsk>, JsonRejection>` read as `post_focus` reads its own; the crate doc's
-route list (`crates/finder/src/lib.rs:42`) names `star` (US3) and the new route (US4).
+route list (`crates/finder/src/lib.rs:43`) names `star` (US3) and the new route (US4).
 
 ### `crates/finder/src/imaging/run/console.rs` (US6)
 
@@ -453,8 +453,9 @@ so `crop.jpg` answers it. It merges after US3 and before US4 (US4-S4 awaits a
 
 1. **The earlier specs have landed:** every spec in `depends_on_landed`. Met at cff604b0
    (068 among them).
-2. **`main` is still as read.** Read at cff604b0, after 065 and 068 landed (§ What was run
-   and what was read). If `main` moves in a file § Project Structure names (062's stage 2
+2. **`main` is still as read.** Met: read at cff604b0, after 065 and 068 landed (§ What was run
+   and what was read), and again at 0c55f312 at the flip, after 071's US1 to US3 merged
+   (one citation into `crates/finder/src/lib.rs` moved down a line; nothing else this spec cites moved). If `main` moves in a file § Project Structure names (062's stage 2
    and 071 are drafted beside it), re-read and re-run the validator.
 3. **The owner decisions are settled and the approvals given.** Met: decision 4 is
    answered by the owner's calls of 2026-11-30 evening, and 1, 2, 3, 5 and 6 and every
