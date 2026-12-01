@@ -7,6 +7,7 @@ pub mod clock;
 pub mod config;
 pub mod detect;
 pub mod exposure;
+pub mod health;
 pub mod imaging;
 pub mod indi_finder;
 pub mod mount;

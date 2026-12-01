@@ -15,8 +15,9 @@ use std::{
 use tokio::{task::JoinHandle, time};
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code};
 
-type HealthClient =
-    proto::scope_node_health_client::ScopeNodeHealthClient<InterceptedService<Channel, BearerToken>>;
+type HealthClient = proto::scope_node_health_client::ScopeNodeHealthClient<
+    InterceptedService<Channel, BearerToken>,
+>;
 
 #[derive(Clone)]
 struct FakeHost {
@@ -120,8 +121,8 @@ async fn health_reads_fresh_host_facts_and_keeps_the_boot_bits_behind_the_token(
         reading(0x50005, 110.0),
     ]);
     let rig = Rig::serve(Rig::node().with_host(host.clone())).await;
-    assert_eq!(host.reads(), 1, "attach reads once before any Health call");
     time::sleep(Duration::from_secs(90)).await;
+    assert_eq!(host.reads(), 1, "attach reads once before any Health call");
     let first = rig.health().await;
     assert!((first.uptime_s - 90.0).abs() <= 1.0);
     assert_eq!(
@@ -159,10 +160,8 @@ async fn health_reads_fresh_host_facts_and_keeps_the_boot_bits_behind_the_token(
 #[tokio::test(start_paused = true)]
 async fn health_without_a_host_is_uptime_alone_and_a_late_read_has_no_boot_bits() {
     let bare = Rig::serve(Rig::node()).await;
-    let late = Rig::serve(
-        Rig::node().with_host(FakeHost::new(vec![bits(0x50000, Some(3600.0))])),
-    )
-    .await;
+    let late =
+        Rig::serve(Rig::node().with_host(FakeHost::new(vec![bits(0x50000, Some(3600.0))]))).await;
     time::sleep(Duration::from_secs(30)).await;
     let reply = bare.health().await;
     assert!((reply.uptime_s - 30.0).abs() <= 1.0);

@@ -261,3 +261,39 @@ message ImagingFrameHeader {
   // frame's own `roi` (the plan document's Amendment 6).
   ImagingRoi roi = 17;
 }
+
+// Node health (071). Every call requires the session's bearer token.
+// A node built before 071 lacks this service and answers UNIMPLEMENTED.
+service ScopeNodeHealth {
+  rpc Health(HealthRequest) returns (HealthReply);
+}
+message HealthRequest {}
+message HealthReply {
+  // Seconds since the node's service was made, not since the computer booted.
+  double uptime_s = 1;
+  // The firmware's current throttled bits; absent when unreadable.
+  optional uint32 throttled = 2;
+  // The first readable bits, only when read within 60 s of the computer's boot.
+  // Fixed for the node's life; absent when boot time is unknown or too late.
+  optional uint32 throttled_at_boot = 3;
+  // Temperature in degrees Celsius, when readable.
+  optional double temp_c = 4;
+  // Whether the computer's clock is synchronised, when readable.
+  optional bool clock_synced = 5;
+  // The configured INDI servers and their named devices, when configured.
+  optional IndiHealth indi = 6;
+  // Available bytes on the filesystem holding the node's data folder.
+  optional uint64 free_bytes = 7;
+  // Whether the UPS board's charger has power, when readable.
+  optional bool on_mains = 8;
+  // The UPS board's cell charge in percent, when readable.
+  optional double cell_pct = 9;
+}
+message IndiHealth {
+  // Whether every configured INDI server answered.
+  bool reachable = 1;
+  // Named devices that answered their CONNECTION property.
+  uint32 devices = 2;
+  // Devices named in the config, across those servers.
+  uint32 named = 3;
+}
