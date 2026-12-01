@@ -113,6 +113,13 @@ async fn rough_picks_a_star_and_fine_follows_the_focuser() {
     assert_eq!(status, StatusCode::OK, "{start}");
     assert_eq!(start["focus"]["aid"]["stage"], "rough");
     assert!(start["focus"]["aid"].get("star").is_none());
+    let picked = wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["held"] == 0).await;
+    for key in ["last_px", "px", "best_px", "frame_id"] {
+        assert!(
+            picked["focus"]["aid"]["star"].get(key).is_none(),
+            "{picked}"
+        );
+    }
     let view = wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["held"] == 5).await;
     let aid = &view["focus"]["aid"];
     let star = &aid["star"];
@@ -171,7 +178,10 @@ async fn star_is_given_alone_without_find_tile_or_check() {
     ] {
         let (status, answer) = support::request(&rig.app, "POST", FOCUS, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(answer["error"], "give star alone, without find, tile or check");
+        assert_eq!(
+            answer["error"],
+            "give star alone, without find, tile or check"
+        );
     }
     let (status, answer) = support::request(
         &rig.app,
@@ -195,13 +205,7 @@ async fn rough_keeps_waiting_for_a_star_until_the_cover_is_removed() {
         ..Default::default()
     });
     let before = wait_until(&rig.app, |v| v["state"] == "ready").await;
-    let (status, start) = support::request(
-        &rig.app,
-        "POST",
-        FOCUS,
-        json!({"star": true, "exposure_ms": 2000}),
-    )
-    .await;
+    let (status, start) = support::request(&rig.app, "POST", FOCUS, json!({"star": true})).await;
     assert_eq!(status, StatusCode::OK, "{start}");
     let view = wait_until(&rig.app, |v| v["focus"]["aid"]["readings"] == 3).await;
     let aid = &view["focus"]["aid"];
@@ -211,7 +215,7 @@ async fn rough_keeps_waiting_for_a_star_until_the_cover_is_removed() {
     no_field_reading(aid);
     assert_eq!(view["settings"]["binning"], 2);
     assert_eq!(view["settings"]["roi"]["width"], 1236);
-    assert_eq!(view["settings"]["exposure_ms"], 2000.0);
+    assert_eq!(view["settings"]["exposure_ms"], 1000.0);
     rig.sim.set_light_path(LightPath::default());
     let view = wait_until(&rig.app, |v| v["focus"]["aid"]["star"]["held"] == 1).await;
     assert_eq!(view["focus"]["aid"]["stage"], "fine");
