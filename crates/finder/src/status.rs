@@ -14,10 +14,12 @@ use tokio::{
     time::{self, Instant},
 };
 
-use crate::{link::LinkManager, AppState};
+use crate::{link::LinkManager, session::FieldView, AppState};
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
 const LIVE_FRESH_S: f64 = 5.0;
+// The page's unsolved line, crates/finder/web/src/components/FieldWarning.tsx.
+const UNSOLVED_S: f64 = 30.0;
 
 /// Ask the paired scope node for its health at this interval, bounding each ask too.
 pub const HEALTH_EVERY: Duration = Duration::from_secs(10);
@@ -103,6 +105,25 @@ pub struct McpFacts {
     pub last_refusal_s: Option<f64>,
 }
 
+/// The imaging camera's view, sensor temperature and cooler readings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ImagingFacts {
+    pub state: &'static str,
+    pub model: Option<String>,
+    pub temp_c: Option<f64>,
+    pub cooler_on: bool,
+    pub set_temp_c: Option<f64>,
+    pub cooler_power: Option<f64>,
+}
+
+/// The mount's connection, firmware and resets since the scope node started.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MountFacts {
+    pub connected: bool,
+    pub firmware: Option<String>,
+    pub resets: u64,
+}
+
 /// Readings gathered without deciding their status.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
@@ -112,6 +133,9 @@ pub struct Facts {
     pub mcp: McpFacts,
     pub console_uptime_s: f64,
     pub build: String,
+    pub field: Option<FieldView>,
+    pub imaging: Option<ImagingFacts>,
+    pub mount: Option<MountFacts>,
 }
 
 /// Status history shared by every clone of the console, on tokio's monotonic clock.
@@ -257,6 +281,10 @@ pub fn judge(facts: &Facts) -> StatusView {
     };
     let mut finder_camera = row("finder_camera", "Finder camera", state, words, short);
     finder_camera.model = camera.model.clone();
+    let mut finder_rows = vec![finder_camera];
+    if let Some(field) = &facts.field {
+        finder_rows.push(star_database(field));
+    }
 
     let site = if facts.site {
         row("site", "Site", State::Up, "Set", None)
@@ -298,12 +326,20 @@ pub fn judge(facts: &Facts) -> StatusView {
         format!("Up {} · {}", duration(facts.console_uptime_s), facts.build),
         None,
     );
-    let groups = vec![
-        group("Scope node", node_rows),
-        group("Finder camera", vec![finder_camera]),
-        group("MCP", vec![mcp]),
-        group("Console", vec![site, console]),
-    ];
+    let mut groups = vec![group("Scope node", node_rows)];
+    if let Some(mount) = &facts.mount {
+        groups.push(group("Mount", vec![mount_row(mount, &facts.node)]));
+    }
+    groups.push(group("Finder camera", finder_rows));
+    if let Some(camera) = facts
+        .imaging
+        .as_ref()
+        .and_then(|camera| imaging_camera(camera, &facts.node))
+    {
+        groups.push(group("Imaging camera", vec![camera]));
+    }
+    groups.push(group("MCP", vec![mcp]));
+    groups.push(group("Console", vec![site, console]));
     let (mut up, mut look, mut down) = (0, 0, 0);
     for row in groups.iter().flat_map(|group| &group.rows) {
         match row.state {
@@ -334,6 +370,115 @@ pub fn judge(facts: &Facts) -> StatusView {
         down,
         groups,
     }
+}
+
+fn star_database(field: &FieldView) -> Row {
+    let (state, words, short) = if field.unsolved_s >= UNSOLVED_S {
+        (
+            State::Look,
+            format!(
+                "No solve for {} · check that a database fits the field",
+                duration(field.unsolved_s)
+            ),
+            Some("no solve"),
+        )
+    } else if let Some(fov) = field.fov_deg {
+        // The database in use's sync line, crates/finder/src/session.rs (053).
+        if (0.95 * field.db_min_fov_deg..=1.05 * field.db_max_fov_deg).contains(&fov) {
+            (State::Up, format!("Fits the {fov:.2}° field"), None)
+        } else {
+            (
+                State::Look,
+                format!("The {fov:.2}° field is outside the range of the database in use"),
+                Some("field outside range"),
+            )
+        }
+    } else {
+        (
+            State::Look,
+            "Not solved yet · waiting for a live solve to measure the field".into(),
+            Some("not solved yet"),
+        )
+    };
+    row("star_database", "Star database", state, words, short)
+}
+
+fn imaging_camera(camera: &ImagingFacts, node: &NodeFacts) -> Option<Row> {
+    if matches!(camera.state, "off" | "no_service" | "no_camera") {
+        return None;
+    }
+    let (state, words, short) = if !node.connected || camera.state == "no_link" {
+        (State::Down, "No scope node".into(), Some("no scope node"))
+    } else if camera.state == "ready" {
+        let mut words = "Ready".to_owned();
+        if let Some(temp) = camera.temp_c {
+            words.push_str(&format!(
+                " · {temp:.1} °C, cooler {}",
+                if camera.cooler_on { "on" } else { "off" }
+            ));
+        }
+        let at_full_power = camera.cooler_on
+            && camera.cooler_power.is_some_and(|power| power >= 100.0)
+            && camera
+                .temp_c
+                .zip(camera.set_temp_c)
+                .is_some_and(|(temp, set)| temp > set + 1.0);
+        if at_full_power {
+            words.push_str(" · at full power above its set point");
+            (State::Look, words, Some("cooler at full power"))
+        } else {
+            (State::Up, words, None)
+        }
+    } else {
+        let indi_down = node
+            .health
+            .and_then(|health| health.indi)
+            .is_some_and(|indi| !indi.reachable);
+        (
+            State::Down,
+            if indi_down {
+                "Not answering · check that indiserver is running"
+            } else {
+                "Not answering · check its cable, and turn it on before INDI starts"
+            }
+            .into(),
+            Some("not answering"),
+        )
+    };
+    let mut row = row("imaging_camera", "Imaging camera", state, words, short);
+    row.model = camera.model.clone();
+    Some(row)
+}
+
+fn mount_row(mount: &MountFacts, node: &NodeFacts) -> Row {
+    let (state, words, short) = if !node.connected {
+        (State::Down, "No scope node".into(), Some("no scope node"))
+    } else if !mount.connected {
+        (
+            State::Down,
+            "Not answering · check its power and its cable".into(),
+            Some("not answering"),
+        )
+    } else {
+        let mut words = "Connected".to_owned();
+        if let Some(firmware) = &mount.firmware {
+            words.push_str(&format!(" · firmware {firmware}"));
+        }
+        if mount.resets > 0 {
+            let resets = if mount.resets == 1 {
+                "once".into()
+            } else {
+                format!("{} times", mount.resets)
+            };
+            words.push_str(&format!(
+                " · reset {resets} since the scope node started: sync again"
+            ));
+            (State::Look, words, Some("reset"))
+        } else {
+            (State::Up, words, None)
+        }
+    };
+    row("mount", "Mount", state, words, short)
 }
 
 fn health_rows(health: &proto::HealthReply) -> Vec<Row> {
@@ -507,6 +652,20 @@ pub async fn read(state: &AppState) -> StatusView {
             .map(|frame| frame.exposure_ms / 1000.0)
     });
     let session = state.session().snapshot(now);
+    let imaging = state.imaging().map(|imaging| {
+        let view = imaging.view();
+        ImagingFacts {
+            state: view.state,
+            model: view.camera.as_ref().map(|camera| camera.model.clone()),
+            temp_c: view.status.as_ref().and_then(|status| status.temp_c),
+            cooler_on: view
+                .settings
+                .as_ref()
+                .is_some_and(|settings| settings.cooler_on),
+            set_temp_c: view.status.as_ref().and_then(|status| status.set_temp_c),
+            cooler_power: view.status.as_ref().and_then(|status| status.cooler_power),
+        }
+    });
     let history = board.mcp.lock().unwrap();
     let at = Instant::now();
     let health = board
@@ -547,6 +706,13 @@ pub async fn read(state: &AppState) -> StatusView {
         },
         console_uptime_s: at.duration_since(board.started).as_secs_f64(),
         build: build(),
+        field: session.field,
+        imaging,
+        mount: session.mount.map(|mount| MountFacts {
+            connected: mount.connected,
+            firmware: mount.firmware,
+            resets: mount.resets,
+        }),
     })
 }
 
