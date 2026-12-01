@@ -332,6 +332,16 @@ pub type SolveFuture<'a> =
 pub type MeasureFuture<'a> =
     Pin<Box<dyn Future<Output = Result<StarMeasure, SolveError>> + Send + 'a>>;
 
+/// Whether a solver's configured program and database can be found (071).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SolverCheck {
+    pub program: String,
+    pub program_found: bool,
+    pub database: String,
+    /// No folder was configured, so there is nothing to look in.
+    pub database_found: Option<bool>,
+}
+
 /// The solver port. A solver adapter speaks one imaging solver's own interface,
 /// and no type here names a solver, a camera model or a mount.
 pub trait ImagingSolver: Send + Sync {
@@ -340,4 +350,8 @@ pub trait ImagingSolver: Send + Sync {
     fn solve(&self, frame: SolveFrame, hint: SolveHint) -> SolveFuture<'_>;
     /// `region` is in the frame's pixels; `None` is the whole frame.
     fn measure(&self, frame: SolveFrame, region: Option<Region>) -> MeasureFuture<'_>;
+    /// Inspect local setup on a blocking thread; adapters without a check use their name.
+    fn check(&self) -> Option<SolverCheck> {
+        None
+    }
 }

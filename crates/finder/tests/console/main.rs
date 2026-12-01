@@ -91,6 +91,7 @@ mod stack_unmeasured;
 mod star_detected;
 mod status;
 mod status_counts;
+mod status_imaging;
 mod status_node;
 mod status_parts;
 mod status_rules;

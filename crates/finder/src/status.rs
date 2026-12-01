@@ -14,12 +14,14 @@ use tokio::{
     time::{self, Instant},
 };
 
-use crate::{link::LinkManager, session::FieldView, AppState};
+use crate::{imaging::solver::SolverCheck, link::LinkManager, session::FieldView, AppState};
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
 const LIVE_FRESH_S: f64 = 5.0;
 // The page's unsolved line, crates/finder/web/src/components/FieldWarning.tsx.
 const UNSOLVED_S: f64 = 30.0;
+// Storage's look line: an hour of frames at the exposure in force (FR-017).
+const HOUR_S: f64 = 3600.0;
 
 /// Ask the paired scope node for its health at this interval, bounding each ask too.
 pub const HEALTH_EVERY: Duration = Duration::from_secs(10);
@@ -114,6 +116,15 @@ pub struct ImagingFacts {
     pub cooler_on: bool,
     pub set_temp_c: Option<f64>,
     pub cooler_power: Option<f64>,
+    pub frame_bytes: Option<u64>,
+    pub exposure_s: Option<f64>,
+}
+
+/// The imaging solver's name and optional check of its local setup.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SolverFacts {
+    pub name: String,
+    pub check: Option<SolverCheck>,
 }
 
 /// The mount's connection, firmware and resets since the scope node started.
@@ -136,6 +147,8 @@ pub struct Facts {
     pub field: Option<FieldView>,
     pub imaging: Option<ImagingFacts>,
     pub mount: Option<MountFacts>,
+    /// No imaging, imaging without a solver, or the configured solver.
+    pub solver: Option<Option<SolverFacts>>,
 }
 
 /// Status history shared by every clone of the console, on tokio's monotonic clock.
@@ -247,7 +260,7 @@ pub fn judge(facts: &Facts) -> StatusView {
     };
     let mut node_rows = vec![node];
     if let Some(health) = facts.node.health.filter(|_| facts.node.connected) {
-        node_rows.extend(health_rows(&health));
+        node_rows.extend(health_rows(&health, facts.imaging.as_ref()));
     }
 
     let camera = &facts.finder_camera;
@@ -336,7 +349,11 @@ pub fn judge(facts: &Facts) -> StatusView {
         .as_ref()
         .and_then(|camera| imaging_camera(camera, &facts.node))
     {
-        groups.push(group("Imaging camera", vec![camera]));
+        let mut rows = vec![camera];
+        if let Some(solver) = &facts.solver {
+            rows.push(imaging_solver(solver.as_ref()));
+        }
+        groups.push(group("Imaging camera", rows));
     }
     groups.push(group("MCP", vec![mcp]));
     groups.push(group("Console", vec![site, console]));
@@ -481,7 +498,79 @@ fn mount_row(mount: &MountFacts, node: &NodeFacts) -> Row {
     row("mount", "Mount", state, words, short)
 }
 
-fn health_rows(health: &proto::HealthReply) -> Vec<Row> {
+fn imaging_solver(solver: Option<&SolverFacts>) -> Row {
+    let (state, words, short) = match solver {
+        None => (
+            State::Look,
+            "Not set up · start the console with --astap".into(),
+            Some("not set up"),
+        ),
+        Some(SolverFacts {
+            check: Some(check), ..
+        }) => {
+            let program = &check.program;
+            let database = check.database.to_uppercase();
+            if !check.program_found {
+                (
+                    State::Down,
+                    format!("{program} not found · check --astap"),
+                    Some("not found"),
+                )
+            } else if check.database_found == Some(false) {
+                (
+                    State::Down,
+                    format!("{program} found · no {database} database · check --astap-db"),
+                    Some("no database"),
+                )
+            } else {
+                (State::Up, format!("{program} found · {database}"), None)
+            }
+        }
+        Some(solver) => {
+            let mut letters = solver.name.chars();
+            let first = letters
+                .next()
+                .map(|letter| letter.to_uppercase().to_string())
+                .unwrap_or_default();
+            (State::Up, format!("{first}{}", letters.as_str()), None)
+        }
+    };
+    row("imaging_solver", "Imaging solver", state, words, short)
+}
+
+fn storage(free_bytes: u64, imaging: Option<&ImagingFacts>) -> Row {
+    // Integer division rounds down without rounding the displayed tenth back up.
+    let gb = free_bytes / 1_000_000_000;
+    let gigabytes = if gb >= 100 {
+        gb.to_string()
+    } else {
+        format!("{gb}.{}", free_bytes / 100_000_000 % 10)
+    };
+    let mut words = format!("{gigabytes} GB free");
+    let mut state = State::Up;
+    let mut short = None;
+    if let Some((frame_bytes, exposure_s)) = imaging
+        .and_then(|camera| camera.frame_bytes.zip(camera.exposure_s))
+        .filter(|(bytes, _)| *bytes > 0)
+    {
+        let frames = free_bytes / frame_bytes;
+        if frames == 0 {
+            words.push_str(" · no room for a frame");
+            state = State::Down;
+            short = Some("full");
+        } else {
+            words.push_str(&format!(" · {frames} frames"));
+            if frames as f64 * exposure_s < HOUR_S {
+                words.push_str(&format!(", under an hour at {exposure_s} s"));
+                state = State::Look;
+                short = Some("little room");
+            }
+        }
+    }
+    row("storage", "Storage", state, words, short)
+}
+
+fn health_rows(health: &proto::HealthReply, imaging: Option<&ImagingFacts>) -> Vec<Row> {
     let mut rows = Vec::new();
     if let Some(bits) = health.throttled {
         rows.push(power(bits, health.throttled_at_boot));
@@ -512,6 +601,9 @@ fn health_rows(health: &proto::HealthReply) -> Vec<Row> {
             format!("{} °C", temp.floor()),
             None,
         ));
+    }
+    if let Some(bytes) = health.free_bytes {
+        rows.push(storage(bytes, imaging));
     }
     if let Some(synced) = health.clock_synced {
         rows.push(row(
@@ -635,6 +727,22 @@ fn duration(seconds: f64) -> String {
 
 /// Gather the console's current readings and pass them to the one judge.
 pub async fn read(state: &AppState) -> StatusView {
+    // Await the blocking filesystem check before taking the session snapshot or
+    // any board guard; neither lock may be held across an await.
+    let solver = match state.imaging() {
+        Some(imaging) => Some(match imaging.solver() {
+            Some(solver) => Some(
+                tokio::task::spawn_blocking(move || SolverFacts {
+                    name: solver.name().into(),
+                    check: solver.check(),
+                })
+                .await
+                .expect("the imaging solver's check did not finish"),
+            ),
+            None => None,
+        }),
+        None => None,
+    };
     let board = state.status_board();
     let now = state.clock.now();
     let link = state.link();
@@ -654,6 +762,19 @@ pub async fn read(state: &AppState) -> StatusView {
     let session = state.session().snapshot(now);
     let imaging = state.imaging().map(|imaging| {
         let view = imaging.view();
+        let frame_bytes =
+            view.camera
+                .as_ref()
+                .zip(view.settings.as_ref())
+                .map(|(camera, settings)| {
+                    let (width, height) = if settings.roi.width == 0 {
+                        (camera.width, camera.height)
+                    } else {
+                        (settings.roi.width, settings.roi.height)
+                    };
+                    let binning = settings.binning.max(1);
+                    2 * u64::from(width / binning) * u64::from(height / binning)
+                });
         ImagingFacts {
             state: view.state,
             model: view.camera.as_ref().map(|camera| camera.model.clone()),
@@ -664,6 +785,11 @@ pub async fn read(state: &AppState) -> StatusView {
                 .is_some_and(|settings| settings.cooler_on),
             set_temp_c: view.status.as_ref().and_then(|status| status.set_temp_c),
             cooler_power: view.status.as_ref().and_then(|status| status.cooler_power),
+            frame_bytes,
+            exposure_s: view
+                .settings
+                .as_ref()
+                .map(|settings| settings.exposure_ms / 1000.0),
         }
     });
     let history = board.mcp.lock().unwrap();
@@ -708,6 +834,7 @@ pub async fn read(state: &AppState) -> StatusView {
         build: build(),
         field: session.field,
         imaging,
+        solver,
         mount: session.mount.map(|mount| MountFacts {
             connected: mount.connected,
             firmware: mount.firmware,
