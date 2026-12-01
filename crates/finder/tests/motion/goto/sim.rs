@@ -125,7 +125,7 @@ async fn dusk_path_lifts_clear_of_the_sun_and_completes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn repeated_half_degree_slips_fail_after_five_corrections_with_error() {
+async fn repeated_half_degree_slips_fail_at_the_first_correction_naming_the_axis() {
     let rig = Rig::new(START, 50.0, 120.0, true).await;
     rig.second().await;
     assert_eq!(rig.call("/api/goto", false).await.0, 200);
@@ -143,17 +143,22 @@ async fn repeated_half_degree_slips_fail_after_five_corrections_with_error() {
         })
         .await;
     let last = progress.last().unwrap();
+    // 067, owner approval 3: replaces the assertions of
+    // repeated_half_degree_slips_fail_after_five_corrections_with_error.
     assert_eq!(last["state"], "failed", "{progress:?}");
-    assert_eq!(last["correction"], 5);
+    assert_eq!(last["correction"], 1);
     assert!(last["error_arcsec"].as_f64().unwrap() >= 60.0);
-    assert!(last["reason"].as_str().unwrap().contains("5 corrections"));
+    assert!(last["reason"]
+        .as_str()
+        .unwrap()
+        .starts_with("the azimuth axis turned "));
     assert!(!rig.stops.lock().unwrap().is_empty());
     let corrections: Vec<_> = progress
         .iter()
         .filter(|v| v["state"] == "correcting")
         .map(|v| v["correction"].as_u64().unwrap())
         .collect();
-    assert_eq!(corrections, vec![1, 2, 3, 4, 5]);
+    assert_eq!(corrections, vec![1]);
 }
 #[tokio::test(start_paused = true)]
 async fn hand_push_opens_an_epoch_and_goto_still_converges() {

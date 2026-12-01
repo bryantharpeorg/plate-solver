@@ -1242,6 +1242,22 @@ mod tests {
         });
         model
     }
+    // Oracle: 179.9° of counts and a solve at 180.1° are on the same side
+    // of the turn; a solve at 2.0° followed less than half of that move (067).
+    #[test]
+    fn a_half_turn_reads_the_solved_azimuth_on_the_counts_turns_side() {
+        let model = model();
+        let before = &model.syncs[0];
+        let mut after = before.clone();
+        after.axis = [179.9, 45.0];
+        after.az_deg = 180.1;
+        assert_eq!(unfollowed(&model, before, &after), None);
+        after.az_deg = 2.0;
+        assert_eq!(
+            unfollowed(&model, before, &after).as_deref(),
+            Some("the azimuth axis turned 179.9° but the telescope moved 2.0°: check the mount for a snag or a slipping clutch")
+        );
+    }
     fn planner(model: &Model, current: [i32; 2], wind: Wind) -> Planner<'_> {
         Planner {
             model,
