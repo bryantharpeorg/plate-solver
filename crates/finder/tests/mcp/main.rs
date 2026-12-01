@@ -27,6 +27,7 @@ mod session_tools;
 mod stack;
 mod stack_count;
 mod status;
+mod status_tool;
 mod steering;
 mod target_words;
 mod tracking;

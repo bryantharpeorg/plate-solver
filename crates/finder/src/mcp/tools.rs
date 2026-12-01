@@ -776,6 +776,19 @@ impl Console {
         field_result("node", serde_json::to_value(node).expect("node JSON"))
     }
 
+    #[tool(description = "Read the status, as GET /api/status does: every part of the rig at once, each row's state (up, look or down) and its words, in groups, with the counts. A down row's words say what to try.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn get_status(&self, arguments: JsonObject) -> CallToolResult {
+        if !arguments.is_empty() {
+            return CallToolResult::error(vec![ContentBlock::text(
+                "get_status takes no arguments",
+            )]);
+        }
+        CallToolResult::structured(json!({
+            "status": crate::status::read(&self.state, Default::default()).await
+        }))
+    }
+
     #[tool(description = "Read the imaging camera's state, description, status, settings and latest imaging frame.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn get_imaging_camera(&self) -> CallToolResult {
