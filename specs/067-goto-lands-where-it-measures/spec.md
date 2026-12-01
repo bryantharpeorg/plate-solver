@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["013-live-finder", "014-goto", "015-tracking", "016-mcp", "028-finder-tests-do-less", "038-track-follows-a-push", "053-second-sync-fits-base-tilt", "057-imaging-solve-centres-the-target", "060-goto-and-track-follow-a-planet", "068-stack-keeps-solved-subs-and-cores"]
 # Drafted 2026-11-30 against `main` at 21d5354a, at the owner's ask of that day ("triage
 # all", to the operator seat's triage of a field night's findings N9, N10, N7 and N5),
@@ -137,10 +137,10 @@ The page that shows them is 069's (the goto-* boards); this spec changes no page
   ends it (owner decision 3).
 - Q: Why does the page's GoTo say "the mount is already moving" with Track on? → A: By
   016's Q10 only MCP's tools refuse with `Track is on`
-  (`crates/finder/src/api.rs:833`); "The page's routes keep the answers 015 gives them"
+  (`crates/finder/src/api.rs:840`); "The page's routes keep the answers 015 gives them"
   (`specs/016-mcp/spec.md:156`). The page's GoTo reaches 014's check, and Track's rates
   read as moving (`crates/finder/src/goto.rs:838`); the page shows the same words under
-  its disabled GoTo button (`crates/finder/src/api.rs:910`). Track on for a new target
+  its disabled GoTo button (`crates/finder/src/api.rs:917`). Track on for a new target
   already stops the tracker, runs a GoTo and arms (`crates/finder/src/session.rs:1011`),
   and was the field night's way round it.
 - Q: Where would the mount's place during a slew come from? → A: The console reads both
@@ -222,6 +222,9 @@ The page that shows them is 069's (the goto-* boards); this spec changes no page
 - Q: Does this spec wait on the held 061 dropping its GoTo part? → A: No. The owner's
   answer of 2026-12-01: 061 drops its GoTo half (the part this spec replaces, plan.md
   § Interplay) before 061 is ever unheld; 061 stays held and does not block this spec.
+- Q: Is the spec flipped? → A: Yes. The owner flipped it to `ready` on 2026-12-01 ("Yes to 66 and
+  67") and had it started beside 071, which was then building; re-read at `main` 0c55f312
+  (071's US1 to US3 merged) at the flip, its citations moved by line only.
 
 ## Owner decisions
 

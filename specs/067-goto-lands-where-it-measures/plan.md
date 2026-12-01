@@ -98,7 +98,7 @@ waits for the axes to rest, runs a GoTo and arms (`crates/finder/src/session.rs:
 and Track on for the target Track holds is a no-op with no push by hand held
 (`crates/finder/src/session.rs:993`). With Track on, the page's `POST /api/goto` makes
 that start for the session's target, through `start_motion` as the page's
-`POST /api/track` does (`crates/finder/src/api.rs:1034`).
+`POST /api/track` does (`crates/finder/src/api.rs:1041`).
 
 **The counted pointing and the destination** (US4). The mount monitor already reads both
 axes every 250 ms (`crates/finder/src/live.rs:384`); its reading gains the two
@@ -284,12 +284,12 @@ pub(crate) const TRACK_ON: &str = "Track is on: turn Track off first";
 fn track_on(state: &AppState) -> bool  // the session's track state is not "off"
 ```
 
-`start_motion` (`crates/finder/src/api.rs:813`), after MCP's Track check
-(`crates/finder/src/api.rs:824` to `crates/finder/src/api.rs:834`): `if by == "page" &&
+`start_motion` (`crates/finder/src/api.rs:820`), after MCP's Track check
+(`crates/finder/src/api.rs:831` to `crates/finder/src/api.rs:841`): `if by == "page" &&
 tool == "second_sync" && track_on(state)` answer 409 `TRACK_ON`. `start_goto`
-(`crates/finder/src/api.rs:1048`): when `track_on`, `start_motion(&state, "page",
+(`crates/finder/src/api.rs:1055`): when `track_on`, `start_motion(&state, "page",
 "track", || start_tracking(&state))`, else as today; both answer `{"started": true}`.
-`session_response`'s `goto_refusal` (`crates/finder/src/api.rs:910`) is `None` while
+`session_response`'s `goto_refusal` (`crates/finder/src/api.rs:917`) is `None` while
 the session's track state is not `off`, before `goto.refusal()`; while Track's own GoTo
 runs (`armed`) it is `None` too, as `refusal()` answers none during a GoTo today.
 
@@ -367,7 +367,7 @@ each pass's start, before `slewing`, by a private `destination(&self, plan: &Pla
 session's model now, its newest sync's counts per revolution, `predict` of
 `plan.destination`, `ephemeris::true_from_apparent` of the altitude. `update` copies it
 for every state but `done`, `failed` and `halted`, and `stop` clears it with `halted`.
-`session_response` (`crates/finder/src/api.rs:907`) sets `to_go_deg` on its progress
+`session_response` (`crates/finder/src/api.rs:914`) sets `to_go_deg` on its progress
 copy to `separation(counted.az_deg, counted.alt_deg, destination.az_deg,
 destination.alt_deg)` while `mount.counted` is present. `Progress::error_arcsec`'s doc
 line: "The last move's error: the target's distance from the aim point's place at the
@@ -748,8 +748,9 @@ The gates, copied from `ergane.yaml`:
 - Re-anchored on `main` if it moved: every `path:line` read again, the record's last
   writers and `depends_on_landed` read again. Met on 2026-12-01 at cff604b0 (065 and 068
   landed on 21d5354a): no `path:line` moved, the finder README's last writer is now 068's
-  US2 (its record entry and `depends_on_landed` changed); `main` is still as read, to be
-  read again at the flip.
+  US2 (its record entry and `depends_on_landed` changed); `main` is still as read: met, read
+  again at 0c55f312 at the flip (071's US1 to US3 merged; five `api.rs` citations moved by
+  seven lines).
 - No operator-staged file is needed. Met.
 
 ## Outside the factory

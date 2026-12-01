@@ -7,7 +7,8 @@ description: "Task list for 067-goto-lands-where-it-measures: A GoTo Lands Where
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
 - every spec in `depends_on_landed` has landed on `main`: met at cff604b0;
 - `main` is still as read: met at cff604b0 (re-anchored on 2026-12-01 from 21d5354a after
-  065 and 068 landed); to be read again at the flip;
+  065 and 068 landed), and again at 0c55f312 at the flip (071's US1 to US3 merged; five `api.rs`
+  citations moved by seven lines);
 - the owner decisions and approvals in spec.md are settled: met (decision 4 answered by
   the owner on 2026-11-30, (b); decisions 1 to 3 and 5 to 7 and every approval on
   2026-12-01, each with its recommendation);
