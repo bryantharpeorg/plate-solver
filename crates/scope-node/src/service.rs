@@ -5,6 +5,7 @@ use crate::{
     clock::NodeClock,
     detect::DetectSettings,
     exposure::Controller,
+    health::{HealthService, Host},
     imaging::{service::ImagingHost, ImagingCamera},
     mount::{
         queue::{MountQueue, QueueError},
@@ -17,6 +18,7 @@ use crate::{
 use scope_link::{
     proto::{
         self,
+        scope_node_health_server::ScopeNodeHealthServer,
         scope_node_imaging_server::ScopeNodeImagingServer,
         scope_node_mount_server::{ScopeNodeMount, ScopeNodeMountServer},
         scope_node_raw_server::{ScopeNodeRaw, ScopeNodeRawServer},
@@ -104,6 +106,7 @@ struct Runtime {
     token: TokenInterceptor,
     watchdog: Option<Watchdog>,
     imaging: OnceLock<Arc<ImagingHost>>,
+    health: HealthService,
 }
 impl Drop for Runtime {
     fn drop(&mut self) {
@@ -189,11 +192,18 @@ impl NodeService {
                 token: TokenInterceptor::new(token),
                 watchdog,
                 imaging: OnceLock::new(),
+                health: HealthService::default(),
             }),
         })
     }
     pub fn controls(&self) -> NodeControls {
         self.runtime.shared.controls.clone()
+    }
+    /// Attach the computer's host port and start its first reading in tokio.
+    /// Panics with `a host is already attached` when called twice.
+    pub fn with_host(self, host: impl Host + 'static) -> Self {
+        self.runtime.health.attach(Arc::new(host));
+        self
     }
     /// Attach the node's imaging camera. Panics with `an imaging camera is
     /// already attached` when called twice. No constructor's signature changes.
@@ -234,6 +244,10 @@ impl NodeService {
             ))
             .add_service(ScopeNodeImagingServer::with_interceptor(
                 self.clone(),
+                self.runtime.token.clone(),
+            ))
+            .add_service(ScopeNodeHealthServer::with_interceptor(
+                self.runtime.health.clone(),
                 self.runtime.token.clone(),
             ))
     }
