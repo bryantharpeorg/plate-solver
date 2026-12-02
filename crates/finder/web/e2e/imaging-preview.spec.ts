@@ -116,3 +116,39 @@ test.describe("preview frames on a phone", () => {
     }
   });
 });
+
+// US10-S5: two pages share the simulator's imaging view; the second page never asks
+// for a preview. Oracle: FR-033's words/crop and expiry after exposure + 5 s,
+// bounded by 15 s for both appearance and disappearance, with a 412 px phone width.
+test("preview frames from another page appear on a phone and expire after that page stops (US10-S5)", async ({
+  page,
+  context,
+}) => {
+  const phone = await context.newPage();
+  await phone.setViewportSize({ width: 412, height: 915 });
+  try {
+    await openImaging(page);
+    const settings = page.getByRole("region", { name: "Settings" });
+    await settings.getByRole("textbox", { name: "Exposure", exact: true }).fill("200");
+    await settings.getByRole("button", { name: "Save imaging settings" }).click();
+    const preview = page.getByRole("region", { name: "Preview frames" });
+    await preview.getByRole("button", { name: "Start preview frames" }).click();
+
+    await openImaging(phone);
+    const other = phone.getByRole("region", { name: "Preview frames" });
+    await expect(other.getByRole("status")).toHaveText(/^Preview frames from another page ·/, { timeout: 15_000 });
+    await expect(other.getByRole("img", { name: /^Crop of preview frame/ })).toBeVisible({ timeout: 15_000 });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412);
+
+    await preview.getByRole("button", { name: "Stop preview frames" }).click();
+    await expect(other.getByRole("status").filter({ hasText: /^Preview frames from another page ·/ })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+  } finally {
+    await page.goto("about:blank");
+    await phone.close();
+    await expect
+      .poll(async () => (await readImaging(page)).frame?.state ?? "none", { timeout: 15_000 })
+      .not.toMatch(/^(exposing|receiving)$/);
+  }
+});

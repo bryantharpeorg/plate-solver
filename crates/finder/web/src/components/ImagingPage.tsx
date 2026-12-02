@@ -277,6 +277,13 @@ export function ImagingPage({
                   </button>
                 )}
               </div>
+              {frame?.purpose === "preview" && (
+                <p className="quiet">
+                  {`Take imaging frame saves the whole frame each time: about ${Math.round(
+                    (settings.roi.width * settings.roi.height * 2) / settings.binning ** 2 / 1_000_000,
+                  )} MB.`}
+                </p>
+              )}
               {frame?.state === "exposing" && <p role="status">{`Exposing for ${frame.exposure_ms} ms`}</p>}
               {frame?.state === "receiving" && (
                 <p role="status">{`Receiving ${frame.received ?? 0} of ${frame.bytes ?? 0} bytes`}</p>
@@ -312,7 +319,7 @@ export function ImagingPage({
               )}
             </div>
           </section>
-          <PreviewBlock />
+          <PreviewBlock view={view ?? undefined} />
         </>
       )}
       {session && <NudgeBlock session={session} onChange={onChange} first="imaging_camera" />}
