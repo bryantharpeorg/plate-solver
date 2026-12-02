@@ -417,6 +417,7 @@ type LastSolve = ((f64, f64), Option<String>);
 pub(crate) struct ChecklistReads {
     pub(crate) focus_left: Option<String>,
     pub(crate) focus_passed: bool,
+    pub(crate) aim_readings: Vec<relation::AimReading>,
 }
 
 /// The paired node's imaging camera as the console holds it: the task that
@@ -470,6 +471,16 @@ impl Imaging {
                     .map(|scale| scale.arcsec_per_px),
             )
         };
+        let aim_readings = camera
+            .as_ref()
+            .and_then(|camera| relation::load(&self.root.join("relation.json"), camera))
+            .map(|stored| {
+                let mut readings = stored.readings;
+                readings.extend(stored.set_aside);
+                readings.sort_by(|a, b| a.at.total_cmp(&b.at));
+                readings
+            })
+            .unwrap_or_default();
         let mut kept = focus::Kept::new(self.root.join("focus.json"));
         if let Some(camera) = camera {
             kept.describe(camera);
@@ -477,6 +488,7 @@ impl Imaging {
         ChecklistReads {
             focus_left,
             focus_passed: kept.record(self.clock.now(), scale).passed,
+            aim_readings,
         }
     }
 

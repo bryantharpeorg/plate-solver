@@ -3,7 +3,7 @@
 //! checklist leaves the observing session's stored shape unchanged.
 
 use crate::api::{self, ApiError, AppState, SessionWrite};
-use crate::imaging::{calibration::library::FrameKey, ChecklistReads, ImagingView};
+use crate::imaging::{calibration::library::FrameKey, relation, ChecklistReads, ImagingView};
 use crate::session::{PointingSource, SessionView, Site};
 use crate::sky::{self, Observer};
 use crate::status::{self, State as PartState, StatusView, Viewer};
@@ -231,12 +231,17 @@ pub async fn checklist(state: &AppState) -> SetupView {
                         }
                         if redos
                             .get(&StepId::ImagingFocus)
-                            .is_some_and(|redo| redo.at <= aid.since)
+                            .is_some_and(|redo| redo.at < aid.since)
                         {
                             redos.remove(&StepId::ImagingFocus);
                         }
                     }
-                    Some("clearly_out") if times.imaging_focus.is_none_or(|at| at <= aid.since) => {
+                    Some("clearly_out")
+                        if times.imaging_focus.is_none_or(|at| at <= aid.since)
+                            && redos
+                                .get(&StepId::ImagingFocus)
+                                .is_none_or(|redo| redo.at < aid.since) =>
+                    {
                         redos.insert(
                             StepId::ImagingFocus,
                             Redo {
@@ -246,6 +251,37 @@ pub async fn checklist(state: &AppState) -> SetupView {
                         );
                     }
                     _ => {} // An unmeasurable reading changes no evidence.
+                }
+            }
+        }
+        // An outlier remains evidence even when 032 sets it aside instead of
+        // applying it to the aim point. Keep the redo durable across restarts.
+        if let Some(aim) = view
+            .aim
+            .as_ref()
+            .filter(|aim| aim.source == Some("measured") && times.aim.is_none_or(|at| at < night))
+        {
+            for reading in &imaging_reads.aim_readings {
+                if reading.at < night
+                    || redos
+                        .get(&StepId::LineUp)
+                        .is_some_and(|redo| reading.at <= redo.at)
+                {
+                    continue;
+                }
+                let distance =
+                    (reading.x - aim.x).hypot(reading.y - aim.y) * reading.finder_arcsec_per_px;
+                if distance > relation::OUTLIER_ARCSEC {
+                    redos.insert(
+                        StepId::LineUp,
+                        Redo {
+                            at: reading.at,
+                            reason: Some(format!(
+                                "The aim reading of imaging frame {} is {:.0}″ from the kept aim point",
+                                reading.frame_id, distance
+                            )),
+                        },
+                    );
                 }
             }
         }
@@ -319,6 +355,14 @@ pub async fn checklist(state: &AppState) -> SetupView {
         steps.push(line_up(&view, &record, kind, after, night));
         if kind == Kind::Imaging {
             steps.push(darks_flats(state, imaging_view.as_ref()));
+        }
+        for step in &mut steps {
+            if record.skips.get(&step.id).is_some_and(|at| *at >= night) {
+                step.state = "skipped";
+                if step.reason.is_none() {
+                    step.reason = step.unavailable.clone();
+                }
+            }
         }
     }
     let next = steps
@@ -415,9 +459,19 @@ fn imaging_focus(
     {
         step.note = Some("Read with Track off: judged without its altitude");
     }
-    if let Some(redo) = record.redos.get(&StepId::ImagingFocus).filter(|redo| {
-        redo.at >= focus_after && record.times.imaging_focus.is_none_or(|at| at <= redo.at)
-    }) {
+    let evidence = record
+        .times
+        .imaging_focus
+        .filter(|at| *at >= focus_after)
+        .into_iter()
+        .chain(
+            parts
+                .and_then(|parts| parts.tonight)
+                .filter(|_| passed)
+                .map(|part| part.at),
+        )
+        .max_by(f64::total_cmp);
+    if let Some(redo) = pending_redo(record, StepId::ImagingFocus, evidence, focus_after) {
         step.state = "not_done";
         step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
     }
@@ -465,7 +519,19 @@ fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f
             step.check = Some("Is the star centred in the eyepiece?");
         }
     }
+    if let Some(redo) = pending_redo(record, StepId::LineUp, record.times.aim, night) {
+        step.state = "not_done";
+        step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
+    }
     step
+}
+
+/// A redo survives until evidence from tonight is strictly later than its mark.
+fn pending_redo(record: &Record, id: StepId, evidence: Option<f64>, night: f64) -> Option<&Redo> {
+    record
+        .redos
+        .get(&id)
+        .filter(|redo| evidence.is_none_or(|at| at < night || at <= redo.at))
 }
 
 fn darks_flats(state: &AppState, view: Option<&ImagingView>) -> Step {
@@ -550,6 +616,7 @@ fn pending(id: StepId, words: &str) -> Step {
 }
 
 fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> Step {
+    let site_redone = pending_redo(record, StepId::Equipment, record.times.site, night).is_some();
     let missing: Vec<_> = [
         "site",
         "scope_node",
@@ -559,6 +626,7 @@ fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> St
     ]
     .into_iter()
     .filter(|key| match *key {
+        "site" if site_redone => true,
         "mount" if record.push_to_only => false,
         "imaging_camera" if kind == Kind::Visual => false,
         "site" | "star_database" => !status
@@ -570,6 +638,9 @@ fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> St
     })
     .collect();
     let reason = missing.first().map(|key| {
+        if *key == "site" && site_redone {
+            return "Set the site again on Start".into();
+        }
         status.row(key).map_or_else(
             || match *key {
                 "mount" => "No mount answers: 12 V before USB, or choose push-to only".into(),
@@ -672,19 +743,67 @@ async fn write_step(
 pub(crate) async fn act(state: &AppState, id: &str, action: &str) -> Result<SetupView, ApiError> {
     let step: StepId = serde_json::from_value(json!(id))
         .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, format!("unknown step {id:?}")))?;
-    let push_to_only = match (step, action) {
-        (StepId::Equipment, "push_to_only") => true,
-        (StepId::Equipment, "with_mount") => false,
+    let session = state.session();
+    let now = state.clock.now();
+    match (step, action) {
+        (StepId::Equipment, "push_to_only" | "with_mount") | (_, "skip" | "unskip") => {}
+        (_, "keep" | "redo") => {
+            // Read first so a newly discovered contradiction cannot be hidden
+            // by a manual action arriving before the next checklist read.
+            let current = checklist(state).await;
+            if !current
+                .steps
+                .iter()
+                .any(|entry| entry.id == step && entry.kept.is_some())
+            {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    format!("nothing is kept for {id}"),
+                ));
+            }
+            if session
+                .setup_record()
+                .redos
+                .get(&step)
+                .is_some_and(|redo| redo.reason.is_some())
+            {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    format!("only tonight's result closes {id} now"),
+                ));
+            }
+        }
         _ => {
             return Err(ApiError::new(
                 StatusCode::BAD_REQUEST,
                 format!("unknown action {action:?} for {id}"),
             ))
         }
-    };
-    state
-        .session()
-        .update_setup(|record| record.push_to_only = push_to_only)
+    }
+    session
+        .update_setup(|record| match action {
+            "push_to_only" => record.push_to_only = true,
+            "with_mount" => record.push_to_only = false,
+            "skip" => {
+                record.skips.insert(step, now);
+            }
+            "unskip" => {
+                record.skips.remove(&step);
+            }
+            "redo" => {
+                record.redos.insert(
+                    step,
+                    Redo {
+                        at: now,
+                        reason: None,
+                    },
+                );
+            }
+            "keep" => {
+                record.redos.remove(&step);
+            }
+            _ => unreachable!("the action was checked before changing the record"),
+        })
         .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     Ok(checklist(state).await)
 }
