@@ -1796,6 +1796,9 @@ impl Session {
         if values.held_aim.is_some() && !track_on(&values) {
             let aim = values.held_aim.take().expect("held_aim just checked");
             let mut next = values.clone();
+            if next.setup.kind.is_some() && !next.aim_measured {
+                next.setup.times.aim = Some(time);
+            }
             next.aim = Some(aim);
             next.aim_measured = true;
             let written = match &self.state_file {
@@ -1831,6 +1834,9 @@ impl Session {
                             let aim = Aim { x, y };
                             if aim.validate().is_ok() {
                                 let mut next = values.clone();
+                                if next.setup.kind.is_some() && !next.aim_measured {
+                                    next.setup.times.aim = Some(time);
+                                }
                                 next.aim = Some(aim);
                                 next.aim_measured = true;
                                 next.held_aim = None;
@@ -1941,6 +1947,9 @@ impl Session {
         let mut values = self.values.lock().expect("observing session");
         let mut next = values.clone();
         next.aim = aim;
+        if next.setup.kind.is_some() {
+            next.setup.times.aim = aim.map(|_| time);
+        }
         next.aim_measured = false;
         next.held_aim = None;
         if let Some(path) = &self.state_file {
@@ -1966,6 +1975,10 @@ impl Session {
             return Ok(values.view(time));
         }
         let mut next = values.clone();
+        // A refinement keeps the first measurement's night (062 FR-017).
+        if next.setup.kind.is_some() && !next.aim_measured {
+            next.setup.times.aim = Some(time);
+        }
         next.aim = Some(aim);
         next.aim_measured = true;
         next.held_aim = None;

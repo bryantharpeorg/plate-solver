@@ -3,7 +3,8 @@
 //! checklist leaves the observing session's stored shape unchanged.
 
 use crate::api::{self, ApiError, AppState, SessionWrite};
-use crate::session::{PointingSource, Site};
+use crate::imaging::{calibration::library::FrameKey, ChecklistReads, ImagingView};
+use crate::session::{PointingSource, SessionView, Site};
 use crate::sky::{self, Observer};
 use crate::status::{self, State as PartState, StatusView, Viewer};
 use axum::{
@@ -186,9 +187,17 @@ pub async fn checklist(state: &AppState) -> SetupView {
     if let Some(kind) = record.kind {
         let night = tonight(view.site, now);
         let after = record.again_at.filter(|at| *at >= night).unwrap_or(night);
+        // Each reader releases its own guard before the next reader runs.
+        let imaging = state.imaging();
+        let imaging_view = imaging.as_ref().map(|imaging| imaging.view());
+        let imaging_reads = imaging
+            .as_ref()
+            .map(|imaging| imaging.checklist_reads())
+            .unwrap_or_default();
         let (solving_since, failing_since) = session.live_runs();
         let focus = state.finder_focus().view();
         let mut times = record.times;
+        let mut redos = record.redos.clone();
         if focus.as_ref().is_some_and(|focus| {
             focus.ended == Some("stopped") && focus.readings > 0 && focus.since >= after
         }) && times.finder_focus.is_none_or(|at| at < after)
@@ -200,14 +209,58 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 times.solving = Some(at);
             }
         }
-        if times != record.times {
+        if let Some(imaging) = &imaging_view {
+            if let Some(align) = imaging.align.as_ref().filter(|align| {
+                align.since >= after && align.last.as_ref().is_some_and(|last| last.done)
+            }) {
+                if times.aligned.is_none_or(|at| at < align.since) {
+                    times.aligned = Some(now);
+                }
+            }
+            let focus_after = after.max(record.kind_set_at.unwrap_or(after));
+            if let Some(aid) = imaging
+                .focus
+                .as_ref()
+                .and_then(|focus| focus.aid.as_ref())
+                .filter(|aid| aid.since >= focus_after)
+            {
+                match aid.verdict {
+                    Some("good" | "slightly_soft") => {
+                        if times.imaging_focus.is_none_or(|at| at <= aid.since) {
+                            times.imaging_focus = Some(aid.since);
+                        }
+                        if redos
+                            .get(&StepId::ImagingFocus)
+                            .is_some_and(|redo| redo.at <= aid.since)
+                        {
+                            redos.remove(&StepId::ImagingFocus);
+                        }
+                    }
+                    Some("clearly_out") if times.imaging_focus.is_none_or(|at| at <= aid.since) => {
+                        redos.insert(
+                            StepId::ImagingFocus,
+                            Redo {
+                                at: aid.since,
+                                reason: Some("Focus judged clearly_out tonight".into()),
+                            },
+                        );
+                    }
+                    _ => {} // An unmeasurable reading changes no evidence.
+                }
+            }
+        }
+        if times != record.times || redos != record.redos {
             if let Err(error) = session.update_setup(|record| {
                 record.times.finder_focus = times.finder_focus;
                 record.times.solving = times.solving;
+                record.times.aligned = times.aligned;
+                record.times.imaging_focus = times.imaging_focus;
+                record.redos = redos.clone();
             }) {
                 eprintln!("could not persist setup's live evidence: {error}");
             }
             record.times = times;
+            record.redos = redos;
         }
         let model = session.model(now);
         steps.push(equipment(&status, kind, &record, night));
@@ -255,19 +308,17 @@ pub async fn checklist(state: &AppState) -> SetupView {
             steps.push(improve);
         }
         if kind == Kind::Imaging {
-            steps.push(pending(
-                StepId::ImagingFocus,
-                "The imaging run's focus check will pause.",
+            steps.push(imaging_focus(
+                imaging_view.as_ref(),
+                &imaging_reads,
+                &record,
+                after,
+                night,
             ));
         }
-        steps.push(pending(
-            StepId::LineUp,
-            "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
-        ));
+        steps.push(line_up(&view, &record, kind, after, night));
         if kind == Kind::Imaging {
-            let mut darks = pending(StepId::DarksFlats, "Subs stack uncalibrated.");
-            darks.optional = true;
-            steps.push(darks);
+            steps.push(darks_flats(state, imaging_view.as_ref()));
         }
     }
     let next = steps
@@ -312,6 +363,151 @@ pub async fn checklist(state: &AppState) -> SetupView {
             },
         ],
     }
+}
+
+fn imaging_focus(
+    view: Option<&ImagingView>,
+    reads: &ChecklistReads,
+    record: &Record,
+    after: f64,
+    night: f64,
+) -> Step {
+    let mut step = pending(
+        StepId::ImagingFocus,
+        "The imaging run's focus check will pause.",
+    );
+    let focus = view.and_then(|view| view.focus.as_ref());
+    let parts = focus.and_then(|focus| focus.record);
+    if let Some(earlier) = parts.and_then(|parts| parts.earlier) {
+        step.kept = Some(Kept {
+            what: "focus_record",
+            from: Some(earlier.at),
+        });
+    }
+    let focus_after = after.max(record.kind_set_at.unwrap_or(after));
+    // `passed` already belongs to the focus record's own night, which can
+    // straddle solar noon. Only a restart of setup or a switch re-opens it.
+    let mut passed_after = record
+        .again_at
+        .filter(|at| *at >= night)
+        .unwrap_or(f64::NEG_INFINITY);
+    if record.switched_from == Some(Kind::Visual) {
+        passed_after = passed_after.max(record.kind_set_at.unwrap_or(passed_after));
+    }
+    let passed = reads.focus_passed
+        && parts
+            .and_then(|parts| parts.tonight)
+            .is_some_and(|part| part.at >= passed_after);
+    if record
+        .times
+        .imaging_focus
+        .is_some_and(|at| at >= focus_after)
+        || passed
+        || step.kept.is_some()
+    {
+        step.state = "done";
+        step.reason = None;
+    }
+    // This part uses the focus record's own twelve-hour night, as its view does.
+    if parts
+        .and_then(|parts| parts.tonight)
+        .is_some_and(|part| part.alt_deg.is_none())
+    {
+        step.note = Some("Read with Track off: judged without its altitude");
+    }
+    if let Some(redo) = record.redos.get(&StepId::ImagingFocus).filter(|redo| {
+        redo.at >= focus_after && record.times.imaging_focus.is_none_or(|at| at <= redo.at)
+    }) {
+        step.state = "not_done";
+        step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
+    }
+    if let Some(words) = &reads.focus_left {
+        step.state = "not_done";
+        step.reason = Some(format!(
+            "the focus aid could not put the imaging camera's settings back: {words}"
+        ));
+    }
+    step
+}
+
+fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f64) -> Step {
+    let mut step = pending(StepId::LineUp,
+        "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.");
+    let Some(aim) = &view.aim else {
+        return step;
+    };
+    let measured = aim.source == Some("measured");
+    let kept = record.times.aim.is_none_or(|at| at < night);
+    if kept {
+        step.kept = Some(Kept {
+            what: "aim_point",
+            from: record.times.aim,
+        });
+    }
+    let tonight = record.times.aim.is_some_and(|at| at >= after);
+    let from_eyepiece =
+        kind == Kind::Imaging && record.switched_from == Some(Kind::Visual) && !measured && tonight;
+    let done = kept
+        || from_eyepiece
+        || (tonight
+            && match kind {
+                Kind::Visual => !measured || record.switched_from == Some(Kind::Imaging),
+                Kind::Imaging => measured && record.times.aligned.is_some_and(|at| at >= after),
+            });
+    if done {
+        step.state = "done";
+        step.reason = None;
+        if from_eyepiece {
+            step.note =
+                Some("Kept from the eyepiece; the first imaging solve or centring will refine it");
+        }
+        if kind == Kind::Visual && (measured || kept) {
+            step.check = Some("Is the star centred in the eyepiece?");
+        }
+    }
+    step
+}
+
+fn darks_flats(state: &AppState, view: Option<&ImagingView>) -> Step {
+    let mut step = pending(StepId::DarksFlats, "Subs stack uncalibrated.");
+    step.optional = true;
+    if let Some((calibration, key)) = state.calibration().zip(view.and_then(settings_key)) {
+        let selection = calibration.library().select(&key, None, None);
+        if selection.dark.is_some() {
+            step.state = "done";
+            step.reason = None;
+            step.flats = Some(if selection.flat.is_some() {
+                "present"
+            } else {
+                "missing"
+            });
+        }
+    }
+    step
+}
+
+/// FrameKey::from_view's rule, using the settings in force rather than the
+/// last saved frame, which may have been taken at another exposure or region.
+fn settings_key(view: &ImagingView) -> Option<FrameKey> {
+    let camera = view.camera.as_ref()?;
+    let settings = view.settings.as_ref()?;
+    let binning = settings.binning;
+    Some(FrameKey {
+        model: camera.model.clone(),
+        serial: camera.serial.clone(),
+        width: settings.roi.width.checked_div(binning)?,
+        height: settings.roi.height.checked_div(binning)?,
+        origin_x: settings.roi.x.checked_div(binning)?,
+        origin_y: settings.roi.y.checked_div(binning)?,
+        bits: camera.bits,
+        bayer: camera.bayer.clone(),
+        gain: settings.gain,
+        offset: settings.offset,
+        binning,
+        set_temp_c: settings.set_temp_c.filter(|_| settings.cooler_on),
+        temp_c: view.status.as_ref().and_then(|status| status.temp_c),
+        exposure_ms: settings.exposure_ms,
+    })
 }
 
 fn failing_reason(session: &crate::session::Session, now: f64) -> String {

@@ -79,6 +79,7 @@ mod recording;
 mod recording_raw;
 mod saturated_field;
 mod session;
+mod setup_evidence;
 mod setup_kind;
 mod setup_live;
 mod setup_steps;
