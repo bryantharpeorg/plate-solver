@@ -125,6 +125,17 @@ impl Simulator {
         self.forget();
     }
 
+    /// Turn the finder camera's ring screws (062), leaving the eyepiece pointed
+    /// where it was and the mount's axis counts untouched. Pixels may be off frame.
+    pub fn turn_ring_screws(&self, eyepiece_px: (f64, f64)) {
+        let eyepiece = self.telescope().eyepiece;
+        self.set_optics(Optics {
+            eyepiece_px,
+            ..self.optics()
+        });
+        self.point_eyepiece_at(eyepiece.ra, eyepiece.dec);
+    }
+
     pub fn push_to(&self, alt: f64, az: f64) {
         assert!(alt.is_finite() && alt.abs() <= 90.0 && az.is_finite());
         let mut state = self.state.lock().unwrap();

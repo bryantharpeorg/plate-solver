@@ -667,7 +667,16 @@ fn console_routes(state: AppState) -> Router {
         routes = routes
             .route("/api/sim/telescope", get(sim_telescope).post(sim_push))
             .route("/api/sim/frames", post(sim_frames))
-            .route("/api/sim/focus", get(sim_focus).post(sim_set_focus));
+            .route("/api/sim/focus", get(sim_focus).post(sim_set_focus))
+            .route(
+                "/api/sim/finder-focus",
+                get(sim_finder_focus).post(sim_set_finder_focus),
+            )
+            .route(
+                "/api/sim/ring-screws",
+                get(sim_screws).post(sim_turn_screws),
+            )
+            .route("/api/sim/light-path", get(sim_light).post(sim_set_light));
     }
     if state.mcp.enabled {
         routes = routes.merge(
@@ -798,6 +807,150 @@ async fn sim_set_focus(
     sim.set_focus_error(focus_error);
     Ok(Json(serde_json::json!({"focus_error": sim.focus_error()})))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FinderFocusControl {
+    focus_error: f64,
+}
+
+async fn sim_finder_focus(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "focus_error": state.simulator().expect("simulate route").finder_focus_error()
+    }))
+}
+
+async fn sim_set_finder_focus(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    control: Result<Json<FinderFocusControl>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    set_finder_focus(&state, sim_json(control)?).map(Json)
+}
+
+pub(crate) fn set_finder_focus(
+    state: &AppState,
+    control: FinderFocusControl,
+) -> Result<serde_json::Value, ApiError> {
+    if !(-100.0..=100.0).contains(&control.focus_error) {
+        return Err(ApiError::bad_request(
+            "focus_error must be a number from -100 to 100",
+        ));
+    }
+    let sim = state.simulator().expect("simulate route");
+    sim.set_finder_focus_error(control.focus_error);
+    Ok(serde_json::json!({"focus_error": sim.finder_focus_error()}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RingScrews {
+    eyepiece_px: ScrewPixel,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScrewPixel {
+    x: f64,
+    y: f64,
+}
+
+fn screws_view(sim: &simulator::Simulator) -> serde_json::Value {
+    let (x, y) = sim.optics().eyepiece_px;
+    serde_json::json!({"eyepiece_px": {"x": x, "y": y}})
+}
+
+async fn sim_screws(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Json<serde_json::Value> {
+    Json(screws_view(&state.simulator().expect("simulate route")))
+}
+
+async fn sim_turn_screws(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    control: Result<Json<RingScrews>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    turn_screws(&state, sim_json(control)?).map(Json)
+}
+
+pub(crate) fn turn_screws(
+    state: &AppState,
+    control: RingScrews,
+) -> Result<serde_json::Value, ApiError> {
+    let ScrewPixel { x, y } = control.eyepiece_px;
+    if !x.is_finite() || !y.is_finite() {
+        return Err(ApiError::bad_request("eyepiece_px must be a finite pixel"));
+    }
+    let sim = state.simulator().expect("simulate route");
+    sim.turn_ring_screws((x, y));
+    Ok(screws_view(&sim))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LightControl {
+    cover: bool,
+    flat_panel: Option<PanelControl>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PanelControl {
+    electrons_per_s: f64,
+    colour: [f64; 3],
+}
+
+fn light_view(sim: &simulator::Simulator) -> serde_json::Value {
+    let path = sim.light_path();
+    let panel = path.flat_panel.map(|panel| PanelControl {
+        electrons_per_s: panel.electrons_per_s,
+        colour: panel.colour,
+    });
+    serde_json::json!({"cover": path.cover, "flat_panel": panel})
+}
+
+async fn sim_light(State(state): State<AppState>, _write: SessionWrite) -> Json<serde_json::Value> {
+    Json(light_view(&state.simulator().expect("simulate route")))
+}
+
+async fn sim_set_light(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    control: Result<Json<LightControl>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    set_light(&state, sim_json(control)?).map(Json)
+}
+
+pub(crate) fn set_light(
+    state: &AppState,
+    control: LightControl,
+) -> Result<serde_json::Value, ApiError> {
+    if control.flat_panel.as_ref().is_some_and(|panel| {
+        !panel.electrons_per_s.is_finite()
+            || panel.electrons_per_s < 0.0
+            || panel.colour.iter().any(|c| !c.is_finite() || *c < 0.0)
+    }) {
+        return Err(ApiError::bad_request(
+            "flat_panel needs electrons_per_s and colour, finite and not negative",
+        ));
+    }
+    let sim = state.simulator().expect("simulate route");
+    sim.set_light_path(simulator::LightPath {
+        cover: control.cover,
+        flat_panel: control.flat_panel.map(|panel| simulator::FlatPanel {
+            electrons_per_s: panel.electrons_per_s,
+            colour: panel.colour,
+        }),
+        ..sim.light_path()
+    });
+    Ok(light_view(&sim))
+}
+
 pub(crate) fn sim_json<T>(result: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     result.map(|Json(value)| value).map_err(|error| {
         ApiError::new(

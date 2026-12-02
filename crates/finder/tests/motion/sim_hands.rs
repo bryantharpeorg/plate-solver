@@ -165,7 +165,12 @@ async fn ring_screws_move_the_finder_camera_while_the_eyepiece_and_counts_stay()
             v["model"]["syncs"].as_u64().unwrap_or(0) > 0
         })
         .await;
-    assert!(console.state.session().snapshot(live::START).track.is_none());
+    assert!(console
+        .state
+        .session()
+        .snapshot(live::START)
+        .track
+        .is_none());
     turn(&console, 1300.0, 100.0).await;
     // Wait for live solves of the new view before starting the alignment.
     tokio::time::sleep(Duration::from_secs(10)).await;
@@ -247,8 +252,7 @@ async fn covers_pass_the_dark_test_and_panel_flats_wait_for_their_darks() {
     assert_eq!(darks["set"]["taken"], 3);
     assert_eq!(darks["masters"][0]["checked"], true);
     assert!(darks["set"].get("not_dark").is_none(), "{darks}");
-    let panel =
-        json!({"cover": false, "flat_panel": {"electrons_per_s": 20000, "colour": [1,1,1]}});
+    let panel = json!({"cover": false, "flat_panel": {"electrons_per_s": 20000.0, "colour": [1.0,1.0,1.0]}});
     assert_eq!(console.ok("POST", LIGHT, panel.clone()).await, panel);
     assert_eq!(console.get(LIGHT).await, panel);
     assert!(!sim.light_path().cover);
