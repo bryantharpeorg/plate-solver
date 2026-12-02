@@ -25,7 +25,7 @@ route, tool or file of the console's server changes; no npm package is added.
 - **Server fields read**: `session_kind` in `GET /api/session` (062 FR-006); `goto.destination`
   (`alt_deg`, `az_deg`, `to_go_deg`) and `mount.counted` (`source`, `alt_deg`, `az_deg`,
   `ra_deg`, `dec_deg`, `time`) (067, `crates/finder/src/goto.rs:680-722`,
-  `crates/finder/src/session.rs:639-673`, `crates/finder/src/api.rs:948-962`); 062's
+  `crates/finder/src/session.rs:639-673`, `crates/finder/src/api.rs:1103-1117`); 062's
   `GET /api/activity` → `{"activity":[{seq, tool, words, target?, at, watch?}]}` (062 FR-033,
   062 plan § US11); today's `POST /api/goto`, `POST /api/stop`, `PUT /api/session`,
   `GET /api/similar`, `/api/live` and `/api/live/preview.jpg`. `useSession` passes `goto` and
@@ -209,7 +209,7 @@ or opens `/` in a browser (17 e2e files), and every test of a block this spec gi
 `similar-m42.json`, `session-track.json` and `session-goto-m42.json`; the server's guidance
 (`crates/finder/src/pushto.rs:82-165`), 067's progress and counted pointing
 (`crates/finder/src/goto.rs:680-722`, `crates/finder/src/session.rs:639-673`,
-`crates/finder/src/api.rs:931-962`), the routes (`crates/finder/src/api.rs:638-668`) and the
+`crates/finder/src/api.rs:1086-1117`), the routes (`crates/finder/src/api.rs:640-679`) and the
 target lookup (`crates/finder/src/targets.rs:316-325`); 062's, 063's (folded draft at
 7cddac8b, its cynical review round 1), 066's, 067's and 071's trios; `DESIGN.md`,
 `.impeccable/design.json`, `GLOSSARY.md`, the constitution, `docs/adr/` and `ergane.yaml`; the
