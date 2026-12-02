@@ -424,11 +424,12 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/imaging/frame` | No body. Take one imaging frame with the settings' `exposure_ms` and the purpose `frame`, receiving the samples on the imaging connection while the mount keeps tracking, and save them untouched as a FITS file. Answers 200 at once with the imaging view, whose `frame` is the exposure just asked for, `exposing`; the frame moves on through `receiving` to `saved`, `failed` or `aborted`, each state read from `GET /api/imaging`. 409 with the state's words while the state is not `ready`, and 409 `an exposure is already in progress` while a frame is `exposing` or `receiving`. Same-origin writes only. |
 | `POST /api/imaging/abort` | No body. Abort the exposure in progress through the node's `AbortExposure`, or stop a frame still being received, ending it `aborted`; answers 200 with the imaging view, and with nothing in progress answers 200 and changes nothing. A node that does not answer the abort within 5 s is given up on: the frame ends `aborted` and the call answers then. Same-origin writes only. |
 | `POST /api/imaging/preview` | No body. Take one preview frame, as `POST /api/imaging/frame` takes one and with its refusals and words, but save nothing of it, at the console or at the node: its `frame` has the purpose `preview` and ends `shown`, with its `preview` and `crop`. Same-origin writes only. |
-| `GET /api/imaging/frames/{id}/crop.jpg` | The crop of the preview frame with this id, 200 × 200 cells around its brightest part, one pixel a cell, `image/jpeg`, while it is among the last eight preview frames; 404 with `the console no longer holds that crop` otherwise, and 400 for an id that is not a number. |
+| `GET /api/imaging/frames/{id}/crop.jpg` | The crop of the preview frame with this id, or a Rough focus frame's close-up, 200 × 200 cells around its brightest part, one pixel a cell, `image/jpeg`, while it is among the last eight crops; 404 with `the console no longer holds that crop` otherwise, and 400 for an id that is not a number. |
 | `GET /api/imaging/frames/{id}/preview.jpg` | The colour JPEG preview of the saved or shown imaging frame with this id, `image/jpeg`, while it is among the last eight given one; 404 with `the console no longer holds that preview` otherwise, and 400 for an id that is not a number. A saved frame's view carries the route as `preview`; a frame whose preview cannot be made, such as a mosaic with no whole 2 × 2 cell, is saved with no `preview`. |
 | `POST /api/imaging/solve` | No body. Solve the latest saved imaging frame with the imaging solver; answers 200 with the imaging view, whose `solve` goes from `solving` to `solved` or `failed`, or 409 with a JSON `error`. Same-origin writes only. |
-| `POST /api/imaging/focus` | JSON `{}` or any of `check`, `find`, `tile` (`{col, row}`, each 0 to 2) and `exposure_ms`. Start the focus aid on the focus region, or with `check` a focus check that stops by itself with a verdict; answers 200 with the imaging view, whose `focus.aid` reports it, or 400 or 409 with a JSON `error`. Same-origin writes only. |
-| `DELETE /api/imaging/focus` | No body. Stop the focus aid, put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
+| `POST /api/imaging/focus` | JSON `{}` or any of `star`, `check`, `find`, `tile` (`{col, row}`, each 0 to 2) and `exposure_ms`. With `star: true`, follow one focus star in a window; `star` cannot go with `check`, `find` or `tile`. Otherwise start the focus aid on the focus region, or with `check` a focus check that stops by itself with a verdict; answers 200 with the imaging view, whose `focus.aid` reports it, or 400 or 409 with a JSON `error`. Same-origin writes only. |
+| `POST /api/imaging/focus/pick` | JSON `{}`. Pick another star while Fine; answers 200 with the imaging view, or 409 `no focus star is being followed`. Unknown keys answer 400. Same-origin writes only. |
+| `DELETE /api/imaging/focus` | No body. Stop the focus aid; an observer's stop while Fine waits for the field read. Put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
 | `POST /api/imaging/align` | JSON `{}` or `{"exposure_ms": N}`. Start the finder alignment; answers 200 with the imaging view, whose `align` reports it, or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `DELETE /api/imaging/align` | No body. Stop the finder alignment, put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
 | `GET /api/finder-camera/focus` | `{"focus": ...}`: the finder camera's focus aid, null before the first start. |
@@ -1081,6 +1082,11 @@ frames).
 
 ## Preview frames
 
+Preview frames taken on one page show on every page: the Imaging page's
+Preview frames block also shows the latest preview frame and its crop when
+another page is taking them. Its **Stop preview frames** stops those frames;
+**Start preview frames** starts that page's own frames.
+
 A preview frame is an imaging frame taken only to be looked at: to focus the
 imaging camera by eye on a bright star or a planet, or to frame a target. It is
 taken at the settings in force, as `POST /api/imaging/frame` takes one, and is
@@ -1259,6 +1265,42 @@ the readings at its first solve.
 
 ## Focus
 
+The Focus button follows one focus star while the observer turns the focuser.
+It needs an imaging solver, and starts `POST /api/imaging/focus` with
+`{"star": true}` and the Focus frame time as `exposure_ms`. In **Rough** it
+takes whole-sensor frames at binning 2 when the camera offers it, showing the
+whole frame and its brightest spot's close-up. The pick favours the brightest
+compact, unsaturated star near the middle that fits comfortably in the window;
+with none there it looks farther out. Rings too far out of focus are not
+measured: shrink them by eye, with a longer exposure or more gain if needed,
+until a star can be picked. Rough keeps looking rather than ending.
+
+With a star picked, **Fine** follows it in a window 256 sensor pixels across,
+at the camera's smallest binning. The shown size is the middle of the last
+five measured window frames, in sensor pixels, with arcseconds alongside when
+the scale is known. It shows the best so far and the pass through focus: turn
+past the smallest size until it rises, then come back. This number is never
+judged and never the focus record. It commonly runs under the imaging solver's
+size for small stars, and for a star in the middle compared with stars off
+the middle, where coma makes them larger; compare it with its own best, not
+the record. Three window frames in a row that lose the star, find it too large
+or find it too far from its last place go back to Rough. **Pick another star**
+(`POST /api/imaging/focus/pick` with `{}`) picks another from a new whole frame
+and starts its size history and best again; use it for a nebula knot or an
+unhelpful star.
+
+An observer's **Stop focus aid** while Fine waits for the field read: one
+search of the whole sensor for the sharpest tile, then that focus region read
+until settled, judged against the focus record and noted in it, as the focus
+aid notes a settled reading. A region fixed by hand is read as it stands,
+without a search. On a sparse field with no suitable tile, a measurable whole
+frame is shown with its size and star count, with no verdict, record or region
+kept; far-out tiles give no reading. The field read ends `done` and puts the
+camera's settings back. A stop while Rough reads no field and ends `stopped`;
+a second stop during the field read stops it. An imaging run's focus pause
+also follows a focus star, but closing that pause reads no field and changes
+no region: the run's own focus check reads again after the pause.
+
 A focus reading is the size of the stars in an imaging frame, measured by the
 same imaging solver that solves the frames: the median half-flux diameter, in
 sensor pixels, of the stars in the region the console read. Once a scale is
@@ -1267,15 +1309,16 @@ reading in arcseconds; until then it is in sensor pixels, which compare exactly
 for one camera on one telescope. A frame with fewer than five stars says
 nothing, and one whose stars are larger than 20 frame pixels is far out of
 focus: the imaging solver's own limit, beyond which its star sizes stop being
-trustworthy. Every size in the imaging view's `focus`, and in the imaging run's
-`focus`, is in the `unit` beside it: `arcsec`, or `px`, sensor pixels. At
-binning 1 and 0.55″ a sensor pixel, the far-out limit is about 11″.
+trustworthy. Focus readings in the imaging view's `focus`, and in the imaging
+run's `focus`, are in the `unit` beside them: `arcsec`, or `px`, sensor pixels.
+The focus star's sizes and the sparse field's `whole.px` are always in sensor
+pixels. At binning 1 and 0.55″ a sensor pixel, the far-out limit is about 11″.
 
 The sensor's nine tiles — a third each way — are the candidates for the focus
 region, the part of the sensor the console reads while focusing: the optical
 axis rarely lands in the middle of the sensor, and the stars are smallest
-where it lands. `POST /api/imaging/focus` with `find`, or with no focus region
-kept, takes one whole-sensor imaging frame, measures the nine tiles and keeps
+where it lands. Without `star`, `POST /api/imaging/focus` with `find`, or with
+no focus region kept, takes one whole-sensor imaging frame, measures the nine tiles and keeps
 the sharpest; `tile` (`{col, row}`, each 0 to 2) fixes one by hand, which needs
 no whole-sensor frame. The region is kept in `focus.json` and reused by the
 next start. Far out of focus, where no tile can be measured, the aid reads the
@@ -1288,11 +1331,12 @@ The focus record in `focus.json` is this camera's own history: tonight's
 smallest settled reading, and the smallest of the earlier nights'. A night is
 12 hours, counted from the night's first settled reading, so it needs no site
 and no time zone. Only a settled reading of the open focus aid sets the
-record: a check's own reading sets nothing, because the smallest of many
-single frames is biased low, and a check that set the record would be judged
-against itself the next time. Until the aid has passed through focus tonight,
-the smaller of the two parts judges every reading; once it has, tonight's part
-judges alone, because a pass through focus is the evidence that tonight's
+record, including the field read after following a star: a check's own reading
+sets nothing, because the smallest of many single frames is biased low, and a
+check that set the record would be judged against itself the next time. Before
+a pass through focus on the focus aid or the focus star tonight, the smaller
+of the two parts judges every reading; after that pass, tonight's part judges
+alone, because a pass through focus is the evidence that tonight's
 smallest is what tonight's sky allows. The record is kept with the scale an
 imaging solve measured, and a record made at a measured scale more than 5% from
 the one in force is another telescope's and judges nothing; a record made
@@ -1326,15 +1370,17 @@ its `from_alt_deg` and the reading's `alt_deg`.
 
 The aid runs under the imaging camera's lease, held as `the focus aid` from
 its start until the settings are back. It remembers the camera's exposure,
-binning, region of interest and save setting, sets its own focus exposure and
-the smallest binning and reads the focus region alone, one frame after
-another; its imaging frames are saved like any others under the purpose label
-`focus` and removed once the next is saved, but for the last one, and but for
+binning, region of interest and save setting, and sets its own focus exposure.
+Without `star`, it uses the smallest binning and reads the focus region alone,
+one frame after another; with `star`, it uses Rough's whole frames and Fine's
+window as above. Its imaging frames are saved like any others under the
+purpose label `focus` and removed once the next is saved, but for the last one, and but for
 one an imaging solve was running on. While it runs, an imaging frame or a
 settings change asked for meanwhile is refused with `the focus aid` in the
 words, and a start is refused the same way while something else holds the
-camera. However it ends — `stopped`, by a stop; `done`, by a check; `failed`,
-by a fault; or `no_region`, when no tile had five stars to measure — it puts
+camera. However it ends — `stopped`, by a stop without a field read; `done`,
+by a check or a field read; `failed`, by a fault; or `no_region`, when no tile
+had five stars to measure — it puts
 the settings back and releases the camera. A camera still stopping an aborted
 exposure can refuse the settings for a moment, so a put-back the scope node
 refuses while the camera is ready is tried again once a second for up to 5 s,
@@ -1353,8 +1399,11 @@ the telescope stops shaking, the trend of the last turn, the best of the last
 best, near it, far and near again. Turn the focuser one way until the reading
 has passed its lowest and risen again, then come back to the lowest. The
 focus check, `POST /api/imaging/focus` with `check`, is the aid that stops by
-itself: it ends at its first settled reading with that reading's verdict, at
-its first unmeasurable frame with that frame's, or after nine imaging frames
+itself. If its region holds too few stars, it reads the whole sensor instead,
+keeping the region unchanged; a search with no suitable tile but a measurable
+whole frame also checks the whole sensor. It ends at its first settled reading
+with that reading's verdict, at its first unmeasurable frame with that frame's,
+or after nine imaging frames
 with `unmeasurable`, and notes nothing in the record.
 
 All of this shows in the imaging view's `focus` object and on the Imaging
@@ -1365,9 +1414,9 @@ far from the Milky Way, may leave a tile with fewer than five stars at the
 default focus exposure, and the cure is a longer one (`exposure_ms`, the
 page's Focus frame time) or focusing on a richer field nearby first and coming
 back. `cadence_ms` is how long one reading takes, and a forwarding limit makes
-it much longer, so clear the limit while focusing. Once focus is close, choose
-`Find the sharpest tile again` if the region was found while it was still
-well out of focus, and after a change of telescope or collimation.
+it much longer, so clear the limit while focusing. Once focus is close, the
+field read finds the sharpest tile again unless the region was fixed by hand.
+The API's `find` also searches again after a change of telescope or collimation.
 
 ## Finder alignment
 

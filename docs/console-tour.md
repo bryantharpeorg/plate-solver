@@ -172,10 +172,14 @@ is not connected" or "has no imaging camera". The blocks, top to bottom:
    names the target (for example **Centre M42**), or tap a point of the solved frame. It needs
    no solve of the finder camera.
 9. **Focus.** Needs an imaging solver.
-   - **Start focus aid** repeats short frames and reads focus from a star region, the sharpest
-     tile or one you keep.
-   - **Check focus** compares one frame with the focus record.
-   - It shows the reading, the best so far, the trend and a verdict.
+   - **Focus** follows one star: Rough shows the whole frame and a close-up until a star
+     can be picked; Fine follows it in a window and shows the middle of its last five sizes.
+   - **Pick another star** picks a different star and starts its history and best again.
+   - **Stop focus aid** while Fine reads the field once, judging and noting a settled focus
+     reading against the focus record, then puts the camera's settings back. A region fixed
+     by hand stays fixed; a sparse field shows a whole-frame size and keeps nothing. Stopping
+     while Rough reads no field.
+   - The star's size is never judged and never the record; compare it with its own best.
 10. **Calibration.** Take and manage master frames.
     - **Take darks** with the telescope covered.
     - **Take flats** with a label for the optical setup, then **Take the flats' darks**.

@@ -243,12 +243,20 @@ The part of the imaging camera's frame where focus readings are taken: the tile 
 _Avoid_: focus box, ROI (alone)
 
 **Focus record**:
-The smallest settled reading this imaging camera has given on this telescope: tonight's, and the earlier nights', each with the altitude it was read at when known. A reading is judged against the smaller of the two, or against tonight's alone once the focus aid has passed through focus tonight, carried to the reading's altitude when both altitudes are known; never against an absolute number.
+The smallest settled reading this imaging camera has given on this telescope: tonight's, and the earlier nights', each with the altitude it was read at when known. A reading is judged against the smaller of the two, or against tonight's alone after a pass through focus on the focus aid or the focus star tonight, carried to the reading's altitude when both altitudes are known; never against an absolute number.
 _Avoid_: best focus, focus target
 
 **Focus aid**:
-A loop of short exposures of the focus region, or of the finder camera's raw frames beside the live solve, each with its focus reading, the best so far and the trend, shown while the observer turns the focuser.
+A loop of short exposures following one focus star, reading the focus region, or reading the finder camera's raw frames beside the live solve, with the size, the best so far and the trend shown while the observer turns the focuser.
 _Avoid_: autofocus (there is no motor), focus mode
+
+**Focus star**:
+The one star the Focus button follows in a window. Its shown size is the middle of the last five measured window frames, never a focus reading and never the focus record.
+_Avoid_: guide star, focus reading (for this star's size)
+
+**Field read**:
+The one search and read of the focus region that ends a focus star's run the observer stops while Fine: read a region fixed by hand as it stands, otherwise search for the sharpest tile, then judge and note its settled focus reading. On a sparse field, show the whole frame's reading and keep nothing.
+_Avoid_: focus check (which notes nothing)
 
 **Clock offset**:
 Node time less console time, taken from the least-delay heartbeat exchange of the last 8 s.
