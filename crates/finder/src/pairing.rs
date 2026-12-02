@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::body::to_bytes;
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
-use axum::http::{header, request::Parts, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, request::Parts, HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
@@ -353,7 +353,7 @@ pub(crate) async fn gate(State(state): State<AppState>, request: Request, next: 
         return next.run(Request::from_parts(parts, body)).await;
     }
     let Some((supplied, from_cookie)) = presented(&parts.headers) else {
-        return refusal(parts.uri.path(), StatusCode::UNAUTHORIZED, UNPAIRED);
+        return refusal(&parts.uri, StatusCode::UNAUTHORIZED, UNPAIRED, true);
     };
     match pairing.check(
         peer.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
@@ -362,7 +362,7 @@ pub(crate) async fn gate(State(state): State<AppState>, request: Request, next: 
     ) {
         Check::Admitted => next.run(Request::from_parts(parts, body)).await,
         Check::Wrong => {
-            let mut response = refusal(parts.uri.path(), StatusCode::UNAUTHORIZED, WRONG);
+            let mut response = refusal(&parts.uri, StatusCode::UNAUTHORIZED, WRONG, false);
             if from_cookie {
                 response.headers_mut().insert(
                     header::SET_COOKIE,
@@ -373,15 +373,43 @@ pub(crate) async fn gate(State(state): State<AppState>, request: Request, next: 
             }
             response
         }
-        Check::Limited => refusal(parts.uri.path(), StatusCode::TOO_MANY_REQUESTS, LIMITED),
+        Check::Limited => refusal(&parts.uri, StatusCode::TOO_MANY_REQUESTS, LIMITED, false),
     }
 }
 
-fn refusal(path: &str, status: StatusCode, words: (&str, &str)) -> Response {
-    if path.starts_with("/api/") {
+/// FR-044's console-local destination rule, also used before starting a retry.
+fn console_path(text: &str) -> bool {
+    text.starts_with('/')
+        && !text.starts_with("//")
+        && !text.contains('\\')
+        && text.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+}
+
+fn refusal(uri: &Uri, status: StatusCode, words: (&str, &str), retry: bool) -> Response {
+    if uri.path().starts_with("/api/") {
         api::ApiError::new(status, words.1).into_response()
     } else {
-        (status, prompt_html(words.0)).into_response()
+        let mut next = uri.path().to_owned();
+        let mut retried = false;
+        if let Some(query) = uri.query() {
+            let fields: Vec<_> = query
+                .split('&')
+                .filter(|field| {
+                    if *field == "pair_retry=1" {
+                        retried = true;
+                        false
+                    } else {
+                        true
+                    }
+                })
+                .collect();
+            if !fields.is_empty() {
+                next.push('?');
+                next.push_str(&fields.join("&"));
+            }
+        }
+        let retry = retry && status == StatusCode::UNAUTHORIZED && !retried && console_path(&next);
+        (status, prompt_html(words.0, Some(&next), retry)).into_response()
     }
 }
 
@@ -394,7 +422,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
 }
 
 async fn prompt() -> Html<String> {
-    prompt_html(UNPAIRED.0)
+    prompt_html(UNPAIRED.0, None, false)
 }
 
 async fn pair(State(state): State<AppState>, request: Request) -> Response {
@@ -406,6 +434,7 @@ async fn pair(State(state): State<AppState>, request: Request) -> Response {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
     let supplied = form_field(&body, "token").unwrap_or_default();
+    let next = form_field(&body, "next").filter(|next| console_path(next));
     let peer = peer(&mut parts)
         .await
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
@@ -418,12 +447,23 @@ async fn pair(State(state): State<AppState>, request: Request) -> Response {
             );
             (
                 StatusCode::SEE_OTHER,
-                [(header::LOCATION, "/"), (header::SET_COOKIE, &cookie)],
+                [
+                    (header::LOCATION, next.as_deref().unwrap_or("/")),
+                    (header::SET_COOKIE, &cookie),
+                ],
             )
                 .into_response()
         }
-        Check::Wrong => (StatusCode::UNAUTHORIZED, prompt_html(WRONG.0)).into_response(),
-        Check::Limited => (StatusCode::TOO_MANY_REQUESTS, prompt_html(LIMITED.0)).into_response(),
+        Check::Wrong => (
+            StatusCode::UNAUTHORIZED,
+            prompt_html(WRONG.0, next.as_deref(), false),
+        )
+            .into_response(),
+        Check::Limited => (
+            StatusCode::TOO_MANY_REQUESTS,
+            prompt_html(LIMITED.0, next.as_deref(), false),
+        )
+            .into_response(),
     }
 }
 
@@ -454,12 +494,30 @@ fn form_field(body: &[u8], name: &str) -> Option<String> {
         })
 }
 
-fn prompt_html(message: &str) -> Html<String> {
+fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn prompt_html(message: &str, next: Option<&str>, retry: bool) -> Html<String> {
+    let refresh = next.filter(|_| retry).map_or_else(String::new, |next| {
+        let separator = if next.contains('?') { '&' } else { '?' };
+        let url = html_escape(&format!("{next}{separator}pair_retry=1"));
+        format!("<meta http-equiv=\"refresh\" content=\"0;url={url}\">\n")
+    });
+    let hidden = next.map_or_else(String::new, |next| {
+        format!(
+            "<input type=\"hidden\" name=\"next\" value=\"{}\">\n",
+            html_escape(next)
+        )
+    });
     Html(format!(
         r##"<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+{refresh}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Pair with the finder console</title>
@@ -481,7 +539,7 @@ input:focus, button:focus {{ outline: 2px solid #e00000; outline-offset: 2px; }}
 <h1>Pair with the finder console</h1>
 <p role="status">{message}</p>
 <form method="post" action="/pair">
-<label for="token">Console token</label>
+{hidden}<label for="token">Console token</label>
 <input id="token" name="token" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
 <button type="submit">Pair</button>
 </form>
