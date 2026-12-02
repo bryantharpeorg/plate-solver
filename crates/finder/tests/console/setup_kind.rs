@@ -95,9 +95,23 @@ async fn kind_is_shared_and_survives_a_restart_without_changing_the_session() {
     assert_eq!(answer["setup"]["kind"], "visual");
     assert_eq!(answer["setup"]["kind_set_at"], at);
     assert_eq!(answer["setup"]["needs_kind"], false);
-    assert_eq!(answer["setup"]["steps"], json!([]));
-    assert_eq!(answer["setup"]["next"], Value::Null);
-    assert_eq!(answer["setup"]["counts"], json!({"done": 0, "of": 0}));
+    assert_eq!(
+        answer["setup"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|step| step["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "equipment",
+            "finder_focus",
+            "first_solve",
+            "improve_goto",
+            "line_up"
+        ]
+    );
+    assert_eq!(answer["setup"]["next"], "finder_focus");
+    assert_eq!(answer["setup"]["counts"], json!({"done": 2, "of": 5}));
     let other_client = app.clone();
     assert_eq!(
         get(&other_client, "/api/session").await["session_kind"],
@@ -109,6 +123,12 @@ async fn kind_is_shared_and_survives_a_restart_without_changing_the_session() {
     drop(app);
 
     let app = sim_console(&scratch.0).await;
+    crate::finder_focus_hold::until(&app, "/api/status", |value| {
+        ["scope_node", "star_database"].into_iter().all(|key| {
+            crate::status_parts::row(&value["status"], key).is_some_and(|row| row["state"] == "up")
+        })
+    })
+    .await;
     let restarted = get(&app, "/api/session").await;
     assert_eq!(restarted["session_kind"], "visual");
     assert_eq!(restarted["site"], before["site"]);
@@ -155,8 +175,23 @@ async fn repeated_kind_keeps_its_time_and_switching_preserves_saved_evidence() {
     let switched = ok(&app, "PUT", "/api/setup/kind", json!({"kind": "imaging"})).await;
     assert_eq!(switched["setup"]["kind"], "imaging");
     assert_eq!(switched["setup"]["kind_set_at"], live::START);
-    assert_eq!(switched["setup"]["steps"], json!([]));
-    assert_eq!(switched["setup"]["counts"], json!({"done": 0, "of": 0}));
+    assert_eq!(
+        switched["setup"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|step| step["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "equipment",
+            "finder_focus",
+            "first_solve",
+            "imaging_focus",
+            "line_up",
+            "darks_flats"
+        ]
+    );
+    assert_eq!(switched["setup"]["counts"], json!({"done": 0, "of": 5}));
     let mut after = get(&app, "/api/session").await;
     after["session_kind"] = json!("visual");
     assert_eq!(after, before);
