@@ -683,6 +683,7 @@ fn console_routes(state: AppState) -> Router {
     routes = routes.merge(crate::nudge::routes());
     routes = routes.merge(crate::centre::routes());
     routes = routes.merge(crate::overrides::routes());
+    routes = routes.merge(crate::setup::routes());
     routes.with_state(state)
 }
 

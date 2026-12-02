@@ -79,6 +79,7 @@ mod recording;
 mod recording_raw;
 mod saturated_field;
 mod session;
+mod setup_kind;
 mod stack_accumulate;
 mod stack_camera;
 mod stack_colour;

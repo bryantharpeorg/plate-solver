@@ -1,0 +1,236 @@
+//! The observing session's setup record and computed checklist (062).
+//! Only a chosen session kind makes the record durable; reading a fresh
+//! checklist leaves the observing session's stored shape unchanged.
+
+use crate::api::{self, ApiError, AppState, SessionWrite};
+use axum::{
+    extract::{rejection::JsonRejection, State},
+    http::StatusCode,
+    routing::{get, put},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Visual,
+    Imaging,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepId {
+    Equipment,
+    FinderFocus,
+    FirstSolve,
+    ImproveGoto,
+    ImagingFocus,
+    LineUp,
+    DarksFlats,
+}
+
+/// `session.json`'s optional `setup` key (FR-024). Times are console Unix seconds.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Record {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind_set_at: Option<f64>,
+    /// The kind before the last switch, for FR-009's re-opening.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switched_from: Option<Kind>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub push_to_only: bool,
+    #[serde(default, skip_serializing_if = "Times::is_empty")]
+    pub times: Times,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skips: BTreeMap<StepId, f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub redos: BTreeMap<StepId, Redo>,
+    /// The last *Start setup again*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_at: Option<f64>,
+}
+
+/// When each piece of evidence was made or first read; absent until then.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Times {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finder_focus: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solving: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aligned: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imaging_focus: Option<f64>,
+}
+
+impl Times {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Redo {
+    pub at: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Step {
+    pub id: StepId,
+    /// `done`, `not_done` or `skipped`.
+    pub state: &'static str,
+    pub reason: Option<String>,
+    pub unavailable: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<Kept>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Vec<&'static str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Vec<&'static str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flats: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Kept {
+    pub what: &'static str,
+    pub from: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Counts {
+    pub done: usize,
+    pub of: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Reset {
+    pub what: &'static str,
+    pub name: &'static str,
+    pub clears: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SetupView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind_set_at: Option<f64>,
+    pub needs_kind: bool,
+    pub simulated: bool,
+    pub steps: Vec<Step>,
+    pub next: Option<StepId>,
+    pub counts: Counts,
+    pub resets: Vec<Reset>,
+}
+
+/// The one checklist computation shared by the routes and MCP tools (FR-010).
+pub async fn checklist(state: &AppState) -> SetupView {
+    let record = state.session().setup_record();
+    SetupView {
+        kind: record.kind,
+        kind_set_at: record.kind_set_at,
+        needs_kind: record.kind.is_none(),
+        simulated: state.simulator().is_some(),
+        steps: Vec::new(),
+        next: None,
+        counts: Counts { done: 0, of: 0 },
+        resets: vec![
+            Reset {
+                what: "setup",
+                name: "Start setup again",
+                clears: "Re-opens every step. Clears nothing.",
+            },
+            Reset {
+                what: "aim_point",
+                name: "Forget aim point",
+                clears: "Clears the aim point and its aim readings.",
+            },
+            Reset {
+                what: "night",
+                name: "Reset night's model",
+                clears: "Clears tonight's syncs, zero points and base tilt.",
+            },
+            Reset {
+                what: "fixed",
+                name: "Reset fixed terms",
+                clears: "Clears the mount's fixed terms and backlash.",
+            },
+        ],
+    }
+}
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/setup", get(read))
+        .route("/api/setup/kind", put(write_kind))
+}
+
+async fn read(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({"setup": checklist(&state).await}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct KindEdit {
+    kind: Kind,
+    #[serde(default)]
+    stop: bool,
+}
+
+async fn write_kind(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    edit: Result<Json<KindEdit>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let setup = set_kind(&state, api::sim_json(edit)?)
+        .await
+        .map_err(|(error, _)| error)?;
+    Ok(Json(json!({"setup": setup})))
+}
+
+/// Change only the kind and its switch times, leaving all observing evidence intact.
+pub(crate) async fn set_kind(
+    state: &AppState,
+    edit: KindEdit,
+) -> Result<SetupView, (ApiError, Option<&'static str>)> {
+    // Accepted now; stopping an imaging holder belongs to the switch's later story.
+    let KindEdit { kind, stop: _stop } = edit;
+    let now = state.clock.now();
+    state
+        .session()
+        .update_setup(|record| {
+            if record.kind != Some(kind) {
+                record.switched_from = record.kind;
+                record.kind = Some(kind);
+                record.kind_set_at = Some(now);
+            }
+        })
+        .map_err(|error| {
+            (
+                ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+                None,
+            )
+        })?;
+    Ok(checklist(state).await)
+}
