@@ -615,7 +615,11 @@ impl FocusSteps for ConsoleFocus {
             self.state
                 .imaging()
                 .expect("console imaging part")
-                .focus_start(FocusAsk::default())
+                .focus_start(FocusAsk {
+                    star: true,
+                    for_run: true,
+                    ..Default::default()
+                })
                 .await
                 .map(|_| ())
                 .map_err(|error| Failure::Other(error.message))
