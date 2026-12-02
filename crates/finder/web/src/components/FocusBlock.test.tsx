@@ -3,7 +3,7 @@
 // to two decimals, and each percentage the scenario's worked example.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ImagingFocus, ImagingFocusAid, ImagingSettings, ImagingView } from "../api";
+import type { FocusStar, ImagingFocus, ImagingFocusAid, ImagingSettings, ImagingView } from "../api";
 import { FocusBlock } from "./FocusBlock";
 import { ImagingPage } from "./ImagingPage";
 
@@ -115,7 +115,7 @@ describe("the Focus block on the Imaging page", () => {
     ...(withFocus ? { focus: focus() } : {}),
   });
 
-  it("shows a Focus region after Imaging solve, with the standing words, the select, the field and the two buttons", async () => {
+  it("US8-S1: shows Focus after Imaging solve with the standing words, frame time and one Focus button", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify(page(true)))),
@@ -125,25 +125,13 @@ describe("the Focus block on the Imaging page", () => {
     const focusRegion = screen.getByRole("region", { name: "Focus" });
     expect(Boolean(solveRegion.compareDocumentPosition(focusRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(within(focusRegion).getByText(STANDING)).toBeTruthy();
-    const select = within(focusRegion).getByRole("combobox", { name: "Focus region" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-      "Kept, or the sharpest tile",
-      "Find the sharpest tile again",
-      "Top left",
-      "Top centre",
-      "Top right",
-      "Middle left",
-      "Centre",
-      "Middle right",
-      "Bottom left",
-      "Bottom centre",
-      "Bottom right",
-    ]);
+    expect(within(focusRegion).queryByRole("combobox", { name: "Focus region" })).toBeNull();
     expect((within(focusRegion).getByRole("textbox", { name: "Focus frame time" }) as HTMLInputElement).value).toBe(
       "1000",
     );
-    expect(within(focusRegion).getByRole("button", { name: "Start focus aid" })).toBeTruthy();
-    expect(within(focusRegion).getByRole("button", { name: "Check focus" })).toBeTruthy();
+    expect(within(focusRegion).getByRole("button", { name: "Focus" })).toBeTruthy();
+    expect(within(focusRegion).queryByRole("button", { name: "Start focus aid" })).toBeNull();
+    expect(within(focusRegion).queryByRole("button", { name: "Check focus" })).toBeNull();
     expect(within(focusRegion).queryByRole("status")).toBeNull();
     expect(within(focusRegion).queryByRole("alert")).toBeNull();
     expect(within(focusRegion).queryByRole("button", { name: "Stop focus aid" })).toBeNull();
@@ -161,63 +149,46 @@ describe("the Focus block on the Imaging page", () => {
 });
 
 describe("the Focus block's requests", () => {
-  it("starts the focus aid with the frame time, then refreshes", async () => {
+  // US8-S2's request bodies and refusal are exact oracles. Refresh must follow
+  // each successful response, and never a refusal.
+  it("US8-S2: follows a star at the entered frame time, refreshing only after success", async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(view())));
     vi.stubGlobal("fetch", fetch);
     const refresh = vi.fn();
-    render(<FocusBlock view={view()} refresh={refresh} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start focus aid" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetch).toHaveBeenCalledWith("/api/imaging/focus", {
+    const mounted = render(<FocusBlock view={view()} refresh={refresh} />);
+    const block = within(screen.getByRole("region", { name: "Focus" }));
+    fireEvent.click(block.getByRole("button", { name: "Focus" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenNthCalledWith(1, "/api/imaging/focus", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: '{"exposure_ms":1000}',
+      body: '{"exposure_ms":1000,"star":true}',
     });
-  });
-
-  it.each([
-    ["the sharpest tile again", "find", "2000", '{"exposure_ms":2000,"find":true}'],
-    ["the top right tile", "2,0", "1000", '{"exposure_ms":1000,"tile":{"col":2,"row":0}}'],
-    ["the bottom left tile", "0,2", "1000", '{"exposure_ms":1000,"tile":{"col":0,"row":2}}'],
-  ])("starts on %s", async (_label, option, time, body) => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify(view())));
-    vi.stubGlobal("fetch", fetch);
-    const refresh = vi.fn();
-    render(<FocusBlock view={view()} refresh={refresh} />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Focus region" }), { target: { value: option } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Focus frame time" }), { target: { value: time } });
-    fireEvent.click(screen.getByRole("button", { name: "Start focus aid" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetch).toHaveBeenCalledWith("/api/imaging/focus", {
+    fireEvent.change(block.getByRole("textbox", { name: "Focus frame time" }), { target: { value: "2000" } });
+    fireEvent.click(block.getByRole("button", { name: "Focus" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    expect(fetch).toHaveBeenNthCalledWith(2, "/api/imaging/focus", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body,
+      body: '{"exposure_ms":2000,"star":true}',
     });
-  });
-
-  it("checks focus with the frame time and check", async () => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify(view())));
-    vi.stubGlobal("fetch", fetch);
-    const refresh = vi.fn();
-    render(<FocusBlock view={view()} refresh={refresh} />);
-    fireEvent.click(screen.getByRole("button", { name: "Check focus" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(fetch).toHaveBeenCalledWith("/api/imaging/focus", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: '{"exposure_ms":1000,"check":true}',
-    });
-  });
-
-  it("shows a refusal as an alert and calls no refresh", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ error: "this console has no imaging solver" }), { status: 409 })),
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]!);
+    expect(fetch.mock.invocationCallOrder[1]).toBeLessThan(refresh.mock.invocationCallOrder[1]!);
+    mounted.unmount();
+    fetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: "this console has no imaging solver" }), { status: 409 }),
     );
-    const refresh = vi.fn();
+    refresh.mockClear();
     render(<FocusBlock view={view()} refresh={refresh} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start focus aid" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("this console has no imaging solver");
+    const refused = within(screen.getByRole("region", { name: "Focus" }));
+    fireEvent.click(refused.getByRole("button", { name: "Focus" }));
+    expect((await refused.findByRole("alert")).textContent).toBe("this console has no imaging solver");
+    expect(fetch).toHaveBeenLastCalledWith("/api/imaging/focus", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: '{"exposure_ms":1000,"star":true}',
+    });
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -344,6 +315,92 @@ describe("the Focus block's reading", () => {
   });
 });
 
+// US8-S3. Oracle: the supplied view, exact story words, and 7.91 × 0.55
+// = 4.3505 arcseconds, rounded to two decimals. Star sizes remain sensor pixels
+// even when the focus reading and record use arcseconds.
+const star = (over: Partial<FocusStar> = {}): FocusStar => ({
+  window: { x: 576, y: 256, width: 256, height: 256 },
+  x: 704,
+  y: 384,
+  frame_id: 12,
+  last_px: 7.93,
+  px: 7.91,
+  held: 5,
+  best_px: 7.85,
+  passed: false,
+  found: false,
+  saturated: false,
+  lost: 0,
+  picks: 1,
+  history: [8.3, 8.2, 8.1, 8.0, 7.98, 7.96, 7.94, 7.92, 7.9, 7.85, 7.89, 7.91],
+  ...over,
+});
+
+describe("the focus star", () => {
+  it("US8-S3: shows the star's size, scale, best and history and picks another star", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify(view())));
+    vi.stubGlobal("fetch", fetch);
+    const refresh = vi.fn();
+    render(
+      <FocusBlock
+        view={view({ focus: focus({ arcsec_per_px: 0.55, aid: aid({ stage: "fine", star: star() }) }) })}
+        refresh={refresh}
+      />,
+    );
+    const block = within(screen.getByRole("region", { name: "Focus" }));
+    const size = block.getByText("7.91 px");
+    expect(size.className).toContain("text-[2.35rem]");
+    expect(size.className).toContain("sm:text-[2.75rem]");
+    expect(block.getByText("4.35″")).toBeTruthy();
+    expect(block.getAllByRole("status").map((p) => p.textContent)).toEqual([
+      "The focus star · middle of the last 5 frames · window 256 × 256 px",
+    ]);
+    expect(block.getByText("Best so far 7.85 px")).toBeTruthy();
+    expect(block.getByText("Measured on the frame's own samples, not the focus record's measure.")).toBeTruthy();
+    const bars = block.getByRole("img", { name: "Sizes of the focus star over the last 12 frames" });
+    expect(bars.querySelectorAll("rect")).toHaveLength(12);
+    expect(Array.from(bars.querySelectorAll("rect")).every((b) => b.getAttribute("fill") === "currentColor")).toBe(
+      true,
+    );
+    expect(block.getByRole("button", { name: "Stop focus aid" })).toBeTruthy();
+    expect(block.queryByRole("button", { name: "Focus" })).toBeNull();
+    expect(block.queryByText("Focus reading")).toBeNull();
+    expect(block.queryByRole("alert")).toBeNull();
+    fireEvent.click(block.getByRole("button", { name: "Pick another star" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/imaging/focus/pick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(fetch.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]!);
+  });
+
+  it("shows sensor pixels without a scale and the last 60 frames with a gap for a lost star", () => {
+    const focusRegion = open(
+      focus({
+        unit: "px",
+        arcsec_per_px: undefined,
+        aid: aid({ stage: "fine", star: star({ history: [...Array.from({ length: 60 }, () => 8), null] }) }),
+      }),
+    );
+    const block = within(focusRegion);
+    expect(block.getByText("7.91 px")).toBeTruthy();
+    expect(block.queryByText(/\d+\.\d{2}″/)).toBeNull();
+    const chart = block.getByRole("img", { name: "Sizes of the focus star over the last 60 frames" });
+    expect(chart.getAttribute("viewBox")).toBe("0 0 240 40");
+    expect(chart.querySelectorAll("rect")).toHaveLength(59);
+    expect(chart.querySelector("rect:last-child")?.getAttribute("x")).toBe("232");
+    for (const el of Array.from(focusRegion.querySelectorAll("*"))) {
+      expect(el.getAttribute("style")).toBeNull();
+      for (const attr of ["fill", "stroke"]) {
+        const value = el.getAttribute(attr);
+        if (value != null) expect(["currentColor", "none"]).toContain(value);
+      }
+    }
+  });
+});
+
 describe("the Focus block's states", () => {
   it.each([
     ["starting", "Starting the focus aid"],
@@ -405,11 +462,38 @@ describe("the Focus block's states", () => {
     expect(within(focusRegion).getByText("Clearly out: the stars are too large to measure.")).toBeTruthy();
   });
 
-  it("reads an aid stopped by hand, with the two start buttons", () => {
+  it("US8-S4: reads an aid stopped by hand, with the Focus button", () => {
     const focusRegion = open(focus({ aid: aid({ state: "ended", ended_reason: "stopped" }) }));
     expect(statuses(focusRegion)).toContain("Focus aid stopped.");
-    expect(within(focusRegion).getByRole("button", { name: "Start focus aid" })).toBeTruthy();
-    expect(within(focusRegion).getByRole("button", { name: "Check focus" })).toBeTruthy();
+    expect(within(focusRegion).getByRole("button", { name: "Focus" })).toBeTruthy();
+  });
+
+  it("US8-S4: ends a field read with its verdict, record, region and the Focus button", () => {
+    const focusRegion = open(s3({ state: "ended", ended_reason: "done", field: true }));
+    const block = within(focusRegion);
+    expect(statuses(focusRegion)).toContain("Focusing ended: the field was read once.");
+    expect(block.getByText("Within 10% of the focus record of 5.70″ tonight.")).toBeTruthy();
+    expect(block.getByText("Focus record: 5.70″ tonight · 5.41″ on earlier nights.")).toBeTruthy();
+    expect(block.getByText("Focus region: the top right tile, found from an imaging frame.")).toBeTruthy();
+    expect(block.getByRole("button", { name: "Focus" })).toBeTruthy();
+    expect(block.queryByText("Focus check done.")).toBeNull();
+    expect(block.queryByRole("button", { name: "Pick another star" })).toBeNull();
+  });
+
+  it("US8-S4: shows a sparse field's whole-frame reading in pixels, with nothing kept", () => {
+    const focusRegion = open(
+      focus({ aid: aid({ state: "ended", ended_reason: "done", field: true, whole: { px: 15.6, stars: 11 } }) }),
+    );
+    const block = within(focusRegion);
+    expect(statuses(focusRegion)).toContain("Focusing ended: the field was read once.");
+    expect(
+      block.getByText(
+        "Whole frame: 15.60 px over 11 stars. No ninth of the field had five stars, so no focus region or record was kept.",
+      ),
+    ).toBeTruthy();
+    expect(block.getByRole("button", { name: "Focus" })).toBeTruthy();
+    expect(block.queryByText(/^Focus record:/)).toBeNull();
+    expect(block.queryByText(/^Focus region:/)).toBeNull();
   });
 
   it("reads a finished check, with its verdict and no turning line", () => {

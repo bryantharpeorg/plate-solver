@@ -53,7 +53,7 @@ test("Tools focuses either camera within a phone's width in day and night", asyn
     await test.info().attach("tools-focus-day", { body: day, contentType: "image/png" });
     await test.info().attach("tools-focus-night", { body: red, contentType: "image/png" });
     await focus.getByRole("combobox", { name: "Camera" }).selectOption("imaging");
-    await expect(focus.getByRole("button", { name: "Start focus aid", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(focus.getByRole("button", { name: "Focus", exact: true })).toBeVisible({ timeout: 15_000 });
     await focus.getByRole("combobox", { name: "Camera" }).selectOption("finder");
     await focus.getByRole("button", { name: "Stop the finder camera's focus aid" }).click({ timeout: 15_000 });
     await expect(focus.getByRole("button", { name: "Start the finder camera's focus aid" })).toBeVisible({
