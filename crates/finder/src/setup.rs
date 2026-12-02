@@ -229,12 +229,6 @@ pub async fn checklist(state: &AppState) -> SetupView {
                         if times.imaging_focus.is_none_or(|at| at <= aid.since) {
                             times.imaging_focus = Some(aid.since);
                         }
-                        if redos
-                            .get(&StepId::ImagingFocus)
-                            .is_some_and(|redo| redo.at < aid.since)
-                        {
-                            redos.remove(&StepId::ImagingFocus);
-                        }
                     }
                     Some("clearly_out")
                         if times.imaging_focus.is_none_or(|at| at <= aid.since)

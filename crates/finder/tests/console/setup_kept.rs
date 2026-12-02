@@ -361,6 +361,11 @@ async fn a_kept_focus_record_needs_a_later_result_after_redo_and_cannot_override
         step(&get(&app, "/api/setup").await, "imaging_focus")["state"],
         "done"
     );
+    // Later evidence meets the redo without pruning its persisted mark.
+    let redo = saved(&scratch.0)["setup"]["redos"]["imaging_focus"].clone();
+    assert!(redo["at"].is_number());
+    get(&app, "/api/setup").await;
+    assert_eq!(saved(&scratch.0)["setup"]["redos"]["imaging_focus"], redo);
     ok(&app, "DELETE", "/api/imaging/focus", Value::Null).await;
     ok(&app, "POST", "/api/sim/focus", json!({"focus_error":3})).await;
     ok(&app, "POST", "/api/imaging/focus", json!({"check":true})).await;

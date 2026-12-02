@@ -364,7 +364,7 @@ async fn equipment_actions_reject_unknown_inputs_and_do_not_commit_a_failed_writ
             "push_to_only",
             "unknown action \"push_to_only\" for finder_focus",
         ),
-        ("line_up", "skip", "unknown action \"skip\" for line_up"),
+        ("line_up", "bogus", "unknown action \"bogus\" for line_up"),
     ] {
         let (code, body) = live::request(
             &app,
