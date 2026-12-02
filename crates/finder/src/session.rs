@@ -17,6 +17,7 @@ use crate::ephemeris::{self, Exposure};
 use crate::live::Range;
 use crate::model::{Backlash, Model, ModelView, Sync as ModelSync};
 use crate::pushto::{self, Guidance};
+use crate::setup;
 use crate::sky::{self, Frame, Observer};
 use crate::targets::{self, Target};
 use crate::tracking::Tracker;
@@ -736,6 +737,9 @@ pub struct SessionView {
     /// Live field report, omitted before the first star frame.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<FieldView>,
+    /// The observing session's kind, absent until chosen (062 FR-006).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_kind: Option<setup::Kind>,
 }
 
 #[derive(Clone)]
@@ -773,6 +777,7 @@ struct Values {
     source: PointingSource,
     frame_id: Option<u64>,
     field: Option<LiveField>,
+    setup: setup::Record,
 }
 
 impl Default for Values {
@@ -804,6 +809,7 @@ impl Default for Values {
             source: PointingSource::Upload,
             frame_id: None,
             field: None,
+            setup: setup::Record::default(),
         }
     }
 }
@@ -872,6 +878,7 @@ impl Values {
                 source: self.aim_measured.then_some("measured"),
             }),
             chart_rotation_deg: self.chart_rotation_deg,
+            session_kind: self.setup.kind,
             field: self.field.as_ref().map(|field| FieldView {
                 fov_deg: field.fov_deg,
                 db_min_fov_deg: field.range.0,
@@ -1973,8 +1980,12 @@ impl Session {
     /// the target ends tracking as `too_low` on the tracker's next check (FR-007).
     pub fn edit(&self, edit: SessionEdit, time: f64) -> Result<SessionView, SessionError> {
         let min_alt_deg = edit.min_alt_deg;
+        let sets_site = matches!(edit.site, Some(Some(_)));
         let mut values = self.values.lock().expect("observing session");
-        let next = values.edited(edit)?;
+        let mut next = values.edited(edit)?;
+        if sets_site && next.setup.kind.is_some() {
+            next.setup.times.site = Some(time);
+        }
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
@@ -1991,6 +2002,26 @@ impl Session {
             tracker.set_min_alt_deg(min);
         }
         Ok(values.view(time))
+    }
+
+    /// Read the observing session's setup evidence without holding its lock.
+    pub fn setup_record(&self) -> setup::Record {
+        self.values.lock().expect("observing session").setup.clone()
+    }
+
+    /// Change the setup record and persist it before committing, as `edit` does.
+    pub fn update_setup<T>(
+        &self,
+        change: impl FnOnce(&mut setup::Record) -> T,
+    ) -> Result<T, SessionError> {
+        let mut values = self.values.lock().expect("observing session");
+        let mut next = values.clone();
+        let result = change(&mut next.setup);
+        if let Some(path) = &self.state_file {
+            write_state(path, &next).map_err(SessionError::Storage)?;
+        }
+        *values = next;
+        Ok(result)
     }
 
     /// Load a durable observing session, creating its state file and parent folder.
@@ -2204,6 +2235,8 @@ fn validate_address(address: &str) -> Result<(), SessionError> {
 #[serde(deny_unknown_fields)]
 struct StoredSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    setup: Option<setup::Record>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     imaging_camera: Option<ImagingCamera>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     backlash: Option<Backlash>,
@@ -2272,6 +2305,7 @@ fn read_state(path: &Path) -> io::Result<Values> {
             values.aim_measured = aim_measured && values.aim.is_some();
             values.backlash = stored.backlash.and_then(Backlash::present);
             values.model = stored.model.unwrap_or_default();
+            values.setup = stored.setup.unwrap_or_default();
             values
         })
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
@@ -2302,6 +2336,7 @@ fn write_state(path: &Path, values: &Values) -> io::Result<()> {
     serde_json::to_writer(
         &file,
         &StoredSession {
+            setup: values.setup.kind.map(|_| values.setup.clone()),
             imaging_camera: values.imaging_camera,
             backlash: values.backlash,
             model: (values.model.view().is_some()).then(|| values.model.clone()),

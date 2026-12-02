@@ -109,6 +109,7 @@ pub mod pushto;
 pub mod recording;
 pub mod samples;
 pub mod session;
+pub mod setup;
 pub mod simulate;
 pub mod sky;
 pub mod solve;
