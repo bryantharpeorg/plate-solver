@@ -834,6 +834,30 @@ answers 415. A foreign Origin on either model route answers 403 with a JSON
 `error`, leaving both the model and axes unchanged.
 
 
+### The observer's hands
+
+Only with `--simulate`, `GET` and `POST /api/sim/finder-focus` read and turn the
+finder camera's focuser with `{"focus_error":3}`: −100 to 100, with 0 in focus.
+The imaging camera's focuser remains at `/api/sim/focus`, and the telescope's
+hand pushes remain at `/api/sim/telescope`.
+
+`GET` and `POST /api/sim/ring-screws` read and turn the finder camera's ring
+screws with `{"eyepiece_px":{"x":700,"y":420}}`. Any finite pixel is allowed,
+including one off the frame: it is where the eyepiece, and the imaging camera's
+centre, lie in the finder camera's frame. Turning the screws moves only the
+finder camera's view; the eyepiece's true direction stays within 1″ and both
+axis counts stay. With Track off, run the finder alignment while turning them
+to bring the imaging camera's centre into the middle.
+
+`GET` and `POST /api/sim/light-path` read and set the telescope's cover and flat
+panel. Send `{"cover":true}` for darks, then
+`{"cover":false,"flat_panel":{"electrons_per_s":20000,"colour":[1,1,1]}}`
+for flats; the flats wait for their darks under the cover. `flat_panel:null`
+removes the panel. Panel rates and the three colour values must be finite and
+not negative. The corner light and dust stay as they were. These routes use the
+same origin checks and JSON rejections as the other simulator controls; without
+`--simulate` they answer 404.
+
 ## Drawn sky on the real mount
 
 Run the console against the paired scope node with `--mount-sky --tube-alt 30` and

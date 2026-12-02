@@ -30,6 +30,7 @@ mod planet_readers;
 mod planets;
 mod recording_raw;
 mod setup_goto;
+mod sim_hands;
 mod simulate;
 mod steering;
 mod steering_cap;
