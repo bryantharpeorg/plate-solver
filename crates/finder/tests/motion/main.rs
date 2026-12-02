@@ -29,6 +29,7 @@ mod planet_centring;
 mod planet_readers;
 mod planets;
 mod recording_raw;
+mod setup_goto;
 mod simulate;
 mod steering;
 mod steering_cap;
