@@ -618,6 +618,12 @@ export interface ImagingFocusSized {
 export interface ImagingFocusAid {
   state: "starting" | "finding" | "running" | "ended";
   check: boolean;
+  stage?: "rough" | "fine";
+  rough_frame?: number;
+  star?: FocusStar;
+  field?: boolean;
+  whole?: FocusWhole;
+  whole_sensor?: boolean;
   since: number;
   exposure_ms: number;
   readings: number;
@@ -649,6 +655,29 @@ export interface ImagingFocusAid {
   restore_error?: string;
 }
 
+// Unlike the focus reading, the star's sizes and places always use sensor pixels.
+export interface FocusStar {
+  window: ImagingSettings["roi"];
+  x: number;
+  y: number;
+  last_px?: number;
+  px?: number;
+  held: number;
+  best_px?: number;
+  passed: boolean;
+  found: boolean;
+  saturated: boolean;
+  lost: number;
+  picks: number;
+  history: (number | null)[];
+  frame_id?: number;
+}
+
+export interface FocusWhole {
+  px: number;
+  stars: number;
+}
+
 export interface ImagingFocus {
   unit: "arcsec" | "px";
   arcsec_per_px?: number;
@@ -667,6 +696,7 @@ export interface ImagingFocus {
 
 export interface ImagingFocusAsk {
   exposure_ms?: number;
+  star?: boolean;
   find?: boolean;
   tile?: { col: number; row: number };
   check?: boolean;
@@ -825,6 +855,16 @@ export async function postImagingFocus(ask: ImagingFocusAsk): Promise<ImagingVie
 
 export async function deleteImagingFocus(): Promise<ImagingView> {
   return json(await fetch("/api/imaging/focus", { method: "DELETE" }));
+}
+
+export async function postImagingFocusPick(body: Record<string, never>): Promise<ImagingView> {
+  return json(
+    await fetch("/api/imaging/focus/pick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 /** The settings edit leaves `roi` out, so the whole sensor is a call of its own. */

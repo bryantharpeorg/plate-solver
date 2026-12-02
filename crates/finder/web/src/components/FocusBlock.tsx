@@ -6,9 +6,10 @@ import { useState } from "react";
 import {
   deleteImagingFocus,
   postImagingFocus,
+  postImagingFocusPick,
   putImagingWholeSensor,
+  type FocusStar,
   type ImagingFocusAid,
-  type ImagingFocusAsk,
   type ImagingFocusSized,
   type ImagingView,
 } from "../api";
@@ -25,27 +26,18 @@ const TURNING =
 const PASSED = "Passed through focus and came back to the best so far.";
 const NONE = "—";
 
-// The nine tiles of the sensor, by row then col, as the select lists them.
-const TILES = [
-  { col: 0, row: 0, name: "top left" },
-  { col: 1, row: 0, name: "top centre" },
-  { col: 2, row: 0, name: "top right" },
-  { col: 0, row: 1, name: "middle left" },
-  { col: 1, row: 1, name: "centre" },
-  { col: 2, row: 1, name: "middle right" },
-  { col: 0, row: 2, name: "bottom left" },
-  { col: 1, row: 2, name: "bottom centre" },
-  { col: 2, row: 2, name: "bottom right" },
-];
-
 const TREND_WORDS: Record<NonNullable<ImagingFocusAid["trend"]>, string> = {
   better: "Sharper than before the last change",
   worse: "Softer than before the last change",
   same: "About the same as before the last change",
 };
 
-const tileName = (col: number, row: number) => TILES.find((t) => t.col === col && t.row === row)?.name ?? "";
-const capital = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+const tileName = (col: number, row: number) =>
+  [
+    ["top left", "top centre", "top right"],
+    ["middle left", "centre", "middle right"],
+    ["bottom left", "bottom centre", "bottom right"],
+  ][row]?.[col] ?? "";
 
 // The status line of the reading block, by what the last imaging frame was.
 function lastStatus(aid: ImagingFocusAid, size: (v: number) => string): string {
@@ -97,7 +89,7 @@ function verdictWords(aid: ImagingFocusAid, size: (v: number) => string): string
 
 // The history as ink bars: one currentColor bar a measured frame, 36 units tall at
 // the largest value shown, and an empty place for an unmeasurable one (033 US6-S5).
-function History({ values }: { values: (number | null)[] }) {
+function History({ values, star = false }: { values: (number | null)[]; star?: boolean }) {
   const shown = values.slice(-60);
   const numbers = shown.filter((v): v is number => v != null);
   const max = numbers.length > 0 ? Math.max(...numbers) : null;
@@ -105,7 +97,11 @@ function History({ values }: { values: (number | null)[] }) {
     <svg
       data-focus-history
       role="img"
-      aria-label={`Focus readings of the last ${shown.length} imaging frames`}
+      aria-label={
+        star
+          ? `Sizes of the focus star over the last ${shown.length} frames`
+          : `Focus readings of the last ${shown.length} imaging frames`
+      }
       viewBox={`0 0 ${shown.length * 4} 40`}
       width="100%"
       height="40"
@@ -120,10 +116,27 @@ function History({ values }: { values: (number | null)[] }) {
   );
 }
 
+function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <p className="text-[2.35rem] font-[680] tracking-[-0.02em] sm:text-[2.75rem]">
+          {star.px != null ? `${star.px.toFixed(2)} px` : NONE}
+        </p>
+        {star.px != null && scale != null && <p className="quiet">{(star.px * scale).toFixed(2)}″</p>}
+      </div>
+      <p role="status">
+        {`The focus star · middle of the last 5 frames · window ${star.window.width} × ${star.window.height} px`}
+      </p>
+      {star.best_px != null && <p>{`Best so far ${star.best_px.toFixed(2)} px`}</p>}
+      <p className="quiet">Measured on the frame's own samples, not the focus record's measure.</p>
+      <History values={star.history} star />
+    </>
+  );
+}
+
 export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () => Promise<void> | void }) {
-  // Drafts of the select and the field are the observer's own and survive the
-  // one-second reads.
-  const [region, setRegion] = useState("kept");
+  // The observer's frame time survives the one-second reads.
   const [time, setTime] = useState("1000");
   const [refusal, setRefusal] = useState<string | null>(null);
   const focus = view.focus;
@@ -142,18 +155,6 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
       return;
     }
     await refresh();
-  };
-
-  const start = async (check: boolean) => {
-    // The body's keys in this order, each only when it is set (033 US6-S2).
-    const ask: ImagingFocusAsk = { exposure_ms: Number(time) };
-    if (region === "find") ask.find = true;
-    else {
-      const tile = TILES.find((t) => `${t.col},${t.row}` === region);
-      if (tile != null) ask.tile = { col: tile.col, row: tile.row };
-    }
-    if (check) ask.check = true;
-    await send(() => postImagingFocus(ask));
   };
 
   let regionLine: string | null = null;
@@ -188,13 +189,23 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
       : aid?.state === "finding"
         ? "Finding the focus region on a full imaging frame"
         : null;
-  const endedStatus = stopped ? "Focus aid stopped." : done ? "Focus check done." : null;
+  const endedStatus = stopped
+    ? "Focus aid stopped."
+    : done
+      ? aid.field
+        ? "Focusing ended: the field was read once."
+        : "Focus check done."
+      : null;
   const endedAlert =
     ended && aid.ended_reason != null && !stopped && !done ? `Focus aid stopped: ${aid.error ?? ""}.` : null;
   const restoreAlert =
     aid?.restore_error != null ? `The camera's settings were not put back: ${aid.restore_error}.` : null;
   // While the aid looks for its region again, the readings it has kept still show (054).
-  const showReading = aid != null && (aid.state === "running" || (aid.state === "finding" && aid.readings > 0) || done);
+  const showReading =
+    aid != null &&
+    aid.stage == null &&
+    aid.whole == null &&
+    (aid.state === "running" || (aid.state === "finding" && aid.readings > 0) || done);
   const verdict = aid != null ? verdictWords(aid, size) : null;
   const roi = view.settings?.roi;
   const camera = view.camera;
@@ -215,56 +226,43 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
       <div className="space-y-3 border-y border-rule py-4">
         <p className="quiet">{STANDING}</p>
         {focus.unit === "px" && <p className="quiet">{PX_NOTE}</p>}
-        {regionLine != null && <p className="quiet">{regionLine}</p>}
-        {recordLine != null && <p className="quiet">{recordLine}</p>}
+        {!done && regionLine != null && <p className="quiet">{regionLine}</p>}
+        {!done && recordLine != null && <p className="quiet">{recordLine}</p>}
         {running ? (
-          <button type="button" className="button" onClick={() => void send(() => deleteImagingFocus())}>
-            Stop focus aid
-          </button>
+          <div className="flex flex-wrap gap-3">
+            {aid.stage === "fine" && (
+              <button type="button" className="button" onClick={() => void send(() => postImagingFocusPick({}))}>
+                Pick another star
+              </button>
+            )}
+            <button type="button" className="button" onClick={() => void send(() => deleteImagingFocus())}>
+              Stop focus aid
+            </button>
+          </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-ink-2">Focus region</span>
-                <select
-                  aria-label="Focus region"
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
-                  <option value="kept">Kept, or the sharpest tile</option>
-                  <option value="find">Find the sharpest tile again</option>
-                  {TILES.map((t) => (
-                    <option key={`${t.col},${t.row}`} value={`${t.col},${t.row}`}>
-                      {capital(t.name)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-ink-2">Focus frame time</span>
-                <span className="flex items-center border border-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
-                  <input
-                    aria-label="Focus frame time"
-                    inputMode="decimal"
-                    value={time}
-                    onChange={(e) => setTime(e.target.value)}
-                    className="h-11 w-full min-w-0 bg-transparent px-3 text-base outline-none"
-                  />
-                  <span aria-hidden="true" className="pr-3 text-sm whitespace-nowrap text-ink-2">
-                    ms
-                  </span>
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold text-ink-2">Focus frame time</span>
+              <span className="flex items-center border border-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
+                <input
+                  aria-label="Focus frame time"
+                  inputMode="decimal"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                  className="h-11 w-full min-w-0 bg-transparent px-3 text-base outline-none"
+                />
+                <span aria-hidden="true" className="pr-3 text-sm whitespace-nowrap text-ink-2">
+                  ms
                 </span>
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className="button button-primary" onClick={() => void start(false)}>
-                Start focus aid
-              </button>
-              <button type="button" className="button" onClick={() => void start(true)}>
-                Check focus
-              </button>
-            </div>
+              </span>
+            </label>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => void send(() => postImagingFocus({ exposure_ms: Number(time), star: true }))}
+            >
+              Focus
+            </button>
             {partialSensor && (
               <>
                 <p className="quiet">The camera is reading a region of its sensor.</p>
@@ -277,9 +275,19 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
         )}
         {startedStatus != null && <p role="status">{startedStatus}</p>}
         {endedStatus != null && <p role="status">{endedStatus}</p>}
+        {done && regionLine != null && <p className="quiet">{regionLine}</p>}
+        {done && recordLine != null && <p className="quiet">{recordLine}</p>}
+        {done && aid.whole != null && (
+          <p>
+            {`Whole frame: ${aid.whole.px.toFixed(2)} px over ${aid.whole.stars} stars. No ninth of the frame had five stars, so no focus region or record was kept.`}
+          </p>
+        )}
         {endedAlert != null && <p role="alert">{endedAlert}</p>}
         {restoreAlert != null && <p role="alert">{restoreAlert}</p>}
         {aid?.ended_reason === "no_region" && <p className="quiet">{SPARSE}</p>}
+        {running && aid.stage === "fine" && aid.star != null && (
+          <StarPart star={aid.star} scale={focus.arcsec_per_px} />
+        )}
         {showReading && aid != null && (
           <>
             <p className="group-title">Focus reading</p>
