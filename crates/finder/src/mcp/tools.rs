@@ -235,6 +235,7 @@ struct TrackingArguments {
 )]
 struct FocusAidArguments {
     on: bool,
+    star: Option<bool>,
     check: Option<bool>,
     find: Option<bool>,
     tile: Option<FocusTileArguments>,
@@ -974,7 +975,7 @@ impl Console {
         tool_result(result.await)
     }
 
-    #[tool(description = "Start or stop the focus aid, as POST and DELETE /api/imaging/focus do. With check true it takes a focus check, waits until it ends and returns its verdict against the focus record.",
+    #[tool(description = "Start or stop the focus aid, as POST and DELETE /api/imaging/focus do. With star true it follows one focus star in a window and reads the field once when stopped. With check true it takes a focus check, waits until it ends and returns its verdict against the focus record.",
         input_schema = rmcp::handler::server::common::schema_for_input::<FocusAidArguments>().expect("focus aid schema"),
         output_schema = object_schema())]
     async fn set_focus_aid(&self, arguments: JsonObject) -> CallToolResult {
