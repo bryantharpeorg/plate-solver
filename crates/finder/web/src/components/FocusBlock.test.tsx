@@ -401,6 +401,78 @@ describe("the focus star", () => {
   });
 });
 
+// US9-S1/S2: exact story words and frame URLs are the oracle, with no tolerance.
+// The newer, exposing view frame must never replace the star's measured frame.
+describe("Rough and the focus star's states", () => {
+  it.each(["starting", "finding", "running"] as const)(
+    "US9-S1: shows Rough's whole frame and close-up, with no other status while %s",
+    (state) => {
+      const focusRegion = open(focus({ aid: aid({ state, stage: "rough", rough_frame: 31 }) }));
+      const block = within(focusRegion);
+      expect(statuses(focusRegion)).toEqual(["Rough focus: no star is small enough to measure yet."]);
+      for (const [name, src] of [
+        ["The whole imaging frame 31, binned", "/api/imaging/frames/31/preview.jpg"],
+        ["The brightest spot of imaging frame 31, close up", "/api/imaging/frames/31/crop.jpg"],
+      ]) {
+        const image = block.getByRole("img", { name });
+        expect(image.getAttribute("src")).toBe(src);
+        expect(image.classList.contains("photo")).toBe(true);
+      }
+      expect(
+        block.getByText(
+          "Rough-focus on a bright star first: turn the focuser until the brightest spot is as small as you can make it. Focus moves on to the focus star's size by itself.",
+        ),
+      ).toBeTruthy();
+      expect(block.getByRole("button", { name: "Stop focus aid" })).toBeTruthy();
+      expect(block.queryByText(/\d+(?:\.\d+)? px/)).toBeNull();
+      expect(block.queryByRole("button", { name: "Pick another star" })).toBeNull();
+    },
+  );
+
+  it.each(["starting", "finding", "running"] as const)(
+    "US9-S1: words the first Rough frame by stage while %s, before any star exists",
+    (state) => {
+      const focusRegion = open(focus({ aid: aid({ state, stage: "rough", readings: 0 }) }));
+      const block = within(focusRegion);
+      expect(statuses(focusRegion)).toEqual(["Picking the focus star on a whole imaging frame"]);
+      expect(block.queryByRole("img")).toBeNull();
+      expect(block.getByRole("button", { name: "Stop focus aid" })).toBeTruthy();
+      expect(block.queryByRole("button", { name: "Pick another star" })).toBeNull();
+      expect(block.queryByText(/\d+(?:\.\d+)? px/)).toBeNull();
+    },
+  );
+
+  it("US9-S2: counts a partial five-frame middle and shows the star's measured window", () => {
+    const focusRegion = open(focus({ aid: aid({ stage: "fine", star: star({ held: 3 }) }) }), {
+      frame: { id: 13, state: "exposing", purpose: "focus", exposure_ms: 1000, width: 256, height: 256 },
+    });
+    const block = within(focusRegion);
+    expect(statuses(focusRegion)).toEqual(["The focus star · middle of the last 3 of 5 frames · window 256 × 256 px"]);
+    const image = block.getByRole("img", { name: "The focus star's window, imaging frame 12" });
+    expect(image.getAttribute("src")).toBe("/api/imaging/frames/12/preview.jpg");
+    expect(image.classList.contains("photo")).toBe(true);
+    expect(block.queryByRole("img", { name: /imaging frame 13/ })).toBeNull();
+  });
+
+  it.each([
+    [{ passed: true }, "Rising again: you have passed the lowest. Come back to 7.85 px."],
+    [{ found: true, passed: true }, "Passed through focus and came back to the best so far."],
+    [{ saturated: true }, "The focus star is saturated: lower the gain or the Focus frame time, or pick another star."],
+    [{ lost: 2 }, "The focus star is lost: 2 frames without it. After 3 Focus goes back to rough focus."],
+  ] as const)("US9-S2: reads the star's state %j", (over, line) => {
+    const block = within(open(focus({ aid: aid({ stage: "fine", star: star(over) }) })));
+    expect(block.getByText(line, { exact: true })).toBeTruthy();
+    if ("found" in over && over.found) expect(block.queryByText(/^Rising again:/)).toBeNull();
+  });
+
+  it("US9-S2: says when the field is being read with no star", () => {
+    const block = within(open(focus({ aid: aid({ state: "finding", field: true }) })));
+    expect(block.getByText("Reading the field: the focus region and the focus record", { exact: true })).toBeTruthy();
+    expect(block.queryByRole("img", { name: /^The focus star's window/ })).toBeNull();
+    expect(block.queryByRole("button", { name: "Pick another star" })).toBeNull();
+  });
+});
+
 describe("the Focus block's states", () => {
   it.each([
     ["starting", "Starting the focus aid"],
