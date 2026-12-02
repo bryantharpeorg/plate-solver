@@ -183,7 +183,7 @@ async fn rough_picks_a_star_and_fine_follows_the_focuser() {
     assert!(!scratch.0.join("focus.json").exists());
     let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(end["focus"]["aid"]["ended_reason"], "stopped");
+    assert_eq!(end["focus"]["aid"]["ended_reason"], "done");
     assert!(end["focus"]["aid"].get("stage").is_none());
     assert!(end["focus"]["aid"].get("star").is_none());
     assert_eq!(end["settings"], before["settings"]);
