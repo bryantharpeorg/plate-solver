@@ -151,6 +151,11 @@ pub struct AidView {
     pub rough_frame: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub star: Option<StarView>,
+    /// The observer's Fine stop is reading the field once (066 FR-017).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub field: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whole: Option<WholeView>,
     /// Console Unix seconds at the start.
     pub since: f64,
     pub exposure_ms: f64,
@@ -209,6 +214,14 @@ pub struct StarView {
     /// Last window frame read; its picture is `/api/imaging/frames/N/preview.jpg`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_id: Option<u64>,
+}
+
+/// A sparse field's whole-sensor reading, in sensor pixels, shown without
+/// judging it or noting it in the focus record (066 FR-017).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct WholeView {
+    pub px: f64,
+    pub stars: u32,
 }
 
 /// The last sample in the view (FR-025): whatever the frame was.
@@ -358,6 +371,8 @@ struct Run {
     stage: Option<&'static str>,
     rough_frame: Option<u64>,
     star: Option<StarRun>,
+    field: bool,
+    whole: Option<WholeView>,
     /// Rough and window frames, never reset by a pick (066 FR-010).
     star_frames: u64,
     /// Pick another star on the next Rough frame (066 FR-015).
@@ -402,6 +417,8 @@ impl Run {
             stage: star.then_some("rough"),
             rough_frame: None,
             star: None,
+            field: false,
+            whole: None,
             star_frames: 0,
             repick: false,
             picked: Vec::new(),
@@ -724,7 +741,25 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         return state_ended(imaging);
     };
     if config.star {
-        return with(star_steps(imaging, lease, config, root).await, remembered);
+        let mut end = star_steps(imaging, lease, config, root).await;
+        // Only the observer's stop while Fine starts a field read. Keep the
+        // star's Running for the record's passed flag, but hide its view now.
+        let field = {
+            let mut held = imaging.state.lock().expect("imaging state");
+            let run = held.focus.run.as_mut().expect("the run");
+            if end.reason == "stopped" && run.stop && run.stage == Some("fine") {
+                run.stop = false;
+                run.field = true;
+                run.stage = None;
+                true
+            } else {
+                false
+            }
+        };
+        if field {
+            end = field_read(imaging, lease, config, root).await;
+        }
+        return with(end, remembered);
     }
     let sensor = Region {
         x: 0,
@@ -762,7 +797,7 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                     (best, false)
                 }
                 Ok(Found::FarOut(far_out)) => (far_out, true),
-                Ok(Found::None) => {
+                Ok(Found::None | Found::Whole(_)) => {
                     return Ended {
                         reason: "no_region",
                         error: Some(NO_REGION.to_string()),
@@ -793,45 +828,13 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         // e. The saved frame as the solver needs it, and the reading of the
         //    whole of it (FR-023). The scale is read again at each use, since a
         //    solve can end while the aid runs.
-        let (Some(width), Some(height), Some(bits), Some(binning), Some(start), Some(file)) = (
-            frame.width,
-            frame.height,
-            frame.bits,
-            frame.binning,
-            frame.start,
-            frame.file.clone(),
-        ) else {
-            return with(
-                Ended::failed("the imaging frame was not saved".into()),
-                remembered,
-            );
-        };
-        let solve_frame = SolveFrame {
-            path: place(root, &file),
-            width,
-            height,
-            bits,
-            bayer: frame.bayer.clone(),
-            binning,
-            roi: Region::from(frame.roi),
-            start,
-            exposure_s: frame.exposure_ms / 1000.0,
-        };
-        let read = match super::read(
-            config.solver.as_ref(),
-            solve_frame,
-            frame.id,
-            None,
-            imaging.scale_arcsec_per_px(),
-        )
-        .await
-        {
+        let read = match read_frame(imaging, config, root, &frame).await {
             Ok(read) => read,
-            Err(error) => return with(Ended::failed(error.message()), remembered),
+            Err(end) => return with(end, remembered),
         };
         // f to h: one critical section, no await inside it. `at` is the middle
         // of the exposure, and `alt` the altitude Track's target had then (054).
-        let at = start + frame.exposure_ms / 2000.0;
+        let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
         let settled = note(imaging, &read, frame.id, at, altitude(imaging, at));
         // i. A check ends by itself (FR-026): at its first settled reading,
         //    with that reading's verdict; at its first unmeasurable frame,
@@ -862,6 +865,119 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                 return with(Ended::failed(refusal.message), remembered);
             }
             set_lifecycle(imaging, "running");
+        }
+    }
+}
+
+/// Read a saved frame through the imaging solver, just as a check reads it.
+async fn read_frame(
+    imaging: &Arc<Imaging>,
+    config: &Config,
+    root: &Path,
+    frame: &FrameView,
+) -> Result<Read, Ended> {
+    let (Some(width), Some(height), Some(bits), Some(binning), Some(start), Some(file)) = (
+        frame.width,
+        frame.height,
+        frame.bits,
+        frame.binning,
+        frame.start,
+        frame.file.as_ref(),
+    ) else {
+        return Err(Ended::failed("the imaging frame was not saved".into()));
+    };
+    let solve_frame = SolveFrame {
+        path: place(root, file),
+        width,
+        height,
+        bits,
+        bayer: frame.bayer.clone(),
+        binning,
+        roi: Region::from(frame.roi),
+        start,
+        exposure_s: frame.exposure_ms / 1000.0,
+    };
+    super::read(
+        config.solver.as_ref(),
+        solve_frame,
+        frame.id,
+        None,
+        imaging.scale_arcsec_per_px(),
+    )
+    .await
+    .map_err(|error| Ended::failed(error.message()))
+}
+
+/// The observer's Fine stop reads a fixed tile, or searches once for a best
+/// tile. A sparse field's whole reading is shown only; far-out tiles give no
+/// reading. A chosen tile ends at the same limits as a focus check (066 FR-017).
+async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Path) -> Ended {
+    let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
+    let sensor = Region {
+        x: 0,
+        y: 0,
+        width: config.camera.width,
+        height: config.camera.height,
+    };
+    let fixed = imaging
+        .state
+        .lock()
+        .expect("imaging state")
+        .focus
+        .kept
+        .region()
+        .filter(|region| region.source == Source::Fixed)
+        .map(|region| region.tile());
+    let tile = match fixed {
+        Some(tile) => tile,
+        None => {
+            let found = match search(imaging, lease, config, root, b0).await {
+                Ok(found) => found,
+                Err(end) => return end,
+            };
+            if stop_asked(imaging) {
+                return Ended::stopped();
+            }
+            match found {
+                Found::Best(tile, reading) => {
+                    keep_tile(imaging, KeptRegion::found(sensor, b0, tile, &reading));
+                    tile
+                }
+                Found::Whole(reading) => {
+                    let mut held = imaging.state.lock().expect("imaging state");
+                    held.focus.run.as_mut().expect("the run").whole = Some(WholeView {
+                        px: reading.px,
+                        stars: reading.stars,
+                    });
+                    return Ended::done();
+                }
+                Found::FarOut(_) | Found::None => return Ended::done(),
+            }
+        }
+    };
+    if let Err(refusal) = set_region(lease, config.exposure_ms, sensor, b0, tile).await {
+        return Ended::failed(refusal.message);
+    }
+    set_lifecycle(imaging, "running");
+    loop {
+        if stop_asked(imaging) {
+            return Ended::stopped();
+        }
+        let frame = match one_frame(imaging, lease, root).await {
+            Ok(frame) => frame,
+            Err(end) => return end,
+        };
+        let read = match read_frame(imaging, config, root, &frame).await {
+            Ok(read) => read,
+            Err(end) => return end,
+        };
+        if stop_asked(imaging) {
+            return Ended::stopped();
+        }
+        let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
+        let settled = note(imaging, &read, frame.id, at, altitude(imaging, at));
+        if check_ends(imaging, settled.is_some(), read.is_err()) {
+            return Ended::done();
         }
     }
 }
@@ -1188,6 +1304,7 @@ fn set_lifecycle(imaging: &Arc<Imaging>, lifecycle: &'static str) {
 enum Found {
     Best(Tile, FocusReading),
     FarOut(Tile),
+    Whole(FocusReading),
     None,
 }
 
@@ -1230,7 +1347,7 @@ async fn search(
     };
     let found = match super::find_region(
         config.solver.as_ref(),
-        solve_frame,
+        solve_frame.clone(),
         frame.id,
         imaging.scale_arcsec_per_px(),
     )
@@ -1251,7 +1368,19 @@ async fn search(
             Some((best, reading)) => Found::Best(best, reading),
             None => match found.far_out {
                 Some(tile) => Found::FarOut(tile),
-                None => Found::None,
+                None => match super::read(
+                    config.solver.as_ref(),
+                    solve_frame,
+                    frame.id,
+                    None,
+                    imaging.scale_arcsec_per_px(),
+                )
+                .await
+                {
+                    Ok(Ok(reading)) => Found::Whole(reading),
+                    Ok(Err(_)) => Found::None,
+                    Err(error) => return Err(Ended::failed(error.message())),
+                },
             },
         },
     )
@@ -1439,14 +1568,15 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
     };
     match (settled, read) {
         (Some(m), _) => {
-            let found = run.aid.found();
+            let found =
+                run.aid.found() || run.star.as_ref().is_some_and(|star| star.running.found());
             run.verdict = Some(judge(Ok(m), reference.map(|(px, _)| px)));
             run.reference = reference;
             run.carried = carried;
             // h. Noted with the aid's `found` of this moment — but never by a
             //    check, which is judged against the record and changes
             //    nothing (FR-025, FR-026).
-            if !run.check {
+            if !run.check || run.field {
                 held.focus.kept.note_at(m, at, measured, found, alt);
             }
         }
@@ -1658,6 +1788,8 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
                     history: star.running.history(),
                     frame_id: star.frame_id,
                 }),
+            field: run.field,
+            whole: run.whole,
             since: run.since,
             exposure_ms: run.exposure_ms,
             readings: run.aid.readings() + run.star_frames,
