@@ -253,11 +253,11 @@ async fn refusals_origin_body_and_fifteen_seconds_without_frames() {
     refused(&bare, "the scope node is not connected").await;
     let automatic = rig_with_settings(false);
     live(&automatic.app).await;
-    refused(
-        &automatic.app,
-        "the finder camera's exposure or gain is automatic: fix both on Setup",
-    )
-    .await;
+    assert_eq!(start(&automatic.app).await["state"], "running");
+    assert_eq!(
+        call(&automatic.app, "DELETE", FOCUS, Value::Null).await.0,
+        StatusCode::OK
+    );
     let rig = rig();
     live(&rig.app).await;
     for method in ["POST", "DELETE"] {
@@ -307,11 +307,11 @@ async fn refusals_origin_body_and_fifteen_seconds_without_frames() {
         .0,
         StatusCode::OK
     );
-    refused(
-        &rig.app,
-        "the finder camera's exposure or gain is automatic: fix both on Setup",
-    )
-    .await;
+    assert_eq!(start(&rig.app).await["state"], "running");
+    assert_eq!(
+        call(&rig.app, "DELETE", FOCUS, Value::Null).await.0,
+        StatusCode::OK
+    );
     assert_eq!(
         call(
             &rig.app,

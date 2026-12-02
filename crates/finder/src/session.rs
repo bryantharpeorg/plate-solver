@@ -329,6 +329,17 @@ impl Default for CameraSettings {
         }
     }
 }
+
+/// What the finder camera's focus aid holds while it runs (062 FR-001): each automatic
+/// setting at the value it was using. Run-only: never written to `session.json`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Held {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exposure_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gain: Option<f64>,
+}
+
 /// A partial edit of the camera settings; null values are refused.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -749,6 +760,7 @@ struct Values {
     pointing: Option<Pointing>,
     node: Option<NodeSettings>,
     camera_settings: Option<CameraSettings>,
+    held: Option<Held>,
     link_status: LinkStatus,
     aim: Option<Aim>,
     /// Whether the aim point was measured from the imaging camera (032,
@@ -783,6 +795,7 @@ impl Default for Values {
             pointing: None,
             node: None,
             camera_settings: None,
+            held: None,
             link_status: LinkStatus::default(),
             aim: None,
             aim_measured: false,
@@ -1926,6 +1939,26 @@ impl Session {
         self.values.lock().expect("observing session").held_aim
     }
 
+    /// Send the scope node these values as fixed, in place of the session's automatic
+    /// ones, through the link's settings, a reconnection included.
+    pub fn hold_camera(&self, held: Held) {
+        let mut values = self.values.lock().expect("observing session");
+        values.held = Some(held);
+        self.changes.send_replace(values.link_config());
+    }
+
+    /// Send the session's own camera settings again.
+    pub fn release_camera(&self) {
+        let mut values = self.values.lock().expect("observing session");
+        values.held = None;
+        self.changes.send_replace(values.link_config());
+    }
+
+    /// The focus aid's run-only hold, absent when no automatic value is held.
+    pub fn held_camera(&self) -> Option<Held> {
+        self.values.lock().expect("observing session").held
+    }
+
     /// Validate the entire edit and persist it before changing any field.
     /// A new minimum altitude also reaches a running tracker, so raising it above
     /// the target ends tracking as `too_low` on the tracker's next check (FR-007).
@@ -1982,9 +2015,21 @@ impl Session {
 
 impl Values {
     fn link_config(&self) -> LinkConfig {
+        let mut settings = self.camera_settings.clone().unwrap_or_default();
+        if let Some(held) = self.held {
+            if let Some(value) = held
+                .exposure_ms
+                .filter(|_| settings.exposure_ms.number().is_none())
+            {
+                settings.exposure_ms = CameraValue::Fixed(value);
+            }
+            if let Some(value) = held.gain.filter(|_| settings.gain.number().is_none()) {
+                settings.gain = CameraValue::Fixed(value);
+            }
+        }
         LinkConfig {
             node: self.node.clone(),
-            settings: self.camera_settings.clone().unwrap_or_default(),
+            settings,
         }
     }
     fn edited(&self, edit: SessionEdit) -> Result<Self, SessionError> {
