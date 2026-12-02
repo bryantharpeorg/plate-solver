@@ -270,6 +270,15 @@ pub struct OutOfRange {
     pub max: f64,
 }
 
+/// The latest star frame's values made under automatic control (062 FR-004).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AutoNow {
+    /// The exposure, in ms, of the latest star frame whose `settings` carry no exposure.
+    pub exposure_ms: Option<f64>,
+    /// The gain of the latest star frame whose `settings` carry no gain.
+    pub gain: Option<f64>,
+}
+
 /// Health and telemetry of the current scope link; clocks are supplied by the caller.
 #[derive(Debug, Clone, Default)]
 pub struct LinkStatus {
@@ -283,6 +292,8 @@ pub struct LinkStatus {
     pub camera: Option<proto::CameraInfo>,
     /// Latest received centroid count.
     pub stars: Option<usize>,
+    /// Latest values used by automatic control, retained while a control is fixed.
+    pub auto_now: AutoNow,
     /// Stored controls sent as automatic for this camera.
     pub out_of_range: Vec<OutOfRange>,
     /// Total heartbeat replies recorded by this manager.
@@ -686,6 +697,12 @@ async fn active(
                 };
                 status.last_frame_at = Some(clock.now());
                 status.stars = Some(frame.centroids.len());
+                if frame.settings.as_ref().and_then(|settings| settings.exposure_ms).is_none() {
+                    status.auto_now.exposure_ms = Some(frame.exposure_ms);
+                }
+                if frame.settings.as_ref().and_then(|settings| settings.gain).is_none() {
+                    status.auto_now.gain = Some(frame.gain);
+                }
                 frame_tx.send_replace(Some(frame));
                 publish(session, status_tx, status);
             }

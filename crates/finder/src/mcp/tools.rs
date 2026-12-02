@@ -1082,7 +1082,7 @@ impl Console {
         CallToolResult::structured(json!({"focus": self.state.finder_focus().view()}))
     }
 
-    #[tool(description = "Start or stop the finder camera's focus aid, as POST and DELETE /api/finder-camera/focus do: raw frames of the finder camera measured beside the live solve, which goes on. It moves nothing and changes no setting: the observer turns the finder camera's focuser. The finder camera's exposure and gain must be fixed first, on Setup; a change of either ends the run. Read get_finder_focus every few seconds.",
+    #[tool(description = "Start or stop the finder camera's focus aid, as POST and DELETE /api/finder-camera/focus do: raw frames of the finder camera measured beside the live solve, which goes on. It moves nothing and changes no setting of the observing session: the observer turns the finder camera's focuser. While it runs, the console holds an automatic exposure or gain at the value it was using; a change made by the observer ends the run. Read get_finder_focus every few seconds.",
         input_schema = rmcp::handler::server::common::schema_for_input::<FinderFocusArguments>().expect("finder camera focus schema"),
         output_schema = object_schema())]
     async fn set_finder_focus(&self, arguments: JsonObject) -> CallToolResult {

@@ -103,6 +103,7 @@ pub mod live;
 pub mod mcp;
 pub mod mount_sky;
 pub mod nudge;
+pub mod overrides;
 pub mod planets;
 pub mod pushto;
 pub mod recording;
