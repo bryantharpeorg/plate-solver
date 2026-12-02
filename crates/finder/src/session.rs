@@ -777,6 +777,10 @@ struct Values {
     source: PointingSource,
     frame_id: Option<u64>,
     field: Option<LiveField>,
+    /// Receipt times of uninterrupted fresh / stale live-pointing reports (062).
+    /// Run-only, including reports with fewer than ten stars.
+    solving_since: Option<f64>,
+    failing_since: Option<f64>,
     setup: setup::Record,
 }
 
@@ -809,6 +813,8 @@ impl Default for Values {
             source: PointingSource::Upload,
             frame_id: None,
             field: None,
+            solving_since: None,
+            failing_since: None,
             setup: setup::Record::default(),
         }
     }
@@ -1876,6 +1882,20 @@ impl Session {
     /// Note receipt, including frames dropped while solving.
     pub(crate) fn receive_live_frame(&self, stars: usize, time: f64, range: &Range) {
         let mut values = self.values.lock().expect("observing session");
+        // Use the live pointing itself, never the model's counted pointing. This
+        // is the same five-second age rule as push-to, at receipt rather than read.
+        let fresh = values.source == PointingSource::Live
+            && values
+                .pointing
+                .as_ref()
+                .is_some_and(|pointing| time - pointing.time <= 5.0);
+        if fresh {
+            values.solving_since.get_or_insert(time);
+            values.failing_since = None;
+        } else {
+            values.failing_since.get_or_insert(time);
+            values.solving_since = None;
+        }
         let field = values.field.get_or_insert_with(|| {
             let mut field = LiveField {
                 fov_deg: None,
@@ -1893,6 +1913,13 @@ impl Session {
         if stars >= 10 {
             field.unsolved_since.get_or_insert(time);
         }
+    }
+
+    /// First receipt of each uninterrupted run: fresh live pointings, or none
+    /// fresh (062 FR-014, FR-025). These instants are never persisted.
+    pub fn live_runs(&self) -> (Option<f64>, Option<f64>) {
+        let values = self.values.lock().expect("observing session");
+        (values.solving_since, values.failing_since)
     }
 
     /// Refresh the database in use after the frame's tries, before its report snapshot.

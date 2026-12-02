@@ -119,6 +119,7 @@ pub struct AppState {
     live: Option<Arc<Live>>,
     recordings: Option<Arc<Recorder>>,
     finder_focus: Arc<crate::finder_focus::FinderFocus>,
+    pub(crate) second_sync: Arc<Mutex<crate::setup::SecondSync>>,
     status: Arc<crate::status::Board>,
     /// The imaging camera's frame for the nudge arrows, kept from the latest imaging
     /// solve that solved (055 FR-005).
@@ -165,6 +166,7 @@ impl AppState {
             live: None,
             recordings: None,
             finder_focus: Arc::default(),
+            second_sync: Arc::default(),
             status: Arc::default(),
             nudge_kept: Arc::default(),
             imaging: None,
@@ -1131,7 +1133,13 @@ async fn second_sync(
     State(state): State<AppState>,
     _write: SessionWrite,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    start_motion(&state, "page", "second_sync", || async {
+    start_second_sync(&state, "page").await?;
+    Ok(Json(serde_json::json!({"started": true})))
+}
+
+/// Start the page's second sync and retain only this run's terminal reason.
+pub(crate) async fn start_second_sync(state: &AppState, by: &'static str) -> Result<(), ApiError> {
+    start_motion(state, by, "second_sync", || async {
         let goto = state
             .goto
             .as_ref()
@@ -1141,7 +1149,38 @@ async fn second_sync(
             .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
     })
     .await?;
-    Ok(Json(serde_json::json!({"started": true})))
+    let mut second = state.second_sync.lock().expect("second sync");
+    if let Some(watch) = second.watch.take() {
+        watch.abort();
+    }
+    second.reason = None;
+    let kept = Arc::downgrade(&state.second_sync);
+    let goto = Arc::downgrade(state.goto.as_ref().expect("second sync started"));
+    second.watch = Some(tokio::spawn(async move {
+        loop {
+            // Weak references let dropping the console cancel the watch as well.
+            let progress = goto.upgrade().and_then(|goto| goto.progress());
+            let Some(progress) = progress else { return };
+            if matches!(progress.state, "done" | "failed" | "halted") {
+                if let Some(kept) = kept.upgrade() {
+                    kept.lock().expect("second sync").reason = match progress.state {
+                        "failed" => Some(format!(
+                            "The second sync failed: {}",
+                            progress.reason.as_deref().unwrap_or_default()
+                        )),
+                        "halted" => Some(format!(
+                            "The second sync was halted: {}",
+                            progress.reason.as_deref().unwrap_or_default()
+                        )),
+                        _ => None,
+                    };
+                }
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }));
+    Ok(())
 }
 
 #[derive(Deserialize)]

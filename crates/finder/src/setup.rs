@@ -15,6 +15,22 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
+use tokio::task::JoinHandle;
+
+/// This console's latest second sync, never persisted in the setup record.
+#[derive(Default)]
+pub(crate) struct SecondSync {
+    pub(crate) reason: Option<String>,
+    pub(crate) watch: Option<JoinHandle<()>>,
+}
+
+impl Drop for SecondSync {
+    fn drop(&mut self) {
+        if let Some(watch) = self.watch.take() {
+            watch.abort();
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -170,8 +186,41 @@ pub async fn checklist(state: &AppState) -> SetupView {
     if let Some(kind) = record.kind {
         let night = tonight(view.site, now);
         let after = record.again_at.filter(|at| *at >= night).unwrap_or(night);
+        let (solving_since, failing_since) = session.live_runs();
+        let focus = state.finder_focus().view();
+        let mut times = record.times;
+        if focus.as_ref().is_some_and(|focus| {
+            focus.ended == Some("stopped") && focus.readings > 0 && focus.since >= after
+        }) && times.finder_focus.is_none_or(|at| at < after)
+        {
+            times.finder_focus = Some(now);
+        }
+        if let Some(at) = solving_since.map(|since| since + 30.0) {
+            if at <= now && at >= after && times.solving.is_none_or(|old| old < after) {
+                times.solving = Some(at);
+            }
+        }
+        if times != record.times {
+            if let Err(error) = session.update_setup(|record| {
+                record.times.finder_focus = times.finder_focus;
+                record.times.solving = times.solving;
+            }) {
+                eprintln!("could not persist setup's live evidence: {error}");
+            }
+            record.times = times;
+        }
+        let model = session.model(now);
         steps.push(equipment(&status, kind, &record, night));
-        steps.push(pending(StepId::FinderFocus, "Solves may fail."));
+        let mut focus = pending(StepId::FinderFocus, "Solves may fail.");
+        let focused = times.finder_focus.is_some_and(|at| at >= after);
+        if focused || times.solving.is_some_and(|at| at >= after) {
+            focus.state = "done";
+            focus.reason = None;
+            if !focused {
+                focus.note = Some("Good enough · focus anyway?");
+            }
+        }
+        steps.push(focus);
         let mut first = pending(StepId::FirstSolve, "No push-to; no GoTo.");
         let solved = if record.push_to_only {
             first.note = Some("Push-to only");
@@ -179,22 +228,31 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 pointing.source == PointingSource::Live && pointing.time >= after
             })
         } else {
-            session
-                .model(now)
-                .syncs
-                .iter()
-                .any(|sync| sync.time >= after)
+            model.syncs.iter().any(|sync| sync.time >= after)
         };
         if solved {
             first.state = "done";
             first.reason = None;
+        } else if failing_since.is_some_and(|since| now - since >= 30.0)
+            && status
+                .row("finder_camera")
+                .is_some_and(|row| row.state != PartState::Down)
+        {
+            first.reason = Some(failing_reason(&session, now));
         }
         steps.push(first);
         if !record.push_to_only {
-            steps.push(pending(
+            let mut improve = pending(
                 StepId::ImproveGoto,
                 "GoTos land a few degrees off before they correct.",
-            ));
+            );
+            if model.base_tilt.is_some() {
+                improve.state = "done";
+                improve.reason = None;
+            } else if let Some(reason) = &state.second_sync.lock().expect("second sync").reason {
+                improve.reason = Some(reason.clone());
+            }
+            steps.push(improve);
         }
         if kind == Kind::Imaging {
             steps.push(pending(
@@ -254,6 +312,29 @@ pub async fn checklist(state: &AppState) -> SetupView {
             },
         ],
     }
+}
+
+fn failing_reason(session: &crate::session::Session, now: f64) -> String {
+    let mut words = vec!["Solves failing".to_owned()];
+    for entry in crate::overrides::view(session, now).overrides {
+        if !entry.is_override {
+            continue;
+        }
+        let (name, unit) = match entry.setting {
+            "finder_camera.exposure_ms" => ("exposure", " ms"),
+            "finder_camera.gain" => ("gain", ""),
+            "finder_camera.sigma" => ("σ", ""),
+            _ => unreachable!("the three finder camera settings"),
+        };
+        let value = entry.value.as_f64().expect("numeric override");
+        let recommended = entry.auto_now.or_else(|| entry.recommended.as_f64());
+        let recommended =
+            recommended.map_or_else(|| "automatic".to_owned(), |value| format!("{value}{unit}"));
+        words.push(format!(
+            "{name} is your {value}{unit}, recommended {recommended}"
+        ));
+    }
+    words.join(" · ")
 }
 
 fn pending(id: StepId, words: &str) -> Step {
