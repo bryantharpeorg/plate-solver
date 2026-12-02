@@ -11,6 +11,7 @@ use axum::{
 };
 use finder::{
     imaging::{
+        run::{console, script::Script},
         simulated::SimulatedSolver,
         solver::{
             ImagingSolver, MeasureFuture, Region, SolveFrame, SolveFuture, SolveHint, StarMeasure,
@@ -41,6 +42,18 @@ fn star_rig(root: &Path) -> Rig {
 }
 
 fn star_rig_with_solver(root: &Path, solver: Option<Arc<dyn ImagingSolver>>) -> Rig {
+    let (state, sim) = star_state(root, solver, false);
+    Rig {
+        app: finder::router(state),
+        sim,
+    }
+}
+
+fn star_state(
+    root: &Path,
+    solver: Option<Arc<dyn ImagingSolver>>,
+    for_run: bool,
+) -> (AppState, Simulator) {
     let sim = Simulator::new(
         support::DB.clone(),
         Site::default(),
@@ -65,7 +78,11 @@ fn star_rig_with_solver(root: &Path, solver: Option<Arc<dyn ImagingSolver>>) -> 
             Ok::<_, std::io::Error>(client)
         }
     });
-    let session = Session::default();
+    let session = if for_run {
+        Session::with_state_file(root.join("session.json")).unwrap()
+    } else {
+        Session::default()
+    };
     session
         .edit(
             serde_json::from_value(json!({
@@ -75,6 +92,14 @@ fn star_rig_with_solver(root: &Path, solver: Option<Arc<dyn ImagingSolver>>) -> 
             support::START,
         )
         .unwrap();
+    if for_run {
+        session
+            .edit(
+                serde_json::from_value(json!({"site": {"lat_deg": 40, "lon_deg": -75}})).unwrap(),
+                support::START,
+            )
+            .unwrap();
+    }
     let state = AppState::shared(support::DB.clone(), Samples::default())
         .with_session(session)
         .with_clock(Arc::new(support::ConsoleClock(sim.clock().clone())))
@@ -82,8 +107,26 @@ fn star_rig_with_solver(root: &Path, solver: Option<Arc<dyn ImagingSolver>>) -> 
         .with_live()
         .with_imaging(root)
         .with_imaging_solver(solver.unwrap_or_else(|| Arc::new(SimulatedSolver::new(sim.clone()))));
+    (state, sim)
+}
+
+/// 041's own-parts run rig: the star camera, persisted session, known scale
+/// and 2% measurement noise (seed 7); only motion, solving and stacking are
+/// scripted. The console owns the camera and focus steps.
+fn run_rig(root: &Path) -> Rig {
+    let (state, sim) = star_state(root, None, true);
+    sim.set_focus_error(0.0);
+    let state = state
+        .with_focal_length_mm(1800.0)
+        .with_imaging_solver(Arc::new(
+            SimulatedSolver::new(sim.clone()).with_measure_noise(7, 0.02),
+        ));
+    let script = Script::new();
+    let mut steps = script.steps();
+    steps.camera = console::camera(&state);
+    steps.focus = console::focus(&state);
     Rig {
-        app: finder::router(state),
+        app: finder::router(state.with_imaging_run_steps(steps)),
         sim,
     }
 }
@@ -689,4 +732,139 @@ async fn field_read_is_visible_and_a_second_stop_cancels_it() {
     assert!(end["focus"].get("record").is_none());
     assert_eq!(stopping.await.unwrap().0, StatusCode::OK);
     assert!(!scratch.0.join("focus.json").exists());
+}
+
+fn assert_sparse_check(view: &Value) {
+    let focus = &view["focus"];
+    let aid = &focus["aid"];
+    assert_eq!(aid["state"], "ended");
+    assert_eq!(aid["ended_reason"], "done");
+    assert_eq!(aid["check"], true);
+    assert_eq!(aid["whole_sensor"], true);
+    assert_eq!(aid["readings"], 3);
+    assert_eq!(aid["median"]["value"], 15.6);
+    assert_eq!(aid["verdict"], "no_record");
+    assert!(focus.get("record").is_none());
+    assert_eq!(view["settings"]["roi"]["width"], 1236);
+}
+
+/// US6-S1: the too-sparse tile is not counted; three whole-sensor samples
+/// settle. Oracle: SparseSolver's exact 15.6 px, and the fixed region's file
+/// remains byte-for-byte identical, with no record noted by the check.
+#[tokio::test(start_paused = true)]
+async fn sparse_check_reads_the_whole_sensor_and_keeps_the_fixed_region() {
+    let scratch = Scratch::new("focus-star-check-fixed");
+    let rig = star_rig_with_solver(&scratch.0, Some(Arc::new(SparseSolver)));
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, _) = support::request(
+        &rig.app,
+        "POST",
+        FOCUS,
+        json!({"tile": {"col": 1, "row": 1}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    wait_until(&rig.app, |v| v["focus"]["aid"]["last"]["stars"] == 3).await;
+    let (status, before) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(before["focus"]["aid"].get("whole_sensor").is_none());
+    let saved = std::fs::read(scratch.0.join("focus.json")).unwrap();
+
+    let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({"check": true})).await;
+    assert_eq!(status, StatusCode::OK);
+    let end = wait_until(&rig.app, |v| v["focus"]["aid"]["state"] == "ended").await;
+    assert_sparse_check(&end);
+    assert_eq!(end["focus"]["region"]["source"], "fixed");
+    assert_eq!(end["focus"]["region"], before["focus"]["region"]);
+    assert_eq!(std::fs::read(scratch.0.join("focus.json")).unwrap(), saved);
+}
+
+/// US6-S2: no measurable tile starts the check on whole-sensor readings.
+/// Oracle: the sparse solver's exact 15.6 px, three samples to settle, and
+/// no region or record ever persisted.
+#[tokio::test(start_paused = true)]
+async fn sparse_check_without_a_kept_region_reads_the_whole_sensor() {
+    let scratch = Scratch::new("focus-star-check-no-region");
+    let rig = star_rig_with_solver(&scratch.0, Some(Arc::new(SparseSolver)));
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({"check": true})).await;
+    assert_eq!(status, StatusCode::OK);
+    let end = wait_until(&rig.app, |v| v["focus"]["aid"]["state"] == "ended").await;
+    assert_sparse_check(&end);
+    assert!(end["focus"].get("region").is_none());
+    assert!(!scratch.0.join("focus.json").exists());
+}
+
+/// US6-S3: a run's pause follows one star without reading the field at close.
+/// Oracle: the simulator's H(0), within 2% when recording; its defocus makes
+/// a check clearly_out, and refocusing makes the run's next check good.
+/// The persisted found region, including frame_id and at, is exactly equal.
+#[tokio::test(start_paused = true)]
+async fn run_pause_follows_a_star_and_resume_keeps_the_regions_frame_and_time() {
+    let scratch = Scratch::new("focus-star-run-pause");
+    let rig = run_rig(&scratch.0);
+    wait_until(&rig.app, |v| v["state"] == "ready").await;
+    // for_run is internal, never accepted from a request body.
+    let (status, _) = support::request(
+        &rig.app,
+        "POST",
+        FOCUS,
+        json!({"star": true, "for_run": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    let recorded = wait_until(&rig.app, |v| v["focus"]["record"]["tonight"].is_object()).await;
+    let value = recorded["focus"]["record"]["tonight"]["value"]
+        .as_f64()
+        .unwrap();
+    let expected = h(0.0) * 206_264.806 * (19.12 / 1000.0) / 1800.0;
+    assert!(
+        (value / expected - 1.0).abs() <= 0.02,
+        "{recorded}; expected {expected}"
+    );
+    let (status, _) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    let file = scratch.0.join("focus.json");
+    let before: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let region = &before["region"];
+    assert_eq!(region["source"], "found");
+    assert!(region["frame_id"].is_u64());
+    assert!(region["at"].is_number());
+
+    rig.sim.set_focus_error(3.0);
+    let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({"check": true})).await;
+    assert_eq!(status, StatusCode::OK);
+    let checked = wait_until(&rig.app, |v| v["focus"]["aid"]["state"] == "ended").await;
+    assert_eq!(checked["focus"]["aid"]["verdict"], "clearly_out");
+    let (status, _) = support::request(&rig.app, "POST", "/api/imaging/run", json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    let paused = wait_until(&rig.app, |v| {
+        v["run"]["state"] == "focus_pause"
+            && v["focus"]["aid"]["state"] == "running"
+            && (v["focus"]["aid"]["star"]["held"] == 5 || v["focus"]["aid"]["median"].is_object())
+    })
+    .await;
+    assert_eq!(paused["focus"]["aid"]["star"]["held"], 5);
+    assert_eq!(paused["focus"]["aid"]["star"]["picks"], 1);
+    assert_eq!(paused["settings"]["roi"]["width"], 256);
+
+    rig.sim.set_focus_error(0.0);
+    let (status, _) = support::request(
+        &rig.app,
+        "POST",
+        "/api/imaging/run/continue",
+        json!({"anyway": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let resumed = wait_until(&rig.app, |v| v["run"]["state"] == "stacking").await;
+    assert_eq!(resumed["run"]["focus"]["verdict"], "good");
+    assert_eq!(resumed["focus"]["aid"]["check"], true);
+    assert!(resumed["focus"]["aid"].get("field").is_none());
+    let after: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(&after["region"], region);
+    let (status, _) = support::request(&rig.app, "DELETE", "/api/imaging/run", json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
 }

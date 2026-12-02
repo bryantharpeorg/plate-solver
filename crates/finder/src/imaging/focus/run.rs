@@ -55,6 +55,10 @@ pub struct FocusAsk {
     /// Follow one focus star, starting with binned whole-sensor frames.
     #[serde(default)]
     pub star: bool,
+    /// An imaging run's star window closes without reading the field (066 FR-020).
+    /// Only the run's console adapter can ask for this, never a request body.
+    #[serde(skip)]
+    pub for_run: bool,
     /// With `check` the aid runs a focus check, which stops by itself with a
     /// verdict and notes nothing in the record (FR-026).
     #[serde(default)]
@@ -156,6 +160,10 @@ pub struct AidView {
     pub field: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whole: Option<WholeView>,
+    /// A check reads the whole sensor after finding too few stars in a tile
+    /// (066 FR-019). The kept region is unchanged.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub whole_sensor: bool,
     /// Console Unix seconds at the start.
     pub since: f64,
     pub exposure_ms: f64,
@@ -373,6 +381,7 @@ struct Run {
     star: Option<StarRun>,
     field: bool,
     whole: Option<WholeView>,
+    whole_sensor: bool,
     /// Rough and window frames, never reset by a pick (066 FR-010).
     star_frames: u64,
     /// Pick another star on the next Rough frame (066 FR-015).
@@ -419,6 +428,7 @@ impl Run {
             star: None,
             field: false,
             whole: None,
+            whole_sensor: false,
             star_frames: 0,
             repick: false,
             picked: Vec::new(),
@@ -573,6 +583,7 @@ impl Imaging {
             camera,
             check: ask.check,
             star: ask.star,
+            for_run: ask.for_run,
             find: ask.find,
             tile,
             exposure_ms: ask.exposure_ms.unwrap_or(FOCUS_EXPOSURE_MS),
@@ -664,6 +675,7 @@ struct Config {
     /// Whether this run is a focus check (FR-026).
     check: bool,
     star: bool,
+    for_run: bool,
     find: bool,
     tile: Option<Tile>,
     exposure_ms: f64,
@@ -747,7 +759,7 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         let field = {
             let mut held = imaging.state.lock().expect("imaging state");
             let run = held.focus.run.as_mut().expect("the run");
-            if end.reason == "stopped" && run.stop && run.stage == Some("fine") {
+            if !config.for_run && end.reason == "stopped" && run.stop && run.stage == Some("fine") {
                 run.stop = false;
                 run.field = true;
                 run.stage = None;
@@ -797,6 +809,12 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                     (best, false)
                 }
                 Ok(Found::FarOut(far_out)) => (far_out, true),
+                Ok(Found::Whole(reading)) if config.check => {
+                    return with(
+                        whole_sensor_check(imaging, lease, config, root, Some(reading)).await,
+                        remembered,
+                    );
+                }
                 Ok(Found::None | Found::Whole(_)) => {
                     return Ended {
                         reason: "no_region",
@@ -832,6 +850,14 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
             Ok(read) => read,
             Err(end) => return with(end, remembered),
         };
+        if config.check && matches!(read, Err(Unmeasurable::TooFewStars { .. })) {
+            // The sparse tile contributes no sample. Continue on whole frames,
+            // keeping the region and judging against the same record (066 FR-019).
+            return with(
+                whole_sensor_check(imaging, lease, config, root, None).await,
+                remembered,
+            );
+        }
         // f to h: one critical section, no await inside it. `at` is the middle
         // of the exposure, and `alt` the altitude Track's target had then (054).
         let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
@@ -865,6 +891,53 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                 return with(Ended::failed(refusal.message), remembered);
             }
             set_lifecycle(imaging, "running");
+        }
+    }
+}
+
+/// A check's whole-sensor fallback (066 FR-019), with the search frame's
+/// reading as its first sample when no tile was found. The check's ordinary
+/// settlement, unmeasurable and frame-count limits apply; nothing is noted.
+async fn whole_sensor_check(
+    imaging: &Arc<Imaging>,
+    lease: &Lease,
+    config: &Config,
+    root: &Path,
+    mut first: Option<FocusReading>,
+) -> Ended {
+    let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
+    if let Err(refusal) = lease.set(edit(config.exposure_ms, b0, None, false)).await {
+        return Ended::failed(refusal.message);
+    }
+    {
+        let mut held = imaging.state.lock().expect("imaging state");
+        let run = held.focus.run.as_mut().expect("the run");
+        run.whole_sensor = true;
+        run.provisional = None;
+        run.lifecycle = "running";
+    }
+    loop {
+        if stop_asked(imaging) {
+            return Ended::stopped();
+        }
+        let (read, id, at) = match first.take() {
+            Some(reading) => (Ok(reading), reading.frame_id, reading.at),
+            None => {
+                let frame = match one_frame(imaging, lease, root).await {
+                    Ok(frame) => frame,
+                    Err(end) => return end,
+                };
+                let read = match read_frame(imaging, config, root, &frame).await {
+                    Ok(read) => read,
+                    Err(end) => return end,
+                };
+                let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
+                (read, frame.id, at)
+            }
+        };
+        let settled = note(imaging, &read, id, at, altitude(imaging, at));
+        if check_ends(imaging, settled.is_some(), read.is_err()) {
+            return Ended::done();
         }
     }
 }
@@ -1790,6 +1863,7 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
                 }),
             field: run.field,
             whole: run.whole,
+            whole_sensor: run.whole_sensor,
             since: run.since,
             exposure_ms: run.exposure_ms,
             readings: run.aid.readings() + run.star_frames,
