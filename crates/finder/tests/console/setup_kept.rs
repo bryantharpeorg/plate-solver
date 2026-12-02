@@ -13,8 +13,11 @@ use axum::{
     Router,
 };
 use finder::{
-    imaging::simulated::SimulatedSolver, samples::Samples, session::Session,
-    simulate::SimulationTransport, AppState,
+    imaging::simulated::SimulatedSolver,
+    samples::Samples,
+    session::{FixedClock, Session},
+    simulate::SimulationTransport,
+    AppState,
 };
 use serde_json::{json, Value};
 use simulator::{mount::SimMount, Optics, SimNode};
@@ -69,6 +72,11 @@ async fn ready(app: &Router) {
 async fn skips_pass_the_next_step_leave_goto_reachable_and_reset_clears_only_marks() {
     let scratch = Scratch::new("setup-skip");
     seed(&scratch.0, true);
+    let mut saved = stored(&scratch.0);
+    saved["aim"] = json!({"x":700.0,"y":420.0});
+    saved["setup"] = json!({"kind":"visual","kind_set_at":live::START,
+        "times":{"aim":live::START}});
+    fs::write(scratch.0.join("session.json"), saved.to_string()).unwrap();
     let app = sim_console(&scratch.0).await;
     ok(&app, "PUT", "/api/setup/kind", json!({"kind":"visual"})).await;
     ready(&app).await;
@@ -82,14 +90,20 @@ async fn skips_pass_the_next_step_leave_goto_reachable_and_reset_clears_only_mar
     assert_eq!(passed["setup"]["next"], Value::Null);
     assert_eq!(passed["setup"]["counts"]["done"], 2);
     let unskipped = act(&app, "line_up", "unskip").await;
-    assert_eq!(unskipped["setup"]["next"], "line_up");
-    assert_eq!(step(&unskipped, "line_up")["state"], "not_done");
+    assert_eq!(unskipped["setup"]["next"], Value::Null);
+    assert_eq!(step(&unskipped, "line_up")["state"], "done");
     act(&app, "line_up", "skip").await;
     ok(&app, "POST", "/api/goto", Value::Null).await;
     ok(&app, "POST", "/api/stop", Value::Null).await;
     until(&app, "/api/session", |v| v["goto"]["state"] == "halted").await;
+    // Freeze new sync evidence before comparing the reset's retained model.
+    ok(&app, "POST", "/api/sim/frames", json!({"running":false})).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
     let before = get(&app, "/api/session").await;
     assert_eq!(before["target"]["id"], "NGC 1976");
+    assert!(before["model"]["syncs"].as_u64().unwrap() > 0);
+    assert_eq!(before["aim"]["x"], 700.0);
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let response = app
         .clone()
         .oneshot(
@@ -108,11 +122,71 @@ async fn skips_pass_the_next_step_leave_goto_reachable_and_reset_clears_only_mar
     let reset: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
     assert_eq!(step(&reset, "line_up")["state"], "not_done");
+    let record = stored(&scratch.0)["setup"].clone();
+    assert!(record.get("skips").is_none());
+    assert!(record.get("redos").is_none());
+    assert!(record["again_at"].as_f64().unwrap() > live::START);
     let after = get(&app, "/api/session").await;
     for key in ["model", "site", "aim"] {
         assert_eq!(after[key], before[key], "{key}");
     }
     assert_eq!(after["target"]["id"], before["target"]["id"]);
+}
+
+#[tokio::test]
+async fn old_marks_are_ignored_without_rewriting_them_and_reset_is_transactional() {
+    let scratch = Scratch::new("setup-kept-marks");
+    seed(&scratch.0, true);
+    let mut saved = stored(&scratch.0);
+    saved["target"] = json!("NGC 1976");
+    saved["aim"] = json!({"x":700.0,"y":420.0});
+    saved["setup"] = json!({"kind":"visual","kind_set_at":EARLIER,
+        "times":{"site":EARLIER,"aim":EARLIER},
+        "skips":{"line_up":EARLIER,"first_solve":EARLIER},
+        "redos":{"equipment":{"at":EARLIER+1.0},"line_up":{"at":EARLIER+1.0}}});
+    let file = scratch.0.join("session.json");
+    fs::write(&file, saved.to_string()).unwrap();
+    let app = finder::router(
+        AppState::shared(live::DB.clone(), Samples::default())
+            .with_session(Session::with_state_file(file.clone()).unwrap())
+            .with_clock(Arc::new(FixedClock(live::START))),
+    );
+    let bytes = fs::read(&file).unwrap();
+    let before = get(&app, SETUP).await;
+    assert_eq!(step(&before, "first_solve")["state"], "not_done");
+    assert_eq!(step(&before, "line_up")["state"], "not_done");
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    for body in [
+        json!({}),
+        json!({"what":1}),
+        json!({"what":"setup","extra":true}),
+    ] {
+        let (code, _) = live::request(&app, "POST", "/api/setup/reset", body).await;
+        assert_eq!(code, 400);
+        assert_eq!(fs::read(&file).unwrap(), bytes);
+    }
+    let (code, error) =
+        live::request(&app, "POST", "/api/setup/reset", json!({"what":"bogus"})).await;
+    assert_eq!(code, 400);
+    assert_eq!(error["error"], "unknown reset \"bogus\"");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    let (code, error) =
+        live::request(&app, "POST", "/api/setup/reset", json!({"what":"setup"})).await;
+    assert_eq!(code, 500);
+    assert!(!error["error"].as_str().unwrap().is_empty());
+    assert_eq!(get(&app, SETUP).await, before);
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, &bytes).unwrap();
+    let reset = ok(&app, "POST", "/api/setup/reset", json!({"what":"setup"})).await;
+    // Start setup again keeps earlier results, even while clearing their redo marks.
+    assert_eq!(step(&reset, "line_up")["state"], "done");
+    assert_eq!(step(&reset, "line_up")["kept"]["from"], EARLIER);
+    let record = stored(&scratch.0)["setup"].clone();
+    assert!(record.get("skips").is_none());
+    assert!(record.get("redos").is_none());
+    assert_eq!(record["again_at"], live::START);
+    assert_eq!(record["times"], saved["setup"]["times"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -338,6 +412,7 @@ async fn focus_record_redo_needs_a_new_verdict_and_evidence_cannot_be_undone() {
     let kept = act(&app, "imaging_focus", "keep").await;
     assert_eq!(step(&kept, "imaging_focus")["state"], "done");
     act(&app, "imaging_focus", "redo").await;
+    let redo = stored(&scratch.0)["setup"]["redos"].clone();
     tokio::time::sleep(Duration::from_secs(1)).await;
     ok(&app, "POST", "/api/imaging/focus", json!({"check":true})).await;
     until(&app, "/api/imaging", |v| {
@@ -348,6 +423,8 @@ async fn focus_record_redo_needs_a_new_verdict_and_evidence_cannot_be_undone() {
         step(&get(&app, SETUP).await, "imaging_focus")["state"],
         "done"
     );
+    // New evidence satisfies a redo; checklist reads keep the stored mark intact.
+    assert_eq!(stored(&scratch.0)["setup"]["redos"], redo);
     // Re-reading the old good verdict must not silently undo a later redo.
     act(&app, "imaging_focus", "redo").await;
     assert_eq!(

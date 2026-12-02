@@ -229,12 +229,6 @@ pub async fn checklist(state: &AppState) -> SetupView {
                         if times.imaging_focus.is_none_or(|at| at <= aid.since) {
                             times.imaging_focus = Some(aid.since);
                         }
-                        if redos
-                            .get(&StepId::ImagingFocus)
-                            .is_some_and(|redo| redo.at < aid.since)
-                        {
-                            redos.remove(&StepId::ImagingFocus);
-                        }
                     }
                     Some("clearly_out")
                         if times.imaging_focus.is_none_or(|at| at <= aid.since)
@@ -715,6 +709,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/setup", get(read))
         .route("/api/setup/kind", put(write_kind))
         .route("/api/setup/steps/{id}", post(write_step))
+        .route("/api/setup/reset", post(write_reset))
 }
 
 async fn read(State(state): State<AppState>) -> Json<serde_json::Value> {
@@ -803,6 +798,41 @@ pub(crate) async fn act(state: &AppState, id: &str, action: &str) -> Result<Setu
                 record.redos.remove(&step);
             }
             _ => unreachable!("the action was checked before changing the record"),
+        })
+        .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    Ok(checklist(state).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ResetAsk {
+    pub(crate) what: String,
+}
+
+async fn write_reset(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    ask: Result<Json<ResetAsk>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ask = api::sim_json(ask)?;
+    Ok(Json(json!({"setup": reset(&state, &ask.what).await?})))
+}
+
+/// Re-open setup without clearing any observing result (FR-023).
+pub(crate) async fn reset(state: &AppState, what: &str) -> Result<SetupView, ApiError> {
+    if what != "setup" {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            format!("unknown reset {what:?}"),
+        ));
+    }
+    let now = state.clock.now();
+    state
+        .session()
+        .update_setup(|record| {
+            record.skips.clear();
+            record.redos.clear();
+            record.again_at = Some(now);
         })
         .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     Ok(checklist(state).await)
