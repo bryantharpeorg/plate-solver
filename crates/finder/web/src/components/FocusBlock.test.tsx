@@ -488,7 +488,7 @@ describe("the Focus block's states", () => {
     expect(statuses(focusRegion)).toContain("Focusing ended: the field was read once.");
     expect(
       block.getByText(
-        "Whole frame: 15.60 px over 11 stars. No ninth of the frame had five stars, so no focus region or record was kept.",
+        "Whole frame: 15.60 px over 11 stars. No ninth of the field had five stars, so no focus region or record was kept.",
       ),
     ).toBeTruthy();
     expect(block.getByRole("button", { name: "Focus" })).toBeTruthy();

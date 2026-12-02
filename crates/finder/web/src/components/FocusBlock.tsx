@@ -279,7 +279,7 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
         {done && recordLine != null && <p className="quiet">{recordLine}</p>}
         {done && aid.whole != null && (
           <p>
-            {`Whole frame: ${aid.whole.px.toFixed(2)} px over ${aid.whole.stars} stars. No ninth of the frame had five stars, so no focus region or record was kept.`}
+            {`Whole frame: ${aid.whole.px.toFixed(2)} px over ${aid.whole.stars} stars. No ninth of the field had five stars, so no focus region or record was kept.`}
           </p>
         )}
         {endedAlert != null && <p role="alert">{endedAlert}</p>}
