@@ -1474,6 +1474,15 @@ impl Session {
         self.values.lock().expect("observing session").link_status = status;
     }
 
+    /// Latest automatically controlled values received from the scope link, run-only.
+    pub fn auto_now(&self) -> crate::link::AutoNow {
+        self.values
+            .lock()
+            .expect("observing session")
+            .link_status
+            .auto_now
+    }
+
     /// Read all session fields together, using time from the application's clock.
     pub fn snapshot(&self, time: f64) -> SessionView {
         let mut values = self.values.lock().expect("observing session");

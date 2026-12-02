@@ -224,5 +224,8 @@ fn readme_names_the_finder_camera_focus_aid_and_its_tools() {
     let calibration = readme.find("\n## Calibration frames\n").unwrap();
     assert!(alignment < focusing && focusing < calibration);
     assert!(readme[focusing..calibration]
-        .contains("Set a fixed exposure and gain for the finder camera on Setup first."));
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .contains("The aid holds the finder camera's automatic exposure and gain while it runs, then returns them to automatic."));
 }

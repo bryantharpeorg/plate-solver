@@ -194,7 +194,7 @@ The Tools page's focus aid for the finder camera has two tools:
 - `set_finder_focus` takes `on` and nothing else; it starts or stops the aid as
   `POST` and `DELETE /api/finder-camera/focus` do and answers `{"focus": ...}`,
   or the route's refusal as a tool error. It moves nothing and changes no
-  setting: the observer turns the focuser.
+  setting of the observing session: the observer turns the focuser.
 
 The page's nudge arrows have one tool:
 
@@ -1431,12 +1431,11 @@ lease (see Focus). For the finder camera it is the finder camera's own focus
 aid: `POST /api/finder-camera/focus` starts it, `DELETE` stops it, and `GET`
 reads it.
 
-Set a fixed exposure and gain for the finder camera on Setup first. The aid
-refuses to start while either is automatic, and a run ends `failed` when the
-frames it measures change exposure or gain: the scope node's automatic
-exposure steps whenever the star count leaves 25 to 40, which turning the
-focuser does, and the star count beside the reading means something only at
-one exposure. After changing either, start the aid again.
+The aid holds the finder camera's automatic exposure and gain while it runs,
+then returns them to automatic. A run ends `failed` when the observer changes
+either during it: the scope node's automatic exposure steps whenever the star
+count leaves 25 to 40, which turning the focuser does, and the star count beside
+the reading means something only at one exposure.
 
 It asks the scope node for one raw frame after another (the raw frames of
 recordings, one star frame's pixels each, `width × height` bytes on the scope

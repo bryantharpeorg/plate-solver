@@ -62,6 +62,7 @@ mod link;
 mod live;
 mod model_docs;
 mod notices;
+mod overrides;
 mod pairing;
 mod pairing_docs;
 mod pairing_prompt;
