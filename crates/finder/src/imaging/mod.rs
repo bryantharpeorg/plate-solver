@@ -412,6 +412,13 @@ impl Default for Held {
 /// under (032 US3, FR-014).
 type LastSolve = ((f64, f64), Option<String>);
 
+/// Evidence not exposed by the imaging view (062 FR-016).
+#[derive(Default)]
+pub(crate) struct ChecklistReads {
+    pub(crate) focus_left: Option<String>,
+    pub(crate) focus_passed: bool,
+}
+
 /// The paired node's imaging camera as the console holds it: the task that
 /// follows the link and the state it keeps. Dropping the `Imaging` ends the task.
 pub struct Imaging {
@@ -449,6 +456,30 @@ impl Drop for Imaging {
 }
 
 impl Imaging {
+    /// Read the focus record as saved, without exposing its private parts or
+    /// holding an imaging guard while reading the file.
+    pub(crate) fn checklist_reads(&self) -> ChecklistReads {
+        let focus_left = self.focus_left();
+        let (camera, scale) = {
+            let held = self.state.lock().expect("imaging state");
+            (
+                held.camera.as_ref().map(relation::CameraId::from),
+                held.relation
+                    .view(None, false)
+                    .and_then(|view| view.scale)
+                    .map(|scale| scale.arcsec_per_px),
+            )
+        };
+        let mut kept = focus::Kept::new(self.root.join("focus.json"));
+        if let Some(camera) = camera {
+            kept.describe(camera);
+        }
+        ChecklistReads {
+            focus_left,
+            focus_passed: kept.record(self.clock.now(), scale).passed,
+        }
+    }
+
     /// Start the task that follows the link. Dropping the `Imaging` ends it.
     pub fn start(root: PathBuf, link: Arc<LinkManager>, clock: Arc<dyn Clock>) -> Arc<Self> {
         // The relation lives in `relation.json` in the imaging folder (FR-017),
