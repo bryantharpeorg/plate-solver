@@ -3,10 +3,13 @@
 //! checklist leaves the observing session's stored shape unchanged.
 
 use crate::api::{self, ApiError, AppState, SessionWrite};
+use crate::session::{PointingSource, Site};
+use crate::sky::{self, Observer};
+use crate::status::{self, State as PartState, StatusView, Viewer};
 use axum::{
-    extract::{rejection::JsonRejection, State},
+    extract::{rejection::JsonRejection, Path, State},
     http::StatusCode,
-    routing::{get, put},
+    routing::{get, post, put},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -146,15 +149,88 @@ pub struct SetupView {
 
 /// The one checklist computation shared by the routes and MCP tools (FR-010).
 pub async fn checklist(state: &AppState) -> SetupView {
-    let record = state.session().setup_record();
+    // Await the status reader before taking any session guard. Equipment reads
+    // only these rows: status remains the one judge of every part of the rig.
+    let status = status::read(state, Viewer::default()).await;
+    let session = state.session();
+    let now = state.clock.now();
+    let view = session.snapshot(now);
+    let mut record = session.setup_record();
+    if record.push_to_only
+        && status
+            .row("mount")
+            .is_some_and(|row| row.state == PartState::Up)
+    {
+        if let Err(error) = session.update_setup(|record| record.push_to_only = false) {
+            eprintln!("could not persist setup's mount choice: {error}");
+        }
+        record.push_to_only = false;
+    }
+    let mut steps = Vec::new();
+    if let Some(kind) = record.kind {
+        let night = tonight(view.site, now);
+        let after = record.again_at.filter(|at| *at >= night).unwrap_or(night);
+        steps.push(equipment(&status, kind, &record, night));
+        steps.push(pending(StepId::FinderFocus, "Solves may fail."));
+        let mut first = pending(StepId::FirstSolve, "No push-to; no GoTo.");
+        let solved = if record.push_to_only {
+            first.note = Some("Push-to only");
+            view.pointing.as_ref().is_some_and(|pointing| {
+                pointing.source == PointingSource::Live && pointing.time >= after
+            })
+        } else {
+            session
+                .model(now)
+                .syncs
+                .iter()
+                .any(|sync| sync.time >= after)
+        };
+        if solved {
+            first.state = "done";
+            first.reason = None;
+        }
+        steps.push(first);
+        if !record.push_to_only {
+            steps.push(pending(
+                StepId::ImproveGoto,
+                "GoTos land a few degrees off before they correct.",
+            ));
+        }
+        if kind == Kind::Imaging {
+            steps.push(pending(
+                StepId::ImagingFocus,
+                "The imaging run's focus check will pause.",
+            ));
+        }
+        steps.push(pending(
+            StepId::LineUp,
+            "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+        ));
+        if kind == Kind::Imaging {
+            let mut darks = pending(StepId::DarksFlats, "Subs stack uncalibrated.");
+            darks.optional = true;
+            steps.push(darks);
+        }
+    }
+    let next = steps
+        .iter()
+        .find(|step| step.state != "done" && step.state != "skipped")
+        .map(|step| step.id);
+    let counts = Counts {
+        done: steps
+            .iter()
+            .filter(|step| !step.optional && step.state == "done")
+            .count(),
+        of: steps.iter().filter(|step| !step.optional).count(),
+    };
     SetupView {
         kind: record.kind,
         kind_set_at: record.kind_set_at,
         needs_kind: record.kind.is_none(),
         simulated: state.simulator().is_some(),
-        steps: Vec::new(),
-        next: None,
-        counts: Counts { done: 0, of: 0 },
+        steps,
+        next,
+        counts,
         resets: vec![
             Reset {
                 what: "setup",
@@ -180,14 +256,160 @@ pub async fn checklist(state: &AppState) -> SetupView {
     }
 }
 
+fn pending(id: StepId, words: &str) -> Step {
+    Step {
+        id,
+        state: "not_done",
+        reason: Some(words.into()),
+        unavailable: Some(words.into()),
+        optional: false,
+        note: None,
+        check: None,
+        kept: None,
+        missing: None,
+        checks: None,
+        flats: None,
+    }
+}
+
+fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> Step {
+    let missing: Vec<_> = [
+        "site",
+        "scope_node",
+        "star_database",
+        "mount",
+        "imaging_camera",
+    ]
+    .into_iter()
+    .filter(|key| match *key {
+        "mount" if record.push_to_only => false,
+        "imaging_camera" if kind == Kind::Visual => false,
+        "site" | "star_database" => !status
+            .row(key)
+            .is_some_and(|row| row.state == PartState::Up),
+        _ => !status
+            .row(key)
+            .is_some_and(|row| row.state != PartState::Down),
+    })
+    .collect();
+    let reason = missing.first().map(|key| {
+        status.row(key).map_or_else(
+            || match *key {
+                "mount" => "No mount answers: 12 V before USB, or choose push-to only".into(),
+                "imaging_camera" => "Turn the imaging camera on before INDI starts".into(),
+                "star_database" => status
+                    .row("finder_camera")
+                    .expect("status always lists the finder camera")
+                    .words
+                    .clone(),
+                _ => unreachable!("status always lists the site and scope node"),
+            },
+            |row| row.words.clone(),
+        )
+    });
+    let mut step = pending(StepId::Equipment, "");
+    step.state = if missing.is_empty() {
+        "done"
+    } else {
+        "not_done"
+    };
+    step.reason = reason.clone();
+    step.unavailable = reason;
+    step.missing = Some(missing);
+    let mut checks = vec!["Covers off", "Level the base", "12 V before USB"];
+    if kind == Kind::Imaging {
+        checks.push("Imaging camera on before INDI starts");
+    }
+    step.checks = Some(checks);
+    if status
+        .row("site")
+        .is_some_and(|row| row.state == PartState::Up)
+        && record.times.site.is_none_or(|at| at < night)
+    {
+        step.kept = Some(Kept {
+            what: "site",
+            from: record.times.site,
+        });
+    }
+    step
+}
+
+/// The last solar upper transit, using the nightly model's ephemeris (FR-012).
+/// Without a site, evidence belongs to tonight for twelve hours.
+fn tonight(site: Option<Site>, now: f64) -> f64 {
+    let Some(site) = site else {
+        return now - 12.0 * 3600.0;
+    };
+    let mut observer = Observer {
+        lat: site.lat_deg,
+        lon: site.lon_deg,
+        time: now,
+    };
+    let transit = |observer: &Observer| {
+        let jd = sky::julian_date(observer.time.div_euclid(86_400.0) * 86_400.0);
+        let sun = crate::ephemeris::Position::Daily {
+            epoch_jd: jd,
+            coordinates: [-1.0, 0.0, 1.0].map(|offset| crate::ephemeris::sun(jd + offset)),
+            delta_t_seconds: 0.0,
+        };
+        crate::ephemeris::on_date(sun, observer, -0.83).transit
+    };
+    let mut noon = transit(&observer);
+    if noon > now {
+        observer.time -= 86_400.0;
+        noon = transit(&observer);
+    }
+    noon
+}
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/setup", get(read))
         .route("/api/setup/kind", put(write_kind))
+        .route("/api/setup/steps/{id}", post(write_step))
 }
 
 async fn read(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(json!({"setup": checklist(&state).await}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StepEdit {
+    action: String,
+}
+
+async fn write_step(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    Path(id): Path<String>,
+    edit: Result<Json<StepEdit>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let edit = api::sim_json(edit)?;
+    Ok(Json(
+        json!({"setup": act(&state, &id, &edit.action).await?}),
+    ))
+}
+
+/// Act through the same core for the page and MCP, with the route's refusal words.
+pub(crate) async fn act(state: &AppState, id: &str, action: &str) -> Result<SetupView, ApiError> {
+    let step: StepId = serde_json::from_value(json!(id))
+        .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, format!("unknown step {id:?}")))?;
+    let push_to_only = match (step, action) {
+        (StepId::Equipment, "push_to_only") => true,
+        (StepId::Equipment, "with_mount") => false,
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::BAD_REQUEST,
+                format!("unknown action {action:?} for {id}"),
+            ))
+        }
+    };
+    state
+        .session()
+        .update_setup(|record| record.push_to_only = push_to_only)
+        .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    Ok(checklist(state).await)
 }
 
 #[derive(Deserialize)]

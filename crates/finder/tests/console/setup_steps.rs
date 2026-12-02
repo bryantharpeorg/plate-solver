@@ -9,6 +9,7 @@ use crate::{
 };
 use axum::Router;
 use serde_json::{json, Value};
+use std::{fs, sync::Arc};
 
 const SETUP: &str = "/api/setup";
 const EQUIPMENT: &str = "/api/setup/steps/equipment";
@@ -261,4 +262,239 @@ async fn imaging_without_a_camera_names_the_absent_status_row() {
         "Turn the imaging camera on before INDI starts"
     );
     assert_eq!(equipment["unavailable"], equipment["reason"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mount_answering_clears_the_saved_push_to_choice() {
+    let scratch = Scratch::new("setup-steps-mount-returns");
+    let rig = rig(&scratch.0, false);
+    ok(
+        &rig.app,
+        "PUT",
+        "/api/setup/kind",
+        json!({"kind": "visual"}),
+    )
+    .await;
+    live_field(&rig.app).await;
+    ok(
+        &rig.app,
+        "POST",
+        EQUIPMENT,
+        json!({"action": "push_to_only"}),
+    )
+    .await;
+    // The scope node describes its mount at startup; restart it with the mount.
+    let crate::finder_focus_hold::Rig { app, sim, node: _ } = rig;
+    drop(app);
+    sim.connect_mount(simulator::mount::SimMount::new(sim.clock().clone()));
+    let node =
+        Arc::new(simulator::SimNode::new(sim.clone(), "test-token", Default::default()).unwrap());
+    let app = restart(&sim, &node, &scratch.0);
+    until(&app, "/api/status", |v| {
+        row(&v["status"], "mount").is_some_and(|r| r["state"] == "up")
+    })
+    .await;
+    live_field(&app).await;
+    let setup = get(&app, SETUP).await;
+    consistent(&setup["setup"], VISUAL, 5);
+    assert_eq!(step(&setup["setup"], "equipment")["state"], "done");
+    assert!(step(&setup["setup"], "first_solve").get("note").is_none());
+    let saved: Value =
+        serde_json::from_slice(&fs::read(scratch.0.join("session.json")).unwrap()).unwrap();
+    assert!(saved["setup"].get("push_to_only").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn ordered_missing_parts_copy_the_first_status_rows_words() {
+    let scratch = Scratch::new("setup-steps-missing-rows");
+    seed(&scratch.0, false);
+    let session =
+        finder::session::Session::with_state_file(scratch.0.join("session.json")).unwrap();
+    let state = finder::AppState::shared(live::DB.clone(), finder::samples::Samples::default())
+        .with_session(session)
+        .with_clock(Arc::new(finder::session::FixedClock(live::START)));
+    let app = finder::router(state);
+    let setup = ok(&app, "PUT", "/api/setup/kind", json!({"kind": "imaging"})).await;
+    let equipment = step(&setup["setup"], "equipment");
+    assert_eq!(
+        equipment["missing"],
+        json!([
+            "site",
+            "scope_node",
+            "star_database",
+            "mount",
+            "imaging_camera"
+        ])
+    );
+    let status = get(&app, "/api/status").await;
+    assert_eq!(
+        equipment["reason"],
+        row(&status["status"], "site").unwrap()["words"]
+    );
+    let setup = ok(
+        &app,
+        "PUT",
+        "/api/session",
+        json!({"site": {"lat_deg": 40, "lon_deg": -75}}),
+    )
+    .await;
+    assert!(setup["site"].is_object());
+    let setup = get(&app, SETUP).await;
+    assert_eq!(
+        step(&setup["setup"], "equipment")["reason"],
+        row(&status["status"], "scope_node").unwrap()["words"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn equipment_actions_reject_unknown_inputs_and_do_not_commit_a_failed_write() {
+    let scratch = Scratch::new("setup-steps-actions");
+    seed(&scratch.0, true);
+    let app = sim_console(&scratch.0).await;
+    ok(&app, "PUT", "/api/setup/kind", json!({"kind": "visual"})).await;
+    for (id, action, words) in [
+        ("bogus", "push_to_only", "unknown step \"bogus\""),
+        (
+            "equipment",
+            "bogus",
+            "unknown action \"bogus\" for equipment",
+        ),
+        (
+            "finder_focus",
+            "push_to_only",
+            "unknown action \"push_to_only\" for finder_focus",
+        ),
+        ("line_up", "skip", "unknown action \"skip\" for line_up"),
+    ] {
+        let (code, body) = live::request(
+            &app,
+            "POST",
+            &format!("/api/setup/steps/{id}"),
+            json!({"action": action}),
+        )
+        .await;
+        assert_eq!(code, 400);
+        assert_eq!(body["error"], words);
+    }
+    for body in [
+        json!({}),
+        json!({"action": 1}),
+        json!({"action": "with_mount", "extra": true}),
+    ] {
+        let (code, body) = live::request(&app, "POST", EQUIPMENT, body).await;
+        assert_eq!(code, 400);
+        assert!(!body["error"].as_str().unwrap().is_empty());
+    }
+    fs::remove_file(scratch.0.join("session.json")).unwrap();
+    fs::create_dir(scratch.0.join("session.json")).unwrap();
+    let (code, body) =
+        live::request(&app, "POST", EQUIPMENT, json!({"action": "push_to_only"})).await;
+    assert_eq!(code, 500, "{body}");
+    assert!(!body["error"].as_str().unwrap().is_empty());
+    consistent(&get(&app, SETUP).await["setup"], VISUAL, 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn tonight_uses_solar_noon_and_twelve_hours_without_a_site() {
+    use finder::{
+        session::{FixedClock, Session},
+        setup::{Kind, StepId},
+        sky::Frame,
+    };
+    let state = finder::AppState::shared(live::DB.clone(), finder::samples::Samples::default())
+        .with_session(Session::default())
+        .with_clock(Arc::new(FixedClock(live::START)));
+    let session = state.session();
+    session
+        .edit(
+            serde_json::from_value(json!({"site": {"lat_deg": 40, "lon_deg": -75}})).unwrap(),
+            live::START,
+        )
+        .unwrap();
+    session
+        .update_setup(|record| {
+            record.kind = Some(Kind::Visual);
+            record.push_to_only = true;
+            record.times.site = Some(live::START - 11.0 * 3600.0);
+        })
+        .unwrap();
+    let frame = Frame::from_solution(&plate_solver::Solution {
+        ra: Some(1.0),
+        dec: Some(0.1),
+        roll: Some(0.0),
+        camera: Some(math_core::PinholeCamera::new(
+            1456.0,
+            1088.0,
+            12_f64.to_radians(),
+        )),
+        ..Default::default()
+    })
+    .unwrap();
+    let first_state = |view: &finder::setup::SetupView| {
+        view.steps
+            .iter()
+            .find(|step| step.id == StepId::FirstSolve)
+            .unwrap()
+            .state
+    };
+    // Fixture: START is 2026-01-16 02:00 UTC. At 75° W the previous solar
+    // noon is near 17:10 UTC: 15:00 belongs to the prior night, 18:00 to this one.
+    // These instants are over an hour from the boundary; classification is exact.
+    session.record_pointing(frame, 1.0, 0.1, live::START);
+    assert_eq!(
+        first_state(&finder::setup::checklist(&state).await),
+        "not_done"
+    );
+    session
+        .record_live_pointing(frame, live::START - 11.0 * 3600.0, 1)
+        .unwrap();
+    let view = finder::setup::checklist(&state).await;
+    assert_eq!(first_state(&view), "not_done");
+    assert_eq!(
+        view.steps[0].kept.as_ref().unwrap().from,
+        Some(live::START - 11.0 * 3600.0)
+    );
+    session
+        .record_live_pointing(frame, live::START - 8.0 * 3600.0, 2)
+        .unwrap();
+    session
+        .update_setup(|record| record.times.site = Some(live::START - 8.0 * 3600.0))
+        .unwrap();
+    let view = finder::setup::checklist(&state).await;
+    assert_eq!(first_state(&view), "done");
+    assert!(view.steps[0].kept.is_none());
+    assert!(view
+        .steps
+        .iter()
+        .find(|step| step.id == StepId::FirstSolve)
+        .unwrap()
+        .kept
+        .is_none());
+    session
+        .update_setup(|record| record.again_at = Some(live::START - 7.0 * 3600.0))
+        .unwrap();
+    assert_eq!(
+        first_state(&finder::setup::checklist(&state).await),
+        "not_done"
+    );
+    // Yesterday's reset no longer restricts evidence from tonight.
+    session
+        .update_setup(|record| record.again_at = Some(live::START - 86400.0))
+        .unwrap();
+    assert_eq!(first_state(&finder::setup::checklist(&state).await), "done");
+    session
+        .edit(
+            serde_json::from_value(json!({"site": null})).unwrap(),
+            live::START,
+        )
+        .unwrap();
+    for (age, expected) in [(12.0 * 3600.0 + 1.0, "not_done"), (12.0 * 3600.0, "done")] {
+        session
+            .record_live_pointing(frame, live::START - age, 3)
+            .unwrap();
+        assert_eq!(
+            first_state(&finder::setup::checklist(&state).await),
+            expected
+        );
+    }
 }
