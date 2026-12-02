@@ -64,6 +64,7 @@ mod notices;
 mod pairing;
 mod pairing_docs;
 mod pairing_prompt;
+mod pairing_retry;
 mod planet_places;
 mod planet_search;
 mod planet_targets;
