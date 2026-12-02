@@ -169,9 +169,10 @@ async fn tools_run_the_finder_camera_focus_aid_and_keep_its_refusal_words() {
     assert_eq!(response.status(), 200);
     assert_eq!(body(response).await["camera_settings"]["gain"], "auto");
     assert_eq!(
-        error(&tool(&app, "set_finder_focus", json!({"on": true})).await),
-        "the finder camera's exposure or gain is automatic: fix both on Setup"
+        focus(&tool(&app, "set_finder_focus", json!({"on": true})).await)["state"],
+        "running"
     );
+    tool(&app, "set_finder_focus", json!({"on": false})).await;
 
     let response = send(
         &app,

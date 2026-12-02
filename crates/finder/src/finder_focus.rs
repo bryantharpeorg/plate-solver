@@ -1,7 +1,7 @@
 //! The finder camera's focus aid (051): the size of the stars in the finder
 //! camera's raw frames, read beside the live solve and judged by 033's own
-//! arithmetic (`imaging::focus::aid::Aid`). It changes no setting of the finder
-//! camera and takes nothing from the live solve; each reading costs one raw
+//! arithmetic (`imaging::focus::aid::Aid`). It holds automatic camera values through
+//! the scope link, without editing the observing session; each reading costs one raw
 //! frame on the scope link (025).
 
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
         FAR_OUT_PX, MIN_STARS,
     },
     link::LinkManager,
-    session::{CameraSettings, Clock},
+    session::{CameraSettings, Clock, Held, Session},
 };
 use axum::{
     extract::{rejection::JsonRejection, State},
@@ -320,6 +320,51 @@ struct Run {
     aid: Aid,
     last_at: Option<Instant>,
     task: Option<JoinHandle<()>>,
+    holding: Option<Arc<Session>>,
+}
+
+impl Run {
+    fn hold(&mut self, session: &Arc<Session>, held: Held) {
+        if held.exposure_ms.is_some() || held.gain.is_some() {
+            session.hold_camera(held);
+            self.holding = Some(session.clone());
+        }
+    }
+
+    fn release(&mut self) {
+        if let Some(session) = self.holding.take() {
+            session.release_camera();
+        }
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+// Constructed before spawning, so even a task aborted before its first poll releases.
+// The run id prevents an old task's cleanup from releasing a later run's hold.
+struct Release {
+    shared: Weak<FinderFocus>,
+    id: u64,
+}
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        if let Some(shared) = self.shared.upgrade() {
+            if let Some(run) = shared
+                .run
+                .lock()
+                .unwrap()
+                .as_mut()
+                .filter(|r| r.id == self.id)
+            {
+                run.release();
+            }
+        }
+    }
 }
 
 impl FinderFocus {
@@ -328,12 +373,12 @@ impl FinderFocus {
         self.run.lock().unwrap().as_ref().map(|r| r.view.clone())
     }
 
-    /// Start a run over the link's raw frames (US2), under the session's
-    /// camera settings, `None` before any is set.
+    /// Start a run over the link's raw frames, holding the session's automatic
+    /// exposure and gain at the latest star frame's values (062 FR-001).
     pub fn start(
         self: &Arc<Self>,
         link: Option<Arc<LinkManager>>,
-        settings: Option<CameraSettings>,
+        session: Arc<Session>,
         clock: Arc<dyn Clock>,
     ) -> Result<FocusView, Refusal> {
         let mut run = self.run.lock().unwrap();
@@ -347,12 +392,15 @@ impl FinderFocus {
         let link = link
             .filter(|link| link.raw().is_some())
             .ok_or_else(|| refuse("the scope node is not connected"))?;
-        if !settings.is_some_and(|s| s.exposure_ms.number().is_some() && s.gain.number().is_some())
-        {
-            return Err(refuse(
-                "the finder camera's exposure or gain is automatic: fix both on Setup",
-            ));
-        }
+        let settings = session
+            .snapshot(clock.now())
+            .camera_settings
+            .unwrap_or_default();
+        let held = link
+            .frames()
+            .borrow()
+            .as_ref()
+            .map(|frame| held_values(&settings, frame));
         let view = FocusView {
             state: "running",
             since: clock.now(),
@@ -369,8 +417,35 @@ impl FinderFocus {
         };
         let id = run.as_ref().map_or(0, |r| r.id + 1);
         let shared = Arc::downgrade(self);
+        *run = Some(Run {
+            id,
+            view: view.clone(),
+            aid: Aid::new(),
+            last_at: None,
+            task: None,
+            holding: None,
+        });
+        let current = run.as_mut().expect("the new run");
+        if let Some(held) = held {
+            current.hold(&session, held);
+        }
+        let release = Release {
+            shared: shared.clone(),
+            id,
+        };
         let task = tokio::spawn(async move {
-            if let Err(error) = focus_loop(&shared, id, &link).await {
+            let _release = release;
+            if let Err(error) = focus_loop(
+                &shared,
+                id,
+                &link,
+                &session,
+                &settings,
+                held,
+                clock.as_ref(),
+            )
+            .await
+            {
                 if let Some(shared) = shared.upgrade() {
                     let mut run = shared.run.lock().unwrap();
                     if let Some(run) = run
@@ -380,18 +455,13 @@ impl FinderFocus {
                         run.view.state = "ended";
                         run.view.ended = Some("failed");
                         run.view.error = Some(error.into());
+                        run.release();
                         run.task = None;
                     }
                 }
             }
         });
-        *run = Some(Run {
-            id,
-            view: view.clone(),
-            aid: Aid::new(),
-            last_at: None,
-            task: Some(task),
-        });
+        current.task = Some(task);
         Ok(view)
     }
 
@@ -403,6 +473,7 @@ impl FinderFocus {
             if let Some(task) = run.task.take() {
                 task.abort();
             }
+            run.release();
             run.view.state = "ended";
             run.view.ended = Some("stopped");
         }
@@ -468,6 +539,8 @@ struct StarInfo {
     centroids: Vec<Centroid>,
     exposure_ms: f64,
     gain: f64,
+    fixed_exposure_ms: Option<f64>,
+    fixed_gain: Option<f64>,
 }
 
 fn keep_frame(frames: &mut watch::Receiver<Option<StarFrame>>, kept: &mut VecDeque<StarInfo>) {
@@ -478,6 +551,8 @@ fn keep_frame(frames: &mut watch::Receiver<Option<StarFrame>>, kept: &mut VecDeq
                 centroids: frame.centroids.clone(),
                 exposure_ms: frame.exposure_ms,
                 gain: frame.gain,
+                fixed_exposure_ms: frame.settings.as_ref().and_then(|s| s.exposure_ms),
+                fixed_gain: frame.settings.as_ref().and_then(|s| s.gain),
             });
             if kept.len() > 8 {
                 kept.pop_front();
@@ -541,15 +616,69 @@ async fn focus_loop(
     shared: &Weak<FinderFocus>,
     id: u64,
     link: &LinkManager,
+    session: &Arc<Session>,
+    initial: &CameraSettings,
+    held: Option<Held>,
+    clock: &dyn Clock,
 ) -> Result<(), &'static str> {
     let mut frames = link.frames();
     let mut kept = VecDeque::with_capacity(8);
     let mut settings = None;
+    let held = match held {
+        Some(held) => held,
+        None => {
+            // No star frame preceded the start. Hold the first one before asking
+            // for any raw pixels, with the same bounded wait as a raw request.
+            let first = time::timeout(RAW_WAIT, async {
+                loop {
+                    if let Some(frame) = frames.borrow_and_update().clone() {
+                        return Ok::<Held, &'static str>(held_values(initial, &frame));
+                    }
+                    frames
+                        .changed()
+                        .await
+                        .map_err(|_| "the scope node is not connected")?;
+                }
+            })
+            .await
+            .map_err(|_| "no raw frame arrived within 15 s")??;
+            let Some(shared) = shared.upgrade() else {
+                return Ok(());
+            };
+            let mut run = shared.run.lock().unwrap();
+            let Some(run) = run
+                .as_mut()
+                .filter(|r| r.id == id && r.view.state == "running")
+            else {
+                return Ok(());
+            };
+            run.hold(session, first);
+            first
+        }
+    };
+    let mut awaiting_hold = held.exposure_ms.is_some() || held.gain.is_some();
     loop {
         let raw = raw_frame(link, &mut frames, &mut kept).await?;
         let Some(frame) = pair_frame(raw.id, &mut frames, &mut kept).await? else {
             continue;
         };
+        let own = session
+            .snapshot(clock.now())
+            .camera_settings
+            .unwrap_or_default();
+        if own.exposure_ms != initial.exposure_ms || own.gain != initial.gain {
+            return Err("the finder camera's exposure or gain changed during the run");
+        }
+        if awaiting_hold {
+            if held
+                .exposure_ms
+                .is_some_and(|v| frame.fixed_exposure_ms != Some(v))
+                || held.gain.is_some_and(|v| frame.fixed_gain != Some(v))
+            {
+                continue;
+            }
+            awaiting_hold = false;
+        }
         let current = (frame.exposure_ms, frame.gain);
         if settings.is_some_and(|first| first != current) {
             return Err("the finder camera's exposure or gain changed during the run");
@@ -567,6 +696,17 @@ async fn focus_loop(
         if !shared.push(id, &frame, sample) {
             return Ok(());
         }
+    }
+}
+
+fn held_values(settings: &CameraSettings, frame: &StarFrame) -> Held {
+    Held {
+        exposure_ms: settings
+            .exposure_ms
+            .number()
+            .is_none()
+            .then_some(frame.exposure_ms),
+        gain: settings.gain.number().is_none().then_some(frame.gain),
     }
 }
 
@@ -589,11 +729,7 @@ async fn start_focus(
     sim_json(ask)?;
     let view = state
         .finder_focus()
-        .start(
-            state.link(),
-            state.session().snapshot(state.clock.now()).camera_settings,
-            state.clock.clone(),
-        )
+        .start(state.link(), state.session(), state.clock.clone())
         .map_err(|refusal| ApiError::new(refusal.status, refusal.message))?;
     Ok(Json(serde_json::json!({"focus": view})))
 }

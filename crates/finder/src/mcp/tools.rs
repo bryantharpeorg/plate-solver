@@ -1099,10 +1099,7 @@ impl Console {
                     focus
                         .start(
                             self.state.link(),
-                            self.state
-                                .session()
-                                .snapshot(self.state.clock.now())
-                                .camera_settings,
+                            self.state.session(),
                             self.state.clock.clone(),
                         )
                         .map_err(|refusal| refusal.message)?,
