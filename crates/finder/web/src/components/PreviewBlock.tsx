@@ -3,7 +3,14 @@
 // is shown, pauses while the page is hidden, and ends on Stop, a refusal, a request the
 // console does not answer, or a frame that ends other than shown (FR-013, FR-014).
 import { useEffect, useRef, useState } from "react";
-import { ApiError, getImaging, postImagingPreview, type ImagingFrame, type ImagingView } from "../api";
+import {
+  ApiError,
+  getImaging,
+  postImagingAbort,
+  postImagingPreview,
+  type ImagingFrame,
+  type ImagingView,
+} from "../api";
 
 /** How often the block reads the console while its frame is in flight (FR-013). */
 export const POLL_MS = 250;
@@ -19,7 +26,7 @@ type Mode = "off" | "on" | "stopping";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function PreviewBlock() {
+export function PreviewBlock({ view }: { view?: ImagingView }) {
   const [mode, setMode] = useState<Mode>("off");
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   const [shown, setShown] = useState<ImagingFrame | null>(null);
@@ -32,6 +39,31 @@ export function PreviewBlock() {
   const pending = useRef<number | null>(null); // the block's frame in flight
   const asking = useRef<Promise<void> | null>(null); // the POST being answered
   const refused = useRef<string | null>(null); // a POST that failed, not yet reported
+  const owned = useRef(0); // ids never fall; older page reads must not re-label our frames
+  const [other, setOther] = useState<{ frame: ImagingFrame; crop?: ImagingFrame } | null>(null);
+  const [stoppingOther, setStoppingOther] = useState(false);
+  const [otherEnded, setOtherEnded] = useState(false);
+  const frame = view?.frame;
+  const otherId = mode === "off" && frame?.purpose === "preview" && frame.id > owned.current ? frame.id : undefined;
+
+  useEffect(() => {
+    if (otherId == null) {
+      setOther(null);
+      return;
+    }
+    setOther((before) => ({ frame: frame!, crop: frame?.crop ? frame : before?.crop }));
+    setOtherEnded(false);
+    const timer = setTimeout(() => setOther(null), frame!.exposure_ms + 5_000);
+    return () => clearTimeout(timer);
+    // Only a new frame renews the deadline, never repeated reads of the same frame.
+  }, [otherId]);
+
+  useEffect(() => {
+    if (frame?.crop == null) return;
+    // A frame may acquire its crop after first appearing in flight. Keep that crop
+    // through the next exposure, without reviving an expired frame (FR-033).
+    setOther((before) => (before?.frame.id === frame.id ? { ...before, crop: frame } : before));
+  }, [frame?.crop]);
 
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState !== "hidden");
@@ -47,8 +79,10 @@ export function PreviewBlock() {
     const ask = () => {
       asking.current = postImagingPreview().then(
         (view) => {
-          if (view.frame) pending.current = view.frame.id;
-          else refused.current = UNANSWERED;
+          if (view.frame) {
+            pending.current = view.frame.id;
+            owned.current = view.frame.id;
+          } else refused.current = UNANSWERED;
         },
         (error: unknown) => {
           refused.current = error instanceof ApiError ? error.message : UNANSWERED;
@@ -128,11 +162,32 @@ export function PreviewBlock() {
       return;
     }
     setAlert(null);
+    setOtherEnded(false);
     setShown(null);
     setEvery(null);
     setLost(false);
     setMode("on");
   };
+
+  const stopOther = async () => {
+    setStoppingOther(true);
+    setAlert(null);
+    try {
+      const current = (await getImaging()).frame;
+      if (current?.purpose === "preview" && (current.state === "exposing" || current.state === "receiving")) {
+        await postImagingAbort();
+      } else {
+        setOtherEnded(true);
+      }
+      setOther(null);
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : "The preview frames could not be stopped.");
+    } finally {
+      setStoppingOther(false);
+    }
+  };
+
+  const picture = other != null ? other.crop : shown;
 
   const statusWords = lost
     ? "Waiting for the console"
@@ -149,16 +204,32 @@ export function PreviewBlock() {
       </h2>
       <div className="space-y-3 border-y border-rule py-4">
         <p className="quiet">{WORDS}</p>
-        <button type="button" className={mode === "on" ? "button" : "button button-primary"} onClick={press}>
-          {mode === "on" ? "Stop preview frames" : "Start preview frames"}
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className={mode === "on" ? "button" : "button button-primary"}
+            disabled={stoppingOther}
+            onClick={press}
+          >
+            {mode === "on" ? "Stop preview frames" : "Start preview frames"}
+          </button>
+          {mode === "off" && other != null && (
+            <button type="button" className="button" disabled={stoppingOther} onClick={() => void stopOther()}>
+              Stop preview frames
+            </button>
+          )}
+        </div>
         {mode !== "off" && <p role="status">{statusWords}</p>}
+        {mode === "off" && other != null && (
+          <p role="status">{`Preview frames from another page · frame ${other.frame.id} · not saved`}</p>
+        )}
+        {otherEnded && <p className="quiet">Those preview frames have ended.</p>}
         {alert && <p role="alert">{alert}</p>}
-        {shown?.crop != null && (
+        {picture?.crop != null && (
           <div className="border border-ink bg-photo">
             <img
-              src={shown.crop}
-              alt={`Crop of preview frame ${shown.id} around its brightest part`}
+              src={picture.crop}
+              alt={`Crop of preview frame ${picture.id} around its brightest part`}
               className="photo block h-auto w-full"
             />
           </div>

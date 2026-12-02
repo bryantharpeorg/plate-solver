@@ -1,7 +1,7 @@
 // The Preview frames block (058 US4). Oracles: the words, names, roles, requests and
 // alerts of US4-S1 to US4-S5 and US4-S7, compared exactly. Time is real: each wait is
 // bounded (3 s for a frame or a status, 1.2 s for "no request"), and each test has 15 s.
-import { cleanup, fireEvent, render, screen, waitFor, within, type RenderResult } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within, type RenderResult } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImagingFrame, ImagingView } from "../api";
 import { ImagingPage } from "./ImagingPage";
@@ -296,3 +296,98 @@ function setVisibility(state: "hidden" | "visible") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
   document.dispatchEvent(new Event("visibilitychange"));
 }
+
+// US10-S1 to S3. Oracles: FR-033/035's exact words and requests; the supplied frame
+// numbers and crop URLs. Expiry uses an external test clock, with a 1 ms boundary.
+describe("preview frames from another page", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(["exposing", "receiving"] as const)(
+    "shows the other page's crop and reads before aborting its %s preview frame (US10-S1)",
+    async (state) => {
+      const fetch = vi.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) =>
+          new Response(JSON.stringify(view({ ...exposing(143), state }))),
+      );
+      vi.stubGlobal("fetch", fetch);
+      render(<PreviewBlock view={view(shown(142))} />);
+
+      expect(status()?.textContent).toBe("Preview frames from another page · frame 142 · not saved");
+      const picture = within(region()).getByRole("img", { name: crop(142) });
+      expect(picture.getAttribute("src")).toBe("/api/imaging/frames/142/crop.jpg");
+      expect(picture.classList.contains("photo")).toBe(true);
+      expect(button("Start preview frames").parentElement).toBe(button("Stop preview frames").parentElement);
+      expect(fetch).not.toHaveBeenCalled();
+
+      fireEvent.click(button("Stop preview frames"));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      expect(fetch.mock.calls).toEqual([["/api/imaging"], ["/api/imaging/abort", { method: "POST" }]]);
+    },
+  );
+
+  it.each([
+    exposing(143, "focus"),
+    exposing(143, "frame"),
+    shown(143),
+    { ...exposing(143), state: "aborted" as const },
+    { ...exposing(143), state: "failed" as const },
+    undefined,
+  ])("does not abort a frame that is no longer an active preview (US10-S2): %j", async (frame) => {
+    const fetch = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ state: "ready", frame })),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<PreviewBlock view={view(shown(142))} />);
+    fireEvent.click(button("Stop preview frames"));
+    expect((await within(region()).findByText("Those preview frames have ended.")).textContent).toBe(
+      "Those preview frames have ended.",
+    );
+    expect(fetch.mock.calls).toEqual([["/api/imaging"]]);
+  });
+
+  it("ignores an imaging frame and keeps the block's own frame number and words (US10-S3)", async () => {
+    const stub = stubConsole({
+      post: (n) => new Response(JSON.stringify(view(exposing(141 + n)))),
+      read: (_last, reads) => shown(141 + reads),
+    });
+    const block = render(<PreviewBlock view={view({ ...shown(141), purpose: "frame" })} />);
+    expect(status()).toBeNull();
+    expect(within(region()).queryByRole("img")).toBeNull();
+
+    block.rerender(<PreviewBlock view={view(shown(142))} />);
+    fireEvent.click(button("Start preview frames"));
+    await within(region()).findByRole("img", { name: crop(142) }, FRAME_WAIT);
+    expect(status()?.textContent).toBe("Preview frame 142 · not saved");
+    await waitFor(() => expect(stub.postCount()).toBe(2));
+    fireEvent.click(button("Stop preview frames"));
+    await waitFor(() => expect(status()).toBeNull(), FRAME_WAIT);
+    block.rerender(<PreviewBlock view={view(shown(142))} />);
+    expect(status()).toBeNull();
+    expect(button("Start preview frames")).toBeTruthy();
+  });
+
+  it("expires after the frame's exposure plus five seconds, renewed only by a newer preview", async () => {
+    vi.useFakeTimers();
+    const frame = { ...shown(142), exposure_ms: 2_000 };
+    const block = render(<PreviewBlock view={view(frame)} />);
+    await act(() => vi.advanceTimersByTimeAsync(6_999));
+    expect(status()?.textContent).toBe("Preview frames from another page · frame 142 · not saved");
+    block.rerender(<PreviewBlock view={view({ ...frame })} />);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(status()).toBeNull();
+    expect(within(region()).queryByRole("img")).toBeNull();
+    expect(within(region()).queryByRole("button", { name: "Stop preview frames" })).toBeNull();
+
+    block.rerender(<PreviewBlock view={view({ ...frame })} />);
+    expect(status()).toBeNull();
+    block.rerender(<PreviewBlock view={view({ ...shown(143), exposure_ms: 2_000 })} />);
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    block.rerender(<PreviewBlock view={view(exposing(144))} />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(status()?.textContent).toBe("Preview frames from another page · frame 144 · not saved");
+    expect(within(region()).getByRole("img", { name: crop(143) })).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(4_200));
+    expect(status()).toBeNull();
+    expect(within(region()).queryByRole("img")).toBeNull();
+  });
+});

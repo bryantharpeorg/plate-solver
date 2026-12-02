@@ -101,6 +101,35 @@ function serveApp(session: object, nodePaired: boolean) {
   }
 }
 
+// US10-S4: 4944 × 3284 × 2 / binning² / 1,000,000, rounded to a whole MB.
+// Expected values are the worked sizes (32.472192 and 8.118048 MB), not product constants.
+describe("Take imaging frame's cost during preview frames", () => {
+  it.each([
+    { purpose: "preview", binning: 1, mb: 32 },
+    { purpose: "preview", binning: 2, mb: 8 },
+    { purpose: "frame", binning: 1, mb: null },
+  ])("shows the cost beside Take imaging frame: %j", async ({ purpose, binning, mb }) => {
+    serve({
+      ...READY,
+      settings: {
+        ...READY.settings!,
+        binning,
+        roi: { x: 0, y: 0, width: 4944, height: 3284 },
+      },
+      frame: frame({ id: 142, purpose, state: "shown" }),
+    });
+    render(<ImagingPage night={false} onBack={() => {}} />);
+    const take = await screen.findByRole("button", { name: "Take imaging frame" });
+    const block = take.closest("section")!;
+    const cost = within(block).queryByText(/^Take imaging frame saves the whole frame each time:/);
+    if (mb == null) expect(cost).toBeNull();
+    else {
+      expect(cost?.textContent).toBe(`Take imaging frame saves the whole frame each time: about ${mb} MB.`);
+      expect(cost?.parentElement).toBe(take.parentElement?.parentElement);
+    }
+  });
+});
+
 describe("the /imaging route", () => {
   it("opens with the Imaging link current, after Setup, and goes back", async () => {
     serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE }, true);

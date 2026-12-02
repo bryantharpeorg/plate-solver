@@ -117,6 +117,7 @@ function History({ values, star = false }: { values: (number | null)[]; star?: b
 }
 
 function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
+  const held = star.held < 5 ? `${star.held} of 5` : "5";
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-3">
@@ -126,11 +127,63 @@ function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
         {star.px != null && scale != null && <p className="quiet">{(star.px * scale).toFixed(2)}″</p>}
       </div>
       <p role="status">
-        {`The focus star · middle of the last 5 frames · window ${star.window.width} × ${star.window.height} px`}
+        {`The focus star · middle of the last ${held} frames · window ${star.window.width} × ${star.window.height} px`}
       </p>
       {star.best_px != null && <p>{`Best so far ${star.best_px.toFixed(2)} px`}</p>}
+      {star.found ? (
+        <p>{PASSED}</p>
+      ) : star.passed && star.best_px != null ? (
+        <p>{`Rising again: you have passed the lowest. Come back to ${star.best_px.toFixed(2)} px.`}</p>
+      ) : (
+        <p>{TURNING}</p>
+      )}
+      {star.saturated && (
+        <p>The focus star is saturated: lower the gain or the Focus frame time, or pick another star.</p>
+      )}
+      {star.lost > 0 && (
+        <p>{`The focus star is lost: ${star.lost} frames without it. After 3 Focus goes back to rough focus.`}</p>
+      )}
       <p className="quiet">Measured on the frame's own samples, not the focus record's measure.</p>
       <History values={star.history} star />
+      {star.frame_id != null && (
+        <img
+          src={`/api/imaging/frames/${star.frame_id}/preview.jpg`}
+          alt={`The focus star's window, imaging frame ${star.frame_id}`}
+          className="photo block h-auto w-full border border-ink bg-photo"
+        />
+      )}
+    </>
+  );
+}
+
+function RoughPart({ frame }: { frame?: number }) {
+  return (
+    <>
+      <p role="status">
+        {frame != null
+          ? "Rough focus: no star is small enough to measure yet."
+          : "Picking the focus star on a whole imaging frame"}
+      </p>
+      {frame != null && (
+        <>
+          <img
+            src={`/api/imaging/frames/${frame}/preview.jpg`}
+            alt={`The whole imaging frame ${frame}, binned`}
+            className="photo block h-auto w-full border border-ink bg-photo"
+          />
+          <div className="overflow-auto border border-ink bg-photo">
+            <img
+              src={`/api/imaging/frames/${frame}/crop.jpg`}
+              alt={`The brightest spot of imaging frame ${frame}, close up`}
+              className="photo block h-auto max-w-none"
+            />
+          </div>
+          <p className="quiet">
+            Rough-focus on a bright star first: turn the focuser until the brightest spot is as small as you can make
+            it. Focus moves on to the focus star's size by itself.
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -273,7 +326,7 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
             )}
           </>
         )}
-        {startedStatus != null && <p role="status">{startedStatus}</p>}
+        {aid?.stage == null && startedStatus != null && <p role="status">{startedStatus}</p>}
         {endedStatus != null && <p role="status">{endedStatus}</p>}
         {done && regionLine != null && <p className="quiet">{regionLine}</p>}
         {done && recordLine != null && <p className="quiet">{recordLine}</p>}
@@ -285,9 +338,11 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
         {endedAlert != null && <p role="alert">{endedAlert}</p>}
         {restoreAlert != null && <p role="alert">{restoreAlert}</p>}
         {aid?.ended_reason === "no_region" && <p className="quiet">{SPARSE}</p>}
+        {running && aid.stage === "rough" && <RoughPart frame={aid.rough_frame} />}
         {running && aid.stage === "fine" && aid.star != null && (
           <StarPart star={aid.star} scale={focus.arcsec_per_px} />
         )}
+        {running && aid.field && <p className="quiet">Reading the field: the focus region and the focus record</p>}
         {showReading && aid != null && (
           <>
             <p className="group-title">Focus reading</p>
