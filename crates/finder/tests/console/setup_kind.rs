@@ -123,6 +123,12 @@ async fn kind_is_shared_and_survives_a_restart_without_changing_the_session() {
     drop(app);
 
     let app = sim_console(&scratch.0).await;
+    crate::finder_focus_hold::until(&app, "/api/status", |value| {
+        ["scope_node", "star_database"].into_iter().all(|key| {
+            crate::status_parts::row(&value["status"], key).is_some_and(|row| row["state"] == "up")
+        })
+    })
+    .await;
     let restarted = get(&app, "/api/session").await;
     assert_eq!(restarted["session_kind"], "visual");
     assert_eq!(restarted["site"], before["site"]);
