@@ -326,7 +326,9 @@ pub async fn checklist(state: &AppState) -> SetupView {
         } else {
             model.syncs.iter().any(|sync| sync.time >= after)
         };
-        if solved {
+        if session.sync_needed() {
+            first.reason = Some(crate::session::POWER_CYCLED.into());
+        } else if solved {
             first.state = "done";
             first.reason = None;
         } else if failing_since.is_some_and(|since| now - since >= 30.0)

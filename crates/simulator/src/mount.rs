@@ -58,6 +58,7 @@ struct Mechanics {
     config: MountConfig,
     rate_error: f64,
     count_steps: bool,
+    resets: u64,
     last_s: f64,
     push: [f64; 2],
 }
@@ -254,6 +255,7 @@ impl SimMount {
                 config,
                 rate_error: 0.0,
                 count_steps: false,
+                resets: 0,
                 last_s,
                 push: [0.0; 2],
             })),
@@ -333,6 +335,16 @@ impl SimMount {
 
     /// Cut power: cancel motion and reset both counts to zero, preserving the tube.
     pub fn power_cycle(&self) {
+        self.cycle(false);
+    }
+
+    /// Cut power and report one more board reset through the mount port.
+    /// The existing unreported hook remains available to tests of lost counts alone.
+    pub fn power_cycle_reported(&self) {
+        self.cycle(true);
+    }
+
+    fn cycle(&self, reported: bool) {
         let mut inner = self.inner.lock().unwrap();
         inner.advance(self.clock.node_now());
         for axis in &mut inner.axes {
@@ -341,10 +353,17 @@ impl SimMount {
             axis.segments.clear();
             axis.target = None;
         }
+        if reported {
+            inner.resets += 1;
+        }
     }
 }
 
 impl Mount for SimMount {
+    fn resets(&self) -> u64 {
+        self.inner.lock().unwrap().resets
+    }
+
     fn axes(&self) -> [AxisInfo; 2] {
         [AxisInfo {
             counts_per_revolution: COUNTS_PER_REVOLUTION,

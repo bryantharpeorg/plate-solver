@@ -916,6 +916,21 @@ not negative. The corner light and dust stay as they were. These routes use the
 same origin checks and JSON rejections as the other simulator controls; without
 `--simulate` they answer 404.
 
+`POST /api/sim/mount/power-cycle` cuts and restores the simulated mount's power:
+both axis counts become zero and the tube's true direction stays. It reports a
+mount reset through the scope link, just as the real mount does, and answers
+`{"counts":[0,0]}` with the counts read back through that link. The checklist's
+first solve re-opens with "The mount was power-cycled: sync again first"; GoTo
+and Track refuse with those words until a new live solve supplies a sync.
+This route uses the same origin checks and answers 404 without `--simulate`.
+
+Start with `--simulate --sim-visual` for a scope node with no imaging camera.
+`--simulate --sim-night` starts the real-rate virtual clock now if the Sun is
+already at least 18° down, otherwise at its next setting through −18° at the
+saved site, or (40°, −75°) without one. If the Sun stays above −18° for 24 h,
+it starts at the next solar lower transit. Both flags require `--simulate`;
+`--sim-night` conflicts with `--sim-start` and can be combined with `--sim-visual`.
+
 ## Drawn sky on the real mount
 
 Run the console against the paired scope node with `--mount-sky --tube-alt 30` and

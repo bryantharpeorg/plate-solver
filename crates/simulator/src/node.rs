@@ -31,6 +31,15 @@ impl SimNode {
         let camera = SimCamera::new(simulator.clone());
         Self::from_camera(simulator, camera, token, initial)
     }
+    /// A scope node with the finder camera and mount, but no imaging camera.
+    pub fn without_imaging(
+        simulator: Simulator,
+        token: impl AsRef<[u8]>,
+        initial: Settings,
+    ) -> Result<Self, RangeError> {
+        let camera = SimCamera::new(simulator.clone());
+        Self::build(simulator, camera, None, token, initial)
+    }
     pub fn from_camera(
         simulator: Simulator,
         camera: SimCamera,
@@ -53,6 +62,16 @@ impl SimNode {
         token: impl AsRef<[u8]>,
         initial: Settings,
     ) -> Result<Self, RangeError> {
+        Self::build(simulator, camera, Some(imaging), token, initial)
+    }
+
+    fn build(
+        simulator: Simulator,
+        camera: SimCamera,
+        imaging: Option<SimImagingCamera>,
+        token: impl AsRef<[u8]>,
+        initial: Settings,
+    ) -> Result<Self, RangeError> {
         let service = NodeService::with_controls_and_mount(
             camera,
             Arc::new(Clock(simulator.clock().clone())),
@@ -62,8 +81,11 @@ impl SimNode {
             simulator
                 .mount()
                 .map(|mount| Arc::new(mount) as Arc<dyn scope_node::mount::Mount>),
-        )?
-        .with_imaging(imaging);
+        )?;
+        let service = match imaging {
+            Some(imaging) => service.with_imaging(imaging),
+            None => service,
+        };
         Ok(Self {
             service,
             servers: Mutex::new(Vec::new()),
