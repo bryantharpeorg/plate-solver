@@ -17,8 +17,9 @@ to a `Testing` section last on Tools (decision 10 (a), the owner's answer); the 
 `GET /api/activity`). From 64rem Observe is two columns. Every existing test that read today's
 view gets Observe's or Testing's expectation (§ Test impact). The server changes once, in
 US9 (FR-030): a GoTo's progress names its target (`target_id`), and a change of target
-through a session edit clears a finished one, so a stopped GoTo's card belongs to its target
-and Start's second sync never shows as Observe's GoTo. No route or tool is added; no npm
+through a session edit clears a finished GoTo's (never a second sync's, which names none),
+so a stopped GoTo's card belongs to its target and Start's second sync never shows as
+Observe's GoTo. No route or tool is added; no npm
 package is added.
 
 ## Technical Context
@@ -27,8 +28,8 @@ package is added.
   Playwright (Chromium), in `crates/finder/web`.
 - **Crates touched**: `crates/finder/web/` (the page and its committed `dist`); in US9 alone,
   `crates/finder/src/goto.rs` (the progress's `target_id`, a `forget_finished`),
-  `crates/finder/src/api.rs` (`edit_session` clears a finished progress on a change of
-  target), `crates/finder/README.md`, one edited Rust test and one new. `DESIGN.md` and
+  `crates/finder/src/api.rs` (`edit_session` clears a finished GoTo's progress on a change
+  of target), `crates/finder/README.md`, one edited Rust test and one new. `DESIGN.md` and
   `.impeccable/` at the root (US12).
 - **Server fields read**: `session_kind` in `GET /api/session` (062 FR-006, through 063's
   `useSession` change); `goto.destination` (`alt_deg`, `az_deg`, `to_go_deg`) and
@@ -53,7 +54,7 @@ package is added.
 
 | Principle | How this plan honours it |
 |---|---|
-| I. Agreeing with cedar is correctness | Detection, solving, guidance and every server judgement are untouched; the page shows the session, the live report, a test frame's report and 067's fields as they answer. US9's server change only names a GoTo's target in its progress and forgets a finished progress when the target changes; no motion, refusal or measurement changes. |
+| I. Agreeing with cedar is correctness | Detection, solving, guidance and every server judgement are untouched; the page shows the session, the live report, a test frame's report and 067's fields as they answer. US9's server change only names a GoTo's target in its progress and forgets a finished GoTo's progress (one naming a target) when the target changes; no motion, refusal or measurement changes. |
 | II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Existing tests change only as approvals 3 to 11 give them, each keeping its check where its subject still exists (moved with it where it moved: to Testing, More, `TurnTilt` or US11), by healthy setup or the new design's expectation, and each removal listed with why (the survey, 063's FR-038, one order check of the turn line, three browser tests whose checks move to US11); one Rust test's pinned README sentence changes with the README (approval 11). `playwright.config.ts` gains one glob in two lists (approval 1). `dist` is rebuilt by every story that changes source and checked by the gate's freshness command. |
 | III. Tests first, independent expectations | Oracles: the fixtures written in spec.md's definitions (ORION2, ROOF and SIMILAR_M42 are real reports), 062's and 067's field names and words, the landed progress words, and the scenarios' words. No test reads a constant of page code for an expected value; the dot radius is checked as a ratio of the rule's own numbers. |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `unsafe`, `proto/`, `crates/math-core`, `crates/pattern-database`, `crates/database-generation`, `build.rs` or `.cargo/`. |
@@ -132,14 +133,18 @@ export async function getActivity(): Promise<ActivityEntry[] | null>;
 //   #[serde(skip_serializing_if = "Option::is_none")] pub target_id: Option<String>,
 // set by start_request from its target's id (None for second_sync) and carried by update();
 // State keeps that id for update(). And:
-/// Forget a finished progress (done, failed, halted); a running one is kept.
+/// Forget a finished progress (done, failed, halted) that has a target_id; a running one, and
+/// a second sync's (which names none, and whose watcher reads its end for Start), are kept.
 pub fn forget_finished(&self);
 // crates/finder/src/api.rs, edit_session: read the target's id before the edit and, when the
 // edit succeeds with another id (to or from none too), call goto.forget_finished().
 ```
 
 `Rig::target` (`crates/finder/tests/support/goto.rs:278-286`) edits the session directly and
-so clears nothing, which keeps every Rust test that sets a target that way as it is.
+so clears nothing, which keeps every Rust test that sets a target that way as it is. Keeping
+a second sync's finished progress leaves its watcher (`crates/finder/src/api.rs:1312-1334`,
+a read once a second that returns, recording nothing, when it finds no progress) no window
+in which a target change loses `The second sync failed: …`.
 
 ### App
 
@@ -219,8 +224,8 @@ so clears nothing, which keeps every Rust test that sets a target that way as it
   FR-014; it keeps the push rounding and age wording (`crates/finder/web/src/components/GuidanceBlock.tsx:23-31`, `crates/finder/web/src/components/GuidanceBlock.tsx:103-110`) and `EventTimes`.
   US6 renders its `TrackControl` with `readout={false}`. US7 treats a pointing whose `source`
   is `upload` as none (FR-014). US8 orders, after the status (FR-017): `TrackControl` (where
-  today's block draws it), then the actions row (`GoToControl` with `label` `GoTo <name>`, `or
-  push the tube there`, the Track-is-on line, `Next target`, the `Nudge` button), the Nudge
+  today's block draws it), then the actions row (`GoToControl` with `label` `GoTo <name>`
+  whatever `goto` holds, never `GoTo again` before US9, `or push the tube there`, the Track-is-on line, `Next target`, the `Nudge` button), the Nudge
   block while open, `McpNote`. US9 puts `GoToCard` after the status's place while Observe's
   GoTo (`observeGoTo(session)`, exported from `GoToCard.tsx`: `session.goto` when it has a
   `target_id` and either runs or names `session.target?.id`, else null, FR-020) runs or has
@@ -252,7 +257,11 @@ so clears nothing, which keeps every Rust test that sets a target that way as it
 
 The `simulate` project's `testMatch` gains `"**/observe-*.spec.ts"` and the `default`
 project's `testIgnore` the same glob; nothing else changes, so with `FINDER_URL` the file runs
-in `simulate`'s place in the chain 063 draws. `e2e/observe.ts` imports `offRed` and `fits`
+in `simulate`'s place in the chain 063 draws. 063's `kind-simulate` waits until the
+checklist holds `solving_at` before any `simulate` file runs (063 approval 3), which is why
+`page.goto("/")` opens Observe there (063 FR-042) with no press of the bar's `Observe`; `aim`
+sets 40° N 75° W before each load, which keeps that evidence inside tonight's bound (063
+FR-043) whatever site an earlier file left. `e2e/observe.ts` imports `offRed` and `fits`
 from 063's `e2e/frame.ts` (one copy of each) and exports `aim(request, target)`, the steps
 of spec.md's "aimed in the browser" (its first `PUT /api/session` `{"target":null}`, so no
 GoTo of an earlier file stands), `aimByTrack(request)`, the steps of "aimed by Track" (Track
@@ -275,7 +284,11 @@ that opens `/` (11 files, 47 declarations in all), and every test of a block a s
 (the inventory of locators, by file and line, behind § Test impact); the fixtures; the
 server's guidance and 067's progress; 062's trio and its relaunch shapes, 063's trio at
 4e964c0e (its Clarifications of 2026-12-03, FR-009, FR-032 to FR-041, its approvals and
-§ Test impact) and its fold reports; 066's, 067's and 071's trios; `DESIGN.md`,
+§ Test impact) and again at 6465a5fc for review r2 (its page rig and `src/test/frame.ts`'s V,
+I, N, V₀ and I₀, FR-042, FR-043, US11, US13 with `FreshTab.test.tsx`, US14, US15 and approval
+6's fresh-tab presses) and its fold reports; `goto.rs`, `api.rs` and `session.rs` again at
+`main` 11e7c64f (`goto.rs` unchanged; the cited `api.rs` code unchanged, 71 lines lower, for
+the re-anchor); 066's, 067's and 071's trios; `DESIGN.md`,
 `.impeccable/design.json`, `GLOSSARY.md`, the constitution, `docs/adr/` and `ergane.yaml`.
 Nothing was built or run.
 
@@ -357,7 +370,18 @@ Tests that read the page and pass unchanged, with why (the edited ones are § Te
   is one more field, which none counts (owner approval 11).
 - 063's tests with a kind at `/` (`frame-pages`, `frame-status`, `frame-panel` specs; US2-S3,
   US6-S1, US6-S2) read the bar, the status bar, `Choose target` and fitting: kept (FR-028).
-  063's `frameWords.test.ts` reads FR-036's phrases, which US12 keeps.
+  063's `frameWords.test.ts` reads FR-036's phrases, which US12 keeps; its
+  `designFile.test.ts` (US15, FR-044) reads five design entries' words and `Start Page`,
+  `Page Bar`, `Status Bar` and `Settings Page` once each: US12 edits `Top Bar` and `Guidance
+  Block`, none of those, and adds `Observe Page`, `Testing Section` and `MCP Activity Banner`.
+- 063's `SiteOnStart.test.tsx` US11-S4 (paired, `site` null, `no_site`, V, at `/`) reads the
+  guidance's link `Set your site` (`href` `/start`), its text holding `Set your site on
+  Start.`, and the press: from US7 the region is `Target M42` (it was `Target M42 · Great
+  Orion Nebula, Orion Nebula`, `crates/finder/web/src/components/GuidanceBlock.tsx:33-37`)
+  and holds `A site is needed. Set your site on Start.` and that link (FR-014), so it holds
+  if 063 finds the guidance as `/^Target/`, as `McpNote.test.tsx` does, or the link by
+  name. The re-anchor reads 063's landed query; one that names the region whole gains an
+  edit in approval 8.
 - `crates/finder/web/src/components/ImagingRunBlock.test.tsx:365-372` and
   `crates/finder/web/src/nightPicture.test.ts:64-69` read `DESIGN.md` lines US12 does not
   touch (the night-picture sentence keeps its words; only "and the survey view" before it
@@ -368,8 +392,8 @@ Tests that read the page and pass unchanged, with why (the edited ones are § Te
 Every existing test a story edits or removes, counted by test case (an `it.each` row is a
 case; a Playwright declaration counts once however many times it loops). "Breaks" counts the
 cases that would fail with the code change and no edit; every case here would but
-`crates/finder/web/src/components/GoToControl.test.tsx:71-75`, whose check would pass with nothing to find and so is pointed at
-the renamed button. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`; Rust under
+`crates/finder/web/src/components/GoToControl.test.tsx:71-75` and 063's `FreshTab.test.tsx` US13-S2, whose checks would pass with nothing to find and so are pointed at
+the renamed button and at Observe's waiting line. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`; Rust under
 `cargo nextest`. 063's tests are counted as 063's approvals leave them.
 
 | File | Story | Cases changed (removed) | Kind | New expectation |
@@ -393,7 +417,8 @@ the renamed button. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`
 | `src/components/GoToControl.test.tsx` | US8, US9 | 12 | unit | `GoTo <target>` (5), `/^GoTo /` (1); progress read in `GoToCard` (5); the recorded slew names `NGC 1976` (1) |
 | 063 `src/components/PagePaths.test.tsx` | US3 | 4 (1) | unit | `main` holds the waiting line; US9-S5 removed (FR-038 withdrawn) |
 | 063 `src/components/SettingsPage.test.tsx` | US3 | 1 | unit | `Back to console` lands on the waiting line |
-| 063 `src/components/SiteOnStart.test.tsx` | US3, US4 | 2 | unit | no `Frames`; a live report for the rows |
+| 063 `src/components/SiteOnStart.test.tsx` | US3, US4 | 2 | unit | no `Frames` (US11-S1); US11-S5's unpaired session gains a node and a live report, no site |
+| 063 `src/components/FreshTab.test.tsx` | US3 | 5 | unit | `main` holds the waiting line where US13-S3 to S6 read `Chart a frame`; S2 reads no waiting line |
 | `e2e/console.spec.ts` | US2, US3, US4 | 6 (1) | e2e | survey half gone; testing on Tools; wide test removed (US11-S3) |
 | `e2e/live-off.spec.ts` | US3 | 1 | e2e | the waiting line in `main` |
 | `e2e/night-legibility.spec.ts` | US4 | 4 | e2e | its helper charts the sample on Tools |
@@ -407,9 +432,9 @@ the renamed button. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`
 | `crates/finder/tests/console/model_docs.rs` | US9 | 1 | Rust | the README's "until the next GoTo or a change of target" |
 
 **Totals.**
-- **Unit:** 55 cases in 20 files (17 existing on `main`, 3 of 063's): 51 edited, 4 removed
-  (SurveyView 3, 063's PagePaths US9-S5 1); 54 break without their edit, and
-  `crates/finder/web/src/components/GoToControl.test.tsx:71-75` would pass with nothing to find. GuidanceBlock's helper edit
+- **Unit:** 60 cases in 21 files (17 existing on `main`, 4 of 063's): 56 edited, 4 removed
+  (SurveyView 3, 063's PagePaths US9-S5 1); 58 break without their edit, and
+  `crates/finder/web/src/components/GoToControl.test.tsx:71-75` and 063's FreshTab US13-S2 would pass with nothing to find. GuidanceBlock's helper edit
   reaches 3 more cases, which pass either way and keep their subject.
   Nine unit files (App.test, App.calm, App.live, App.target, StopButton, GuidanceBlock,
   GuidancePush, GoToControl, SiteOnStart) and two browser files (console.spec, goto.spec) are
@@ -418,7 +443,8 @@ the renamed button. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`
   (console.spec's wide test, session.spec's first-screen and night tests); all 27 break
   without their edit. Their removed checks are US11's (S1, S2, S3, S5), and session.spec's
   ranking moves to US11-S5 with its numbers; the session console and the default console make
-  no frames, so `/` charts nothing there.
+  no frames, so `/` charts nothing there, and their tests reach `/` by the bar's `Observe`
+  (063's fresh-tab press, approval 5) or load `/tools` directly.
 - **Rust:** 1 case edited (model_docs.rs, US9, approval 11); it breaks with the README edit.
 - **Unchanged:** 063's other tests, every other Vitest file (§ Shapes), the 20 other e2e
   declarations, and every other Rust test (§ Shapes).
@@ -429,7 +455,9 @@ the renamed button. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`
 `TestingSection` with the picker, the solve, the chart and its header, roster and list, the
 error note (`ErrorNote` moved here from `App.tsx`, App importing it) and the health line;
 `ToolsPage` renders it last with the session; `ChartHeader`'s `level` and optional `onRetry`; the
-rig `src/test/observe.ts` (the rig, K, SAMPLES, M42); `TestingSection.test.tsx`. Until US3 the
+rig `src/test/observe.ts` (the rig, with 063's V, I and N answering `/api/setup` by the
+session's kind and `{"state":"off"}` for `/api/imaging`; K, SAMPLES, M42);
+`TestingSection.test.tsx`. Until US3 the
 top bar's frame chip and App's picker still work at `/`, beside Testing; until US4 App still
 restores the last sample at load (plan trap 4).
 
@@ -443,7 +471,8 @@ lines removed; `live` in the rig; `SteadyChart.test.tsx`; approval 3's edits of
 
 `TopBar` without the frame chip; App without the picker, the first-run card, the footer and
 the health read, with the waiting block (with no target after the heading `Observe`, with
-one after the target block, FR-007); `ObserveWaiting.test.tsx`; approval 4's edits.
+one after the target block, FR-007); `ObserveWaiting.test.tsx`; approval 4's edits, 063's
+`FreshTab.test.tsx` among them.
 
 ## User Story 4 - Observe charts only live
 
@@ -476,8 +505,8 @@ every target`; PUSHED and SATURN in the rig; `ObserveActions.test.tsx`; approval
 
 ## User Story 9 - The GoTo card
 
-The console: `goto.rs`'s `target_id` and `forget_finished`, `edit_session`'s clear on a change
-of target, the README's sentences, `tests/motion/goto/target.rs` (US9-S6) and approval 11's
+The console: `goto.rs`'s `target_id` and `forget_finished` (a progress naming a target only),
+`edit_session`'s clear on a change of target, the README's sentences, `tests/motion/goto/target.rs` (US9-S6) and approval 11's
 line. The page: the `api.ts` types; `GoToCard`, `observeGoTo`, `useCorrections` and
 `progressText` (moved from `GoToControl`); the card, the done line, `GoTo again` and the list
 in the target line; App's slewing line; the GoTos, HALTED and the second sync in the rig;
@@ -517,25 +546,29 @@ App's grid; approval 1's glob; `e2e/observe.ts` (063's `offRed` and `fits` impor
 ## Prerequisites before this spec is flipped to `ready`
 
 1. **The earlier specs have landed**: every spec in `depends_on_landed`. Not met at 4ad34e7c:
-   062 (part-landed, building) and 063 (a draft at 4e964c0e; the validator reports its folder
+   062 (part-landed, building) and 063 (a draft at 6465a5fc; the validator reports its folder
    missing until it lands, which is expected) have not. Once they have, re-anchor: read every
    `path:line` again, re-run the validator and the dry preflight, name 063's stories as the
    last writers of `App.tsx`, `TopBar.tsx`, `Chart.tsx`, `index.css`, `api.ts`,
    `GuidanceBlock.tsx`, `playwright.config.ts`, `DESIGN.md`, `.impeccable/design.json`,
-   `dist` and the existing tests 063 edits in § Refinement Record, and take 063's final names
-   for `PageLink`, `usePolling`, `Pages`, its test files and their scenarios.
+   `crates/finder/README.md` (063 US14, after 062's stories), `dist` and the existing tests
+   063 edits in § Refinement Record, and take 063's final names for `PageLink`, `usePolling`,
+   `Pages`, `src/test/frame.ts`'s V, I and N, its test files and their scenarios.
 2. **063's shapes as landed**: `session_kind` through `useSession` (063 FR-039), `/` opening
-   Observe only with a kind, the `kind-simulate` project's imaging kind with `line_up`
-   skipped, and the edits its approvals 2, 6, 7 and 8 make to the tests 069 edits again.
+   Observe only with a kind and, at a page load, only once the checklist's `solving_at` is in
+   (063 FR-042, US14's FR-043), the `kind-simulate` project's imaging kind with `line_up`
+   skipped and its wait for `solving_at`, the `default` and `session` helpers' press of the
+   bar's `Observe`, and the edits its approvals 2, 6, 7 and 8 make to the tests 069 edits
+   again (`FreshTab.test.tsx` and live-off.spec as its US13 leaves them).
 3. **062's shapes as built**: `GET /api/activity`'s `{"activity":[…]}`, its words (among them
    "made this a visual session") and `watch`, and `session_kind`.
-4. **The owner decisions are answered and the approvals given.** Decisions 4, 5, 6 and 10 are
-   not yet answered.
+4. **The owner decisions are answered and the approvals given.** Every decision is answered
+   (4, 5, 6 and 10 on 2026-12-03); the approvals are given by the flip.
 5. **A cynical review of this trio, then probe builds from this text alone** (the owner's rule
    of 2026-12-01: stories estimated at 22 KB or more, or with a new number or state rule): US2
    (the dot's radius rule), US4 (Observe live only: the preference and the restore leave; the
    most moved browser tests), US7 (`On target`, decision 4, and the upload rule), US9 (about
-   22 KB; the server's `target_id` and clear, the corrections' log and the card's states),
+   23 KB; the server's `target_id` and clear, the corrections' log and the card's states),
    US10 (the banner's seen and closed rule) and US11 (the phone's first screen and the exact
    ranking, measured, § Risks). US9 alone is estimated at 22 KB or more. US1, US3, US5, US6,
    US8 and US12 are read only, their old tests checked by reading.
@@ -560,25 +593,32 @@ They bind every story.
 1. **One evidence budget.** *Check:* each story's whole diff stays under 60 % of 65,536 B
    (39,321 B), measured with `git diff <base> -- . ':(exclude)crates/finder/web/dist' | wc -c`
    from the previous story's tip. Estimates (× 1.35 for the factory's overrun, as a share of
-   the line), against § What was read's stories: US1 17.5 KB (60 %: a section of moved blocks
-   with `ErrorNote`, the rig, four tests); US2 14.5 KB (50 %: about 7.6 KB of it the survey's
-   removal); US3 16.5 KB (57 %: about 3.5 KB of removal, about 7.5 KB of edits in 13 test
-   files); US4 19.5 KB (67 %: about 4.5 KB of removal, about 12.5 KB of edits, about 4 KB of
-   them removed browser tests); US5 10.5 KB (36 %); US6 18.5 KB (64 %: about 7 KB of edits in
-   13 files); US7 17.5 KB (60 %: the target block rewritten, about 8 KB, and the upload rule);
-   US8 17 KB (58 %); US9 22 KB (76 %: about 4.5 KB of server, README and Rust tests, the card,
-   its rule and two more scenarios); US10 10 KB (35 %); US11 14 KB (48 %); US12 13 KB (45 %:
-   each `DESIGN.md` section one long line, an edit costing twice its paragraph). None is over
+   the line), against § What was read's stories: US1 18 KB (62 %: a section of moved blocks
+   with `ErrorNote`, the rig with its checklist answers, four tests); US2 14.5 KB (50 %: about
+   7.6 KB of it the survey's removal); US3 18 KB (62 %: about 3.5 KB of removal, about 9 KB of
+   edits in 14 test files, 063's `FreshTab.test.tsx` among them); US4 20 KB (69 %: about
+   4.5 KB of removal, about 13 KB of edits, about 4 KB of them removed browser tests); US5
+   10.5 KB (36 %); US6 18.5 KB (64 %: about 7 KB of edits in 13 files); US7 17.5 KB (60 %: the
+   target block rewritten, about 8 KB, and the upload rule); US8 17 KB (58 %); US9 23 KB
+   (79 %: about 5 KB of server, README and Rust tests with the kept second sync, the card, its
+   rule and two more scenarios); US10 10 KB (35 %); US11 14 KB (48 %); US12 13 KB (45 %: each
+   `DESIGN.md` section one long line, an edit costing twice its paragraph). None is over
    81 %. A probe story must measure
    under 29,127 B (1.35 times it under the line); one over it is cut again by the seat before
-   the flip. US4, the largest, cannot shed its test edits (each breaks with its change); its
+   the flip. US4 cannot shed its test edits (each breaks with its change); its
    cut moves Testing's restore and US4-S2 to a story of their own before it (App's restore
    and Testing's then both solve the stored sample at `/tools`, which no earlier scenario
    counts).
-2. **Observe always has a kind.** *Check:* every Vitest scenario that renders `<App />` at `/`
-   puts `session_kind` in its session (K); no browser test sets or switches a kind; Observe's
-   browser file runs on the `simulate` console 063 gives the imaging kind, and nothing on
-   Observe differs by kind.
+2. **Observe always has a kind, and a load needs tonight's evidence.** *Check:* every Vitest
+   scenario that renders `<App />` at a typed path puts `session_kind` in its session (K), and
+   the Observe rig answers `GET /api/setup` with 063's V (I for an imaging session, N with no
+   kind), whose `solving_at` lets the load open the typed page (063 FR-042, its plan trap
+   16), and `GET /api/imaging` `{"state":"off"}`; no browser test sets or switches a kind;
+   Observe's browser file runs on the `simulate` console 063 gives the imaging kind, after
+   `kind-simulate` has waited for `solving_at`, so `page.goto("/")` opens Observe; the tests
+   069 edits on the `default` and `session` consoles, which never solve live, reach `/` by
+   the bar's `Observe` (owner approvals 4 and 5) or load `/tools`; nothing on Observe differs
+   by kind.
 3. **A later story never changes what an earlier story's test finds** (the lesson of 062's
    US3/US4 and 063's reviews). An earlier story's test file is an existing test: no story
    writes a test file an earlier story of 069 created, and each adds its own.
@@ -607,8 +647,9 @@ They bind every story.
    heading with a target; the activity banner (US10) is a region outside the top bar's
    `header`.
    (d) **US4**: no `POST /api/solve` at `/`; the waiting text; no image `Chart of` before a
-   live report; Testing's restore at `/tools`; the image kept through an unsolved frame; no
-   `Try again…` button and no error note: no later story sends a solve from `/` or adds a
+   live report; Testing's restore at `/tools`; after an unsolved frame 43 the image `Chart of
+   Live frame 43 …` (the solve held, named by the newest frame) and no image `Frame Live frame
+   43`; no `Try again…` button and no error note: no later story sends a solve from `/` or adds a
    button beginning `Try again`.
    (e) **US5**: the region `Pointing` (exact) and its texts; with aimed(PUSH) and nothing
    charted, no region `Pointing`, no heading `Observe` and the waiting text after the target
@@ -656,7 +697,9 @@ They bind every story.
    the region `MCP activity` outside it. PagePaths US9-S2 to S4 and SettingsPage US7-S3, as
    approval 4 edits them, read `main` holding the waiting text: their sessions chart nothing
    (no live report) and hold no GoTo, and the text shows with and without a target at every
-   story from US3 (FR-007).
+   story from US3 (FR-007); so do `FreshTab.test.tsx` US13-S3 to S6 and live-off.spec, and
+   US13-S2 reads its absence on Start, which never shows it. SiteOnStart US11-S4 finds the
+   guidance's link and text, which US7's region keeps (§ Shapes).
    *Check:* every earlier test passes unchanged at each story's tip.
 4. **No stand-in is pinned** (062's lesson: an early story's placeholder that its own test
    pins and a later story fills). The chain's transitional states, and why none is pinned:
@@ -667,8 +710,10 @@ They bind every story.
    chart header with a target); US5 to US7, today's target block (US5 and US6 name no target
    region; US6-S1 reads only the region `Track` and More); US7, today's GoTo, Track and Nudge
    in the target line (US7's scenarios press none); US8, GoToControl's progress line (US8's
-   sessions have no `goto`); US8, Observe's `GoTo again` once today's progress is done
-   (US8's sessions have none). *Check:* no scenario's Given holds what a later story changes.
+   sessions have no `goto`). US8 draws `GoTo <name>` alone, whatever `goto` holds; `GoTo
+   again` arrives with FR-022 in US9, whose rule names Observe's GoTo, so approval 9's
+   GoToControl rows (recorded `done` progress naming no target) read `GoTo <name>` at US8
+   and at US9 alike. *Check:* no scenario's Given holds what a later story changes.
 5. **Every rig and fixture fact stated and true.** The rig answers what spec.md's definitions
    say and nothing else: `PUT /api/session` answers the session as it stands, so a row's GoTo
    leaves M42 the target (US8-S5 asserts the requests, not a new target); every write but that
@@ -685,7 +730,11 @@ They bind every story.
    left finished is cleared (FR-030) before Observe opens. aimed's pointing is one second old at `TIME`, so a scenario
    that advances 6 s sees it stale. TRACKING's readout shows `Longest exposure (1 px smear)`
    only with `imaging_camera`, which each scenario using it adds. ROOF does not solve. 063's
-   setup and status reads get junk from the rig and keep no view (063 FR-002). *Check:* each
+   checklist read gets V, I or N by the session's kind as it stands (V and I hold
+   `solving_at`, so a load at a typed path opens its page, 063 FR-042; K without the kind
+   gets N), `GET /api/imaging` `{"state":"off"}` (US3-S2 then renders Image at `/imaging`),
+   and 063's status read junk, which keeps no view (063 FR-002). A finished second sync an
+   earlier browser file left stays (FR-030) and shows no card (FR-020). *Check:* each
    scenario's Given names only these.
 6. **Each existing test's edit is its approval's, and keeps its check.** *Check:* the diff of
    every existing test file changes only the lines its approval names; a check that moves
@@ -713,7 +762,8 @@ They bind every story.
     image, the legend). *Check:* US11-S1 and US11-S6 measure it at 390 by 844 and 412 by 915;
     US11's probe reports the margin.
 12. **The words keep 063's.** *Check:* US12 leaves FR-036's nine phrases of 063 and adds none
-    of its six old ones, and keeps the night-picture sentence.
+    of its six old ones, keeps the night-picture sentence, and leaves the design entries
+    063's `designFile.test.ts` reads (FR-044's five and its four components) as they are.
 13. **No timing, place or host in committed text.**
 
 ## Risks
@@ -723,13 +773,17 @@ They bind every story.
   the flip; the smallest change is Track's line after the chart (o-on-target draws it above).
 - **The server change** (US9, FR-030) is the chain's only one: a field the page reads and a
   clear on a change of target. A client that read a finished GoTo after changing the target
-  now reads none; no test or tool does (approval 11).
+  now reads none; no test or tool does (approval 11). A second sync's progress is never
+  cleared, so Start's message stays. One narrow race is left: Track armed for a GoTo polls
+  its progress every 50 ms (`crates/finder/src/session.rs:1162-1187`) and waits on while it
+  reads none, so a change of target within 50 ms of that GoTo's end would leave Track armed
+  until the observer turns it off. The page changes the target only on a press, so the
+  window is small; it is recorded here, not designed out.
 - **063 is a draft.** Its names (`PageLink`, `usePolling`, `Pages`, the `kind-*` projects,
-  its test files) and its edits of the same files and tests land first; the re-anchor reads
-  them (§ Prerequisites 1). A change in 063's scenarios that 069 edits (US9-S2 to -S5, US7-S3,
-  US11-S1, -S3) changes approval 4's and 5's wording only.
-- **Decision 10 unanswered.** Another home for the uploads changes US1's page and approvals 4
-  and 5's targets (decision 10 (b), (c)); the rest of the chain stands.
+  `src/test/frame.ts`'s V, I and N, its test files) and its edits of the same files and
+  tests land first; the re-anchor reads them (§ Prerequisites 1). A change in 063's
+  scenarios that 069 edits (US9-S2 to -S5, US7-S3, US11-S1, -S5, US13-S2 to -S7) changes
+  approval 4's and 5's wording only; US11-S4's query is read then (§ Shapes).
 - **Rows in a browser on the simulate console** (US11-S5): the exact ranking moves there from
   session.spec, which needs M42 as the reference (the first object inside the live field) and
   the request at `similar-m42.json`'s time. Track centres M42 ("aimed by Track", as
@@ -752,11 +806,12 @@ Drafted on 2026-12-02 by the plate-solver operator seat's spec agent against `ma
 the task text. Shared writes name, for the first 069 story in chain order that writes an
 existing file, the spec story that last wrote it on `main` at 4ad34e7c; 063 (a draft, in
 `depends_on_landed`) writes many of the same files and tests first, and the re-anchor names
-its stories (§ Prerequisites 1); 063's three test files that 069 edits (`PagePaths`,
-`SettingsPage`, `SiteOnStart`) name their 063 story; they are not on `main`, so the validator
-refuses an `existing` test entry for them, and the re-anchor adds their entries (approval 4
-edits PagePaths US9-S2 to S4 and removes US9-S5, SettingsPage US7-S3 and SiteOnStart US11-S1;
-approval 5 edits SiteOnStart US11-S3). Existing files with no spec story as
+its stories (§ Prerequisites 1); 063's four test files that 069 edits (`PagePaths`,
+`SettingsPage`, `SiteOnStart`, `FreshTab`) name their 063 story; they are not on `main`, so
+the validator refuses an `existing` test entry for them, and the re-anchor adds their entries
+(approval 4 edits PagePaths US9-S2 to S4 and removes US9-S5, SettingsPage US7-S3,
+SiteOnStart US11-S1 and FreshTab US13-S2 to S6; approval 5 edits SiteOnStart US11-S5).
+Existing files with no spec story as
 their last writer have no shared-writes entry: `crates/finder/web/src/App.test.tsx`,
 `crates/finder/web/src/offline.test.ts`, `crates/finder/web/src/components/Icons.tsx`,
 `crates/finder/web/src/components/SurveyView.tsx` and its test,
@@ -771,7 +826,10 @@ for US2; 4 (a) for US7; 5 (a) for US9; D7 for US10; 6 (a), 8 and 9 for
 what is left out; approvals 1 to 11, given by the flip, for the edits each names. Cynical
 review r1 was folded on 2026-12-03 at the seat's direction (spec.md Clarifications): US9 now
 writes the console's `goto.rs`, `api.rs` and `README.md` and two Rust tests, and US1 writes
-`App.tsx` first (the `ErrorNote` move), so `App.tsx`'s shared write is US1's.
+`App.tsx` first (the `ErrorNote` move), so `App.tsx`'s shared write is US1's. Review r2 was
+folded the same day against 063 at 6465a5fc (spec.md Clarifications): the rig answers 063's
+checklist, US3 writes 063's `FreshTab.test.tsx`, and a change of target keeps a second
+sync's progress.
 
 ```yaml
 version: 1
@@ -969,12 +1027,12 @@ stories:
       - path: crates/finder/web/e2e/console.spec.ts
         status: existing
         disposition: replace
-        assertion: "the night test opens the picker from Testing at /tools; the device-frame test uploads in Testing and finds Taurus and M45 there"
+        assertion: "the night test opens the picker from Testing after page.goto(/tools); the device-frame test loads /tools itself (no press of the bar's Observe), uploads in Testing and finds Taurus and M45 there"
         decision: "spec.md:US3-S4"
       - path: crates/finder/web/e2e/live-off.spec.ts
         status: existing
         disposition: replace
-        assertion: "main holds Waiting for the finder camera's first live solve. (exact) where it read heading Chart a frame; no /api/live request as before"
+        assertion: "as 063 US13-S7 leaves it (goto /, path /start and heading Start, then Pages' Observe and path /): after that press main holds Waiting for the finder camera's first live solve. (exact) where it read heading Chart a frame; no /api/live request as before"
         decision: "spec.md:US3-S4"
       - path: crates/finder/web/src/components/McpNote.test.tsx
         status: existing
@@ -986,7 +1044,7 @@ stories:
       - "until US4 the last sample is still restored at /, with no picker there"
     checks:
       development:
-        - "npm test -- ObserveWaiting App StopButton ToolsPage PagePaths SettingsPage SiteOnStart McpNote MountSkyBanner"
+        - "npm test -- ObserveWaiting App StopButton ToolsPage PagePaths SettingsPage SiteOnStart FreshTab McpNote MountSkyBanner"
         - "npx playwright test --project=default e2e/console.spec.ts e2e/live-off.spec.ts"
       handoff: declared_gates
       independent: declared_pipeline
@@ -1004,6 +1062,7 @@ stories:
       - crates/finder/web/src/components/PagePaths.test.tsx
       - crates/finder/web/src/components/SettingsPage.test.tsx
       - crates/finder/web/src/components/SiteOnStart.test.tsx
+      - crates/finder/web/src/components/FreshTab.test.tsx
       - crates/finder/web/e2e/console.spec.ts
       - crates/finder/web/e2e/live-off.spec.ts
       - crates/finder/web/dist
@@ -1049,11 +1108,16 @@ stories:
         other_story: US11
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US11 writes SiteOnStart.test.tsx"
+      - path: crates/finder/web/src/components/FreshTab.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US13
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US13 writes FreshTab.test.tsx"
       - path: crates/finder/web/e2e/live-off.spec.ts
         other_spec: 013-live-finder
         other_story: US10
         disposition: merge_order
-        reason: "069 depends_on_landed 013, whose US10 last changed live-off.spec.ts (0675455c)"
+        reason: "069 depends_on_landed 013, whose US10 last changed live-off.spec.ts (0675455c); 063's US13 rewrites it: plan.md § Prerequisites 1"
     open_questions: []
   US4:
     tests:
@@ -1070,7 +1134,7 @@ stories:
       - path: crates/finder/web/src/components/ObserveLive.test.tsx
         status: new
         disposition: add
-        assertion: "live(K) then unsolved: image Chart of Live frame 42 after each; no button beginning Try again, no That frame did not go through."
+        assertion: "live(K) then unsolved: image Chart of Live frame 42 after the first; after the second image Chart of Live frame 43 with the solution drawn on it and no image Frame Live frame 43 (the solve held, named by the newest frame); no button beginning Try again, no That frame did not go through."
         decision: "spec.md:US4-S3"
       - path: crates/finder/web/src/App.test.tsx
         status: existing
@@ -1090,17 +1154,17 @@ stories:
       - path: crates/finder/web/e2e/console.spec.ts
         status: existing
         disposition: replace
-        assertion: "first screen, night, offline and no-match tests chart the frame on /tools in region Testing (the phone test scrolls region Orion to the top first; the offline test opens / and its waiting line first); the wide-margins test is removed (its checks are US11-S3's)"
+        assertion: "open loads /tools, dropping 063's press of the bar's Observe, so the first screen, night, offline and no-match tests chart the frame in region Testing (the phone test scrolls region Orion to the top first; the offline test first loads /, presses Pages' Observe and waits for / and its waiting line); the wide-margins test is removed (its checks are US11-S3's)"
         decision: "spec.md:US4-S4"
       - path: crates/finder/web/e2e/night-legibility.spec.ts
         status: existing
         disposition: replace
-        assertion: "its helper charts orion2.jpg in region Testing on /tools; the four tests' checks as they were"
+        assertion: "its helper loads /tools, dropping 063's press of the bar's Observe, and charts orion2.jpg in region Testing; the four tests' checks as they were"
         decision: "spec.md:US4-S4"
       - path: crates/finder/web/e2e/session.spec.ts
         status: existing
         disposition: replace
-        assertion: "the first-screen and night tests are removed (US11-S1, US11-S2); the site test opens / and waits for the waiting line, keeps finder.site and 063's Start readback; its ranking checks move to US11-S5; unused helpers and imports go"
+        assertion: "the first-screen and night tests are removed (US11-S1, US11-S2); the site test's laptop loads /, presses Pages' Observe, waits for / and the waiting line, keeps finder.site and 063's Start readback; its ranking checks move to US11-S5; unused helpers and imports go"
         decision: "spec.md:US4-S4"
     preserved_behavior:
       - "the live chart's calm hold and its hold through two unsolved frames are as before"
@@ -1460,7 +1524,7 @@ stories:
       - path: crates/finder/web/src/components/GoToControl.test.tsx
         status: existing
         disposition: replace
-        assertion: "the refusal rows find GoTo M8, GoTo M31, GoTo M42 and GoTo M42, the accepted GoTo presses GoTo M42; the no-mount case queries a name matching ^GoTo followed by a space"
+        assertion: "the refusal rows find GoTo M8, GoTo M31, GoTo M42 and GoTo M42 (US8 draws GoTo <name> alone whatever goto holds; from US9 their recorded done names no target, so the name stays), the accepted GoTo presses GoTo M42; the no-mount case queries a name matching ^GoTo followed by a space"
         decision: "spec.md:US8-S7"
       - path: crates/finder/web/src/components/NudgeBlock.test.tsx
         status: existing
@@ -1582,7 +1646,7 @@ stories:
       - path: crates/finder/tests/motion/goto/target.rs
         status: new
         disposition: add
-        assertion: "a second sync's progress reads hold no target_id; the GoTo's hold target_id NGC 1976; its done progress is still read after PUT target M42; after PUT target M45 the session holds no goto"
+        assertion: "a second sync's progress reads hold no target_id, and its finished progress is still read after PUT target M45 and then M42; the GoTo's hold target_id NGC 1976; its done progress is still read after PUT target M42; after PUT target M45 the session holds no goto"
         decision: "spec.md:US9-S6"
       - path: crates/finder/web/src/components/GoToControl.test.tsx
         status: existing
@@ -1606,7 +1670,7 @@ stories:
         decision: "spec.md:FR-030"
     preserved_behavior:
       - "the progress words as 014 and 067 wrote them; GoToControl.test's recorded-slew case reads them in the target region as before"
-      - "every GoTo and second sync moves, refuses and ends as before; only a change of target through a session edit forgets a finished progress"
+      - "every GoTo and second sync moves, refuses and ends as before; only a change of target through a session edit forgets a finished progress, and only one that names a target (a second sync's stays, so Start's second sync message is kept)"
     checks:
       development:
         - "npm test -- GoToCard GoToControl ObserveActions ObserveTarget StopButton"
@@ -1649,7 +1713,7 @@ stories:
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US14
         disposition: merge_order
-        reason: "069 depends_on_landed 062, whose US14 last changed README.md at 4ad34e7c (d0e0737b); 062's later stories write it too: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 062, whose US14 last changed README.md at 4ad34e7c (d0e0737b); 062's later stories and 063's US14 (one sentence) write it too: plan.md § Prerequisites 1"
       - path: crates/finder/tests/console/model_docs.rs
         other_spec: 053-second-sync-fits-base-tilt
         other_story: US3
@@ -1793,9 +1857,10 @@ stories:
         decision: "spec.md:FR-029"
     preserved_behavior:
       - "every DESIGN.md sentence 063's frameWords.test.ts reads stays"
+      - "every design.json entry 063's designFile.test.ts reads (FR-044's five, Start Page, Page Bar, Status Bar, Settings Page) stays"
     checks:
       development:
-        - "npm test -- observeWords nightPicture ImagingRunBlock frameWords"
+        - "npm test -- observeWords nightPicture ImagingRunBlock frameWords designFile"
       handoff: declared_gates
       independent: declared_pipeline
       release:

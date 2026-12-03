@@ -5,19 +5,22 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 # Tasks: Observe Shows One Target First
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
-- every spec in `depends_on_landed` has landed on `main`: not met at 4ad34e7c (062 is
-  building, 063 is a draft); the trio is re-anchored once they have, 063's stories named as the
-  last writers of the files it shares;
+- every spec in `depends_on_landed` has landed on `main`: not met at 11e7c64f (062 is
+  building, 063 is a draft at 6465a5fc); the trio is re-anchored once they have, 063's
+  stories named as the last writers of the files it shares (`crates/finder/README.md` among
+  them, 063 US14);
 - 063's shapes as landed: `session_kind` through `useSession` (063 FR-039), `/` opening Observe
-  only with a kind, the `kind-simulate` project, and 063's edits of the tests 069 edits again:
-  not yet;
+  only with a kind and, at a page load, only once the checklist's `solving_at` is in (063
+  FR-042, FR-043), `src/test/frame.ts`'s V, I and N, the `kind-simulate` project and its wait
+  for `solving_at`, the `default` and `session` helpers' press of the bar's `Observe`, and
+  063's edits of the tests 069 edits again (`FreshTab.test.tsx` among them): not yet;
 - 062's `GET /api/activity` and `session_kind`, and 067's `goto.destination` and
   `mount.counted`, read on landed code and matching the cited shapes: 067 met at 4ad34e7c; 062
   not yet;
-- the owner decisions in spec.md are answered: 1, 2, 3, 7, 8 and 9 met (2026-12-02); 4, 5, 6
-  and 10 not yet; the approvals are given by the flip;
-- a cynical review, then probe builds of US2, US4, US7, US9 (about 22 KB), US10 and US11 from
-  this text, folded: review round 1 folded 2026-12-03, probes not yet;
+- the owner decisions in spec.md are answered: met (1, 2, 3, 7, 8 and 9 on 2026-12-02; 4, 5,
+  6 and 10 on 2026-12-03); the approvals are given by the flip;
+- a cynical review, then probe builds of US2, US4, US7, US9 (about 23 KB), US10 and US11 from
+  this text, folded: review rounds 1 and 2 folded 2026-12-03, probes not yet;
 - no operator-staged file is needed: met (every session and answer a test reads is written in
   the test or in its shared fixture module).
 
@@ -46,7 +49,12 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   same elements, classes and attributes as today; `ChartHeader`'s `onRetry` becomes optional,
   and with it given the header renders as today.
 - Observe has a kind whenever it shows (063 FR-039): App never branches on `session_kind`, and
-  no browser test sets, switches or clears a kind (plan.md § Plan traps 2).
+  no browser test sets, switches or clears a kind (plan.md § Plan traps 2). A page load opens
+  Observe only once tonight's solving evidence is in (063 FR-042): the Observe rig answers
+  `GET /api/setup` with 063's V or I (each holding `solving_at`) by the session's kind and N
+  with none, and `GET /api/imaging` `{"state":"off"}`; a browser test on the `default` or
+  `session` console reaches `/` by the bar's `Observe` (owner approvals 4 and 5), and one on
+  `simulate` by `page.goto("/")`, after `kind-simulate`'s wait for `solving_at`.
 - Copy the words of spec.md's scenarios and FRs exactly. Say "imaging camera" and "finder
   camera", never "finder" alone, and "scope node", never "the Pi", in every label and message.
 - Assert each control inside its own region (`Testing`, `Pointing`, `Target <name>`, `Track`,
@@ -65,7 +73,9 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T001 [US1] Create `crates/finder/web/src/test/observe.ts` with the Observe rig
   (`observe`, `LiveSource`, `setSession`, the kept requests, every default answer spec.md's
-  definitions give), `TIME`, K, K without the kind, K without a mount, M42 and SAMPLES as
+  definitions give, `GET /api/setup` answered with V, I or N imported from 063's
+  `crates/finder/web/src/test/frame.ts` by the session's kind as it stands, and
+  `GET /api/imaging` with `{"state":"off"}`), `TIME`, K, K without the kind, K without a mount, M42 and SAMPLES as
   spec.md defines them, and `crates/finder/web/src/components/TestingSection.test.tsx` with
   one test for each of US1-S1, US1-S2, US1-S3 and US1-S4. Before T002 they fail: no region
   `Testing`.
@@ -130,8 +140,11 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   `crates/finder/web/src/components/PagePaths.test.tsx`,
   `crates/finder/web/src/components/SettingsPage.test.tsx`,
   `crates/finder/web/src/components/SiteOnStart.test.tsx`,
-  `crates/finder/web/e2e/console.spec.ts` and `crates/finder/web/e2e/live-off.spec.ts` as
-  owner approval 4 gives them. Then rebuild `crates/finder/web/dist`.
+  `crates/finder/web/src/components/FreshTab.test.tsx` (063's US13-S2 to S6),
+  `crates/finder/web/e2e/console.spec.ts` (its device-frame test loading `/tools` itself,
+  while `open` keeps 063's press of the bar's `Observe` until US4) and
+  `crates/finder/web/e2e/live-off.spec.ts` (the read after 063's press) as owner approval 4
+  gives them. Then rebuild `crates/finder/web/dist`.
 - [ ] T009 [US3] Run the `lint` and `test` gates, then commit the green story with `dist`
   (FR-006, FR-007; US3-S1, US3-S2, US3-S3 and US3-S4).
 
@@ -154,8 +167,9 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   `crates/finder/web/src/App.target.test.tsx`,
   `crates/finder/web/src/components/SiteOnStart.test.tsx`,
   `crates/finder/web/e2e/console.spec.ts`, `crates/finder/web/e2e/night-legibility.spec.ts`
-  and `crates/finder/web/e2e/session.spec.ts` as owner approval 5 gives them. Then rebuild
-  `crates/finder/web/dist`.
+  and `crates/finder/web/e2e/session.spec.ts` as owner approval 5 gives them (both `open`
+  helpers load `/tools` with no press of the bar's `Observe`; the offline test and the
+  session laptop press it after `goto("/")`). Then rebuild `crates/finder/web/dist`.
 - [ ] T012 [US4] Run the `lint` and `test` gates, then commit the green story with `dist`
   (FR-008; US4-S1, US4-S2, US4-S3 and US4-S4).
 
@@ -249,7 +263,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   in `crates/finder/web/src/components/TrackControl.tsx`, export `recenterOffered`; in
   `crates/finder/web/src/components/NextTargets.tsx`, the optional `rowAction`; in
   `crates/finder/web/src/components/GuidanceBlock.tsx`, after the status Track's control
-  where it is, then the actions row (`GoTo <name>`), the `Nudge` button and its block, and the
+  where it is, then the actions row (`GoTo <name>` alone, whatever `goto` holds: `GoTo
+  again` is US9's, FR-022), the `Nudge` button and its block, and the
   MCP note, in FR-015 to FR-017's order (the boards'); in
   `crates/finder/web/src/App.tsx`, the rows' GoTo or Choose and `Search every target`
   (FR-018, FR-019). Edit `crates/finder/web/src/components/StopButton.test.tsx`,
@@ -273,14 +288,15 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   `crates/finder/web/src/components/GoToCard.test.tsx` with US9-S1, US9-S2, US9-S3, US9-S4
   and US9-S5, and `crates/finder/tests/motion/goto/target.rs` with US9-S6, adding `mod
   target;` to `crates/finder/tests/motion/goto/mod.rs`. Before T026 they fail: no region
-  `GoTo`, and no progress names its target.
+  `GoTo`, no progress names its target, and a change of target clears nothing.
 
 ### Implementation
 
 - [ ] T026 [US9] In `crates/finder/src/goto.rs`, the progress's `target_id` (the started
-  target's id, none for a second sync, serialized only when present) and `forget_finished`;
-  in `crates/finder/src/api.rs`, `edit_session` forgets a finished progress when the edit
-  changes the target's id; in `crates/finder/README.md`, both (FR-030, plan.md § The
+  target's id, none for a second sync, serialized only when present) and `forget_finished`
+  (a finished progress that has a `target_id` only; a second sync's is kept); in
+  `crates/finder/src/api.rs`, `edit_session` calls it when the edit changes the target's id;
+  in `crates/finder/README.md`, both (FR-030, plan.md § The
   console); edit `crates/finder/tests/console/model_docs.rs` as owner approval 11 gives it.
   In `crates/finder/web/src/api.ts`, `GoToDestination`, `CountedPointing` and the optional
   fields with `target_id` (plan.md § api.ts); create
@@ -349,11 +365,11 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 - [ ] T035 [US12] In `DESIGN.md`, `.impeccable/design.json` and
   `.impeccable/surfaces/crates-finder-web-src-app-tsx.md`, the words owner approval 2 gives
   (FR-029): the three built sections and entries, and the survey view, the first-run card and
-  the frame chip gone from the sections that name them; keep 063's FR-036 phrases and the
-  night-picture sentence.
+  the frame chip gone from the sections that name them; keep 063's FR-036 phrases, the
+  night-picture sentence and the design entries 063's FR-044 words.
 - [ ] T036 [US12] Run the `lint` and `test` gates, `nightPicture.test.ts`,
-  `ImagingRunBlock.test.tsx` and 063's `frameWords.test.ts` unchanged among them, then commit
-  the green story (FR-029; US12-S1).
+  `ImagingRunBlock.test.tsx` and 063's `frameWords.test.ts` and `designFile.test.ts`
+  unchanged among them, then commit the green story (FR-029; US12-S1).
 
 ## Execution Order
 
