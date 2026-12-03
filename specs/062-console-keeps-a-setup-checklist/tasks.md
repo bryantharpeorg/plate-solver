@@ -23,7 +23,7 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
   test. The exceptions: each story's `mod` lines in `crates/finder/tests/console/main.rs`,
   `crates/finder/tests/motion/main.rs`, `crates/finder/tests/mcp/main.rs` or
   `crates/finder/tests/cli/main.rs`, each in its alphabetical place, and the edits of spec
-  owner approvals 1 (US1, US2) and 5 (US12), exactly as worded there.
+  owner approvals 1 (US1, US2), 5 (US12) and 7 (US7), exactly as worded there.
 - Write only the files your story's tasks name; they are its `writes` in plan.md
   § Refinement Record. A story that needs another file escalates.
 - Never touch `crates/finder/src/goto.rs`, `model.rs`, `live.rs` or `capture.rs`,
@@ -98,7 +98,7 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
   `crate::overrides::routes()` after `crate::centre::routes()` (FR-004, FR-005).
 - [ ] T009 [US2] In `crates/finder/src/mcp/tools.rs`, reword `set_finder_focus`'s
   description as FR-003 says; in `crates/finder/README.md`, replace the paragraph
-  `crates/finder/README.md:1434-1439` with plan.md § Interfaces' words and reword
+  `crates/finder/README.md:1507-1511` with plan.md § Interfaces' words and reword
   `crates/finder/README.md:195-196` as FR-003 says (FR-003).
 - [ ] T010 [US2] Run the `lint` and `test` gates with every existing test unchanged and
   green but owner approval 1's, then commit the green story (FR-003 to FR-005; US2-S1,
@@ -218,8 +218,11 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
 
 - [ ] T028 [US7] Create `crates/finder/tests/console/setup_kept.rs` with one test each for
   US7-S1, US7-S2 and US7-S3; add `mod setup_kept;` to `crates/finder/tests/console/main.rs`.
-  On US6, `skip` answers 400 `unknown action "skip" for line_up`, `redo` 400 likewise, and
-  no aim reading re-opens `line_up`.
+  US7-S3's console starts three days before `live::START` from a builder of `setup_kept.rs`'s
+  own (plan.md § US7 and US8). Assert nothing about `POST /api/setup/reset` `{"what":
+  "aim_point"}`. Make owner approval 7's edit of `crates/finder/tests/console/setup_steps.rs:367`.
+  On US6, `skip` answers 400 `unknown action "skip" for line_up`, `redo` 400 likewise, `POST
+  /api/setup/reset` answers 405 with an empty body, and no aim reading re-opens `line_up`.
 
 ### Implementation
 
@@ -228,9 +231,12 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
 - [ ] T030 [US7] In `crates/finder/src/setup.rs`, add `skip`, `unskip`, `keep` and `redo`,
   kept results (a redone site: `missing` `site`, "Set the site again on Start", until set
   tonight), and evidence against them recorded as a redo with its reason (FR-020 to
-  FR-022).
-- [ ] T031 [US7] Run the `lint` and `test` gates with every existing test unchanged and
-  green, then commit the green story (FR-020 to FR-022; US7-S1, US7-S2, US7-S3).
+  FR-022); add `POST /api/setup/reset` to `setup::routes()` over its core `reset` and its body
+  `ResetAsk`, with `{"what":"setup"}` alone (FR-023's first half) and every other `what` 400
+  `unknown reset "<what>"`. A read never prunes or rewrites `skips` or `redos`.
+- [ ] T031 [US7] Run the `lint` and `test` gates with every existing test unchanged but owner
+  approval 7's edit and green, then commit the green story (FR-020 to FR-022; US7-S1, US7-S2,
+  US7-S3).
 
 ## Phase 8: User Story 8 - Switch kind losing nothing, and reset by name (Priority: P1)
 
@@ -239,14 +245,15 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
 - [ ] T032 [US8] Create `crates/finder/tests/console/setup_switch.rs` with one test each for
   US8-S1, US8-S2, US8-S3 and US8-S4; add `mod setup_switch;` to
   `crates/finder/tests/console/main.rs`. On US7, the switch answers 200 while the stack
-  runs, `line_up` has no note into imaging, `POST /api/setup/reset` answers 405 with an
-  empty body, and the README has no `## Setup checklist`.
+  runs, `POST /api/setup/reset` `{"what":"aim_point"}` answers 400 `unknown reset
+  "aim_point"`, and the README has no `## Setup checklist`. US8-S2's test may already pass on
+  US7: FR-009's notes and checks were built with US6 (plan.md § US7 and US8).
 
 ### Implementation
 
 - [ ] T033 [US8] In `crates/finder/src/setup.rs`, add the switch's 409 and `stop` in
-  `set_kind`, FR-009's re-opening and `POST /api/setup/reset` over its core `reset` and its
-  body `ResetAsk` (FR-008, FR-009, FR-023).
+  `set_kind`, and `aim_point` to US7's `reset` (FR-008, FR-009, FR-023). A switch writes only
+  `kind`, `kind_set_at` and `switched_from`.
 - [ ] T034 [US8] In `crates/finder/src/session.rs`, add `Session::forget_centred`; in
   `crates/finder/src/imaging/relation.rs`, add `Relation::forget_readings`; in
   `crates/finder/src/imaging/mod.rs`, add `Imaging::forget_aim_readings`, which calls it
@@ -282,8 +289,11 @@ description: "Task list for 062-console-keeps-a-setup-checklist: The Console Kee
 
 - [ ] T040 [US10] Create `crates/finder/tests/mcp/setup_actions.rs` with one test each for
   US10-S1, US10-S2, US10-S3 and US10-S4 on `crate::setup_tools::console`; add `mod
-  setup_actions;` to `crates/finder/tests/mcp/main.rs`. On US9, each of the seven tools errs
-  -32602 "tool not found", and the README has no "The setup checklist has ten tools:".
+  setup_actions;` to `crates/finder/tests/mcp/main.rs`. Compare each tool's answer by its
+  `structuredContent` and its first content block, never by the number of content blocks:
+  US11 adds a second block to `start_second_sync`'s success (FR-029). On US9, each of the
+  seven tools errs -32602 "tool not found", and the README has no "The setup checklist has
+  ten tools:".
 
 ### Implementation
 

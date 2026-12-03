@@ -54,13 +54,13 @@ the page is A2's.
 ### Session 2026-11-27 (the draft; re-read at 21d5354a, cff604b0 and 39ecb772)
 
 - Q: What does the console know of setup today? → A: Nothing as a whole. The observing session
-  (`SessionView`, `crates/finder/src/session.rs:682-728`) has no kind and no checklist; the one
-  precondition shown in advance is `goto_refusal` (`crates/finder/src/api.rs:913`,
-  `crates/finder/src/api.rs:932-945`). `session.json` (`StoredSession`,
-  `crates/finder/src/session.rs:2149-2173`, `deny_unknown_fields`) keeps the site, target, node,
-  the finder camera's settings and the aim point (two pixels, `crates/finder/src/session.rs:487-492`),
+  (`SessionView`, `crates/finder/src/session.rs:694-743`) has no kind and no checklist; the one
+  precondition shown in advance is `goto_refusal` (`crates/finder/src/api.rs:1070`,
+  `crates/finder/src/api.rs:1089-1102`). `session.json` (`StoredSession`,
+  `crates/finder/src/session.rs:2274-2300`, `deny_unknown_fields`) keeps the site, target, node,
+  the finder camera's settings and the aim point (two pixels, `crates/finder/src/session.rs:499-504`),
   with no times. The night's syncs expire at the solar upper transit after the first
-  (`crates/finder/src/session.rs:1563-1584`, `crates/finder/src/model.rs:433-439`); the focus
+  (`crates/finder/src/session.rs:1598-1619`, `crates/finder/src/model.rs:433-439`); the focus
   record's night is 12 h from its first settled reading (`crates/finder/src/imaging/focus.rs:221-223`),
   and its view says whether the aid passed through focus (`crates/finder/src/imaging/focus.rs:303-309`).
   The finder alignment is done after two frames in the middle (`crates/finder/src/imaging/align.rs:36-39`,
@@ -69,30 +69,30 @@ the page is A2's.
   offset, exposure and set temperature (`crates/finder/src/imaging/calibration/library.rs:215-234`).
 - Q: Why does the finder camera's focus aid refuse automatic settings? → A: 051's owner decision 3
   (`specs/051-tools-page-focuses-either-camera/spec.md:232-253`): it refuses "the finder camera's
-  exposure or gain is automatic: fix both on Setup" (`crates/finder/src/finder_focus.rs:350-355`)
-  and fails when its frames' exposure or gain changes (`crates/finder/src/finder_focus.rs:553-556`),
+  exposure or gain is automatic: fix both on Setup" (`crates/finder/src/finder_focus.rs:395-403`)
+  and fails when its frames' exposure or gain changes (`crates/finder/src/finder_focus.rs:682-685`),
   because the scope node's automatic control steps whenever the star count leaves 25 to 40
   (`crates/scope-node/src/exposure.rs:26`), as turning the focuser makes it
-  (`crates/finder/README.md:1434-1439`). Each star frame carries the exposure and gain it was made
+  (`crates/finder/README.md:1507-1511`). Each star frame carries the exposure and gain it was made
   with and the settings in force, absent meaning automatic
   (`crates/scope-link/proto/scope_node/v1/scope_node.proto:39-42`,
   `crates/scope-link/proto/scope_node/v1/scope_node.proto:60-63`).
-- Q: What does MCP offer? → A: 39 tools at 21d5354a (`crates/finder/src/mcp/tools.rs:385`, the
+- Q: What does MCP offer? → A: 39 tools at 21d5354a (`crates/finder/src/mcp/tools.rs:386`, the
   draft's 36 and 055's `nudge`, 057's `centre`, 058's `take_preview_frame`; 060 added none), no
-  server instructions (`crates/finder/src/mcp/tools.rs:1347-1353`), stateless
+  server instructions (`crates/finder/src/mcp/tools.rs:1345-1351`), stateless
   (`crates/finder/src/mcp/mod.rs:106-120`). Only the moving and stopping calls are written to the
-  call log (`crates/finder/src/api.rs:511-525`): `goto_target`, `goto_axis_position`,
+  call log (`crates/finder/src/api.rs:513-527`): `goto_target`, `goto_axis_position`,
   `move_axis`, `nudge`, `centre`, `set_tracking`, `start_imaging_run`, `stop` and `stop_all`. The
   page's one MCP note, "Moved by an MCP client · <tool>", lasts while the motion runs
-  (`crates/finder/src/api.rs:810-816`, `crates/finder/src/api.rs:969`). No tool sets the finder
+  (`crates/finder/src/api.rs:967-973`, `crates/finder/src/api.rs:1126`). No tool sets the finder
   camera's settings, taps the aim point or starts the second sync.
 - Q: What can the simulator's observer do over HTTP? → A: Push the tube, stop star frames, turn
-  the imaging focuser (`crates/finder/src/api.rs:664-669`). The finder focuser
-  (`crates/simulator/src/optics.rs:312-319`), the eyepiece's pixel in the finder camera's frame
+  the imaging focuser (`crates/finder/src/api.rs:666-680`). The finder focuser
+  (`crates/simulator/src/optics.rs:323-330`), the eyepiece's pixel in the finder camera's frame
   (`set_optics`, `crates/simulator/src/optics.rs:122-126`), the cover and flat panel
-  (`set_light_path`, `crates/simulator/src/optics.rs:273-285`) and a power cycle
+  (`set_light_path`, `crates/simulator/src/optics.rs:284-296`) and a power cycle
   (`crates/simulator/src/mount.rs:334-345`) are Rust only. `set_optics` moves the eyepiece, and
-  the imaging camera's centre with it (`crates/simulator/src/optics.rs:337`), not the finder
+  the imaging camera's centre with it (`crates/simulator/src/optics.rs:348`), not the finder
   camera, until the next mount move re-points the sky by the eyepiece
   (`crates/simulator/src/controls.rs:55-78`). It starts lined up, its eyepiece at (700, 420)
   (`crates/simulator/src/optics.rs:34`) inside align.rs's middle. Its power cycle sets each axis's
@@ -113,7 +113,7 @@ the page is A2's.
   link against 056 are owner decisions 2 to 5. The seat answered the other eight with the
   draft's recommendations, none a design call the plan had not made: (1) "tonight" is since
   the last solar upper transit at the site, where the night's syncs expire
-  (`crates/finder/src/session.rs:1563-1584`), 12 h without a site, and the imaging focus step
+  (`crates/finder/src/session.rs:1598-1619`), 12 h without a site, and the imaging focus step
   keeps the focus record's own night; (2) "no mount is configured" is a kept "Push-to only"
   choice on the equipment step, cleared when a mount answers, since the scope link answers no
   axes alike for no mount and a silent one
@@ -123,7 +123,7 @@ the page is A2's.
   `crates/finder/src/imaging/align.rs:23`), and the finder camera's focus aid and "a set of darks
   or flats" (`crates/finder/src/imaging/calibration/service.rs:35`) run on; (5) the banner names
   "An MCP client", as today's note; (8) the overrides are the finder camera's exposure, gain and
-  σ, the only settings with a console value (`crates/finder/src/session.rs:323-331`), the
+  σ, the only settings with a console value (`crates/finder/src/session.rs:324-332`), the
   steering's shares (`crates/finder/src/imaging/steering.rs:150-151`) coming with A2's More and
   the imaging camera's once a spec gives them a value (constitution I); (9) `reset_setup` takes
   *Start setup again* and *Forget aim point*, and the two model resets stay page-only; (10)
@@ -153,7 +153,7 @@ the page is A2's.
   "pair" and "token" now name the console token too (056's FR-014), so the equipment step says
   "the scope node's address and token" and a watch link on another device meets the pairing
   prompt (decision 5). 057's centring is a third writer of the aim point
-  (`crates/finder/src/session.rs:1777`, its FR-010), so it counts as tonight's measured aim point,
+  (`crates/finder/src/session.rs:1815`, its FR-010), so it counts as tonight's measured aim point,
   and *Forget aim point* also drops its pending mark. 058's preview frames and 057's centring
   hold no lease, so a switch neither asks about nor stops them. 059's `set_stacking` `subs` is no
   start of a run and is not warned (FR-031). 060's planets are targets by name, so FR-033's
@@ -194,7 +194,7 @@ the page is A2's.
   against a kept result is recorded as a redo of its step with the reason, so "only
   tonight's result closes it" is FR-021's redo (plan.md § Interfaces).
 - Q: What moved in the re-anchor on 21d5354a? → A: 060 landed (planets as targets, no new
-  tool): the README by 38 lines (`crates/finder/README.md:1434-1439`, `crates/finder/README.md:823-824`,
+  tool): the README by 38 lines (`crates/finder/README.md:1507-1511`, `crates/finder/README.md:824-825`,
   `crates/finder/README.md:234`),
   `crates/finder/src/session.rs` by two lines past its view, `crates/finder/src/goto.rs`
   and `crates/finder/src/imaging/steering.rs` by one and five, `crates/finder/src/pushto.rs`
@@ -222,7 +222,7 @@ the page is A2's.
 - Q: How do the activity's words name the target? → A: As the page and the console's
   refusals name it: its Messier name when it has one, else its `id`, a planet's name
   among them (`crates/finder/web/src/components/GuidanceBlock.tsx:35`,
-  `crates/finder/src/session.rs:1027`). The sim console's `M42`, whose `id` is `NGC 1976`,
+  `crates/finder/src/session.rs:1053`). The sim console's `M42`, whose `id` is `NGC 1976`,
   reads "M42" (FR-033, US11-S3).
 - Q: Can the sim console run an imaging run? → A: Yes: it is built with
   `with_imaging_run()`, as `finder --simulate` builds it
@@ -323,15 +323,36 @@ the page is A2's.
   at 39ecb772: 61 moved with their lines unchanged, and five sat in lines 067 changed and were
   read by hand. GoTo's `Progress` gained `error_east_arcsec` and `error_north_arcsec`
   (`crates/finder/src/goto.rs:680-698`); `goto_refusal` is empty while Track is on, since
-  067's GoTo then hands Track the target (`crates/finder/src/api.rs:932-945`); and
+  067's GoTo then hands Track the target (`crates/finder/src/api.rs:1089-1102`); and
   `start_motion` refuses a page's second sync while Track is on, "Track is on: turn Track off
-  first" (`crates/finder/src/api.rs:854-856`), which no MCP call meets. None changes a decision
+  first" (`crates/finder/src/api.rs:1011-1013`), which no MCP call meets. None changes a decision
   here: `goto_refusal` is still the one precondition shown in advance, and FR-032's list is
   `start_motion`'s refusals of an MCP start. MCP holds 40 tools, 071's `get_status` the one
   more. 067 joins `depends_on_landed`; the shared writes name 067's and 071's stories, and the
   as-today baselines move from 21d5354a to 39ecb772 (plan.md § Prerequisites).
 - Q: Is it flipped? → A: Yes, to `ready`, by the operator seat on 2026-12-01, under the
   owner's OK given before 071 landed.
+
+### Session 2026-12-02 (the relaunch after US7's kill)
+
+- **Why the delta relaunches.** US7 passed the judge three times but could not land: crates.io
+  yanked `pin-project-lite` 0.2.18 and `cargo-deny` failed every PR until #487 moved the lock to
+  0.2.19. Its landing escalation offered no retry and expired, so US7 and the seven stories after
+  it were killed with US1 to US6, US13 and US14 landed. The roadmap re-dispatches the rest.
+- **US7's questions, written here so the rebuilt US7 does not ask them again.** The owner's
+  answers (2026-12-02): owner approval 7, the `bogus` row of
+  `crates/finder/tests/console/setup_steps.rs:367`; US7 builds `POST /api/setup/reset` for
+  `setup` alone, since US7-S1 posts it, US8 adds `aim_point`, and US7's tests say nothing
+  about `aim_point`; US10's tests compare an answer's `structuredContent` and first block,
+  never the block count, which US11 changes (tasks.md T040). The seat's readings, which change
+  no criterion: a checklist read never prunes `skips` or `redos`, so `setup_kind.rs`'s byte
+  comparisons hold; US7-S3's three-days-earlier console is US7's own builder; a switch writes
+  only `kind`, `kind_set_at` and `switched_from`, and US8-S2 may pass before US8 (plan.md
+  § US7 and US8).
+- **The re-dispatch's preflight.** US13's `shared_writes` named the landed US1 to US6, which the
+  delta drops; those six `concurrent` entries are retired. Cites the landings moved are
+  re-anchored on `0cd0f034`, except in landed stories' own scenarios and requirements, whose
+  text the delta fingerprints.
 
 ## Owner decisions
 
@@ -392,7 +413,7 @@ answered on 2026-11-29, decisions 2 to 4 on 2026-11-30 ("yes all recs") and deci
    `improve_goto`, `line_up`; imaging `equipment`, `finder_focus`, `first_solve`,
    `improve_goto`, `imaging_focus`, `line_up`, `darks_flats`. 053's decision 3 (iii) and
    the README's "press the second sync at once, with the telescope untouched, before the
-   first far GoTo" (`crates/finder/README.md:823-824`, pinned by
+   first far GoTo" (`crates/finder/README.md:824-825`, pinned by
    `crates/finder/tests/console/model_docs.rs:42-43`) stand unchanged. Instead: (b) Q8's
    order with 053's rule reversed. Evidence: 053's owner decision 3 accepted a slip taken as
    base tilt only as part (iii) (`specs/053-second-sync-fits-base-tilt/spec.md:290-295`),
@@ -521,6 +542,12 @@ fixture, `scripts/ci/`, `.github/` or `CODEOWNERS` file changes.
    form with no `next`), `us2_s3_wrong_cookie_is_cleared_and_forms_share_the_peer_limit`
    and `us2_s4_prompt_uses_only_designs_night_colours_and_controls` (`GET /pair`'s page:
    night colours only, no `<script`).
+7. **Under FR-020** (US7; the owner, 2026-12-02, answering US7's question):
+   `crates/finder/tests/console/setup_steps.rs:367`, from `("line_up", "skip", "unknown action
+   \"skip\" for line_up")` to `("line_up", "bogus", "unknown action \"bogus\" for line_up")`,
+   because FR-020 makes `skip` an action of every step; the row still checks that an action a
+   step does not know answers 400 with its words. No other row or assertion of the file
+   changes.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -542,7 +569,7 @@ Every scenario shares these definitions.
   centroid nearest the simulator's eyepiece pixel. **Tonight's first sync**: `model.syncs` ≥ 1 in
   `GET /api/session`. **Another `Host`**: a request whose one `Host` header is 192.0.2.5:8099,
   in place of the support's own (`crates/finder/tests/support/mcp.rs:37`), since a second `Host`
-  is refused (`crates/finder/src/api.rs:604-612`). **Each test binary's sim console** is
+  is refused (`crates/finder/src/api.rs:606-614`). **Each test binary's sim console** is
   written once, `pub`, and later stories call it and copy none of it: the `console` binary's,
   `sim_console(folder)` in `crates/finder/tests/console/setup_kind.rs` (US3; US4 to US8 call
   it); the `motion` binary's, `sim_console(folder)` in
@@ -1012,7 +1039,7 @@ imaging camera, and night in daylight. **Independent Test**: `motion/sim_power_c
 3. **Given** a console without `--simulate`, and the sim console with the visual kind and
    `equipment` done, **When** the test posts `POST /api/sim/mount/power-cycle` to each,
    **Then** the first answers 404 as `/api/sim/{*rest}` does
-   (`crates/finder/src/api.rs:660-661`); on the second 071's `mount` row reads `look` (a
+   (`crates/finder/src/api.rs:662-663`); on the second 071's `mount` row reads `look` (a
    reset) and `equipment` stays done, that row present and not `down` (FR-013).
 
 ---
@@ -1188,8 +1215,8 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
 
 - **FR-008**: While any of the four lease holders Q14′ names runs, it SHALL answer 409
   `{"error":…,"running":[holder names]}` and change nothing (one holds the imaging camera's
-  lease at a time, `crates/finder/src/imaging/mod.rs:813`, so `running` names one); with `stop` true it SHALL stop each
-  through its own stop (the run's saves its stack, `crates/finder/src/mcp/tools.rs:1297`; the
+  lease at a time, `crates/finder/src/imaging/mod.rs:844`, so `running` names one); with `stop` true it SHALL stop each
+  through its own stop (the run's saves its stack, `crates/finder/src/mcp/tools.rs:1295`; the
   stack's waits for its files, `crates/finder/src/imaging/routes.rs:409`), then set the kind. The
   finder camera's focus aid, a set of darks or flats, 057's centring and 058's preview frames run
   on.
@@ -1209,7 +1236,7 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
   skips and redos and judges every step on evidence after it, clearing no result; and
   `{"what":"aim_point"}`, *Forget aim point*: it clears the aim point, the relation's aim readings
   (`crates/finder/src/imaging/relation.rs:531`) and the running Track's pending centring mark
-  (`Session::centred`, `crates/finder/src/session.rs:1726-1730`). `resets` SHALL list all four
+  (`Session::centred`, `crates/finder/src/session.rs:1761-1765`). `resets` SHALL list all four
   with what each clears; `POST /api/model/reset` (`crates/finder/src/api.rs:14-18`) and
   `DELETE /api/aim` stay as they are.
 - **FR-026**: With no kind set, no existing route, tool or page view SHALL answer otherwise than at
@@ -1242,10 +1269,10 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
   `PUT /api/session`, `POST /api/aim`, `POST /api/model/second-sync`), answering its body as
   `structuredContent` (`set_override` the observing session, as `PUT /api/session` answers)
   and refusing with its words as an error. `start_second_sync` SHALL pass through
-  `limit_move` and `start_motion` as `second_sync` (`crates/finder/src/api.rs:494`,
-  `crates/finder/src/api.rs:832-887`), so 055's FR-008 refuses it while a direct axis move
+  `limit_move` and `start_motion` as `second_sync` (`crates/finder/src/api.rs:496`,
+  `crates/finder/src/api.rs:989-1044`), so 055's FR-008 refuses it while a direct axis move
   runs, and SHALL be written to the call log as the moving tools are
-  (`crates/finder/src/api.rs:511-525`).
+  (`crates/finder/src/api.rs:513-527`).
 - **FR-028**: `setup_next_step` SHALL answer `{"next":null}` or `{"next":{step, do, hands, page}}`:
   `step` as `setup_status` gives it; `do` the tools that start its procedure; `hands` true for
   `equipment`, `finder_focus`, `imaging_focus` and `line_up`; `page` FR-029's link to today's view:
@@ -1276,7 +1303,7 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
   on." (owner approval 5). `set_stacking`, 059's `subs` among its arguments, is not warned.
 - **FR-032**: Hard guards SHALL refuse as today and, where the console can tell one without
   starting (`goto_refusal`; `start_motion`'s "Track is on", "a direct axis move is running" and
-  "the mount is already moving", `crates/finder/src/api.rs:843-887`), before any warning: when
+  "the mount is already moving", `crates/finder/src/api.rs:1000-1044`), before any warning: when
   one would refuse, no warning is answered, and the start goes on as today and refuses with its
   own words.
 - **FR-033**: `GET /api/activity` SHALL answer the last 8 MCP calls that succeeded and changed
@@ -1345,8 +1372,8 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
   `crates/finder/README.md` SHALL describe FR-035 to FR-037 in a new `### The observer's
   hands` at the end of `## Simulated night and live stream`, which FR-038 and FR-039 extend.
 - **FR-043**: While the session needs a sync after a mount reset (`Session::sync_needed`,
-  `crates/finder/src/session.rs:1484`), `first_solve` SHALL be not done with `reason` "The mount
-  was power-cycled: sync again first" (`crates/finder/src/session.rs:678`), the words GoTo and
+  `crates/finder/src/session.rs:1519`), `first_solve` SHALL be not done with `reason` "The mount
+  was power-cycled: sync again first" (`crates/finder/src/session.rs:690`), the words GoTo and
   Track refuse with.
 
 ### Key Entities
@@ -1367,7 +1394,7 @@ screws, set the light path and power-cycle the mount, and walk the guide alone.
 ### Measurable Outcomes
 
 - **SC-001**: Every acceptance scenario has a committed test asserting it; `lint` and `test` pass;
-  no existing test or CI file is edited beyond owner approvals 1 and 5 and the new `mod` lines.
+  no existing test or CI file is edited beyond owner approvals 1, 5 and 7 and the new `mod` lines.
 - **SC-002**: The finder camera's focus aid runs through a defocus and back on automatic settings
   and leaves them automatic, a console started again among them (US1-S1, US1-S2, US2-S3).
 - **SC-003**: The page and MCP read one checklist (US9-S2), and an MCP client alone walks a visual

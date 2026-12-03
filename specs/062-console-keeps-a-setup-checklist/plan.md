@@ -63,7 +63,7 @@ the `lint` and `test` gates. The page's Vitest and Playwright suites run under `
 pass unchanged: no story writes `crates/finder/web/`.
 
 **Tonight**: from the last solar upper transit at the site at or before the read, the
-instant the night's syncs expire at (`crates/finder/src/session.rs:1563-1584`), computed
+instant the night's syncs expire at (`crates/finder/src/session.rs:1598-1619`), computed
 as that function does: the transit of the read's UTC day, or of the day before when that
 one is later than the read; the last 12 h without a site. The imaging focus step keeps
 the focus record's own night (`crates/finder/src/imaging/focus.rs:221-223`).
@@ -86,7 +86,7 @@ US12 to US16) or round 1's per-file measures (§ Plan traps 2).
 | Principle | How this plan honours it |
 |---|---|
 | I. Agreeing with cedar is correctness | Detection and the plate solver are untouched. Every number the checklist uses is a landed one: 032's 120″ outlier bound (`crates/finder/src/imaging/relation.rs:50`), the stale rule's 5 s (`crates/finder/src/pushto.rs:200`), the focus record's night, 054's verdicts and the solar transit of the night's model; the equipment step copies no line, reading 071's rows, which hold 053's field line (071's FR-013). Twilight's 18° is the definition of astronomical twilight. |
-| II. Never weaken a gate | The only edits to existing tests are owner approvals 1 and 5 (each as test, from, to, why) and each story's `mod` lines. 056's pinned tests pass unchanged (owner approval 6). No golden, fixture, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` change. |
+| II. Never weaken a gate | The only edits to existing tests are owner approvals 1, 5 and 7 (each as test, from, to, why) and each story's `mod` lines. 056's pinned tests pass unchanged (owner approval 6). No golden, fixture, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` change. |
 | III. Tests first, independent expectations | Oracles: the simulator's truth (its focuser, eyepiece pixel, light path, counts and true directions), the words FRs quote, today's refusals, 034's dark test, the recording's star frames, 032's relation, a low-precision Sun (Meeus, ch. 25) written in the test, and the route bodies the tools must equal. Time comes from paused tokio clocks and the simulator's virtual clock. Each story's tests fail on the story before it (§ What was run). |
 | IV. Read the critical paths twice | None touched: no `Cargo.toml`, `Cargo.lock`, `unsafe`, `proto/`, `crates/math-core`, `crates/pattern-database`, `crates/database-generation`, `build.rs` or `.cargo/`. `crates/scope-link`'s protocol is read, not changed. |
 | V. Proven open source first | Looked for, in local sources only: **a setup checklist or readiness model** to adopt: none among the repository's `reference-solutions/` (tetra3, cedar-solve, cedar-detect: solving and detection only); the products the research note reviewed (`docs/research/2026-11-27-guided-session-start.md`: PiFinder, StarSense, ASIAIR, Seestar, N.I.N.A.) are applications whose checklists are their own code, read only for the owner's design (the plan's Q6, Q14′, Q15); the voice design's unbuilt `setup_next_step` (`docs/voice/02-tool-contracts.md:24`) is this spec's precedent. **Twilight and transit**: the console's own ephemeris (`crates/finder/src/ephemeris.rs`, the Sun and `Position::Daily`'s rising, transit and setting at an altitude), reused as the night's model uses it; no crate in either local cargo registry computes twilight (`chrono` 0.4 only keeps time). **HTML escaping and a safe redirect path**: `form_urlencoded` and `percent-encoding` are in `Cargo.lock` as transitive crates only; 056's decision 10 kept its own `form_field` rather than add a feature, and a four-character escape and FR-044's byte rule need none. **MCP**: rmcp as locked, its `ToolRouter` sum for the sim-only tools. Writing our own is chosen for the checklist because its rules are the owner's (Q16's table) over this console's own state; each part's state is 071's status, adopted, not judged again. |
@@ -207,7 +207,7 @@ view's `camera_settings`, `write_state` and `StoredSession` do not change.
 `crates/finder/src/finder_focus.rs`: `FinderFocus::start(self: &Arc<Self>, link:
 Option<Arc<LinkManager>>, session: Arc<Session>, clock: Arc<dyn Clock>) -> Result<FocusView,
 Refusal>` in place of the `settings` argument; the automatic refusal
-(`crates/finder/src/finder_focus.rs:350-355`) goes. At the start, for each of exposure and
+(`crates/finder/src/finder_focus.rs:395-403`) goes. At the start, for each of exposure and
 gain automatic in `session.snapshot(..).camera_settings` (absent means both automatic),
 the held value is the latest star frame's (`link.frames().borrow()`), or the first
 frame's after the start when none has come; `hold_camera` is called before the run's
@@ -247,14 +247,14 @@ pub struct AutoNow {
 `crates/finder/src/session.rs`: `pub fn auto_now(&self) -> crate::link::AutoNow`,
 `LinkStatus::auto_now` as the session last received it.
 
-`set_finder_focus`'s description (`crates/finder/src/mcp/tools.rs:1085`) loses "The finder
+`set_finder_focus`'s description (`crates/finder/src/mcp/tools.rs:1086`) loses "The finder
 camera's exposure and gain must be fixed first, on Setup; a change of either ends the
 run." and gains, in its place, "While it runs, the console holds an automatic exposure or
 gain at the value it was using; a change made by the observer ends the run." Its "It
 moves nothing and changes no setting" becomes "It moves nothing and changes no setting of
 the observing session", and so does the README's at `crates/finder/README.md:195-196`.
 
-The README's paragraph `crates/finder/README.md:1434-1439` becomes: "The aid holds the
+The README's paragraph `crates/finder/README.md:1507-1511` becomes: "The aid holds the
 finder camera's automatic exposure and gain while it runs, then returns them to automatic.
 A run ends `failed` when the observer changes either during it: the scope node's automatic
 exposure steps whenever the star count leaves 25 to 40, which turning the focuser does,
@@ -454,7 +454,7 @@ imaging reads, and judges `imaging_focus`, `line_up` and `darks_flats`.
 
 - `session.rs` (US6): `set_aim(Some(..))`, the measured aim point applied (`set_measured_aim`
   with Track off, the held one applied in `record_exposed_pointing`) and a centring's aim
-  point (`crates/finder/src/session.rs:1777`) record `times.aim` at their time while a
+  point (`crates/finder/src/session.rs:1815`) record `times.aim` at their time while a
   kind is set, the measured one only when no measured aim point was in force before it (a
   tap or none): an aim reading that refines a measured aim point keeps its time, so a kept
   one refined tonight stays kept; `set_aim(None)` clears it. (US5:) `receive_live_frame`
@@ -496,8 +496,22 @@ imaging reads, and judges `imaging_focus`, `line_up` and `darks_flats`.
 
 ### US7 and US8: skip, keep, redo, the switch and the resets
 
-US7 writes `skip`, `unskip`, `keep` and `redo`, the kept results' re-opening and
-`ChecklistReads::aim_readings`; US8 the switch, the resets and the README's section.
+US7 writes `skip`, `unskip`, `keep` and `redo`, the kept results' re-opening,
+`ChecklistReads::aim_readings` and `POST /api/setup/reset` for `{"what":"setup"}` alone (its
+core `reset` and body `ResetAsk`, in `setup::routes()`), since US7-S1 posts it; US8 the switch,
+the `aim_point` reset and the README's section. Until US8, `reset` answers every other `what`
+400 `unknown reset "<what>"`, and US7's tests assert nothing about `aim_point` (US8 makes it
+work; a refusal pinned there would be US8's to undo). US7 edits US4's
+`crates/finder/tests/console/setup_steps.rs:367` as owner approval 7 words it, and nothing else
+there.
+
+A checklist read writes only the times and redos this plan names: it never prunes or rewrites
+`skips` or `redos` from before `again_at`, so `crates/finder/tests/console/setup_kind.rs:174` and
+`:201`, which compare `session.json` byte for byte, pass unchanged. A switch of kind writes only
+`kind`, `kind_set_at` and `switched_from`; FR-009's notes and checks are read-side and were
+built with US6 (`crates/finder/src/setup.rs:447-466`), so US8-S2's test may pass before US8.
+US7-S3's console that starts three days before `live::START` is US7's own builder in
+`setup_kept.rs`; `setup_kind::sim_console` keeps its fixed start, and this is not a copy of it.
 
 - `POST /api/setup/steps/{id}` takes `skip` and `unskip` (tonight's skip mark, any step),
   `redo` (a step with a kept result: a redo with no reason) and `keep` (takes away a
@@ -543,9 +557,9 @@ cost about 6 KB of its diff):
 - US4, `setup.rs`: `pub(crate) async fn act(state: &AppState, id: &str, action: &str) ->
   Result<SetupView, ApiError>`, which US7 extends.
 - US5, `api.rs`: `start_second_sync` (§ US5 and US6).
-- US8, `setup.rs`: `pub(crate) async fn reset(state: &AppState, what: &str) ->
+- US7, `setup.rs`: `pub(crate) async fn reset(state: &AppState, what: &str) ->
   Result<SetupView, ApiError>`, with the body `pub(crate) struct ResetAsk { pub(crate) what:
-  String }`.
+  String }`, `setup` alone; US8 adds `aim_point`.
 - US14 and US15, `api.rs`: the sim routes' cores, `set_finder_focus`, `turn_screws`,
   `set_light` and `power_cycle`, each answering its route's body (§ US14, § US15); US16
   adds the cores of the two sim routes that exist today (§ US16).
@@ -619,7 +633,7 @@ the call logged with `log_call` as `goto_target`'s is; `{"started": true}`).
 
 Two consequences, both intended (062-R57): `start_motion` is passed `second_sync`, the page
 route's name, so 055's FR-008 refuses it while a direct axis move runs with no new name in
-`start_motion`'s list (`crates/finder/src/api.rs:871-885`), and the page's note reads "Moved
+`start_motion`'s list (`crates/finder/src/api.rs:1028-1042`), and the page's note reads "Moved
 by an MCP client · second_sync"; and `set_setup_step`, `set_override` and `clear_override`
 take typed arguments (`Parameters`), so a missing key or a wrong type answers JSON-RPC
 invalid params as every typed tool does today, while a well-formed call the route refuses (an
@@ -692,7 +706,7 @@ No test reads a count.
   the last 8 oldest first, `seq` from 1. Every tool that is not read-only records its
   success but `take_preview_frame`; a refusal or a warnings answer records nothing
   (062-R64). Words per FR-033; `<target>` the session target's `messier`, else its `id`,
-  as `crates/finder/src/session.rs:1027` and `crates/finder/src/imaging/run/console.rs:131`
+  as `crates/finder/src/session.rs:1053` and `crates/finder/src/imaging/run/console.rs:131`
   name it (062-R61); a stop (`on` false) "used <tool>", but `set_tracking` off "turned Track
   off"; a `set_target` that clears the target "used set_target".
 - **Its tests' helpers** (062-R59): `crates/finder/tests/mcp/watch_links.rs` adds `pub`
@@ -716,7 +730,7 @@ No test reads a count.
   then `goto_refusal` as `GET /api/session` answers it and `start_motion`'s three refusals
   through `pub(crate) fn motion_refusal(state, by, tool) -> Option<ApiError>`, split out of
   `start_motion` in `api.rs`, which still calls it; 067's page-only refusal of a second sync
-  while Track is on, `crates/finder/src/api.rs:854-856`, may stay in `start_motion` or join
+  while Track is on, `crates/finder/src/api.rs:1011-1013`, may stay in `start_motion` or join
   `motion_refusal`, since no MCP call meets it), a step `not_done` among
   `imaging_focus`, `line_up` and `darks_flats` (`start_imaging_run`) or `line_up`
   (`goto_target`, `set_tracking`) answers `{"started": false, "warnings": [{"step", "words":
@@ -749,7 +763,7 @@ No test reads a count.
   camera re-pointed so the eyepiece points where it did (within 1″), the mount's counts
   untouched.
 - `crates/finder/src/api.rs`, only under `--simulate`, beside `/api/sim/focus`
-  (`crates/finder/src/api.rs:664-668`): `GET`/`POST /api/sim/finder-focus` `{"focus_error"}`
+  (`crates/finder/src/api.rs:666-679`): `GET`/`POST /api/sim/finder-focus` `{"focus_error"}`
   (−100 to 100, else 400 "focus_error must be a number from -100 to 100"), `GET`/`POST
   /api/sim/ring-screws` `{"eyepiece_px":{"x","y"}}` (finite, else 400 "eyepiece_px must be a
   finite pixel") and `GET`/`POST /api/sim/light-path` `{"cover": bool, "flat_panel": null |
@@ -759,7 +773,7 @@ No test reads a count.
   `pub(crate)` core answering the route's body, `set_finder_focus`, `turn_screws` and
   `set_light`, which US16's tools call.
 - README: `### The observer's hands` at the end of `## Simulated night and live stream`, just
-  before `## Drawn sky on the real mount` (`crates/finder/README.md:836`), describing FR-035
+  before `## Drawn sky on the real mount` (`crates/finder/README.md:861`), describing FR-035
   to FR-037.
 - Tests: `crates/finder/tests/motion/sim_hands.rs`, on US5's `crate::setup_goto::sim_console`
   (spec.md § User Scenarios), the simulator from its `state.simulator()`.
@@ -774,7 +788,7 @@ No test reads a count.
   power_cycle(state: &AppState) -> Result<Value, ApiError>`, which US16's tool calls:
   `power_cycle_reported` on the simulator's mount (409 "no mount is connected" without one),
   then each axis's count read back through the scope link, the link's mount client and its
-  `axis_state`, as `get_axis_state` reads them (`crates/finder/src/mcp/tools.rs:415-432`; an
+  `axis_state`, as `get_axis_state` reads them (`crates/finder/src/mcp/tools.rs:416-433`; an
   error answers 502 with the link's words). The `finder` crate has `scope-node` only as a
   dev-dependency, so it cannot read the counts through `Mount::state` (062-R2-3).
   `AppState::with_simulation` keeps its signature, and `AppState::with_visual_simulation(start,
@@ -802,9 +816,9 @@ No test reads a count.
 
 - `crates/finder/src/api.rs`: the cores of the two sim routes that exist today, `pub(crate) fn
   push_telescope(state, push: Push) -> Result<Telescope, ApiError>` out of `sim_push`
-  (`crates/finder/src/api.rs:742`) and `pub(crate) fn set_imaging_focus(state, control:
+  (`crates/finder/src/api.rs:755`) and `pub(crate) fn set_imaging_focus(state, control:
   FocusControl) -> Result<Value, ApiError>` out of `sim_set_focus`
-  (`crates/finder/src/api.rs:782`), `FocusControl` `pub(crate)`; both routes answer as at
+  (`crates/finder/src/api.rs:795`), `FocusControl` `pub(crate)`; both routes answer as at
   39ecb772.
 - `crates/finder/src/mcp/tools.rs`: the seven in a second `#[tool_router(router =
   sim_tool_router)]` block, which `Console::new` adds (`Self::tool_router() +
@@ -848,15 +862,15 @@ What the checklist reads, where it lives at 39ecb772, and the story that first r
 
 | Read | At 39ecb772 | Story |
 |---|---|---|
-| Site, model, aim, track | `SessionView`, `crates/finder/src/session.rs:682-728` | US4 |
+| Site, model, aim, track | `SessionView`, `crates/finder/src/session.rs:694-743` | US4 |
 | The rows `site`, `scope_node`, `star_database`, `mount`, `imaging_camera` and `finder_camera` | `finder::status::read`, `crates/finder/src/status.rs:781`, and `StatusView::row`, `crates/finder/src/status.rs:81` (071's FR-005) | US4, US5 |
-| The setup record | `StoredSession`, `crates/finder/src/session.rs:2149-2173` (new key) | US3 |
-| Mount reset needing a sync | `Session::sync_needed`, `crates/finder/src/session.rs:1484` | US15 |
-| Imaging state, focus, align, relation | `Imaging::view`, `crates/finder/src/imaging/mod.rs:510` | US4, US6 |
-| Lease holder | `Imaging::holder`, `crates/finder/src/imaging/mod.rs:813` | US8 |
+| The setup record | `StoredSession`, `crates/finder/src/session.rs:2274-2300` (new key) | US3 |
+| Mount reset needing a sync | `Session::sync_needed`, `crates/finder/src/session.rs:1519` | US15 |
+| Imaging state, focus, align, relation | `Imaging::view`, `crates/finder/src/imaging/mod.rs:541` | US4, US6 |
+| Lease holder | `Imaging::holder`, `crates/finder/src/imaging/mod.rs:844` | US8 |
 | Calibration match | `Library::select`, `crates/finder/src/imaging/calibration/library.rs:506` | US6 |
 | GoTo's progress | `GoTo::progress`, `crates/finder/src/goto.rs:818` | US5 |
-| The finder camera's focus aid | `FinderFocus::view`, `crates/finder/src/finder_focus.rs:327` | US5 |
+| The finder camera's focus aid | `FinderFocus::view`, `crates/finder/src/finder_focus.rs:372` | US5 |
 
 ## What was run and what was read
 
@@ -1597,12 +1611,18 @@ stories:
         disposition: add
         assertion: "imaging kind; a measured aim point from three imaging solves with the eyepiece at (750, 420) three days before START, on a console with the imaging kind: line_up first done with kept.from within the three solves' span; one imaging solve at (700, 420): the reading set aside, the aim point unchanged, line_up not done with reason 'The aim reading of imaging frame <id> is <n>″ from the kept aim point', n over 120; {action: keep} answers 409"
         decision: "spec.md:US7-S3"
+      - path: crates/finder/tests/console/setup_steps.rs
+        status: existing
+        disposition: replace
+        assertion: "the refused-actions loop's line_up row: ('line_up', 'bogus', 'unknown action \"bogus\" for line_up') answers 400 with those words in place of the skip row; every other row and assertion of the file unchanged"
+        decision: "spec.md:Owner approvals 7"
     preserved_behavior:
       - "POST /api/model/reset and DELETE /api/aim answer as at 39ecb772"
       - "observing and imaging stay reachable whatever is skipped or not done"
+      - "setup_kind.rs's session.json byte comparisons (:174, :201) pass unchanged: a read prunes no skip or redo"
     checks:
       development:
-        - "cargo nextest run -p finder --locked --test console -E 'test(setup_kept::)'"
+        - "cargo nextest run -p finder --locked --test console -E 'test(setup_kept::) | test(setup_steps::) | test(setup_kind::)'"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -1611,6 +1631,7 @@ stories:
       - crates/finder/src/setup.rs
       - crates/finder/src/imaging/mod.rs
       - crates/finder/tests/console/setup_kept.rs
+      - crates/finder/tests/console/setup_steps.rs
       - crates/finder/tests/console/main.rs
     no_write_reason: ""
     shared_writes:
@@ -1978,36 +1999,6 @@ stories:
         other_story: US9
         disposition: merge_order
         reason: "062 depends_on_landed 071, whose US9 last changed console/main.rs (39ecb772)"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US1
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US1's mod finder_focus_hold"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US2
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US2's mod overrides"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US3
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US3's mod setup_kind"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US4
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US4's mod setup_steps"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US5
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US5's mod setup_live"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US6
-        disposition: concurrent
-        reason: "decision 8: its mod pairing_retry lies apart from US6's mod setup_evidence"
       - path: crates/finder/tests/console/main.rs
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US7
