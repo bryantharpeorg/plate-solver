@@ -90,6 +90,7 @@
 //! simulations. The binary always uses [`session::SystemClock`] and has no fixed-clock
 //! option. Time-dependent API defaults use the same clock.
 
+pub mod activity;
 pub mod api;
 pub mod catalog;
 pub mod centre;
