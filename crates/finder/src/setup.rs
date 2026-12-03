@@ -10,6 +10,7 @@ use crate::status::{self, State as PartState, StatusView, Viewer};
 use axum::{
     extract::{rejection::JsonRejection, Path, State},
     http::StatusCode,
+    response::{IntoResponse, Response},
     routing::{get, post, put},
     Json, Router,
 };
@@ -840,23 +841,34 @@ async fn write_reset(
     ))
 }
 
-/// Start setup again without changing any observing result.
+/// Reset by name through the same core for the page and MCP.
 pub(crate) async fn reset(state: &AppState, what: &str) -> Result<SetupView, ApiError> {
-    if what != "setup" {
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            format!("unknown reset {what:?}"),
-        ));
-    }
     let now = state.clock.now();
-    state
-        .session()
-        .update_setup(|record| {
+    let session = state.session();
+    match what {
+        "setup" => session.update_setup(|record| {
             record.skips.clear();
             record.redos.clear();
             record.again_at = Some(now);
-        })
-        .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        }),
+        "aim_point" => {
+            // Drop the pending mark first: a live pointing arriving during
+            // the reset must not restore the aim point after it is cleared.
+            session.forget_centred();
+            session.set_aim(None, now).map(|_| {
+                if let Some(imaging) = state.imaging() {
+                    imaging.forget_aim_readings();
+                }
+            })
+        }
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::BAD_REQUEST,
+                format!("unknown reset {what:?}"),
+            ));
+        }
+    }
+    .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     Ok(checklist(state).await)
 }
 
@@ -872,11 +884,20 @@ async fn write_kind(
     State(state): State<AppState>,
     _write: SessionWrite,
     edit: Result<Json<KindEdit>, JsonRejection>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let setup = set_kind(&state, api::sim_json(edit)?)
-        .await
-        .map_err(|(error, _)| error)?;
-    Ok(Json(json!({"setup": setup})))
+) -> Response {
+    let edit = match api::sim_json(edit) {
+        Ok(edit) => edit,
+        Err(error) => return error.into_response(),
+    };
+    match set_kind(&state, edit).await {
+        Ok(setup) => Json(json!({"setup": setup})).into_response(),
+        Err((error, Some(holder))) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": error.message, "running": [holder]})),
+        )
+            .into_response(),
+        Err((error, None)) => error.into_response(),
+    }
 }
 
 /// Change only the kind and its switch times, leaving all observing evidence intact.
@@ -884,8 +905,46 @@ pub(crate) async fn set_kind(
     state: &AppState,
     edit: KindEdit,
 ) -> Result<SetupView, (ApiError, Option<&'static str>)> {
-    // Accepted now; stopping an imaging holder belongs to the switch's later story.
-    let KindEdit { kind, stop: _stop } = edit;
+    let KindEdit { kind, stop } = edit;
+    if state.session().setup_record().kind != Some(kind) {
+        if let Some(imaging) = state.imaging() {
+            if let Some(holder) = imaging.holder().filter(|holder| {
+                matches!(
+                    *holder,
+                    "the imaging run" | "the stack" | "the focus aid" | "the finder alignment"
+                )
+            }) {
+                if !stop {
+                    return Err((
+                        ApiError::new(
+                            StatusCode::CONFLICT,
+                            format!("{holder} is running: switch with stop true to stop it"),
+                        ),
+                        Some(holder),
+                    ));
+                }
+                match holder {
+                    "the imaging run" => {
+                        if let Some(runner) = state.imaging_runner() {
+                            runner.stop().await;
+                        }
+                    }
+                    "the stack" => {
+                        if let Some(stacker) = state.stack() {
+                            stacker.stop().await;
+                        }
+                    }
+                    "the focus aid" => {
+                        imaging.focus_stop().await;
+                    }
+                    "the finder alignment" => {
+                        imaging.align_stop().await;
+                    }
+                    _ => unreachable!("the four switch holders checked above"),
+                }
+            }
+        }
+    }
     let now = state.clock.now();
     state
         .session()

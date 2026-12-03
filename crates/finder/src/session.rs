@@ -1764,6 +1764,13 @@ impl Session {
         }
     }
 
+    /// Forget a running Track's pending centring mark (062, Forget aim point).
+    pub fn forget_centred(&self) {
+        if let Some(run) = &mut self.values.lock().expect("observing session").track {
+            run.centred = None;
+        }
+    }
+
     /// Record a live solve at the current aim pixel, timed at mapped mid-exposure,
     /// with no exposure window of its own: the instant `time` stands for it.
     pub fn record_live_pointing(&self, frame: Frame, time: f64, frame_id: u64) -> Option<u64> {

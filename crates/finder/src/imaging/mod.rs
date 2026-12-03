@@ -457,6 +457,15 @@ impl Drop for Imaging {
 }
 
 impl Imaging {
+    /// Forget the relation's aim readings in memory and on disk (062).
+    pub fn forget_aim_readings(&self) {
+        self.state
+            .lock()
+            .expect("imaging state")
+            .relation
+            .forget_readings();
+    }
+
     /// Read the focus record and aim readings as saved, without exposing private
     /// parts or holding an imaging guard while reading the files.
     pub(crate) fn checklist_reads(&self) -> ChecklistReads {
