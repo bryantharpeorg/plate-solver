@@ -5,6 +5,7 @@
 mod support;
 
 mod activity;
+mod advisory;
 mod axis_moves;
 mod calibration;
 mod centre;

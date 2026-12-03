@@ -987,19 +987,13 @@ fn track_on(state: &AppState) -> bool {
         .is_some_and(|track| track.state != "off")
 }
 
-/// Serialize starts and session reads together: attribution precedes motion and
-/// a refusal restores the previous owner without exposing a partial start.
-pub(crate) async fn start_motion<F, Fut>(
+/// Refusals knowable before a start, shared with MCP setup advisories.
+/// The actual start checks again while holding the motion lock.
+pub(crate) fn motion_refusal(
     state: &AppState,
     by: &'static str,
     tool: &'static str,
-    start: F,
-) -> Result<(), ApiError>
-where
-    F: FnOnce() -> Fut,
-    Fut: Future<Output = Result<(), ApiError>>,
-{
-    let mut record = state.motion.lock().await;
+) -> Option<ApiError> {
     if by == "mcp"
         && matches!(tool, "goto_target" | "goto_axis_position" | "move_axis")
         && state
@@ -1009,10 +1003,10 @@ where
             .as_ref()
             .is_some_and(|t| t.state != "off")
     {
-        return Err(ApiError::new(StatusCode::CONFLICT, "Track is on"));
+        return Some(ApiError::new(StatusCode::CONFLICT, "Track is on"));
     }
     if by == "page" && tool == "second_sync" && track_on(state) {
-        return Err(ApiError::new(StatusCode::CONFLICT, TRACK_ON));
+        return Some(ApiError::new(StatusCode::CONFLICT, TRACK_ON));
     }
     // Reserve the whole direct move, including a zero rate or a Stop whose
     // watcher has not finished yet. Telemetry alone may already report rest.
@@ -1023,7 +1017,7 @@ where
         .as_ref()
         .is_some_and(|m| m.state == "moving");
     if by == "mcp" && matches!(tool, "set_tracking" | "start_imaging_run") && direct_move_running {
-        return Err(ApiError::new(
+        return Some(ApiError::new(
             StatusCode::CONFLICT,
             "a direct axis move is running",
         ));
@@ -1040,10 +1034,29 @@ where
             | "track"
     ) && direct_move_running
     {
-        return Err(ApiError::new(
+        return Some(ApiError::new(
             StatusCode::CONFLICT,
             "the mount is already moving",
         ));
+    }
+    None
+}
+
+/// Serialize starts and session reads together: attribution precedes motion and
+/// a refusal restores the previous owner without exposing a partial start.
+pub(crate) async fn start_motion<F, Fut>(
+    state: &AppState,
+    by: &'static str,
+    tool: &'static str,
+    start: F,
+) -> Result<(), ApiError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<(), ApiError>>,
+{
+    let mut record = state.motion.lock().await;
+    if let Some(error) = motion_refusal(state, by, tool) {
+        return Err(error);
     }
     let previous = record.replace(Motion {
         by,
@@ -1070,7 +1083,7 @@ pub(crate) struct SessionResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     goto: Option<crate::goto::Progress>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    goto_refusal: Option<String>,
+    pub(crate) goto_refusal: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     motion: Option<Motion>,
     #[serde(skip_serializing_if = "Option::is_none")]

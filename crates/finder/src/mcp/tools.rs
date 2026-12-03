@@ -45,6 +45,16 @@ struct ImagingRunArguments {
     subs: Option<u32>,
     duration_s: Option<f64>,
     keep_subs: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    anyway: bool,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; object arguments are parsed below")]
+struct GotoArguments {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    anyway: Option<bool>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -224,6 +234,8 @@ struct RateArguments {
 #[serde(deny_unknown_fields)]
 struct TrackingArguments {
     on: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    anyway: bool,
 }
 
 // Only used to describe the tool. Parsing deliberately uses FocusAsk so the
@@ -360,6 +372,15 @@ fn tool_result(result: Result<Value, String>) -> CallToolResult {
     }
 }
 
+/// Object tools retain their tool-error contract, including an explicit null.
+fn anyway(arguments: &JsonObject) -> Result<bool, String> {
+    arguments.get("anyway").map_or(Ok(false), |value| {
+        value
+            .as_bool()
+            .ok_or_else(|| "anyway must be true or false".to_owned())
+    })
+}
+
 /// The request's own Host, already checked by the MCP door.
 fn host(context: &rmcp::service::RequestContext<rmcp::RoleServer>) -> String {
     context
@@ -472,6 +493,46 @@ fn focus_answer(view: crate::imaging::ImagingView) -> Result<Value, String> {
 }
 
 impl Console {
+    /// A known hard refusal lets the original start answer with its own words.
+    /// Read the same eligibility as the page; never try a start to discover it.
+    async fn setup_warning(&self, tool: &'static str, anyway: bool) -> Option<Value> {
+        if anyway || self.state.session().setup_record().kind.is_none() {
+            return None;
+        }
+        if api::session_response(&self.state)
+            .await
+            .goto_refusal
+            .is_some()
+            || api::motion_refusal(&self.state, "mcp", tool).is_some()
+        {
+            return None;
+        }
+        use crate::setup::StepId::{DarksFlats, ImagingFocus, LineUp};
+        let needed: &[_] = if tool == "start_imaging_run" {
+            &[ImagingFocus, LineUp, DarksFlats]
+        } else {
+            &[LineUp]
+        };
+        let warnings: Vec<_> = crate::setup::checklist(&self.state)
+            .await
+            .steps
+            .into_iter()
+            .filter(|step| step.state == "not_done" && needed.contains(&step.id))
+            .map(|step| {
+                json!({"step": step.id, "words": step.reason, "unavailable": step.unavailable})
+            })
+            .collect();
+        (!warnings.is_empty()).then(|| json!({"started": false, "warnings": warnings}))
+    }
+
+    fn log_start(&self, tool: &str, arguments: &Value, result: &Result<Value, String>) {
+        if result.as_ref().is_ok_and(|value| value["started"] == false) {
+            return;
+        }
+        self.state
+            .log_call(tool, arguments, result.as_ref().map_err(String::as_str));
+    }
+
     fn mount(&self) -> Result<crate::link::MountClient, String> {
         self.state
             .link()
@@ -565,10 +626,14 @@ impl Console {
     }
 
     #[tool(description = "Move a real telescope to the session's target immediately, through the console's guarded GoTo.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<GotoArguments>().expect("goto schema"),
         output_schema = object_schema())]
     async fn goto_target(&self, arguments: JsonObject) -> CallToolResult {
         let result = async {
             self.state.limit_move()?;
+            if let Some(warning) = self.setup_warning("goto_target", anyway(&arguments)?).await {
+                return Ok(warning);
+            }
             api::start_motion(&self.state, "mcp", "goto_target", || {
                 api::goto_target(&self.state)
             })
@@ -577,11 +642,7 @@ impl Console {
             Ok(json!({"started":true}))
         }
         .await;
-        self.state.log_call(
-            "goto_target",
-            &Value::Object(arguments),
-            result.as_ref().map_err(String::as_str),
-        );
+        self.log_start("goto_target", &Value::Object(arguments), &result);
         tool_result(result)
     }
 
@@ -698,6 +759,9 @@ impl Console {
         let result = async {
             if args.on {
                 self.state.limit_move()?;
+                if let Some(warning) = self.setup_warning("set_tracking", args.anyway).await {
+                    return Ok(warning);
+                }
                 api::start_motion(&self.state, "mcp", "set_tracking", || {
                     api::start_tracking(&self.state)
                 })
@@ -712,11 +776,7 @@ impl Console {
             )
         }
         .await;
-        self.state.log_call(
-            "set_tracking",
-            &json!(args),
-            result.as_ref().map_err(String::as_str),
-        );
+        self.log_start("set_tracking", &json!(args), &result);
         tool_result(result)
     }
 
@@ -1386,18 +1446,24 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Move a real telescope to the session's target and start an imaging run there, as POST /api/imaging/run does: GoTo, tracking, a first imaging frame, a focus check, centring on the imaging camera's sensor, and stacking until it is stopped or reaches a limit. Set the target first with set_target. Answers at once with the run in state slewing; read get_imaging_run every few seconds until state is ended. In state focus_pause the run waits up to 15 minutes for continue_imaging_run.",
+    #[tool(description = "Move a real telescope to the session's target and start an imaging run there, as POST /api/imaging/run does: GoTo, tracking, a first imaging frame, a focus check, centring on the imaging camera's sensor, and stacking until it is stopped or reaches a limit. Set the target first with set_target. Answers at once with the run in state slewing; read get_imaging_run every few seconds until state is ended. In state focus_pause the run waits up to 15 minutes for continue_imaging_run. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on.",
         input_schema = rmcp::handler::server::common::schema_for_input::<ImagingRunArguments>().expect("imaging run schema"),
         output_schema = object_schema())]
     async fn start_imaging_run(&self, arguments: JsonObject) -> CallToolResult {
         let result: Result<Value, String> = async {
             self.state.limit_move()?;
-            let request = serde_json::from_value::<RunRequest>(Value::Object(arguments.clone()))
+            let anyway = anyway(&arguments)?;
+            let mut run_arguments = arguments.clone();
+            run_arguments.remove("anyway");
+            let request = serde_json::from_value::<RunRequest>(Value::Object(run_arguments))
                 .map_err(|error| error.to_string())?;
             let runner = self
                 .state
                 .imaging_runner()
                 .ok_or_else(|| "this console runs no imaging runs".to_owned())?;
+            if let Some(warning) = self.setup_warning("start_imaging_run", anyway).await {
+                return Ok(warning);
+            }
             api::start_motion(&self.state, "mcp", "start_imaging_run", || async {
                 runner
                     .start(request, By::Mcp)
@@ -1407,17 +1473,15 @@ impl Console {
             })
             .await
             .map_err(|error| error.message)?;
-            Ok(serde_json::to_value(runner.view()).expect("imaging run JSON"))
+            Ok(json!({"run": runner.view()}))
         }
         .await;
-        let logged = result.as_ref().map(|run| json!({"run":run}));
-        self.state.log_call(
-            "start_imaging_run",
-            &Value::Object(arguments),
-            logged.as_ref().map_err(|reason| reason.as_str()),
-        );
+        self.log_start("start_imaging_run", &Value::Object(arguments), &result);
         match result {
-            Ok(run) => field_result("run", run),
+            Ok(value) => match value.get("run") {
+                Some(run) => field_result("run", run.clone()),
+                None => CallToolResult::structured(value),
+            },
             Err(reason) => CallToolResult::error(vec![ContentBlock::text(reason)]),
         }
     }
