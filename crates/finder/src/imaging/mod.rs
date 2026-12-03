@@ -417,6 +417,7 @@ type LastSolve = ((f64, f64), Option<String>);
 pub(crate) struct ChecklistReads {
     pub(crate) focus_left: Option<String>,
     pub(crate) focus_passed: bool,
+    pub(crate) aim_readings: Vec<relation::AimReading>,
 }
 
 /// The paired node's imaging camera as the console holds it: the task that
@@ -456,8 +457,8 @@ impl Drop for Imaging {
 }
 
 impl Imaging {
-    /// Read the focus record as saved, without exposing its private parts or
-    /// holding an imaging guard while reading the file.
+    /// Read the focus record and aim readings as saved, without exposing private
+    /// parts or holding an imaging guard while reading the files.
     pub(crate) fn checklist_reads(&self) -> ChecklistReads {
         let focus_left = self.focus_left();
         let (camera, scale) = {
@@ -471,12 +472,23 @@ impl Imaging {
             )
         };
         let mut kept = focus::Kept::new(self.root.join("focus.json"));
+        let mut aim_readings = camera
+            .as_ref()
+            .and_then(|camera| relation::load(&self.root.join("relation.json"), camera))
+            .map(|stored| {
+                let mut readings = stored.readings;
+                readings.extend(stored.set_aside);
+                readings
+            })
+            .unwrap_or_default();
+        aim_readings.sort_by(|a, b| a.at.total_cmp(&b.at));
         if let Some(camera) = camera {
             kept.describe(camera);
         }
         ChecklistReads {
             focus_left,
             focus_passed: kept.record(self.clock.now(), scale).passed,
+            aim_readings,
         }
     }
 
