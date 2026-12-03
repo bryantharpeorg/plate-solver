@@ -78,7 +78,7 @@ flowchart LR
 - the page;
 - a JSON API;
 - live reports as server-sent events (`/api/live`);
-- an MCP endpoint (`/mcp`) with 40 tools.
+- an MCP endpoint (`/mcp`) with 50 tools.
 
 For imaging solves it calls ASTAP's `astap_cli` as a separate program.
 
@@ -273,7 +273,7 @@ shown to do and the limits.
 
 - The same two binaries and the same scope-link protocol.
 - INDI for the cameras and ASTAP for imaging solves.
-- The page, the API and all 40 MCP tools.
+- The page, the API and all 50 MCP tools.
 - ADR-0001's ownership split: the console owns pointing, the node drives the axes. Only where
   they run changes.
 
