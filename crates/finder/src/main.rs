@@ -11,7 +11,7 @@ use finder::mcp::McpConfig;
 use finder::samples::Samples;
 use finder::session::Session;
 use finder::session::{Clock, SystemClock};
-use finder::simulate::{parse_start, SimulationTransport};
+use finder::simulate::{night_start, parse_start, SimulationTransport};
 use finder::{router, AppState};
 
 /// Serve the finder console: a page that plate-solves a frame and shows where it points.
@@ -58,6 +58,12 @@ struct Args {
     /// Simulated UTC start, YYYY-MM-DDTHH:MM:SSZ (optional fractional seconds).
     #[arg(long, requires = "simulate", value_parser = parse_start)]
     sim_start: Option<f64>,
+    /// Start the simulated scope node with no imaging camera.
+    #[arg(long, requires = "simulate")]
+    sim_visual: bool,
+    /// Start at astronomical night at the saved site, at real rate.
+    #[arg(long, requires = "simulate", conflicts_with = "sim_start")]
+    sim_night: bool,
     /// Draw each frame's stars from the real mount's encoders instead of the camera.
     #[arg(long, requires = "tube_alt", conflicts_with = "simulate")]
     mount_sky: bool,
@@ -209,12 +215,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .unwrap_or_else(|| state_dir.join("imaging"));
     let state = if args.simulate {
-        state
-            .with_simulation(
-                args.sim_start.unwrap_or_else(|| SystemClock.now()),
-                SimulationTransport::Loopback,
-            )
-            .await?
+        let now = SystemClock.now();
+        let start = if args.sim_night {
+            let site = state
+                .session()
+                .snapshot(now)
+                .site
+                .map(|site| (site.lat_deg, site.lon_deg));
+            night_start(site, now)
+        } else {
+            args.sim_start.unwrap_or(now)
+        };
+        if args.sim_visual {
+            state
+                .with_visual_simulation(start, SimulationTransport::Loopback)
+                .await?
+        } else {
+            state
+                .with_simulation(start, SimulationTransport::Loopback)
+                .await?
+        }
     } else if args.mount_sky {
         let state = match &args.mount_sky_night {
             Some(night) => state.with_night_clock(night.unix_s, night.utc.clone()),

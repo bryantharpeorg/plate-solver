@@ -20,6 +20,7 @@ mod pairing;
 mod recording;
 mod session;
 mod session_rotation;
+mod sim_flags;
 mod simulate;
 mod stack;
 mod track;

@@ -45,6 +45,7 @@ impl Simulation {
         session: Arc<Session>,
         start_unix_s: f64,
         mode: SimulationTransport,
+        imaging: bool,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let clock = Arc::new(ConsoleClock(VirtualClock::new(start_unix_s)));
         let site =
@@ -63,7 +64,11 @@ impl Simulation {
         let mut random = [0u8; 32];
         std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
         let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        let node = Arc::new(SimNode::new(simulator.clone(), &token, Default::default())?);
+        let node = Arc::new(if imaging {
+            SimNode::new(simulator.clone(), &token, Default::default())?
+        } else {
+            SimNode::without_imaging(simulator.clone(), &token, Default::default())?
+        });
         let (address, transport) = match mode {
             SimulationTransport::Loopback => {
                 (node.listen_loopback().await?.to_string(), Transport::Tcp)
@@ -139,6 +144,59 @@ fn settings_edit(settings: CameraSettings) -> CameraSettingsEdit {
         gain: Some(settings.gain),
         sigma: Some(settings.sigma),
     }
+}
+
+/// Start now if the Sun is at least 18° down, otherwise at the next end of
+/// astronomical twilight within 24 h. In polar daylight use the next solar
+/// lower transit. The default site is 40° north, 75° west.
+pub fn night_start(site: Option<(f64, f64)>, now: f64) -> f64 {
+    use crate::{
+        ephemeris,
+        sky::{self, Observer},
+    };
+    let (lat, lon) = site.unwrap_or((40.0, -75.0));
+    if crate::goto::sun_horizontal(lat, lon, now).0 <= -18.0 {
+        return now;
+    }
+    let observer = Observer {
+        lat,
+        lon,
+        time: now,
+    };
+    let jd = sky::julian_date(now.div_euclid(86400.0) * 86400.0);
+    let coordinates = [-1.0, 0.0, 1.0].map(|offset| ephemeris::sun(jd + offset));
+    let sun = ephemeris::Position::Daily {
+        epoch_jd: jd,
+        coordinates,
+        delta_t_seconds: 0.0,
+    };
+    let dates = [
+        observer,
+        Observer {
+            time: now + 86400.0,
+            ..observer
+        },
+    ];
+    if let Some(setting) = dates
+        .iter()
+        .filter_map(|site| ephemeris::on_date(sun, site, -18.0).set)
+        .filter(|time| *time >= now && *time <= now + 86400.0)
+        .min_by(f64::total_cmp)
+    {
+        return setting;
+    }
+    // The Sun's lower transit is the upper transit of the opposite RA.
+    let opposite = ephemeris::Position::Daily {
+        coordinates: coordinates.map(|(ra, dec)| ((ra + 180.0).rem_euclid(360.0), -dec)),
+        epoch_jd: jd,
+        delta_t_seconds: 0.0,
+    };
+    dates
+        .iter()
+        .map(|site| ephemeris::on_date(opposite, site, -18.0).transit)
+        .filter(|time| *time >= now)
+        .min_by(f64::total_cmp)
+        .expect("a solar lower transit occurs in the adjacent days")
 }
 
 /// Accepted pushes are exclusive and have no unknown fields.

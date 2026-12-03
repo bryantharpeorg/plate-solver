@@ -227,9 +227,29 @@ impl AppState {
     /// Build the desk-only node and its isolated link. Call before `with_live`.
     /// The saved session supplies the site and camera settings, never pairing.
     pub async fn with_simulation(
+        self,
+        start_unix_s: f64,
+        transport: SimulationTransport,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        self.with_simulated_node(start_unix_s, transport, true)
+            .await
+    }
+
+    /// Build a desk-only scope node with no imaging camera. Call before `with_live`.
+    pub async fn with_visual_simulation(
+        self,
+        start_unix_s: f64,
+        transport: SimulationTransport,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        self.with_simulated_node(start_unix_s, transport, false)
+            .await
+    }
+
+    async fn with_simulated_node(
         mut self,
         start_unix_s: f64,
         transport: SimulationTransport,
+        imaging: bool,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let simulation = Arc::new(
             Simulation::start(
@@ -237,6 +257,7 @@ impl AppState {
                 self.session.clone(),
                 start_unix_s,
                 transport,
+                imaging,
             )
             .await?,
         );
@@ -678,7 +699,8 @@ fn console_routes(state: AppState) -> Router {
                 "/api/sim/ring-screws",
                 get(sim_screws).post(sim_turn_screws),
             )
-            .route("/api/sim/light-path", get(sim_light).post(sim_set_light));
+            .route("/api/sim/light-path", get(sim_light).post(sim_set_light))
+            .route("/api/sim/mount/power-cycle", post(sim_power_cycle));
     }
     if state.mcp.enabled {
         routes = routes.merge(
@@ -754,6 +776,39 @@ async fn sim_telescope(State(state): State<AppState>, _write: SessionWrite) -> J
             .telescope()
             .into(),
     )
+}
+
+async fn sim_power_cycle(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    power_cycle(&state).await.map(Json)
+}
+
+pub(crate) async fn power_cycle(state: &AppState) -> Result<serde_json::Value, ApiError> {
+    state
+        .simulator()
+        .expect("simulate route")
+        .mount()
+        .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?
+        .power_cycle_reported();
+    let mut mount = state
+        .link
+        .as_ref()
+        .and_then(|link| link.mount())
+        .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
+    let mut counts = [0; 2];
+    for (count, axis) in counts.iter_mut().zip([
+        scope_link::proto::Axis::Azimuth,
+        scope_link::proto::Axis::Altitude,
+    ]) {
+        *count = mount
+            .axis_state(axis)
+            .await
+            .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, error.message()))?
+            .position;
+    }
+    Ok(serde_json::json!({"counts": counts}))
 }
 async fn sim_push(
     State(state): State<AppState>,
