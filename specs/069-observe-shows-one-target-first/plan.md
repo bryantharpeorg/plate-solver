@@ -12,7 +12,7 @@ target`, the rows of `What to look at next` each with GoTo), a live GoTo card ov
 counted pointing and destination, and More (the chart header, the turn and tilt, Track's
 readout, the field list, the live photo). Nothing of today's view survives: the frame chip,
 the sample frames, the uploads, the first-run card, the error note and the health line move
-to a `Testing` section last on Tools (decision 10, awaiting the owner); the sky survey goes
+to a `Testing` section last on Tools (decision 10 (a), the owner's answer); the sky survey goes
 (D3). Under the top bar on every page a banner says what an MCP client did (062's
 `GET /api/activity`). From 64rem Observe is two columns. Every existing test that read today's
 view gets Observe's or Testing's expectation (§ Test impact). The server changes once, in
@@ -766,8 +766,8 @@ their last writer have no shared-writes entry: `crates/finder/web/src/App.test.t
 (032b34db), each a fix. Within the spec, each story's files written by an earlier one are
 ordered by `depends_on_merged`; `src/test/observe.ts` and `e2e/observe.ts` are shared fixture
 modules (§ Plan traps 3). Every choice the record rests on is an owner decision or approval in
-spec.md: D1 (decision 1) for US3 to US8; decision 10 (awaiting) for US1, US3 and US4; D2 and D3
-for US2; 4 (awaiting) for US7; 5 (awaiting) for US9; D7 for US10; 6 (awaiting), 8 and 9 for
+spec.md: D1 (decision 1) for US3 to US8; decision 10 (a) for US1, US3 and US4; D2 and D3
+for US2; 4 (a) for US7; 5 (a) for US9; D7 for US10; 6 (a), 8 and 9 for
 what is left out; approvals 1 to 11, given by the flip, for the edits each names. Cynical
 review r1 was folded on 2026-12-03 at the seat's direction (spec.md Clarifications): US9 now
 writes the console's `goto.rs`, `api.rs` and `README.md` and two Rust tests, and US1 writes

@@ -98,8 +98,8 @@ console's testing tools.
   its parts goes one of three ways: into Observe (the guidance becomes the region `Target`;
   the chart header, field list and live photo go under More; the rows gain a button); to
   Tools' `Testing` section (the frame chip's picker, the sample frames, the uploads, the
-  first-run card, the error note and the health line; recommendation awaiting the owner,
-  decision 10); or out (the sky survey, D3; the live-against-upload preference, which has no
+  first-run card, the error note and the health line; the owner's answer to decision
+  10 (a)); or out (the sky survey, D3; the live-against-upload preference, which has no
   page left to share). Every existing test that read today's view gets Observe's or
   Testing's expectation, by healthy setup where its subject is unchanged (a live report where
   it restored a sample; Tools where it opened the frame chip), and by the new design where its
@@ -125,13 +125,18 @@ console's testing tools.
   on every page at every kind: 062 records an MCP client's choice of kind too ("made this a
   visual session", 062 FR-033), and with no kind the page is Start.
 - **D8 (a)**: the eyepiece question is not in 069 (the line-up step on Start, or 064).
-- **D9 (b)**: the site chip leaves the top bar; 063 FR-034 carries it at every kind. 069's
+- **D9 (b)**: the site chip leaves the top bar once a kind is set (063 FR-034; with no kind
+  it stays and opens Start, the owner's answer of 2026-12-03). 069's
   guidance link reads 063's words (`A site is needed. Set your site on Start.`, `href`
   `/start`). The frame chip leaves the top bar in 069 (US3), with the uploads.
-- **Awaiting the owner** (each written to the recommendation; an answer that differs changes
-  only what its decision names): the uploads' home (decision 10), D4, D5 and D6.
-- **063's open readings** (the bar by kind, later nights, "shows up", D9 at no kind) are
-  063's; 069 follows 063's text.
+- **Answered 2026-12-03** (the owner took each recommendation: "Testing section on Tools",
+  "Push words read 0.0°", "Note replaces chart", "Leave out, own spec later"): the uploads'
+  home (decision 10 (a)), D4 (a), D5 (a) and D6 (a).
+- **063's readings, answered 2026-12-03**: the bar by kind as 063 drew it; a kind chosen on
+  Start leaves Start shown; the site chip stays while no kind is set; and, new, a fresh tab
+  opens Start each night until the finder's first live solve, then the typed page (063
+  FR-039 to FR-041). 069 follows 063's text; what the new rule asks of 069's scenarios is
+  folded once 063's fold of it settles.
 - **What 063's withdrawn rules carried here, and where each now stands.** "A path keeps what
   it opens" (063 rule 1) let the draft change no test that opened `/`: withdrawn; 063 gives
   those tests a kind and 069 gives them Observe's expectation. "No kind, no checklist" (063
@@ -184,7 +189,7 @@ their recommendations.
    words stop telling the observer to move). (b) The separation under 60″. (c) Only after a
    GoTo is done. Evidence: the push words' rounding
    (`crates/finder/web/src/components/GuidanceBlock.tsx:103-110`); the board's "On target ·
-   14″". **Recommendation: (a). Awaiting the owner.**
+   14″". **Answered 2026-12-03: (a).**
 5. **The chart while the mount slews** (FR-024). (a) **o-goto: while Observe's GoTo is
    `slewing`, the chart gives way to `The chart comes back when the mount stops.`; the push
    words come back once the GoTo ends (FR-023).** The board's sentence ("The chart and the push
@@ -193,7 +198,7 @@ their recommendations.
    (b) goto-moving: the last chart stays below the card.
    Evidence: on a field night "Pointing 0 s ago" stayed on the last solve for the whole slew,
    so the observer could not tell which way it went (goto-moving's note); the card now shows
-   the counted pointing and what is left to go. **Recommendation: (a). Awaiting the owner.**
+   the counted pointing and what is left to go. **Answered 2026-12-03: (a).**
 6. **What the console does not answer** (Clarifications). (a) **Leave both out of 069: the
    target's line reads its kind and class, with rise, transit and set while it is down, as
    today; the rows are today's `What to look at next`.** (b) A server story first: the
@@ -201,13 +206,13 @@ their recommendations.
    for a pointable target (`crates/finder/src/pushto.rs:116-165`, additive), and a new route
    lists the Messier objects and planets above the minimum altitude, highest first; about two
    stories more, Rust tests that compare guidance read again. Evidence: G20 draws `Up now` in
-   the target sheet too, which is not this spec's. **Recommendation: (a), with (b) as its own
-   spec beside G20's sheet. Awaiting the owner.**
+   the target sheet too, which is not this spec's. **Answered 2026-12-03: (a), with (b) as its own
+   spec beside G20's sheet.**
 7. **How long the MCP activity banner lasts** (FR-025, FR-026). *Answered, D7 (a):* only what
    an MCP client did while the page is open; the newest entry until closed or replaced.
 8. **The eyepiece question** (o-night, G19). *Answered, D8 (a):* not in 069.
-9. **The site chip once a kind is set**. *Answered, D9 (b):* it leaves the top bar, by 063
-   FR-034 at every kind; the site is set on Start's ①. The frame chip leaves with the uploads
+9. **The site chip once a kind is set**. *Answered, D9 (b):* it leaves the top bar once a
+   kind is set, by 063 FR-034 (with no kind it stays and opens Start: the owner, 2026-12-03); the site is set on Start's ①. The frame chip leaves with the uploads
    (FR-006).
 10. **Where the uploads and the sample frames go** (FR-001 to FR-003, FR-006 to FR-008). (a)
     **A `Testing` section, last on Tools: a sample frame or a picture of the observer's own is
@@ -226,8 +231,8 @@ their recommendations.
     Evidence: the map's answer "development builds only"; Tools is where the console's other
     bench tools live (050, 051). The page ships as one committed `dist`, built once for every
     console, so no build is a development build: (a) ships Testing in every build, and the
-    owner's "development builds only" becomes "only on Tools, under Testing". **Recommendation:
-    (a). Awaiting the owner.**
+    owner's "development builds only" becomes "only on Tools, under Testing". **Answered
+    2026-12-03: (a).**
 
 ## Owner approvals
 
