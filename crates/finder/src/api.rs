@@ -120,6 +120,7 @@ pub struct AppState {
     recordings: Option<Arc<Recorder>>,
     finder_focus: Arc<crate::finder_focus::FinderFocus>,
     pub(crate) second_sync: Arc<Mutex<crate::setup::SecondSync>>,
+    pub(crate) activity: Arc<Mutex<crate::activity::Log>>,
     status: Arc<crate::status::Board>,
     /// The imaging camera's frame for the nudge arrows, kept from the latest imaging
     /// solve that solved (055 FR-005).
@@ -167,6 +168,7 @@ impl AppState {
             recordings: None,
             finder_focus: Arc::default(),
             second_sync: Arc::default(),
+            activity: Arc::default(),
             status: Arc::default(),
             nudge_kept: Arc::default(),
             imaging: None,
@@ -695,6 +697,7 @@ fn console_routes(state: AppState) -> Router {
     routes = routes.merge(crate::centre::routes());
     routes = routes.merge(crate::overrides::routes());
     routes = routes.merge(crate::setup::routes());
+    routes = routes.merge(crate::activity::routes());
     routes.with_state(state)
 }
 

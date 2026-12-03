@@ -4,6 +4,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod activity;
 mod axis_moves;
 mod calibration;
 mod centre;
@@ -34,3 +35,4 @@ mod status_tool;
 mod steering;
 mod target_words;
 mod tracking;
+mod watch_links;

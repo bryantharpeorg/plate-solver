@@ -371,6 +371,80 @@ fn host(context: &rmcp::service::RequestContext<rmcp::RoleServer>) -> String {
         .to_owned()
 }
 
+/// FR-029: only starts offer a Watch link; a stop and a nudge do not.
+fn watch(tool: &str, arguments: &JsonObject) -> Option<(&'static str, &'static str)> {
+    let on = arguments.get("on") == Some(&Value::Bool(true));
+    match tool {
+        "goto_target" => Some(("/", "the GoTo on the page")),
+        "set_tracking" if on => Some(("/", "Track on the page")),
+        "start_second_sync" => Some(("/", "the second sync")),
+        "start_imaging_run" => Some(("/imaging", "the imaging run and its stack")),
+        "set_focus_aid" if on => Some(("/imaging", "the focus aid")),
+        "centre" => Some(("/imaging", "the centring on the imaging camera")),
+        "set_finder_focus" if on => Some(("/tools", "the finder camera's focus aid")),
+        "set_finder_alignment" if on => Some(("/tools", "the finder alignment")),
+        _ => None,
+    }
+}
+
+impl Console {
+    /// Called only after a successful, non-warning tool result. Read-only tools
+    /// and preview frames leave no activity; page actions never pass here.
+    fn record_activity(&self, tool: &str, arguments: &JsonObject, watch: Option<&'static str>) {
+        let read_only = self
+            .tool_router
+            .get(tool)
+            .and_then(|tool| tool.annotations.as_ref())
+            .and_then(|annotations| annotations.read_only_hint)
+            .unwrap_or(false);
+        if read_only || tool == "take_preview_frame" {
+            return;
+        }
+        let at = self.state.clock.now();
+        let session = self.state.session().snapshot(at);
+        let target = session
+            .target
+            .map(|target| target.messier.unwrap_or(target.id));
+        let mut named_target = None;
+        let on = arguments.get("on").and_then(Value::as_bool);
+        let action = match (tool, on, target.as_deref()) {
+            ("start_imaging_run", _, Some(name)) => {
+                named_target = target.clone();
+                format!("started an imaging run on {name}")
+            }
+            ("goto_target", _, Some(name)) => {
+                named_target = target.clone();
+                format!("started a GoTo to {name}")
+            }
+            ("set_tracking", Some(on), _) => {
+                format!("turned Track {}", if on { "on" } else { "off" })
+            }
+            ("set_target", _, Some(name)) => {
+                named_target = target.clone();
+                format!("set the target to {name}")
+            }
+            ("set_session_kind", _, _) => match session.session_kind {
+                Some(crate::setup::Kind::Visual) => "made this a visual session".to_owned(),
+                Some(crate::setup::Kind::Imaging) => "made this an imaging session".to_owned(),
+                None => format!("used {tool}"),
+            },
+            ("nudge", _, _) => "nudged the telescope".to_owned(),
+            ("centre", _, Some(name)) => {
+                named_target = target.clone();
+                format!("centred {name}")
+            }
+            _ => format!("used {tool}"),
+        };
+        self.state.activity.lock().unwrap().record(
+            tool,
+            format!("An MCP client {action}"),
+            named_target,
+            at,
+            watch,
+        );
+    }
+}
+
 /// The words of the error a focus start would be refused with, by the imaging
 /// view's state: 031's words for a camera that is not `ready`, which the
 /// imaging module keeps private to its own modules (FR-035). Both focus tools
@@ -1563,8 +1637,47 @@ impl Console {
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for Console {
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        let name = request.name.clone();
+        let arguments = request.arguments.clone().unwrap_or_default();
+        let host = host(&context);
+        let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+        let mut response = self.tool_router.call(call).await?;
+        let rmcp::model::CallToolResponse::Complete(result) = &mut response else {
+            return Ok(response);
+        };
+        if result.is_error != Some(true)
+            && result
+                .structured_content
+                .as_ref()
+                .and_then(|value| value.get("started"))
+                != Some(&Value::Bool(false))
+        {
+            let watch = watch(&name, &arguments);
+            if let Some((path, hint)) = watch {
+                result.content.push(ContentBlock::text(format!(
+                    "Watch: http://{host}{path} · {hint}"
+                )));
+            }
+            self.record_activity(&name, &arguments, watch.map(|(path, _)| path));
+        }
+        Ok(response)
+    }
+
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("finder", env!("CARGO_PKG_VERSION")))
+            .with_instructions(concat!(
+                "Everything here can also be done on the console's page; you are optional. ",
+                "When a result carries a Watch link, offer it to the observer. ",
+                "A Watch link opens on the console's own machine and on any device paired with the console; ",
+                "a device that is not paired asks for the console token first, then opens it. ",
+                "To walk setup, call setup_next_step; when hands is true, point the observer to its page link; ",
+                "relay warnings and ask before passing anyway."
+            ))
     }
 }
