@@ -679,6 +679,30 @@ A live stack registers its subs on the stars, so a planet smears across it by it
 own motion: at the imaging camera's 0.55″ a pixel, Saturn up to 36 pixels an hour,
 Jupiter 66 and Venus 343. Single frames hold it where Track holds it.
 
+## Setup checklist
+
+`GET /api/setup` answers the setup checklist: the session kind, each step done,
+not done or skipped with its reason, the next step, the counts and the resets.
+
+`PUT /api/setup/kind` sets the session kind, `visual` or `imaging`, clearing
+nothing, and answers 409 while an imaging run, the stack, the focus aid or the
+finder alignment runs unless `stop` is true.
+
+`POST /api/setup/steps/{id}` takes `skip`, `unskip`, `keep` or `redo` for a step,
+and `push_to_only` or `with_mount` for `equipment`.
+
+`POST /api/setup/reset` takes `setup` (*Start setup again*: every step judged
+again, clearing nothing) or `aim_point` (*Forget aim point*: the aim point and
+its aim readings).
+
+`GET /api/overrides` lists the finder camera's exposure, gain and σ with their
+recommended values, which of them are overrides, and what the focus aid holds.
+
+`DELETE /api/overrides/{setting}` returns one setting to its recommended value.
+
+The setup record is saved in `session.json`; upgrade consoles rather than opening
+that file with a console from before the setup checklist.
+
 ## Simulated night and live stream
 
 Run a desk console without a telescope:

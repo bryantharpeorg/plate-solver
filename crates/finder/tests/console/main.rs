@@ -84,6 +84,7 @@ mod setup_kept;
 mod setup_kind;
 mod setup_live;
 mod setup_steps;
+mod setup_switch;
 mod stack_accumulate;
 mod stack_camera;
 mod stack_colour;

@@ -588,6 +588,12 @@ pub struct Relation {
 }
 
 impl Relation {
+    /// Forget the held and set-aside aim readings, retaining the scale (062).
+    pub fn forget_readings(&mut self) {
+        self.window.clear();
+        self.save();
+    }
+
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
     /// is read.
     pub fn new(path: PathBuf) -> Self {
