@@ -815,11 +815,13 @@ async fn sim_push(
     _write: SessionWrite,
     push: Result<Json<Push>, JsonRejection>,
 ) -> Result<Json<Telescope>, ApiError> {
+    push_telescope(&state, sim_json(push)?).map(Json)
+}
+
+pub(crate) fn push_telescope(state: &AppState, push: Push) -> Result<Telescope, ApiError> {
     let sim = state.simulator().expect("simulate route");
-    sim_json(push)?
-        .apply(&sim, &state.db)
-        .map_err(ApiError::bad_request)?;
-    Ok(Json(sim.telescope().into()))
+    push.apply(&sim, &state.db).map_err(ApiError::bad_request)?;
+    Ok(sim.telescope().into())
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -842,7 +844,7 @@ async fn sim_frames(
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FocusControl {
+pub(crate) struct FocusControl {
     focus_error: f64,
 }
 async fn sim_focus(State(state): State<AppState>, _write: SessionWrite) -> Json<serde_json::Value> {
@@ -855,7 +857,14 @@ async fn sim_set_focus(
     _write: SessionWrite,
     control: Result<Json<FocusControl>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let focus_error = sim_json(control)?.focus_error;
+    set_imaging_focus(&state, sim_json(control)?).map(Json)
+}
+
+pub(crate) fn set_imaging_focus(
+    state: &AppState,
+    control: FocusControl,
+) -> Result<serde_json::Value, ApiError> {
+    let focus_error = control.focus_error;
     let sim = state.simulator().expect("simulate route");
     if !(-100.0..=100.0).contains(&focus_error) {
         return Err(ApiError::bad_request(
@@ -863,7 +872,7 @@ async fn sim_set_focus(
         ));
     }
     sim.set_focus_error(focus_error);
-    Ok(Json(serde_json::json!({"focus_error": sim.focus_error()})))
+    Ok(serde_json::json!({"focus_error": sim.focus_error()}))
 }
 
 #[derive(Deserialize)]

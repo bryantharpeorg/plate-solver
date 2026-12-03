@@ -567,10 +567,98 @@ impl Console {
     }
 
     pub(crate) fn new(state: AppState) -> Self {
-        Self {
-            state,
-            tool_router: Self::tool_router(),
-        }
+        let tool_router = if state.simulator().is_some() {
+            Self::tool_router() + Self::sim_tool_router()
+        } else {
+            Self::tool_router()
+        };
+        Self { state, tool_router }
+    }
+}
+
+#[tool_router(router = sim_tool_router)]
+impl Console {
+    #[tool(description = "Simulator only: read the telescope's true directions, the finder camera's centre and the eyepiece's, as GET /api/sim/telescope does.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn sim_get_telescope(&self) -> CallToolResult {
+        let telescope: crate::simulate::Telescope = self
+            .state
+            .simulator()
+            .expect("simulate tool")
+            .telescope()
+            .into();
+        CallToolResult::structured(json!(telescope))
+    }
+
+    #[tool(description = "Simulator only: push the telescope by hand, as POST /api/sim/telescope does: {alt_deg, az_deg}, {turn_deg, tilt_deg} or {eyepiece_on_star: true}, which centres the brightest star of the finder camera's field in the eyepiece. Answers the true directions.",
+        output_schema = object_schema())]
+    async fn sim_push_telescope(&self, arguments: JsonObject) -> CallToolResult {
+        tool_result(
+            api::sim_json(Json::<crate::simulate::Push>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .and_then(|push| api::push_telescope(&self.state, push))
+            .map(|telescope| json!(telescope))
+            .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Simulator only: turn the finder camera's focuser, as POST /api/sim/finder-focus does: focus_error from -100 to 100, 0 in focus.",
+        output_schema = object_schema())]
+    async fn sim_set_finder_focus(&self, arguments: JsonObject) -> CallToolResult {
+        tool_result(
+            api::sim_json(Json::<api::FinderFocusControl>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .and_then(|control| api::set_finder_focus(&self.state, control))
+            .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Simulator only: turn the imaging camera's focuser, as POST /api/sim/focus does: focus_error from -100 to 100, 0 in focus.",
+        output_schema = object_schema())]
+    async fn sim_set_imaging_focus(&self, arguments: JsonObject) -> CallToolResult {
+        tool_result(
+            api::sim_json(Json::<api::FocusControl>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .and_then(|control| api::set_imaging_focus(&self.state, control))
+            .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Simulator only: turn the finder camera's ring screws, as POST /api/sim/ring-screws does: eyepiece_px {x, y}, any finite pixel, where the eyepiece and the imaging camera's centre lie in the finder camera's frame. The eyepiece's direction and the axis counts stay.",
+        output_schema = object_schema())]
+    async fn sim_turn_ring_screws(&self, arguments: JsonObject) -> CallToolResult {
+        tool_result(
+            api::sim_json(Json::<api::RingScrews>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .and_then(|control| api::turn_screws(&self.state, control))
+            .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Simulator only: put the telescope's cover on or off and a flat panel up or down, as POST /api/sim/light-path does: cover, and flat_panel null or {electrons_per_s, colour: [r, g, b]}.",
+        output_schema = object_schema())]
+    async fn sim_set_light_path(&self, arguments: JsonObject) -> CallToolResult {
+        tool_result(
+            api::sim_json(Json::<api::LightControl>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .and_then(|control| api::set_light(&self.state, control))
+            .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Simulator only: cut the mount's power and give it back, as POST /api/sim/mount/power-cycle does: both counts zero, the tube unmoved, and a sync needed before GoTo or Track.",
+        output_schema = object_schema())]
+    async fn sim_power_cycle_mount(&self) -> CallToolResult {
+        tool_result(
+            api::power_cycle(&self.state)
+                .await
+                .map_err(|error| error.message),
+        )
     }
 }
 

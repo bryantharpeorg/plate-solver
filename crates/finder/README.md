@@ -924,6 +924,13 @@ first solve re-opens with "The mount was power-cycled: sync again first"; GoTo
 and Track refuse with those words until a new live solve supplies a sync.
 This route uses the same origin checks and answers 404 without `--simulate`.
 
+Under `--simulate`, the MCP tools `sim_get_telescope` and `sim_push_telescope`
+pass through `GET` and `POST /api/sim/telescope`, `sim_set_finder_focus` through
+`POST /api/sim/finder-focus`, `sim_set_imaging_focus` through `POST /api/sim/focus`,
+`sim_turn_ring_screws` through `POST /api/sim/ring-screws`, `sim_set_light_path`
+through `POST /api/sim/light-path` and `sim_power_cycle_mount` through
+`POST /api/sim/mount/power-cycle`; they move nothing by motor and take no move limit.
+
 Start with `--simulate --sim-visual` for a scope node with no imaging camera.
 `--simulate --sim-night` starts the real-rate virtual clock now if the Sun is
 already at least 18° down, otherwise at its next setting through −18° at the
