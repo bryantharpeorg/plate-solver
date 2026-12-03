@@ -1424,10 +1424,10 @@ pub(crate) fn edit_session(state: &AppState, edit: SessionEdit) -> Result<Sessio
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AimTap {
-    frame_id: u64,
-    x: f64,
-    y: f64,
+pub(crate) struct AimTap {
+    pub(crate) frame_id: u64,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
 }
 
 async fn set_aim(
@@ -1435,20 +1435,21 @@ async fn set_aim(
     _write: SessionWrite,
     tap: Result<Json<AimTap>, JsonRejection>,
 ) -> Result<Json<SessionView>, ApiError> {
-    let Json(tap) = tap.map_err(|error| {
-        ApiError::new(
-            if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
-                StatusCode::BAD_REQUEST
-            } else {
-                error.status()
-            },
-            error.body_text(),
-        )
-    })?;
+    let tap = sim_json(tap)?;
+    aim_tap(&state, tap.frame_id, tap.x, tap.y).map(Json)
+}
+
+/// Apply the page's tap to a held finder camera preview for either caller.
+pub(crate) fn aim_tap(
+    state: &AppState,
+    frame_id: u64,
+    x: f64,
+    y: f64,
+) -> Result<SessionView, ApiError> {
     let preview = state
         .live
         .as_ref()
-        .and_then(|live| live.preview(tap.frame_id))
+        .and_then(|live| live.preview(frame_id))
         .ok_or_else(|| {
             ApiError::new(
                 StatusCode::CONFLICT,
@@ -1459,7 +1460,7 @@ async fn set_aim(
         .centroids
         .iter()
         .filter_map(|star| {
-            let distance = (star.x - tap.x).hypot(star.y - tap.y);
+            let distance = (star.x - x).hypot(star.y - y);
             (distance <= 10.0).then_some((distance, star))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -1479,7 +1480,6 @@ async fn set_aim(
             }),
             state.clock.now(),
         )
-        .map(Json)
         .map_err(session_error)
 }
 async fn reset_aim(

@@ -90,7 +90,7 @@ Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on 
   quiet. Guards cover the Sun, altitude, cable wind and axis range.
   [Safety and security](docs/safety-and-security.md) also lists what isn't covered yet.
 - **Night mode.** Red on black and dim, with no white flashes.
-- **MCP.** 40 tools let an AI assistant observe and steer through the same guards as the page.
+- **MCP.** 50 tools let an AI assistant observe and steer through the same guards as the page.
 
 ## How it fits together
 

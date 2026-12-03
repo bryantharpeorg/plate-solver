@@ -231,6 +231,40 @@ as they take `M42`, `search_targets` lists the planets whose name the query
 begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a planet
 as any target, at its place at the moment (§ Planets).
 
+The setup checklist has ten tools:
+
+- `setup_status` reads the kind, steps, next step, counts and named resets,
+  as `GET /api/setup` does.
+- `setup_next_step` reads the next step, its procedure's tools, whether the
+  observer's hands are needed and a link to its console page.
+- `get_overrides` reads the finder camera's settings, recommended values,
+  overrides, latest automatic values and the focus aid's hold, as
+  `GET /api/overrides` does.
+- `set_session_kind` takes `kind` (`visual` or `imaging`) and optional `stop`,
+  as `PUT /api/setup/kind` does, and answers the checklist. A switch with
+  `stop: true` stops the imaging lease's holder first, the run saving its stack.
+- `set_setup_step` takes `step` and `action` (`skip`, `unskip`, `keep`, `redo`,
+  or on `equipment`, `push_to_only` and `with_mount`), as
+  `POST /api/setup/steps/{id}` does, and answers the checklist.
+- `reset_setup` takes `what`: `setup` re-opens the steps and clears nothing;
+  `aim_point` forgets the aim point and its aim readings. It answers the
+  checklist, as `POST /api/setup/reset` does.
+- `set_override` takes `setting` (`finder_camera.exposure_ms`,
+  `finder_camera.gain` or `finder_camera.sigma`) and `value` (a number, or
+  `"auto"` for exposure or gain), and answers the observing session, as
+  `PUT /api/session` with `camera_settings` does.
+- `clear_override` takes `setting` and returns it to its recommended value,
+  answering the overrides as `DELETE /api/overrides/{setting}` does.
+- `set_aim_point` takes `frame_id` of a star frame whose preview the console
+  still holds, such as `get_pointing`'s, and `x`, `y`, a pixel of the finder
+  camera's frame. Centre a bright star in the eyepiece first; it chooses the
+  nearest star within 10 pixels and answers the observing session, as
+  `POST /api/aim` does. Read `get_pointing` again if the preview is no longer held.
+- `start_second_sync` takes no arguments and needs tonight's first sync. It
+  starts the guarded GoTo a quarter turn or more round in azimuth to fit the
+  base tilt, as `POST /api/model/second-sync` does, answering `{"started":true}`.
+  It is rate-limited and logged. Each acting tool refuses with its route's words.
+
 ### MCP under WSL2: portproxy or mirrored mode
 
 Under WSL2's default NAT networking, the WSL address listed in Setup is not the

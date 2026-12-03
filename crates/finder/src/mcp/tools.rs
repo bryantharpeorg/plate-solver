@@ -296,6 +296,51 @@ struct CentreArguments {
     y: Option<f64>,
 }
 
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(
+    dead_code,
+    reason = "schema only; setup::KindEdit parses the arguments"
+)]
+struct SessionKindArguments {
+    kind: String,
+    stop: Option<bool>,
+}
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+struct SetupStepArguments {
+    step: String,
+    action: String,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(
+    dead_code,
+    reason = "schema only; setup::ResetAsk parses the arguments"
+)]
+struct ResetSetupArguments {
+    what: String,
+}
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+struct OverrideArguments {
+    setting: String,
+    /// A number, or "auto" for exposure or gain; validated by the session route.
+    value: Value,
+}
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+struct ClearOverrideArguments {
+    setting: String,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; api::AimTap parses the arguments")]
+struct AimPointArguments {
+    frame_id: u64,
+    x: f64,
+    y: f64,
+}
+
 fn object_schema() -> Arc<JsonObject> {
     Arc::new(json!({"type":"object"}).as_object().unwrap().clone())
 }
@@ -1392,10 +1437,164 @@ impl Console {
             .expect("overrides view JSON"),
         )
     }
+
+    #[tool(description = "Set the session kind, visual or imaging, as PUT /api/setup/kind does, and answer the setup checklist. It clears nothing. A switch while an imaging run, a stack, the focus aid or the finder alignment runs is refused, naming it, until called again with stop true, which stops it first, the run saving its stack.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<SessionKindArguments>().expect("session kind schema"),
+        output_schema = object_schema())]
+    async fn set_session_kind(&self, arguments: JsonObject) -> CallToolResult {
+        let result = async {
+            let edit = api::sim_json(Json::<crate::setup::KindEdit>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .map_err(|error| error.message)?;
+            let setup = crate::setup::set_kind(&self.state, edit)
+                .await
+                .map_err(|(error, _)| error.message)?;
+            Ok(json!({"setup": setup}))
+        }
+        .await;
+        tool_result(result)
+    }
+
+    #[tool(description = "Act on one step of the setup checklist, as POST /api/setup/steps/{id} does: skip or unskip it; keep or redo a result kept from an earlier night; on equipment, push_to_only or with_mount. Answers the setup checklist.",
+        output_schema = object_schema())]
+    async fn set_setup_step(
+        &self,
+        Parameters(args): Parameters<SetupStepArguments>,
+    ) -> CallToolResult {
+        tool_result(
+            crate::setup::act(&self.state, &args.step, &args.action)
+                .await
+                .map(|setup| json!({"setup": setup}))
+                .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Reset by name, as POST /api/setup/reset does: what setup, Start setup again, re-opens every step and clears nothing; what aim_point, Forget aim point, clears the aim point and its aim readings. Answers the setup checklist.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<ResetSetupArguments>().expect("setup reset schema"),
+        output_schema = object_schema())]
+    async fn reset_setup(&self, arguments: JsonObject) -> CallToolResult {
+        let result = async {
+            let ask = api::sim_json(Json::<crate::setup::ResetAsk>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .map_err(|error| error.message)?;
+            let setup = crate::setup::reset(&self.state, &ask.what)
+                .await
+                .map_err(|error| error.message)?;
+            Ok(json!({"setup": setup}))
+        }
+        .await;
+        tool_result(result)
+    }
+
+    #[tool(description = "Set one of the finder camera's settings as an override, as PUT /api/session's camera_settings does: setting finder_camera.exposure_ms, finder_camera.gain or finder_camera.sigma, value a number, or auto for the exposure or gain. Answers the observing session.",
+        output_schema = object_schema())]
+    async fn set_override(
+        &self,
+        Parameters(args): Parameters<OverrideArguments>,
+    ) -> CallToolResult {
+        let result = (|| {
+            if !crate::overrides::SETTINGS.contains(&args.setting.as_str()) {
+                return Err(format!("unknown setting {:?}", args.setting));
+            }
+            let key = args
+                .setting
+                .strip_prefix("finder_camera.")
+                .expect("known setting");
+            let body = json!({"camera_settings": {key: args.value}});
+            let Json(edit) = Json::<SessionEdit>::from_bytes(body.to_string().as_bytes())
+                .map_err(|error| api::session_edit_error(error).message)?;
+            api::edit_session(&self.state, edit)
+                .map(|session| json!(session))
+                .map_err(|error| error.message)
+        })();
+        tool_result(result)
+    }
+
+    #[tool(description = "Return one of the finder camera's settings to its recommended value, as DELETE /api/overrides/{setting} does: setting finder_camera.exposure_ms, finder_camera.gain or finder_camera.sigma. Answers the overrides as get_overrides does.",
+        output_schema = object_schema())]
+    async fn clear_override(
+        &self,
+        Parameters(args): Parameters<ClearOverrideArguments>,
+    ) -> CallToolResult {
+        tool_result(
+            crate::overrides::clear(&self.state, &args.setting)
+                .map(|view| json!(view))
+                .map_err(|error| error.message),
+        )
+    }
+
+    #[tool(description = "Set the aim point as the page's tap does, as POST /api/aim does: frame_id, a star frame whose preview the console still holds, such as get_pointing's frame_id (while the call answers that the console no longer holds that frame, read get_pointing again and call again), and x and y, a pixel of the finder camera's frame; the aim point becomes the star in that preview nearest it, within 10 pixels. Centre a bright star in the eyepiece first. Answers the observing session.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<AimPointArguments>().expect("aim point schema"),
+        output_schema = object_schema())]
+    async fn set_aim_point(&self, arguments: JsonObject) -> CallToolResult {
+        let result = (|| {
+            let tap = api::sim_json(Json::<api::AimTap>::from_bytes(
+                Value::Object(arguments).to_string().as_bytes(),
+            ))
+            .map_err(|error| error.message)?;
+            api::aim_tap(&self.state, tap.frame_id, tap.x, tap.y)
+                .map(|session| json!(session))
+                .map_err(|error| error.message)
+        })();
+        tool_result(result)
+    }
+
+    #[tool(description = "Move a real telescope to a spot a quarter turn or more round on the azimuth axis from tonight's syncs and solve once there, as POST /api/model/second-sync does, through the console's guarded GoTo, so the pointing model can fit the base tilt. Needs tonight's first sync. It is rate-limited and logged, and answers at once with started true.",
+        output_schema = object_schema())]
+    async fn start_second_sync(&self, arguments: JsonObject) -> CallToolResult {
+        let result = async {
+            self.state.limit_move()?;
+            api::start_second_sync(&self.state, "mcp")
+                .await
+                .map_err(|error| error.message)?;
+            Ok(json!({"started": true}))
+        }
+        .await;
+        self.state.log_call(
+            "start_second_sync",
+            &Value::Object(arguments),
+            result.as_ref().map_err(String::as_str),
+        );
+        tool_result(result)
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for Console {
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        // rmcp's router converts Parameters extraction errors into tool errors.
+        // These three tools promise JSON-RPC invalid params for malformed keys;
+        // validate their typed shape before dispatch, leaving route refusals alone.
+        let arguments = || Value::Object(request.arguments.clone().unwrap_or_default());
+        let shape = match request.name.as_ref() {
+            "set_setup_step" => {
+                serde_json::from_value::<SetupStepArguments>(arguments()).map(|_| ())
+            }
+            "set_override" => serde_json::from_value::<OverrideArguments>(arguments()).map(|_| ()),
+            "clear_override" => {
+                serde_json::from_value::<ClearOverrideArguments>(arguments()).map(|_| ())
+            }
+            _ => Ok(()),
+        };
+        shape.map_err(|error| {
+            rmcp::ErrorData::invalid_params(
+                format!("failed to deserialize parameters: {error}"),
+                None,
+            )
+        })?;
+        self.tool_router
+            .call(rmcp::handler::server::tool::ToolCallContext::new(
+                self, request, context,
+            ))
+            .await
+    }
+
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("finder", env!("CARGO_PKG_VERSION")))

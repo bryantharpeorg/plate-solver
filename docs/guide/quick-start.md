@@ -111,8 +111,8 @@ Then:
 
 ## 3. Connect an AI assistant (optional)
 
-The console serves MCP at `/mcp` on the same port, with 40 tools for pointing, the mount, the
-finder camera, imaging and the status. With the console running, add it to Claude Code:
+The console serves MCP at `/mcp` on the same port, with 50 tools for pointing, the mount, the
+finder camera, imaging, the status and the setup checklist. With the console running, add it to Claude Code:
 
 ```sh
 claude mcp add --transport http finder http://localhost:8080/mcp

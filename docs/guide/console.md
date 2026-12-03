@@ -190,7 +190,7 @@ claude mcp add --transport http finder http://localhost:8080/mcp
   second, and each call is logged to standard error as `mcp <tool> <args> -> <result>`.
 - **`stop` and `stop_all` are always accepted.**
 
-The 40 tools fall into four groups:
+The 50 tools fall into five groups:
 
 | Group | Tools |
 |---|---|
@@ -198,6 +198,7 @@ The 40 tools fall into four groups:
 | Session, pointing and status (9) | `get_session`, `set_session`, `set_target`, `search_targets`, `get_guidance`, `solve_frame`, `get_pointing`, `get_link`, `get_status` |
 | Finder camera (4) | `get_finder_alignment`, `set_finder_alignment`, `get_finder_focus`, `set_finder_focus` |
 | Imaging (18) | `get_imaging_camera`, `set_imaging_camera`, `take_imaging_frame`, `take_preview_frame`, `solve_imaging_frame`, `centre`, `get_focus_reading`, `set_focus_aid`, `list_calibration`, `take_darks`, `take_flats`, `set_stacking`, `get_stack`, `set_steering`, `start_imaging_run`, `stop_imaging_run`, `continue_imaging_run`, `get_imaging_run` |
+| Setup checklist (10) | `setup_status`, `setup_next_step`, `get_overrides`, `set_session_kind`, `set_setup_step`, `reset_setup`, `set_override`, `clear_override`, `set_aim_point`, `start_second_sync` |
 
 A planet is a target by its name: `set_target` takes `Saturn` as it takes `M42`.
 
