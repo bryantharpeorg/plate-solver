@@ -315,6 +315,17 @@ fn tool_result(result: Result<Value, String>) -> CallToolResult {
     }
 }
 
+/// The request's own Host, already checked by the MCP door.
+fn host(context: &rmcp::service::RequestContext<rmcp::RoleServer>) -> String {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|parts| parts.headers.get(axum::http::header::HOST))
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("localhost")
+        .to_owned()
+}
+
 /// The words of the error a focus start would be refused with, by the imaging
 /// view's state: 031's words for a camera that is not `ready`, which the
 /// imaging module keeps private to its own modules (FR-035). Both focus tools
@@ -1339,6 +1350,47 @@ impl Console {
     async fn get_imaging_run(&self) -> CallToolResult {
         let run = self.state.imaging_runner().and_then(|runner| runner.view());
         field_result("run", serde_json::to_value(run).expect("imaging run JSON"))
+    }
+
+    #[tool(description = "Read the setup checklist, as GET /api/setup does: the session kind, its steps in order, each with its state (done, not_done or skipped), reason, what is unavailable without it and any result kept from an earlier night, the next step, the counts and the named resets. With no kind set it lists no steps and needs_kind is true.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn setup_status(&self) -> CallToolResult {
+        CallToolResult::structured(json!({
+            "setup": crate::setup::checklist(&self.state).await
+        }))
+    }
+
+    #[tool(description = "Read the setup checklist's next step: step, as setup_status gives it; do, the tools that start its procedure; hands, true when the observer's hands are needed, then point the observer to page, the link to the console's page for it. next is null when every step is done or skipped, or no kind is set.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn setup_next_step(
+        &self,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> CallToolResult {
+        let setup = crate::setup::checklist(&self.state).await;
+        let next = setup.next.and_then(|id| {
+            let kind = setup.kind?;
+            let step = setup.steps.iter().find(|step| step.id == id)?;
+            let (tools, hands, path) = crate::setup::procedure(id, kind);
+            Some(json!({
+                "step": step,
+                "do": tools,
+                "hands": hands,
+                "page": format!("http://{}{path}", host(&context))
+            }))
+        });
+        CallToolResult::structured(json!({"next": next}))
+    }
+
+    #[tool(description = "Read the finder camera's exposure, gain and sigma, each with its recommended value, whether it is an override and, for the exposure and gain, auto_now, the value the automatic control last used; and held, what the finder camera's focus aid holds while it runs; as GET /api/overrides does.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn get_overrides(&self) -> CallToolResult {
+        CallToolResult::structured(
+            serde_json::to_value(crate::overrides::view(
+                &self.state.session(),
+                self.state.clock.now(),
+            ))
+            .expect("overrides view JSON"),
+        )
     }
 }
 

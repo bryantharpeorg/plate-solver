@@ -53,6 +53,23 @@ pub enum StepId {
     DarksFlats,
 }
 
+/// Tools that start a step's procedure, whether it needs the observer's hands,
+/// and the current console path that shows it (FR-028).
+pub fn procedure(id: StepId, kind: Kind) -> (&'static [&'static str], bool, &'static str) {
+    match id {
+        StepId::Equipment => (&["set_session"], true, "/setup"),
+        StepId::FinderFocus => (&["set_finder_focus"], true, "/tools"),
+        StepId::FirstSolve => (&["get_pointing"], false, "/"),
+        StepId::ImproveGoto => (&["start_second_sync"], false, "/setup"),
+        StepId::ImagingFocus => (&["set_focus_aid"], true, "/imaging"),
+        StepId::LineUp => match kind {
+            Kind::Visual => (&["set_aim_point"], true, "/setup"),
+            Kind::Imaging => (&["set_finder_alignment"], true, "/tools"),
+        },
+        StepId::DarksFlats => (&["take_darks", "take_flats"], false, "/imaging"),
+    }
+}
+
 /// `session.json`'s optional `setup` key (FR-024). Times are console Unix seconds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
