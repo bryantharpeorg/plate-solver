@@ -16,15 +16,16 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   not yet;
 - the owner decisions in spec.md are answered: 1, 2, 3, 7, 8 and 9 met (2026-12-02); 4, 5, 6
   and 10 not yet; the approvals are given by the flip;
-- a cynical review, then probe builds of US2, US4, US7, US9, US10 and US11 from this text,
-  folded: not yet;
+- a cynical review, then probe builds of US2, US4, US7, US9 (about 22 KB), US10 and US11 from
+  this text, folded: review round 1 folded 2026-12-03, probes not yet;
 - no operator-staged file is needed: met (every session and answer a test reads is written in
   the test or in its shared fixture module).
 
 **Rules for every story:**
 - Edit an existing test only as the owner approval your story's tasks name gives it, line by
   line, keeping each check where its subject still is (plan.md § Test impact, § Plan traps 6);
-  remove a test case only where that approval says removed. Never edit a golden, fixture,
+  remove a test case only where that approval says removed, and an import or helper only
+  where that edit leaves it unused. Never edit a golden, fixture,
   `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or `.specify/`. If any
   other existing test fails, stop and escalate with its exact output. A test file an earlier
   story of this spec created is an existing test: no story writes it, and each story's tests
@@ -34,11 +35,16 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   § Plan traps 3).
 - Write only the files your story's tasks name; they are its `writes` in plan.md
   § Refinement Record. A story that needs another file escalates. No file under `crates/`
-  outside `crates/finder/web/` is touched; no npm package is added; `package.json`,
-  `package-lock.json`, `useSession.ts` and `useLive.ts` are never edited.
+  outside `crates/finder/web/` is touched but US9's (`crates/finder/src/goto.rs`,
+  `crates/finder/src/api.rs`, `crates/finder/README.md`,
+  `crates/finder/tests/console/model_docs.rs`, `crates/finder/tests/motion/goto/mod.rs` and
+  the new `crates/finder/tests/motion/goto/target.rs`); no npm package or crate is added;
+  `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `useSession.ts` and
+  `useLive.ts` are never edited.
 - Every new prop of a shared block (`ChartHeader` `level`, `TrackControl` `readout`,
   `GoToControl` `label`, `NextTargets` `rowAction`) is optional, and its default renders the
-  same elements, classes and attributes as today.
+  same elements, classes and attributes as today; `ChartHeader`'s `onRetry` becomes optional,
+  and with it given the header renders as today.
 - Observe has a kind whenever it shows (063 FR-039): App never branches on `session_kind`, and
   no browser test sets, switches or clears a kind (plan.md § Plan traps 2).
 - Copy the words of spec.md's scenarios and FRs exactly. Say "imaging camera" and "finder
@@ -67,11 +73,14 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 ### Implementation
 
 - [ ] T002 [US1] Create `crates/finder/web/src/components/TestingSection.tsx` (FR-001 to
-  FR-003, plan.md § Components) with its own solve, picker, chart, error note and health
-  line, reusing `FramePicker`, `SampleGrid`, `useSolve`, `ChartHeader`, `FieldRoster`, `Chart`,
-  `FieldList` and `healthLine`; in `crates/finder/web/src/components/ChartHeader.tsx`, the
-  optional `level`; in `crates/finder/web/src/components/ToolsPage.tsx`, render the section
-  after `Focus a camera`. Leave App's frame chip and picker as they are. Then rebuild
+  FR-003, plan.md § Components) taking the session, with its own solve, picker (non-modal
+  while a mount is described, `keepTopBarActive`), chart (with the session), error note and
+  health line, reusing `FramePicker`, `SampleGrid`, `useSolve`, `ChartHeader`, `FieldRoster`,
+  `Chart`, `FieldList` and `healthLine`; move `ErrorNote` from
+  `crates/finder/web/src/App.tsx` into it, exported, and import it in App from there; in
+  `crates/finder/web/src/components/ChartHeader.tsx`, the optional `level` and an optional
+  `onRetry`; in `crates/finder/web/src/components/ToolsPage.tsx`, render the section with the
+  session after `Focus a camera`. Leave App's frame chip and picker as they are. Then rebuild
   `crates/finder/web/dist`.
 - [ ] T003 [US1] Run the `lint` and `test` gates with every existing test unchanged and green,
   then commit the green story with `dist` (FR-001 to FR-003; US1-S1, US1-S2, US1-S3 and US1-S4).
@@ -104,14 +113,16 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 ### Tests first
 
 - [ ] T007 [US3] Create `crates/finder/web/src/components/ObserveWaiting.test.tsx` with
-  US3-S1, US3-S2 and US3-S3. Before T008 they fail: the heading `Chart a frame` and the button
-  `Frames` show.
+  US3-S1 (with and without a target), US3-S2 and US3-S3. Before T008 they fail: the heading
+  `Chart a frame` and the button `Frames` show.
 
 ### Implementation
 
 - [ ] T008 [US3] In `crates/finder/web/src/components/TopBar.tsx`, remove the frame chip and
   its props (FR-006); in `crates/finder/web/src/App.tsx`, remove the picker, `FirstRun`, the
-  footer and the health read, and render the waiting block of FR-007 where `FirstRun` stood.
+  footer and the health read, and render the waiting block of FR-007 where `FirstRun` stood:
+  with no target the heading `Observe`, the line and `Open Start`; with a target the line and
+  `Open Start` after the target block, and no heading of its own.
   Edit `crates/finder/web/src/App.test.tsx`, `crates/finder/web/src/App.calm.test.tsx`,
   `crates/finder/web/src/App.live.test.tsx`,
   `crates/finder/web/src/components/StopButton.test.tsx`,
@@ -136,7 +147,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T011 [US4] In `crates/finder/web/src/App.tsx`, remove the solve state, the restore,
   the live-against-upload preference and the error note, so Observe charts only the live
-  report (FR-008, plan.md § App); in `crates/finder/web/src/components/TestingSection.tsx`,
+  report, its header's threshold the session's `camera_settings.sigma`, else 8 (FR-008,
+  plan.md § App); in `crates/finder/web/src/components/TestingSection.tsx`,
   restore the stored sample when it mounts. Edit `crates/finder/web/src/App.test.tsx`,
   `crates/finder/web/src/components/SetupPage.test.tsx`,
   `crates/finder/web/src/App.target.test.tsx`,
@@ -153,14 +165,16 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T013 [US5] In `crates/finder/web/src/test/observe.ts`, add `unsolved` and `aimed` with
   PUSH as spec.md defines them; create
-  `crates/finder/web/src/components/ObservePointing.test.tsx` with US5-S1, US5-S2, US5-S3 and US5-S4. Before
-  T014 they fail: no region `Pointing`.
+  `crates/finder/web/src/components/ObservePointing.test.tsx` with US5-S1, US5-S2, US5-S3 and
+  US5-S4. Before T014 they fail: no region `Pointing`.
 
 ### Implementation
 
 - [ ] T014 [US5] Create `crates/finder/web/src/components/Pointing.tsx` with `Pointing` and
   `FieldLine` (FR-009, FR-010); in `crates/finder/web/src/App.tsx`, render `Pointing` with no
-  target where the chart header and the roster stood and `FieldLine` after the chart. Edit
+  target where the chart header and the roster stood, holding US3's waiting block while
+  nothing is charted (with a target the line stays after the target block), and `FieldLine`
+  after the chart. Edit
   `crates/finder/web/src/App.target.test.tsx` as owner approval 6 gives it. Then rebuild
   `crates/finder/web/dist`.
 - [ ] T015 [US5] Run the `lint` and `test` gates, then commit the green story with `dist`
@@ -176,9 +190,11 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 ### Implementation
 
-- [ ] T017 [US6] Create `crates/finder/web/src/components/ObserveMore.tsx` (FR-011); in
-  `crates/finder/web/src/components/GuidanceBlock.tsx`, export `TurnTilt`, stop drawing the
-  turn and tilt, and render `TrackControl` with `readout={false}`; in `crates/finder/web/src/components/TrackControl.tsx`, export
+- [ ] T017 [US6] Create `crates/finder/web/src/components/ObserveMore.tsx` (FR-011), its
+  header's threshold the session's `camera_settings.sigma`, else 8, and no `Try again`; in
+  `crates/finder/web/src/components/GuidanceBlock.tsx`, export `TurnTilt({ session, stale })`,
+  drawing the turn and tilt exactly when today's block draws them, stop drawing them in the
+  block, and render `TrackControl` with `readout={false}`; in `crates/finder/web/src/components/TrackControl.tsx`, export
   `TrackReadout` and the optional `readout` (FR-012); in `crates/finder/web/src/App.tsx`, move
   the chart header (with a target), the field list, the live photo, the turn and tilt and
   Track's readout into More, last in `main`. Edit
@@ -200,22 +216,23 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 ### Tests first
 
 - [ ] T019 [US7] In `crates/finder/web/src/test/observe.ts`, add the guidances ON, BELOW, LOW, NEVER, SUN, NOSITE and BARE and the event times as spec.md defines
-  them; create `crates/finder/web/src/components/ObserveTarget.test.tsx` with US7-S1 to
-  US7-S5. Before T020 they fail: the region is named `Target` with no name, and the status
-  words differ.
+  them; create `crates/finder/web/src/components/ObserveTarget.test.tsx` with US7-S1, US7-S2,
+  US7-S3, US7-S4, US7-S5 and US7-S6. Before T020 they fail: the region is named `Target` with
+  no name, the status words differ, and an upload's pointing gives push words.
 
 ### Implementation
 
 - [ ] T020 [US7] Rewrite `crates/finder/web/src/components/GuidanceBlock.tsx` as the target
   line (FR-013, FR-014): the region `Target <name>`, the level-1 heading, the kind line, and
-  the status words, keeping the push rounding, the age wording and `EventTimes`; leave its
+  the status words, keeping the push rounding, the age wording and `EventTimes`; a pointing
+  whose `source` is `upload` counts as none there and in `TurnTilt` (FR-014); leave its
   GoTo, Track, Nudge and MCP note where they are until US8. Edit
   `crates/finder/web/src/components/GuidanceBlock.test.tsx` and
   `crates/finder/web/src/components/GuidancePush.test.tsx` as owner approval 8 gives them.
   Then rebuild `crates/finder/web/dist`.
 - [ ] T021 [US7] Run the `lint` and `test` gates, `McpNote.test.tsx` and
   `MountSkyBanner.test.tsx` unchanged among them, then commit the green story with `dist`
-  (FR-013, FR-014; US7-S1, US7-S2, US7-S3, US7-S4, US7-S5 and US7-S6).
+  (FR-013, FR-014; US7-S1, US7-S2, US7-S3, US7-S4, US7-S5, US7-S6 and US7-S7).
 
 ## Phase 8: User Story 8 - What to do next: GoTo, Track, Nudge and the rows (Priority: P1)
 
@@ -223,15 +240,17 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T022 [US8] In `crates/finder/web/src/test/observe.ts`, add PUSHED and SATURN as
   spec.md defines them; create `crates/finder/web/src/components/ObserveActions.test.tsx` with
-  US8-S1, US8-S2, US8-S3, US8-S4, US8-S5 and US8-S6. Before T023 they fail: the button is `GoTo`, and no button `Nudge`.
+  US8-S1, US8-S2, US8-S3, US8-S4, US8-S5 and US8-S6. Before T023 they fail: the button is
+  `GoTo`, and no button `Nudge`.
 
 ### Implementation
 
 - [ ] T023 [US8] In `crates/finder/web/src/components/GoToControl.tsx`, the optional `label`;
   in `crates/finder/web/src/components/TrackControl.tsx`, export `recenterOffered`; in
   `crates/finder/web/src/components/NextTargets.tsx`, the optional `rowAction`; in
-  `crates/finder/web/src/components/GuidanceBlock.tsx`, the actions row, the `Nudge` button and
-  its block, Track and the MCP note, in FR-015 to FR-017's order; in
+  `crates/finder/web/src/components/GuidanceBlock.tsx`, after the status Track's control
+  where it is, then the actions row (`GoTo <name>`), the `Nudge` button and its block, and the
+  MCP note, in FR-015 to FR-017's order (the boards'); in
   `crates/finder/web/src/App.tsx`, the rows' GoTo or Choose and `Search every target`
   (FR-018, FR-019). Edit `crates/finder/web/src/components/StopButton.test.tsx`,
   `crates/finder/web/src/components/StopTrack.test.tsx`,
@@ -248,24 +267,35 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 ### Tests first
 
-- [ ] T025 [US9] In `crates/finder/web/src/test/observe.ts`, add SLEW, CORRECT, DONE and
-  STOPPED as spec.md defines them; create `crates/finder/web/src/components/GoToCard.test.tsx`
-  with US9-S1, US9-S2, US9-S3 and US9-S4. Before T026 they fail: no region `GoTo`.
+- [ ] T025 [US9] In `crates/finder/web/src/test/observe.ts`, add SLEW, CORRECT, DONE,
+  STOPPED, HALTED and the second sync as spec.md defines them (every GoTo with
+  `"target_id":"NGC 1976"`, the second sync with none); create
+  `crates/finder/web/src/components/GoToCard.test.tsx` with US9-S1, US9-S2, US9-S3, US9-S4
+  and US9-S5, and `crates/finder/tests/motion/goto/target.rs` with US9-S6, adding `mod
+  target;` to `crates/finder/tests/motion/goto/mod.rs`. Before T026 they fail: no region
+  `GoTo`, and no progress names its target.
 
 ### Implementation
 
-- [ ] T026 [US9] In `crates/finder/web/src/api.ts`, `GoToDestination`, `CountedPointing` and
-  the two optional fields (plan.md § api.ts); create
-  `crates/finder/web/src/components/GoToCard.tsx` with `GoToCard`, `useCorrections` and
-  `progressText`, moved from `crates/finder/web/src/components/GoToControl.tsx` with its
-  `role="status"` line (FR-020 to FR-023); in
-  `crates/finder/web/src/components/GuidanceBlock.tsx`, the card while a GoTo runs or has
-  stopped and the progress line and corrections once done; in
-  `crates/finder/web/src/App.tsx`, the slewing line in the chart's place (FR-024). Edit
-  `crates/finder/web/src/components/GoToControl.test.tsx` as owner approval 10 gives it. Then
-  rebuild `crates/finder/web/dist`.
-- [ ] T027 [US9] Run the `lint` and `test` gates, then commit the green story with `dist`
-  (FR-020 to FR-024; US9-S1, US9-S2, US9-S3, US9-S4 and US9-S5).
+- [ ] T026 [US9] In `crates/finder/src/goto.rs`, the progress's `target_id` (the started
+  target's id, none for a second sync, serialized only when present) and `forget_finished`;
+  in `crates/finder/src/api.rs`, `edit_session` forgets a finished progress when the edit
+  changes the target's id; in `crates/finder/README.md`, both (FR-030, plan.md § The
+  console); edit `crates/finder/tests/console/model_docs.rs` as owner approval 11 gives it.
+  In `crates/finder/web/src/api.ts`, `GoToDestination`, `CountedPointing` and the optional
+  fields with `target_id` (plan.md § api.ts); create
+  `crates/finder/web/src/components/GoToCard.tsx` with `GoToCard`, `observeGoTo`,
+  `useCorrections` and `progressText`, moved from
+  `crates/finder/web/src/components/GoToControl.tsx` with its `role="status"` line (FR-020 to
+  FR-023); in `crates/finder/web/src/components/GuidanceBlock.tsx`, the card while Observe's
+  GoTo runs or has stopped, the progress line, the corrections and `GoTo again` once done;
+  in `crates/finder/web/src/App.tsx`, the slewing line in the chart's place while Observe's
+  GoTo slews (FR-024). Edit `crates/finder/web/src/components/GoToControl.test.tsx` and
+  `crates/finder/web/e2e/goto.spec.ts` as owner approval 10 gives them. Then rebuild
+  `crates/finder/web/dist`.
+- [ ] T027 [US9] Run the `lint` and `test` gates, every other Rust test unchanged among them,
+  then commit the green story with `dist` (FR-020 to FR-024, FR-030; US9-S1, US9-S2, US9-S3,
+  US9-S4, US9-S5, US9-S6 and US9-S7).
 
 ## Phase 10: User Story 10 - A banner says what an MCP client did (Priority: P2)
 
@@ -292,9 +322,11 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T031 [US11] In `crates/finder/web/playwright.config.ts`, add `"**/observe-*.spec.ts"` to
   the `simulate` project's `testMatch` and the `default` project's `testIgnore` (owner
-  approval 1); create `crates/finder/web/e2e/observe.ts` with `offRed`, `fits`, `aim` and
-  `afterAim` (plan.md § Playwright) and `crates/finder/web/e2e/observe-page.spec.ts` with
-  US11-S1, US11-S2, US11-S3, US11-S4 and US11-S5. Before T032 US11-S3 fails: the chart is not beside the target region.
+  approval 1); create `crates/finder/web/e2e/observe.ts`, importing `offRed` and `fits` from
+  063's `crates/finder/web/e2e/frame.ts` and exporting `aim`, `aimByTrack` and `afterAim`
+  (plan.md § Playwright), and `crates/finder/web/e2e/observe-page.spec.ts` with US11-S1,
+  US11-S2, US11-S3, US11-S4, US11-S5 and US11-S6. Before T032 US11-S3 fails: the chart is not
+  beside the target region.
 
 ### Implementation
 
@@ -302,7 +334,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   column right and sticky, the document order unchanged, and what FR-028's first screen
   needs. Then rebuild `crates/finder/web/dist`.
 - [ ] T033 [US11] Run the `lint` and `test` gates, the page's browser tests among them, then
-  commit the green story with `dist` (FR-027, FR-028; US11-S1, US11-S2, US11-S3, US11-S4 and US11-S5).
+  commit the green story with `dist` (FR-027, FR-028; US11-S1, US11-S2, US11-S3, US11-S4,
+  US11-S5 and US11-S6).
 
 ## Phase 12: User Story 12 - The design notes name Observe and Testing (Priority: P3)
 
