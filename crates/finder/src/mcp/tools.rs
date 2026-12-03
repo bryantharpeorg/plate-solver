@@ -1563,38 +1563,6 @@ impl Console {
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for Console {
-    async fn call_tool(
-        &self,
-        request: rmcp::model::CallToolRequestParams,
-        context: rmcp::service::RequestContext<rmcp::RoleServer>,
-    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
-        // rmcp's router converts Parameters extraction errors into tool errors.
-        // These three tools promise JSON-RPC invalid params for malformed keys;
-        // validate their typed shape before dispatch, leaving route refusals alone.
-        let arguments = || Value::Object(request.arguments.clone().unwrap_or_default());
-        let shape = match request.name.as_ref() {
-            "set_setup_step" => {
-                serde_json::from_value::<SetupStepArguments>(arguments()).map(|_| ())
-            }
-            "set_override" => serde_json::from_value::<OverrideArguments>(arguments()).map(|_| ()),
-            "clear_override" => {
-                serde_json::from_value::<ClearOverrideArguments>(arguments()).map(|_| ())
-            }
-            _ => Ok(()),
-        };
-        shape.map_err(|error| {
-            rmcp::ErrorData::invalid_params(
-                format!("failed to deserialize parameters: {error}"),
-                None,
-            )
-        })?;
-        self.tool_router
-            .call(rmcp::handler::server::tool::ToolCallContext::new(
-                self, request, context,
-            ))
-            .await
-    }
-
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("finder", env!("CARGO_PKG_VERSION")))

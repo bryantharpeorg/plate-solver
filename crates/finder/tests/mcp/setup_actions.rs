@@ -159,14 +159,27 @@ async fn acting_tools_equal_the_routes_and_preserve_their_refusals() {
         Value::Null,
     )
     .await;
-    // Typed tools keep the existing JSON-RPC invalid-params convention.
-    for (name, args) in [
-        ("set_setup_step", json!({"step":"line_up"})),
-        ("set_override", json!({"setting":3,"value":5})),
-        ("clear_override", json!({})),
+    // The operator confirmed that typed tools keep rmcp's native tool errors,
+    // just as today's typed tools do, for missing or ill-typed arguments.
+    for (name, args, words) in [
+        (
+            "set_setup_step",
+            json!({"step":"line_up"}),
+            "missing field `action`",
+        ),
+        (
+            "set_override",
+            json!({"setting":3,"value":5}),
+            "invalid type",
+        ),
+        ("clear_override", json!({}), "missing field `setting`"),
     ] {
-        let rpc = mcp::body(mcp::send(&console.app, mcp::call(name, args)).await).await;
-        assert_eq!(rpc["error"]["code"], -32602, "{rpc}");
+        let result = console.call_at("localhost:8080", name, args).await;
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(result["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(words));
     }
     let listing = mcp::body(
         mcp::send(
