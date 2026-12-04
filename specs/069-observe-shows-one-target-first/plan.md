@@ -35,7 +35,7 @@ package is added.
   `useSession` change); `goto.destination` (`alt_deg`, `az_deg`, `to_go_deg`) and
   `mount.counted` (`source`, `alt_deg`, `az_deg`, `ra_deg`, `dec_deg`, `time`) (067,
   `crates/finder/src/goto.rs:680-722`, `crates/finder/src/session.rs:639-673`,
-  `crates/finder/src/api.rs:1103-1117`); US9's `goto.target_id`; `pointing.source`
+  `crates/finder/src/api.rs:1183-1197`); US9's `goto.target_id`; `pointing.source`
   (`upload` for a frame solved on Tools); `camera_settings.sigma`; 062's `GET /api/activity` →
   `{"activity":[{seq, tool, words, target?, at, watch?}]}` (062 FR-033); today's
   `POST /api/goto`, `POST /api/stop`, `PUT /api/session`, `POST /api/solve`, `GET /api/samples`,
@@ -72,11 +72,12 @@ crates/finder/web/src/index.css                       US2 (the dot)
 crates/finder/web/src/components/SurveyView.tsx       US2 removed (with its test)
 crates/finder/web/src/components/Icons.tsx            US2 (`Survey` removed)
 crates/finder/web/src/App.tsx                         US1 (`ErrorNote` imported from Testing), US2 (no
-                                                      survey), US3 (no chip, picker, first-run,
-                                                      footer; the waiting line), US4 (live only), US5
+                                                      survey), US3 (no first-run, footer, health read;
+                                                      the waiting line), US13 (no chip, no picker),
+                                                      US4 (live only), US5
                                                       (Pointing, the line), US6 (More), US8 (rows, Search),
                                                       US9 (the slewing line), US10 (the banner), US11 (grid)
-crates/finder/web/src/components/TopBar.tsx          US3 (no frame chip)
+crates/finder/web/src/components/TopBar.tsx          US13 (no frame chip)
 crates/finder/web/src/components/Pointing.tsx        US5 new (`Pointing`, `FieldLine`)
 crates/finder/web/src/components/ObserveMore.tsx     US6 new
 crates/finder/web/src/components/TrackControl.tsx    US6 (`readout`, `TrackReadout`), US8 (`recenterOffered`)
@@ -98,15 +99,17 @@ crates/finder/web/src/test/observe.ts                US1 new (the rig, K, SAMPLE
                                                       other guidances, times), US8 (PUSHED, SATURN), US9
                                                       (the GoTos, HALTED, the second sync), US10 (A1 to
                                                       A4) add
-crates/finder/web/src/components/{TestingSection,SteadyChart,ObserveWaiting,ObserveLive,ObservePointing,
-  ObserveMore,ObserveTarget,ObserveActions,GoToCard,ActivityBanner}.test.tsx   US1 to US10 new, one each
+crates/finder/web/src/components/{TestingSection,SteadyChart,ObserveWaiting,NoFrameChip,ObserveLive,
+  ObservePointing,ObserveMore,ObserveTarget,ObserveActions,GoToCard,ActivityBanner}.test.tsx
+                                                      US1, US2, US3, US13, US4 to US10 new, one each
 crates/finder/web/src/observeWords.test.ts           US12 new
 crates/finder/web/playwright.config.ts               US11 (approval 1)
 crates/finder/web/e2e/observe.ts                     US11 new (helpers, not a spec file; `offRed` and
-                                                      `fits` imported from 063's `e2e/frame.ts`)
+                                                      `fits` imported from 063's `e2e/frame.ts`, 063 US19)
 crates/finder/web/e2e/observe-page.spec.ts           US11 new
-existing tests                                       US2 to US9, as approvals 3 to 11 (§ Test impact)
-crates/finder/web/dist                               US1 to US11
+existing tests                                       US2, US3, US13, US4 to US9, as approvals 3 to 11
+                                                      (§ Test impact)
+crates/finder/web/dist                               US1, US2, US3, US13, US4 to US11
 DESIGN.md, .impeccable/design.json, .impeccable/surfaces/crates-finder-web-src-app-tsx.md   US12
 ```
 
@@ -142,20 +145,21 @@ pub fn forget_finished(&self);
 
 `Rig::target` (`crates/finder/tests/support/goto.rs:278-286`) edits the session directly and
 so clears nothing, which keeps every Rust test that sets a target that way as it is. Keeping
-a second sync's finished progress leaves its watcher (`crates/finder/src/api.rs:1312-1334`,
+a second sync's finished progress leaves its watcher (`crates/finder/src/api.rs:1392-1414`,
 a read once a second that returns, recording nothing, when it finds no progress) no window
 in which a target change loses `The second sync failed: …`.
 
 ### App
 
 - **US2**: the `SurveyView` import and element go (`crates/finder/web/src/App.tsx:16`, `crates/finder/web/src/App.tsx:298`).
-- **US3**: the top bar loses `onFrame`, `source` and `label`; App renders no `FramePicker`, no
-  `FirstRun` and no footer, and drops `getHealth`, `health` and `picker`; where `!hasFrame`
-  rendered `FirstRun` (`crates/finder/web/src/App.tsx:246-250`) it renders the waiting block:
+- **US3**: App renders no `FirstRun` and no footer, and drops `getHealth` and `health`; where
+  `!hasFrame` rendered `FirstRun` (`crates/finder/web/src/App.tsx:246-250`) it renders the waiting block:
   with no target `<h1 className="chart-title …">Observe</h1>`, and with or without one
   `<p>Waiting for the finder camera's first live solve.</p>` and `<PageLink href="/start"
   onNavigate={navigate}>Open Start</PageLink>` (with a target it follows the target block,
-  FR-007). Until
+  FR-007). Until US13 the top bar's frame chip and App's picker still pick a frame at `/`.
+- **US13**: the top bar loses `onFrame`, `source` and `label`; App renders no `FramePicker` and
+  drops `picker` (063's FR-038 push of a frame picked away from Observe goes with it). Until
   US4 the restore of the last sample (`crates/finder/web/src/App.tsx:101-105`) still charts at `/`, with no way to pick
   another there.
 - **US4**: App drops `useSolve`, `useLastSample`, the restore, `open`, `settings`,
@@ -198,7 +202,11 @@ in which a target change loses `The second sync failed: …`.
   exported (App imports it from there until US4 drops App's use); last, the health line from
   `getHealth`. Opening a sample sets `finder.frame` as App's `open` does. US4 adds the restore:
   at mount, the stored sample is solved, as `crates/finder/web/src/App.tsx:101-105` did.
-  `ToolsPage` takes the session it already reads and renders it after `FocusTool`.
+  `ToolsPage` takes the session it already reads and renders it after `FocusTool`. From
+  64rem Tools is 063's two-column grid (063 FR-014, its US24: the finder alignment left, the
+  focus block right, by grid placement over the document order); Testing, the grid's third
+  child, spans both columns (`lg:col-span-2`), so its chart takes the page's width and the
+  two regions stay side by side above it.
 - `ChartHeader` gains `level?: 1 | 2 | 3` (default `1`, its own test's), the heading's tag,
   and its `onRetry` becomes optional (US1): without it, no `Try again` (Observe's, US6).
 - `Chart` (US2): a `g.star-dots` group drawn before the star marks, one `<circle class="dot"
@@ -286,9 +294,14 @@ server's guidance and 067's progress; 062's trio and its relaunch shapes, 063's 
 4e964c0e (its Clarifications of 2026-12-03, FR-009, FR-032 to FR-041, its approvals and
 § Test impact) and again at 6465a5fc for review r2 (its page rig and `src/test/frame.ts`'s V,
 I, N, V₀ and I₀, FR-042, FR-043, US11, US13 with `FreshTab.test.tsx`, US14, US15 and approval
-6's fresh-tab presses) and its fold reports; `goto.rs`, `api.rs` and `session.rs` again at
-`main` 11e7c64f (`goto.rs` unchanged; the cited `api.rs` code unchanged, 71 lines lower, for
-the re-anchor); 066's, 067's and 071's trios; `DESIGN.md`,
+6's fresh-tab presses) and its fold reports, and again as flipped to `ready` (PR #497, `main`
+ef054e68: its 26 stories and their record, FR-001 to FR-047, its page rig and US17, US18's
+`PageFirstRead.test.tsx`, US13's renders, US25's `designPlaces.test.ts`, its approvals 2 and
+6 to 8 on the tests 069 edits, § Test impact, and its fold reports r3b, r4, P and r6 and the
+trial build's report; page and test files are the same at 39663cc2 as at 4ad34e7c); `goto.rs`, `api.rs` and `session.rs` again at
+`main` 11e7c64f (`goto.rs` unchanged; the cited `api.rs` code unchanged, 71 lines lower) and at
+39663cc2, where the cited `api.rs` code is unchanged and 80 lines lower, its cites now
+39663cc2's (every other cited file's lines are the same at 39663cc2 as at 4ad34e7c); 066's, 067's and 071's trios; `DESIGN.md`,
 `.impeccable/design.json`, `GLOSSARY.md`, the constitution, `docs/adr/` and `ergane.yaml`.
 Nothing was built or run.
 
@@ -314,8 +327,8 @@ B, its console view 4,390 B; `TopBar.tsx`'s frame chip about 1.3 KB).
 - `SurveyView.tsx`, its test and the `Survey` icon are gone, and no source names another host.
 - Every optional prop added (`ChartHeader` `level` and its now optional `onRetry`,
   `TrackControl` `readout`, `GoToControl` `label`, `NextTargets` `rowAction`) is used by
-  Observe or Testing, and its default by a page that still renders it (063's Start ⑤ for
-  `readout`) or by the block's own test.
+  Observe or Testing, and its default by a page that still renders it (063's Start card ⑤
+  `Focus the imaging camera`, 063 FR-024, for `readout`) or by the block's own test.
 - Observe opens no `EventSource` of its own; it takes App's live report.
 - `playwright.config.ts` gains only the glob in two lists.
 - Each existing test's edit is the one approvals 3 to 11 name and nothing else.
@@ -368,12 +381,27 @@ Tests that read the page and pass unchanged, with why (the edited ones are § Te
   while it runs, at its end before any change of target, or after a target set straight on
   the session (`crates/finder/tests/support/goto.rs:278-286`, no `edit_session`); `target_id`
   is one more field, which none counts (owner approval 11).
-- 063's tests with a kind at `/` (`frame-pages`, `frame-status`, `frame-panel` specs; US2-S3,
-  US6-S1, US6-S2) read the bar, the status bar, `Choose target` and fitting: kept (FR-028).
-  063's `frameWords.test.ts` reads FR-036's phrases, which US12 keeps; its
+- 063's tests with a kind at `/` (`frame-pages.spec.ts` US19-S1 to S3, `frame-status.spec.ts`
+  US6-S3 and S4, `frame-panel.spec.ts` US12-S2 and `frame-fresh.spec.ts` US13-S8 on its
+  `setup` console; `PageBar.test.tsx` US2-S3, `StatusBar.test.tsx` US6-S1 and S2) read the
+  bar, the status bar, the panel, `Choose target`, the sheet `Choose a target`, `aria-current`,
+  no heading `Start`, and fitting: kept (FR-028). 063's `frameWords.test.ts` (US8) reads
+  FR-036's headings and phrases and the design file's `Top Bar` description `site chip while
+  no session kind is set`, which US12 keeps; its `designPlaces.test.ts` (US25, FR-047) reads
+  the nine `DESIGN.md` placings (the guidance's `` links to `/start` `` among them) and none
+  of six old phrases, which US12's rewrite of the Guidance block section keeps; its
   `designFile.test.ts` (US15, FR-044) reads five design entries' words and `Start Page`,
   `Page Bar`, `Status Bar` and `Settings Page` once each: US12 edits `Top Bar` and `Guidance
   Block`, none of those, and adds `Observe Page`, `Testing Section` and `MCP Activity Banner`.
+- 063's `frame-settings.spec.ts` US24-S1 reads, at 1440 by 900 on `/tools`, the regions
+  `Align the finder camera` and `Focus a camera` side by side and the page fitting: Testing
+  (US1) is a third region below both, across the grid's two columns, named neither.
+- 063's page rig (US17) answers `GET /api/activity` with `{"version":"test"}`, no list under
+  `activity`, which FR-025 ignores, so no 063 test sees the banner; its tests at `/tools`
+  (US17-S3, US2-S4, US11-S2, US11-S3, US13-S6's first render) read the heading `Tools`, the
+  bar, the banner's site chip and the rig's answers by URL, none of which Testing (US1) holds
+  or changes. 063's `setup_solving.rs` US14-S4 reads the README's `## Setup checklist`, which
+  US9's README edit (the GoTo sentences) does not touch.
 - 063's `SiteOnStart.test.tsx` US11-S4 (paired, `site` null, `no_site`, V, at `/`) reads the
   guidance's link `Set your site` (`href` `/start`), its text holding `Set your site on
   Start.`, and the press: from US7 the region is `Target M42` (it was `Target M42 · Great
@@ -393,21 +421,22 @@ Every existing test a story edits or removes, counted by test case (an `it.each`
 case; a Playwright declaration counts once however many times it loops). "Breaks" counts the
 cases that would fail with the code change and no edit; every case here would but
 `crates/finder/web/src/components/GoToControl.test.tsx:71-75` and 063's `FreshTab.test.tsx` US13-S2, whose checks would pass with nothing to find and so are pointed at
-the renamed button and at Observe's waiting line. Vitest under `npm test`; Playwright under `CI=1 npm run e2e`; Rust under
+the renamed button and at Observe's waiting line (063's US13-S6 holds such negatives too, re-pointed the same way, but its
+positive reads break, so it counts as breaking). Vitest under `npm test`; Playwright under `CI=1 npm run e2e`; Rust under
 `cargo nextest`. 063's tests are counted as 063's approvals leave them.
 
 | File | Story | Cases changed (removed) | Kind | New expectation |
 |---|---|---|---|---|
 | `src/components/SurveyView.test.tsx` | US2 | 3 (3) | unit | removed with the survey (D3) |
 | `src/offline.test.ts` | US2 | 1 | unit | no external URL in the page's source |
-| `src/App.test.tsx` | US3, US4 | 2 | unit | first-run and restore on Tools' Testing |
-| `src/App.calm.test.tsx` | US3, US6 | 4 | unit | upload rows on Testing (the next live report read on both pages); named stars in More |
-| `src/App.live.test.tsx` | US3, US6 | 4 | unit | the preference case reads Testing's chart and `/`'s live one; header, preview, turn in More |
+| `src/App.test.tsx` | US3, US4 | 2 | unit | first-run and restore on Tools' Testing (063's `serve` and `findByRole`, US9, kept) |
+| `src/App.calm.test.tsx` | US13, US6 | 4 | unit | upload rows on Testing (the next live report read on both pages); named stars in More |
+| `src/App.live.test.tsx` | US13, US6 | 4 | unit | the preference case reads Testing's chart and `/`'s live one; header, preview, turn in More |
 | `src/App.rotation.test.tsx` | US6 | 1 | unit | preview in More |
 | `src/App.target.test.tsx` | US4, US5, US6 | 2 | unit | a live report; the line after the chart; title and list in More |
-| `src/components/StopButton.test.tsx` | US3, US8 | 2 | unit | frame sheet from Testing; `GoTo M42` |
+| `src/components/StopButton.test.tsx` | US13, US8 | 2 | unit | frame sheet from Testing; `GoTo M42` (in 063's US9 GoTo case) |
 | `src/components/StopTrack.test.tsx` | US8 | 2 | unit | `GoTo M42` |
-| `src/components/ToolsPage.test.tsx` | US3 | 1 | unit | a frame picked on Tools charts there |
+| `src/components/ToolsPage.test.tsx` | US13 | 1 | unit | a frame picked on Tools charts there |
 | `src/components/SetupPage.test.tsx` | US4 | 1 | unit | a live report where a sample was restored |
 | `src/components/ImagingCameraSection.test.tsx` | US6 | 1 | unit | the exposure readout in More |
 | `src/components/GuidanceBlock.test.tsx` | US6, US7 | 4 | unit | turn and tilt from `TurnTilt`; Observe's status words; `noDirections` also asks `TurnTilt` (3 more cases keep their subject) |
@@ -415,11 +444,12 @@ the renamed button and at Observe's waiting line. Vitest under `npm test`; Playw
 | `src/components/TrackControl.test.tsx` | US6 | 2 | unit | `TrackControl` rendered itself for its readout |
 | `src/components/NudgeBlock.test.tsx` | US8 | 3 | unit | `Nudge` pressed first |
 | `src/components/GoToControl.test.tsx` | US8, US9 | 12 | unit | `GoTo <target>` (5), `/^GoTo /` (1); progress read in `GoToCard` (5); the recorded slew names `NGC 1976` (1) |
-| 063 `src/components/PagePaths.test.tsx` | US3 | 4 (1) | unit | `main` holds the waiting line; US9-S5 removed (FR-038 withdrawn) |
-| 063 `src/components/SettingsPage.test.tsx` | US3 | 1 | unit | `Back to console` lands on the waiting line |
-| 063 `src/components/SiteOnStart.test.tsx` | US3, US4 | 2 | unit | no `Frames` (US11-S1); US11-S5's unpaired session gains a node and a live report, no site |
-| 063 `src/components/FreshTab.test.tsx` | US3 | 5 | unit | `main` holds the waiting line where US13-S3 to S6 read `Chart a frame`; S2 reads no waiting line |
-| `e2e/console.spec.ts` | US2, US3, US4 | 6 (1) | e2e | survey half gone; testing on Tools; wide test removed (US11-S3) |
+| 063 `src/components/PagePaths.test.tsx` (063 US9) | US3 | 1 | unit | US9-S2: `main` holds the waiting line |
+| 063 `src/components/PageFirstRead.test.tsx` (063 US18) | US3, US13 | 3 (1) | unit | US18-S1 and S2: `main` holds the waiting line (US3); US18-S3 removed, FR-038 withdrawn (US13) |
+| 063 `src/components/SettingsPage.test.tsx` (063 US7) | US3 | 1 | unit | US7-S2: `Back to console` lands on the waiting line |
+| 063 `src/components/SiteOnStart.test.tsx` (063 US11) | US13, US4 | 2 | unit | no `Frames` (US11-S1, US13); US11-S5's unpaired session gains a node and a live report, no site (US4) |
+| 063 `src/components/FreshTab.test.tsx` (063 US13) | US3 | 5 | unit | `main` holds the waiting line where US13-S3 to S6 read `Chart a frame`; S2's and S6's negatives read no waiting line |
+| `e2e/console.spec.ts` | US2, US3, US13, US4 | 6 (1) | e2e | survey half gone; testing on Tools; wide test removed (US11-S3) |
 | `e2e/live-off.spec.ts` | US3 | 1 | e2e | the waiting line in `main` |
 | `e2e/night-legibility.spec.ts` | US4 | 4 | e2e | its helper charts the sample on Tools |
 | `e2e/session.spec.ts` | US4 | 3 (2) | e2e | chart tests removed (US11-S1, -S2, -S5); site half kept |
@@ -432,34 +462,41 @@ the renamed button and at Observe's waiting line. Vitest under `npm test`; Playw
 | `crates/finder/tests/console/model_docs.rs` | US9 | 1 | Rust | the README's "until the next GoTo or a change of target" |
 
 **Totals.**
-- **Unit:** 60 cases in 21 files (17 existing on `main`, 4 of 063's): 56 edited, 4 removed
-  (SurveyView 3, 063's PagePaths US9-S5 1); 58 break without their edit, and
+- **Unit:** 60 cases in 22 files (17 existing on `main`, 5 of 063's): 56 edited, 4 removed
+  (SurveyView 3, 063's PageFirstRead US18-S3 1); 58 break without their edit, and
   `crates/finder/web/src/components/GoToControl.test.tsx:71-75` and 063's FreshTab US13-S2 would pass with nothing to find. GuidanceBlock's helper edit
   reaches 3 more cases, which pass either way and keep their subject.
-  Nine unit files (App.test, App.calm, App.live, App.target, StopButton, GuidanceBlock,
-  GuidancePush, GoToControl, SiteOnStart) and two browser files (console.spec, goto.spec) are
-  edited by more than one story; each story edits only the lines its change breaks.
-- **E2e:** 27 of the 47 declarations on `main`, in 9 files: 24 edited, 3 removed
-  (console.spec's wide test, session.spec's first-screen and night tests); all 27 break
-  without their edit. Their removed checks are US11's (S1, S2, S3, S5), and session.spec's
+  Ten unit files (App.test, App.calm, App.live, App.target, StopButton, GuidanceBlock,
+  GuidancePush, GoToControl, SiteOnStart, PageFirstRead) and two browser files (console.spec,
+  goto.spec) are edited by more than one story; each story edits only the lines its change
+  breaks. Of the 60, 36 are in 16 files 063 also edits (11) or creates (5); each edit starts
+  from 063's text (spec.md approvals 4 to 10 name 063's approval and story for each).
+- **E2e:** 27 of the 47 declarations on `main` (39663cc2, the same files as at 4ad34e7c), in
+  9 files: 24 edited, 3 removed (console.spec's wide test, session.spec's first-screen and
+  night tests); all 27 break without their edit. 21 of them are in the 7 files 063 also
+  edits (console.spec, live-off.spec, night-legibility.spec and session.spec from its US13,
+  session.spec from its US10, US11 and US7 too, simulate.spec, goto.spec and mcp.spec), each
+  edited from 063's text. Their removed checks are US11's (S1, S2, S3, S5), and session.spec's
   ranking moves to US11-S5 with its numbers; the session console and the default console make
   no frames, so `/` charts nothing there, and their tests reach `/` by the bar's `Observe`
-  (063's fresh-tab press, approval 5) or load `/tools` directly.
+  (063's fresh-tab press, its approval 6 from its US13; 069's approvals 4 and 5) or load
+  `/tools` directly.
 - **Rust:** 1 case edited (model_docs.rs, US9, approval 11); it breaks with the README edit.
-- **Unchanged:** 063's other tests, every other Vitest file (§ Shapes), the 20 other e2e
-  declarations, and every other Rust test (§ Shapes).
-- **New:** 11 Vitest files, 1 browser file and 1 Rust file (spec.md, 56 scenarios).
+- **Unchanged:** 063's other tests (its 17 other new Vitest files, its 6 browser files and
+  `e2e/kind.setup.ts`, its 2 Rust files), every other Vitest file (§ Shapes), the 20 other e2e
+  declarations on `main`, and every other Rust test (§ Shapes).
+- **New:** 12 Vitest files, 1 browser file and 1 Rust file (spec.md, 57 scenarios).
 
 ## User Story 1 - Testing on Tools
 
 `TestingSection` with the picker, the solve, the chart and its header, roster and list, the
 error note (`ErrorNote` moved here from `App.tsx`, App importing it) and the health line;
 `ToolsPage` renders it last with the session; `ChartHeader`'s `level` and optional `onRetry`; the
-rig `src/test/observe.ts` (the rig, with 063's V, I and N answering `/api/setup` by the
-session's kind and `{"state":"off"}` for `/api/imaging`; K, SAMPLES, M42);
-`TestingSection.test.tsx`. Until US3 the
-top bar's frame chip and App's picker still work at `/`, beside Testing; until US4 App still
-restores the last sample at load (plan trap 4).
+rig `src/test/observe.ts` (the rig, with 063's V, I and N, imported from its US17's
+`src/test/frame.ts`, which no 069 story writes, answering `/api/setup` by the session's kind
+and `{"state":"off"}` for `/api/imaging`; K, SAMPLES, M42); `TestingSection.test.tsx`. Until
+US13 the top bar's frame chip and App's picker still work at `/`, beside Testing; until US4
+App still restores the last sample at load (plan trap 4).
 
 ## User Story 2 - The steady dots, and the survey leaves
 
@@ -467,12 +504,22 @@ restores the last sample at load (plan trap 4).
 lines removed; `live` in the rig; `SteadyChart.test.tsx`; approval 3's edits of
 `crates/finder/web/src/offline.test.ts` and `crates/finder/web/e2e/console.spec.ts:124-137`.
 
-## User Story 3 - The testing tools leave Observe
+## User Story 3 - The first-run card and the health line leave Observe
 
-`TopBar` without the frame chip; App without the picker, the first-run card, the footer and
-the health read, with the waiting block (with no target after the heading `Observe`, with
-one after the target block, FR-007); `ObserveWaiting.test.tsx`; approval 4's edits, 063's
-`FreshTab.test.tsx` among them.
+App without the first-run card, the footer and the health read, with the waiting block (with
+no target after the heading `Observe`, with one after the target block, FR-007);
+`ObserveWaiting.test.tsx`; approval 4's edits from US3: `App.test.tsx`'s first test,
+console.spec's device-frame test, live-off.spec, and 063's `FreshTab.test.tsx`,
+`PagePaths.test.tsx`, `PageFirstRead.test.tsx` (US18-S1, S2) and `SettingsPage.test.tsx`.
+About 15.7 KB at 063's rates (54 %).
+
+## User Story 13 - The frame chip leaves the top bar
+
+`TopBar` without the frame chip and its props; App without the picker (FR-006);
+`NoFrameChip.test.tsx`; approval 4's edits from US13: `App.calm.test.tsx`'s and
+`App.live.test.tsx`'s upload cases, `StopButton.test.tsx`'s frame sheet, `ToolsPage.test.tsx`'s
+FR-017 case, console.spec's night picker, and 063's `SiteOnStart.test.tsx` US11-S1 and
+`PageFirstRead.test.tsx` US18-S3 (removed). About 15.7 KB at 063's rates (54 %).
 
 ## User Story 4 - Observe charts only live
 
@@ -545,21 +592,27 @@ App's grid; approval 1's glob; `e2e/observe.ts` (063's `offRed` and `fits` impor
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. **The earlier specs have landed**: every spec in `depends_on_landed`. Not met at 4ad34e7c:
-   062 (part-landed, building) and 063 (a draft at 6465a5fc; the validator reports its folder
-   missing until it lands, which is expected) have not. Once they have, re-anchor: read every
-   `path:line` again, re-run the validator and the dry preflight, name 063's stories as the
-   last writers of `App.tsx`, `TopBar.tsx`, `Chart.tsx`, `index.css`, `api.ts`,
-   `GuidanceBlock.tsx`, `playwright.config.ts`, `DESIGN.md`, `.impeccable/design.json`,
-   `crates/finder/README.md` (063 US14, after 062's stories), `dist` and the existing tests
-   063 edits in § Refinement Record, and take 063's final names for `PageLink`, `usePolling`,
-   `Pages`, `src/test/frame.ts`'s V, I and N, its test files and their scenarios.
-2. **063's shapes as landed**: `session_kind` through `useSession` (063 FR-039), `/` opening
-   Observe only with a kind and, at a page load, only once the checklist's `solving_at` is in
-   (063 FR-042, US14's FR-043), the `kind-simulate` project's imaging kind with `line_up`
-   skipped and its wait for `solving_at`, the `default` and `session` helpers' press of the
-   bar's `Observe`, and the edits its approvals 2, 6, 7 and 8 make to the tests 069 edits
-   again (`FreshTab.test.tsx` and live-off.spec as its US13 leaves them).
+1. **The earlier specs have landed**: every spec in `depends_on_landed`. 062 has landed in
+   full (`main` 39663cc2). 063 has not: it was flipped to `ready` at `main` ef054e68 (PR #497)
+   and is not built (the validator reports its folder missing until it lands, which is
+   expected). Once it has, re-anchor: read every `path:line` again (page and test files are
+   the same at 39663cc2 as at 4ad34e7c, the cites' base), re-run the validator and the dry
+   preflight, and keep the shared writes § Refinement Record names for 063 as its last
+   writers (`App.tsx` US26, `TopBar.tsx` US7, `Chart.tsx` US19, `index.css` US6, `api.ts`
+   US22, `GuidanceBlock.tsx` US11, `ToolsPage.tsx` US24, `playwright.config.ts` US19,
+   `DESIGN.md` US25, `.impeccable/design.json` US15, `crates/finder/README.md` US14, `dist`
+   US24, and the tests it edits or creates), dropping the `main` writer beside each once 063
+   has replaced it; 063's names for `PageLink`, `usePolling`, `useSetup`, `Pages`,
+   `src/test/frame.ts`'s V, I and N, its test files and their scenarios are taken from its
+   flipped trio (spec.md § Clarifications, the alignment session).
+2. **063's shapes as landed**: `session_kind` through `useSession` (063 FR-039, US9), `/`
+   opening Observe only with a kind and, at a page load, only once the checklist's
+   `solving_at` is in (063 FR-042, US13, over FR-043 and FR-045, US14 and US16), the
+   `kind-simulate` project's imaging kind with `line_up` skipped and its wait for
+   `solving_at` (US17), the `default` and `session` helpers' press of the bar's `Observe`
+   (US13), and the edits its approvals 2, 6, 7 and 8 make to the tests 069 edits again
+   (`FreshTab.test.tsx` and live-off.spec as its US13 leaves them, `PageFirstRead.test.tsx`
+   as its US18 writes it).
 3. **062's shapes as built**: `GET /api/activity`'s `{"activity":[…]}`, its words (among them
    "made this a visual session") and `watch`, and `session_kind`.
 4. **The owner decisions are answered and the approvals given.** Every decision is answered
@@ -570,8 +623,8 @@ App's grid; approval 1's glob; `e2e/observe.ts` (063's `offRed` and `fits` impor
    most moved browser tests), US7 (`On target`, decision 4, and the upload rule), US9 (about
    23 KB; the server's `target_id` and clear, the corrections' log and the card's states),
    US10 (the banner's seen and closed rule) and US11 (the phone's first screen and the exact
-   ranking, measured, § Risks). US9 alone is estimated at 22 KB or more. US1, US3, US5, US6,
-   US8 and US12 are read only, their old tests checked by reading.
+   ranking, measured, § Risks). US9 alone is estimated at 22 KB or more. US1, US3, US13, US5,
+   US6, US8 and US12 are read only, their old tests checked by reading.
 
 ## Outside the factory
 
@@ -595,8 +648,15 @@ They bind every story.
    from the previous story's tip. Estimates (× 1.35 for the factory's overrun, as a share of
    the line), against § What was read's stories: US1 18 KB (62 %: a section of moved blocks
    with `ErrorNote`, the rig with its checklist answers, four tests); US2 14.5 KB (50 %: about
-   7.6 KB of it the survey's removal); US3 18 KB (62 %: about 3.5 KB of removal, about 9 KB of
-   edits in 14 test files, 063's `FreshTab.test.tsx` among them); US4 20 KB (69 %: about
+   7.6 KB of it the survey's removal); US3 and US13, re-estimated on 2026-12-03 by 063's
+   measured rates (its trial build: an edit hunk of an existing test 650 B, about 2.1 times
+   the old estimate; page code ×1.4; a new Vitest file 1.1 KB and 1.45 KB a scenario), once
+   one story at about 29.5 KB (101 %), now US3 15.7 KB (54 %: code about 3.4 KB, the
+   first-run card, footer and health read out and the waiting block in; `ObserveWaiting`
+   4.5 KB; about 7.8 KB of edits in 7 test files, 063's `FreshTab.test.tsx` 2.6 KB of them)
+   and US13 15.7 KB (54 %: code about 3.2 KB, the chip and the picker out; `NoFrameChip`
+   2.6 KB; about 9.9 KB of edits in 7 test files, `App.calm` 3.1 KB and `App.live` 2.6 KB of
+   them); US4 20 KB (69 %: about
    4.5 KB of removal, about 13 KB of edits, about 4 KB of them removed browser tests); US5
    10.5 KB (36 %); US6 18.5 KB (64 %: about 7 KB of edits in 13 files); US7 17.5 KB (60 %: the
    target block rewritten, about 8 KB, and the upload rule); US8 17 KB (58 %); US9 23 KB
@@ -629,7 +689,7 @@ They bind every story.
    (2), `Sample frames`, `Orion` and `No match` (3) inside it, its buttons by exact name, the
    image `Chart of orion2.jpg …` and the group `Show on the chart` inside it, the dialog
    `Choose a frame` by name, the alert inside it, `POST /api/solve` by URL and its form, and
-   "no heading `Orion` outside the region": US3 removes App's picker (closed dialogs are not
+   "no heading `Orion` outside the region": US13 removes App's picker (closed dialogs are not
    exposed, so the name finds Testing's either way); US2's dots add circles only; US4 adds the
    restore, which US1's scenarios do not trigger (no `finder.frame`); no later story puts a
    chart or an `Orion` heading on Tools.
@@ -639,13 +699,16 @@ They bind every story.
    (US9), which K never does.
    (c) **US3**: in `main` the heading `Observe` (level 1), the waiting text and the link `Open
    Start`; with a target, the waiting text and `Open Start` after the region whose name
-   begins `Target` and no heading `Observe`; no `footer` in `main`; no `Chart a frame`; in the
-   banner `Choose target` and no `Frames` or `Live frame…`: US5 moves the heading inside the
-   region `Pointing`, still in `main` and still the one `Observe` heading; US7 renames the
-   target region `Target M42`, still beginning `Target`, and gives it the page's one level-1
-   heading; no later story adds a link `Open Start`, a footer, a frame chip or an `Observe`
-   heading with a target; the activity banner (US10) is a region outside the top bar's
-   `header`.
+   begins `Target` and no heading `Observe`; no `footer` in `main`; no `Chart a frame`, `Chart
+   the Orion sample` or `Open your own frame`; `Open Start`'s push to `/start` and the heading
+   `Start`: US13 removes only the chip and App's picker (the dialog is closed in US3's
+   renders); US5 moves the heading inside the region `Pointing`, still in `main` and still
+   the one `Observe` heading; US7 renames the target region `Target M42`, still beginning
+   `Target`, and gives it the page's one level-1 heading; no later story adds a link `Open
+   Start`, a footer or an `Observe` heading with a target.
+   (c2) **US13**: in the banner, at `/`, `/start`, `/settings`, `/tools` and `/imaging`,
+   `Choose target` and no `Frames` or `Live frame…`: no later story adds a frame chip; the
+   activity banner (US10) is a region outside the top bar's `header`.
    (d) **US4**: no `POST /api/solve` at `/`; the waiting text; no image `Chart of` before a
    live report; Testing's restore at `/tools`; after an unsolved frame 43 the image `Chart of
    Live frame 43 …` (the solve held, named by the newest frame) and no image `Frame Live frame
@@ -691,20 +754,27 @@ They bind every story.
    (j) **US10**: the region `MCP activity`, its words, `Watch` and `Close`, requests to
    `/api/activity` by URL, the path, the headings `Imaging` and `Start`: US11 and US12 change
    none.
-   (k) **063's queries at `/` with a kind** (the `frame-*.spec.ts` files, US2-S3, US6-S1 and
-   -S2, and US11-S1 as approval 4 edits it): the bar, the status bar, `Choose target`, the
-   dialog `Choose a target` and fitting: 069 removes from the banner only `Frames` and adds
-   the region `MCP activity` outside it. PagePaths US9-S2 to S4 and SettingsPage US7-S3, as
-   approval 4 edits them, read `main` holding the waiting text: their sessions chart nothing
-   (no live report) and hold no GoTo, and the text shows with and without a target at every
-   story from US3 (FR-007); so do `FreshTab.test.tsx` US13-S3 to S6 and live-off.spec, and
-   US13-S2 reads its absence on Start, which never shows it. SiteOnStart US11-S4 finds the
-   guidance's link and text, which US7's region keeps (§ Shapes).
+   (k) **063's queries at `/` with a kind** (`frame-pages.spec.ts` US19-S1 to S3,
+   `frame-status.spec.ts` US6-S3 and S4, `frame-panel.spec.ts` US12-S2, `frame-fresh.spec.ts`
+   US13-S8, US2-S3, US6-S1 and -S2, and US11-S1 as approval 4 edits it): the bar, the status
+   bar, the panel, `Choose target`, the dialog `Choose a target`, `aria-current` and
+   fitting: 069 removes from the banner only `Frames` (US13) and adds the region `MCP
+   activity` outside it, and adds nothing those queries also find: `Open Start` is no link
+   `Start` (063 reads its page links inside `Pages` or `Start's foot`), the rows' `Choose
+   <id>` is no `Choose target`, Observe keeps one level-1 heading and no `status` at rest,
+   and Testing on Tools names none of Tools' regions. PagePaths US9-S2, PageFirstRead US18-S1 and S2 and SettingsPage
+   US7-S2, as approval 4 edits them, read `main` holding the waiting text: their sessions
+   chart nothing (no live report) and hold no GoTo, and the text shows with and without a
+   target at every story from US3 (FR-007); so do `FreshTab.test.tsx` US13-S3 to S6 and
+   live-off.spec, and US13-S2's and US13-S6's negatives read its absence on Start, which
+   never shows it. SiteOnStart US11-S4 finds the guidance's link and text, which US7's region
+   keeps (§ Shapes).
    *Check:* every earlier test passes unchanged at each story's tip.
 4. **No stand-in is pinned** (062's lesson: an early story's placeholder that its own test
    pins and a later story fills). The chain's transitional states, and why none is pinned:
-   US1 to US2, Testing beside the frame chip and App's picker at `/` (US1's scenarios use
-   Testing's own buttons at `/tools`); US3, the last sample still restored at `/` (US3's
+   US1 to US3, Testing beside the frame chip and App's picker at `/` (US1's scenarios use
+   Testing's own buttons at `/tools`; US3's press no chip; US13-S1 then asserts it gone, a
+   new story's own test); US3 and US13, the last sample still restored at `/` (their
    scenarios store no `finder.frame`; US4-S1 then asserts the opposite, a new story's own
    test); US5 to US6, the chart header after today's target block (US5's scenarios read no
    chart header with a target); US5 to US7, today's target block (US5 and US6 name no target
@@ -733,7 +803,7 @@ They bind every story.
    checklist read gets V, I or N by the session's kind as it stands (V and I hold
    `solving_at`, so a load at a typed path opens its page, 063 FR-042; K without the kind
    gets N), `GET /api/imaging` `{"state":"off"}` (US3-S2 then renders Image at `/imaging`),
-   and 063's status read junk, which keeps no view (063 FR-002). A finished second sync an
+   and 063's status read junk, which keeps no view (063 FR-027, under its FR-002's rule). A finished second sync an
    earlier browser file left stays (FR-030) and shows no card (FR-020). *Check:* each
    scenario's Given names only these.
 6. **Each existing test's edit is its approval's, and keeps its check.** *Check:* the diff of
@@ -761,9 +831,12 @@ They bind every story.
     for the legend, about 740 px. With no target, about 540 px (the region `Pointing`, the
     image, the legend). *Check:* US11-S1 and US11-S6 measure it at 390 by 844 and 412 by 915;
     US11's probe reports the margin.
-12. **The words keep 063's.** *Check:* US12 leaves FR-036's nine phrases of 063 and adds none
-    of its six old ones, keeps the night-picture sentence, and leaves the design entries
-    063's `designFile.test.ts` reads (FR-044's five and its four components) as they are.
+12. **The words keep 063's.** *Check:* US12 leaves 063's FR-036 headings and phrases
+    (`frameWords.test.ts`, its US8), its FR-047 nine placings with none of their six old
+    phrases (`designPlaces.test.ts`, its US25; the Guidance block section keeps `` links to
+    `/start` ``), keeps the night-picture sentence, and leaves the design entries 063's
+    `designFile.test.ts` (its US15) and `frameWords.test.ts` read (FR-044's five, its four
+    components, `Top Bar`'s `site chip while no session kind is set`) as they are.
 13. **No timing, place or host in committed text.**
 
 ## Risks
@@ -779,11 +852,13 @@ They bind every story.
   reads none, so a change of target within 50 ms of that GoTo's end would leave Track armed
   until the observer turns it off. The page changes the target only on a press, so the
   window is small; it is recorded here, not designed out.
-- **063 is a draft.** Its names (`PageLink`, `usePolling`, `Pages`, the `kind-*` projects,
-  `src/test/frame.ts`'s V, I and N, its test files) and its edits of the same files and
-  tests land first; the re-anchor reads them (§ Prerequisites 1). A change in 063's
-  scenarios that 069 edits (US9-S2 to -S5, US7-S3, US11-S1, -S5, US13-S2 to -S7) changes
-  approval 4's and 5's wording only; US11-S4's query is read then (§ Shapes).
+- **063 is ready, not built** (flipped 2026-12-03, PR #497). Its names (`PageLink`,
+  `usePolling`, `useSetup`, `Pages`, the `kind-*` projects, `src/test/frame.ts`'s V, I and N,
+  its test files) and its edits of the same files and tests land first; the re-anchor reads
+  them (§ Prerequisites 1). 069 now names them as flipped (spec.md § Clarifications, the
+  alignment session). A change in 063's build of the scenarios 069 edits (US9-S2, US18-S1 to
+  -S3, US7-S2, US11-S1, -S5, US13-S2 to -S7) changes approval 4's and 5's wording only;
+  US11-S4's query is read then (§ Shapes).
 - **Rows in a browser on the simulate console** (US11-S5): the exact ranking moves there from
   session.spec, which needs M42 as the reference (the first object inside the live field) and
   the request at `similar-m42.json`'s time. Track centres M42 ("aimed by Track", as
@@ -804,32 +879,38 @@ Drafted on 2026-12-02 by the plate-solver operator seat's spec agent against `ma
 92ec58a4; folded on 2026-12-03 against `main` at 4ad34e7c with the owner's answers of
 2026-12-02 and 063's trio at 4e964c0e; nothing built or run (§ What was read). Writes come from
 the task text. Shared writes name, for the first 069 story in chain order that writes an
-existing file, the spec story that last wrote it on `main` at 4ad34e7c; 063 (a draft, in
-`depends_on_landed`) writes many of the same files and tests first, and the re-anchor names
-its stories (§ Prerequisites 1); 063's four test files that 069 edits (`PagePaths`,
-`SettingsPage`, `SiteOnStart`, `FreshTab`) name their 063 story; they are not on `main`, so
-the validator refuses an `existing` test entry for them, and the re-anchor adds their entries
-(approval 4 edits PagePaths US9-S2 to S4 and removes US9-S5, SettingsPage US7-S3,
-SiteOnStart US11-S1 and FreshTab US13-S2 to S6; approval 5 edits SiteOnStart US11-S5).
-Existing files with no spec story as
-their last writer have no shared-writes entry: `crates/finder/web/src/App.test.tsx`,
-`crates/finder/web/src/offline.test.ts`, `crates/finder/web/src/components/Icons.tsx`,
-`crates/finder/web/src/components/SurveyView.tsx` and its test,
-`crates/finder/web/e2e/console.spec.ts` and `.impeccable/surfaces/crates-finder-web-src-app-tsx.md`
-(the console's first commit, 11989bc6), `crates/finder/web/src/App.target.test.tsx` (80cbd51d),
-`crates/finder/web/e2e/simulate.spec.ts` (dfe31ea7) and `crates/finder/web/e2e/mcp.spec.ts`
-(032b34db), each a fix. Within the spec, each story's files written by an earlier one are
-ordered by `depends_on_merged`; `src/test/observe.ts` and `e2e/observe.ts` are shared fixture
-modules (§ Plan traps 3). Every choice the record rests on is an owner decision or approval in
-spec.md: D1 (decision 1) for US3 to US8; decision 10 (a) for US1, US3 and US4; D2 and D3
-for US2; 4 (a) for US7; 5 (a) for US9; D7 for US10; 6 (a), 8 and 9 for
-what is left out; approvals 1 to 11, given by the flip, for the edits each names. Cynical
-review r1 was folded on 2026-12-03 at the seat's direction (spec.md Clarifications): US9 now
-writes the console's `goto.rs`, `api.rs` and `README.md` and two Rust tests, and US1 writes
-`App.tsx` first (the `ErrorNote` move), so `App.tsx`'s shared write is US1's. Review r2 was
-folded the same day against 063 at 6465a5fc (spec.md Clarifications): the rig answers 063's
-checklist, US3 writes 063's `FreshTab.test.tsx`, and a change of target keeps a second
-sync's progress.
+existing file, the spec story that last wrote it on `main` (read at 39663cc2, where 062 has
+landed in full; page and test files are as at 4ad34e7c, where the line cites are) and, in a
+second entry beside it, 063's last writer of that file as 063's flipped chain orders them (a
+file 063 writes in several stories names the last; 063 is in `depends_on_landed`, not yet
+landed, so the dry preflight reports each 063 entry unavailable until it lands, and the
+re-anchor drops the `main` entry 063 has replaced, § Prerequisites 1). 063's five test files
+that 069 edits (`PagePaths`, `PageFirstRead`, `SettingsPage`, `SiteOnStart`, `FreshTab`)
+are not on `main`, so the validator refuses an `existing` test entry for them, and the
+re-anchor adds their entries (approval 4 edits PagePaths US9-S2, PageFirstRead US18-S1 and
+US18-S2, SettingsPage US7-S2 and FreshTab US13-S2 to S6 in US3, and SiteOnStart US11-S1 and
+removes PageFirstRead US18-S3 in US13; approval 5 edits SiteOnStart US11-S5 in US4).
+Existing files with no spec story as their last writer on `main` have only 063's entry, where
+063 writes them (`crates/finder/web/src/App.test.tsx`, `crates/finder/web/e2e/console.spec.ts`,
+`crates/finder/web/src/App.target.test.tsx`, `crates/finder/web/e2e/simulate.spec.ts`,
+`crates/finder/web/e2e/mcp.spec.ts`), or none: `crates/finder/web/src/offline.test.ts`,
+`crates/finder/web/src/components/Icons.tsx`, `crates/finder/web/src/components/SurveyView.tsx`
+and its test and `.impeccable/surfaces/crates-finder-web-src-app-tsx.md` (the console's first
+commit, 11989bc6), each a fix. Within the spec, each story's files written by an earlier one
+are ordered by `depends_on_merged`; `src/test/observe.ts` and `e2e/observe.ts` are shared
+fixture modules (§ Plan traps 3), and 063's `src/test/frame.ts` is imported, never written.
+Every choice the record rests on is an owner decision or approval in spec.md: D1 (decision 1)
+for US3, US13 and US4 to US8; decision 10 (a) for US1, US3, US13 and US4; D2 and D3 for US2;
+4 (a) for US7; 5 (a) for US9; D7 for US10; 6 (a), 8 and 9 for what is left out; approvals 1
+to 11, given by the flip, for the edits each names. Cynical review r1 was folded on
+2026-12-03 at the seat's direction (spec.md Clarifications): US9 now writes the console's
+`goto.rs`, `api.rs` and `README.md` and two Rust tests, and US1 writes `App.tsx` first (the
+`ErrorNote` move), so `App.tsx`'s shared write is US1's. Review r2 was folded the same day
+against 063 at 6465a5fc (spec.md Clarifications): the rig answers 063's checklist, US3 writes
+063's `FreshTab.test.tsx`, and a change of target keeps a second sync's progress. The trio
+was aligned the same day with 063 as flipped (PR #497, `main` ef054e68; spec.md
+Clarifications): 063's names and last writers, and US3 cut in two by 063's measured ratios,
+US13 taking the frame chip after US3 and before US4.
 
 ```yaml
 version: 1
@@ -864,7 +945,7 @@ stories:
         decision: "spec.md:FR-003"
     preserved_behavior:
       - "Tools' header, Align the finder camera and Focus a camera are as they were, in that order"
-      - "the top bar's frame chip and App's picker still work at / until US3"
+      - "the top bar's frame chip and App's picker still work at / until US13"
       - "App's error note is the moved ErrorNote, the same words (App imports it until US4)"
     checks:
       development:
@@ -887,12 +968,22 @@ stories:
         other_spec: 055-nudge-arrows-follow-the-frame
         other_story: US5
         disposition: merge_order
-        reason: "069 depends_on_landed 055, whose US5 last changed App.tsx (936b140d); 063 writes it in several stories: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 055, whose US5 last changed App.tsx (936b140d); 063's last writer is the next entry"
+      - path: crates/finder/web/src/App.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US26
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US26 writes App.tsx last of its US1, US9, US18, US2, US19, US13, US5, US6, US12, US11, US7 and US26"
       - path: crates/finder/web/src/components/ToolsPage.tsx
         other_spec: 051-tools-page-focuses-either-camera
         other_story: US4
         disposition: merge_order
-        reason: "069 depends_on_landed 051, whose US4 last changed ToolsPage.tsx (f6d4f5fd); 063 writes it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 051, whose US4 last changed ToolsPage.tsx (f6d4f5fd); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/ToolsPage.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US24
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US24 writes ToolsPage.tsx, its one writer of it"
       - path: crates/finder/web/src/components/ChartHeader.tsx
         other_spec: 013-live-finder
         other_story: US8
@@ -902,7 +993,12 @@ stories:
         other_spec: 066-one-focus-button-follows-a-star
         other_story: US10
         disposition: merge_order
-        reason: "069 depends_on_landed 066, whose US10 last rebuilt dist (fa3de532); 063 rebuilds it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 066, whose US10 last rebuilt dist (fa3de532); 063's last writer is the next entry"
+      - path: crates/finder/web/dist
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US24
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US24 rebuilds dist last (its US8, US25 and US15 change no source)"
     open_questions: []
   US2:
     tests:
@@ -975,12 +1071,27 @@ stories:
         other_spec: 032-imaging-solve-and-aim-point
         other_story: US6
         disposition: merge_order
-        reason: "069 depends_on_landed 032, whose US6 last changed Chart.tsx (b507edc8); 063 writes it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 032, whose US6 last changed Chart.tsx (b507edc8); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/Chart.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US19
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US19 writes Chart.tsx, its one writer of it"
       - path: crates/finder/web/src/index.css
         other_spec: 060-goto-and-track-follow-a-planet
         other_story: US4
         disposition: merge_order
-        reason: "069 depends_on_landed 060, whose US4 last changed index.css (c46e735d); 063 writes it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 060, whose US4 last changed index.css (c46e735d); 063's last writer is the next entry"
+      - path: crates/finder/web/src/index.css
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US6
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US6 writes index.css last of its US2, US19 and US6"
+      - path: crates/finder/web/e2e/console.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US13
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US13 edits console.spec.ts's open (approval 6), its one writer of it; on main its last writer is no spec story"
     open_questions: []
   US3:
     tests:
@@ -992,59 +1103,35 @@ stories:
       - path: crates/finder/web/src/components/ObserveWaiting.test.tsx
         status: new
         disposition: add
-        assertion: "K at /, /start, /settings, /tools and /imaging: the banner holds Choose target and no button Frames or beginning Live frame"
-        decision: "spec.md:US3-S2"
-      - path: crates/finder/web/src/components/ObserveWaiting.test.tsx
-        status: new
-        disposition: add
         assertion: "Open Start pushes /start and shows heading 1 Start"
-        decision: "spec.md:US3-S3"
+        decision: "spec.md:US3-S2"
       - path: crates/finder/web/src/App.test.tsx
         status: existing
         disposition: replace
-        assertion: "the first-run test opens /tools and finds Chart the Orion sample and Open your own frame in region Testing"
-        decision: "spec.md:US3-S4"
-      - path: crates/finder/web/src/App.calm.test.tsx
-        status: existing
-        disposition: replace
-        assertion: "the two upload rows pick the frame in region Testing at /tools after three live sightings at /, mark and named-stars checks read there; the next live report, emitted at /tools, leaves Testing's chart of frame.jpg or orion2.jpg with the star unseen, and / then shows Chart of Live frame 142"
-        decision: "spec.md:US3-S4"
-      - path: crates/finder/web/src/App.live.test.tsx
-        status: existing
-        disposition: replace
-        assertion: "the preference case picks Virgo in region Testing at /tools; heading 3 Virgo stays there after the older and the newer live report; / then shows Chart of Live frame 43; renamed: a live solve never replaces Testing's chart, and / keeps the live chart"
-        decision: "spec.md:US3-S4"
-      - path: crates/finder/web/src/components/StopButton.test.tsx
-        status: existing
-        disposition: replace
-        assertion: "the frame sheet opens from Testing's Open your own frame at /tools; the dialog and Stop's checks as they were"
-        decision: "spec.md:US3-S4"
-      - path: crates/finder/web/src/components/ToolsPage.test.tsx
-        status: existing
-        disposition: replace
-        assertion: "a frame picked on Tools in region Testing charts there: path /tools, heading 3 Orion in the region"
-        decision: "spec.md:US3-S4"
+        assertion: "with serve as 063's US9 leaves it (visual kind, /api/setup V), the first-run test opens /tools and finds Chart the Orion sample and Open your own frame in region Testing after the reads"
+        decision: "spec.md:US3-S3"
       - path: crates/finder/web/e2e/console.spec.ts
         status: existing
         disposition: replace
-        assertion: "the night test opens the picker from Testing after page.goto(/tools); the device-frame test loads /tools itself (no press of the bar's Observe), uploads in Testing and finds Taurus and M45 there"
-        decision: "spec.md:US3-S4"
+        assertion: "the device-frame test loads /tools itself (no press of the bar's Observe), uploads in Testing and finds Taurus and M45 there"
+        decision: "spec.md:US3-S3"
       - path: crates/finder/web/e2e/live-off.spec.ts
         status: existing
         disposition: replace
         assertion: "as 063 US13-S7 leaves it (goto /, path /start and heading Start, then Pages' Observe and path /): after that press main holds Waiting for the finder camera's first live solve. (exact) where it read heading Chart a frame; no /api/live request as before"
-        decision: "spec.md:US3-S4"
+        decision: "spec.md:US3-S3"
       - path: crates/finder/web/src/components/McpNote.test.tsx
         status: existing
         disposition: preserve
-        assertion: "the MCP note in the top bar and the target block, one Stop, at / and /settings (unchanged)"
-        decision: "spec.md:FR-006"
+        assertion: "its / case, as 063's US9 leaves it, reads the MCP note in the target block and one Stop (unchanged)"
+        decision: "spec.md:FR-007"
     preserved_behavior:
-      - "the top bar keeps Finder home, Choose target, Settings, the page bar, Stop and Night"
-      - "until US4 the last sample is still restored at /, with no picker there"
+      - "063's other tests at / with a kind (frame-pages, frame-status, frame-panel and frame-fresh specs, PageBar US2-S3, StatusBar US6-S1 and S2) pass unchanged; its FreshTab, PagePaths, PageFirstRead and SettingsPage cases are edited as approval 4 gives them (no existing entry until 063 lands)"
+      - "until US13 the top bar's frame chip and App's picker still pick a frame at /"
+      - "until US4 the last sample is still restored at /"
     checks:
       development:
-        - "npm test -- ObserveWaiting App StopButton ToolsPage PagePaths SettingsPage SiteOnStart FreshTab McpNote MountSkyBanner"
+        - "npm test -- ObserveWaiting App PagePaths PageFirstRead SettingsPage FreshTab McpNote MountSkyBanner"
         - "npx playwright test --project=default e2e/console.spec.ts e2e/live-off.spec.ts"
       handoff: declared_gates
       independent: declared_pipeline
@@ -1052,62 +1139,37 @@ stories:
         - "release owner: the repository owner, through the merge queue's ci.yml jobs"
     writes:
       - crates/finder/web/src/App.tsx
-      - crates/finder/web/src/components/TopBar.tsx
       - crates/finder/web/src/components/ObserveWaiting.test.tsx
       - crates/finder/web/src/App.test.tsx
-      - crates/finder/web/src/App.calm.test.tsx
-      - crates/finder/web/src/App.live.test.tsx
-      - crates/finder/web/src/components/StopButton.test.tsx
-      - crates/finder/web/src/components/ToolsPage.test.tsx
       - crates/finder/web/src/components/PagePaths.test.tsx
+      - crates/finder/web/src/components/PageFirstRead.test.tsx
       - crates/finder/web/src/components/SettingsPage.test.tsx
-      - crates/finder/web/src/components/SiteOnStart.test.tsx
       - crates/finder/web/src/components/FreshTab.test.tsx
       - crates/finder/web/e2e/console.spec.ts
       - crates/finder/web/e2e/live-off.spec.ts
       - crates/finder/web/dist
     no_write_reason: ""
     shared_writes:
-      - path: crates/finder/web/src/components/TopBar.tsx
-        other_spec: 031-imaging-frames-on-console
-        other_story: US7
+      - path: crates/finder/web/src/App.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US9
         disposition: merge_order
-        reason: "069 depends_on_landed 031, whose US7 last changed TopBar.tsx (11e9f60f); 063 writes it: plan.md § Prerequisites 1"
-      - path: crates/finder/web/src/App.calm.test.tsx
-        other_spec: 020-live-chart-calm
-        other_story: US2
-        disposition: merge_order
-        reason: "069 depends_on_landed 020, whose US2 last changed App.calm.test.tsx (f8dab49c)"
-      - path: crates/finder/web/src/App.live.test.tsx
-        other_spec: 013-live-finder
-        other_story: US8
-        disposition: merge_order
-        reason: "069 depends_on_landed 013, whose US8 last changed App.live.test.tsx (da787908)"
-      - path: crates/finder/web/src/components/StopButton.test.tsx
-        other_spec: 014-goto
-        other_story: US8
-        disposition: merge_order
-        reason: "069 depends_on_landed 014, whose US8 last changed StopButton.test.tsx (1c928e3e); 063 edits it: plan.md § Prerequisites 1"
-      - path: crates/finder/web/src/components/ToolsPage.test.tsx
-        other_spec: 050-tools-page-aligns-finder-camera
-        other_story: US5
-        disposition: merge_order
-        reason: "069 depends_on_landed 050, whose US5 last changed ToolsPage.test.tsx (c75a6e76); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 063, whose US9 last writes App.test.tsx (its serve and first test); on main its last writer is no spec story"
       - path: crates/finder/web/src/components/PagePaths.test.tsx
         other_spec: 063-console-pages-share-a-frame
         other_story: US9
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US9 writes PagePaths.test.tsx"
+      - path: crates/finder/web/src/components/PageFirstRead.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US18
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US18 writes PageFirstRead.test.tsx"
       - path: crates/finder/web/src/components/SettingsPage.test.tsx
         other_spec: 063-console-pages-share-a-frame
         other_story: US7
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US7 writes SettingsPage.test.tsx"
-      - path: crates/finder/web/src/components/SiteOnStart.test.tsx
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US11
-        disposition: merge_order
-        reason: "069 depends_on_landed 063, whose US11 writes SiteOnStart.test.tsx"
       - path: crates/finder/web/src/components/FreshTab.test.tsx
         other_spec: 063-console-pages-share-a-frame
         other_story: US13
@@ -1117,7 +1179,131 @@ stories:
         other_spec: 013-live-finder
         other_story: US10
         disposition: merge_order
-        reason: "069 depends_on_landed 013, whose US10 last changed live-off.spec.ts (0675455c); 063's US13 rewrites it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 013, whose US10 last changed live-off.spec.ts (0675455c) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/e2e/live-off.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US13
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US13 rewrites live-off.spec.ts (approval 6), its one writer of it"
+    open_questions: []
+  US13:
+    tests:
+      - path: crates/finder/web/src/components/NoFrameChip.test.tsx
+        status: new
+        disposition: add
+        assertion: "K at /, /start, /settings, /tools and /imaging: the banner holds Choose target and no button Frames or beginning Live frame"
+        decision: "spec.md:US13-S1"
+      - path: crates/finder/web/src/App.calm.test.tsx
+        status: existing
+        disposition: replace
+        assertion: "with serve as 063's US18 leaves it (/api/setup V), the two upload rows pick the frame in region Testing at /tools after three live sightings at /, mark and named-stars checks read there; the next live report, emitted at /tools, leaves Testing's chart of frame.jpg or orion2.jpg with the star unseen, and / then shows Chart of Live frame 142"
+        decision: "spec.md:US13-S2"
+      - path: crates/finder/web/src/App.live.test.tsx
+        status: existing
+        disposition: replace
+        assertion: "with serve as 063's US18 leaves it, the preference case picks Virgo in region Testing at /tools; heading 3 Virgo stays there after the older and the newer live report; / then shows Chart of Live frame 43; renamed: a live solve never replaces Testing's chart, and / keeps the live chart"
+        decision: "spec.md:US13-S2"
+      - path: crates/finder/web/src/components/StopButton.test.tsx
+        status: existing
+        disposition: replace
+        assertion: "with serve as 063's US9 leaves it, the frame sheet opens from Testing's Open your own frame at /tools; the dialog and Stop's checks as they were"
+        decision: "spec.md:US13-S2"
+      - path: crates/finder/web/src/components/ToolsPage.test.tsx
+        status: existing
+        disposition: replace
+        assertion: "a frame picked on Tools in region Testing charts there: path /tools, heading 3 Orion in the region (063's FR-038 push withdrawn)"
+        decision: "spec.md:US13-S2"
+      - path: crates/finder/web/e2e/console.spec.ts
+        status: existing
+        disposition: replace
+        assertion: "the night test opens the picker from Testing after page.goto(/tools); its night checks as they were"
+        decision: "spec.md:US13-S2"
+      - path: crates/finder/web/src/components/McpNote.test.tsx
+        status: existing
+        disposition: preserve
+        assertion: "the MCP note in the top bar and the target block, one Stop, at / and /settings (unchanged)"
+        decision: "spec.md:FR-006"
+    preserved_behavior:
+      - "063's SiteOnStart US11-S2 to S6 pass unchanged by US13; its US11-S1 and PageFirstRead US18-S3 are edited and removed as approval 4 gives them (no existing entry until 063 lands)"
+      - "the top bar keeps Finder home, Choose target, Settings, the page bar, Stop and Night"
+      - "until US4 the last sample is still restored at /, with no picker there"
+    checks:
+      development:
+        - "npm test -- NoFrameChip App StopButton ToolsPage SiteOnStart PageFirstRead McpNote MountSkyBanner"
+        - "npx playwright test --project=default e2e/console.spec.ts"
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
+    writes:
+      - crates/finder/web/src/App.tsx
+      - crates/finder/web/src/components/TopBar.tsx
+      - crates/finder/web/src/components/NoFrameChip.test.tsx
+      - crates/finder/web/src/App.calm.test.tsx
+      - crates/finder/web/src/App.live.test.tsx
+      - crates/finder/web/src/components/StopButton.test.tsx
+      - crates/finder/web/src/components/ToolsPage.test.tsx
+      - crates/finder/web/src/components/SiteOnStart.test.tsx
+      - crates/finder/web/src/components/PageFirstRead.test.tsx
+      - crates/finder/web/e2e/console.spec.ts
+      - crates/finder/web/dist
+    no_write_reason: ""
+    shared_writes:
+      - path: crates/finder/web/src/components/TopBar.tsx
+        other_spec: 031-imaging-frames-on-console
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 031, whose US7 last changed TopBar.tsx (11e9f60f) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/TopBar.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 writes TopBar.tsx last of its US2, US19, US6, US12, US11 and US7"
+      - path: crates/finder/web/src/App.calm.test.tsx
+        other_spec: 020-live-chart-calm
+        other_story: US2
+        disposition: merge_order
+        reason: "069 depends_on_landed 020, whose US2 last changed App.calm.test.tsx (f8dab49c) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/src/App.calm.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US18
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US18 edits App.calm.test.tsx's serve, its one writer of it"
+      - path: crates/finder/web/src/App.live.test.tsx
+        other_spec: 013-live-finder
+        other_story: US8
+        disposition: merge_order
+        reason: "069 depends_on_landed 013, whose US8 last changed App.live.test.tsx (da787908) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/src/App.live.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US18
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US18 edits App.live.test.tsx's serve, its one writer of it"
+      - path: crates/finder/web/src/components/StopButton.test.tsx
+        other_spec: 014-goto
+        other_story: US8
+        disposition: merge_order
+        reason: "069 depends_on_landed 014, whose US8 last changed StopButton.test.tsx (1c928e3e) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/StopButton.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US26
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US26 edits StopButton.test.tsx last of its US9, US7 and US26"
+      - path: crates/finder/web/src/components/ToolsPage.test.tsx
+        other_spec: 050-tools-page-aligns-finder-camera
+        other_story: US5
+        disposition: merge_order
+        reason: "069 depends_on_landed 050, whose US5 last changed ToolsPage.test.tsx (c75a6e76) on main; 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/ToolsPage.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits ToolsPage.test.tsx last of its US9, US10 and US7"
+      - path: crates/finder/web/src/components/SiteOnStart.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US11
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US11 writes SiteOnStart.test.tsx"
     open_questions: []
   US4:
     tests:
@@ -1196,17 +1382,37 @@ stories:
         other_spec: 012-targets-and-push-to
         other_story: US6
         disposition: merge_order
-        reason: "069 depends_on_landed 012, whose US6 last changed SetupPage.test.tsx (5f61b89e); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 012, whose US6 last changed SetupPage.test.tsx (5f61b89e); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/SetupPage.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits SetupPage.test.tsx last of its US9, US10 and US7"
       - path: crates/finder/web/e2e/night-legibility.spec.ts
         other_spec: 019-night-legibility
         other_story: US1
         disposition: merge_order
-        reason: "069 depends_on_landed 019, whose US1 last changed night-legibility.spec.ts (ce80f671)"
+        reason: "069 depends_on_landed 019, whose US1 last changed night-legibility.spec.ts (ce80f671); 063's last writer is the next entry"
+      - path: crates/finder/web/e2e/night-legibility.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US13
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US13 edits night-legibility.spec.ts's open (approval 6), its one writer of it"
       - path: crates/finder/web/e2e/session.spec.ts
         other_spec: 012-targets-and-push-to
         other_story: US8
         disposition: merge_order
-        reason: "069 depends_on_landed 012, whose US8 last changed session.spec.ts (108a5a8d); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 012, whose US8 last changed session.spec.ts (108a5a8d); 063's last writer is the next entry"
+      - path: crates/finder/web/e2e/session.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits session.spec.ts last of its US13, US10, US11 and US7"
+      - path: crates/finder/web/src/App.target.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US18
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US18 edits App.target.test.tsx's serve, its one writer of it; on main its last writer is no spec story"
     open_questions: []
   US5:
     tests:
@@ -1332,7 +1538,7 @@ stories:
         assertion: "063's preview read on / presses More first"
         decision: "spec.md:US6-S4"
     preserved_behavior:
-      - "TrackControl with no readout prop draws its readout as before (063's Start card)"
+      - "TrackControl with no readout prop draws its readout as before (063's Start card ⑤, Focus the imaging camera)"
     checks:
       development:
         - "npm test -- ObserveMore App.live App.calm App.rotation App.target ImagingCameraSection GuidanceBlock GuidancePush TrackControl TrackPush ChartHeader"
@@ -1371,22 +1577,42 @@ stories:
         other_spec: 055-nudge-arrows-follow-the-frame
         other_story: US5
         disposition: merge_order
-        reason: "069 depends_on_landed 055, whose US5 last changed GuidanceBlock.tsx (936b140d); 063 writes it in its US11: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 055, whose US5 last changed GuidanceBlock.tsx (936b140d); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/GuidanceBlock.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US11
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US11 writes GuidanceBlock.tsx, its one writer of it"
       - path: crates/finder/web/src/App.rotation.test.tsx
         other_spec: 021-chart-orientation
         other_story: US2
         disposition: merge_order
-        reason: "069 depends_on_landed 021, whose US2 last changed App.rotation.test.tsx (2f6a7775)"
+        reason: "069 depends_on_landed 021, whose US2 last changed App.rotation.test.tsx (2f6a7775); 063's last writer is the next entry"
+      - path: crates/finder/web/src/App.rotation.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US18
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US18 edits App.rotation.test.tsx's serve, its one writer of it"
       - path: crates/finder/web/src/components/ImagingCameraSection.test.tsx
         other_spec: 015-tracking
         other_story: US8
         disposition: merge_order
-        reason: "069 depends_on_landed 015, whose US8 last changed ImagingCameraSection.test.tsx (3c04f8cd); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 015, whose US8 last changed ImagingCameraSection.test.tsx (3c04f8cd); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/ImagingCameraSection.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits ImagingCameraSection.test.tsx last of its US9 and US7"
       - path: crates/finder/web/src/components/GuidanceBlock.test.tsx
         other_spec: 012-targets-and-push-to
         other_story: US7
         disposition: merge_order
-        reason: "069 depends_on_landed 012, whose US7 last changed GuidanceBlock.test.tsx (cf093625); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 012, whose US7 last changed GuidanceBlock.test.tsx (cf093625); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/GuidanceBlock.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US11
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US11 edits GuidanceBlock.test.tsx (approval 8), its one writer of it"
       - path: crates/finder/web/src/components/GuidancePush.test.tsx
         other_spec: 022-altaz-guidance
         other_story: US1
@@ -1406,7 +1632,17 @@ stories:
         other_spec: 014-goto
         other_story: US9
         disposition: merge_order
-        reason: "069 depends_on_landed 014, whose US9 last changed goto.spec.ts (a43747f7); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 014, whose US9 last changed goto.spec.ts (a43747f7); 063's last writer is the next entry"
+      - path: crates/finder/web/e2e/goto.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits goto.spec.ts last of its US23 and US7"
+      - path: crates/finder/web/e2e/simulate.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US26
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US26 edits simulate.spec.ts last of its US23 and US26; on main its last writer is no spec story"
     open_questions: []
   US7:
     tests:
@@ -1594,12 +1830,17 @@ stories:
         other_spec: 021-chart-orientation
         other_story: US2
         disposition: merge_order
-        reason: "069 depends_on_landed 021, whose US2 last changed NextTargets.tsx (2f6a7775); 063 writes it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 021, whose US2 last changed NextTargets.tsx (2f6a7775); 063 does not write it"
       - path: crates/finder/web/src/components/StopTrack.test.tsx
         other_spec: 015-tracking
         other_story: US8
         disposition: merge_order
-        reason: "069 depends_on_landed 015, whose US8 last changed StopTrack.test.tsx (3c04f8cd); 063 edits it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 015, whose US8 last changed StopTrack.test.tsx (3c04f8cd); 063's last writer is the next entry"
+      - path: crates/finder/web/src/components/StopTrack.test.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US26
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US26 edits StopTrack.test.tsx last of its US9, US23, US7 and US26"
       - path: crates/finder/web/src/components/GoToControl.test.tsx
         other_spec: 014-goto
         other_story: US8
@@ -1615,6 +1856,11 @@ stories:
         other_story: US5
         disposition: merge_order
         reason: "069 depends_on_landed 055, whose US5 last changed nudge.spec.ts (936b140d)"
+      - path: crates/finder/web/e2e/mcp.spec.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US7
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US7 edits mcp.spec.ts (approval 2), its one writer of it; on main its last writer is no spec story"
     open_questions: []
   US9:
     tests:
@@ -1706,14 +1952,19 @@ stories:
         reason: "069 depends_on_landed 067, whose US4 last changed goto.rs (42e241af)"
       - path: crates/finder/src/api.rs
         other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US14
+        other_story: US16
         disposition: merge_order
-        reason: "069 depends_on_landed 062, whose US14 last changed api.rs (d0e0737b)"
+        reason: "069 depends_on_landed 062, whose US16 last changed api.rs (39663cc2, 062 landed in full)"
       - path: crates/finder/README.md
         other_spec: 062-console-keeps-a-setup-checklist
+        other_story: US16
+        disposition: merge_order
+        reason: "069 depends_on_landed 062, whose US16 last changed README.md (39663cc2, 062 landed in full); 063's last writer is the next entry"
+      - path: crates/finder/README.md
+        other_spec: 063-console-pages-share-a-frame
         other_story: US14
         disposition: merge_order
-        reason: "069 depends_on_landed 062, whose US14 last changed README.md at 4ad34e7c (d0e0737b); 062's later stories and 063's US14 (one sentence) write it too: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 063, whose US14 writes the README's setup checklist sentence, its one writer of it"
       - path: crates/finder/tests/console/model_docs.rs
         other_spec: 053-second-sync-fits-base-tilt
         other_story: US3
@@ -1728,7 +1979,12 @@ stories:
         other_spec: 066-one-focus-button-follows-a-star
         other_story: US8
         disposition: merge_order
-        reason: "069 depends_on_landed 066, whose US8 last changed api.ts (afc2fc1f); 063 writes it: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 066, whose US8 last changed api.ts (afc2fc1f); 063's last writer is the next entry"
+      - path: crates/finder/web/src/api.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US22
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US22 writes api.ts last of its US17, US1, US9, US3, US20, US21 and US22"
     open_questions: []
   US10:
     tests:
@@ -1836,7 +2092,12 @@ stories:
         other_spec: 066-one-focus-button-follows-a-star
         other_story: US9
         disposition: merge_order
-        reason: "069 depends_on_landed 066, whose US9 last changed playwright.config.ts (a7256578); 063 writes it in its US9 and US2: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 066, whose US9 last changed playwright.config.ts (a7256578); 063's last writer is the next entry"
+      - path: crates/finder/web/playwright.config.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US19
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US19 writes playwright.config.ts last of its US17 and US19"
     open_questions: []
   US12:
     tests:
@@ -1856,11 +2117,12 @@ stories:
         assertion: "042's Imaging run heading and design entry once each (unchanged)"
         decision: "spec.md:FR-029"
     preserved_behavior:
-      - "every DESIGN.md sentence 063's frameWords.test.ts reads stays"
-      - "every design.json entry 063's designFile.test.ts reads (FR-044's five, Start Page, Page Bar, Status Bar, Settings Page) stays"
+      - "every DESIGN.md sentence 063's frameWords.test.ts (US8) reads stays"
+      - "063's designPlaces.test.ts (US25) holds: FR-047's nine placings, links to /start in the Guidance block section among them, and none of its six old phrases"
+      - "every design.json entry 063's designFile.test.ts (US15) and frameWords.test.ts read (FR-044's five, Start Page, Page Bar, Status Bar, Settings Page, Top Bar's site chip while no session kind is set) stays"
     checks:
       development:
-        - "npm test -- observeWords nightPicture ImagingRunBlock frameWords designFile"
+        - "npm test -- observeWords nightPicture ImagingRunBlock frameWords designPlaces designFile"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -1876,11 +2138,21 @@ stories:
         other_spec: 066-one-focus-button-follows-a-star
         other_story: US9
         disposition: merge_order
-        reason: "069 depends_on_landed 066, whose US9 last changed DESIGN.md (a7256578); 063 writes it in its US8: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 066, whose US9 last changed DESIGN.md (a7256578); 063's last writer is the next entry"
+      - path: DESIGN.md
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US25
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US25 writes DESIGN.md last of its US8 and US25"
       - path: .impeccable/design.json
         other_spec: 066-one-focus-button-follows-a-star
         other_story: US9
         disposition: merge_order
-        reason: "069 depends_on_landed 066, whose US9 last changed design.json (a7256578); 063 writes it in its US8: plan.md § Prerequisites 1"
+        reason: "069 depends_on_landed 066, whose US9 last changed design.json (a7256578); 063's last writer is the next entry"
+      - path: .impeccable/design.json
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US15
+        disposition: merge_order
+        reason: "069 depends_on_landed 063, whose US15 writes design.json last of its US8 and US15"
     open_questions: []
 ```
