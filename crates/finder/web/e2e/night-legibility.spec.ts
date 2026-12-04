@@ -9,6 +9,8 @@ async function open(page: Page, night: boolean) {
     localStorage.setItem("finder.site", JSON.stringify({ lat: 40, lon: -75 }));
   }, night);
   await page.goto("/");
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.getByText(/Solved in/)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }
