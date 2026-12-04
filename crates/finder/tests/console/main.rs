@@ -84,6 +84,7 @@ mod setup_kept;
 mod setup_kind;
 mod setup_live;
 mod setup_solving;
+mod setup_solving_record;
 mod setup_steps;
 mod setup_switch;
 mod stack_accumulate;

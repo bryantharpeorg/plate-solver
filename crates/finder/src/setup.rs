@@ -297,14 +297,16 @@ pub async fn checklist(state: &AppState) -> SetupView {
             }
         }
         if times != record.times || redos != record.redos {
-            if let Err(error) = session.update_setup(|record| {
+            match session.update_setup(|record| {
                 record.times.finder_focus = times.finder_focus;
-                record.times.solving = times.solving;
+                record.times.solving = keep_solving(record.times.solving, times.solving, after);
                 record.times.aligned = times.aligned;
                 record.times.imaging_focus = times.imaging_focus;
                 record.redos = redos.clone();
+                record.times.solving
             }) {
-                eprintln!("could not persist setup's live evidence: {error}");
+                Ok(solving) => times.solving = solving,
+                Err(error) => eprintln!("could not persist setup's live evidence: {error}"),
             }
             record.times = times;
             record.redos = redos;
@@ -437,6 +439,11 @@ pub(crate) fn solving_evidence(
     let (since, last) = run;
     let due = since.max(after) + 30.0;
     (due <= last).then_some(if moving && since < after { last } else { due })
+}
+
+/// Keep evidence recorded under the lock since the checklist's clone (FR-045).
+fn keep_solving(stored: Option<f64>, read: Option<f64>, after: f64) -> Option<f64> {
+    stored.filter(|at| *at >= after).or(read).or(stored)
 }
 
 fn imaging_focus(
@@ -1003,6 +1010,31 @@ pub(crate) async fn set_kind(
             )
         })?;
     Ok(checklist(state).await)
+}
+
+#[cfg(test)]
+mod keep_solving_tests {
+    use super::keep_solving;
+
+    #[test]
+    fn evidence_recorded_since_the_read_is_never_replaced_by_its_older_copy() {
+        // FR-045's lock/read race, in worked seconds with exact comparisons.
+        for (stored, read, expected) in [
+            (Some(140.0), Some(130.0), Some(140.0)),
+            (Some(100.0), Some(90.0), Some(100.0)),
+            (None, Some(130.0), Some(130.0)),
+            (Some(99.0), Some(130.0), Some(130.0)),
+            (Some(140.0), None, Some(140.0)),
+            (Some(99.0), None, Some(99.0)),
+            (None, None, None),
+        ] {
+            assert_eq!(
+                keep_solving(stored, read, 100.0),
+                expected,
+                "stored {stored:?}, read {read:?}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
