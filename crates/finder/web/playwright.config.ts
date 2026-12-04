@@ -7,6 +7,7 @@ const externalURL = process.env.FINDER_URL;
 const consoleURL = "http://127.0.0.1:8097";
 const sessionURL = "http://127.0.0.1:8098";
 const simulateURL = "http://127.0.0.1:8099";
+const setupURL = "http://127.0.0.1:8100";
 
 function server(port: number, name: string, extraArgs = "") {
   return {
@@ -42,6 +43,7 @@ export default defineConfig({
       name: "default",
       dependencies: ["kind-default"],
       testIgnore: [
+        "**/frame-*.spec.ts",
         "**/session.spec.ts",
         "**/simulate.spec.ts",
         "**/goto.spec.ts",
@@ -88,6 +90,21 @@ export default defineConfig({
       use: { baseURL: externalURL ?? simulateURL },
       dependencies: externalURL ? ["session"] : ["kind-simulate"],
     },
+    // The frame tests set the visual kind on a console of their own. The other
+    // projects need the imaging kind, and a kind is kept (062 FR-007, FR-024),
+    // so this project never runs against FINDER_URL. It depends on kind-default
+    // for order alone, so it runs beside default, session and simulate, not before them.
+    ...(externalURL
+      ? []
+      : [
+          {
+            name: "setup",
+            testMatch: "**/frame-*.spec.ts",
+            workers: 1,
+            use: { baseURL: setupURL },
+            dependencies: ["kind-default"],
+          },
+        ]),
   ],
   webServer: externalURL
     ? undefined
@@ -95,5 +112,6 @@ export default defineConfig({
         server(8097, "console"),
         server(8098, "session"),
         server(8099, "simulate", "--simulate --sim-start 2026-01-16T02:00:00Z"),
+        server(8100, "setup", "--simulate --sim-start 2026-01-16T02:00:00Z"),
       ],
 });

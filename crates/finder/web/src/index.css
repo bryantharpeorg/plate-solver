@@ -69,7 +69,13 @@
 
 @layer base {
   :root {
+    --frame-top: 3.5rem;
     --page-bar: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 40rem) {
+    :root {
+      --frame-top: 4rem;
+    }
   }
   @media (min-width: 80rem) {
     :root {
@@ -80,6 +86,7 @@
     padding-bottom: var(--page-bar);
   }
   html {
+    scroll-padding-top: var(--frame-top);
     scroll-padding-bottom: var(--page-bar);
     color-scheme: light;
     background: var(--color-paper);
@@ -166,7 +173,10 @@
   }
   @media (min-width: 64rem) {
     .page-width {
-      max-width: min(90rem, calc(30rem + 2.5rem + (100dvh - 11rem) * var(--chart-aspect, 1.3333) + 5rem));
+      max-width: min(
+        90rem,
+        calc(30rem + 2.5rem + (100dvh - 7rem - var(--frame-top) - var(--page-bar)) * var(--chart-aspect, 1.3333) + 5rem)
+      );
     }
   }
 

@@ -82,7 +82,12 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
       className="sheet"
       style={
         keepTopBarActive
-          ? { position: "fixed", inset: "4rem 0 0", zIndex: 20, maxHeight: "calc(100dvh - 4rem)" }
+          ? {
+              position: "fixed",
+              inset: "var(--frame-top) 0 var(--page-bar)",
+              zIndex: 20,
+              maxHeight: "calc(100dvh - var(--frame-top) - var(--page-bar))",
+            }
           : undefined
       }
       onKeyDown={(e) => {
