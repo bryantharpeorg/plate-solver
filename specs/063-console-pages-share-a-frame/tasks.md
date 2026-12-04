@@ -448,9 +448,15 @@ description: "Task list for 063-console-pages-share-a-frame: The Console's Pages
 ### Tests first
 
 - [ ] T046 [US6] Add T2 and T3 to `crates/finder/web/e2e/frame.ts` as spec.md defines them;
-  create `crates/finder/web/src/components/StatusBar.test.tsx` with US6-S1 and US6-S2, and
-  `crates/finder/web/e2e/frame-status.spec.ts` with US6-S3 and US6-S4. Before T047 they fail:
-  no status bar.
+  create `crates/finder/web/src/components/StatusBar.test.tsx` with US6-S1 and US6-S2,
+  `crates/finder/web/e2e/frame-status.spec.ts` with US6-S3 and US6-S4, and
+  `crates/finder/web/e2e/observe-phone.spec.ts` with US6-S5 and US6-S6 (448 by 838, the
+  `default` console, `jan1_g90_e100ms.jpg`; `offRed`, `fits` and `enableNight` imported from
+  `e2e/frame.ts`, unchanged). Make spec.md's owner approval 9 edits, and only those, in
+  `crates/finder/web/e2e/console.spec.ts:26` (the wait), `crates/finder/web/e2e/console.spec.ts:67-78`
+  (the list holds `Layers`) and `crates/finder/web/e2e/session.spec.ts:80-102` (`Layers` inside
+  the chart's box). Before
+  T047 they fail: no status bar, no `Layers`, the card unchanged.
 
 ### Implementation
 
@@ -459,10 +465,16 @@ description: "Task list for 063-console-pages-share-a-frame: The Console's Pages
   (FR-028); in `crates/finder/web/src/components/TopBar.tsx`, the status bar under the top
   bar's row, with the row's 90rem cap; in `crates/finder/web/src/App.tsx`, `useStatus` once;
   in `crates/finder/web/src/index.css`, the frame's top heights grown by the status bar's
-  2rem; then rebuild `crates/finder/web/dist`.
+  2rem; in `crates/finder/web/src/components/ChartHeader.tsx`, below 40rem no field line and
+  no `Solved in` while fresh, `Pointing stale` kept (FR-048); in
+  `crates/finder/web/src/components/Chart.tsx`, below 40rem the group `Show on the chart`
+  hidden by class until a `Layers` button in a corner of the chart, inside its box, with
+  `aria-expanded` and `aria-controls`, shows it over the chart; a second press or Escape hides
+  it; from 40rem the group as today and no `Layers` (FR-049); then rebuild
+  `crates/finder/web/dist`.
 - [ ] T048 [US6] Run the `lint` and `test` gates, the console's first-screen browser tests
-  among them unchanged, then commit the green story with `dist` (FR-028; US6-S1, US6-S2,
-  US6-S3 and US6-S4).
+  among them with approval 9's edits alone, then commit the green story with `dist` (FR-028,
+  FR-048, FR-049; US6-S1 to US6-S6).
 
 ## Phase 17: User Story 12 - The Status panel (Priority: P2)
 

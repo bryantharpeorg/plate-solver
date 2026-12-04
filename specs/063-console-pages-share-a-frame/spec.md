@@ -441,6 +441,24 @@ yes to the flip on 2026-12-03, which grants owner approvals 1 to 8 (§ Owner
 approvals) and the change to 062's evidence rule (answer 7, US14). Every `path:line` was
 read at `main` 39663cc2, which this flip is based on.
 
+### Session 2026-12-04 (US6's escalation; the owner's answers)
+
+US6's first attempt failed two unchanged first-screen tests at 390 by 844
+(`crates/finder/web/e2e/console.spec.ts:75`, `crates/finder/web/e2e/session.spec.ts:91`): the
+status bar's 2rem left the legend `Show on the chart` 69 % and 71 % in the viewport, as
+plan.md § Risks foresaw, and the story escalated. Measured on that build, the legend there
+was already 49 of its 82 px under the page bar before the status bar, which
+`toBeInViewport` does not see. The owner's phone in Chrome gives the page 448 by 838 CSS px
+(screen 448 by 998, device pixel ratio 3), and the finder camera's frames are 4:3, so its
+chart there is about 327 px tall, not the square samples' 416. The owner's answers:
+(1) the phone's first screen is checked at 448 by 838 with a 4:3 frame, up to the page bar's
+top (US6-S5); (2) below 40rem the coordinates card drops its field line and `Solved in`,
+keeping `Pointing stale` (FR-048); (3) below 40rem the legend sits behind a `Layers` button
+in a corner of the chart, which opens the chips over the chart: the owner rarely changes
+them (FR-049, US6-S6). From 40rem nothing changes. Measured with (2) on that build at 448 by
+838 with a 4:3 frame, the card is 171 px tall and the chart ends 133 px above the page bar.
+These answers add owner approval 9 and grow US6; the story restarts with them.
+
 ## Owner decisions
 
 Each decision has options, evidence and a recommendation. The owner answered all six on
@@ -801,6 +819,20 @@ file.
    - Unchanged, keeping their three chip checks: `crates/finder/web/src/useSession.test.ts:99-114`
      (`Site 40.0° N`, then `Site 51.0° N`) and `crates/finder/web/src/useSession.test.ts:116-123`
      (`Site 51.0° N`) render `<App />` with no kind, where the chip stays (FR-034).
+9. **On a phone the card is shorter and the legend opens from `Layers`** (US6, FR-048,
+   FR-049; the owner, 2026-12-04):
+   - `crates/finder/web/e2e/console.spec.ts:26`: `open` waits for `/stars matched|No match/`
+     where it waits for `/Solved in|No match/`, because below 40rem the card no longer shows
+     `Solved in` (FR-048); the wait is the same one, for a finished solve, and every check
+     after it stays.
+   - `crates/finder/web/e2e/console.spec.ts:67-78` (390 by 844 and 412 by 915): the first
+     screen's list and order hold the button `Layers` where they hold the group `Show on the
+     chart`, which below 40rem stays hidden until `Layers` is pressed (FR-049); the card, the
+     roster and the chart keep their checks.
+   - `crates/finder/web/e2e/session.spec.ts:80-102` (390 by 844 and 412 by 915): the stacked
+     list of guidance, title, chart and legend loses the legend; after it the test asserts
+     the button `Layers` fully in the viewport and inside the chart's box within 1 px, then
+     the roster below the chart's bottom as before (FR-049). Every other check stays.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -1165,8 +1197,11 @@ down, by shape at night.
 Status panel behind it is US12's.
 
 **Independent Test**: `crates/finder/web/src/components/StatusBar.test.tsx`, new, under
-`npm test`; `crates/finder/web/e2e/frame-status.spec.ts`, new, under `CI=1 npm run e2e`. The
-status read is US22's (cut by the re-estimate of 2026-12-03).
+`npm test`; `crates/finder/web/e2e/frame-status.spec.ts` and
+`crates/finder/web/e2e/observe-phone.spec.ts`, new, under `CI=1 npm run e2e`. The
+status read is US22's (cut by the re-estimate of 2026-12-03). The phone's card and
+`Layers` (FR-048, FR-049) pay for the status bar's 2rem on the owner's phone (§ Clarifications,
+2026-12-04).
 
 **Acceptance Scenarios**:
 
@@ -1197,6 +1232,26 @@ status read is US22's (cut by the re-estimate of 2026-12-03).
    `down`, the texts `Finder camera`, `Imaging camera` and `MCP` hidden and `2 up` visible;
    and with each that the button lies within the viewport's width and is 32 px tall within
    1 px, and that the page fits.
+5. **Given** the `default` console with its kind, the site set and the frame
+   `jan1_g90_e100ms.jpg` chosen (1280 by 960, the finder camera's 4:3), in a 448 by 838
+   viewport (the owner's phone in Chrome), **When** a committed Playwright test opens `/`,
+   presses the page bar's `Observe` as `console.spec.ts`'s `open` does, and waits for the text
+   `stars matched`, **Then** it asserts, unscrolled: the coordinates card (the region `Taurus`,
+   where the frame solves), the image named by the pattern `^Chart of` and the button
+   `Layers` fully in the viewport, each
+   bottom at or above the top of the navigation `Pages`; `Layers` inside the chart's box
+   within 1 px, with `aria-expanded="false"`; no visible text `Field `, `roll ` or `Solved in`
+   and the visible texts `stars matched` and `RMS`; the group `Show on the chart` hidden; and
+   that the page fits.
+6. **Given** the same console, frame and 448 by 838 viewport, **When** the test presses
+   `Layers`, then the chip `Centroids`, then presses Escape, then turns night mode on and
+   presses `Layers` again, and last opens the same frame at 1440 by 900, **Then** it asserts
+   after the first press `aria-expanded="true"`, the group `Show on the chart` visible and
+   inside the viewport above the top of `Pages`, and the chart's top and bottom unchanged
+   within 1 px; after the chip press its `aria-pressed` the opposite of before; after Escape
+   the group hidden and `aria-expanded="false"`; at night with the chips open, a screenshot
+   with no off-red pixel (`offRed` 0); and at 1440 no button `Layers`, the group visible, and the texts `Field `
+   and `Solved in` visible in the card.
 
 ### User Story 7 - Settings at `/settings` (Priority: P1)
 
@@ -2410,6 +2465,16 @@ renamed tests owner approval 2 gives US26, under `npm test`; its renamed browser
   (`on entering Setup`, `including Setup`), and `between console and Setup` in `Stop`
   becomes `between pages`; the entries' names and every other entry stay as US8 leaves them
   (US15-S1).
+- **FR-048**: Below 40rem the coordinates card (`ChartHeader`) SHALL not show its field line
+  (`Field`, `roll` and the arcseconds per pixel), nor `Solved in <time>` while the pointing is
+  fresh; `Pointing stale` SHALL show as before, and the stars matched and the RMS at every
+  width. From 40rem the card SHALL be as today (the owner, 2026-12-04; US6-S5, US6-S6).
+- **FR-049**: Below 40rem the chart's legend, the group `Show on the chart`, SHALL be hidden
+  until a button `Layers`, in a corner of the chart and inside its box, is pressed. `Layers`
+  SHALL carry `aria-expanded` and `aria-controls` naming the group. Its press SHALL show the
+  group over the chart, moving nothing on the page, and a second press or Escape SHALL hide it;
+  the chips SHALL act as before. From 40rem the group SHALL show as today and `Layers` SHALL
+  not (the owner, 2026-12-04; US6-S5, US6-S6).
 
 ### Key Entities
 
@@ -2544,7 +2609,7 @@ US22:
 US6:
   depends_on: []
   depends_on_merged: [US22]
-  implements: [FR-028]
+  implements: [FR-028, FR-048, FR-049]
 US12:
   depends_on: []
   depends_on_merged: [US6]
