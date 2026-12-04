@@ -180,6 +180,8 @@ pub struct SetupView {
     pub next: Option<StepId>,
     pub counts: Counts,
     pub resets: Vec<Reset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub solving_at: Option<f64>,
 }
 
 /// The one checklist computation shared by the routes and MCP tools (FR-010).
@@ -202,9 +204,11 @@ pub async fn checklist(state: &AppState) -> SetupView {
         record.push_to_only = false;
     }
     let mut steps = Vec::new();
+    let mut solving_at = None;
     if let Some(kind) = record.kind {
         let night = tonight(view.site, now);
         let after = record.again_at.filter(|at| *at >= night).unwrap_or(night);
+        let moving = view.site.is_none() && record.again_at.is_none_or(|at| at < night);
         // Each reader releases its own guard before the next reader runs.
         let imaging = state.imaging();
         let imaging_view = imaging.as_ref().map(|imaging| imaging.view());
@@ -212,7 +216,7 @@ pub async fn checklist(state: &AppState) -> SetupView {
             .as_ref()
             .map(|imaging| imaging.checklist_reads())
             .unwrap_or_default();
-        let (solving_since, failing_since) = session.live_runs();
+        let (solving_run, failing_since) = session.live_runs();
         let focus = state.finder_focus().view();
         let mut times = record.times;
         let mut redos = record.redos.clone();
@@ -222,10 +226,10 @@ pub async fn checklist(state: &AppState) -> SetupView {
         {
             times.finder_focus = Some(now);
         }
-        if let Some(at) = solving_since.map(|since| since + 30.0) {
-            if at <= now && at >= after && times.solving.is_none_or(|old| old < after) {
-                times.solving = Some(at);
-            }
+        if let Some(at) =
+            solving_run.and_then(|run| solving_evidence(run, after, moving, times.solving))
+        {
+            times.solving = Some(at);
         }
         if let Some(imaging) = &imaging_view {
             if let Some(align) = imaging.align.as_ref().filter(|align| {
@@ -305,6 +309,7 @@ pub async fn checklist(state: &AppState) -> SetupView {
             record.times = times;
             record.redos = redos;
         }
+        solving_at = record.times.solving.filter(|at| *at >= after);
         let model = session.model(now);
         steps.push(equipment(&status, kind, &record, night));
         let mut focus = pending(StepId::FinderFocus, "Solves may fail.");
@@ -414,7 +419,24 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 clears: "Clears the mount's fixed terms and backlash.",
             },
         ],
+        solving_at,
     }
+}
+
+/// Tonight's first 30 s of steady live solves (063 FR-043). The last fresh
+/// receipt bounds the evidence even when no more frames arrive.
+pub(crate) fn solving_evidence(
+    run: (f64, f64),
+    after: f64,
+    moving: bool,
+    kept: Option<f64>,
+) -> Option<f64> {
+    if kept.is_some_and(|at| at >= after) {
+        return None;
+    }
+    let (since, last) = run;
+    let due = since.max(after) + 30.0;
+    (due <= last).then_some(if moving && since < after { last } else { due })
 }
 
 fn imaging_focus(
@@ -709,7 +731,7 @@ fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> St
 
 /// The last solar upper transit, using the nightly model's ephemeris (FR-012).
 /// Without a site, evidence belongs to tonight for twelve hours.
-fn tonight(site: Option<Site>, now: f64) -> f64 {
+pub(crate) fn tonight(site: Option<Site>, now: f64) -> f64 {
     let Some(site) = site else {
         return now - 12.0 * 3600.0;
     };
@@ -981,4 +1003,34 @@ pub(crate) async fn set_kind(
             )
         })?;
     Ok(checklist(state).await)
+}
+
+#[cfg(test)]
+mod solving_evidence_tests {
+    use super::solving_evidence;
+
+    #[test]
+    fn evidence_needs_thirty_seconds_of_frames_after_the_later_start() {
+        // FR-043's worked times, in seconds: kept evidence, a continuing run
+        // across tonight's start, stopped frames, and the moving 12 h window.
+        // Exact comparisons: no timing tolerance or production constants.
+        for (run, after, moving, kept, expected) in [
+            ((100.0, 140.0), 100.0, false, Some(100.0), None),
+            ((10.0, 130.0), 100.0, false, None, Some(130.0)),
+            ((100.0, 129.0), 100.0, false, None, None),
+            (
+                (0.0, 86_401.0),
+                43_201.0,
+                true,
+                Some(43_200.0),
+                Some(86_401.0),
+            ),
+        ] {
+            assert_eq!(
+                solving_evidence(run, after, moving, kept),
+                expected,
+                "run {run:?}, after {after}, moving {moving}, kept {kept:?}"
+            );
+        }
+    }
 }

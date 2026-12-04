@@ -780,6 +780,9 @@ struct Values {
     /// Receipt times of uninterrupted fresh / stale live-pointing reports (062).
     /// Run-only, including reports with fewer than ten stars.
     solving_since: Option<f64>,
+    /// Last fresh receipt in that run, retained when frames stop arriving.
+    /// Run-only, like the run's start.
+    solving_last: Option<f64>,
     failing_since: Option<f64>,
     setup: setup::Record,
 }
@@ -814,6 +817,7 @@ impl Default for Values {
             frame_id: None,
             field: None,
             solving_since: None,
+            solving_last: None,
             failing_since: None,
             setup: setup::Record::default(),
         }
@@ -1904,10 +1908,12 @@ impl Session {
                 .is_some_and(|pointing| time - pointing.time <= 5.0);
         if fresh {
             values.solving_since.get_or_insert(time);
+            values.solving_last = Some(time);
             values.failing_since = None;
         } else {
             values.failing_since.get_or_insert(time);
             values.solving_since = None;
+            values.solving_last = None;
         }
         let field = values.field.get_or_insert_with(|| {
             let mut field = LiveField {
@@ -1928,11 +1934,15 @@ impl Session {
         }
     }
 
-    /// First receipt of each uninterrupted run: fresh live pointings, or none
-    /// fresh (062 FR-014, FR-025). These instants are never persisted.
-    pub fn live_runs(&self) -> (Option<f64>, Option<f64>) {
+    /// First and last receipts of the uninterrupted fresh live-pointing run,
+    /// beside the first receipt with none fresh (062 FR-014, FR-025).
+    /// These instants are never persisted.
+    pub fn live_runs(&self) -> (Option<(f64, f64)>, Option<f64>) {
         let values = self.values.lock().expect("observing session");
-        (values.solving_since, values.failing_since)
+        (
+            values.solving_since.zip(values.solving_last),
+            values.failing_since,
+        )
     }
 
     /// Refresh the database in use after the frame's tries, before its report snapshot.
