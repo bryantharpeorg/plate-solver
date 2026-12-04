@@ -49,6 +49,34 @@ export async function getSetup(): Promise<SetupView | null> {
   }
 }
 
+/** A kind write answers the checklist immediately, or names the running procedures (062). */
+export async function putSetupKind(
+  kind: SessionKind,
+  stop?: boolean,
+): Promise<{ setup: SetupView | null } | { running: string[] }> {
+  const response = await fetch("/api/setup/kind", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, ...(stop ? { stop: true } : {}) }),
+  });
+  const body = (await response.json().catch(() => null)) as {
+    setup?: unknown;
+    running?: unknown;
+    error?: string;
+  } | null;
+  if (response.status === 200) {
+    return {
+      setup:
+        body?.setup != null && typeof body.setup === "object" && !Array.isArray(body.setup)
+          ? (body.setup as SetupView)
+          : null,
+    };
+  }
+  if (response.status === 409 && Array.isArray(body?.running) && body.running.every((item) => typeof item === "string"))
+    return { running: body.running };
+  throw new ApiError(body?.error || `${response.status} ${response.statusText}`);
+}
+
 export type Family =
   | "nebula"
   | "planetary_nebula"

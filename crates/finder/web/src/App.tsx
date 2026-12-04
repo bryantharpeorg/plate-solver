@@ -13,6 +13,7 @@ import { MountSkyBanner } from "./components/MountSkyBanner";
 import { Upload } from "./components/Icons";
 import { NextTargets } from "./components/NextTargets";
 import { SetupPage } from "./components/SetupPage";
+import { StartPage } from "./components/StartPage";
 import { SurveyView } from "./components/SurveyView";
 import { ToolsPage } from "./components/ToolsPage";
 import { TopBar } from "./components/TopBar";
@@ -21,6 +22,7 @@ import { useLastSample, useNight, useSite } from "./settings";
 import { rotatedBox, rotationOf } from "./rotation";
 import { useSolve } from "./useSolve";
 import { useSession } from "./useSession";
+import { useSetup } from "./useSetup";
 import { useLive } from "./useLive";
 
 const FIRST_SAMPLE = "orion2.jpg";
@@ -32,6 +34,7 @@ export function App() {
   const [night, setNight] = useNight();
   const [browserSite, setBrowserSite] = useSite();
   const { session, loaded, error: sessionError, put, refresh } = useSession();
+  const { setup, show, refresh: refreshSetup } = useSetup();
   const changed = () => void refresh().catch(() => {});
   const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
   const site = useMemo(
@@ -185,7 +188,9 @@ export function App() {
           {sessionError}
         </p>
       )}
-      {path === "/setup" ? (
+      {path === "/start" ? (
+        <StartPage session={session} setup={setup} show={show} refresh={refreshSetup} onNavigate={navigate} />
+      ) : path === "/setup" ? (
         <SetupPage
           session={session}
           mcp={mcp}
