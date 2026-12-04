@@ -1,4 +1,32 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { StatusView } from "../src/api";
+
+// 063's routed statuses: group states, rather than row counts, decide the bar's density.
+export const T3: { status: StatusView } = {
+  status: {
+    state: "down",
+    summary: "2 up · 1 to look at · 2 down",
+    up: 2,
+    look: 1,
+    down: 2,
+    groups: [
+      { name: "Scope node", state: "up", rows: [] },
+      { name: "Mount", state: "up", rows: [] },
+      { name: "Finder camera", state: "look", short: "setting out of range", rows: [] },
+      { name: "Imaging camera", state: "down", short: "not found", rows: [] },
+      { name: "MCP", state: "down", short: "off", rows: [] },
+    ],
+  },
+};
+export const T2: { status: StatusView } = {
+  status: {
+    ...T3.status,
+    summary: "3 up · 1 to look at · 1 down",
+    up: 3,
+    down: 1,
+    groups: [...T3.status.groups.slice(0, 4), { name: "MCP", state: "up", rows: [] }],
+  },
+};
 
 /** Night ink is #e00000: allow two red rounding levels, and no green or blue. */
 export async function offRed(page: Page, png: Buffer): Promise<number> {

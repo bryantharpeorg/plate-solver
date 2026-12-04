@@ -23,6 +23,7 @@ import { rotatedBox, rotationOf } from "./rotation";
 import { useSolve } from "./useSolve";
 import { useSession } from "./useSession";
 import { useSetup } from "./useSetup";
+import { useStatus } from "./useStatus";
 import { useLive } from "./useLive";
 
 const FIRST_SAMPLE = "orion2.jpg";
@@ -38,6 +39,7 @@ export function App() {
   const [browserSite, setBrowserSite] = useSite();
   const { session, loaded, error: sessionError, put, refresh } = useSession();
   const { setup, show, refresh: refreshSetup } = useSetup();
+  const { status } = useStatus();
   const changed = () => void refresh().catch(() => {});
   const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
   const site = useMemo(
@@ -211,6 +213,7 @@ export function App() {
         onHome={() => navigate("/start")}
         setup={path === "/setup"}
         pages={{ shown, kind, setup, paired: !!session.node, onNavigate: navigate }}
+        status={status}
         onNight={setNight}
       />
       {session.mount_sky && <MountSkyBanner sky={session.mount_sky} />}

@@ -8,10 +8,12 @@ import {
   type SessionTrack,
   type SessionMotion,
   type FrameSource,
+  type StatusView,
 } from "../api";
 import { StopButton } from "./StopButton";
 import { McpNote } from "./McpNote";
 import { PageBar } from "./PageBar";
+import { StatusBar } from "./StatusBar";
 import type { Site } from "../settings";
 import { Chevron, Pin, Reticle, Torch } from "./Icons";
 
@@ -32,6 +34,7 @@ interface Props {
   onHome: () => void;
   setup: boolean;
   pages: ComponentProps<typeof PageBar>;
+  status: StatusView | null;
   onChange?: () => void;
 }
 
@@ -54,6 +57,7 @@ export function TopBar({
   onHome,
   setup,
   pages,
+  status,
   onChange,
 }: Props) {
   const mcp = motion?.by === "mcp";
@@ -148,6 +152,7 @@ export function TopBar({
           />
         </label>
       </div>
+      <StatusBar status={status} />
     </header>
   );
 }
