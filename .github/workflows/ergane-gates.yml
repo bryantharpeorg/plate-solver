@@ -69,16 +69,28 @@ jobs:
           RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
           RUSTDOCFLAGS="-D warnings" cargo doc -p finder --no-deps
 
-  test:
-    name: "test"
+  # The cargo half of the `test` gate runs on three runners at once, since 2026-12-04.
+  # On one runner it was the slowest check by far: about 5 minutes to compile and 16 to
+  # run 1,868 tests (2026-12-04), once on the pull request and again in the merge queue.
+  # Each shard compiles the same test binaries and runs its own slice of the test list
+  # (`--partition slice:N/3`); the three slices together are every test the gate's
+  # `cargo nextest run` runs, so nothing the gate checks is dropped. The `test` job below
+  # is the check the ruleset requires: it passes only when all three shards passed.
+  test-shard:
+    name: "test shard ${{ matrix.shard }}/3"
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - name: Install protoc
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+      # The shards build the same thing, so one of them saves the cache on main.
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+        with: { save-if: "${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}" }
       - name: Install cargo-nextest
         run: |
           archive="cargo-nextest-${CARGO_NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
@@ -87,9 +99,31 @@ jobs:
           echo "${CARGO_NEXTEST_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/$archive" -C "${CARGO_HOME:-$HOME/.cargo}/bin"
           cargo nextest --version
-      # The cargo half of ergane.yaml's `test` gate, command for command. Its
-      # finder-page half is ci.yml's `finder-page` job (see the top of this file).
+      # The cargo half of ergane.yaml's `test` gate, command for command, but for the
+      # partition that picks this shard's slice. Its finder-page half is ci.yml's
+      # `finder-page` job (see the top of this file).
       - name: "test"
         run: |
-          cargo nextest run --workspace --all-targets --all-features --locked
-          cargo test --workspace --locked --doc
+          cargo nextest run --workspace --all-targets --all-features --locked --partition "slice:${{ matrix.shard }}/3"
+      # nextest does not run doc tests; one shard runs them, as the gate does after nextest.
+      - name: "doc tests"
+        if: matrix.shard == 1
+        run: cargo test --workspace --locked --doc
+
+  test:
+    name: "test"
+    needs: test-shard
+    # Runs even when a shard fails or is cancelled: a required check that is skipped
+    # counts as passed, so this job must run and fail instead.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: "test"
+        env:
+          SHARDS: ${{ needs.test-shard.result }}
+        run: |
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::the test shards ended '$SHARDS', not 'success'"
+            exit 1
+          fi
+          echo "all three test shards passed"
