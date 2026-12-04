@@ -556,8 +556,15 @@ Recenter button while a push is shown and the session's target is the tracked
 one.
 
 After the first accepted Track-on request, session reads include
-`track: {wanted, state, target, ended_reason?, readout?, push?}`. `state` is `armed`,
-`tracking`, `keyhole_wait` or `off`; `target` is the canonical object being tracked.
+`track: {wanted, state, target, ended_reason?, readout?, push?, here?}`. `state` is `armed`,
+`tracking`, `keyhole_wait` or `off`; `target` is the canonical object being tracked,
+or the place pressed (`id` `here`) for a run asked with `here`. Such a run also
+holds `track.here`:
+`{"ra_deg":…,"dec_deg":…,"ra_text":…,"dec_text":…,"constellation":{"abbr":…,"name":…}}`.
+It is the tracker's own held place while on, including a followed push, a Nudge
+or a Centre, else the place pressed. The text uses the same right ascension and
+declination formatters as a solve's pointing, and the constellation is the IAU
+constellation containing that place. Other runs omit `track.here`.
 `ended_reason` holds the last tracker or GoTo ending reason. While tracking, the
 readout reports `rms_arcsec` over the last 60 s of live pointing errors and
 `field_rotation_deg_per_min` at the target; while Track follows a push by hand,
