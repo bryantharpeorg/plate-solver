@@ -35,6 +35,7 @@ interface Props {
   onNavigate: (href: string) => void;
   onKind: () => void;
   onSession: () => void;
+  onStatus: () => void;
 }
 
 const stepNames: Record<string, string> = {
@@ -72,6 +73,7 @@ function StartBody({
   onNavigate,
   onKind,
   onSession,
+  onStatus,
   imaging,
 }: Props & { imaging?: ReturnType<typeof useImaging> }) {
   const id = useId();
@@ -198,6 +200,9 @@ function StartBody({
                             </ul>
                           )}
                           <EquipmentSite session={session} refresh={refresh} />
+                          <button type="button" className="button" onClick={onStatus}>
+                            Open Status
+                          </button>
                         </>
                       )}
                       {step.id === "first_solve" && <FirstSolve session={session} onNavigate={onNavigate} />}
