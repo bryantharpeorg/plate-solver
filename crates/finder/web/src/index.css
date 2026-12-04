@@ -69,12 +69,12 @@
 
 @layer base {
   :root {
-    --frame-top: 3.5rem;
+    --frame-top: 5.5rem;
     --page-bar: calc(3.5rem + env(safe-area-inset-bottom));
   }
   @media (min-width: 40rem) {
     :root {
-      --frame-top: 4rem;
+      --frame-top: 6rem;
     }
   }
   @media (min-width: 80rem) {

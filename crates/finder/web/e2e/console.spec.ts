@@ -23,7 +23,7 @@ async function open(page: Page, { frame, night = false, site = false }: Visit = 
   await page.goto("/");
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  if (frame) await expect(page.getByText(/Solved in|No match/)).toBeVisible({ timeout: 30_000 });
+  if (frame) await expect(page.getByText(/stars matched|No match/)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -71,9 +71,9 @@ for (const [width, height] of [
       const card = page.getByRole("region", { name: "Orion" });
       const roster = page.getByText("Alnilam, Alnitak, Mintaka").first();
       const chart = page.getByRole("img", { name: /^Chart of/ });
-      const legend = page.getByRole("group", { name: "Show on the chart" });
-      for (const l of [card, roster, chart, legend]) await expect(l).toBeInViewport({ ratio: 1 });
-      const tops = await Promise.all([card, roster, chart, legend].map(async (l) => (await box(l)).y));
+      const layers = page.getByRole("button", { name: "Layers", exact: true });
+      for (const l of [card, roster, chart, layers]) await expect(l).toBeInViewport({ ratio: 1 });
+      const tops = await Promise.all([card, roster, chart, layers].map(async (l) => (await box(l)).y));
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
     });
   });

@@ -26,12 +26,22 @@ function Coordinate({ text }: { text: string }) {
 }
 
 /** Facts in a line, separated by dots, that wrap only between facts. */
-function Clauses({ items, className = "" }: { items: ReactNode[]; className?: string }) {
+function Clauses({
+  items,
+  className = "",
+  hideFirst = false,
+}: {
+  items: ReactNode[];
+  className?: string;
+  hideFirst?: boolean;
+}) {
   return (
     <p className={`clauses ${className}`}>
       <span>
         {items.map((item, i) => (
-          <span key={i}>{item}</span>
+          <span key={i} className={i === 0 && hideFirst ? "hidden sm:inline" : undefined}>
+            {item}
+          </span>
         ))}
       </span>
     </p>
@@ -102,7 +112,7 @@ export function ChartHeader({ report, label, sigma, onRetry, stale = false }: He
         </dd>
       </dl>
       <Clauses
-        className="mt-3 border-t border-rule pt-2.5 text-[0.9375rem] sm:mt-4 sm:pt-3"
+        className="hidden border-t border-rule text-[0.9375rem] sm:mt-4 sm:block sm:pt-3"
         items={[
           `Field ${field(p.fov_deg, p.fov_vertical_deg)}`,
           `roll ${Math.round(p.roll_deg)}°`,
@@ -113,6 +123,7 @@ export function ChartHeader({ report, label, sigma, onRetry, stale = false }: He
         <span className="mt-0.5 shrink-0 text-ink">{stale ? <Alert size={18} /> : <Check size={18} />}</span>
         <Clauses
           className="min-w-0"
+          hideFirst={!stale}
           items={[
             stale ? "Pointing stale" : `Solved in ${ms(t.detect + t.solve)}`,
             `${p.matched} of ${report.detected.length} stars matched`,

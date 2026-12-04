@@ -3,6 +3,7 @@
 import type { ComponentProps } from "react";
 import {
   thumbUrl,
+  type StatusView,
   type GoToProgress,
   type SessionMount,
   type SessionTrack,
@@ -12,10 +13,12 @@ import {
 import { StopButton } from "./StopButton";
 import { McpNote } from "./McpNote";
 import { PageBar } from "./PageBar";
+import { StatusBar } from "./StatusBar";
 import type { Site } from "../settings";
 import { Chevron, Pin, Reticle, Torch } from "./Icons";
 
 interface Props {
+  status: StatusView | null;
   mount?: SessionMount;
   goto?: GoToProgress;
   track?: SessionTrack;
@@ -38,6 +41,7 @@ interface Props {
 const siteText = (site: Site) => `${Math.abs(site.lat).toFixed(1)}° ${site.lat >= 0 ? "N" : "S"}`;
 
 export function TopBar({
+  status,
   mount,
   goto,
   track,
@@ -148,6 +152,7 @@ export function TopBar({
           />
         </label>
       </div>
+      <StatusBar status={status} />
     </header>
   );
 }

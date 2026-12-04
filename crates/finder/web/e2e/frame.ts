@@ -46,3 +46,30 @@ export async function setKind(request: APIRequestContext, kind: "visual" | "imag
     .poll(async () => (await (await request.get("/api/setup")).json()).setup.solving_at, { timeout: 60_000 })
     .toEqual(expect.any(Number));
 }
+
+// Spec 063's routed statuses: two problems retain names; three show shapes alone.
+export const T3 = {
+  status: {
+    state: "down",
+    summary: "2 up · 1 to look at · 2 down",
+    up: 2,
+    look: 1,
+    down: 2,
+    groups: [
+      { name: "Scope node", state: "up", rows: [] },
+      { name: "Mount", state: "up", rows: [] },
+      { name: "Finder camera", state: "look", short: "setting out of range", rows: [] },
+      { name: "Imaging camera", state: "down", short: "not found", rows: [] },
+      { name: "MCP", state: "down", short: "off", rows: [] },
+    ],
+  },
+};
+export const T2 = {
+  status: {
+    ...T3.status,
+    summary: "3 up · 1 to look at · 1 down",
+    up: 3,
+    down: 1,
+    groups: [...T3.status.groups.slice(0, 4), { name: "MCP", state: "up", rows: [] }],
+  },
+};
