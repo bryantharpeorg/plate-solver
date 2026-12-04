@@ -460,7 +460,11 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
      `Open your own frame`: from `open(page)` at `/` with no frame to `page.goto("/tools")` in the test itself (its
      siblings still use `open` at `/` until US4) with no press of the bar's `Observe` (a path
      that names its own page opens it whatever tonight's evidence, 063 FR-039), then `Open
-     your own frame` in the region `Testing`, and the heading `Taurus` and the mark
+     your own frame` in the region `Testing`, its file chosen in the open dialog
+     (`page.getByRole("dialog", { name: "Choose a frame" }).locator('input[type="file"]')` for the
+     page-wide `page.locator('input[type="file"]')` at `:142-144`: until US13, App's own closed
+     `FramePicker` (`crates/finder/web/src/App.tsx:310`) holds a second file input at `/tools`, and
+     Playwright's strict `setInputFiles` refuses two), and the heading `Taurus` and the mark
      `[data-object="M45"]` in that region. Why: the testing tools live on Tools.
    - (US3) `crates/finder/web/e2e/live-off.spec.ts:5-18`, as 063 US13-S7 leaves it
      (`page.goto("/")`, the path `/start` and the heading `Start`, then a press of `Pages`'
@@ -1656,7 +1660,7 @@ before US10.
   two then `It never reaches <min>° at this site.` when `never`, and the times `Rises`,
   `Transits`, `Sets` that the guidance holds, each a `<time>` as
   `crates/finder/web/src/components/GuidanceBlock.tsx:112-132` draws them; `pointable` → the
-  words of FR-033, US16's (US7-S1, US7-S2).
+  words of FR-033, US16's (US7-S1 to US7-S3).
 - **FR-033**: A pointing whose `source` is `upload` (a frame solved on Tools, which the
   server records as the session's pointing, `crates/finder/src/api.rs:1916-1917`) SHALL count
   in the target line, and for More's turn and tilt (FR-032), as no pointing, so a test frame gives no push
@@ -1913,7 +1917,8 @@ US12:
 ```
 
 Nineteen stories, each estimated under 60 % of 65,536 B (39,321 B) at 1.35 times its estimate,
-all but US1 (about 76 % of that line, probed) at or under 75 % of it (plan.md § Plan traps 1),
+all but US1 (about 76 % of that line), US14 and US18 (each about 75 %) at or under 75 % of it,
+those three probed (plan.md § Plan traps 1),
 merged in this order
 (US1, US2, US3, US13, US4, US14, US5, US6, US15, US7, US16, US8, US17, US9, US18, US19, US10,
 US11, US12): Testing on Tools; the steady dots and the survey's removal; the first-run card and

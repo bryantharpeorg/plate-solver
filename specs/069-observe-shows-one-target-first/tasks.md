@@ -200,7 +200,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 ### Tests first
 
-- [ ] T016 [US14] Create `crates/finder/web/src/components/ObserveLive.test.tsx` with US14-S1
+- [ ] T016 [US14] In `crates/finder/web/src/test/observe.ts`, add `unsolved` as spec.md defines
+  it; create `crates/finder/web/src/components/ObserveLive.test.tsx` with US14-S1
   and US14-S2. Before T017 US14-S1 fails: `/` solves the stored sample.
 
 ### Implementation
@@ -223,8 +224,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 ### Tests first
 
-- [ ] T019 [US5] In `crates/finder/web/src/test/observe.ts`, add `unsolved` and `aimed` with
-  PUSH as spec.md defines them; create
+- [ ] T019 [US5] In `crates/finder/web/src/test/observe.ts`, add `aimed` with PUSH as
+  spec.md defines them (`unsolved` is US14's, T016); create
   `crates/finder/web/src/components/ObservePointing.test.tsx` with US5-S1, US5-S2, US5-S3 and
   US5-S4. Before T020 they fail: no region `Pointing`.
 
@@ -251,7 +252,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T023 [US6] Create `crates/finder/web/src/components/ObserveMore.tsx` (FR-011): the
   button `More` and, while open, the region `More` with the chart header (level 2, its
-  threshold the session's `camera_settings.sigma`, else 8, and no `Try again`), the field
+  threshold the session's `camera_settings.sigma`, else 8, its `stale` App's `showLive && stale` as
+  `crates/finder/web/src/App.tsx:229` passes it today, and no `Try again`), the field
   list and the live photo; in `crates/finder/web/src/App.tsx`, move the chart header (with a
   target), the field list and the live photo into More, last in `main`. Leave the turn and
   tilt in the target block and Track's readout in Track until US15. Edit
@@ -277,7 +279,7 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   drawing them in the block, and render `TrackControl` with `readout={false}`; in
   `crates/finder/web/src/components/TrackControl.tsx`, export `TrackReadout` and the optional
   `readout` (FR-012); in `crates/finder/web/src/components/ObserveMore.tsx`, take `session`
-  and `stale` and draw `TurnTilt` and `TrackReadout` after the chart header (FR-032); in
+  (it has `stale` from T023) and draw `TurnTilt` and `TrackReadout` after the chart header (FR-032); in
   `crates/finder/web/src/App.tsx`, pass them. Edit `crates/finder/web/src/App.live.test.tsx`,
   `crates/finder/web/src/components/ImagingCameraSection.test.tsx`,
   `crates/finder/web/src/components/GuidanceBlock.test.tsx`,
@@ -296,8 +298,9 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 - [ ] T028 [US7] In `crates/finder/web/src/test/observe.ts`, add the guidances BELOW, LOW,
   NEVER, SUN and NOSITE and the event times as spec.md defines them; create
   `crates/finder/web/src/components/ObserveTarget.test.tsx` with US7-S1, US7-S2 and US7-S3.
-  Before T029 they fail: the region is named `Target` with no name, and the status words
-  differ.
+  Before T029 they fail: the region is named `Target <id> · <common names>` (for M42,
+  `Target M42 · Great Orion Nebula, Orion Nebula`, `crates/finder/web/src/components/GuidanceBlock.tsx:33-37`), not US7-S1's
+  exact `Target M42`, and the status words differ.
 
 ### Implementation
 
@@ -348,7 +351,7 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 
 - [ ] T035 [US8] In `crates/finder/web/src/components/GoToControl.tsx`, the optional `label`;
   in `crates/finder/web/src/components/GuidanceBlock.tsx`, after the status Track's control
-  where it is, then the actions row (`GoTo <name>` alone, whatever `goto` holds: `GoTo
+  (moved before the actions row; today's block draws GoTo first), then the actions row (`GoTo <name>` alone, whatever `goto` holds: `GoTo
   again` is US18's, FR-022; `or push the tube there`; the Track-is-on line), today's Nudge
   block, and the MCP note, in FR-015 and FR-017's order (the boards'). Edit
   `crates/finder/web/src/components/StopButton.test.tsx`,
@@ -441,8 +444,10 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 ### Implementation
 
 - [ ] T047 [US19] In `crates/finder/web/src/components/GoToCard.tsx`, `Cancel GoTo` while it
-  runs (FR-034) and `useCorrections` (FR-021), the card drawing the list; in
-  `crates/finder/web/src/components/GuidanceBlock.tsx`, the list after the done line; in
+  runs (FR-034), a `corrections` prop the card draws as the list, and the exported hook
+  `useCorrections` (FR-021); in `crates/finder/web/src/components/GuidanceBlock.tsx`, call
+  `useCorrections` (the block stays mounted when the card unmounts at done), hand the list to
+  the card, and draw it after the done line; in
   `crates/finder/web/src/App.tsx`, the slewing line in the chart's place while Observe's
   GoTo slews (FR-024). Then rebuild `crates/finder/web/dist`.
 - [ ] T048 [US19] Run the `lint` and `test` gates, `GoToCard.test.tsx` and
