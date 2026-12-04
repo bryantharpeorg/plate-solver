@@ -17,15 +17,22 @@
 //! those hardware terms. Both routes enforce the console's same-origin rule:
 //! a foreign Origin answers 403 with a JSON `error` before any model or axis change.
 
-//! `POST /api/track` accepts exactly `{"on":true}` or `{"on":false}` and
-//! returns the session. It enforces the same-origin rule. Track on answers 409
+//! `POST /api/track` accepts exactly `{"on":true}` or `{"on":false}`, and Track
+//! on may add `"here":true` to hold where the finder camera points, and returns
+//! the session. It enforces the same-origin rule. Track on answers 409
 //! with a JSON `error` without moving unless a mount, a nightly sync, a site,
 //! a set Sun and a pointable target are available.
 //! It refuses after a mount reset with `The mount was power-cycled: sync again first`
 //! until a sync from a star frame exposed after the console saw the reset.
 //! It arms behind a running GoTo,
 //! or starts a GoTo first when the target is more than one arcminute off the aim
-//! point. Track off stops both axes; the bodiless, any-origin `POST /api/stop`
+//! point. `{"on":true,"here":true}` starts no GoTo: Track holds the J2000 place
+//! of the latest live solve at once, whether or not a target is selected. It
+//! answers `an imaging run is already running` while an imaging run is active,
+//! `the mount is already moving` while a GoTo runs, `the finder camera has no
+//! live solve yet` for none or an uploaded pointing, and `the finder camera's
+//! last live solve is more than 5 s old` for an older one; the place must be
+//! pointable. Track off stops both axes; the bodiless, any-origin `POST /api/stop`
 //! also clears arming and ends tracking with `ended_reason: "stopped"`.
 //! Stop cancels a GoTo concurrently with ending tracking and takes no motion lock.
 //! It sends `StopAll` immediately, allowing 200 ms per attempt and pausing 50 ms
@@ -1309,6 +1316,8 @@ async fn set_record(
 #[serde(deny_unknown_fields)]
 struct TrackEdit {
     on: bool,
+    #[serde(default)]
+    here: bool,
 }
 async fn set_track(
     State(state): State<AppState>,
@@ -1317,7 +1326,11 @@ async fn set_track(
 ) -> Result<Json<SessionResponse>, ApiError> {
     let edit = sim_json(edit)?;
     if edit.on {
-        start_motion(&state, "page", "track", || start_tracking(&state)).await?;
+        if edit.here {
+            start_motion(&state, "page", "track", || start_tracking_here(&state)).await?;
+        } else {
+            start_motion(&state, "page", "track", || start_tracking(&state)).await?;
+        }
     } else {
         let _ = stop_mount(State(state.clone())).await;
     }
@@ -1346,7 +1359,28 @@ pub(crate) async fn goto_target(state: &AppState) -> Result<(), ApiError> {
         .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
 }
 
+/// Track on where the finder camera points, refused while an imaging run is
+/// active before Track's own checks (FR-003).
+pub(crate) async fn start_tracking_here(state: &AppState) -> Result<(), ApiError> {
+    if state
+        .imaging_runner()
+        .and_then(|runner| runner.view())
+        .is_some_and(|run| run.state != "ended")
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "an imaging run is already running",
+        ));
+    }
+    track(state, true).await
+}
+
 pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
+    track(state, false).await
+}
+
+/// The one Track entry point: the selected target, or `here`'s place.
+async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
     let link = state
         .link
         .clone()
@@ -1357,7 +1391,7 @@ pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
     state
         .session
-        .start_tracking(state.clock.clone(), link, goto)
+        .start_tracking(state.clock.clone(), link, goto, here)
         .await
         .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
 }

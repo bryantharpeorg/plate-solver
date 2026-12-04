@@ -13,6 +13,8 @@ use tokio::sync::watch;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::catalog::Family;
+use crate::constellation;
 use crate::ephemeris::{self, Exposure};
 use crate::live::Range;
 use crate::model::{Backlash, Model, ModelView, Sync as ModelSync};
@@ -173,6 +175,8 @@ struct TrackRun {
     model_due: bool,
     /// Until when a centring's place may give the aim point (057).
     centred: Option<f64>,
+    /// The run was asked with `here`: its target is the place Track holds.
+    here: bool,
 }
 impl TrackRun {
     fn view(&self, values: &Values, time: f64) -> TrackView {
@@ -988,6 +992,14 @@ impl fmt::Display for SessionError {
 
 impl std::error::Error for SessionError {}
 
+/// Where Track's target comes from: the session's selected target, the latest
+/// live pointing (a `here` request), or the place a here run already holds.
+enum Source {
+    Selected,
+    Here,
+    Place(Box<Target>),
+}
+
 impl Session {
     fn from_values(values: Values, state_file: Option<PathBuf>) -> Self {
         let changes = watch::channel(values.link_config()).0;
@@ -1041,7 +1053,12 @@ impl Session {
             .map(|tracker| tracker as Arc<dyn crate::imaging::steering::Steered>)
     }
 
-    fn track_target(&self, time: f64, link: &link::LinkManager) -> Result<Target, String> {
+    fn track_target(
+        &self,
+        time: f64,
+        link: &link::LinkManager,
+        source: Source,
+    ) -> Result<Target, String> {
         let view = self.snapshot(time);
         if !link.status().borrow().connected || !view.mount.as_ref().is_some_and(|m| m.connected) {
             return Err("no mount is connected".into());
@@ -1056,10 +1073,43 @@ impl Session {
         if crate::goto::sun_horizontal(site.lat_deg, site.lon_deg, time).0 >= -0.83 {
             return Err("Sun is up".into());
         }
-        let target = view.target.ok_or("no target is selected")?;
+        let target = match source {
+            Source::Selected => view.target.ok_or("no target is selected")?,
+            Source::Here => {
+                // One check: none and an uploaded frame's pointing alike are no
+                // live solve.
+                let pointing = view
+                    .pointing
+                    .filter(|pointing| pointing.source == PointingSource::Live)
+                    .ok_or("the finder camera has no live solve yet")?;
+                if time - pointing.time > pushto::LIVE_MAX_AGE_S {
+                    return Err("the finder camera's last live solve is more than 5 s old".into());
+                }
+                Target {
+                    id: "here".into(),
+                    messier: None,
+                    common_names: Vec::new(),
+                    code: "Place".into(),
+                    kind: "Place",
+                    family: Family::of("Place"),
+                    ra_deg: pointing.ra_deg,
+                    dec_deg: pointing.dec_deg,
+                    constellation: constellation::containing(pointing.ra_deg, pointing.dec_deg)
+                        .abbr
+                        .to_string(),
+                    major_arcmin: None,
+                    minor_arcmin: None,
+                    pa_deg: None,
+                    mag: None,
+                    body: None,
+                    at: pointing.time,
+                }
+            }
+            Source::Place(target) => *target,
+        };
         let name = target.messier.as_ref().unwrap_or(&target.id);
         match pushto::class(&target, Some(site), view.min_alt_deg, time) {
-            pushto::Class::Pointable => Ok(target.clone()),
+            pushto::Class::Pointable => Ok(target),
             pushto::Class::BelowHorizon => Err(format!("{name} is below the horizon")),
             pushto::Class::TooLow => Err(format!("{name} is below the minimum altitude")),
             _ => Err(format!("{name} is not pointable: Sun guard")),
@@ -1075,14 +1125,28 @@ impl Session {
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
         goto: Arc<crate::goto::GoTo>,
+        here: bool,
     ) -> Result<(), String> {
         let _gate = self.track_gate.lock().await;
+        // A here hold never arms behind a GoTo, so a running one refuses it
+        // before Track's other checks and changes nothing.
+        if here
+            && goto
+                .progress()
+                .is_some_and(|p| matches!(p.state, "slewing" | "solving" | "correcting"))
+        {
+            return Err("the mount is already moving".into());
+        }
         let generation = self
             .values
             .lock()
             .expect("observing session")
             .track_generation;
-        let target = self.track_target(clock.now(), &link)?;
+        let target = self.track_target(
+            clock.now(),
+            &link,
+            if here { Source::Here } else { Source::Selected },
+        )?;
         // Track on is the no-op it is today only with no push by hand held
         // (FR-008). The effective push is read before the values lock below,
         // because reading it takes that lock itself.
@@ -1134,14 +1198,16 @@ impl Session {
             .progress()
             .is_some_and(|p| matches!(p.state, "slewing" | "solving" | "correcting"));
         let pointing = self.snapshot(clock.now()).pointing;
-        let off_target = pointing.is_none_or(|p| {
-            crate::model::separation(p.ra_deg, p.dec_deg, target.ra_deg, target.dec_deg)
-                > 1.0 / 60.0
-        });
-        if !running && off_target {
+        // A here hold starts no GoTo and arms behind none: Track begins at once.
+        let off_target = !here
+            && pointing.is_none_or(|p| {
+                crate::model::separation(p.ra_deg, p.dec_deg, target.ra_deg, target.dec_deg)
+                    > 1.0 / 60.0
+            });
+        if !here && !running && off_target {
             goto.start().await?;
         }
-        let armed = running || off_target;
+        let armed = !here && (running || off_target);
         let generation = {
             let mut values = self.values.lock().expect("observing session");
             if values.track_generation != generation {
@@ -1159,6 +1225,7 @@ impl Session {
                 check_armed: false,
                 model_due: false,
                 centred: None,
+                here,
             });
             values.track_generation
         };
@@ -1206,7 +1273,17 @@ impl Session {
         link: Arc<link::LinkManager>,
     ) -> Result<(), String> {
         let result = async {
-            self.track_target(clock.now(), &link)?;
+            // A here run re-checks its own held place, never the selected
+            // target or the pointing's age (the wait for the old tracker may
+            // have aged a live solve past fresh).
+            let source = {
+                let values = self.values.lock().expect("observing session");
+                match values.track.as_ref() {
+                    Some(track) if track.here => Source::Place(Box::new(track.target.clone())),
+                    _ => Source::Selected,
+                }
+            };
+            self.track_target(clock.now(), &link, source)?;
             let view = self.snapshot(clock.now());
             let tracker = Arc::new(Tracker::new(
                 clock.clone(),
@@ -1908,7 +1985,7 @@ impl Session {
             && values
                 .pointing
                 .as_ref()
-                .is_some_and(|pointing| time - pointing.time <= 5.0);
+                .is_some_and(|pointing| time - pointing.time <= pushto::LIVE_MAX_AGE_S);
         if fresh {
             let since = *values.solving_since.get_or_insert(time);
             values.solving_last = Some(time);

@@ -36,5 +36,6 @@ mod status;
 mod status_tool;
 mod steering;
 mod target_words;
+mod track_here;
 mod tracking;
 mod watch_links;
