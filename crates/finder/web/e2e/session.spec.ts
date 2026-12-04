@@ -17,6 +17,8 @@ async function openConsole(page: Page) {
     localStorage.setItem("finder.night", "false");
   });
   await page.goto("/");
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Orion", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }

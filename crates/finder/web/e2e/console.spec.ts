@@ -21,6 +21,8 @@ async function open(page: Page, { frame, night = false, site = false }: Visit = 
     [frame, night, site] as const,
   );
   await page.goto("/");
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   if (frame) await expect(page.getByText(/Solved in|No match/)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }

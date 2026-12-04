@@ -102,6 +102,21 @@ export const N: { setup: SetupView } = {
   setup: { needs_kind: true, simulated: false, steps: [], next: null, counts: { done: 0, of: 0 }, resets: R },
 };
 
+export const V0 = structuredClone(V);
+delete V0.setup.solving_at;
+V0.setup.steps[1] = {
+  id: "finder_focus",
+  state: "not_done",
+  reason: "Solves may fail.",
+  unavailable: "Solves may fail.",
+};
+V0.setup.next = "finder_focus";
+V0.setup.counts = { done: 1, of: 5 };
+export const I0 = structuredClone(I);
+delete I0.setup.solving_at;
+I0.setup.steps[1] = { ...V0.setup.steps[1]! };
+I0.setup.counts = { done: 1, of: 6 };
+
 // An answer sequence repeats its last entry. Errors reject the request, rather
 // than answering JSON, so tests can exercise both network and HTTP failures.
 export type Answer = { body: unknown; status?: number } | Error;

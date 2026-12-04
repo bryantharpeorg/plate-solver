@@ -64,13 +64,20 @@ export function App() {
   const [picker, setPicker] = useState(false);
   const [targetSheet, setTargetSheet] = useState(false);
   const [path, setPath] = useState(() => window.location.pathname);
+  const [moved, setMoved] = useState(false);
+  const [solvedAtLoad, setSolvedAtLoad] = useState<boolean | null>(null);
+  // Only the first good checklist answer decides this load. Later polling may
+  // update Start's checklist, but navigation in this tab follows the kind alone.
+  if (solvedAtLoad === null && setup !== null) {
+    setSolvedAtLoad(typeof setup.solving_at === "number");
+  }
   const kind = session.session_kind;
   useEffect(() => {
-    if (loaded && !kind && typed(path)) {
+    if (loaded && typed(path) && (!kind || (!moved && solvedAtLoad === false))) {
       window.history.replaceState(null, "", "/start" + window.location.search + window.location.hash);
       setPath("/start");
     }
-  }, [loaded, kind, path]);
+  }, [loaded, kind, path, moved, solvedAtLoad]);
   const [mcp, setMcp] = useState<unknown>();
   useEffect(() => {
     let current = true;
@@ -92,11 +99,15 @@ export function App() {
     };
   }, [path]);
   useEffect(() => {
-    const popped = () => setPath(window.location.pathname);
+    const popped = () => {
+      setMoved(true);
+      setPath(window.location.pathname);
+    };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
   }, []);
   const navigate = (next: string) => {
+    setMoved(true);
     window.history.pushState(null, "", next);
     setPath(next);
   };
@@ -178,7 +189,7 @@ export function App() {
     }
   }, [report, rotation]);
 
-  const showStart = path === "/start" || (typed(path) && !kind);
+  const showStart = path === "/start" || (typed(path) && (!kind || (!moved && solvedAtLoad !== true)));
   const shown = showStart ? "start" : typed(path) && path !== "/imaging" ? "observe" : path.slice(1);
 
   return (
