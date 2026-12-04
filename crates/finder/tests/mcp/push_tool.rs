@@ -30,5 +30,6 @@ async fn set_tracking_description_gains_the_push_sentence() {
 or stop all motion by turning it off, as the page's Track toggle does.";
     let sentence =
         "Turning Track on while it follows a push by hand sends the telescope back to the target.";
-    assert_eq!(description, format!("{before} {sentence}"));
+    let here = "With here true, Track holds where the finder camera points (the J2000 place of its latest live solve) at once, with no GoTo, whatever the target, and is refused during an imaging run or a GoTo, with no live solve, or with one more than 5 s old; with on false, here changes nothing.";
+    assert_eq!(description, format!("{before} {sentence} {here}"));
 }

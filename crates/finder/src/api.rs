@@ -17,7 +17,13 @@
 //! those hardware terms. Both routes enforce the console's same-origin rule:
 //! a foreign Origin answers 403 with a JSON `error` before any model or axis change.
 
-//! `POST /api/track` accepts exactly `{"on":true}` or `{"on":false}` and
+//! `POST /api/track` accepts `{"on":true}` or `{"on":false}`, with optional
+//! boolean `here` (default false), and refuses other fields. With on and here
+//! true it holds the J2000 place of the latest live solve at once, whatever the
+//! selected target, with no GoTo. It first refuses an active imaging run or a
+//! running GoTo, then applies today's guards and refuses a missing or uploaded
+//! solve, or a live solve more than five console seconds old. A refusal changes
+//! nothing. With on false, here changes nothing. The route
 //! returns the session. It enforces the same-origin rule. Track on answers 409
 //! with a JSON `error` without moving unless a mount, a nightly sync, a site,
 //! a set Sun and a pointable target are available.
@@ -1309,6 +1315,8 @@ async fn set_record(
 #[serde(deny_unknown_fields)]
 struct TrackEdit {
     on: bool,
+    #[serde(default)]
+    here: bool,
 }
 async fn set_track(
     State(state): State<AppState>,
@@ -1316,7 +1324,9 @@ async fn set_track(
     edit: Result<Json<TrackEdit>, JsonRejection>,
 ) -> Result<Json<SessionResponse>, ApiError> {
     let edit = sim_json(edit)?;
-    if edit.on {
+    if edit.on && edit.here {
+        start_motion(&state, "page", "track", || start_tracking_here(&state)).await?;
+    } else if edit.on {
         start_motion(&state, "page", "track", || start_tracking(&state)).await?;
     } else {
         let _ = stop_mount(State(state.clone())).await;
@@ -1347,6 +1357,26 @@ pub(crate) async fn goto_target(state: &AppState) -> Result<(), ApiError> {
 }
 
 pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
+    track(state, false).await
+}
+
+/// Hold the latest live pointing, refusing an active imaging run before Track's guards.
+pub(crate) async fn start_tracking_here(state: &AppState) -> Result<(), ApiError> {
+    if state
+        .imaging_runner()
+        .and_then(|runner| runner.view())
+        .is_some_and(|run| run.state != "ended")
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "an imaging run is already running",
+        ));
+    }
+    track(state, true).await
+}
+
+/// The shared Track entry point for a selected target or a live pointing's place.
+async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
     let link = state
         .link
         .clone()
@@ -1357,7 +1387,7 @@ pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
     state
         .session
-        .start_tracking(state.clock.clone(), link, goto)
+        .start_tracking(state.clock.clone(), link, goto, here)
         .await
         .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
 }

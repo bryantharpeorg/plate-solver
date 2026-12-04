@@ -10,6 +10,9 @@ use crate::session::{Pointing, PointingSource, Site};
 use crate::sky::{self, Frame, Observer};
 use crate::targets::Target;
 
+/// A live pointing more than this many console seconds old is stale.
+pub const LIVE_MAX_AGE_S: f64 = 5.0;
+
 /// Pointability, in Sun guard, horizon and minimum-altitude precedence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -197,7 +200,7 @@ pub fn guidance_with_source(
     source: PointingSource,
 ) -> Guidance {
     let mut result = guidance(target, site, min_alt_deg, time, pointing);
-    if source == PointingSource::Live && pointing.is_some_and(|p| time - p.time > 5.0) {
+    if source == PointingSource::Live && pointing.is_some_and(|p| time - p.time > LIVE_MAX_AGE_S) {
         result.stale = Some(true);
         result.turn_deg = None;
         result.tilt_deg = None;

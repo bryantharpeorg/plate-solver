@@ -158,11 +158,23 @@ pub struct TrackView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub push: Option<PushView>,
 }
+/// Where a Track request takes its place, including a re-check of a here run.
+enum Source {
+    /// The session's selected target.
+    Selected,
+    /// The latest fresh live pointing.
+    Here,
+    /// A here run's accepted place, independent of later pointings.
+    Place(Box<Target>),
+}
+
 #[derive(Clone)]
 struct TrackRun {
     wanted: bool,
     armed: bool,
     target: Target,
+    /// Whether this run was asked to hold the latest live pointing's place.
+    here: bool,
     tracker: Option<Arc<Tracker>>,
     ended_reason: Option<String>,
     /// The push the live pointings have shown, if any.
@@ -1041,7 +1053,13 @@ impl Session {
             .map(|tracker| tracker as Arc<dyn crate::imaging::steering::Steered>)
     }
 
-    fn track_target(&self, time: f64, link: &link::LinkManager) -> Result<Target, String> {
+    /// Check today's guards and the pointability of the requested Track place.
+    fn track_target(
+        &self,
+        time: f64,
+        link: &link::LinkManager,
+        source: Source,
+    ) -> Result<Target, String> {
         let view = self.snapshot(time);
         if !link.status().borrow().connected || !view.mount.as_ref().is_some_and(|m| m.connected) {
             return Err("no mount is connected".into());
@@ -1056,7 +1074,43 @@ impl Session {
         if crate::goto::sun_horizontal(site.lat_deg, site.lon_deg, time).0 >= -0.83 {
             return Err("Sun is up".into());
         }
-        let target = view.target.ok_or("no target is selected")?;
+        let target = match source {
+            Source::Selected => view.target.ok_or("no target is selected")?,
+            Source::Here => {
+                let values = self.values.lock().expect("observing session");
+                let pointing = values
+                    .pointing
+                    .as_ref()
+                    .filter(|_| values.source == PointingSource::Live)
+                    .ok_or("the finder camera has no live solve yet")?;
+                if time - pointing.time > pushto::LIVE_MAX_AGE_S {
+                    return Err("the finder camera's last live solve is more than 5 s old".into());
+                }
+                Target {
+                    id: "here".into(),
+                    messier: None,
+                    common_names: vec![],
+                    code: "Place".into(),
+                    kind: "Place",
+                    family: crate::catalog::Family::of("Place"),
+                    ra_deg: pointing.ra_deg,
+                    dec_deg: pointing.dec_deg,
+                    constellation: crate::constellation::containing(
+                        pointing.ra_deg,
+                        pointing.dec_deg,
+                    )
+                    .abbr
+                    .into(),
+                    major_arcmin: None,
+                    minor_arcmin: None,
+                    pa_deg: None,
+                    mag: None,
+                    body: None,
+                    at: pointing.time,
+                }
+            }
+            Source::Place(target) => *target,
+        };
         let name = target.messier.as_ref().unwrap_or(&target.id);
         match pushto::class(&target, Some(site), view.min_alt_deg, time) {
             pushto::Class::Pointable => Ok(target.clone()),
@@ -1066,7 +1120,9 @@ impl Session {
         }
     }
 
-    /// Arm Track for the selected target, starting a GoTo first above one arcminute.
+    /// Hold the latest live pointing with `here`, or arm Track for the selected
+    /// target, starting a GoTo first above one arcminute. A here hold refuses a
+    /// running GoTo and starts at once without one.
     /// Track on while a push by hand is held goes back the same way: the tracker
     /// ends, the push state clears, and the axes rest before the GoTo (FR-008).
     /// All context is taken from the session's console clock and current model.
@@ -1075,14 +1131,26 @@ impl Session {
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
         goto: Arc<crate::goto::GoTo>,
+        here: bool,
     ) -> Result<(), String> {
         let _gate = self.track_gate.lock().await;
+        if here
+            && goto
+                .progress()
+                .is_some_and(|p| matches!(p.state, "slewing" | "solving" | "correcting"))
+        {
+            return Err("the mount is already moving".into());
+        }
         let generation = self
             .values
             .lock()
             .expect("observing session")
             .track_generation;
-        let target = self.track_target(clock.now(), &link)?;
+        let target = self.track_target(
+            clock.now(),
+            &link,
+            if here { Source::Here } else { Source::Selected },
+        )?;
         // Track on is the no-op it is today only with no push by hand held
         // (FR-008). The effective push is read before the values lock below,
         // because reading it takes that lock itself.
@@ -1130,14 +1198,16 @@ impl Session {
                 return Err("stopped".into());
             }
         }
-        let running = goto
-            .progress()
-            .is_some_and(|p| matches!(p.state, "slewing" | "solving" | "correcting"));
+        let running = !here
+            && goto
+                .progress()
+                .is_some_and(|p| matches!(p.state, "slewing" | "solving" | "correcting"));
         let pointing = self.snapshot(clock.now()).pointing;
-        let off_target = pointing.is_none_or(|p| {
-            crate::model::separation(p.ra_deg, p.dec_deg, target.ra_deg, target.dec_deg)
-                > 1.0 / 60.0
-        });
+        let off_target = !here
+            && pointing.is_none_or(|p| {
+                crate::model::separation(p.ra_deg, p.dec_deg, target.ra_deg, target.dec_deg)
+                    > 1.0 / 60.0
+            });
         if !running && off_target {
             goto.start().await?;
         }
@@ -1153,6 +1223,7 @@ impl Session {
                 wanted: true,
                 armed,
                 target,
+                here,
                 tracker: None,
                 ended_reason: None,
                 push: Push::None,
@@ -1206,7 +1277,19 @@ impl Session {
         link: Arc<link::LinkManager>,
     ) -> Result<(), String> {
         let result = async {
-            self.track_target(clock.now(), &link)?;
+            // Re-check a here run's own place after braking the old tracker:
+            // guards and pointability still apply, but the solve cannot age out.
+            let source = self
+                .values
+                .lock()
+                .expect("observing session")
+                .track
+                .as_ref()
+                .filter(|track| track.here)
+                .map_or(Source::Selected, |track| {
+                    Source::Place(Box::new(track.target.clone()))
+                });
+            self.track_target(clock.now(), &link, source)?;
             let view = self.snapshot(clock.now());
             let tracker = Arc::new(Tracker::new(
                 clock.clone(),
@@ -1908,7 +1991,7 @@ impl Session {
             && values
                 .pointing
                 .as_ref()
-                .is_some_and(|pointing| time - pointing.time <= 5.0);
+                .is_some_and(|pointing| time - pointing.time <= pushto::LIVE_MAX_AGE_S);
         if fresh {
             let since = *values.solving_since.get_or_insert(time);
             values.solving_last = Some(time);
