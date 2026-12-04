@@ -77,6 +77,23 @@ export async function putSetupKind(
   throw new ApiError(body?.error || `${response.status} ${response.statusText}`);
 }
 
+/** A step write answers the view under setup, or null; a refusal throws its error. */
+export async function postSetupStep(
+  id: string,
+  action: "skip" | "unskip" | "keep" | "redo" | "push_to_only" | "with_mount",
+): Promise<SetupView | null> {
+  const response = await fetch(`/api/setup/steps/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  const body = (await response.json().catch(() => null)) as { setup?: unknown; error?: string } | null;
+  if (response.status !== 200) throw new ApiError(body?.error || `${response.status} ${response.statusText}`);
+  return body?.setup != null && typeof body.setup === "object" && !Array.isArray(body.setup)
+    ? (body.setup as SetupView)
+    : null;
+}
+
 export type Family =
   | "nebula"
   | "planetary_nebula"
