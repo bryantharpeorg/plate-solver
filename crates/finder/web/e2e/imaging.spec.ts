@@ -51,7 +51,10 @@ test("a frame taken from the Imaging page appears as a 618 × 411 picture", asyn
   await page.getByRole("textbox", { name: "Exposure", exact: true }).fill("200");
   await page.getByRole("button", { name: "Save imaging settings" }).click();
   await takeFrame(page);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Imaging" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Image", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test.describe("the held colour exception on a phone", () => {

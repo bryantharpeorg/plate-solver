@@ -1,5 +1,6 @@
 // The top bar: the frame being charted, the observing site, and night mode.
 
+import type { ComponentProps } from "react";
 import {
   thumbUrl,
   type GoToProgress,
@@ -10,6 +11,7 @@ import {
 } from "../api";
 import { StopButton } from "./StopButton";
 import { McpNote } from "./McpNote";
+import { PageBar } from "./PageBar";
 import type { Site } from "../settings";
 import { Chevron, Pin, Reticle, Torch } from "./Icons";
 
@@ -29,8 +31,7 @@ interface Props {
   onSetup: () => void;
   onHome: () => void;
   setup: boolean;
-  /** The Imaging link, only while a scope node is paired (031 FR-020). */
-  imaging?: { current: boolean; onOpen: () => void };
+  pages: ComponentProps<typeof PageBar>;
   onChange?: () => void;
 }
 
@@ -52,7 +53,7 @@ export function TopBar({
   onSetup,
   onHome,
   setup,
-  imaging,
+  pages,
   onChange,
 }: Props) {
   const mcp = motion?.by === "mcp";
@@ -62,7 +63,7 @@ export function TopBar({
         className={`page-width flex ${mcp ? "min-h-14 flex-wrap pt-2 sm:min-h-16" : "h-14 sm:h-16"} items-center ${mount ? "gap-1" : "gap-2"} px-3 sm:gap-3 sm:px-5 lg:px-10`}
       >
         <a
-          href="/"
+          href="/start"
           onClick={(e) => {
             if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
@@ -123,20 +124,7 @@ export function TopBar({
         >
           Setup
         </a>
-        {imaging && (
-          <a
-            href="/imaging"
-            className="chip"
-            aria-current={imaging.current ? "page" : undefined}
-            onClick={(e) => {
-              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              imaging.onOpen();
-            }}
-          >
-            Imaging
-          </a>
-        )}
+        <PageBar {...pages} />
         <div
           className={
             mcp ? "order-last flex w-full items-center justify-between gap-3 border-t border-rule py-2" : "contents"

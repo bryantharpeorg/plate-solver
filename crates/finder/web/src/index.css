@@ -68,7 +68,19 @@
 }
 
 @layer base {
+  :root {
+    --page-bar: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 80rem) {
+    :root {
+      --page-bar: 0rem;
+    }
+  }
+  #root {
+    padding-bottom: var(--page-bar);
+  }
   html {
+    scroll-padding-bottom: var(--page-bar);
     color-scheme: light;
     background: var(--color-paper);
     color: var(--color-ink);

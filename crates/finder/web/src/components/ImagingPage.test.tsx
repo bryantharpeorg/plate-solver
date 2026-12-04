@@ -134,36 +134,36 @@ describe("Take imaging frame's cost during preview frames", () => {
 });
 
 describe("the /imaging route", () => {
-  it("opens with the Imaging link current, after Setup, and goes back", async () => {
+  it("opens with the Image link current, after Start, and goes back", async () => {
     serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE, session_kind: "imaging" }, true);
     window.history.pushState(null, "", "/imaging");
     render(<App />);
-    await screen.findByRole("link", { name: "Imaging" });
+    await act(async () => {});
     const banner = screen.getAllByRole("banner")[0]!;
-    const imaging = within(banner).getByRole("link", { name: "Imaging" });
-    const setup = within(banner).getByRole("link", { name: "Setup" });
+    const imaging = within(banner).getByRole("link", { name: "Image" });
+    const start = within(banner).getByRole("link", { name: "Start" });
     expect(imaging.getAttribute("aria-current")).toBe("page");
-    expect(Boolean(setup.compareDocumentPosition(imaging) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(start.compareDocumentPosition(imaging) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(screen.getByRole("heading", { name: "Imaging" })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Back to console" }));
     expect(window.location.pathname).toBe("/");
     expect(screen.queryByRole("heading", { name: "Imaging" })).toBeNull();
   });
 
-  it("shows the Imaging link only while a scope node is paired", async () => {
+  it("shows the Image link only while a scope node is paired", async () => {
     serveApp({ site: { lat_deg: 40, lon_deg: -75 }, session_kind: "imaging" }, false);
     render(<App />);
     await act(async () => {});
-    // The session's first read has answered: no node, no Imaging link.
-    expect(screen.getByRole("link", { name: "Setup" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Imaging" })).toBeNull();
+    // The session's first read has answered: no node, no Image link.
+    expect(within(screen.getAllByRole("banner")[0]!).getByRole("link", { name: "Start" })).toBeTruthy();
+    expect(within(screen.getAllByRole("banner")[0]!).queryByRole("link", { name: "Image" })).toBeNull();
   });
 
   it("links to /imaging when a node is paired", async () => {
     serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE, session_kind: "imaging" }, true);
     render(<App />);
-    await screen.findByRole("link", { name: "Imaging" });
-    fireEvent.click(screen.getByRole("link", { name: "Imaging" }));
+    await act(async () => {});
+    fireEvent.click(within(screen.getAllByRole("banner")[0]!).getByRole("link", { name: "Image" }));
     expect(window.location.pathname).toBe("/imaging");
     expect(screen.getByRole("heading", { name: "Imaging" })).toBeTruthy();
   });
