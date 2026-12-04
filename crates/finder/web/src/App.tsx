@@ -100,6 +100,13 @@ export function App() {
     window.history.pushState(null, "", next);
     setPath(next);
   };
+  const kindChanged = () => {
+    if (typed(path)) {
+      window.history.replaceState(null, "", "/start" + window.location.search + window.location.hash);
+      setPath("/start");
+    }
+    changed();
+  };
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -198,8 +205,15 @@ export function App() {
           {sessionError}
         </p>
       )}
-      {path === "/start" ? (
-        <StartPage session={session} setup={setup} show={show} refresh={refreshSetup} onNavigate={navigate} />
+      {path === "/start" || (typed(path) && !kind) ? (
+        <StartPage
+          session={session}
+          setup={setup}
+          show={show}
+          refresh={refreshSetup}
+          onNavigate={navigate}
+          onKind={kindChanged}
+        />
       ) : path === "/setup" ? (
         <SetupPage
           session={session}
@@ -330,7 +344,7 @@ export function App() {
         onSettings={setSettings}
         onClose={() => setPicker(false)}
         onPick={(source) => {
-          if (path === "/setup" || path === "/imaging" || path === "/tools") navigate("/");
+          if (path !== "/") navigate("/");
           open(source);
         }}
       />

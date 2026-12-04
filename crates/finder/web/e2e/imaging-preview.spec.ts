@@ -34,7 +34,7 @@ async function enableNight(page: Page) {
 async function openImaging(page: Page) {
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
   await page.goto("/imaging");
-  await expect(page.getByRole("region", { name: "Camera" })).toContainText("simulated imaging camera");
+  await expect(page.getByRole("region", { name: "Camera", exact: true })).toContainText("simulated imaging camera");
 }
 
 type ImagingView = { frame?: { id: number; state: string; purpose: string; file?: string } };

@@ -8,6 +8,7 @@ interface Props {
   show: (view: SetupView) => void;
   refresh: () => Promise<void>;
   onNavigate: (href: string) => void;
+  onKind: () => void;
 }
 
 const stepNames: Record<string, string> = {
@@ -25,7 +26,7 @@ const kinds: { kind: SessionKind; name: string; line: string }[] = [
   { kind: "imaging", name: "Imaging session", line: "The imaging camera at the focuser" },
 ];
 
-export function StartPage({ session, setup, show, refresh, onNavigate }: Props) {
+export function StartPage({ session, setup, show, refresh, onNavigate, onKind }: Props) {
   const id = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function StartPage({ session, setup, show, refresh, onNavigate }: Props) 
       const result = await putSetupKind(kind);
       if ("setup" in result) {
         if (result.setup) show(result.setup);
+        onKind();
         await refresh();
       }
     } catch (error) {

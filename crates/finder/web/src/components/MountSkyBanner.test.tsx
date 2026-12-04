@@ -1,3 +1,4 @@
+import { V } from "../test/frame";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -19,6 +20,7 @@ const HEALTH = {
 function serve(sky: MountSky | null) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url === "/api/setup") return new Response(JSON.stringify(V));
     const body =
       url === "/api/session"
         ? sky
