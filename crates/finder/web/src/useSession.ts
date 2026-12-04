@@ -31,6 +31,7 @@ async function request(init?: RequestInit): Promise<ObservingSession> {
     site: body?.site ?? null,
     min_alt_deg: body?.min_alt_deg,
     target: body?.target ?? null,
+    ...(body?.session_kind != null && { session_kind: body.session_kind }),
     ...(body?.pointing !== undefined && { pointing: body.pointing }),
     ...(body?.time !== undefined && { time: body.time }),
     ...(body?.guidance != null && { guidance: body.guidance }),

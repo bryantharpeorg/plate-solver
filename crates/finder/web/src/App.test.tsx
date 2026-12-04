@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { V } from "./test/frame";
 import { App } from "./App";
 import { ORION2, SIMILAR_M42 } from "./test/fixtures";
 
@@ -11,18 +12,23 @@ function serve() {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
-    const body = url.startsWith("/api/solve")
-      ? ORION2
-      : url.startsWith("/api/similar")
-        ? SIMILAR_M42
-        : url.startsWith("/api/samples")
-          ? [{ name: "orion2.jpg", label: "Orion2" }]
-          : {
-              status: "ok",
-              version: "0.1.0",
-              database: { catalog: "hip_main", stars: 42212, patterns: 1, min_fov: 10, max_fov: 30 },
-              samples: 21,
-            };
+    const body =
+      url === "/api/session"
+        ? { site: null, target: null, session_kind: "visual" }
+        : url === "/api/setup"
+          ? V
+          : url.startsWith("/api/solve")
+            ? ORION2
+            : url.startsWith("/api/similar")
+              ? SIMILAR_M42
+              : url.startsWith("/api/samples")
+                ? [{ name: "orion2.jpg", label: "Orion2" }]
+                : {
+                    status: "ok",
+                    version: "0.1.0",
+                    database: { catalog: "hip_main", stars: 42212, patterns: 1, min_fov: 10, max_fov: 30 },
+                    samples: 21,
+                  };
     return new Response(JSON.stringify(body));
   });
   return calls;
@@ -31,10 +37,10 @@ function serve() {
 const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe("the console", () => {
-  it("opens on a first-run card that offers a sample or your own frame", () => {
+  it("opens on a first-run card that offers a sample or your own frame", async () => {
     serve();
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Chart a frame" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Chart a frame" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chart the Orion sample" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open your own frame" })).toBeTruthy();
   });

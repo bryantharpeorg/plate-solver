@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { V } from "../test/frame";
 import { App } from "../App";
 import type { ObservingSession } from "../api";
 import recorded from "../test/fixtures/session-track";
@@ -26,10 +27,12 @@ function serve(session: ObservingSession) {
       new Response(
         JSON.stringify(
           String(input) === "/api/session"
-            ? session
-            : String(input) === "/api/samples"
-              ? []
-              : { version: "test", database: { catalog: "fixture", stars: 1 } },
+            ? { ...session, session_kind: "visual" }
+            : String(input) === "/api/setup"
+              ? V
+              : String(input) === "/api/samples"
+                ? []
+                : { version: "test", database: { catalog: "fixture", stars: 1 } },
         ),
       ),
   );

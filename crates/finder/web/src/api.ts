@@ -999,6 +999,7 @@ export interface DatabaseView {
 }
 
 export interface ObservingSession {
+  session_kind?: SessionKind;
   motion?: SessionMotion;
   track?: SessionTrack;
   recording?: SessionRecording;

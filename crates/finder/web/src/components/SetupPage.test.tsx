@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { V } from "../test/frame";
 import { App } from "../App";
 import { ORION2, SIMILAR_M42 } from "../test/fixtures";
 import { NextTargets } from "./NextTargets";
@@ -116,7 +117,7 @@ describe("Setup", () => {
   });
 
   it("uses pushState to open Setup and return to the chart with a shared 30° minimum", async () => {
-    let session = SESSION;
+    let session = { ...SESSION, session_kind: "visual" };
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/session") {
@@ -125,13 +126,15 @@ describe("Setup", () => {
       }
       return new Response(
         JSON.stringify(
-          url === "/api/solve"
-            ? ORION2
-            : url.startsWith("/api/similar")
-              ? SIMILAR_M42
-              : url === "/api/samples"
-                ? []
-                : { version: "test", database: { catalog: "fixture", stars: 1 } },
+          url === "/api/setup"
+            ? V
+            : url === "/api/solve"
+              ? ORION2
+              : url.startsWith("/api/similar")
+                ? SIMILAR_M42
+                : url === "/api/samples"
+                  ? []
+                  : { version: "test", database: { catalog: "fixture", stars: 1 } },
         ),
       );
     });
