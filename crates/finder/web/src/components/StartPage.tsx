@@ -10,7 +10,9 @@ import {
   type SetupView,
 } from "../api";
 import { PageLink } from "./PageLink";
+import { SiteSection } from "./SiteSection";
 import { mountMayMove } from "./StopButton";
+import type { SessionEdit } from "../useSession";
 
 interface Props {
   session: ObservingSession;
@@ -151,7 +153,24 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
                         </p>
                       )}
                       {step.check && <p>{step.check}</p>}
-                      <StepActions step={step} show={show} refresh={refresh} />
+                      {step.id === "equipment" && (
+                        <>
+                          {step.checks && (
+                            <ul className="list-disc space-y-1 pl-5">
+                              {step.checks.map((check, index) => (
+                                <li key={index}>{check}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <EquipmentSite session={session} refresh={refresh} />
+                        </>
+                      )}
+                      <StepActions
+                        step={step}
+                        show={show}
+                        refresh={refresh}
+                        hasImproveGoTo={setup.steps.some((step) => step.id === "improve_goto")}
+                      />
                     </div>
                   )}
                 </section>
@@ -301,7 +320,31 @@ function ResetActions({
   );
 }
 
-function StepActions({ step, show, refresh }: Pick<Props, "show" | "refresh"> & { step: SetupStep }) {
+function EquipmentSite({ session, refresh }: Pick<Props, "session" | "refresh">) {
+  const [site, setSite] = useState(session.site);
+  useEffect(() => setSite(session.site), [session.site?.lat_deg, session.site?.lon_deg]);
+  const put = async (edit: SessionEdit) => {
+    const response = await fetch("/api/session", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(edit),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error || `Session request failed (${response.status}).`);
+    }
+    setSite(edit.site ?? null);
+    await refresh();
+  };
+  return <SiteSection session={{ ...session, site }} put={put} />;
+}
+
+function StepActions({
+  step,
+  show,
+  refresh,
+  hasImproveGoTo,
+}: Pick<Props, "show" | "refresh"> & { step: SetupStep; hasImproveGoTo: boolean }) {
   const unavailableId = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -328,6 +371,16 @@ function StepActions({ step, show, refresh }: Pick<Props, "show" | "refresh"> & 
         </p>
       )}
       <div className="flex flex-wrap gap-3">
+        {step.id === "equipment" && step.missing?.includes("mount") && (
+          <button type="button" className="button" disabled={saving} onClick={() => void act("push_to_only")}>
+            Push-to only
+          </button>
+        )}
+        {step.id === "equipment" && !hasImproveGoTo && (
+          <button type="button" className="button" disabled={saving} onClick={() => void act("with_mount")}>
+            I have a mount
+          </button>
+        )}
         {step.state === "not_done" && (
           <button
             type="button"
