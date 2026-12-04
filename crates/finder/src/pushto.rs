@@ -187,6 +187,10 @@ fn position(target: &Target, time: f64) -> Position {
     }
 }
 
+/// A live pointing more than this many console seconds old is stale: push-to's
+/// guidance, a live frame's freshness and Track's `here` share the rule.
+pub const LIVE_MAX_AGE_S: f64 = 5.0;
+
 /// Apply live freshness regardless of the link's current connection state.
 pub fn guidance_with_source(
     target: &Target,
@@ -197,7 +201,7 @@ pub fn guidance_with_source(
     source: PointingSource,
 ) -> Guidance {
     let mut result = guidance(target, site, min_alt_deg, time, pointing);
-    if source == PointingSource::Live && pointing.is_some_and(|p| time - p.time > 5.0) {
+    if source == PointingSource::Live && pointing.is_some_and(|p| time - p.time > LIVE_MAX_AGE_S) {
         result.stale = Some(true);
         result.turn_deg = None;
         result.tilt_deg = None;

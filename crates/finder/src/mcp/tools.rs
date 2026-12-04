@@ -234,6 +234,9 @@ struct RateArguments {
 #[serde(deny_unknown_fields)]
 struct TrackingArguments {
     on: bool,
+    /// Hold where the finder camera points instead of the session's target.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    here: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     anyway: bool,
 }
@@ -838,7 +841,7 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Move a real telescope by turning Track on for the session's target, or stop all motion by turning it off, as the page's Track toggle does. Turning Track on while it follows a push by hand sends the telescope back to the target.",
+    #[tool(description = "Move a real telescope by turning Track on for the session's target, or stop all motion by turning it off, as the page's Track toggle does. Turning Track on while it follows a push by hand sends the telescope back to the target. With here true, Track holds where the finder camera points (the J2000 place of its latest live solve) at once, with no GoTo, whatever the target, and is refused during an imaging run or a GoTo, with no live solve, or with one more than 5 s old; with on false, here changes nothing.",
         output_schema = object_schema())]
     async fn set_tracking(
         &self,
@@ -850,8 +853,13 @@ impl Console {
                 if let Some(warning) = self.setup_warning("set_tracking", args.anyway).await {
                     return Ok(warning);
                 }
-                api::start_motion(&self.state, "mcp", "set_tracking", || {
-                    api::start_tracking(&self.state)
+                let state = &self.state;
+                api::start_motion(state, "mcp", "set_tracking", || async move {
+                    if args.here {
+                        api::start_tracking_here(state).await
+                    } else {
+                        api::start_tracking(state).await
+                    }
                 })
                 .await
                 .map_err(|error| error.message)?;
