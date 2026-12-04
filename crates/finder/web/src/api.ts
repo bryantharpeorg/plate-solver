@@ -1,6 +1,54 @@
 // The console's JSON API (crates/finder/src/api.rs). Field names and shapes mirror the
 // Rust types they come from; keep the two in step.
 
+export type SessionKind = "visual" | "imaging";
+
+export interface SetupStep {
+  id: string;
+  state: "done" | "not_done" | "skipped";
+  reason: string | null;
+  unavailable: string | null;
+  optional?: boolean;
+  note?: string;
+  check?: string;
+  kept?: { what: string; from: number | null };
+  missing?: string[];
+  checks?: string[];
+  flats?: "present" | "missing";
+}
+
+export interface SetupReset {
+  what: string;
+  name: string;
+  clears: string;
+}
+
+export interface SetupView {
+  kind?: SessionKind;
+  kind_set_at?: number;
+  needs_kind: boolean;
+  simulated: boolean;
+  steps: SetupStep[];
+  next: string | null;
+  counts: { done: number; of: number };
+  resets: SetupReset[];
+  solving_at?: number;
+}
+
+/** Null unless a 200 answer holds an object under setup (FR-002); never throws. */
+export async function getSetup(): Promise<SetupView | null> {
+  try {
+    const response = await fetch("/api/setup");
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as { setup?: unknown } | null;
+    return body?.setup != null && typeof body.setup === "object" && !Array.isArray(body.setup)
+      ? (body.setup as SetupView)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export type Family =
   | "nebula"
   | "planetary_nebula"
