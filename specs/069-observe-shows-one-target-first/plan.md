@@ -75,7 +75,8 @@ crates/finder/web/src/App.tsx                         US1 (`ErrorNote` imported 
                                                       survey), US3 (no first-run, footer, health read;
                                                       the waiting line), US13 (no chip, no picker),
                                                       US14 (live only), US5
-                                                      (Pointing, the line), US6 (More), US17 (rows, Search,
+                                                      (Pointing, the line), US6 (More), US15 (More's
+                                                      `session`), US17 (rows, Search,
                                                       `Next target`), US19 (the slewing line), US10 (the
                                                       banner), US11 (grid)
 crates/finder/web/src/components/TopBar.tsx          US13 (no frame chip)
@@ -186,7 +187,7 @@ in which a target change loses `The second sync failed: …`.
   until US6.
 - **US6**: the chart header (with a target), the field list and the live photo leave `main`'s
   flow for `<ObserveMore …>`, last in `main`; App hands it `stale={showLive && stale}` for the
-  chart header, as today.
+  chart header, as today, and More draws its field list `live`, as App does today.
 - **US15**: App gives `ObserveMore` the session for `TurnTilt` and `TrackReadout` (`stale` is there from US6).
 - **US17**: `NextTargets` gets `rowAction` (`GoTo <id>` or `Choose <id>`, FR-018) and, with no
   target, `Search every target` follows it; the target line gets `onTarget` for `Next target`.
@@ -237,7 +238,11 @@ in which a target change loses `The second sync failed: …`.
   order; `sigma` is App's `session.camera_settings?.sigma ?? 8`, and `stale` is App's
   `showLive && stale`, handed to the chart header as `crates/finder/web/src/App.tsx:229` does today
   (`Pointing stale`, which App.live.test.tsx:156 and :204 and simulate.spec.ts:198 read in More from
-  US6). US15 gives it `session` and draws `TurnTilt` and `TrackReadout` after the chart header (FR-032).
+  US6). Its field list is drawn `live` (More holds only the live report), as
+  `crates/finder/web/src/App.tsx:282` passes `live={showLive}` today, so the named-stars line
+  keeps its `data-named-stars` (`crates/finder/web/src/components/FieldList.tsx:51-52`), which
+  App.calm.test.tsx:85's `namedLine()` reads in More from US6. US15 gives it `session` and draws
+  `TurnTilt` and `TrackReadout` after the chart header (FR-032).
   `TurnTilt({ session, stale })` is exported from `GuidanceBlock.tsx` (US15): the words of
   `crates/finder/web/src/components/GuidanceBlock.tsx:86-89`, which the block stops drawing,
   under the same condition as today's (`crates/finder/web/src/components/GuidanceBlock.tsx:42-76`:
@@ -245,7 +250,8 @@ in which a target change loses `The second sync failed: …`.
   for a pointing whose `source` is `upload` (FR-033). `TrackReadout({ session })` is exported
   from `TrackControl.tsx` (US15) and drawn by it where its `dl` stood while `readout` (default
   true).
-- `GuidanceBlock({ session, stale, onSetup, onChange, onTarget })` (US7, the target line):
+- `GuidanceBlock({ session, stale, onSetup, onChange, onTarget? })` (US7, the target line; `onTarget`
+  optional, US17's, so the tests that render the block bare keep type-checking):
   `<section aria-label={"Target " + name}>` with the `<h1>`, the kind line and the status of
   FR-014; it keeps the push rounding and age wording (`crates/finder/web/src/components/GuidanceBlock.tsx:23-31`, `crates/finder/web/src/components/GuidanceBlock.tsx:103-110`) and `EventTimes`,
   and the classes existing tests read: `text-ink` on the region
@@ -272,7 +278,8 @@ in which a target change loses `The second sync failed: …`.
 - `GoToControl` (US8) gains `label?: string` (default `GoTo`); US18 moves `progressText` and
   its `<p role="status">` (`crates/finder/web/src/components/GoToControl.tsx:8-20`, `crates/finder/web/src/components/GoToControl.tsx:57`) to `GoToCard.tsx`, so GoToControl is the button,
   its refusal and its error.
-- `GoToCard({ session, onChange })` (US18; US19 adds `corrections`): `<section aria-label="GoTo">` for
+- `GoToCard({ session, onChange })` (US18; US19 adds the optional `corrections?`, none drawn
+  without it, so GoToControl.test's bare `GoToCard` keeps type-checking): `<section aria-label="GoTo">` for
   `session.goto` as given (the caller decides whether it is Observe's), with the progress line
   (`progressText` and its `<p role="status">`), `<d>° to go`, the steps, `Counted pointing: alt
   <a>° · az <z>°`, `Going to …` while it runs, `GoTo again` once stopped. The steps' current
@@ -339,7 +346,9 @@ For review r3 (2026-12-04): 063's `frame-pages.spec.ts` 063 US19-S3 in its plan 
 build, and at `main` ef054e68 `GuidancePush.test.tsx`, `GuidanceBlock.test.tsx`,
 `FocusToolPage.test.tsx`, `ToolsPage.tsx`, `console.spec.ts`, `model_docs.rs` and the
 README's GoTo sentences again, with 063's measured rates for the re-cut (plan trap 1).
-Nothing was built or run.
+For reviews r4 and r5 (2026-12-04): `App.tsx`, `App.live.test.tsx`, `App.calm.test.tsx`,
+`FieldList.tsx`, `FramePicker.tsx`, `GuidanceBlock.tsx` and `simulate.spec.ts` at `main`
+ef054e68. Nothing was built or run.
 
 Sizes are estimated from landed page stories, each whole diff with `dist` left out (`git diff
 <parent> <commit> -- . ':(exclude)crates/finder/web/dist' | wc -c`): 055 US5 (936b140d)
@@ -592,7 +601,7 @@ App without the solve state, the restore, the preference and the error note, the
 header's threshold from `camera_settings.sigma`; `unsolved` in the rig (US14-S2 emits it);
 `ObserveLive.test.tsx`; approval 5's edits
 from US14: `App.test.tsx`'s restore test, `SetupPage.test.tsx`, `App.target.test.tsx`, 063's
-`SiteOnStart.test.tsx` 063 US11-S5 and session.spec. About 20 KB (69 %).
+`SiteOnStart.test.tsx` 063 US11-S5 and session.spec. About 22 KB (about 75 %, 69-79 %).
 
 ## User Story 5 - The region Pointing
 
@@ -650,7 +659,7 @@ so `dist` is not rebuilt). About 11 KB (38 %).
 `GoToCard`, `observeGoTo` and `progressText` (moved from `GoToControl`); in the target line
 the card, the done line and `GoTo again`, and no `GoTo <name>` while it runs (FR-020, FR-022,
 FR-023); the GoTos, HALTED and the second sync in the rig; `GoToCard.test.tsx`; approval 10's
-edits. About 20.5 KB (70 %).
+edits. About 21 KB (70-75 %).
 
 ## User Story 19 - Cancel, the corrections and the chart's pause
 
@@ -777,14 +786,14 @@ They bind every story.
    | US8 | 13.5 | 46 | code 2.8, SATURN 0.7, two scenarios 4.0, nine hunks 5.85 |
    | US17 | 17 | 58 | code 5.0, PUSHED 0.6, five scenarios (S2 and S4 long) 8.8, four hunks 2.6 |
    | US9 | 11 | 38 | Rust code 2.5 and `mod.rs` 0.3, the Rust test 5.5, the README 0.9, `model_docs.rs` 0.65, `api.ts`'s types 1.0 |
-   | US18 | 20.5-22.5 | 70-77 | `GoToCard` with `observeGoTo` and the steps 3.1-3.9, GoToControl's moved lines 1.35, the target line 2, six GoTo fixtures with `destination`, `counted` and `target_id` 3-3.6, four scenarios 7.6, approval 10's edits 3.3 |
+   | US18 | 20.5-22 | 70-75 | `GoToCard` with `observeGoTo` and the steps 3.1-3.9, GoToControl's moved lines 1.35, the target line 2, six GoTo fixtures with `destination`, `counted` and `target_id` 3-3.6, four scenarios 7.6, approval 10's edits 3.3 |
    | US19 | 11 | 38 | `useCorrections`, `Cancel GoTo` and the slewing line about 3.4, three scenarios 5.45, hunks about 2 |
    | US10 | 12 | 41 | code 3.9, A1 to A4 1.2, four scenarios 6.9 |
    | US11 | 15.5 | 53 | the grid 1.4, the config 1.3, `e2e/observe.ts` 2.1, six browser tests about 10.6 |
    | US12 | 17 | 58 | drafted 13 KB × 1.39 (063's docs stories measured 16.7 to 19) |
 
-   All but US1 (about 76 %), US14 and US18 (each about 75 %, ranges 69-79 % and 70-77 %) are
-   at or under 75 %; all three are under 81 % and probed (§ Prerequisites 5), which measures them. A probe story must measure under 29,127 B (1.35
+   All but US1 (about 76 %) and US14 (about 75 %, 69-79 %) are at or under 75 %, US18 at 70-75 %;
+   all three are under 81 % and probed (§ Prerequisites 5), which measures them. A probe story must measure under 29,127 B (1.35
    times it under the line); one over it is cut again by the seat before the flip. US4 edits
    the browser tests whose subject, the stored frame, moves to Testing with their helper,
    before US14 stops `/` restoring it; each passes at both tips (trap 4).
@@ -1034,8 +1043,9 @@ They bind every story.
 - **The corrections' log** (US19) is the page's: a reload starts it from the read it meets, and a GoTo
   whose error repeats a value lists it once. The card itself survives a reload (the server
   keeps a finished progress until the next GoTo or a change of target; US9, US18).
-- **The re-cut's parts close to the line** (trap 1): US18 at about 70 % and US14 at about
-  69 % are estimates; a probe or a build over 75 % is cut again by the seat.
+- **The re-cut's parts close to the line** (trap 1): US14 at about 75 % (69-79 %) and US18
+  at 70-75 % are estimates; both are probed, and a probe that measures a story over 29,127 B
+  (1.35 times it over the line) is cut again by the seat before the flip.
 - **One more request every 5 s per window** for the activity, on every page.
 - **The steady dots' size** (decision 2) is the boards'; the field night judges it.
 - **Two `On target` lines once a GoTo is done**: the status (the live separation) and the
@@ -1289,7 +1299,7 @@ stories:
       - path: crates/finder/web/e2e/console.spec.ts
         status: existing
         disposition: replace
-        assertion: "the device-frame test loads /tools itself (no press of the bar's Observe), uploads in Testing and finds Taurus and M45 there"
+        assertion: "the device-frame test loads /tools itself (no press of the bar's Observe), uploads in Testing through the open dialog Choose a frame's file input and finds Taurus and M45 there"
         decision: "spec.md:US3-S3"
       - path: crates/finder/web/e2e/live-off.spec.ts
         status: existing

@@ -32,6 +32,9 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # 6 majors, 10 minors): 063's `frame-pages.spec.ts` 063 US19-S3 joins US3's edits, approval 8
 # reads `crates/finder/web/src/components/GuidancePush.test.tsx:105`, and US4, US6, US7, US8 and US9, over the line at 063's
 # measured rates, are cut into eleven stories (US14 to US19 new): nineteen in one chain.
+# Folded on 2026-12-04 by the seat with cynical reviews r4 and r5 (no blocker; 3 majors, 7
+# minors): US6's More hands its chart header `stale` and draws its field list `live`, as App
+# does today; approval 4's device-frame edit picks the file in the open dialog.
 ---
 
 # Feature Specification: Observe Shows One Target First
@@ -298,6 +301,23 @@ chose changes:
   every 069 mention of a 063 story or scenario reads `063 USn`; console.spec's phone test
   is retitled for its new subject (approval 5); twelve cites corrected (six drifted, three
   loose, three that said more than their code).
+
+### Session 2026-12-04 (cynical reviews r4 and r5, folded by the seat)
+
+Narrow reviews of the re-cut (r4: 2 majors, 4 minors; r5: 1 major, 3 minors). No behaviour
+the owner chose changes:
+
+- **US6's More carries what today's chart header and field list are given** (FR-011): the
+  chart header's `stale` (`Pointing stale`, which App.live.test.tsx and simulate.spec.ts read
+  in More from US6) and the field list's `live` (its named-stars line, which
+  App.calm.test.tsx reads). Neither waits for US15.
+- **Approval 4 (US3), `crates/finder/web/e2e/console.spec.ts:139-147`**: the file is chosen in
+  the open dialog `Choose a frame`, because App's own closed frame picker holds a second file
+  input at `/tools` until US13.
+- **The rest**: US14 adds the `unsolved` fixture its US14-S2 emits; the corrections' list is
+  kept by the target line, which stays mounted when the card leaves at done; props a later
+  story adds (`corrections`, `onTarget`) are optional; US14 is sized at about 75 % and US18 at
+  70-75 %, both probed; wording.
 
 ## Owner decisions
 
@@ -1917,8 +1937,8 @@ US12:
 ```
 
 Nineteen stories, each estimated under 60 % of 65,536 B (39,321 B) at 1.35 times its estimate,
-all but US1 (about 76 % of that line), US14 and US18 (each about 75 %) at or under 75 % of it,
-those three probed (plan.md § Plan traps 1),
+all but US1 (about 76 % of that line) and US14 (about 75 %) at or under 75 % of it,
+both probed (plan.md § Plan traps 1),
 merged in this order
 (US1, US2, US3, US13, US4, US14, US5, US6, US15, US7, US16, US8, US17, US9, US18, US19, US10,
 US11, US12): Testing on Tools; the steady dots and the survey's removal; the first-run card and

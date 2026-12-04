@@ -24,7 +24,7 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   6 and 10 on 2026-12-03); the approvals are given by the flip;
 - a cynical review, then, after 063 lands, probe builds of US1, US2, US4, US14, US16, US9,
   US18, US19, US10 and US11 from this text (plan.md § Prerequisites 5 names each one's
-  trigger), folded: review rounds 1 and 2 folded 2026-12-03 and round 3 on 2026-12-04, probes
+  trigger), folded: review rounds 1 and 2 folded 2026-12-03 and rounds 3 to 5 on 2026-12-04, probes
   not yet;
 - no operator-staged file is needed: met (every session and answer a test reads is written in
   the test or in its shared fixture module).
@@ -254,7 +254,8 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   button `More` and, while open, the region `More` with the chart header (level 2, its
   threshold the session's `camera_settings.sigma`, else 8, its `stale` App's `showLive && stale` as
   `crates/finder/web/src/App.tsx:229` passes it today, and no `Try again`), the field
-  list and the live photo; in `crates/finder/web/src/App.tsx`, move the chart header (with a
+  list drawn `live` (as `crates/finder/web/src/App.tsx:282` draws it, so App.calm.test.tsx's
+  `[data-named-stars]` line stays) and the live photo; in `crates/finder/web/src/App.tsx`, move the chart header (with a
   target), the field list and the live photo into More, last in `main`. Leave the turn and
   tilt in the target block and Track's readout in Track until US15. Edit
   `crates/finder/web/src/App.live.test.tsx`, `crates/finder/web/src/App.calm.test.tsx`,
@@ -280,7 +281,7 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
   `crates/finder/web/src/components/TrackControl.tsx`, export `TrackReadout` and the optional
   `readout` (FR-012); in `crates/finder/web/src/components/ObserveMore.tsx`, take `session`
   (it has `stale` from T023) and draw `TurnTilt` and `TrackReadout` after the chart header (FR-032); in
-  `crates/finder/web/src/App.tsx`, pass them. Edit `crates/finder/web/src/App.live.test.tsx`,
+  `crates/finder/web/src/App.tsx`, pass it. Edit `crates/finder/web/src/App.live.test.tsx`,
   `crates/finder/web/src/components/ImagingCameraSection.test.tsx`,
   `crates/finder/web/src/components/GuidanceBlock.test.tsx`,
   `crates/finder/web/src/components/GuidancePush.test.tsx`,
@@ -298,7 +299,7 @@ description: "Task list for 069-observe-shows-one-target-first: Observe Shows On
 - [ ] T028 [US7] In `crates/finder/web/src/test/observe.ts`, add the guidances BELOW, LOW,
   NEVER, SUN and NOSITE and the event times as spec.md defines them; create
   `crates/finder/web/src/components/ObserveTarget.test.tsx` with US7-S1, US7-S2 and US7-S3.
-  Before T029 they fail: the region is named `Target <id> · <common names>` (for M42,
+  Before T029 they fail: the region is named `Target <messier ?? id> · <common names>` (for M42,
   `Target M42 · Great Orion Nebula, Orion Nebula`, `crates/finder/web/src/components/GuidanceBlock.tsx:33-37`), not US7-S1's
   exact `Target M42`, and the status words differ.
 
