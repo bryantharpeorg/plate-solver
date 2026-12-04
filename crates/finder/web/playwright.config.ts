@@ -31,8 +31,16 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: externalURL ?? consoleURL, browserName: "chromium" },
   projects: [
+    { name: "kind-default", testMatch: "**/kind.setup.ts", use: { baseURL: externalURL ?? consoleURL } },
+    ...(externalURL
+      ? []
+      : [
+          { name: "kind-session", testMatch: "**/kind.setup.ts", use: { baseURL: sessionURL } },
+          { name: "kind-simulate", testMatch: "**/kind.setup.ts", use: { baseURL: simulateURL } },
+        ]),
     {
       name: "default",
+      dependencies: ["kind-default"],
       testIgnore: [
         "**/session.spec.ts",
         "**/simulate.spec.ts",
@@ -56,7 +64,7 @@ export default defineConfig({
       testMatch: "**/session.spec.ts",
       use: { baseURL: externalURL ?? sessionURL },
       // An explicit URL shares one server: finish the existing suite before edits.
-      dependencies: externalURL ? ["default"] : [],
+      dependencies: externalURL ? ["default"] : ["kind-session"],
     },
     {
       name: "simulate",
@@ -78,7 +86,7 @@ export default defineConfig({
       ],
       workers: 1,
       use: { baseURL: externalURL ?? simulateURL },
-      dependencies: externalURL ? ["session"] : [],
+      dependencies: externalURL ? ["session"] : ["kind-simulate"],
     },
   ],
   webServer: externalURL
