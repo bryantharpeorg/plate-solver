@@ -455,7 +455,9 @@ chart there is about 327 px tall, not the square samples' 416. The owner's answe
 top (US6-S5); (2) below 40rem the coordinates card drops its field line and `Solved in`,
 keeping `Pointing stale` (FR-048); (3) below 40rem the legend sits behind a `Layers` button
 in a corner of the chart, which opens the chips over the chart: the owner rarely changes
-them (FR-049, US6-S6). From 40rem nothing changes. Measured with (2) on that build at 448 by
+them (FR-049, US6-S6). Of two mock-ups of the open panel (a menu under the button framed by
+the card's double rule, or a bottom sheet like the frame picker's), the owner chose the menu
+(A). From 40rem nothing changes. Measured with (2) on that build at 448 by
 838 with a 4:3 frame, the card is 171 px tall and the chart ends 133 px above the page bar.
 These answers add owner approval 9 and grow US6; the story restarts with them.
 
@@ -1246,9 +1248,11 @@ status read is US22's (cut by the re-estimate of 2026-12-03). The phone's card a
 6. **Given** the same console, frame and 448 by 838 viewport, **When** the test presses
    `Layers`, then the chip `Centroids`, then presses Escape, then turns night mode on and
    presses `Layers` again, and last opens the same frame at 1440 by 900, **Then** it asserts
-   after the first press `aria-expanded="true"`, the group `Show on the chart` visible and
-   inside the viewport above the top of `Pages`, and the chart's top and bottom unchanged
-   within 1 px; after the chip press its `aria-pressed` the opposite of before; after Escape
+   after the first press `aria-expanded="true"`, the group `Show on the chart` visible, inside
+   the chart's box within 1 px and above the top of `Pages`, holding the visible heading
+   `Show on the chart` and its layers' buttons each at least 44 px tall and as wide as the
+   group's widest within 1 px, and the chart's top and bottom unchanged within 1 px; after the
+   chip press its `aria-pressed` the opposite of before; after Escape
    the group hidden and `aria-expanded="false"`; at night with the chips open, a screenshot
    with no off-red pixel (`offRed` 0); and at 1440 no button `Layers`, the group visible, and the texts `Field `
    and `Solved in` visible in the card.
@@ -2472,9 +2476,16 @@ renamed tests owner approval 2 gives US26, under `npm test`; its renamed browser
 - **FR-049**: Below 40rem the chart's legend, the group `Show on the chart`, SHALL be hidden
   until a button `Layers`, in a corner of the chart and inside its box, is pressed. `Layers`
   SHALL carry `aria-expanded` and `aria-controls` naming the group. Its press SHALL show the
-  group over the chart, moving nothing on the page, and a second press or Escape SHALL hide it;
-  the chips SHALL act as before. From 40rem the group SHALL show as today and `Layers` SHALL
-  not (the owner, 2026-12-04; US6-S5, US6-S6).
+  group as a menu under the button, over the chart and inside its box, moving nothing on the
+  page (the owner's choice A, 2026-12-04): framed by the coordinates card's double rule
+  (`ChartHeader`'s `Frame`: an ink border, 3 px of paper, an ink border) on the paper colour;
+  first the heading `Show on the chart` in the card's small-caps label style (that of `RA` and
+  `J2000`); then one row per layer, parted by the rule colour, each as wide as the menu and at
+  least 44 px tall, holding a check box that shows whether the layer is on, the layer's swatch,
+  its name, and its count at the row's right end. The rows SHALL be the chips' own buttons with
+  their `aria-pressed`, so they act as before. A second press of `Layers` or Escape SHALL hide
+  the menu. From 40rem the group SHALL show as today, as chips under the chart, and `Layers`
+  SHALL not (US6-S5, US6-S6).
 
 ### Key Entities
 

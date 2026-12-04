@@ -469,8 +469,10 @@ description: "Task list for 063-console-pages-share-a-frame: The Console's Pages
   no `Solved in` while fresh, `Pointing stale` kept (FR-048); in
   `crates/finder/web/src/components/Chart.tsx`, below 40rem the group `Show on the chart`
   hidden by class until a `Layers` button in a corner of the chart, inside its box, with
-  `aria-expanded` and `aria-controls`, shows it over the chart; a second press or Escape hides
-  it; from 40rem the group as today and no `Layers` (FR-049); then rebuild
+  `aria-expanded` and `aria-controls`, shows it as the owner's menu A under the button: the
+  card's double rule, the small-caps heading `Show on the chart`, the chips' own buttons as
+  full-width rows at least 44 px tall with a check box, swatch, name and count; a second press
+  or Escape hides it; from 40rem the group as today and no `Layers` (FR-049); then rebuild
   `crates/finder/web/dist`.
 - [ ] T048 [US6] Run the `lint` and `test` gates, the console's first-screen browser tests
   among them with approval 9's edits alone, then commit the green story with `dist` (FR-028,

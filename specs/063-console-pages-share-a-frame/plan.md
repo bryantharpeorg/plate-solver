@@ -899,11 +899,16 @@ under the top bar's row; the status bar's 2rem; T2 and T3 in `e2e/frame.ts`;
 US6-S4. The owner's answers of 2026-12-04 (spec.md § Clarifications) add, below 40rem
 (Tailwind's `sm`): `ChartHeader` hides the field line and `Solved in` while fresh
 (`Pointing stale` stays; FR-048), and `Chart`'s legend is hidden until a `Layers` button in a
-corner of the chart, inside its box, opens it over the chart (FR-049). Hide by class only,
-for example `hidden sm:flex` on the one group with `Layers` `sm:hidden` toggling it, so the
-chips stay one group named `Show on the chart` and the unit tests that press them keep
-their tree; the opened group is placed over the chart (absolute in the chart's box), so the
-page does not move. `observe-phone.spec.ts`, new, with US6-S5 and US6-S6 at 448 by 838 on the
+corner of the chart, inside its box, opens it as a menu under the button (FR-049, the
+owner's choice A): the card's double rule (`ChartHeader.tsx`'s `Frame`, `border border-ink
+p-[3px]` around `border border-ink`) on `--color-paper`; the heading in the card's label
+style (`text-sm font-semibold tracking-[0.12em] text-ink-2 uppercase`); then the chips' own
+buttons as rows below 40rem (full width, at least 2.75rem tall, `border-t` in the rule colour,
+a check box drawn from `aria-pressed`, the swatch, the name, `chip-count` pushed right), and
+as today's chips from 40rem. Hide by class only, for example `hidden sm:flex` on the one
+group with `Layers` `sm:hidden` toggling it, so the chips stay one group named `Show on the
+chart` and the unit tests that press them keep their tree; the open menu is absolute in the
+chart's box, so the page does not move. `observe-phone.spec.ts`, new, with US6-S5 and US6-S6 at 448 by 838 on the
 `default` console with `jan1_g90_e100ms.jpg` (1280 by 960), using `e2e/frame.ts`'s
 `offRed`, `fits` and `enableNight` without changing them; approval 9's three edits. The
 first attempt measured 15.4 KB raw (14.2 KB without `dist`); estimate 25 KB (the card 0.6,
@@ -2444,7 +2449,7 @@ stories:
       - path: crates/finder/web/e2e/observe-phone.spec.ts
         status: new
         disposition: add
-        assertion: "same at 448 x 838: Layers pressed -> aria-expanded true, the group visible above Pages' top, the chart's top and bottom unchanged within 1 px; Centroids pressed -> aria-pressed flipped; Escape -> group hidden, aria-expanded false; night with the chips open -> no off-red pixel; at 1440 x 900 no Layers, the group visible, Field and Solved in visible"
+        assertion: "same at 448 x 838: Layers pressed -> aria-expanded true, the group visible inside the chart's box and above Pages' top, with the heading Show on the chart and its layer buttons each >= 44 px tall and as wide as the widest within 1 px, the chart's top and bottom unchanged within 1 px; Centroids pressed -> aria-pressed flipped; Escape -> group hidden, aria-expanded false; night with the chips open -> no off-red pixel; at 1440 x 900 no Layers, the group visible, Field and Solved in visible"
         decision: "spec.md:US6-S6"
       - path: crates/finder/web/e2e/console.spec.ts
         status: existing
