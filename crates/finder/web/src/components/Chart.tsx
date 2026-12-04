@@ -130,6 +130,19 @@ export function Chart({ report: newest, imageUrl, label, busy, layers, onLayers,
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const [picked, setPicked] = useState<Picked>(null);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const layersId = useId();
+  const layersButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!layersOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setLayersOpen(false);
+      layersButton.current?.focus();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [layersOpen]);
   const clip = useId();
   const measure = useMeasure();
 
@@ -273,8 +286,10 @@ export function Chart({ report: newest, imageUrl, label, busy, layers, onLayers,
 
   return (
     <figure
-      className="chart lg:mx-auto lg:max-w-[calc((100dvh-7rem-var(--frame-top)-var(--page-bar))*var(--chart-aspect))]"
-      style={{ "--chart-aspect": b.width / b.height } as CSSProperties}
+      className="chart relative lg:mx-auto lg:max-w-[calc((100dvh-7rem-var(--frame-top)-var(--page-bar))*var(--chart-aspect))]"
+      style={
+        { "--chart-aspect": b.width / b.height, "--chart-inset": session?.target ? "1.25rem" : "0rem" } as CSSProperties
+      }
     >
       {/* Leave room for guidance on a phone while keeping the legend at full width. */}
       <div ref={box} className={session?.target ? "max-sm:mx-5" : undefined}>
@@ -310,11 +325,31 @@ export function Chart({ report: newest, imageUrl, label, busy, layers, onLayers,
           )}
         </svg>
       </div>
-      <figcaption className="mt-2.5 min-h-11 sm:mx-[30px] sm:mt-3">
+      <button
+        ref={layersButton}
+        type="button"
+        className="chip absolute top-2 right-[calc(var(--chart-inset)+0.5rem)] sm:hidden"
+        aria-expanded={layersOpen}
+        aria-controls={layersId}
+        onClick={() => {
+          setPicked(null);
+          setLayersOpen(!layersOpen);
+        }}
+      >
+        Layers
+      </button>
+      <figcaption className={`${picked ? "mt-2.5 min-h-11" : ""} sm:mx-[30px] sm:mt-3 sm:min-h-11`}>
         {picked ? (
           <PickedLine picked={picked} />
         ) : (
-          <Legend report={report} layers={{ ...layers, detected: showDetected }} fixed={!solved} onLayers={onLayers} />
+          <Legend
+            id={layersId}
+            open={layersOpen}
+            report={report}
+            layers={{ ...layers, detected: showDetected }}
+            fixed={!solved}
+            onLayers={onLayers}
+          />
         )}
       </figcaption>
     </figure>
@@ -726,11 +761,15 @@ function Swatch({ layer, families }: { layer: keyof Layers; families: Family[] }
 }
 
 function Legend({
+  id,
+  open,
   report,
   layers,
   fixed,
   onLayers,
 }: {
+  id: string;
+  open: boolean;
   report: SolveReport;
   layers: Layers;
   /** Unsolved: the detected stars are all there is, so they stay on. */
@@ -752,23 +791,43 @@ function Legend({
         { key: "detected", label: "Centroids", count: report.detected.length },
       ];
   return (
-    <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Show on the chart">
-      {items
-        .filter((item) => item.count > 0 || item.key === "detected")
-        .map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className="chip"
-            aria-pressed={layers[item.key]}
-            disabled={fixed}
-            onClick={() => onLayers({ ...layers, [item.key]: !layers[item.key] })}
-          >
-            <Swatch layer={item.key} families={families} />
-            {item.label}
-            <span className="chip-count">{item.count}</span>
-          </button>
-        ))}
+    <div
+      id={id}
+      role="group"
+      aria-label="Show on the chart"
+      className={`${open ? "block" : "hidden"} absolute top-13 right-[calc(var(--chart-inset)+0.5rem)] z-10 max-h-[calc(100%-3.75rem)] w-60 max-w-[calc(100%-2*var(--chart-inset)-1rem)] overflow-y-auto border border-ink bg-paper p-[3px] sm:static sm:flex sm:max-h-none sm:w-auto sm:max-w-none sm:flex-wrap sm:gap-2 sm:overflow-visible sm:border-0 sm:bg-transparent sm:p-0`}
+    >
+      <div className="border border-ink sm:contents">
+        <h2 className="px-2 py-1 text-sm font-semibold tracking-[0.12em] text-ink-2 uppercase sm:hidden">
+          Show on the chart
+        </h2>
+        <div className="contents">
+          {items
+            .filter((item) => item.count > 0 || item.key === "detected")
+            .map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className="chip max-sm:min-h-11 max-sm:w-full max-sm:border-0 max-sm:border-t max-sm:border-solid max-sm:border-rule"
+                aria-pressed={layers[item.key]}
+                disabled={fixed}
+                onClick={() => onLayers({ ...layers, [item.key]: !layers[item.key] })}
+              >
+                <Swatch layer={item.key} families={families} />
+                <span
+                  aria-hidden="true"
+                  className="order-first grid size-4 shrink-0 place-items-center border border-current sm:hidden"
+                >
+                  {layers[item.key] && (
+                    <span className="size-2 border-b-2 border-l-2 border-current -rotate-45 -translate-y-px" />
+                  )}
+                </span>
+                {item.label}
+                <span className="chip-count max-sm:ml-auto">{item.count}</span>
+              </button>
+            ))}
+        </div>
+      </div>
     </div>
   );
 }

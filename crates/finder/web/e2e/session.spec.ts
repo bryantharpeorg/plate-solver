@@ -85,9 +85,8 @@ for (const [width, height] of [
       const guidance = page.getByRole("region", { name: /^Target M78/ });
       const title = page.getByRole("region", { name: "Orion", exact: true });
       const chart = page.getByRole("img", { name: /^Chart of/ });
-      const legend = page.getByRole("group", { name: "Show on the chart" });
       let bottom = 0;
-      for (const locator of [guidance, title, chart, legend]) {
+      for (const locator of [guidance, title, chart]) {
         await expect(locator).toBeInViewport({ ratio: 1 });
         const bounds = await box(locator);
         // CSS-pixel bounds, with no clipping or overlap tolerance (FR-033).
@@ -99,6 +98,14 @@ for (const [width, height] of [
         bottom = bounds.y + bounds.height;
         expect(bottom).toBeLessThanOrEqual(height);
       }
+      const layers = page.getByRole("button", { name: "Layers", exact: true });
+      await expect(layers).toBeInViewport({ ratio: 1 });
+      const control = await box(layers);
+      const image = await box(chart);
+      expect(control.x).toBeGreaterThanOrEqual(image.x - 1);
+      expect(control.y).toBeGreaterThanOrEqual(image.y - 1);
+      expect(control.x + control.width).toBeLessThanOrEqual(image.x + image.width + 1);
+      expect(control.y + control.height).toBeLessThanOrEqual(image.y + image.height + 1);
       const roster = page.getByText("Alnilam, Alnitak, Mintaka", { exact: true }).first().locator("xpath=../..");
       expect((await box(roster)).y).toBeGreaterThan(bottom);
     });
