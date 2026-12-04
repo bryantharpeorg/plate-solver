@@ -1,3 +1,4 @@
+import { V } from "./test/frame";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -13,6 +14,7 @@ function serve(initial: Target | null = SESSION.target ?? null) {
   let target = initial;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === "/api/setup") return new Response(JSON.stringify(V));
     if (url === "/api/session") {
       if (init?.method === "PUT") target = JSON.parse(String(init.body)).target === null ? null : M31;
       return new Response(JSON.stringify({ ...SESSION, target }));

@@ -1,3 +1,4 @@
+import { V } from "./test/frame";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -47,6 +48,7 @@ function serve(initial: ObservingSession = CONNECTED) {
   const started = Date.now();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url === "/api/setup") return new Response(JSON.stringify(V));
     const body =
       url === "/api/session"
         ? { ...session, time: (session.time ?? TIME) + (Date.now() - started) / 1000 }
