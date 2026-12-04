@@ -1,14 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  deleteOverride,
+  getOverrides,
   postSetupReset,
   postSetupStep,
   putSetupKind,
   resetModel,
+  type FinderOverride,
   type ObservingSession,
   type SessionKind,
   type SetupStep,
   type SetupView,
 } from "../api";
+import { FieldWarning } from "./FieldWarning";
 import { PageLink } from "./PageLink";
 import { SiteSection } from "./SiteSection";
 import { mountMayMove } from "./StopButton";
@@ -165,6 +169,7 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
                           <EquipmentSite session={session} refresh={refresh} />
                         </>
                       )}
+                      {step.id === "first_solve" && <FirstSolve session={session} onNavigate={onNavigate} />}
                       <StepActions
                         step={step}
                         show={show}
@@ -244,6 +249,63 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
         </dialog>
       )}
     </main>
+  );
+}
+
+const finderSettings: Record<string, { name: string; unit: string }> = {
+  "finder_camera.exposure_ms": { name: "Exposure", unit: " ms" },
+  "finder_camera.gain": { name: "Gain", unit: "" },
+  "finder_camera.sigma": { name: "Detection threshold", unit: " σ" },
+};
+
+function FirstSolve({ session, onNavigate }: Pick<Props, "session" | "onNavigate">) {
+  const [overrides, setOverrides] = useState<FinderOverride[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void getOverrides().then((view) => {
+      if (active) setOverrides(view);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const restore = async (setting: string) => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteOverride(setting);
+      setOverrides(await getOverrides());
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The setting could not be restored.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <PageLink href="/" onNavigate={onNavigate} className="link">
+        Open Observe to watch it
+      </PageLink>
+      <FieldWarning field={session.field} />
+      {overrides?.map((entry) => {
+        if (entry?.override !== true || !Object.hasOwn(finderSettings, entry.setting)) return null;
+        const { name, unit } = finderSettings[entry.setting]!;
+        const format = (value: number | "auto") => (value === "auto" ? "automatic" : `${value}${unit}`);
+        const recommended = entry.recommended === "auto" ? (entry.auto_now ?? "auto") : entry.recommended;
+        return (
+          <div key={entry.setting} className="space-y-2">
+            <p>{`${name} ${format(entry.value)} · yours · recommended ${format(recommended)}`}</p>
+            <button type="button" className="button" disabled={saving} onClick={() => void restore(entry.setting)}>
+              Use recommended {name.toLowerCase()}
+            </button>
+          </div>
+        );
+      })}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 

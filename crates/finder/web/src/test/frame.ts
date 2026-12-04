@@ -11,6 +11,15 @@ const base = track.base as unknown as ObservingSession;
 export const paired: ObservingSession = { ...base, mount: { ...base.mount!, moving: false } };
 export const unpaired: ObservingSession = { site: { lat_deg: 40, lon_deg: -75 }, min_alt_deg: 15, target: null };
 
+export const O = {
+  overrides: [
+    { setting: "finder_camera.exposure_ms", value: 1000, recommended: "auto", override: true, auto_now: 400 },
+    { setting: "finder_camera.gain", value: "auto", recommended: "auto", override: false },
+    { setting: "finder_camera.sigma", value: 5, recommended: 8, override: true },
+  ],
+  held: null,
+};
+
 export const R: SetupReset[] = [
   { what: "setup", name: "Start setup again", clears: "Re-opens every step. Clears nothing." },
   { what: "aim_point", name: "Forget aim point", clears: "Clears the aim point and its aim readings." },
