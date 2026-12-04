@@ -7,24 +7,34 @@ import {
   putSetupKind,
   resetModel,
   type FinderOverride,
+  type LiveReport,
   type ObservingSession,
   type SessionKind,
   type SetupStep,
   type SetupView,
 } from "../api";
+import { useImaging } from "../useImaging";
+import { AimTap } from "./AimTap";
+import { AlignmentBlock } from "./AlignmentBlock";
+import { CalibrationBlock } from "./CalibrationBlock";
 import { FieldWarning } from "./FieldWarning";
+import { FocusTool } from "./FocusTool";
+import { MountSection } from "./MountSection";
 import { PageLink } from "./PageLink";
 import { SiteSection } from "./SiteSection";
 import { mountMayMove } from "./StopButton";
+import { TrackControl } from "./TrackControl";
 import type { SessionEdit } from "../useSession";
 
 interface Props {
   session: ObservingSession;
+  live: LiveReport | null;
   setup: SetupView | null;
   show: (view: SetupView) => void;
   refresh: () => Promise<void>;
   onNavigate: (href: string) => void;
   onKind: () => void;
+  onSession: () => void;
 }
 
 const stepNames: Record<string, string> = {
@@ -42,7 +52,28 @@ const kinds: { kind: SessionKind; name: string; line: string }[] = [
   { kind: "imaging", name: "Imaging session", line: "The imaging camera at the focuser" },
 ];
 
-export function StartPage({ session, setup, show, refresh, onNavigate, onKind }: Props) {
+export function StartPage(props: Props) {
+  // Keep the imaging reader mounted for the imaging session, including while
+  // its cards are closed. Visual sessions never mount it.
+  return props.session.session_kind === "imaging" ? <ImagingStartPage {...props} /> : <StartBody {...props} />;
+}
+
+function ImagingStartPage(props: Props) {
+  const imaging = useImaging();
+  return <StartBody {...props} imaging={imaging} />;
+}
+
+function StartBody({
+  session,
+  live,
+  setup,
+  show,
+  refresh,
+  onNavigate,
+  onKind,
+  onSession,
+  imaging,
+}: Props & { imaging?: ReturnType<typeof useImaging> }) {
   const id = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +201,30 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
                         </>
                       )}
                       {step.id === "first_solve" && <FirstSolve session={session} onNavigate={onNavigate} />}
+                      {step.id === "finder_focus" && <FocusTool camera="finder" view={null} refresh={refresh} />}
+                      {step.id === "improve_goto" && <MountSection session={session} onChange={onSession} />}
+                      {step.id === "imaging_focus" && (
+                        <>
+                          <FocusTool
+                            camera="imaging"
+                            view={imaging?.view ?? null}
+                            refresh={imaging?.refresh ?? refresh}
+                          />
+                          <TrackControl session={session} onChange={onSession} />
+                        </>
+                      )}
+                      {step.id === "line_up" &&
+                        (session.session_kind === "imaging" ? (
+                          <AlignmentBlock view={imaging?.view ?? null} refresh={imaging?.refresh ?? refresh} />
+                        ) : (
+                          <AimTap session={session} live={live} />
+                        ))}
+                      {step.id === "darks_flats" &&
+                        (imaging?.view?.calibration ? (
+                          <CalibrationBlock calibration={imaging.view.calibration} onChange={imaging.refresh} />
+                        ) : (
+                          <p className="quiet">The darks and flats show here once the imaging camera is ready.</p>
+                        ))}
                       <StepActions
                         step={step}
                         show={show}

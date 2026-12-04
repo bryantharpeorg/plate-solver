@@ -135,8 +135,25 @@ function FinderAid() {
   );
 }
 
-export function FocusTool({ view, refresh }: { view: ImagingView | null; refresh: () => Promise<void> | void }) {
-  const [camera, setCamera] = useState("finder");
+export function FocusTool({
+  view,
+  refresh,
+  camera,
+}: {
+  view: ImagingView | null;
+  refresh: () => Promise<void> | void;
+  camera?: "finder" | "imaging";
+}) {
+  const [selected, setCamera] = useState("finder");
+  const aid =
+    (camera ?? selected) === "finder" ? (
+      <FinderAid />
+    ) : view?.focus != null ? (
+      <FocusBlock view={view} refresh={refresh} />
+    ) : (
+      <p className="quiet">The imaging camera's focus aid shows here once the imaging camera is ready.</p>
+    );
+  if (camera) return aid;
   return (
     <section aria-labelledby="focus-tool-title" className="space-y-3">
       <h2 id="focus-tool-title" className="section-title">
@@ -146,7 +163,7 @@ export function FocusTool({ view, refresh }: { view: ImagingView | null; refresh
         <span className="text-sm font-semibold text-ink-2">Camera</span>
         <select
           aria-label="Camera"
-          value={camera}
+          value={selected}
           onChange={(e) => setCamera(e.target.value)}
           className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
@@ -154,13 +171,7 @@ export function FocusTool({ view, refresh }: { view: ImagingView | null; refresh
           <option value="imaging">Imaging camera</option>
         </select>
       </label>
-      {camera === "finder" ? (
-        <FinderAid />
-      ) : view?.focus != null ? (
-        <FocusBlock view={view} refresh={refresh} />
-      ) : (
-        <p className="quiet">The imaging camera's focus aid shows here once the imaging camera is ready.</p>
-      )}
+      {aid}
     </section>
   );
 }

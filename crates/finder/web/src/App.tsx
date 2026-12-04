@@ -222,11 +222,13 @@ export function App() {
       {showStart ? (
         <StartPage
           session={session}
+          live={live}
           setup={setup}
           show={show}
           refresh={refreshSetup}
           onNavigate={navigate}
           onKind={kindChanged}
+          onSession={changed}
         />
       ) : path === "/setup" ? (
         <SetupPage

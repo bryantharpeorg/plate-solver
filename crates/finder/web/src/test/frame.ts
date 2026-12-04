@@ -3,13 +3,50 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { vi } from "vitest";
 import { App } from "../App";
-import type { ObservingSession, SetupReset, SetupView } from "../api";
+import type { ImagingView, ObservingSession, SetupReset, SetupView } from "../api";
 import { SIMILAR_M42 } from "./fixtures";
 import track from "./fixtures/session-track.json";
 
 const base = track.base as unknown as ObservingSession;
 export const paired: ObservingSession = { ...base, mount: { ...base.mount!, moving: false } };
 export const unpaired: ObservingSession = { site: { lat_deg: 40, lon_deg: -75 }, min_alt_deg: 15, target: null };
+
+// 063's imaging views: 031 US1-S1's READY, as saved in CalibrationBlock's
+// compatibility fixture, then with the focus and calibration views present.
+export const bareImaging: ImagingView = {
+  state: "ready",
+  camera: {
+    model: "simulated imaging camera",
+    serial: "SIM-0001",
+    width: 1236,
+    height: 822,
+    pixel_um: 19.12,
+    bits: 16,
+    bayer: "RGGB",
+    exposure_ms: { min: 1, max: 3600000 },
+    gain: { min: 0, max: 300 },
+    offset: { min: 0, max: 100 },
+    binnings: [1, 2],
+    cooler: true,
+  },
+  status: { temp_c: 20, cooler_power: 0, set_temp_c: null, exposing: false },
+  settings: {
+    exposure_ms: 1000,
+    gain: 120,
+    offset: 10,
+    binning: 1,
+    roi: { x: 0, y: 0, width: 1236, height: 822 },
+    cooler_on: false,
+    set_temp_c: null,
+    forward_kib_per_s: null,
+    save_at_node: false,
+  },
+};
+export const readyImaging: ImagingView = {
+  ...bareImaging,
+  focus: { unit: "arcsec", arcsec_per_px: 2.19 },
+  calibration: { masters: [] },
+};
 
 export const O = {
   overrides: [
