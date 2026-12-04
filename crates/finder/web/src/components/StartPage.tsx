@@ -1,13 +1,16 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
+  postSetupReset,
   postSetupStep,
   putSetupKind,
+  resetModel,
   type ObservingSession,
   type SessionKind,
   type SetupStep,
   type SetupView,
 } from "../api";
 import { PageLink } from "./PageLink";
+import { mountMayMove } from "./StopButton";
 
 interface Props {
   session: ObservingSession;
@@ -37,6 +40,11 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
   const id = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<{ kind: SessionKind; running: string[] } | null>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (switching) keep.current?.focus();
+  }, [switching]);
   const [opened, setOpened] = useState({ kind: setup?.kind, step: setup?.kind ? setup.next : null });
   // A first kind or a changed kind opens its next step. Polls of the same kind
   // preserve the observer's choice, including a checklist closed by hand.
@@ -44,16 +52,19 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
     setOpened({ kind: setup?.kind, step: setup?.kind ? setup.next : null });
   }
 
-  const choose = async (kind: SessionKind) => {
+  const choose = async (kind: SessionKind, stop = false) => {
     if (kind === setup?.kind || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const result = await putSetupKind(kind);
+      const result = await putSetupKind(kind, stop);
       if ("setup" in result) {
+        setSwitching(null);
         if (result.setup) show(result.setup);
         onKind();
         await refresh();
+      } else {
+        setSwitching({ kind, running: result.running });
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : "The session kind could not be saved.");
@@ -88,7 +99,7 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
           ))}
         </div>
         {setup?.needs_kind && <p className="quiet">Choose what is at the focuser tonight.</p>}
-        {error && (
+        {error && !switching && (
           <p role="alert" className="text-ink">
             {error}
           </p>
@@ -165,8 +176,128 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
             Tools
           </PageLink>
         )}
+        {setup && <ResetActions session={session} setup={setup} show={show} refresh={refresh} />}
       </nav>
+      {switching && (
+        <dialog
+          open
+          aria-labelledby={`${id}-switch`}
+          className="sheet"
+          style={{
+            position: "fixed",
+            inset: "var(--frame-top) 0 var(--page-bar)",
+            zIndex: 20,
+            maxHeight: "calc(100dvh - var(--frame-top) - var(--page-bar))",
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !saving) setSwitching(null);
+          }}
+        >
+          <div className="space-y-4 p-4 sm:p-5">
+            <h2 id={`${id}-switch`} className="section-title">
+              Switch to {switching.kind === "imaging" ? "an imaging" : "a visual"} session?
+            </h2>
+            {switching.running.map((holder, index) => (
+              <p key={index}>
+                {holder === "the imaging run"
+                  ? "The imaging run stops and its stack is saved."
+                  : holder === "the stack"
+                    ? "The stack stops and is saved."
+                    : `${holder.charAt(0).toUpperCase()}${holder.slice(1)} stops.`}
+              </p>
+            ))}
+            <p>Nothing else is cleared: tonight's syncs, the target, the focus and the aim point stay.</p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={saving}
+                onClick={() => void choose(switching.kind, true)}
+              >
+                Switch to {switching.kind}
+              </button>
+              <button ref={keep} type="button" className="button" disabled={saving} onClick={() => setSwitching(null)}>
+                Keep {setup?.kind}
+              </button>
+            </div>
+            {error && <p role="alert">{error}</p>}
+          </div>
+        </dialog>
+      )}
     </main>
+  );
+}
+
+function ResetActions({
+  session,
+  setup,
+  show,
+  refresh,
+}: Pick<Props, "session" | "show" | "refresh"> & { setup: SetupView }) {
+  const id = useId();
+  const [more, setMore] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const moving = mountMayMove(session.mount, session.goto, undefined, session.motion);
+  const reset = async (what: string, name: string) => {
+    if (pending) return;
+    setPending(true);
+    setMessage(null);
+    setError(null);
+    try {
+      if (what === "setup" || what === "aim_point") {
+        const view = await postSetupReset(what);
+        if (view) show(view);
+      } else if (what === "night" || what === "fixed") {
+        await resetModel(what);
+      } else {
+        throw new Error("This reset is not available.");
+      }
+      await refresh();
+      setMessage(`Done: ${name}.`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The reset could not be saved.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="button" aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>
+        More
+      </button>
+      {more && (
+        <div id={id} className="w-full space-y-3">
+          {setup.resets.map(({ what, name, clears }, index) => (
+            <div key={what} className="space-y-1">
+              <button
+                type="button"
+                className="button"
+                aria-describedby={`${id}-${index}`}
+                disabled={pending || (moving && (what === "night" || what === "fixed"))}
+                onClick={() => void reset(what, name)}
+              >
+                {name}
+              </button>
+              <p id={`${id}-${index}`} className="quiet">
+                {clears}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+      {message && (
+        <p role="status" className="w-full">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="w-full">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
