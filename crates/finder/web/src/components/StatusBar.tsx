@@ -1,9 +1,15 @@
 import type { StatusState, StatusView } from "../api";
 
 /** Shapes remain distinct when every state uses red ink at night. */
-function StateShape({ state }: { state: StatusState }) {
+export function StateShape({ state, labelled = false }: { state: StatusState; labelled?: boolean }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 ${state === "down" ? "text-alert" : ""}`}>
+    <svg
+      aria-hidden={labelled ? undefined : true}
+      role={labelled ? "img" : undefined}
+      aria-label={labelled ? { up: "Up", look: "Look at this", down: "Down" }[state] : undefined}
+      viewBox="0 0 16 16"
+      className={`size-4 shrink-0 ${state === "down" ? "text-alert" : ""}`}
+    >
       {state === "up" ? (
         <circle cx="8" cy="8" r="4" fill="currentColor" />
       ) : state === "look" ? (
@@ -18,7 +24,7 @@ function StateShape({ state }: { state: StatusState }) {
   );
 }
 
-export function StatusBar({ status }: { status: StatusView | null }) {
+export function StatusBar({ status, onOpen }: { status: StatusView | null; onOpen: () => void }) {
   const groups = status?.groups.filter((group) => group.name !== "Console" || group.state !== "up") ?? [];
   const problems = groups.filter((group) => group.state !== "up").length;
   const up = groups.filter((group) => group.state === "up").length;
@@ -26,6 +32,8 @@ export function StatusBar({ status }: { status: StatusView | null }) {
     <button
       type="button"
       aria-label={status ? `Status: ${status.summary}` : "Status"}
+      aria-haspopup="dialog"
+      onClick={onOpen}
       className="mx-auto flex h-8 w-full max-w-[90rem] items-center gap-4 overflow-hidden border-t border-rule px-3 text-left text-sm whitespace-nowrap sm:px-5 lg:px-10"
     >
       {status ? (

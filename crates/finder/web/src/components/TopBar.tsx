@@ -19,6 +19,7 @@ import { Chevron, Pin, Reticle, Torch } from "./Icons";
 
 interface Props {
   status: StatusView | null;
+  onStatus: () => void;
   mount?: SessionMount;
   goto?: GoToProgress;
   track?: SessionTrack;
@@ -42,6 +43,7 @@ const siteText = (site: Site) => `${Math.abs(site.lat).toFixed(1)}° ${site.lat 
 
 export function TopBar({
   status,
+  onStatus,
   mount,
   goto,
   track,
@@ -152,7 +154,7 @@ export function TopBar({
           />
         </label>
       </div>
-      <StatusBar status={status} />
+      <StatusBar status={status} onOpen={onStatus} />
     </header>
   );
 }

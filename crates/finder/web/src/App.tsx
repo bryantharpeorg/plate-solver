@@ -14,6 +14,7 @@ import { Upload } from "./components/Icons";
 import { NextTargets } from "./components/NextTargets";
 import { SetupPage } from "./components/SetupPage";
 import { StartPage } from "./components/StartPage";
+import { StatusPanel } from "./components/StatusPanel";
 import { SurveyView } from "./components/SurveyView";
 import { ToolsPage } from "./components/ToolsPage";
 import { TopBar } from "./components/TopBar";
@@ -39,7 +40,8 @@ export function App() {
   const [browserSite, setBrowserSite] = useSite();
   const { session, loaded, error: sessionError, put, refresh } = useSession();
   const { setup, show, refresh: refreshSetup } = useSetup();
-  const { status } = useStatus();
+  const { status, readAt } = useStatus();
+  const [statusOpen, setStatusOpen] = useState(false);
   const changed = () => void refresh().catch(() => {});
   const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
   const site = useMemo(
@@ -198,6 +200,7 @@ export function App() {
     <div className="contents" style={{ "--chart-aspect": aspect } as CSSProperties}>
       <TopBar
         status={status}
+        onStatus={() => setStatusOpen(true)}
         onChange={changed}
         mount={session.mount}
         goto={session.goto}
@@ -232,6 +235,7 @@ export function App() {
           onNavigate={navigate}
           onKind={kindChanged}
           onSession={changed}
+          onStatus={() => setStatusOpen(true)}
         />
       ) : path === "/setup" ? (
         <SetupPage
@@ -355,6 +359,7 @@ export function App() {
           </main>
         </>
       )}
+      {statusOpen && <StatusPanel status={status} readAt={readAt} onClose={() => setStatusOpen(false)} />}
       <FramePicker
         open={picker}
         keepTopBarActive={session.mount !== undefined}
