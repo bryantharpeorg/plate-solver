@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { I } from "../test/frame";
 import { App } from "../App";
 import type { ObservingSession } from "../api";
 import recorded from "../test/fixtures/session-track";
@@ -40,15 +41,19 @@ function setup(session = recorded.no_camera as ObservingSession) {
 
 describe("Setup's imaging camera", () => {
   it("PUTs the three camera values and gains the exposure readout on return to guidance", async () => {
-    let session = recorded.no_camera as ObservingSession;
+    let session = { ...recorded.no_camera, session_kind: "imaging" } as ObservingSession;
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/session") {
-        if (init?.method === "PUT") session = recorded.tracking as ObservingSession;
+        if (init?.method === "PUT") session = { ...recorded.tracking, session_kind: "imaging" } as ObservingSession;
         return new Response(JSON.stringify(session));
       }
       return new Response(
         JSON.stringify(
-          String(input) === "/api/samples" ? [] : { version: "test", database: { catalog: "fixture", stars: 1 } },
+          String(input) === "/api/setup"
+            ? I
+            : String(input) === "/api/samples"
+              ? []
+              : { version: "test", database: { catalog: "fixture", stars: 1 } },
         ),
       );
     });

@@ -30,6 +30,9 @@ const FIRST_SAMPLE = "orion2.jpg";
 // is available below it, without making a request for a full camera photograph.
 const LIVE_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
+// Paths without a page of their own keep opening Observe once a kind is set.
+const typed = (path: string) => path !== "/start" && path !== "/tools" && path !== "/setup";
+
 export function App() {
   const [night, setNight] = useNight();
   const [browserSite, setBrowserSite] = useSite();
@@ -61,6 +64,13 @@ export function App() {
   const [picker, setPicker] = useState(false);
   const [targetSheet, setTargetSheet] = useState(false);
   const [path, setPath] = useState(() => window.location.pathname);
+  const kind = session.session_kind;
+  useEffect(() => {
+    if (loaded && !kind && typed(path)) {
+      window.history.replaceState(null, "", "/start" + window.location.search + window.location.hash);
+      setPath("/start");
+    }
+  }, [loaded, kind, path]);
   const [mcp, setMcp] = useState<unknown>();
   useEffect(() => {
     let current = true;

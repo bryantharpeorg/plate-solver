@@ -25,6 +25,7 @@ function serve(nodePaired: boolean) {
       url === "/api/session"
         ? {
             site: { lat_deg: 40, lon_deg: -75 },
+            session_kind: "visual",
             ...(nodePaired
               ? {
                   node: {

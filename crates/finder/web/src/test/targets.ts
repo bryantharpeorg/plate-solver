@@ -67,6 +67,7 @@ export const M75: Target = {
 export const TIME = Date.parse("2026-01-16T02:00:00Z") / 1000;
 const mark = ORION2.objects.find((o) => o.id === "M78")!;
 export const SESSION: ObservingSession = {
+  session_kind: "visual",
   site: { lat_deg: 40, lon_deg: -75 },
   min_alt_deg: 15,
   target: M78,

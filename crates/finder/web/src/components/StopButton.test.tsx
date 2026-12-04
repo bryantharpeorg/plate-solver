@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { V } from "../test/frame";
 import { App } from "../App";
 import type { ObservingSession } from "../api";
 import second from "../test/fixtures/session-second-sync-slewing.json";
@@ -29,12 +30,14 @@ function serve(session: ObservingSession = second as ObservingSession) {
       new Response(
         JSON.stringify(
           String(input) === "/api/session"
-            ? session
-            : String(input) === "/api/samples"
-              ? []
-              : String(input) === "/api/health"
-                ? { version: "test", database: { catalog: "fixture", stars: 1 } }
-                : { stopped: true },
+            ? { ...session, session_kind: "visual" }
+            : String(input) === "/api/setup"
+              ? V
+              : String(input) === "/api/samples"
+                ? []
+                : String(input) === "/api/health"
+                  ? { version: "test", database: { catalog: "fixture", stars: 1 } }
+                  : { stopped: true },
         ),
       ),
   );
@@ -121,7 +124,7 @@ describe("Stop", () => {
   });
 
   it("shows Stop after an accepted GoTo even when session replies take longer than the poll interval", async () => {
-    let session = ready as ObservingSession;
+    let session = { ...ready, session_kind: "visual" } as ObservingSession;
     let reads = 0;
     const fallback = serve(session);
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {

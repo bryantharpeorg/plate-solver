@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImagingFrame, ImagingView, ObservingSession } from "../api";
+import { I } from "../test/frame";
 import { App } from "../App";
 import { COLOUR_HOLD_MS, useColourHold } from "../useColourHold";
 import { ImagingPage } from "./ImagingPage";
@@ -84,9 +85,11 @@ function serveApp(session: object, nodePaired: boolean) {
         ? READY
         : url === "/api/session"
           ? session
-          : url === "/api/samples"
-            ? []
-            : { status: "ok", version: "test", database: { catalog: "hip", stars: 1 }, samples: 0 };
+          : url === "/api/setup"
+            ? I
+            : url === "/api/samples"
+              ? []
+              : { status: "ok", version: "test", database: { catalog: "hip", stars: 1 }, samples: 0 };
     return new Response(JSON.stringify(body));
   });
   if (nodePaired) {
@@ -132,7 +135,7 @@ describe("Take imaging frame's cost during preview frames", () => {
 
 describe("the /imaging route", () => {
   it("opens with the Imaging link current, after Setup, and goes back", async () => {
-    serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE }, true);
+    serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE, session_kind: "imaging" }, true);
     window.history.pushState(null, "", "/imaging");
     render(<App />);
     await screen.findByRole("link", { name: "Imaging" });
@@ -148,7 +151,7 @@ describe("the /imaging route", () => {
   });
 
   it("shows the Imaging link only while a scope node is paired", async () => {
-    serveApp({ site: { lat_deg: 40, lon_deg: -75 } }, false);
+    serveApp({ site: { lat_deg: 40, lon_deg: -75 }, session_kind: "imaging" }, false);
     render(<App />);
     await act(async () => {});
     // The session's first read has answered: no node, no Imaging link.
@@ -157,7 +160,7 @@ describe("the /imaging route", () => {
   });
 
   it("links to /imaging when a node is paired", async () => {
-    serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE }, true);
+    serveApp({ site: { lat_deg: 40, lon_deg: -75 }, node: NODE, session_kind: "imaging" }, true);
     render(<App />);
     await screen.findByRole("link", { name: "Imaging" });
     fireEvent.click(screen.getByRole("link", { name: "Imaging" }));
