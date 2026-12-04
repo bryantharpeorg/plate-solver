@@ -43,6 +43,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/frames/{id}/crop.jpg", get(frame_crop))
         .route("/api/imaging/stack", post(start_stack).delete(stop_stack))
         .route("/api/imaging/stack/preview.jpg", get(stack_preview))
+        .route("/api/imaging/stack/stack.fits", get(stack_fits))
         .route("/api/imaging/steering", put(put_steering))
         .route("/api/imaging/run", post(start_run).delete(stop_run))
         .route("/api/imaging/run/continue", post(continue_run))
@@ -429,6 +430,34 @@ async fn stack_preview(State(state): State<AppState>) -> Result<impl IntoRespons
             ApiError::new(StatusCode::NOT_FOUND, "the console holds no stack picture")
         })?;
     Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes))
+}
+
+/// Download the latest ended stack's saved FITS; unavailable files answer 404.
+async fn stack_fits(State(state): State<AppState>) -> Result<impl IntoResponse, ApiError> {
+    let missing = || ApiError::new(StatusCode::NOT_FOUND, "the console holds no saved stack");
+    let stack = state
+        .stack()
+        .and_then(|stacker| stacker.view())
+        .filter(|stack| stack.state == "ended")
+        .ok_or_else(missing)?;
+    let fits = stack
+        .files
+        .and_then(|files| files.fits)
+        .ok_or_else(missing)?;
+    let imaging = state.imaging().ok_or_else(missing)?;
+    let bytes = tokio::fs::read(imaging.root().join(fits))
+        .await
+        .map_err(|_| missing())?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/fits".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}.fits\"", stack.id),
+            ),
+        ],
+        bytes,
+    ))
 }
 
 /// Deserialize through a map so serde's struct sequence form is refused too.
