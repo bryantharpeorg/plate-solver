@@ -273,7 +273,7 @@ export function Chart({ report: newest, imageUrl, label, busy, layers, onLayers,
 
   return (
     <figure
-      className="chart lg:mx-auto lg:max-w-[calc((100dvh-11rem)*var(--chart-aspect))]"
+      className="chart lg:mx-auto lg:max-w-[calc((100dvh-7rem-var(--frame-top)-var(--page-bar))*var(--chart-aspect))]"
       style={{ "--chart-aspect": b.width / b.height } as CSSProperties}
     >
       {/* Leave room for guidance on a phone while keeping the legend at full width. */}

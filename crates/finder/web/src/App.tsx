@@ -283,7 +283,7 @@ export function App() {
 
             {hasFrame && (
               <div className={`lg:col-start-2 lg:row-span-3 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
-                <div className="lg:sticky lg:top-24">
+                <div className="lg:sticky lg:top-[calc(var(--frame-top)+2rem)]">
                   <Chart
                     report={report}
                     live={showLive}

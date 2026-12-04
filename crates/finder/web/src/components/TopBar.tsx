@@ -60,7 +60,7 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper">
       <div
-        className={`page-width flex ${mcp ? "min-h-14 flex-wrap pt-2 sm:min-h-16" : "h-14 sm:h-16"} items-center ${mount ? "gap-1" : "gap-2"} px-3 sm:gap-3 sm:px-5 lg:px-10`}
+        className={`mx-auto flex max-w-[90rem] ${mcp ? "min-h-14 flex-wrap pt-2 sm:min-h-16" : "h-14 sm:h-16"} items-center ${mount ? "gap-1" : "gap-2"} px-3 sm:gap-3 sm:px-5 lg:px-10`}
       >
         <a
           href="/start"
