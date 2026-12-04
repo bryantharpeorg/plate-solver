@@ -94,6 +94,20 @@ export async function postSetupStep(
     : null;
 }
 
+/** A setup reset answers the view under setup, or null; a refusal throws its error. */
+export async function postSetupReset(what: "setup" | "aim_point"): Promise<SetupView | null> {
+  const response = await fetch("/api/setup/reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ what }),
+  });
+  const body = (await response.json().catch(() => null)) as { setup?: unknown; error?: string } | null;
+  if (response.status !== 200) throw new ApiError(body?.error || `${response.status} ${response.statusText}`);
+  return body?.setup != null && typeof body.setup === "object" && !Array.isArray(body.setup)
+    ? (body.setup as SetupView)
+    : null;
+}
+
 export type Family =
   | "nebula"
   | "planetary_nebula"
