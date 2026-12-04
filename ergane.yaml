@@ -173,7 +173,7 @@ diff_refusal_bytes: 262144
 standards: .specify/memory/constitution.md
 
 # The branch the factory lands on. Declared by the operator, never by a node.
-landing_branch: main
+landing_branch: bake/072-us2-b
 
 # The retry ladder, mirroring ergane's own manifest:
 #
