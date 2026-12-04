@@ -17,14 +17,16 @@ description: "Task list for 072-console-tracks-here-and-serves-the-stack: The Co
   the test).
 
 **Rules for every story:**
-- Edit no existing test: no owner approval gives one. Never edit a golden, fixture,
+- Edit no existing test but the one owner approval 2 names
+  (`crates/finder/tests/mcp/push_tool.rs:29-33`, US2, from/to there). Never edit a golden, fixture,
   `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or `.specify/`. If any
   existing test fails, stop and escalate with its exact output. A test file an earlier story
   of this spec created is an existing test: each story's tests go in a new file of its own.
 - Write only the files your story's tasks name; they are its `writes` in plan.md
   § Refinement Record. A story that needs another file escalates. No file under
   `crates/finder/web/` is touched (`dist` stays as it is); no crate is added; `Cargo.toml` and
-  `Cargo.lock` are never edited; no MCP tool changes.
+  `Cargo.lock` are never edited; no MCP tool changes but `set_tracking`'s `here` (US2,
+  FR-010).
 - Copy the words of spec.md's scenarios and FRs exactly. Say "imaging camera" and "finder
   camera", never "finder" alone, and "scope node", never "the Pi", in every message.
 - Every new public item has its doc comment (`cargo doc -D warnings`).
@@ -40,9 +42,15 @@ description: "Task list for 072-console-tracks-here-and-serves-the-stack: The Co
   of US2-S1, US2-S2, US2-S3 and US2-S4, using `crate::support::goto::Rig`,
   `crate::support::live::request` and the true place as
   `crates/finder/tests/motion/tracking/push.rs:36-41` reads it, and add `mod here;` to
-  `crates/finder/tests/motion/tracking/mod.rs` in its sorted place. Before T002 they fail:
-  US2-S1, US2-S2 and US2-S4 get `400` (`here` is an unknown field) and the README's `POST
-  /api/track` row names no `here`. US2-S4 reads no `track.here` (US3's).
+  `crates/finder/tests/motion/tracking/mod.rs` in its sorted place. Create
+  `crates/finder/tests/mcp/track_here.rs` with one test for US2-S5, in the style of
+  `crates/finder/tests/mcp/tracking.rs:40-82`, and add `mod track_here;` to
+  `crates/finder/tests/mcp/main.rs` in its sorted place. Edit
+  `crates/finder/tests/mcp/push_tool.rs:29-33` as owner approval 2 says (from/to there).
+  Before T002 they fail: US2-S1, US2-S2 and US2-S4 get `400` (`here` is an unknown field),
+  the README's `POST /api/track` row names no `here`, US2-S5's tool refuses `here` as an
+  unknown field, and push_tool.rs's description lacks FR-010's sentence. US2-S4 reads no
+  `track.here` (US3's).
 
 ### Implementation
 
@@ -60,12 +68,17 @@ description: "Task list for 072-console-tracks-here-and-serves-the-stack: The Co
   traps 5). In `crates/finder/src/api.rs` add `TrackEdit`'s `here`, `start_tracking_here`
   (the imaging run's refusal first, FR-003) and its use in `set_track`, with
   `start_tracking_here` and `start_tracking` both calling a private `track(state, here)`, and
-  say `here` in the module paragraph on `POST /api/track`. In `crates/finder/README.md` say
+  say `here` in the module paragraph on `POST /api/track`; make `start_tracking_here`
+  `pub(crate)`. In `crates/finder/src/mcp/tools.rs` give `TrackingArguments` its optional
+  `here` (serialized only when true), call `api::start_tracking_here` from `set_tracking`
+  when `on` and `here` behind the tool's checks as they are, and append FR-010's sentence to
+  its description (FR-010, plan.md § Track holds here). In `crates/finder/README.md` say
   `here` in the `POST /api/track` row, with the place `target`'s `"family":"star"` (FR-006).
   Add no `track.here`: the session's view of the place, the `track` paragraph and `api.rs`'s
   `track` line are US3's.
 - [ ] T003 [US2] Run the `lint` and `test` gates with every existing test unchanged and
-  green, then commit the green story (FR-003 to FR-006; US2-S1, US2-S2, US2-S3, US2-S4).
+  green but `push_tool.rs` as edited, then commit the green story (FR-003 to FR-006, FR-010;
+  US2-S1 to US2-S5).
 
 ## Phase 2: User Story 3 - The session shows the place Track holds (Priority: P2)
 
@@ -78,18 +91,21 @@ description: "Task list for 072-console-tracks-here-and-serves-the-stack: The Co
   built in the test as `crates/finder/tests/motion/imaging_run.rs:29-110` builds its rig; add
   `mod here_view;` to `crates/finder/tests/motion/tracking/mod.rs` in its sorted place.
   Before T005, US3-S1, US3-S2 and US3-S3 fail reading `track.here` and US3-S4 finds no
-  `here?` in the README. US3-S5 and US3-S6 pass already: they test US2's imaging-run refusal
+  `here?` in the README. US3-S1 also asserts `ra_text` and `dec_text` against
+  `finder::sky::format_ra` and `format_dec`. US3-S5 and US3-S6 pass already: they test US2's imaging-run refusal
   and its refusals while Track holds here (FR-003), which US3 does not change; that is
   expected and no reason to stop.
 
 ### Implementation
 
 - [ ] T005 [US3] In `crates/finder/src/session.rs` add `HereView` and `TrackView`'s `here`
-  (FR-007: the tracker's held place while it is on, else the place pressed, and its
-  constellation; no key for any other run), as plan.md § The place Track holds sketches. In
+  (FR-007: the tracker's held place while it is on, else the place pressed, its `ra_text`
+  and `dec_text` by `sky::format_ra` and `sky::format_dec`, and its constellation; no key
+  for any other run), as plan.md § The place Track holds sketches. In
   `crates/finder/src/api.rs` list `push?` and `here?` in the module paragraph's `track` line
   (`crates/finder/src/api.rs:40-41`). In `crates/finder/README.md` list `here?` and the place
-  `target` in the `track` paragraph and say what `track.here` holds (FR-009). Change none of
+  `target` in the `track` paragraph and write out what `track.here` holds, `ra_text` and
+  `dec_text` among its keys (FR-009). Change none of
   US2's answers: `pushto.rs`, the request and its refusals stay as US2 left them (FR-008 is
   US2's hold and today's code, proven by these tests).
 - [ ] T006 [US3] Run the `lint` and `test` gates with every existing test unchanged and

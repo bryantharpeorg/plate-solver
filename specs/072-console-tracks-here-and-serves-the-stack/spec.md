@@ -20,7 +20,10 @@ depends_on_landed: ["015-tracking", "016-mcp", "035-live-stack", "037-imaging-ru
 # then US1, read only. The probe's defects 072-P-1 to P-9 are folded (plan.md § Prerequisites).
 # Then, at the seat's ask, one scenario swapped: a slim GoTo refusal (US2-S4) joins US2 and
 # P-4's clause leaves US2-S2 for US3 (US3-S6): about 78 % and 65 %, estimated from the
-# measured split.
+# measured split. Amended the same day with the owner's answers on 072 (cites unchanged at
+# `main` 0499a620, whose 063 US4 wrote only page files): `track.here` carries the solve's
+# own text (`ra_text`, `dec_text`, US3), the MCP's `set_tracking` takes `here` (US2, FR-010),
+# and stories are sized against the judge's 64 KiB diff.
 
 # Feature Specification: The Console Tracks Here and Serves the Stack
 
@@ -79,10 +82,10 @@ landed.
   second `here` holds where the finder camera points then (with no push held it changes
   nothing, today's no-op). (5) The session's `track` keeps `target` (the place, `id` `here`,
   US2) and gains `here` with the place held and its constellation (US3), additive: a run asked without
-  `here` reads as today, so no fixture or golden changes. (6) The MCP is left alone: the
-  constitution and `docs/adr/` hold no page and MCP parity rule (the glossary's MCP client
-  "passes the same guards as the page"); MCP session reads carry `track.here` as every read
-  does. (7) The page's control and header are 070's (its US14). (8) A hold by J2000 RA and
+  `here` reads as today, so no fixture or golden changes. (6) The MCP's `set_tracking` takes
+  `here` too (the owner, 2026-12-04, below): the same function, refusals and words as the
+  route, behind the tool's own door checks (FR-010); MCP session reads carry `track.here` as
+  every read does. (7) The page's control and header are 070's (its US14). (8) A hold by J2000 RA and
   Dec: the tracker turns it into axis rates as it turns a target's; no alt-az or equatorial
   code. (9) None of the five tracking briefs comes in.
 
@@ -139,10 +142,29 @@ landed.
   about 29 KB as one story and about 40 KB as two (39,917 B: the helpers each test file
   repeats, P-4's clause and P-5's run rig).
 
+### Session 2026-12-04 (the owner's answers on 072)
+
+- **`track.here` names the place as a solve does.** The owner: "the platesolver previously
+  tagged whatever coordinates it solved with ... it showed the coords and the name of the
+  closest constellation. that seems adequate." So `track.here` carries `ra_text` and
+  `dec_text`, written by the formatters a solve's pointing uses
+  (`crates/finder/src/sky.rs:279` `format_ra`, `crates/finder/src/sky.rs:290` `format_dec`,
+  as `crates/finder/src/solve.rs:492-493` writes them), beside its constellation (FR-007).
+  The pages (069 and 070, later) show "Tracking <ra_text> <dec_text> · <constellation
+  name>" from them.
+- **The MCP takes `here`.** The owner: "i like the mcp change". `set_tracking` gains an
+  optional `here` and, with `on` true, does what `POST /api/track` `{"on":true,"here":true}`
+  does (FR-010), in US2, the story that adds the request.
+- **The size line.** The owner's line is now the judge's preferred diff, 64 KiB: about 47 KB
+  (48,545 B) raw at ×1.35, a split only above it. US2 with the MCP half is about 29.5 KB raw
+  (61 %), US3 with the text about 20.2 KB (42 %), estimates from the measured split (plan.md
+  § Plan traps 1).
+
 ## Owner decisions
 
 The owner answered 070's seven decisions on 2026-12-04. Two are this spec's, cited by their
-070 numbers; decisions 1 and 4 to 7 are 070's page decisions. Nothing here is open.
+070 numbers; decisions 1 and 4 to 7 are 070's page decisions. The owner answered two more on
+072 itself the same day (3 and 4 below). Nothing here is open.
 
 1. **070 decision 2, saving to this device** (US1; FR-001, FR-002). **Answered (owner,
    2026-12-04): (a)**, as recommended: `Save picture` (page only, 070) and `Save stack (FITS)`
@@ -157,18 +179,26 @@ The owner answered 070's seven decisions on 2026-12-04. Two are this spec's, cit
    the board's "No target · pointing at <constellation>" header (070's US14). Measured by its
    probe (plan.md § Prerequisites 4): about 29 KB as one story, over the size line, so it is
    built as two stories, US2 and US3, about 40 KB in all.
+3. **What `track.here` names** (US3; FR-007, FR-009). **Answered (owner, 2026-12-04)**: "the
+   platesolver previously tagged whatever coordinates it solved with ... it showed the coords
+   and the name of the closest constellation. that seems adequate." `track.here` carries
+   `ra_text` and `dec_text` as a solve's pointing does, beside the constellation.
+4. **The MCP's `set_tracking` and `here`** (US2; FR-010). **Answered (owner, 2026-12-04)**:
+   "i like the mcp change". The tool takes `here` and does what the route does.
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves the answers above and the following. No existing test
-is edited. No golden, recorded fixture, `scripts/ci/`, `.github/`, `ergane.yaml`,
+Flipping this spec to `ready` approves the answers above and the following. One existing
+test is edited (approval 2). No golden, recorded fixture, `scripts/ci/`, `.github/`, `ergane.yaml`,
 `CODEOWNERS`, `Cargo.toml` or `Cargo.lock` changes, no file under `crates/finder/web/`
 changes, and no other file changes but US1's (`crates/finder/src/imaging/routes.rs`,
 `crates/finder/README.md`, one `mod` line in `crates/finder/tests/console/main.rs` and the new
 `crates/finder/tests/console/stack_save.rs`), US2's (`crates/finder/src/api.rs`,
 `crates/finder/src/session.rs`, `crates/finder/src/pushto.rs`, `crates/finder/README.md`, one
-`mod` line in `crates/finder/tests/motion/tracking/mod.rs` and the new
-`crates/finder/tests/motion/tracking/here.rs`) and US3's (`crates/finder/src/session.rs`,
+`mod` line in `crates/finder/tests/motion/tracking/mod.rs`, the new
+`crates/finder/tests/motion/tracking/here.rs`, `crates/finder/src/mcp/tools.rs`, one `mod`
+line in `crates/finder/tests/mcp/main.rs`, the new `crates/finder/tests/mcp/track_here.rs`
+and the edit of `crates/finder/tests/mcp/push_tool.rs`) and US3's (`crates/finder/src/session.rs`,
 `crates/finder/src/api.rs`, `crates/finder/README.md`, one `mod` line in
 `crates/finder/tests/motion/tracking/mod.rs` and the new
 `crates/finder/tests/motion/tracking/here_view.rs`). Line cites are at `main` 65ab1e74.
@@ -189,8 +219,18 @@ changes, and no other file changes but US1's (`crates/finder/src/imaging/routes.
    `LIVE_MAX_AGE_S`, which its stale rule reads; the rule unchanged),
    `crates/finder/README.md` (the `POST /api/track` row, `crates/finder/README.md:452`), one
    `mod` line in `crates/finder/tests/motion/tracking/mod.rs` and four tests in the new
-   `crates/finder/tests/motion/tracking/here.rs`; no existing test edited, no MCP tool
-   changed.
+   `crates/finder/tests/motion/tracking/here.rs`; `crates/finder/src/mcp/tools.rs`
+   (`TrackingArguments`' optional `here`, `crates/finder/src/mcp/tools.rs:233-239`, and
+   `set_tracking` calling `start_tracking_here` with it and appending FR-010's sentence to
+   its description, `crates/finder/src/mcp/tools.rs:841-869`), one `mod` line in
+   `crates/finder/tests/mcp/main.rs` and one test in the new
+   `crates/finder/tests/mcp/track_here.rs`; and one existing test edited,
+   `crates/finder/tests/mcp/push_tool.rs:29-33` (`set_tracking_description_gains_the_push_sentence`):
+   from `assert_eq!(description, format!("{before} {sentence}"));` to a `here` binding that
+   quotes FR-010's sentence and `assert_eq!(description, format!("{before} {sentence}
+   {here}"));`. Why: it pins the whole description and FR-010 appends one sentence; its check
+   (038's sentence appended, the rest as before) keeps its meaning. It breaks without the
+   edit.
 3. **The session shows the place Track holds** (US3, decision 3 (b)):
    `crates/finder/src/session.rs` (`HereView` and `TrackView`'s `here`),
    `crates/finder/src/api.rs` (its module paragraph's `track` line,
@@ -220,6 +260,12 @@ Every scenario shares these definitions.
   `dec_deg` in US2's scenarios and `track.here`'s in US3's; **the true place** is the
   simulator's eyepiece ray in J2000, read as `crates/finder/tests/motion/tracking/push.rs:36-41`
   reads it. The tests run in paused time.
+- **The MCP rig** (US2-S5): the rig of `crates/finder/tests/mcp/tracking.rs:72-82`
+  (`support::mcp::sim::Rig::new(START, 50.0, 120.0, true)`, its app the MCP door at
+  `127.0.0.1`, synced, with its site and M42 selected), read every 100 ms of virtual time
+  until the session's `pointing.source` is `live`; tools are called as
+  `crates/finder/tests/mcp/tracking.rs:40-61` calls them, a refusal being an error result
+  whose content is the words alone.
 - **The run rig** (US3-S5): the rig of `crates/finder/tests/motion/imaging_run.rs:29-110`,
   built in the test: the simulator's mount connected, frames every 500 ms, a session with a
   site and M42 selected, the live solver `Stars`, an imaging folder in the test's scratch
@@ -230,8 +276,9 @@ Every scenario shares these definitions.
 - **Oracles.** US1's: the bytes of the stack folder's `stack.fits` read from disk and the
   stack's own `id`. US2's and US3's: the simulator's true direction, M42's catalogue place
   (`finder::targets::find`), Orion as the constellation holding M42, the landed
-  `finder::constellation::containing` for a place followed, and the imaging run's own words
-  and `id`. No expected value comes from the code under test.
+  `finder::constellation::containing` for a place followed, the landed `finder::sky::format_ra`
+  and `finder::sky::format_dec`, the session's pointing read before an MCP call, and the
+  imaging run's own words and `id`. No expected value comes from the code under test.
 
 ### User Story 1 - The console serves the last saved stack (Priority: P2)
 
@@ -301,6 +348,15 @@ nextest run` (`--test motion tracking::here::`).
    `crates/finder/src/goto.rs:1000` answers them when a GoTo meets a moving mount), the
    session's `track` `state`, `wanted`, `target` and `ended_reason` as they were before it,
    and `goto.state` still `slewing`, `solving` or `correcting`.
+5. **Given** the MCP rig, **When** a committed test reads the session's `pointing`, calls
+   the tool `set_tracking` with `{"on":true,"here":true}`, then stops the frames
+   (`rig.controls.stop_frames()`), waits 6 s of virtual time and calls it again with the same
+   arguments, **Then** it asserts the first result a success whose structured content holds
+   `track.state` `tracking`, `track.wanted` true, `track.target.id` `here`,
+   `track.target.code` `Place` and `track.target`'s `ra_deg` and `dec_deg` within 60″ of
+   that pointing's; and the second an error result whose content is
+   `[{"type":"text","text":"the finder camera's last live solve is more than 5 s old"}]`, the
+   session's `track` `state`, `wanted`, `target` and `ended_reason` as they were before it.
 
 ---
 
@@ -319,8 +375,10 @@ nextest run` (`--test motion tracking::here_view::`).
 
 1. **Given** the Track rig, **When** a committed test sends here, then here again, **Then** it
    asserts the first answer `200` with `track.here`'s `ra_deg` and `dec_deg` equal to
-   `track.target`'s and `track.here.constellation` `{"abbr":"Ori","name":"Orion"}`, and the
-   second answer `200` with the same `track.here`.
+   `track.target`'s, `track.here.ra_text` equal to `finder::sky::format_ra` of that `ra_deg`
+   and `track.here.dec_text` to `finder::sky::format_dec` of that `dec_deg`, and
+   `track.here.constellation` `{"abbr":"Ori","name":"Orion"}`, and the second answer `200`
+   with the same `track.here`.
 2. **Given** the Track rig, **When** a committed test sends here, waits 30 s of virtual time,
    pushes the mount 2° (`rig.mount.push_by(0.0, -2.0)`), reads until `track.push.state` is
    `following` (at most 120 s of virtual time), reads the true place every second for 60 s,
@@ -342,7 +400,8 @@ nextest run` (`--test motion tracking::here_view::`).
    `{"error":"the mount is already moving"}` and then the session's `track.target.messier`
    `M78`; and at the end `track.target.messier` `M78` and no `track.here` key.
 4. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it asserts
-   the text `track: {wanted, state, target, ended_reason?, readout?, push?, here?}`.
+   the text `track: {wanted, state, target, ended_reason?, readout?, push?, here?}` and the
+   text `{"ra_deg":…,"dec_deg":…,"ra_text":…,"dec_text":…,"constellation":{"abbr":…,"name":…}}`.
 5. **Given** the run rig with a run started by `POST /api/imaging/run` `{}` and read until
    `GET /api/imaging`'s `run.state` is `stacking`, the session's `track.state` then
    `tracking`, **When** a committed test sends here, **Then** it asserts `409` with
@@ -376,7 +435,7 @@ nextest run` (`--test motion tracking::here_view::`).
 - **A stack still stacking, or one whose save failed**: `GET /api/imaging/stack/stack.fits`
   answers `404` (FR-001; plan.md § Plan traps 2).
 - **An MCP client**: session reads carry `track.here` as every read does; `set_tracking`
-  takes no `here` (Assumptions).
+  takes `here` as the route does, behind the tool's own door checks (FR-010).
 
 ## Requirements *(mandatory)*
 
@@ -435,11 +494,14 @@ nextest run` (`--test motion tracking::here_view::`).
 **The session shows the place Track holds** (US3, decision 3 (b)):
 
 - **FR-007**: While Track's run was asked with `here`, the session's `track` SHALL hold
-  `here`: `{"ra_deg":…,"dec_deg":…,"constellation":{"abbr":…,"name":…}}`, the place Track
-  holds at the read (the tracker's own held place while the tracker is on,
+  `here`: `{"ra_deg":…,"dec_deg":…,"ra_text":…,"dec_text":…,"constellation":{"abbr":…,"name":…}}`,
+  the place Track holds at the read (the tracker's own held place while the tracker is on,
   `crates/finder/src/tracking.rs:473-480`, which a followed push, a Nudge and a Centre all
-  move, `crates/finder/src/tracking.rs:365-414`; else the place pressed) and the IAU
-  constellation that contains it (`crates/finder/src/constellation.rs:73-81`). A run asked
+  move, `crates/finder/src/tracking.rs:365-414`; else the place pressed), its right ascension
+  and declination as text by the formatters a solve's pointing uses
+  (`crates/finder/src/sky.rs:279` `format_ra`, `crates/finder/src/sky.rs:290` `format_dec`,
+  as `crates/finder/src/solve.rs:492-493` writes them), and the IAU constellation that
+  contains it (`crates/finder/src/constellation.rs:73-81`). A run asked
   without `here` SHALL hold no `here` key (US3-S1, US3-S2, US3-S3).
 - **FR-008**: A here hold SHALL be a Track run like a target's under a push and a GoTo: a
   push by hand followed by 038's check and the tracker's follow, with no second mechanism,
@@ -449,7 +511,19 @@ nextest run` (`--test motion tracking::here_view::`).
   on (038 decision 10, US3-S3). US2's hold and today's code give these; US3's tests prove
   them through `track.here`.
 - **FR-009**: `crates/finder/README.md`'s `track` paragraph SHALL list `here?` and the place
-  `target` (US3-S4).
+  `target`, and name `track.here`'s keys, `ra_text` and `dec_text` among them (US3-S4).
+
+**The MCP takes `here`** (US2, the owner's answer on 072):
+
+- **FR-010**: The MCP tool `set_tracking` SHALL take an optional `here` (`true` or `false`,
+  default `false`, serialized in its call log only when true). With `on` and `here` true it
+  SHALL do what `POST /api/track` `{"on":true,"here":true}` does, through the same function,
+  after the tool's own checks as today (the move limit, a running direct move, and its
+  `setup_warning` with `anyway`), with FR-003's refusals in FR-003's words as an error result;
+  with `on` false it SHALL turn Track off as today, whatever `here`; without `here` true every
+  result SHALL be today's. Its description SHALL be today's followed by one space and the
+  sentence `With here true, Track holds where the finder camera points (the J2000 place of its latest live solve) at once, with no GoTo, whatever the target, and is refused during an imaging run or a GoTo, with no live solve, or with one more than 5 s old; with on false, here changes nothing.` (US2-S5; the description in
+  `crates/finder/tests/mcp/push_tool.rs` as owner approval 2 edits it).
 
 ### Key Entities
 
@@ -464,11 +538,13 @@ nextest run` (`--test motion tracking::here_view::`).
 
 - **SC-001**: The latest ended stack's FITS file comes from the console byte for byte
   (US1-S2).
-- **SC-002**: With no target, `here` holds where the finder camera points and the session
-  names the constellation it points at (US2, US3).
+- **SC-002**: With no target, `here` holds where the finder camera points, from the page or
+  the MCP, and the session names the place as a solve does and the constellation it points
+  at (US2, US3).
 - **SC-003**: Every existing Rust test passes unchanged, and no recorded fixture or golden
   changes (plan.md § Test impact).
-- **SC-004**: Each story's whole diff stays under 60 % of 65,536 B (plan.md § Plan traps 1).
+- **SC-004**: Each story's whole diff stays under 65,536 B, the judge's preferred size (the
+  owner's line since 2026-12-04; plan.md § Plan traps 1).
 
 ## Assumptions
 
@@ -478,8 +554,9 @@ nextest run` (`--test motion tracking::here_view::`).
   draft not yet flipped, writes `crates/finder/src/api.rs` and `crates/finder/README.md` in its
   US9: 072 lands first, and the seat re-anchors 069's "from" for both. 070 lands after 069 and
   uses 072's route and `track.here` by name.
-- No route is added but US1's, and `POST /api/track` gains only `here` (US2); no MCP tool
-  changes (decision 3 (b) leaves `set_tracking` as it is: no parity rule asks otherwise).
+- No route is added but US1's, and `POST /api/track` gains only `here` (US2); the MCP tool
+  `set_tracking` gains only `here` (US2, the owner's answer of 2026-12-04: "i like the mcp
+  change"); no other MCP tool changes.
 - No crate is added: the FITS is read whole (plan.md § The console's saved stack).
 
 ## Work Graph
@@ -491,7 +568,7 @@ US1:
   implements: [FR-001, FR-002]
 US2:
   depends_on: []
-  implements: [FR-003, FR-004, FR-005, FR-006]
+  implements: [FR-003, FR-004, FR-005, FR-006, FR-010]
 US3:
   depends_on: []
   depends_on_merged: [US2]
