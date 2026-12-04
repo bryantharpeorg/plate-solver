@@ -717,6 +717,10 @@ Jupiter 66 and Venus 343. Single frames hold it where Track holds it.
 
 `GET /api/setup` answers the setup checklist: the session kind, each step done,
 not done or skipped with its reason, the next step, the counts and the resets.
+Its `solving_at` is when tonight's first 30 s of steady live solves ended,
+counted from the run's start or from tonight's start (the last solar transit,
+12 h back without a site, or the last *Start setup again*), whichever is later,
+and is absent with no kind and until then; the console keeps it for the night.
 
 `PUT /api/setup/kind` sets the session kind, `visual` or `imaging`, clearing
 nothing, and answers 409 while an imaging run, the stack, the focus aid or the
