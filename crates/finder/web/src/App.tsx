@@ -178,6 +178,9 @@ export function App() {
     }
   }, [report, rotation]);
 
+  const showStart = path === "/start" || (typed(path) && !kind);
+  const shown = showStart ? "start" : typed(path) && path !== "/imaging" ? "observe" : path.slice(1);
+
   return (
     <div className="contents" style={{ "--chart-aspect": aspect } as CSSProperties}>
       <TopBar
@@ -194,9 +197,9 @@ export function App() {
         onTarget={() => setTargetSheet(true)}
         onSite={() => navigate("/setup")}
         onSetup={() => navigate("/setup")}
-        onHome={() => navigate("/")}
+        onHome={() => navigate("/start")}
         setup={path === "/setup"}
-        imaging={session.node ? { current: path === "/imaging", onOpen: () => navigate("/imaging") } : undefined}
+        pages={{ shown, kind, setup, paired: !!session.node, onNavigate: navigate }}
         onNight={setNight}
       />
       {session.mount_sky && <MountSkyBanner sky={session.mount_sky} />}
@@ -205,7 +208,7 @@ export function App() {
           {sessionError}
         </p>
       )}
-      {path === "/start" || (typed(path) && !kind) ? (
+      {showStart ? (
         <StartPage
           session={session}
           setup={setup}
