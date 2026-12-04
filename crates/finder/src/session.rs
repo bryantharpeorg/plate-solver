@@ -13,6 +13,7 @@ use tokio::sync::watch;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::constellation::{self, Constellation};
 use crate::ephemeris::{self, Exposure};
 use crate::live::Range;
 use crate::model::{Backlash, Model, ModelView, Sync as ModelSync};
@@ -139,6 +140,21 @@ pub enum PushView {
     Following { ra_deg: f64, dec_deg: f64, at: f64 },
 }
 
+/// The J2000 place a Track run asked with `here` holds at the read.
+#[derive(Debug, Serialize)]
+pub struct HereView {
+    /// Right ascension in degrees.
+    pub ra_deg: f64,
+    /// Declination in degrees.
+    pub dec_deg: f64,
+    /// Right ascension as the solve's pointing formatter writes it.
+    pub ra_text: String,
+    /// Declination as the solve's pointing formatter writes it.
+    pub dec_text: String,
+    /// The IAU constellation containing the held place.
+    pub constellation: Constellation,
+}
+
 /// Run-only Track state; never written to the state file.
 #[derive(Debug, Serialize)]
 pub struct TrackView {
@@ -157,6 +173,10 @@ pub struct TrackView {
     /// The push by hand Track is holding, absent unless it is moving or followed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub push: Option<PushView>,
+    /// For a run asked with `here`, the tracker's held place while on, else the
+    /// place pressed. Absent for any other run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub here: Option<HereView>,
 }
 /// Where a Track request takes its place, including a re-check of a here run.
 enum Source {
@@ -261,6 +281,20 @@ impl TrackRun {
                 }),
             })
         });
+        let here = self.here.then(|| {
+            let (ra_deg, dec_deg) = self
+                .tracker
+                .as_ref()
+                .and_then(|tracker| tracker.target_at(time))
+                .unwrap_or_else(|| self.target.place(time));
+            HereView {
+                ra_deg,
+                dec_deg,
+                ra_text: sky::format_ra(ra_deg),
+                dec_text: sky::format_dec(dec_deg),
+                constellation: constellation::containing(ra_deg, dec_deg),
+            }
+        });
         TrackView {
             wanted: self.wanted && state != "off",
             state,
@@ -270,6 +304,7 @@ impl TrackRun {
                 .or_else(|| self.ended_reason.clone()),
             readout,
             push,
+            here,
         }
     }
 
