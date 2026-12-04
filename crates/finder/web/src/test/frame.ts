@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { vi } from "vitest";
 import { App } from "../App";
-import type { ImagingView, ObservingSession, SetupReset, SetupView } from "../api";
+import type { ImagingView, ObservingSession, SetupReset, SetupView, StatusView } from "../api";
 import { SIMILAR_M42 } from "./fixtures";
 import track from "./fixtures/session-track.json";
 
@@ -55,6 +55,57 @@ export const O = {
     { setting: "finder_camera.sigma", value: 5, recommended: 8, override: true },
   ],
   held: null,
+};
+
+export const S: { status: StatusView } = {
+  status: {
+    state: "down",
+    summary: "6 up · 1 to look at · 1 down",
+    up: 6,
+    look: 1,
+    down: 1,
+    groups: [
+      {
+        name: "Scope node",
+        state: "up",
+        rows: [{ key: "scope_node", name: "Scope node", state: "up", words: "Up 2 h 5 min" }],
+      },
+      { name: "Mount", state: "up", rows: [{ key: "mount", name: "Mount", state: "up", words: "Connected" }] },
+      {
+        name: "Finder camera",
+        state: "look",
+        short: "setting out of range",
+        rows: [
+          {
+            key: "finder_camera",
+            name: "Finder camera",
+            model: "ZWO ASI120MM Mini",
+            state: "look",
+            words: "Live · 31 stars · a setting outside its range, sent as automatic",
+            short: "setting out of range",
+          },
+        ],
+      },
+      {
+        name: "Imaging camera",
+        state: "down",
+        short: "not found",
+        rows: [
+          { key: "imaging_camera", name: "Imaging camera", state: "down", words: "Not found", short: "not found" },
+        ],
+      },
+      { name: "MCP", state: "up", rows: [{ key: "mcp", name: "MCP", state: "up", words: "On · no call yet" }] },
+      {
+        name: "Console",
+        state: "up",
+        rows: [
+          { key: "device", name: "This device", state: "up", words: "38 ms round trip" },
+          { key: "site", name: "Site", state: "up", words: "Set" },
+          { key: "console", name: "Console", state: "up", words: "Up 3 h 10 min · version 0.1.0" },
+        ],
+      },
+    ],
+  },
 };
 
 export const R: SetupReset[] = [

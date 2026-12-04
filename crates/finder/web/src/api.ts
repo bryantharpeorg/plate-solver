@@ -35,6 +35,33 @@ export interface SetupView {
   solving_at?: number;
 }
 
+export type StatusState = "up" | "look" | "down";
+
+export interface StatusRow {
+  key: string;
+  name: string;
+  state: StatusState;
+  words: string;
+  model?: string;
+  short?: string;
+}
+
+export interface StatusGroup {
+  name: string;
+  state: StatusState;
+  short?: string;
+  rows: StatusRow[];
+}
+
+export interface StatusView {
+  state: StatusState;
+  summary: string;
+  up: number;
+  look: number;
+  down: number;
+  groups: StatusGroup[];
+}
+
 /** Null unless a 200 answer holds an object under setup (FR-002); never throws. */
 export async function getSetup(): Promise<SetupView | null> {
   try {
