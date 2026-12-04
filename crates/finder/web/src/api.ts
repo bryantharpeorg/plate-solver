@@ -108,6 +108,30 @@ export async function postSetupReset(what: "setup" | "aim_point"): Promise<Setup
     : null;
 }
 
+export interface FinderOverride {
+  setting: string;
+  value: number | "auto";
+  recommended: number | "auto";
+  override: boolean;
+  auto_now?: number;
+}
+
+/** Null unless a 200 answer holds a list under overrides (FR-023); never throws. */
+export async function getOverrides(): Promise<FinderOverride[] | null> {
+  try {
+    const response = await fetch("/api/overrides");
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as { overrides?: unknown } | null;
+    return Array.isArray(body?.overrides) ? (body.overrides as FinderOverride[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteOverride(setting: string): Promise<void> {
+  await json(await fetch(`/api/overrides/${encodeURIComponent(setting)}`, { method: "DELETE" }));
+}
+
 export type Family =
   | "nebula"
   | "planetary_nebula"
