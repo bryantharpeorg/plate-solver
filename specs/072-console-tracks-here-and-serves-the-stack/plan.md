@@ -7,14 +7,16 @@
 Three server stories carved from 070's US7 and US13 (the Image page) so that they run beside
 063 instead of after 069, all from the owner's answers of 2026-12-04. US2 (first): `POST
 /api/track` gains `here`, so Track with no target holds where the finder camera's latest live
-solve points (the place becomes Track's target; everything else Track does is today's). US3
+solve points (the place becomes Track's target; everything else Track does is today's), and
+the MCP's `set_tracking` takes `here` too (the owner's answer of 2026-12-04). US3
 (second): the session's `track` gains `here`, the place held and its constellation (decision
 3 (b); 070's US13 was one story until its probe measured it at 100.5 % of the size line, and
 this is the split the probe built and measured, with one scenario swapped). US1 (last): `GET
 /api/imaging/stack/stack.fits` serves the latest ended stack's saved FITS file (decision 2
 (a)). One five-second constant in `pushto.rs` serves the guidance's stale rule, the live
 frame's freshness and `here`. A chain of three: all three write the README's `## API`
-section, and US3 writes only files US2 writes, beside its own test file.
+section, and US3 writes only files US2 writes, beside its own test file. US3's `track.here`
+carries the solve's own text, `ra_text` and `dec_text` (the owner's answer).
 
 ## Technical Context
 
@@ -27,7 +29,7 @@ section, and US3 writes only files US2 writes, beside its own test file.
   page's commands in `crates/finder/web` (072 changes no file there, so `dist` stays as it is).
 - **Storage**: none new; the FITS is read from the stack's own saved folder.
 - **Constraints**: no crate added; `Cargo.toml` and `Cargo.lock` unchanged; nothing under
-  `crates/finder/web/` changes; no MCP tool changes.
+  `crates/finder/web/` changes; no MCP tool changes but `set_tracking`'s `here` (US2).
 
 ## Constitution Check
 
@@ -49,6 +51,9 @@ crates/finder/src/session.rs                      US2 (Track's here; the live fr
 crates/finder/src/api.rs                          US2 (TrackEdit's here, start_tracking_here, track), US3 (the track line)
 crates/finder/README.md                           US2 (POST /api/track row), US3 (track paragraph), US1 (the route's row)
 crates/finder/tests/motion/tracking/here.rs       US2 new (four tests); mod.rs its mod line
+crates/finder/src/mcp/tools.rs                    US2 (set_tracking's here, its description)
+crates/finder/tests/mcp/track_here.rs             US2 new (one test); main.rs its mod line
+crates/finder/tests/mcp/push_tool.rs              US2 (one edited assertion, owner approval 2)
 crates/finder/tests/motion/tracking/here_view.rs  US3 new (six tests); mod.rs its mod line
 crates/finder/src/imaging/routes.rs               US1 (GET /api/imaging/stack/stack.fits)
 crates/finder/tests/console/stack_save.rs         US1 new (three tests); main.rs its mod line
@@ -106,24 +111,40 @@ Stop and every reader of `track.target` (`crates/finder/src/imaging/run/console.
 - `crates/finder/README.md`: the `POST /api/track` row (`crates/finder/README.md:452`) names
   `{"on":true,"here":true}`, what it holds, its refusals and the place `target`'s
   `"family":"star"`.
+- `crates/finder/src/mcp/tools.rs` (the owner's answer on 072): `TrackingArguments`
+  (`crates/finder/src/mcp/tools.rs:233-239`) gains `#[serde(default, skip_serializing_if =
+  "std::ops::Not::not")] here: bool` with its doc comment (`deny_unknown_fields` stays;
+  serialized only when true, so the call log's `{"on":true}` and `{"on":false}` lines, which
+  `crates/finder/tests/mcp/tracking.rs:238` and `crates/finder/tests/mcp/tracking.rs:279-286`
+  pin, read as today). `set_tracking` (`crates/finder/src/mcp/tools.rs:841-869`) keeps its
+  order, `limit_move`, then `setup_warning` with `anyway`, then `start_motion(&self.state,
+  "mcp", "set_tracking", …)`, and inside it calls `api::start_tracking_here` when `here`,
+  else `api::start_tracking`; with `on` false it stops as today. `start_tracking_here`
+  becomes `pub(crate)`. The description gains FR-010's sentence after its text. The Watch
+  link, the activity line ("turned Track on") and `start_motion`'s refusal of `set_tracking`
+  during a direct move (`crates/finder/src/api.rs:1083`) are today's.
 - Not changed: `tracking.rs`, `targets.rs`, `catalog.rs`, `constellation.rs`, `status.rs`
-  (its `LIVE_FRESH_S` is another rule), `nudge.rs`, `centre.rs`, `mcp/`, `imaging/`; the
-  README's `track` paragraph and `api.rs`'s `track` line (US3's).
+  (its `LIVE_FRESH_S` is another rule), `nudge.rs`, `centre.rs`, every MCP tool but
+  `set_tracking`, `imaging/`; the README's `track` paragraph and `api.rs`'s `track` line
+  (US3's). No README row lists `set_tracking`'s arguments, so the README's MCP text is
+  unchanged.
 
 ### The place Track holds (US3)
 
 US3 adds only the session's view of the hold US2 makes; it changes no answer US2 gives.
 
 - `crates/finder/src/session.rs`: `TrackView` gains `#[serde(skip_serializing_if =
-  "Option::is_none")] here: Option<HereView>`, `HereView { ra_deg, dec_deg, constellation:
-  Constellation }`, public, each with its doc comment: for a run asked with `here`, the
-  tracker's own held place while it is on (`tracker.target_at(time)`,
+  "Option::is_none")] here: Option<HereView>`, `HereView { ra_deg, dec_deg, ra_text,
+  dec_text, constellation: Constellation }`, public, each with its doc comment: for a run
+  asked with `here`, the tracker's own held place while it is on (`tracker.target_at(time)`,
   `crates/finder/src/tracking.rs:473-480`, which a followed push, a Nudge and a Centre move),
-  else the run's target's place, and `constellation::containing` of it; `None` for any other
-  run.
+  else the run's target's place; `ra_text` and `dec_text` from `sky::format_ra` and
+  `sky::format_dec` (`crates/finder/src/sky.rs:279`, `crates/finder/src/sky.rs:290`), as a
+  solve's pointing writes them (`crates/finder/src/solve.rs:492-493`); and
+  `constellation::containing` of it; `None` for any other run.
 - `crates/finder/README.md`: the `track` paragraph (`crates/finder/README.md:558-571`) lists
   `here?`, says that `target` is the place pressed (`id` `here`) for a run asked with `here`,
-  and what `track.here` holds.
+  and what `track.here` holds, its object written out with `ra_text` and `dec_text`.
 - `crates/finder/src/api.rs`: the module paragraph's `track` line
   (`crates/finder/src/api.rs:40-41`) lists `push?` and `here?` and says what `here` is.
 - Not changed: `pushto.rs`; US2's request, refusals and place.
@@ -159,7 +180,12 @@ Read at `main` 65ab1e74: `crates/finder/src/api.rs:18-32`, `crates/finder/src/ap
 `crates/finder/src/imaging/stack/service.rs:380-395`, `crates/finder/src/imaging/routes.rs`,
 `crates/finder/src/imaging/mod.rs:531-534`, `crates/finder/README.md:441-480`,
 `crates/finder/README.md:540-571`, `crates/finder/tests/support/goto.rs:104-226`,
-`crates/simulator/src/mount.rs:14`,
+`crates/simulator/src/mount.rs:14`, `crates/finder/src/sky.rs:278-300`,
+`crates/finder/src/solve.rs:488-495`, `crates/finder/src/mcp/tools.rs:233-239`,
+`crates/finder/src/mcp/tools.rs:390-446`, `crates/finder/src/mcp/tools.rs:841-869`,
+`crates/finder/src/api.rs:1083`, `crates/finder/tests/mcp/tracking.rs`,
+`crates/finder/tests/mcp/push_tool.rs`, `crates/finder/tests/mcp/advisory.rs:150-283`,
+`crates/finder/tests/support/mcp.rs:75-292`,
 `crates/finder/tests/motion/tracking/push.rs`, `crates/finder/tests/motion/tracking/routes.rs:372-386`,
 `crates/finder/tests/motion/imaging_run.rs:21-110`, `crates/finder/tests/console/imaging_run_routes.rs:1-95`,
 `crates/finder/tests/console/stack_loop.rs`, `crates/finder/tests/console/stack_console.rs:186-240`,
@@ -179,6 +205,18 @@ number here is the probe's.
   unchanged; `crates/finder/tests/motion/tracking/routes.rs:374-385`'s `no target` refusal is
   today's (no `here`); a run asked without `here` serializes no `here` key, so every Rust test
   and recorded fixture reading `track` reads what it read.
+- **The MCP tool** (US2): `crates/finder/tests/mcp/tracking.rs:351-379` reads
+  `set_tracking`'s listing (the description contains "real telescope", `on` a boolean,
+  `required` `["on"]`, the output schema an object): `here`, with a serde default, is not
+  required, so it passes unchanged. `crates/finder/tests/mcp/advisory.rs:244-283` reads
+  `anyway`'s schema and `on`'s type error, unchanged. The call-log lines of
+  `crates/finder/tests/mcp/tracking.rs:238` and `crates/finder/tests/mcp/tracking.rs:279-286`
+  read `{"on":true}` and `{"on":false}`, unchanged since `here` serializes only when true.
+  `tests/mcp/watch_links.rs`, `advisory.rs`, `nudge.rs`, `setup_tools.rs`, `motion.rs` and
+  `activity.rs` send no `here`. **One test pins the whole description**:
+  `crates/finder/tests/mcp/push_tool.rs:29-33` (`assert_eq!` of it), so it is edited (owner
+  approval 2), the one existing test 072 edits. No other test reads the description's text
+  (`crates/finder/web/src/components/McpNote.test.tsx` names the tool only).
 - **The one constant** keeps 5 s: `pushto.rs`'s own unit tests, `tests/console/freshness.rs`,
   `tests/console/pushto.rs`, `tests/console/pushto_separation.rs` and 063 US16's
   `tests/console/setup_solving_record.rs` read what they read. Only the guidance's stale rule
@@ -232,21 +270,25 @@ number here is the probe's.
 | File | Story | Edited (breaks without) | Kind | Edit |
 |---|---|---|---|---|
 | `crates/finder/tests/motion/tracking/here.rs` | US2 | new, 4 tests | Rust | none existing |
+| `crates/finder/tests/mcp/track_here.rs` | US2 | new, 1 test | Rust | none existing |
+| `crates/finder/tests/mcp/main.rs` | US2 | one `mod` line | Rust | none existing |
+| `crates/finder/tests/mcp/push_tool.rs` | US2 | 1 edited (breaks without: yes) | Rust | `set_tracking_description_gains_the_push_sentence`, from/to as spec.md's approval 2 |
 | `crates/finder/tests/motion/tracking/here_view.rs` | US3 | new, 6 tests | Rust | none existing |
 | `crates/finder/tests/motion/tracking/mod.rs` | US2, US3 | one `mod` line each | Rust | none existing |
 | `crates/finder/tests/console/stack_save.rs` | US1 | new, 3 tests | Rust | none existing |
 | `crates/finder/tests/console/main.rs` | US1 | one `mod` line | Rust | none existing |
 
-**Counts.** Existing tests edited: 0 (unit 0, e2e 0, Rust 0); removed: 0; broken without an
-edit: 0. New: 13 Rust tests in 3 files (4 in `tests/motion/tracking/here.rs`, 6 in
+**Counts.** Existing tests edited: 1 (unit 0, e2e 0, Rust 1: `tests/mcp/push_tool.rs`'s one
+test, US2); removed: 0; broken without an edit: 1 (that one). New: 14 Rust tests in 4 files
+(4 in `tests/motion/tracking/here.rs`, 1 in `tests/mcp/track_here.rs`, 6 in
 `tests/motion/tracking/here_view.rs`, 3 in `tests/console/stack_save.rs`); no unit case, no
 e2e declaration. Against 070 at 3619f0df these are its 8 Rust tests in 2 files, moved, and
 now 13 in 3: the five here tests became ten (US2-S1 and the README test each split between
 US2 and US3, US3-S5 added, and P-4's clause and a slim GoTo test each their own). The
 probe's `cargo nextest run` totals, for the split as it built it (3 and 5 here tests): 1871
 of 1871 passed at the US2 tip (9343c566) and 1876 of 1876 at the US3 tip (8d1b214b), no
-existing test edited. The swap (US2-S4 added, P-4's clause moved to US3-S6) and US1 were
-not built.
+existing test edited. The swap (US2-S4 added, P-4's clause moved to US3-S6), the owner's
+amendment (US2-S5 and the push_tool.rs edit, US3's text keys) and US1 were not built.
 
 ## User Story notes
 
@@ -297,8 +339,16 @@ not built.
      test file ×1.05 (not ×1.21), README ×3.2 counting its long row's context. The owner was
      told "about one Rust story of 12 KB raw" (spec.md § Owner decisions 2): it measured about
      29 KB as one story and about 40 KB as the two it is built as.
-   Both here stories are probed (measured); the swap moves one clause and adds one slim test
-   of code the probe built and passed, so it needs no other probe. Read only: US1, a new
+   - **The owner's amendment (2026-12-04)**: US3's `track.here` gains `ra_text` and
+     `dec_text` (about 1.3 KB: session.rs about 0.6 at ×2.2, README about 0.3, tests about
+     0.4 at ×1.05); US2 gains the MCP's `here` (about 6.8 KB: mcp/tools.rs about 1.5 at
+     ×2.2, a new MCP test file about 4.2 at ×1.05, its `mod` line 0.33, push_tool.rs's one
+     edited hunk about 0.65, `start_tracking_here` made `pub(crate)` about 0.1). Against the
+     owner's new line (64 KiB at ×1.35, 48,545 B raw): US2 about 29.5 KB (61 %), US3 about
+     20.2 KB (42 %), US1 9.7 KB (20 %).
+   Both here stories are probed (measured); the swap and the amendment add slim tests and
+   small edits on code the probe built and passed (the MCP tool reuses its function), so
+   they need no other probe. Read only: US1, a new
    read-only route at 33 %.
 5. **No operator-staged file is needed**: every request and fixture a test reads is written in
    the test.
@@ -314,18 +364,21 @@ not built.
 
 ## Plan traps
 
-1. **The size line.** 39,321 B at 1.35 times a story's raw estimate (29,127 B raw is 100 %);
-   split over 81 %, aim at 75 % or less. US2 and US3 are estimated from the probe's measured
-   split (§ Prerequisites 4: bytes of `git diff`, then one scenario swapped); US1 is
-   estimated at 063's measured rates
-   (Rust code ×1.68, Rust tests ×1.21, README ×3.1, a `mod` line 650 B):
-   | Story | Parts (KB) | Total | % |
+1. **The size line.** Since 2026-12-04 the owner's line is the judge's preferred diff,
+   64 KiB: about 47 KB (48,545 B) raw at ×1.35 a story, split only above it. (The probe
+   measured against the old line, 29,127 B raw = 100 %: US2 76.4 %, US3 60.7 %.) US2 and US3
+   are estimated from the probe's measured split (§ Prerequisites 4: bytes of `git diff`,
+   then one scenario swapped and the owner's amendment added, at the probe's rates: Rust code
+   edits ×2.2, an edited test about 650 B a hunk, a new test file ×1.05, README ×3.2); US1 is
+   estimated at 063's measured rates (Rust code ×1.68, Rust tests ×1.21, README ×3.1, a
+   `mod` line 650 B):
+   | Story | Parts (KB raw) | Total | % of 48,545 B |
    |---|---|---|---|
-   | US2 | measured 22.2 (session.rs 7.7, new here.rs 7.45, api.rs 3.35, README 2.4, pushto.rs 1.05, `mod` line 0.3), less P-4's clause 0.93, plus US2-S4 about 1.4 | about 22.7 | about 78 |
-   | US3 | measured 17.7 (new here_view.rs 12.95, session.rs 1.9, README 1.75, api.rs 0.8, `mod` line 0.35), plus US3-S6 about 1.2 | about 18.9 | about 65 |
-   | US1 | estimated: route 2.7, new test file 5.4, README 0.9, `mod` line 0.65 | 9.7 | 33 |
+   | US2 | measured 22.2 (session.rs 7.7, new here.rs 7.45, api.rs 3.35, README 2.4, pushto.rs 1.05, `mod` line 0.3), less P-4's clause 0.93, plus US2-S4 about 1.4, plus the MCP's `here` about 6.8 | about 29.5 | about 61 |
+   | US3 | measured 17.7 (new here_view.rs 12.95, session.rs 1.9, README 1.75, api.rs 0.8, `mod` line 0.35), plus US3-S6 about 1.2, plus the text keys about 1.3 | about 20.2 | about 42 |
+   | US1 | estimated: route 2.7, new test file 5.4, README 0.9, `mod` line 0.65 | 9.7 | 20 |
    At the probe's rates (Rust code edits ×2.2, a new test file ×1.05, README ×3.2, a `mod`
-   line about 0.33 KB) US1 reads about 9.5 KB, still 33 %. The draft estimated the here story
+   line about 0.33 KB) US1 reads about 9.5 KB, still about 20 %. The draft estimated the here story
    whole at 24.05 KB (83 %): 4.9 KB of code raw, 10.65 KB of tests raw and 0.75 KB of README
    raw; the probe measured 29,267 B (100.5 %), code +73 %, tests -16 %, README +73 %.
 2. **The route's state.** US1 answers only an ended stack's `files.fits`; a stack whose save
@@ -393,9 +446,9 @@ not built.
 
 ## Risks
 
-- **US2's size** is estimated at about 78 % from its measured 76.4 % (under 81 %, about
-  3 points over the 75 % aim) and US3's at about 65 % from its measured 60.7 %
-  (§ Prerequisites 4); US3-S3's GoTo to M78 is the slowest test (up to 500 s of
+- **US2's size** is estimated at about 29.5 KB raw, 61 % of the owner's 64 KiB line, from
+  its measured 22.2 KB, and US3's at about 20.2 KB, 42 %, from its measured 17.7 KB
+  (§ Prerequisites 4); US2's factory diff, about 40 KB at ×1.35, is under 64 KiB; US3-S3's GoTo to M78 is the slowest test (up to 500 s of
   virtual time).
 - **The FITS on a phone** is large (about 195 MB): the route reads it whole into the console's
   memory for each download, and with no `Range` a dropped download starts again. Streaming
@@ -434,7 +487,7 @@ Every choice the record rests on is an owner decision or approval in spec.md: 07
 
 ```yaml
 version: 1
-reviewed_revision: 65ab1e74ad5d7a797584fa4ccf0e515cde4c723c
+reviewed_revision: 0499a6204e3984cfd71c0b3290231151709505df
 stories:
   US2:
     tests:
@@ -458,16 +511,28 @@ stories:
         disposition: add
         assertion: "holding here, M78 selected, GoTo started (wanted, target M78, goto slewing, solving or correcting): here 409 the mount is already moving; track's state, wanted, target and ended_reason unchanged; goto still slewing, solving or correcting"
         decision: "spec.md:US2-S4"
+      - path: crates/finder/tests/mcp/track_here.rs
+        status: new
+        disposition: add
+        assertion: "MCP rig: set_tracking on and here answers a success with track tracking, wanted, target id here, code Place, its place within 60″ of the pointing read before; frames stopped 6 s: the same call is an error result with the text the finder camera's last live solve is more than 5 s old, and track's state, wanted, target and ended_reason unchanged"
+        decision: "spec.md:US2-S5"
+      - path: crates/finder/tests/mcp/push_tool.rs
+        status: existing
+        disposition: replace
+        assertion: "set_tracking's description equals the description before 038, a space, 038's push sentence, a space and FR-010's here sentence (was: without FR-010's sentence)"
+        decision: "spec.md:FR-010"
     preserved_behavior:
       - "POST /api/track without here, or with on false, answers as today: every existing Track, GoTo, run, steering, CLI and MCP test passes unchanged"
       - "a Track run asked without here holds every key as today; target keeps its type and readers; US2 adds no track.here"
       - "a here refused during a GoTo leaves Track and the GoTo as they were (the first probe's here during a GoTo started the tracker under the slew)"
-      - "038's push check (track_live_pointing, edit_push) and tracking.rs are not edited; no MCP tool changes"
+      - "038's push check (track_live_pointing, edit_push) and tracking.rs are not edited"
+      - "set_tracking without here, or with on false, answers as today: its schema (on required, anyway optional), its call-log lines, Watch link, activity line and setup warning, and every existing MCP test but push_tool.rs pass unchanged; push_tool.rs keeps its check with FR-010's sentence appended (owner approval 2); no other MCP tool changes"
       - "the guidance's stale rule (pushto.rs:200) and the live frame's freshness (session.rs:1903-1911) keep 5 s through LIVE_MAX_AGE_S: pushto's unit tests, freshness.rs, pushto.rs, pushto_separation.rs and setup_solving_record.rs pass unchanged (only the guidance's rule is pinned by a test, freshness.rs and pushto_separation.rs); status.rs's LIVE_FRESH_S is not edited"
     checks:
       development:
         - "cargo nextest run -p finder --test motion tracking::"
         - "cargo nextest run -p finder --test mcp tracking"
+        - "cargo nextest run -p finder --test mcp track_here push_tool advisory watch_links activity"
         - "cargo nextest run -p finder --test console freshness pushto setup_solving_record"
         - "cargo nextest run -p finder --lib pushto"
       handoff: declared_gates
@@ -481,8 +546,27 @@ stories:
       - crates/finder/README.md
       - crates/finder/tests/motion/tracking/mod.rs
       - crates/finder/tests/motion/tracking/here.rs
+      - crates/finder/src/mcp/tools.rs
+      - crates/finder/tests/mcp/main.rs
+      - crates/finder/tests/mcp/track_here.rs
+      - crates/finder/tests/mcp/push_tool.rs
     no_write_reason: ""
     shared_writes:
+      - path: crates/finder/src/mcp/tools.rs
+        other_spec: 062-console-keeps-a-setup-checklist
+        other_story: US16
+        disposition: merge_order
+        reason: "072 depends_on_landed 062, whose US16 last changed mcp/tools.rs (39663cc2, at 0499a620)"
+      - path: crates/finder/tests/mcp/main.rs
+        other_spec: 062-console-keeps-a-setup-checklist
+        other_story: US16
+        disposition: merge_order
+        reason: "072 depends_on_landed 062, whose US16 last changed tests/mcp/main.rs (39663cc2, at 0499a620)"
+      - path: crates/finder/tests/mcp/push_tool.rs
+        other_spec: 038-track-follows-a-push
+        other_story: US2
+        disposition: merge_order
+        reason: "072 depends_on_landed 038, whose US2 last changed push_tool.rs (5b9f8b57, at 0499a620)"
       - path: crates/finder/src/pushto.rs
         other_spec: 060-goto-and-track-follow-a-planet
         other_story: US2
@@ -514,7 +598,7 @@ stories:
       - path: crates/finder/tests/motion/tracking/here_view.rs
         status: new
         disposition: add
-        assertion: "Track rig, no target: here answers 200 with track.here's ra and dec equal to track.target's and track.here.constellation Ori and Orion; a second here the same track.here"
+        assertion: "Track rig, no target: here answers 200 with track.here's ra and dec equal to track.target's, ra_text and dec_text equal to sky::format_ra and format_dec of them, and track.here.constellation Ori and Orion; a second here the same track.here"
         decision: "spec.md:US3-S1"
       - path: crates/finder/tests/motion/tracking/here_view.rs
         status: new
@@ -529,7 +613,7 @@ stories:
       - path: crates/finder/tests/motion/tracking/here_view.rs
         status: new
         disposition: add
-        assertion: "README: the track paragraph lists here?"
+        assertion: "README: the track paragraph lists here? and writes track.here's object with ra_text and dec_text"
         decision: "spec.md:US3-S4"
       - path: crates/finder/tests/motion/tracking/here_view.rs
         status: new
