@@ -98,6 +98,7 @@ mod stack_loop;
 mod stack_picture;
 mod stack_placement;
 mod stack_reject;
+mod stack_save;
 mod stack_unmeasured;
 mod star_detected;
 mod status;
