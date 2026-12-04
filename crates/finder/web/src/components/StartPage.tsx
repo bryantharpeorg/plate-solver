@@ -1,5 +1,12 @@
 import { useId, useState } from "react";
-import { putSetupKind, type ObservingSession, type SessionKind, type SetupView } from "../api";
+import {
+  postSetupStep,
+  putSetupKind,
+  type ObservingSession,
+  type SessionKind,
+  type SetupStep,
+  type SetupView,
+} from "../api";
 import { PageLink } from "./PageLink";
 
 interface Props {
@@ -133,6 +140,7 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
                         </p>
                       )}
                       {step.check && <p>{step.check}</p>}
+                      <StepActions step={step} show={show} refresh={refresh} />
                     </div>
                   )}
                 </section>
@@ -159,5 +167,68 @@ export function StartPage({ session, setup, show, refresh, onNavigate, onKind }:
         )}
       </nav>
     </main>
+  );
+}
+
+function StepActions({ step, show, refresh }: Pick<Props, "show" | "refresh"> & { step: SetupStep }) {
+  const unavailableId = useId();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const act = async (action: Parameters<typeof postSetupStep>[1]) => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const view = await postSetupStep(step.id, action);
+      if (view) show(view);
+      await refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The step could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {step.state === "not_done" && step.unavailable && (
+        <p id={unavailableId} className="quiet">
+          {step.unavailable}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {step.state === "not_done" && (
+          <button
+            type="button"
+            className="button"
+            disabled={saving}
+            aria-describedby={step.unavailable ? unavailableId : undefined}
+            onClick={() => void act("skip")}
+          >
+            Skip
+          </button>
+        )}
+        {step.state === "skipped" && (
+          <button type="button" className="button" disabled={saving} onClick={() => void act("unskip")}>
+            Undo skip
+          </button>
+        )}
+        {step.kept && (
+          <button
+            type="button"
+            className="button"
+            disabled={saving}
+            onClick={() => void act(step.state === "done" ? "redo" : "keep")}
+          >
+            {step.state === "done" ? "Redo" : "Keep"}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-ink">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
