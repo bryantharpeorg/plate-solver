@@ -128,7 +128,11 @@ crates/finder/web/src/components/TopBar.tsx       US2 (bar, no Imaging link, ret
                                                   `onStatus`), US11 (the site chip only while no
                                                   kind is set), US7 (Settings link)
 crates/finder/web/src/components/GuidanceBlock.tsx   US11 (Set your site on Start)
-crates/finder/web/src/components/Chart.tsx, TargetSheet.tsx, FramePicker.tsx   US19 (heights)
+crates/finder/web/src/components/Chart.tsx, TargetSheet.tsx, FramePicker.tsx   US19 (heights);
+                                                  Chart.tsx US6 (the legend behind `Layers`
+                                                  below 40rem, FR-049)
+crates/finder/web/src/components/ChartHeader.tsx  US6 (no field line and no `Solved in` below
+                                                  40rem, FR-048)
 crates/finder/web/src/components/SiteSection.tsx  US4 new (moved from SetupPage.tsx)
 crates/finder/web/src/components/SetupPage.tsx    US4 (SiteSection), US10 (no site, no field
                                                   warning), US23 (no model, no aim tap), US7
@@ -175,13 +179,17 @@ crates/finder/web/e2e/frame-pages.spec.ts         US19 new
 crates/finder/web/e2e/frame-fresh.spec.ts         US13 new
 crates/finder/web/e2e/frame-start.spec.ts         US20 new
 crates/finder/web/e2e/frame-status.spec.ts        US6 new
+crates/finder/web/e2e/observe-phone.spec.ts       US6 new (the owner's phone, 448 by 838)
 crates/finder/web/e2e/frame-panel.spec.ts         US12 new
 crates/finder/web/e2e/frame-settings.spec.ts      US24 new
 crates/finder/web/e2e/imaging.spec.ts             US18 (:37, approval 6), US2 (:54, approval 1)
 crates/finder/web/e2e/imaging-preview.spec.ts     US18 (:37, approval 6)
-crates/finder/web/e2e/{console,night-legibility,live-off}.spec.ts   US13 (approval 6)
+crates/finder/web/e2e/{console,night-legibility,live-off}.spec.ts   US13 (approval 6); console
+                                                  US6 (`open`'s wait, the phone's first
+                                                  screen, approval 9)
 crates/finder/web/e2e/{session,goto,simulate}.spec.ts   US13 (session's `openConsole`, approval
-                                                  6), US10 (session, approval 7), US23 (goto,
+                                                  6), US6 (session's phone first screen,
+                                                  approval 9), US10 (session, approval 7), US23 (goto,
                                                   simulate, approval 7), US11 (session,
                                                   approval 8), US7 (session, goto) and US26 (simulate)
                                                   (approval 2)
@@ -731,9 +739,18 @@ page), 26,178, 22,092, 29,048 and 23,284 B; 055 US5 (App and the top bar's nudge
   even margins, the chart in view before and after scrolling. FR-012's caps shrink the page
   width and the chart together, so the margins stay even; the chart's sticky top stays 2rem
   under the frame.
-- `crates/finder/web/e2e/console.spec.ts:65-76` and `crates/finder/web/e2e/session.spec.ts:78-102`
+- `crates/finder/web/e2e/console.spec.ts:65-78` and `crates/finder/web/e2e/session.spec.ts:78-102`
   (390 by 844, 412 by 915): `toBeInViewport` ignores the fixed bar; the status bar moves the
-  first screen down 2rem (§ Risks).
+  first screen down 2rem, and below 40rem the legend is behind `Layers` and the card is
+  shorter (approval 9: `Layers` where they read the legend; § Risks).
+- `crates/finder/web/e2e/console.spec.ts:26`: `open` waits for `stars matched`, the solve's
+  line every width shows, where it waits for `Solved in` (approval 9). `crates/finder/web/e2e/console.spec.ts:160`
+  and `crates/finder/web/e2e/night-legibility.spec.ts:14` wait for `Solved in` at the default and 1440 px widths,
+  where the card keeps it: unchanged.
+- The chips' unit tests (`Chart.test.tsx`, `ChartAim.test.tsx`, `ChartSeen.test.tsx`,
+  `TargetMark.test.tsx`, `App.live.test.tsx`, `App.target.test.tsx`) and `ChartHeader.test.tsx`
+  run without the stylesheet, so a group hidden below 40rem by class alone stays in their
+  tree: unchanged. `crates/finder/web/e2e/simulate.spec.ts:176` reads the legend at the default 1280 px: unchanged.
 - Unscoped `getByRole("status")` (`crates/finder/web/e2e/session.spec.ts:117`, scoped to `Equipment & site` by
   approval 7, and `crates/finder/web/e2e/simulate.spec.ts:318`'s aim tap, on Start from US23) and
   `getByRole("dialog")` (`crates/finder/web/e2e/console.spec.ts:96`): the frame adds neither while closed, and
@@ -879,7 +896,23 @@ The status types in `api.ts`; `useStatus` on `usePolling`; S in `src/test/frame.
 `useStatus` once in `App`; `StatusBar` (with the phone's rule for three or more parts not up)
 under the top bar's row; the status bar's 2rem; T2 and T3 in `e2e/frame.ts`;
 `StatusBar.test.tsx` with US6-S1 and US6-S2 and `frame-status.spec.ts` with US6-S3 and
-US6-S4. Estimate 13.5 KB (46 %).
+US6-S4. The owner's answers of 2026-12-04 (spec.md § Clarifications) add, below 40rem
+(Tailwind's `sm`): `ChartHeader` hides the field line and `Solved in` while fresh
+(`Pointing stale` stays; FR-048), and `Chart`'s legend is hidden until a `Layers` button in a
+corner of the chart, inside its box, opens it as a menu under the button (FR-049, the
+owner's choice A): the card's double rule (`ChartHeader.tsx`'s `Frame`, `border border-ink
+p-[3px]` around `border border-ink`) on `--color-paper`; the heading in the card's label
+style (`text-sm font-semibold tracking-[0.12em] text-ink-2 uppercase`); then the chips' own
+buttons as rows below 40rem (full width, at least 2.75rem tall, `border-t` in the rule colour,
+a check box drawn from `aria-pressed`, the swatch, the name, `chip-count` pushed right), and
+as today's chips from 40rem. Hide by class only, for example `hidden sm:flex` on the one
+group with `Layers` `sm:hidden` toggling it, so the chips stay one group named `Show on the
+chart` and the unit tests that press them keep their tree; the open menu is absolute in the
+chart's box, so the page does not move. `observe-phone.spec.ts`, new, with US6-S5 and US6-S6 at 448 by 838 on the
+`default` console with `jan1_g90_e100ms.jpg` (1280 by 960), using `e2e/frame.ts`'s
+`offRed`, `fits` and `enableNight` without changing them; approval 9's three edits. The
+first attempt measured 15.4 KB raw (14.2 KB without `dist`); estimate 25 KB (the card 0.6,
+`Layers` 2.5, the new file 4.5, approval 9 1.5, `dist` 1.0 more).
 
 ## User Story 12 - The Status panel
 
@@ -987,13 +1020,13 @@ and no edit; the rest are edited so they keep testing the page they meant to.
 | `src/useSession.test.ts` | US11 | 0 (its two site cases keep their three chip checks: no kind, and each reads the chip after the session's read) | unit | none |
 | `src/components/GuidanceBlock.test.tsx` | US11 | 1 (1) | unit | `href` `/start` |
 | `playwright.config.ts`, `e2e/kind.setup.ts` (new) | US17, US19 | 23 declarations open `/` or `/imaging` on the `simulate` console, 16 of them unedited in 9 files, each after its kind and its `solving_at` (without the kind all 23 would land on Start) | e2e | projects `kind-*` and `setup`; a simulated console's `solving_at` awaited in a 120 s setup test |
-| `e2e/console.spec.ts` | US13 | 6 (6) | e2e | `open` presses `Pages`' `Observe` after the load |
+| `e2e/console.spec.ts` | US13, US6 | 6 (6) | e2e | `open` presses `Pages`' `Observe` after the load (US13); `open` waits for `stars matched`, and the phone's first screen reads `Layers` for the legend (US6, approval 9) |
 | `e2e/night-legibility.spec.ts` | US13 | 4 (4) | e2e | the same in its `open` |
 | `e2e/live-off.spec.ts` | US13 | 1 (1) | e2e | Start first (its subject's page), then `Observe` by the bar; no `solving_at` |
 | `e2e/night-picture.spec.ts` | US13 | 0 (its 2 open `/` and pass on Start: they read the theme and a row they draw) | e2e | none |
 | `e2e/imaging.spec.ts` | US2, US18 | 2 (2) | e2e | `Imaging` to `Image` (US2, :54); `openImaging`'s region `Camera` with `exact: true` (US18, :37; it fails whenever the checklist answers before the session, three times in the probe's two runs) |
 | `e2e/imaging-preview.spec.ts` | US18 | 2 (2) | e2e | `openImaging`'s region `Camera` with `exact: true` (:37) |
-| `e2e/session.spec.ts` | US13, US10, US11, US7 | 5 (5) | e2e | `openConsole` presses `Observe`; site on Start's ①; Settings' own fields; renames |
+| `e2e/session.spec.ts` | US13, US6, US10, US11, US7 | 5 (5), and US6's phone first screen | e2e | `openConsole` presses `Observe`; `Layers` for the legend on a phone (US6, approval 9); site on Start's ①; Settings' own fields; renames |
 | `e2e/goto.spec.ts` | US23, US7 | 2 (2) | e2e | preview on `/`, second sync in `Improve GoTo`; `Settings` link |
 | `e2e/simulate.spec.ts` | US23, US26 | 2 (2) | e2e | aim tap on `Line up` with the visual kind; `/settings` |
 | `e2e/mcp.spec.ts` | US7 | 1 (1) | e2e | `Settings` link |
@@ -1157,7 +1190,9 @@ They bind every story.
    answers, plus 063-P-8's render); US3 8.3 KB (28 %, e); US20 15.2 KB (52 %, e: the dialog and
    More 7.6, three scenarios 5.6, the browser test 2.0); US4 16.1 KB (55 %, e: the site form's
    move about 9.9); US21 8.8 KB (30 %, e); US5 18.1 KB (62 %, e: 13 at 1.39); US22 8.8 KB (30
-   %, e: the types and hook 3.1, S 3.0, one scenario 2.7); US6 13.5 KB (46 %, e); US12 13.6 KB
+   %, e: the types and hook 3.1, S 3.0, one scenario 2.7); US6 25 KB (86 % of this record's 39 KB line
+   at x1.35, 51 % of the judge's 64 KiB, the line since 2026-12-04; m: the first attempt's
+   15.4, plus the owner's answers of 2026-12-04, about 9.6); US12 13.6 KB
    (47 %, e: 9.8 at 1.39); US10 10.8 KB (37 %, e: six hunks of Vitest edits and the two session
    tests); US23 19.5 KB (67 %, e: approval 7's re-indented `finally`); US11 13.9 KB (48 %, e:
    five Vitest scenarios and two edits); US7 19.2 KB (66 %, e: its renames 13.3, made on
@@ -1287,10 +1322,12 @@ They bind every story.
   `bottom <= height`, which see nothing that covers an element. No first-screen scenario is
   added and no later probe measures it: the probe's full browser runs at its US2 and US13 tips
   passed both with the page bar (their only failures were 063-P-2's and 063-P-3's, folded). The
-  status bar's 2rem is not probed: if session.spec's `bottom <= 844` at 390 by 844, or another
-  existing test, fails in US6's gate, no approval lets US6 edit it, so US6 escalates and the
-  seat takes it to the owner (decision 3 (a) and US6-S3 put the status bar inside the banner,
-  below its first 56 px; no story moves it).
+  status bar's 2rem was not probed, and US6's first attempt failed both at 390 by 844 and
+  escalated; the owner answered on 2026-12-04 (spec.md § Clarifications): the card is shorter
+  and the legend opens from `Layers` below 40rem (FR-048, FR-049, approval 9), and US6-S5
+  checks the owner's own phone, 448 by 838 in Chrome with a 4:3 frame, against the page bar's
+  top, which `toBeInViewport` alone does not see. Measured on the first attempt's build at
+  448 by 838 with the shorter card, the 4:3 chart ends 133 px above the page bar.
 - **Presses at a box's centre on a phone.** `crates/finder/web/e2e/imaging.spec.ts:70-74` and
   `crates/finder/web/e2e/stack.spec.ts:43-47` (412 by 915) call `scrollIntoViewIfNeeded` and
   press with `page.mouse` at the box's centre, and `crates/finder/web/e2e/simulate.spec.ts:309-316`
@@ -2404,13 +2441,37 @@ stories:
         disposition: add
         assertion: "390 x 844 with T2 then T3 routed: T2 shows Finder camera and Imaging camera; T3 three items look, down, down, the three names hidden and 2 up shown; the button within the viewport's width and 32 px tall within 1 px; fits"
         decision: "spec.md:US6-S4"
+      - path: crates/finder/web/e2e/observe-phone.spec.ts
+        status: new
+        disposition: add
+        assertion: "default console, site, jan1_g90_e100ms.jpg (4:3), 448 x 838, Observe by the page bar, stars matched: unscrolled the card (region Taurus), the Chart of image and the button Layers in the viewport with bottoms at or above Pages' top; Layers inside the chart's box within 1 px, aria-expanded false; no visible Field , roll or Solved in; stars matched and RMS visible; the group Show on the chart hidden; fits"
+        decision: "spec.md:US6-S5"
+      - path: crates/finder/web/e2e/observe-phone.spec.ts
+        status: new
+        disposition: add
+        assertion: "same at 448 x 838: Layers pressed -> aria-expanded true, the group visible inside the chart's box and above Pages' top, with the heading Show on the chart and its layer buttons each >= 44 px tall and as wide as the widest within 1 px, the chart's top and bottom unchanged within 1 px; Centroids pressed -> aria-pressed flipped; Escape -> group hidden, aria-expanded false; night with the chips open -> no off-red pixel; at 1440 x 900 no Layers, the group visible, Field and Solved in visible"
+        decision: "spec.md:US6-S6"
+      - path: crates/finder/web/e2e/console.spec.ts
+        status: existing
+        disposition: replace
+        assertion: "open waits for /stars matched|No match/; at 390 x 844 and 412 x 915 the first screen's list and order hold the button Layers where they held the group Show on the chart; the card, roster and chart checks as they were"
+        decision: "spec.md:US6-S5"
+      - path: crates/finder/web/e2e/session.spec.ts
+        status: existing
+        disposition: replace
+        assertion: "390 x 844 and 412 x 915 with M78: guidance, title and chart stacked in the viewport as before; Layers fully in the viewport and inside the chart's box within 1 px; the roster below the chart's bottom"
+        decision: "spec.md:US6-S5"
     preserved_behavior:
       - "the console's laptop layout keeps its even margins and its chart in view (console.spec.ts:103-120)"
       - "the status bar adds no status or alert role at rest (MountSkyBanner.test.tsx:37, :57-60, :92)"
+      - "from 40rem the card keeps its field line and Solved in, and the legend shows inline with no Layers (console.spec.ts:103-120, simulate.spec.ts:176)"
+      - "the chips stay one group, Show on the chart, pressed as before by Chart.test.tsx, ChartAim.test.tsx, ChartSeen.test.tsx and TargetMark.test.tsx"
+      - "Pointing stale shows at every width"
     checks:
       development:
-        - "npm test -- StatusBar StartPage StopButton StopTrack McpNote MountSkyBanner"
+        - "npm test -- StatusBar StartPage StopButton StopTrack McpNote MountSkyBanner Chart ChartHeader ChartAim ChartSeen TargetMark"
         - "npx playwright test --project=setup e2e/frame-status.spec.ts"
+        - "npx playwright test --project=default e2e/observe-phone.spec.ts"
         - "npx playwright test --project=default e2e/console.spec.ts"
         - "npx playwright test --project=session e2e/session.spec.ts"
       handoff: declared_gates
@@ -2423,11 +2484,21 @@ stories:
       - crates/finder/web/src/components/StatusBar.tsx
       - crates/finder/web/src/components/TopBar.tsx
       - crates/finder/web/src/components/StatusBar.test.tsx
+      - crates/finder/web/src/components/ChartHeader.tsx
+      - crates/finder/web/src/components/Chart.tsx
       - crates/finder/web/e2e/frame.ts
       - crates/finder/web/e2e/frame-status.spec.ts
+      - crates/finder/web/e2e/observe-phone.spec.ts
+      - crates/finder/web/e2e/console.spec.ts
+      - crates/finder/web/e2e/session.spec.ts
       - crates/finder/web/dist
     no_write_reason: ""
-    shared_writes: []
+    shared_writes:
+      - path: crates/finder/web/src/components/ChartHeader.tsx
+        other_spec: 013-live-finder
+        other_story: US8
+        disposition: merge_order
+        reason: "063 depends_on_landed 013-live-finder, whose US8 last changed ChartHeader.tsx (da787908)"
     open_questions: []
   US12:
     tests:
