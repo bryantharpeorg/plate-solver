@@ -783,6 +783,8 @@ struct Values {
     /// Last fresh receipt in that run, retained when frames stop arriving.
     /// Run-only, like the run's start.
     solving_last: Option<f64>,
+    /// Earliest receipt allowed to retry a failed evidence write. Run-only.
+    solving_retry: Option<f64>,
     failing_since: Option<f64>,
     setup: setup::Record,
 }
@@ -818,6 +820,7 @@ impl Default for Values {
             field: None,
             solving_since: None,
             solving_last: None,
+            solving_retry: None,
             failing_since: None,
             setup: setup::Record::default(),
         }
@@ -1907,9 +1910,44 @@ impl Session {
                 .as_ref()
                 .is_some_and(|pointing| time - pointing.time <= 5.0);
         if fresh {
-            values.solving_since.get_or_insert(time);
+            let since = *values.solving_since.get_or_insert(time);
             values.solving_last = Some(time);
             values.failing_since = None;
+            if values.setup.kind.is_some()
+                && time >= since + 30.0
+                && values.solving_retry.is_none_or(|retry| time >= retry)
+            {
+                let night = setup::tonight(values.site, time);
+                let after = values
+                    .setup
+                    .again_at
+                    .filter(|at| *at >= night)
+                    .unwrap_or(night);
+                let moving =
+                    values.site.is_none() && values.setup.again_at.is_none_or(|at| at < night);
+                if let Some(at) = setup::solving_evidence(
+                    (since, time),
+                    after,
+                    moving,
+                    values.setup.times.solving,
+                ) {
+                    // This guard serializes every state-file writer. Persist the
+                    // clone before committing evidence; never take a second lock.
+                    let mut next = values.clone();
+                    next.setup.times.solving = Some(at);
+                    match self
+                        .state_file
+                        .as_ref()
+                        .map_or(Ok(()), |path| write_state(path, &next))
+                    {
+                        Ok(()) => values.setup.times.solving = Some(at),
+                        Err(error) => {
+                            eprintln!("could not persist setup's live evidence: {error}");
+                            values.solving_retry = Some(time + 60.0);
+                        }
+                    }
+                }
+            }
         } else {
             values.failing_since.get_or_insert(time);
             values.solving_since = None;
