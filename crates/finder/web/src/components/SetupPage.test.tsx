@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Setup", () => {
+describe("Settings", () => {
   it("saves a minimum altitude of 30° and acknowledges it", async () => {
     const put = open();
     fireEvent.change(screen.getByRole("textbox", { name: "Minimum altitude" }), { target: { value: "30" } });
@@ -123,7 +123,7 @@ describe("Setup", () => {
     expect(screen.queryByText("Minimum altitude saved.")).toBeNull();
   });
 
-  it("uses pushState to open Setup and return to the chart with a shared 30° minimum", async () => {
+  it("uses pushState to open Settings and return to the chart with a shared 30° minimum", async () => {
     let session = { ...SESSION, session_kind: "visual" };
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -150,10 +150,10 @@ describe("Setup", () => {
     window.localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
     render(<App />);
     await screen.findByRole("heading", { name: "Orion" });
-    fireEvent.click(screen.getByRole("link", { name: "Setup" }));
-    expect(window.location.pathname).toBe("/setup");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(window.location.pathname).toBe("/settings");
     expect(push).toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Minimum altitude" }), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save minimum altitude" }));
     await screen.findByText("Minimum altitude saved.");
@@ -167,13 +167,13 @@ describe("Setup", () => {
     expect(screen.getAllByText("below 30°")).toHaveLength(down.length);
     expect(screen.queryByText("below 15°")).toBeNull();
 
-    window.history.replaceState(null, "", "/setup");
+    window.history.replaceState(null, "", "/settings");
     act(() => window.dispatchEvent(new PopStateEvent("popstate")));
-    expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
   });
 
-  it("opens /setup directly and fills in the session after loading", async () => {
-    window.history.replaceState(null, "", "/setup");
+  it("opens /settings directly and fills in the session after loading", async () => {
+    window.history.replaceState(null, "", "/settings");
     vi.stubGlobal(
       "fetch",
       async (input: RequestInfo | URL) =>
@@ -188,7 +188,7 @@ describe("Setup", () => {
         ),
     );
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     await waitFor(() =>
       expect((screen.getByRole("textbox", { name: "Minimum altitude" }) as HTMLInputElement).value).toBe("30"),
     );

@@ -113,7 +113,7 @@ The spot in the finder camera's frame where the main telescope is looking: the c
 _Avoid_: telescope boresight, frame centre
 
 **Chart rotation**:
-How far the page turns every live view of a frame, in degrees counter-clockwise, set in Setup to match how the finder camera sits in its holder. A display setting: marks, taps and the aim point stay in the frame's own pixels.
+How far the page turns every live view of a frame, in degrees counter-clockwise, set in Settings to match how the finder camera sits in its holder. A display setting: marks, taps and the aim point stay in the frame's own pixels.
 _Avoid_: turn (the base's motion in azimuth), roll (the solve's angle to north)
 
 **Imaging angle**:

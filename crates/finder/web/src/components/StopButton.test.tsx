@@ -54,21 +54,21 @@ function assertAccessible() {
 }
 
 describe("Stop", () => {
-  it("sits in Setup's top bar during the second sync and POSTs without a token or body", async () => {
+  it("sits in Settings' top bar during the second sync and POSTs without a token or body", async () => {
     const fetch = serve();
-    window.history.replaceState(null, "", "/setup");
+    window.history.replaceState(null, "", "/settings");
     render(<App />);
     await screen.findByRole("button", { name: "Stop" });
-    expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.click(assertAccessible());
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/stop", { method: "POST" }));
   });
 
   it.each([
     ["/", false],
-    ["/setup", false],
+    ["/settings", false],
     ["/", true],
-    ["/setup", true],
+    ["/settings", true],
   ] as const)(
     "remains accessible on %s with moving telemetry %s and the target sheet open and closed",
     async (path, moving) => {

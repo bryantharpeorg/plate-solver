@@ -124,7 +124,7 @@ test("MCP GoTo announces its source, stays red at night, and the single Stop hal
   expect(Math.abs(later.az - stopped.az)).toBeLessThan(1e-8);
   await expect(block.getByText("Moved by an MCP client · goto_target")).toHaveCount(0);
   await expect(top.getByText("Moved by an MCP client · goto_target")).toHaveCount(0);
-  await page.getByRole("link", { name: "Setup", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   const mcp = page.getByRole("region", { name: "MCP", exact: true });
   await expect(mcp).toBeVisible();
   await expect(mcp.getByText("http://localhost:8099/mcp", { exact: true })).toBeVisible();

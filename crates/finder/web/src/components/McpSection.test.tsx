@@ -57,7 +57,7 @@ it.each([{ status: "ok" }, { enabled: "yes", urls: [] }, { enabled: true }, null
 );
 
 it.each(["ok", "rejected", "non-OK", "not JSON"])(
-  "App reads MCP only on entering Setup and catches %s reads",
+  "App reads MCP only on entering Settings and catches %s reads",
   async (answer) => {
     let reads = 0;
     const fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -82,7 +82,7 @@ it.each(["ok", "rejected", "non-OK", "not JSON"])(
     render(<App />);
     expect(reads).toBe(0);
     for (const count of [1, 2]) {
-      fireEvent.click(screen.getByRole("link", { name: "Setup" }));
+      fireEvent.click(screen.getByRole("link", { name: "Settings" }));
       await waitFor(() => expect(reads).toBe(count));
       if (answer === "ok") {
         const section = await screen.findByRole("region", { name: "MCP" });

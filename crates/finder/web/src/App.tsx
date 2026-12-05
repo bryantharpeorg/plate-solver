@@ -33,7 +33,14 @@ const FIRST_SAMPLE = "orion2.jpg";
 const LIVE_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 // Paths without a page of their own keep opening Observe once a kind is set.
-const typed = (path: string) => path !== "/start" && path !== "/tools" && path !== "/setup";
+const typed = (path: string) => path !== "/start" && path !== "/tools" && path !== "/settings";
+
+// Normalize the old path before the first session read and on every navigation.
+function pagePath() {
+  if (window.location.pathname !== "/setup") return window.location.pathname;
+  window.history.replaceState(null, "", "/start" + window.location.search + window.location.hash);
+  return "/start";
+}
 
 export function App() {
   const [night, setNight] = useNight();
@@ -67,7 +74,7 @@ export function App() {
   const { state, run } = useSolve();
   const [picker, setPicker] = useState(false);
   const [targetSheet, setTargetSheet] = useState(false);
-  const [path, setPath] = useState(() => window.location.pathname);
+  const [path, setPath] = useState(pagePath);
   const [moved, setMoved] = useState(false);
   const [solvedAtLoad, setSolvedAtLoad] = useState<boolean | null>(null);
   // Only the first good checklist answer decides this load. Later polling may
@@ -86,7 +93,7 @@ export function App() {
   useEffect(() => {
     let current = true;
     setMcp(undefined);
-    if (path === "/setup") {
+    if (path === "/settings") {
       void (async () => {
         try {
           const response = await fetch("/api/mcp");
@@ -94,7 +101,7 @@ export function App() {
           const status: unknown = await response.json();
           if (current) setMcp(status);
         } catch {
-          // Setup remains usable if this optional read fails.
+          // Settings remains usable if this optional read fails.
         }
       })();
     }
@@ -105,7 +112,7 @@ export function App() {
   useEffect(() => {
     const popped = () => {
       setMoved(true);
-      setPath(window.location.pathname);
+      setPath(pagePath());
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
@@ -113,7 +120,7 @@ export function App() {
   const navigate = (next: string) => {
     setMoved(true);
     window.history.pushState(null, "", next);
-    setPath(next);
+    setPath(pagePath());
   };
   const kindChanged = () => {
     if (typed(path)) {
@@ -213,9 +220,9 @@ export function App() {
         onFrame={() => setPicker(true)}
         onTarget={() => setTargetSheet(true)}
         onSite={loaded && !kind ? () => navigate("/start") : undefined}
-        onSetup={() => navigate("/setup")}
+        onSetup={() => navigate("/settings")}
         onHome={() => navigate("/start")}
-        setup={path === "/setup"}
+        setup={path === "/settings"}
         pages={{ shown, kind, setup, paired: !!session.node, onNavigate: navigate }}
         onNight={setNight}
       />
@@ -237,7 +244,7 @@ export function App() {
           onSession={changed}
           onStatus={() => setStatusOpen(true)}
         />
-      ) : path === "/setup" ? (
+      ) : path === "/settings" ? (
         <SetupPage
           session={session}
           mcp={mcp}

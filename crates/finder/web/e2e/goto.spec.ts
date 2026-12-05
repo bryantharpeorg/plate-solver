@@ -255,7 +255,7 @@ test("M42 GoTo shows every correction and on target; its running night view is r
     .toBeLessThan(60);
 });
 
-test("Stop from the console and Setup halts the axes and reports the observer", async ({ page, request }) => {
+test("Stop from the console and Settings halts the axes and reports the observer", async ({ page, request }) => {
   test.setTimeout(60_000);
   await open(page);
   for (const setup of [false, true]) {
@@ -272,7 +272,7 @@ test("Stop from the console and Setup halts the axes and reports the observer", 
         return arcseconds({ ra: before.az, dec: before.alt }, { ra: now.az, dec: now.alt });
       })
       .toBeGreaterThan(60);
-    if (setup) await page.getByRole("link", { name: "Setup", exact: true }).click();
+    if (setup) await page.getByRole("link", { name: "Settings", exact: true }).click();
     await (await exposedStop(page)).click();
     await expect
       .poll(async () => (await session(request)).mount?.moving, { timeout: 3000, intervals: [50] })
