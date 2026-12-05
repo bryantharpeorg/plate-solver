@@ -391,10 +391,20 @@ export interface ImagingCamera {
 export type SessionTrackPush =
   { state: "moving" } | { state: "following"; ra_deg: number; dec_deg: number; at: number };
 
+/** The place held by a here run, or the place pressed after that run ends (072). */
+export interface SessionTrackHere {
+  ra_deg: number;
+  dec_deg: number;
+  ra_text: string;
+  dec_text: string;
+  constellation: Constellation;
+}
+
 export interface SessionTrack {
   wanted: boolean;
   state: "off" | "armed" | "tracking" | "keyhole_wait";
   target?: Target;
+  here?: SessionTrackHere;
   ended_reason?: string;
   readout?: {
     rms_arcsec: number;
