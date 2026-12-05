@@ -29,7 +29,7 @@ describe("the guidance block", () => {
     expect(block().textContent).toContain("Reflection nebula");
     expect(block().textContent).toContain("Pointable");
     expect(screen.getByText("turn clockwise 34° · tilt up 12°")).toBeTruthy();
-    expect(screen.getByText(/Pointing 2 min ago/)).toBeTruthy();
+    expect(screen.getByText(/pointing 2 min ago/)).toBeTruthy();
     expect(block().className).toContain("text-ink");
     expect(block().querySelector('[class*="icon-"], [class*="object-"]')).toBeNull();
   });
@@ -43,7 +43,7 @@ describe("the guidance block", () => {
 
   it("prompts for a solved frame when pointable without a pointing", () => {
     render(<GuidanceBlock session={{ ...SESSION, pointing: null, guidance: { class: "pointable" } }} />);
-    expect(screen.getByText(/Solve a frame/)).toBeTruthy();
+    expect(screen.getByText(/Waiting for a live solve/)).toBeTruthy();
     noDirections();
   });
 
@@ -83,7 +83,8 @@ describe("the guidance block", () => {
         session={{ ...SESSION, target: M8, guidance: { class: "too_low", never: true, transit: TIME + 3600 } }}
       />,
     );
-    expect(block().textContent).toMatch(/below the minimum altitude/i);
+    expect(block().textContent).toMatch(/M8 · too low/);
+    expect(block().textContent).toMatch(/under your 15°/);
     expect(block().textContent).toMatch(/never reaches 15°/i);
     expect(block().querySelectorAll("time")).toHaveLength(1);
     noDirections();

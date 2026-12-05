@@ -20,7 +20,10 @@ export function GuidanceBlock({
 }) {
   const { target, guidance, pointing } = session;
   if (!target) return null;
-  const age = pointing && session.time !== undefined ? Math.max(0, Math.floor(session.time - pointing.time)) : null;
+  const name = target.messier ?? target.id;
+  // A frame solved on Tools is not a live pointing: it gives no directions.
+  const counted = pointing?.source === "upload" ? null : pointing;
+  const age = counted && session.time !== undefined ? Math.max(0, Math.floor(session.time - counted.time)) : null;
   const ageText =
     age === null
       ? null
@@ -30,11 +33,11 @@ export function GuidanceBlock({
           ? `${Math.floor(age / 60)} min`
           : `${Math.floor(age / 3600)} h ${Math.floor((age % 3600) / 60)} min`;
   return (
-    <section aria-labelledby="guidance-title" className="space-y-2 border-y border-ink py-3 text-ink">
-      <h2 id="guidance-title" className="section-title">
-        Target <span className="italic">{target.messier ?? target.id}</span>
-        {target.common_names.length > 0 && ` · ${target.common_names.join(", ")}`}
-      </h2>
+    <section aria-label={`Target ${name}`} className="space-y-2 border-y border-ink py-3 text-ink">
+      <h1 className="section-title">
+        {name}
+        {target.common_names.length > 0 && ` · ${target.common_names[0]}`}
+      </h1>
       <p className="text-sm text-ink-2">
         {target.kind}
         {guidance && ` · ${TARGET_CLASS_LABEL[guidance.class]}`}
@@ -42,12 +45,10 @@ export function GuidanceBlock({
       {stale || guidance?.stale ? (
         <>
           <p className="font-semibold">Pointing stale</p>
-          <p className="quiet">Waiting for a live solve.</p>
+          {ageText && <p className="quiet">no solve for {ageText}</p>}
         </>
       ) : !guidance ? (
         <p className="quiet">Loading guidance…</p>
-      ) : guidance.class === "sun_guard" ? (
-        <p>The console will not point within 15° of the Sun.</p>
       ) : guidance.class === "no_site" ? (
         <p>
           A site is needed.{" "}
@@ -64,33 +65,52 @@ export function GuidanceBlock({
           </a>{" "}
           on Start.
         </p>
+      ) : guidance.class === "sun_guard" ? (
+        <>
+          <p>{name} · inside the Sun guard</p>
+          <p>The console will not point within 15° of the Sun.</p>
+        </>
       ) : guidance.class === "below_horizon" || guidance.class === "too_low" ? (
         <>
           <p>
-            {target.messier ?? target.id} is{" "}
-            {guidance.class === "below_horizon" ? "below the horizon" : "below the minimum altitude"}.
+            {name} · {guidance.class === "below_horizon" ? "below the horizon" : "too low"}
           </p>
+          {guidance.class === "too_low" && <p>under your {session.min_alt_deg ?? 15}°</p>}
           {guidance.never && <p>It never reaches {session.min_alt_deg ?? 15}° at this site.</p>}
           <EventTimes guidance={guidance} />
         </>
-      ) : pointing && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined ? (
+      ) : (
         <>
-          <p className="text-2xl leading-tight font-semibold" data-push>
-            {push(guidance.turn_deg, "right", "left")} · {push(guidance.tilt_deg, "up", "down")}
-          </p>
-          {guidance.separation_deg !== undefined && (
-            <p className="quiet" data-away>
-              {tenths(guidance.separation_deg).toFixed(1)}° away
+          {counted && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined ? (
+            tenths(guidance.turn_deg) === 0 && tenths(guidance.tilt_deg) === 0 ? (
+              <p>
+                On target
+                {guidance.separation_deg !== undefined ? ` · ${Math.round(guidance.separation_deg * 3600)}″` : ""}
+              </p>
+            ) : (
+              <>
+                <p className="text-2xl leading-tight font-semibold" data-push>
+                  {push(guidance.turn_deg, "right", "left")} · {push(guidance.tilt_deg, "up", "down")}
+                </p>
+                {(guidance.separation_deg !== undefined || ageText) && (
+                  <p className="quiet" {...(guidance.separation_deg !== undefined && { "data-away": true })}>
+                    {guidance.separation_deg !== undefined ? `${tenths(guidance.separation_deg).toFixed(1)}° away` : ""}
+                    {guidance.separation_deg !== undefined && ageText ? " · " : ""}
+                    {ageText ? `pointing ${ageText} ago` : ""}
+                  </p>
+                )}
+              </>
+            )
+          ) : (
+            <p>Waiting for a live solve.</p>
+          )}
+          {counted && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined && (
+            <p className="quiet">
+              turn {guidance.turn_deg >= 0 ? "clockwise" : "anticlockwise"} {Math.round(Math.abs(guidance.turn_deg))}° ·
+              tilt {guidance.tilt_deg >= 0 ? "up" : "down"} {Math.round(Math.abs(guidance.tilt_deg))}°
             </p>
           )}
-          <p className="quiet">
-            turn {guidance.turn_deg >= 0 ? "clockwise" : "anticlockwise"} {Math.round(Math.abs(guidance.turn_deg))}° ·
-            tilt {guidance.tilt_deg >= 0 ? "up" : "down"} {Math.round(Math.abs(guidance.tilt_deg))}°
-          </p>
-          {ageText && <p className="quiet">Pointing {ageText} ago.</p>}
         </>
-      ) : (
-        <p>Solve a frame to get directions from the latest pointing.</p>
       )}
       <GoToControl session={session} onChange={onChange} />
       <TrackControl session={session} onChange={onChange} />
