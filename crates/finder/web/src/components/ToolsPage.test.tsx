@@ -25,6 +25,7 @@ function serve(nodePaired: boolean) {
       url === "/api/session"
         ? {
             site: { lat_deg: 40, lon_deg: -75 },
+            min_alt_deg: 30,
             session_kind: "visual",
             ...(nodePaired
               ? {
@@ -72,7 +73,9 @@ it("US5-S6: Setup has no Tools link without a paired scope node", async () => {
   serve(false);
   render(<App />);
   await screen.findByRole("heading", { name: "Setup", level: 1 });
-  await waitFor(() => expect((screen.getByRole("textbox", { name: "Latitude" }) as HTMLInputElement).value).toBe("40"));
+  await waitFor(() =>
+    expect((screen.getByRole("textbox", { name: "Minimum altitude" }) as HTMLInputElement).value).toBe("30"),
+  );
   expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
 });
 

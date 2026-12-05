@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ObservingSession } from "../api";
-import { SetupPage } from "./SetupPage";
+import { FieldWarning } from "./FieldWarning";
 
 // Oracle: US3-S1–S5's literal ranges, reasons and words; displayed values are exact.
 const cedar = { name: "cedar", min_fov_deg: 10, max_fov_deg: 30 };
@@ -23,7 +23,7 @@ const first = {
 };
 
 function open(field: NonNullable<ObservingSession["field"]>) {
-  return render(<SetupPage session={{ site: null, field }} put={vi.fn()} onBack={() => {}} />);
+  return render(<FieldWarning field={field} />);
 }
 
 describe("Setup with several databases", () => {

@@ -1,16 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { SetupPage } from "./SetupPage";
+import { describe, expect, it } from "vitest";
+import { FieldWarning } from "./FieldWarning";
 
 // Oracle: FR-037, inclusive 1° margins and 30 s, exact displayed degrees.
 function open(fov_deg: number | null, unsolved_s = 0) {
-  return render(
-    <SetupPage
-      session={{ site: null, field: { fov_deg, db_min_fov_deg: 10, db_max_fov_deg: 30, unsolved_s } }}
-      put={vi.fn()}
-      onBack={() => {}}
-    />,
-  );
+  return render(<FieldWarning field={{ fov_deg, db_min_fov_deg: 10, db_max_fov_deg: 30, unsolved_s }} />);
 }
 describe("Setup's camera field and database range", () => {
   it("shows 12° beside 10–30° without a warning", () => {
@@ -45,7 +39,7 @@ describe("Setup's camera field and database range", () => {
     const view = open(null, 29.99);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText(/Camera field: not solved yet/)).toBeTruthy();
-    view.rerender(<SetupPage session={{ site: null }} put={vi.fn()} onBack={() => {}} />);
+    view.rerender(<FieldWarning field={undefined} />);
     expect(screen.queryByText(/Database range:/)).toBeNull();
   });
 });

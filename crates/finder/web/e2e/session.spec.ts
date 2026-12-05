@@ -118,12 +118,16 @@ test("a site saved on the phone reaches a separate laptop and ranks its suggesti
   baseURL,
 }) => {
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/setup");
-  await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
-  await page.getByRole("textbox", { name: "Latitude", exact: true }).fill("40");
-  await page.getByRole("textbox", { name: "Longitude", exact: true }).fill("-75");
-  await page.getByRole("button", { name: "Save site", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Site saved.");
+  await page.goto("/start");
+  await expect(page.getByRole("heading", { name: "Start", exact: true })).toBeVisible();
+  const equipment = page.getByRole("region", { name: "Equipment & site", exact: true });
+  const header = equipment.getByRole("button", { name: "Equipment & site", exact: true });
+  await expect(header).toHaveAttribute("aria-expanded", /true|false/);
+  if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+  await equipment.getByRole("textbox", { name: "Latitude", exact: true }).fill("40");
+  await equipment.getByRole("textbox", { name: "Longitude", exact: true }).fill("-75");
+  await equipment.getByRole("button", { name: "Save site", exact: true }).click();
+  await expect(equipment.getByRole("status")).toHaveText("Site saved.");
 
   const laptop = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
   try {
@@ -165,9 +169,13 @@ test("a site saved on the phone reaches a separate laptop and ranks its suggesti
     await expect(suggestions.getByRole("button", { name: "Set your site" })).toHaveCount(0);
 
     // The second device reads both coordinates from the shared observing session.
-    await other.getByRole("link", { name: "Setup", exact: true }).click();
-    await expect(other.getByRole("textbox", { name: "Latitude", exact: true })).toHaveValue("40");
-    await expect(other.getByRole("textbox", { name: "Longitude", exact: true })).toHaveValue("-75");
+    await other.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Start", exact: true }).click();
+    const savedEquipment = other.getByRole("region", { name: "Equipment & site", exact: true });
+    const savedHeader = savedEquipment.getByRole("button", { name: "Equipment & site", exact: true });
+    await expect(savedHeader).toHaveAttribute("aria-expanded", /true|false/);
+    if ((await savedHeader.getAttribute("aria-expanded")) === "false") await savedHeader.click();
+    await expect(savedEquipment.getByRole("textbox", { name: "Latitude", exact: true })).toHaveValue("40");
+    await expect(savedEquipment.getByRole("textbox", { name: "Longitude", exact: true })).toHaveValue("-75");
   } finally {
     await laptop.close();
   }
@@ -179,8 +187,8 @@ test("opening /setup directly renders Setup through the server's page fallback",
   expect(response?.headers()["content-type"]).toContain("text/html");
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Latitude", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Longitude", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Chart rotation", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Scope node address", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Minimum altitude", exact: true })).toHaveValue("15");
   await expect(page.getByRole("link", { name: "Back to console" })).toBeVisible();
 });
