@@ -140,7 +140,7 @@ describe("Stop", () => {
       return fallback(input);
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "GoTo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "GoTo M42" }));
     const stop = await screen.findByRole("button", { name: "Stop" }, { timeout: 2500 });
     expect((stop as HTMLButtonElement).disabled).toBe(false);
     assertAccessible();

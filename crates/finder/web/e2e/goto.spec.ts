@@ -193,7 +193,7 @@ test("M42 GoTo shows every correction and on target; its running night view is r
   expect(
     arcseconds((await truth(request)).eyepiece, { ra: initial.target!.ra_deg, dec: initial.target!.dec_deg }),
   ).toBeGreaterThan(3600);
-  await block.getByRole("button", { name: "GoTo", exact: true }).click();
+  await block.getByRole("button", { name: "GoTo M42", exact: true }).click();
   await expect(block.getByRole("status")).toContainText("Slewing");
   await expect.poll(async () => (await session(request)).mount?.moving).toBe(true);
   await exposedStop(page); // Console's top bar while a GoTo runs.
@@ -261,7 +261,7 @@ test("Stop from the console and Settings halts the axes and reports the observer
   for (const setup of [false, true]) {
     await choose(page, "M31");
     const block = page.getByRole("region", { name: /^Target M31/ });
-    await block.getByRole("button", { name: "GoTo", exact: true }).click();
+    await block.getByRole("button", { name: "GoTo M31", exact: true }).click();
     await expect(block.getByRole("status")).toContainText("Slewing");
     await expect.poll(async () => (await session(request)).mount?.moving).toBe(true);
     const before = (await truth(request)).eyepiece;

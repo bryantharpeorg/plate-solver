@@ -18,6 +18,12 @@ const session = (name: keyof typeof recorded) => recorded[name] as ObservingSess
 const nudge = () => screen.getByRole("region", { name: "Nudge" });
 const status = () => within(nudge()).getByRole("status").textContent;
 const arrow = (way: string) => within(nudge()).getByRole("button", { name: `Nudge ${way}` }) as HTMLButtonElement;
+const openNudge = () => {
+  const button = screen.getByRole("button", { name: "Nudge" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+};
 const follow = () => within(nudge()).getByRole("combobox", { name: "Arrows follow" }) as HTMLSelectElement;
 const options = () =>
   within(follow())
@@ -62,6 +68,7 @@ describe("the Nudge block in the guidance block", () => {
     const changed = vi.fn();
     const tracking = session("tracking");
     const { rerender } = render(<GuidanceBlock session={tracking} onChange={changed} />);
+    openNudge();
     fireEvent.change(follow(), { target: { value: "finder_camera" } });
     fireEvent.click(within(nudge()).getByRole("button", { name: "Coarse 4′" }));
     expect(within(nudge()).getByRole("button", { name: "Coarse 4′" }).getAttribute("aria-pressed")).toBe("true");
@@ -96,6 +103,7 @@ describe("the Nudge block in the guidance block", () => {
       }),
     );
     render(<GuidanceBlock session={session("tracking")} />);
+    openNudge();
     fireEvent.click(arrow("up"));
     for (const way of ["up", "right", "down", "left"]) expect(arrow(way).disabled).toBe(true);
     release();
@@ -108,6 +116,7 @@ describe("the Nudge block in the guidance block", () => {
     const tracking = session("tracking");
     const { imaging_camera: _camera, ...withoutCamera } = tracking;
     const { rerender } = render(<GuidanceBlock session={withoutCamera} />);
+    openNudge();
     expect(options()).toEqual(["the mount", "the finder camera"]);
     rerender(<GuidanceBlock session={tracking} />);
     expect(options()).toEqual(["the mount", "the finder camera", "the imaging camera"]);

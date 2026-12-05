@@ -1,9 +1,10 @@
 // Guidance is the console's session answer. The page formats it, without sky maths.
+import { useState } from "react";
 import type { Guidance } from "../api";
 import type { ObservingSession } from "../useSession";
 import { TARGET_CLASS_LABEL } from "./TargetSheet";
-import { GoToControl } from "./GoToControl";
-import { TrackControl } from "./TrackControl";
+import { GoToControl, gotoRunning } from "./GoToControl";
+import { recenterOffered, TrackControl } from "./TrackControl";
 import { NudgeBlock } from "./NudgeBlock";
 import { McpNote } from "./McpNote";
 
@@ -12,17 +13,33 @@ export function GuidanceBlock({
   onSetup,
   stale,
   onChange,
+  onTarget,
 }: {
   session: ObservingSession;
   onSetup?: () => void;
   stale?: boolean;
   onChange?: () => void;
+  /** Opens the target sheet from `Next target`. */
+  onTarget?: () => void;
 }) {
+  const [nudgeOpen, setNudgeOpen] = useState(false);
   const { target, guidance, pointing } = session;
   if (!target) return null;
   const name = target.messier ?? target.id;
   // A frame solved on Tools is not a live pointing: it gives no directions.
   const counted = pointing?.source === "upload" ? null : pointing;
+  const onTargetNow =
+    !stale &&
+    !guidance?.stale &&
+    counted != null &&
+    guidance?.turn_deg !== undefined &&
+    guidance.tilt_deg !== undefined &&
+    tenths(guidance.turn_deg) === 0 &&
+    tenths(guidance.tilt_deg) === 0;
+  const goToReady = session.mount?.connected === true && session.goto_refusal == null && !gotoRunning(session.goto);
+  const trackOn = session.track?.wanted === true && session.track.state !== "off";
+  const trackHandsOver = trackOn && session.track?.target != null && session.track.target.id !== target.id;
+  const nudgeOffered = session.mount?.connected === true && !recenterOffered(session);
   const age = counted && session.time !== undefined ? Math.max(0, Math.floor(session.time - counted.time)) : null;
   const ageText =
     age === null
@@ -112,9 +129,34 @@ export function GuidanceBlock({
           )}
         </>
       )}
-      <GoToControl session={session} onChange={onChange} />
       <TrackControl session={session} onChange={onChange} />
-      <NudgeBlock session={session} onChange={onChange} />
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <GoToControl session={session} onChange={onChange} label={`GoTo ${name}`} />
+          {goToReady && !onTargetNow && <p>or push the tube there</p>}
+        </div>
+        {trackHandsOver && <p>Track is on: GoTo hands Track the new target.</p>}
+        {(onTargetNow || nudgeOffered) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {onTargetNow && (
+              <button type="button" className="button" onClick={() => onTarget?.()}>
+                Next target
+              </button>
+            )}
+            {nudgeOffered && (
+              <button
+                type="button"
+                className="button"
+                aria-expanded={nudgeOpen}
+                onClick={() => setNudgeOpen((open) => !open)}
+              >
+                Nudge
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {nudgeOffered && nudgeOpen && <NudgeBlock session={session} onChange={onChange} />}
       <McpNote motion={session.motion} />
     </section>
   );

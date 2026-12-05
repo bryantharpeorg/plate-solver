@@ -8,6 +8,16 @@ const END_REASON: Record<string, string> = {
   too_low: "the target is too low",
 };
 
+/**
+ * The push by hand is Track's own news, so Recenter appears only while the
+ * session's target is the tracked one (FR-016 reads this rule for Nudge).
+ */
+export function recenterOffered(session: ObservingSession): boolean {
+  const { track } = session;
+  const target = track?.target ?? session.target;
+  return track?.push !== undefined && session.target != null && target != null && session.target.id === target.id;
+}
+
 export function TrackControl({ session, onChange }: { session: ObservingSession; onChange?: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,10 +40,7 @@ export function TrackControl({ session, onChange }: { session: ObservingSession;
       setPending(false);
     }
   };
-  // The push by hand is Track's own news, so the Recenter button appears only
-  // while the session's target is the tracked one.
-  const recenter =
-    track?.push !== undefined && session.target != null && target != null && session.target.id === target.id;
+  const recenter = recenterOffered(session);
   return (
     <section aria-label="Track" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

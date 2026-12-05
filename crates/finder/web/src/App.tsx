@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { getHealth, type FrameSource, type Health, type SolveSettings } from "./api";
+import { getHealth, postMotion, type FrameSource, type Health, type SolveSettings } from "./api";
 import { healthLine } from "./healthLine";
 import { useCalm } from "./calm";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
@@ -201,6 +201,15 @@ export function App() {
     }
   }, [report, rotation]);
 
+  const chooseRow = async (id: string, goTo: boolean) => {
+    try {
+      await put({ target: id });
+      if (goTo) await postMotion("/api/goto");
+    } catch {
+      // A row keeps the page usable when the save or GoTo is refused.
+    }
+  };
+
   const showStart = path === "/start" || (typed(path) && (!kind || (!moved && solvedAtLoad !== true)));
   const shown = showStart ? "start" : typed(path) && path !== "/imaging" ? "observe" : path.slice(1);
 
@@ -274,6 +283,7 @@ export function App() {
                   stale={stale}
                   onSetup={() => navigate("/start")}
                   onChange={changed}
+                  onTarget={() => setTargetSheet(true)}
                 />
               </div>
             )}
@@ -354,7 +364,20 @@ export function App() {
                   minAlt={session.min_alt_deg}
                   rotation={rotation}
                   onSetSite={() => navigate("/start")}
+                  rowAction={({ id, down }) => {
+                    const goTo = session.mount?.connected === true && !down;
+                    return (
+                      <button type="button" className="button" onClick={() => void chooseRow(id, goTo)}>
+                        {goTo ? "GoTo" : "Choose"} {id}
+                      </button>
+                    );
+                  }}
                 />
+                {!session.target && (
+                  <button type="button" className="button" onClick={() => setTargetSheet(true)}>
+                    Search every target
+                  </button>
+                )}
                 <SurveyView pointing={report.pointing} />
               </div>
             )}
