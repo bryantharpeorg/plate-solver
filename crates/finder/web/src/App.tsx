@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { FrameSource, SolveSettings } from "./api";
 import { useCalm } from "./calm";
+import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
 import { ChartHeader, ChartHeaderPlaceholder } from "./components/ChartHeader";
 import { FieldList, FieldRoster } from "./components/FieldList";
@@ -24,6 +25,7 @@ import { useSession } from "./useSession";
 import { useSetup } from "./useSetup";
 import { useStatus } from "./useStatus";
 import { useLive } from "./useLive";
+import { useActivity } from "./useActivity";
 
 // A transparent pixel keeps the chart's existing image layer empty until a preview
 // is available below it, without making a request for a full camera photograph.
@@ -45,6 +47,7 @@ export function App() {
   const { session, loaded, error: sessionError, put, refresh } = useSession();
   const { setup, show, refresh: refreshSetup } = useSetup();
   const { status, readAt } = useStatus();
+  const { entry: activity, close: closeActivity } = useActivity();
   const [statusOpen, setStatusOpen] = useState(false);
   const changed = () => void refresh().catch(() => {});
   const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
@@ -213,6 +216,7 @@ export function App() {
         onNight={setNight}
       />
       {session.mount_sky && <MountSkyBanner sky={session.mount_sky} />}
+      <ActivityBanner entry={activity} path={path} onClose={closeActivity} onNavigate={navigate} />
       {sessionError && (
         <p role="alert" className="page-width px-4 pt-3 text-ink">
           {sessionError}
