@@ -1,6 +1,6 @@
 // Oracles: US5-S5–S6, the saved Orion report and Chart's two-frame live hold.
 // Names and requests are exact; the test supplies the clock.
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ORION2 } from "../test/fixtures";
 import { K, LiveSource, PUSH, aimed, live, observe } from "../test/observe";
@@ -48,6 +48,7 @@ it.each([
   });
   await act(() => vi.advanceTimersByTimeAsync(0));
   act(() => LiveSource.made[0]!.emit(unsolved));
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
   const header = within(screen.getByRole("region", { name: "No match" }));
   expect(header.getByText(new RegExp(`stars detected at ${text}σ`))).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
