@@ -1,5 +1,5 @@
 /*
- * Classes come from the page's source only. Left to itself Tailwind also scans the committed
+ * Classes come from the page's source only. Left to itself Tailwind also scans the last
  * build in dist/, so each build would depend on the one before it.
  */
 @import "tailwindcss" source(none);

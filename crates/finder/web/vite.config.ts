@@ -3,8 +3,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // `npm run dev` serves the page with hot reload and forwards the API to a running
-// `cargo run -p finder` (port 8080). `npm run build` writes dist/, which the Rust binary
-// embeds; commit dist/ with the source change. `npm test` runs the page's unit and
+// `cargo run -p finder` (port 8080). `npm run build` writes dist/ (not committed), which a
+// release build of the Rust binary embeds. `npm test` runs the page's unit and
 // component tests in jsdom; `npm run e2e` drives the real page in Chromium (e2e/).
 // `npm run coverage` runs the same unit tests with coverage and writes the report beside
 // the Rust one, in target/coverage/web (docs/coverage.md).

@@ -1,6 +1,9 @@
 #!/bin/sh
 # Browser tests, one run at a time on this machine.
 #
+# The release binary embeds the page's build (dist/), which is not committed, so a run
+# builds the page from this source first: what the browser drives is always this source.
+#
 # playwright.config.ts starts its finder servers on fixed loopback ports, and the
 # factory's builders and gates share this host's network. Two runs at once would fight
 # over those ports, and the second would fail before a test ran. So a run builds the
@@ -18,6 +21,7 @@ if [ -n "${FINDER_URL:-}" ]; then
   exec playwright test "$@"
 fi
 
+npm run build
 cargo build --release --locked -p finder
 
 lock_dir="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"

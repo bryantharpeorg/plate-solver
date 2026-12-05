@@ -12,11 +12,12 @@
 # reverse.
 #
 # One part of the contract is kept by another workflow, since 2026-11-14: the
-# finder-page half of the local `test` gate (`npm ci` through Playwright) is not
-# repeated here. ci.yml's `finder-page` job runs those same commands on every pull
+# finder-page half of the local `test` gate (typecheck through Playwright) is not
+# repeated here. Its first step is: the page's build (dist/) is not committed since
+# 2026-12-05 and the finder's Rust tests serve it, so each shard builds it first. ci.yml's `finder-page` job runs those same commands on every pull
 # request and merge group and is a required check itself, so running them in this
 # job too only made the slowest check five minutes slower (315 s of a 23-minute
-# `test` on 2026-11-14). Local `test` = `test` here plus `finder-page` there.
+# `test` on 2026-11-14). Local `test` = `test` here (page build included) plus `finder-page` there.
 #
 # ci.yml stays the full verification (its 13 jobs are required by branch
 # protection and also run on `merge_group`). Same supply-chain rules as ci.yml:
@@ -99,6 +100,16 @@ jobs:
           echo "${CARGO_NEXTEST_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/$archive" -C "${CARGO_HOME:-$HOME/.cargo}/bin"
           cargo nextest --version
+      # ergane.yaml's `test` gate builds the finder page before the Rust tests, which
+      # serve it: its build (dist/) is not committed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: crates/finder/web/package-lock.json
+      - name: "build the finder page"
+        working-directory: crates/finder/web
+        run: npm ci --no-audit --no-fund && npm run build
       # The cargo half of ergane.yaml's `test` gate, command for command, but for the
       # partition that picks this shard's slice. Its finder-page half is ci.yml's
       # `finder-page` job (see the top of this file).

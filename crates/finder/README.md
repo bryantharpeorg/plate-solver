@@ -385,8 +385,10 @@ it, the picture shows its own colours for up to 10 seconds, then goes red again.
   Uploads are capped at 32 MB, must arrive within 30 seconds, and are decoded with size
   limits.
 - The page is a React + TypeScript + Vite + Tailwind app in `web/`. Its production build,
-  `web/dist/`, is committed and compiled into the binary, so `cargo` and CI never need
-  Node.
+  `web/dist/`, comes from `npm run build` and is not committed. A release binary embeds it
+  at compile time, so build the page first; a debug binary reads it from disk. `cargo`
+  compiles the crate without it, so Rust-only work never needs Node, but such a binary
+  serves no page and says so when it starts.
 
 The page and data compiled into the binary include third-party works (React, Tailwind CSS,
 the Archivo font, the Messier list from OpenNGC, the constellation boundaries from Astropy),
@@ -400,8 +402,11 @@ extracted.
 cd crates/finder/web
 npm install
 npm run dev     # http://localhost:5173, hot reload; run `cargo run -p finder` alongside it
-npm run build   # writes web/dist; commit it with your change
+npm run build   # writes web/dist (not committed); a release build of finder embeds it
 ```
+
+Build the page before `cargo build --release -p finder`, or the binary serves no page.
+`npm run e2e` builds it itself.
 
 The page uses the API types in `web/src/api.ts`, which mirror the Rust structs in
 `src/solve.rs` and `src/catalog.rs`. Change both together.

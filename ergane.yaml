@@ -54,10 +54,11 @@ runtime: bwrap
 # spec 012 names as well as the workspace build; write new scenarios to name a
 # command that is already here.
 #
-# `test` also runs `ci.yml`'s `finder-page` checks, in the same order and from
-# the same directory: `npm ci`, typecheck, the Prettier check, the Vitest suite,
-# the build-freshness check (a fresh `npm run build` leaves `dist/` exactly as
-# committed), and the Playwright suite against the release binary. Without them a
+# `test` builds the finder page first (`npm ci`, `npm run build`): its build, `dist/`,
+# is not committed (2026-12-05), and the finder's Rust tests serve it. Then the Rust
+# tests, then `ci.yml`'s `finder-page` checks from the same directory: typecheck, the
+# Prettier check, the Vitest suite and the Playwright suite against the release binary
+# (`npm run e2e` rebuilds the page, so it always drives this source). Without them a
 # page story's Vitest and Playwright scenarios had no gate evidence at all.
 # Playwright runs with CI=1, as in CI, so it starts its own servers rather than
 # reusing whatever already listens on 8097, and the release build reuses the
@@ -95,15 +96,13 @@ gates:
     CC=gcc CXX=g++ CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc &&
     export RUSTFLAGS="-D warnings -C link-arg=-fuse-ld=lld
     -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" &&
+    (cd crates/finder/web && npm ci --no-audit --no-fund && npm run build) &&
     cargo nextest run --workspace --all-targets --all-features --locked &&
     cargo test --workspace --locked --doc &&
     cd crates/finder/web &&
-    npm ci --no-audit --no-fund &&
     npm run typecheck &&
     npm run format:check &&
     npm test &&
-    npm run build &&
-    git status --porcelain -- dist | (! grep .) &&
     CI=1 npm run e2e
 
 # A warm `test` runs in a few minutes. The first gate in a fresh worktree compiles
