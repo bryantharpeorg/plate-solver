@@ -1527,10 +1527,23 @@ pub(crate) fn session_edit_error(error: JsonRejection) -> ApiError {
 }
 
 pub(crate) fn edit_session(state: &AppState, edit: SessionEdit) -> Result<SessionView, ApiError> {
-    state
+    // The page's PUT, an MCP client and the overrides all set the target here:
+    // a change of its id forgets a finished GoTo's progress (FR-030).
+    let before = state
+        .session
+        .snapshot(state.clock.now())
+        .target
+        .map(|target| target.id);
+    let view = state
         .session
         .edit(edit, state.clock.now())
-        .map_err(session_error)
+        .map_err(session_error)?;
+    if before.as_deref() != view.target.as_ref().map(|target| target.id.as_str()) {
+        if let Some(goto) = &state.goto {
+            goto.forget_finished();
+        }
+    }
+    Ok(view)
 }
 
 #[derive(Deserialize)]

@@ -703,6 +703,10 @@ pub struct Progress {
     /// That frame's mid-exposure, console Unix seconds (053).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_time: Option<f64>,
+    /// The id of the target this GoTo was started for (FR-030); a second sync's
+    /// progress names none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<String>,
     /// Where the move under way is going, while the GoTo or second sync runs (067).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub destination: Option<Destination>,
@@ -725,6 +729,8 @@ struct State {
     progress: Option<Progress>,
     frame: Option<(u64, f64)>,
     parts: Option<(f64, f64)>,
+    /// The target id carried by every progress of the running GoTo (FR-030).
+    target_id: Option<String>,
     destination: Option<Destination>,
     busy: bool,
     generation: u64,
@@ -818,6 +824,18 @@ impl GoTo {
     pub fn progress(&self) -> Option<Progress> {
         self.state.lock().unwrap().progress.clone()
     }
+    /// Forget a finished GoTo's progress (`done`, `failed` or `halted`) that
+    /// names a target (FR-030). A running GoTo's is kept, and a second sync's,
+    /// which names none and whose watcher reads its end for Start's message,
+    /// is kept too.
+    pub fn forget_finished(&self) {
+        let mut state = self.state.lock().unwrap();
+        if state.progress.as_ref().is_some_and(|progress| {
+            matches!(progress.state, "done" | "failed" | "halted") && progress.target_id.is_some()
+        }) {
+            state.progress = None;
+        }
+    }
     /// Idle GoTo eligibility, using the request's planner without commanding motion.
     /// Active GoTos and second syncs report progress instead of a refusal.
     pub async fn refusal(&self) -> Option<String> {
@@ -863,6 +881,7 @@ impl GoTo {
             state.generation = generation;
             state.frame = None;
             state.parts = None;
+            state.target_id = target.as_ref().map(|target| target.id.clone());
             state.destination = None;
             state.progress = Some(Progress {
                 state: "slewing",
@@ -873,6 +892,7 @@ impl GoTo {
                 reason: None,
                 frame_id: None,
                 frame_time: None,
+                target_id: state.target_id.clone(),
                 destination: None,
             });
         }
@@ -1113,6 +1133,7 @@ impl GoTo {
                 reason,
                 frame_id: state.frame.map(|frame| frame.0),
                 frame_time: state.frame.map(|frame| frame.1),
+                target_id: state.target_id.clone(),
                 destination: state.destination,
             });
         }
