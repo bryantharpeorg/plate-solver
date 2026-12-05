@@ -66,8 +66,8 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
   };
 
   return (
-    <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
-      <header className="border border-ink p-[3px]">
+    <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6 lg:grid lg:max-w-[70rem] lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-6 lg:space-y-0">
+      <header className="border border-ink p-[3px] lg:col-span-2">
         <div className="space-y-2 border border-ink px-4 py-3">
           <h1 className="chart-title text-[1.3rem]">Settings</h1>
           <p className="quiet">One observing session, shared by every device at the telescope.</p>

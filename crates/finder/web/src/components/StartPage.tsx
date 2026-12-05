@@ -113,11 +113,11 @@ function StartBody({
   };
 
   return (
-    <main className="mx-auto max-w-[42rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
-      <header className="border border-ink p-[3px]">
+    <main className="mx-auto max-w-[42rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6 lg:grid lg:max-w-[70rem] lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-6 lg:space-y-0">
+      <header className="border border-ink p-[3px] lg:col-span-2">
         <h1 className="chart-title border border-ink px-4 py-3 text-[1.3rem]">Start</h1>
       </header>
-      <section role="group" aria-labelledby={`${id}-kind`} className="space-y-3">
+      <section role="group" aria-labelledby={`${id}-kind`} className="space-y-3 lg:col-start-1 lg:row-start-2">
         <h2 id={`${id}-kind`} className="section-title">
           Session kind
         </h2>
@@ -145,7 +145,7 @@ function StartBody({
         )}
       </section>
       {setup?.kind && (
-        <section aria-label="Setup checklist" className="space-y-3">
+        <section aria-label="Setup checklist" className="space-y-3 lg:col-start-1 lg:row-start-3">
           <h2 className="section-title">Setup checklist</h2>
           <p className="quiet">
             {setup.counts.done} of {setup.counts.of} done
@@ -244,7 +244,10 @@ function StartBody({
           </div>
         </section>
       )}
-      <nav aria-label="Start's foot" className="flex flex-wrap gap-4 border-t border-rule pt-4">
+      <nav
+        aria-label="Start's foot"
+        className="flex flex-wrap gap-4 border-t border-rule pt-4 lg:col-start-2 lg:row-span-2 lg:row-start-2"
+      >
         {setup?.kind === "visual" && (
           <PageLink href="/" onNavigate={onNavigate} className="link">
             Observe
