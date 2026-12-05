@@ -16,16 +16,20 @@ interface Props {
   minAlt?: number;
   /** The live views' rotation, so the off-frame arrows turn with the chart. */
   rotation?: number;
+  /** The row's button: GoTo while a mount is connected and the row is up, else Choose. */
+  rowAction?: (row: { id: string; down: boolean }) => ReactNode;
 }
 
-export function NextTargets({ reference, nearby, site, onSetSite, minAlt = 15, rotation = 0 }: Props) {
+export function NextTargets({ reference, nearby, site, onSetSite, minAlt = 15, rotation = 0, rowAction }: Props) {
   if (!reference && nearby.length === 0) return null;
   return (
     <section aria-labelledby="next-title" className="space-y-6">
       <h2 id="next-title" className="section-title">
         What to look at next
       </h2>
-      {reference && <Similar reference={reference} site={site} onSetSite={onSetSite} minAlt={minAlt} />}
+      {reference && (
+        <Similar reference={reference} site={site} onSetSite={onSetSite} minAlt={minAlt} rowAction={rowAction} />
+      )}
       {nearby.length > 0 && (
         <div className="space-y-2">
           <h3 className="group-title">Just off the frame</h3>
@@ -43,6 +47,7 @@ export function NextTargets({ reference, nearby, site, onSetSite, minAlt = 15, r
                     {deg(o.separation_deg)}
                   </span>
                 }
+                action={rowAction?.({ id: o.id, down: false })}
               />
             ))}
           </ul>
@@ -59,6 +64,7 @@ function Row({
   detail,
   where,
   dim = false,
+  action,
 }: {
   family: Family;
   id: string;
@@ -66,11 +72,16 @@ function Row({
   detail: string;
   where: ReactNode;
   dim?: boolean;
+  action?: ReactNode;
 }) {
   return (
     // A row for an object that is down keeps its text readable and shows the state in its
     // symbol, drawn in the faint ink, and in the horizon mark beside the minimum altitude.
-    <li className={`grid grid-cols-[1.5rem_3.25rem_1fr_auto] items-center gap-x-2 py-2.5 ${dim ? "text-ink-2" : ""}`}>
+    <li
+      className={`grid items-center gap-x-2 py-2.5 ${
+        action ? "grid-cols-[1.5rem_3.25rem_1fr_auto_auto]" : "grid-cols-[1.5rem_3.25rem_1fr_auto]"
+      } ${dim ? "text-ink-2" : ""}`}
+    >
       <span className={`justify-self-center ${dim ? "text-ink-3" : `icon-${family}`}`}>
         <FamilyIcon family={family} size={18} />
       </span>
@@ -80,6 +91,7 @@ function Row({
         <span className="block text-sm text-ink-2">{detail}</span>
       </span>
       <span className="text-right text-sm tabular-nums">{where}</span>
+      {action && <span>{action}</span>}
     </li>
   );
 }
@@ -89,11 +101,13 @@ function Similar({
   site,
   onSetSite,
   minAlt,
+  rowAction,
 }: {
   reference: DeepSkyObject;
   site: Site | null;
   onSetSite: () => void;
   minAlt: number;
+  rowAction?: (row: { id: string; down: boolean }) => ReactNode;
 }) {
   const [report, setReport] = useState<SimilarReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -146,6 +160,7 @@ function Similar({
                   </span>
                 )
               }
+              action={rowAction?.({ id: s.id, down: s.up === false })}
             />
           ))}
         </ul>

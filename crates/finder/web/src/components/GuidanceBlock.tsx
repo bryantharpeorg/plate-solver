@@ -1,9 +1,10 @@
 // Guidance is the console's session answer. The page formats it, without sky maths.
+import { useState } from "react";
 import type { Guidance } from "../api";
 import type { ObservingSession } from "../useSession";
 import { TARGET_CLASS_LABEL } from "./TargetSheet";
-import { GoToControl } from "./GoToControl";
-import { TrackControl } from "./TrackControl";
+import { GoToControl, gotoRunning } from "./GoToControl";
+import { recenterOffered, TrackControl } from "./TrackControl";
 import { NudgeBlock } from "./NudgeBlock";
 import { McpNote } from "./McpNote";
 
@@ -12,12 +13,15 @@ export function GuidanceBlock({
   onSetup,
   stale,
   onChange,
+  onTarget,
 }: {
   session: ObservingSession;
   onSetup?: () => void;
   stale?: boolean;
   onChange?: () => void;
+  onTarget?: () => void;
 }) {
+  const [nudgeOpen, setNudgeOpen] = useState(false);
   const { target, guidance, pointing } = session;
   if (!target) return null;
   const name = target.messier ?? target.id;
@@ -32,6 +36,22 @@ export function GuidanceBlock({
         : age < 3600
           ? `${Math.floor(age / 60)} min`
           : `${Math.floor(age / 3600)} h ${Math.floor((age % 3600) / 60)} min`;
+  const isOnTarget =
+    !stale &&
+    !guidance?.stale &&
+    guidance?.class === "pointable" &&
+    counted !== null &&
+    guidance.turn_deg !== undefined &&
+    guidance.tilt_deg !== undefined &&
+    tenths(guidance.turn_deg) === 0 &&
+    tenths(guidance.tilt_deg) === 0;
+  const goToEnabled = session.mount?.connected === true && !gotoRunning(session.goto) && session.goto_refusal == null;
+  const trackHandsOver =
+    session.track?.wanted === true &&
+    session.track.state !== "off" &&
+    session.track.target !== undefined &&
+    session.track.target.id !== target.id;
+  const nudgeOffered = session.mount?.connected === true && !recenterOffered(session);
   return (
     <section aria-label={`Target ${name}`} className="space-y-2 border-y border-ink py-3 text-ink">
       <h1 className="section-title">
@@ -112,9 +132,28 @@ export function GuidanceBlock({
           )}
         </>
       )}
-      <GoToControl session={session} onChange={onChange} />
       <TrackControl session={session} onChange={onChange} />
-      <NudgeBlock session={session} onChange={onChange} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <GoToControl session={session} onChange={onChange} label={`GoTo ${name}`} />
+        {goToEnabled && !isOnTarget && <p>or push the tube there</p>}
+        {trackHandsOver && <p>Track is on: GoTo hands Track the new target.</p>}
+        {isOnTarget && (
+          <button type="button" className="button" onClick={() => onTarget?.()}>
+            Next target
+          </button>
+        )}
+        {nudgeOffered && (
+          <button
+            type="button"
+            className="button"
+            aria-expanded={nudgeOpen}
+            onClick={() => setNudgeOpen((open) => !open)}
+          >
+            Nudge
+          </button>
+        )}
+      </div>
+      {nudgeOffered && nudgeOpen && <NudgeBlock session={session} onChange={onChange} />}
       <McpNote motion={session.motion} />
     </section>
   );

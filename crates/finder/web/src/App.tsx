@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { FrameSource, SolveSettings } from "./api";
+import { postMotion, type FrameSource, type SolveSettings } from "./api";
 import { useCalm } from "./calm";
 import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
@@ -195,6 +195,30 @@ export function App() {
   const showStart = path === "/start" || (typed(path) && (!kind || (!moved && solvedAtLoad !== true)));
   const shown = showStart ? "start" : typed(path) && path !== "/imaging" ? "observe" : path.slice(1);
 
+  // FR-018's row button: choose the row's target, then start the GoTo once the
+  // session has taken the target (the page's own sequence, as a hand would do it).
+  const rowAction = (row: { id: string; down: boolean }) => {
+    const goTo = session.mount?.connected === true && !row.down;
+    return (
+      <button
+        type="button"
+        className="button"
+        onClick={() => {
+          void (async () => {
+            try {
+              await put({ target: row.id });
+              if (goTo) await postMotion("/api/goto");
+            } catch {
+              // The session's own error line reports a refused edit or GoTo.
+            }
+          })();
+        }}
+      >
+        {goTo ? `GoTo ${row.id}` : `Choose ${row.id}`}
+      </button>
+    );
+  };
+
   return (
     <div className="contents" style={{ "--chart-aspect": aspect } as CSSProperties}>
       <TopBar
@@ -263,6 +287,7 @@ export function App() {
                   stale={stale}
                   onSetup={() => navigate("/start")}
                   onChange={changed}
+                  onTarget={() => setTargetSheet(true)}
                 />
               </div>
             )}
@@ -347,7 +372,13 @@ export function App() {
                   minAlt={session.min_alt_deg}
                   rotation={rotation}
                   onSetSite={() => navigate("/start")}
+                  rowAction={rowAction}
                 />
+                {!session.target && (
+                  <button type="button" className="button" onClick={() => setTargetSheet(true)}>
+                    Search every target
+                  </button>
+                )}
               </div>
             )}
           </main>

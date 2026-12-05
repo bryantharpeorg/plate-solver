@@ -1,6 +1,7 @@
 // Oracles: US7's guidances and event times (spec.md's "The guidances" and
 // "The times"), at 40° N 75° W on 2026-01-16.
-import type { Guidance } from "../api";
+import type { Guidance, SessionTrack } from "../api";
+import { TRACKING } from "./observe";
 import { TIME } from "./targets";
 
 export const RISE = TIME + 27_000;
@@ -15,3 +16,27 @@ export const LOW: Guidance = { class: "too_low", rise: RISE, transit: TRANSIT, s
 export const NEVER: Guidance = { class: "too_low", never: true, transit: TRANSIT };
 export const SUN: Guidance = { class: "sun_guard" };
 export const NOSITE: Guidance = { class: "no_site" };
+export const PUSHED: SessionTrack = {
+  ...TRACKING,
+  push: { state: "following", ra_deg: 83.9, dec_deg: -5.3, at: TIME - 2 },
+};
+export const SATURN: SessionTrack = {
+  wanted: true,
+  state: "tracking",
+  target: {
+    id: "Saturn",
+    messier: null,
+    common_names: [],
+    code: "Pl",
+    kind: "Planet",
+    family: "planet",
+    ra_deg: 350.1,
+    dec_deg: -5.2,
+    constellation: "Aqr",
+    major_arcmin: null,
+    minor_arcmin: null,
+    pa_deg: null,
+    mag: 1.1,
+    body: "saturn",
+  },
+};
