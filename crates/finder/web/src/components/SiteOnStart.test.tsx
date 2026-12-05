@@ -1,9 +1,11 @@
 // Oracles: 063 US11-S1–S6 and FR-034; sessions, checklists and solves are saved fixtures.
 // Names, paths and request order are exact (no tolerance); polling uses an injected clock.
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { I, N, V, paired, rig, unpaired } from "../test/frame";
-import { ORION2, SIMILAR_M42 } from "../test/fixtures";
+import { I, N, V, paired, rig, stub, unpaired } from "../test/frame";
+import { App } from "../App";
+import { K, LiveSource, live } from "../test/observe";
+import { SIMILAR_M42 } from "../test/fixtures";
 
 const banner = () => within(screen.getByRole("link", { name: "Finder home" }).closest("header")!);
 const noSiteChip = () => {
@@ -86,12 +88,17 @@ it("US11-S4: the guidance links to Start and pushes it to set the site", async (
 });
 
 it("US11-S5: the next targets' Set your site pushes Start", async () => {
-  window.localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
-  rig("/", {
-    session: { ...unpaired, site: null },
+  stub({
+    session: { ...unpaired, site: null, node: K.node },
     setup: V,
-    answers: { "POST /api/solve": { body: ORION2 }, "GET /api/similar": { body: SIMILAR_M42 } },
+    answers: { "GET /api/similar": { body: SIMILAR_M42 } },
   });
+  window.history.replaceState(null, "", "/");
+  LiveSource.made = [];
+  vi.stubGlobal("EventSource", LiveSource);
+  render(<App />);
+  await act(async () => {});
+  act(() => LiveSource.made[0]!.emit(live(K)));
   const next = await screen.findByRole("region", { name: "What to look at next" });
   const button = await within(next).findByRole("button", { name: "Set your site" });
   const push = vi.spyOn(window.history, "pushState");

@@ -61,7 +61,13 @@ export function TrackControl({ session, onChange }: { session: ObservingSession;
               : track?.state === "keyhole_wait"
                 ? "Waiting at the keyhole"
                 : "Tracking"}{" "}
-            <span className="italic">{target?.messier ?? target?.id}</span>
+            {track?.here ? (
+              <span>
+                {track.here.ra_text} {track.here.dec_text} · {track.here.constellation.name}
+              </span>
+            ) : (
+              <span className="italic">{target?.messier ?? target?.id}</span>
+            )}
           </p>
         )}
       </div>

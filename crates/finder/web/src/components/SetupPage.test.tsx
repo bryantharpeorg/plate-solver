@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { K, LiveSource, live } from "../test/observe";
 import { V } from "../test/frame";
 import { App } from "../App";
 import { ORION2, SIMILAR_M42 } from "../test/fixtures";
@@ -124,7 +125,7 @@ describe("Settings", () => {
   });
 
   it("uses pushState to open Settings and return to the chart with a shared 30° minimum", async () => {
-    let session = { ...SESSION, session_kind: "visual" };
+    let session = { ...SESSION, session_kind: "visual", node: K.node };
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/session") {
@@ -147,8 +148,11 @@ describe("Settings", () => {
     });
     vi.stubGlobal("fetch", fetch);
     const push = vi.spyOn(window.history, "pushState");
-    window.localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
+    LiveSource.made = [];
+    vi.stubGlobal("EventSource", LiveSource);
     render(<App />);
+    await act(async () => {});
+    act(() => LiveSource.made[0]!.emit(live(K)));
     await screen.findByRole("heading", { name: "Orion" });
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");

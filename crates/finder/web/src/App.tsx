@@ -1,26 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { FrameSource, SolveSettings } from "./api";
 import { useCalm } from "./calm";
 import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
-import { ChartHeader, ChartHeaderPlaceholder } from "./components/ChartHeader";
-import { FieldList, FieldRoster } from "./components/FieldList";
+import { ChartHeader } from "./components/ChartHeader";
+import { FieldList } from "./components/FieldList";
 import { GuidanceBlock } from "./components/GuidanceBlock";
 import { ImagingPage } from "./components/ImagingPage";
 import { LivePreview } from "./components/LivePreview";
 import { MountSkyBanner } from "./components/MountSkyBanner";
 import { NextTargets } from "./components/NextTargets";
 import { PageLink } from "./components/PageLink";
+import { FieldLine, Pointing } from "./components/Pointing";
 import { SetupPage } from "./components/SetupPage";
 import { StartPage } from "./components/StartPage";
 import { StatusPanel } from "./components/StatusPanel";
 import { ToolsPage } from "./components/ToolsPage";
-import { ErrorNote } from "./components/TestingSection";
 import { TopBar } from "./components/TopBar";
 import { TargetSheet } from "./components/TargetSheet";
-import { useLastSample, useNight, useSite } from "./settings";
+import { useNight, useSite } from "./settings";
 import { rotatedBox, rotationOf } from "./rotation";
-import { useSolve } from "./useSolve";
 import { useSession } from "./useSession";
 import { useSetup } from "./useSetup";
 import { useStatus } from "./useStatus";
@@ -50,7 +48,7 @@ export function App() {
   const { entry: activity, close: closeActivity } = useActivity();
   const [statusOpen, setStatusOpen] = useState(false);
   const changed = () => void refresh().catch(() => {});
-  const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
+  const { live, previewSeq, stale, session: liveSession } = useLive(session);
   const site = useMemo(
     () => (session.site ? { lat: session.site.lat_deg, lon: session.site.lon_deg } : null),
     [session.site?.lat_deg, session.site?.lon_deg],
@@ -70,8 +68,6 @@ export function App() {
       .then(() => setBrowserSite(null))
       .catch(() => {});
   }, [loaded, browserSite, session.site, put, setBrowserSite]);
-  const [lastSample, setLastSample] = useLastSample();
-  const { state, run } = useSolve();
   const [targetSheet, setTargetSheet] = useState(false);
   const [path, setPath] = useState(pagePath);
   const [moved, setMoved] = useState(false);
@@ -130,35 +126,7 @@ export function App() {
   };
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<string | null>(null);
-  const [settings, setSettings] = useState<SolveSettings>({});
-
-  // Come back to the last sample charted.
-  useEffect(() => {
-    if (lastSample) run({ kind: "sample", name: lastSample }, settings);
-    // Only on first load: `run` and `lastSample` are read once, deliberately.
-  }, []);
-
-  const open = (source: FrameSource, solveWith: SolveSettings = settings) => {
-    setSelected(null);
-    if (source.kind === "sample") setLastSample(source.name);
-    run(source, solveWith);
-  };
-
-  const uploadedReport = state.phase === "done" ? state.report : null;
-  // Sequence numbers order solved uploads and live pointings on the console.
-  // Arrival order also covers no-match reports, which carry no pointing sequence.
-  const [preferLive, setPreferLive] = useState(false);
-  useEffect(() => {
-    if (live) setPreferLive(true);
-  }, [live]);
-  useEffect(() => {
-    if (state.phase === "done" || state.phase === "error") setPreferLive(false);
-  }, [state]);
-  const showLive =
-    live !== null &&
-    (uploadedReport?.pointing_seq !== undefined && liveSeq != null
-      ? liveSeq > uploadedReport.pointing_seq
-      : preferLive);
+  const showLive = live !== null;
   const liveReport = useMemo(
     () =>
       live && {
@@ -167,20 +135,14 @@ export function App() {
       },
     [live],
   );
-  const report = useCalm(showLive ? liveReport : uploadedReport, live?.time ?? null, showLive);
+  const report = useCalm(liveReport, live?.time ?? null, live !== null);
   const reference = useMemo(() => {
     const objects = report?.objects ?? [];
     return objects.find((o) => o.id === selected) ?? objects.find((o) => o.inside) ?? objects[0] ?? null;
   }, [report, selected]);
 
-  const source = showLive || state.phase === "idle" ? null : state.source;
-  const label = showLive ? `Live frame ${live.frame_id}` : state.phase === "idle" ? null : state.label;
-  const imageUrl = showLive ? LIVE_IMAGE : state.phase === "idle" ? "" : state.imageUrl;
-  const busy = !showLive && state.phase === "solving";
-  const hasFrame = showLive || state.phase !== "idle";
-  const chartSession = showLive ? liveSession : session;
-  // Only the live views turn, by the session's chart rotation (FR-009).
-  const rotation = showLive ? rotationOf(chartSession) : 0;
+  const label = live ? `Live frame ${live.frame_id}` : "";
+  const rotation = rotationOf(liveSession);
 
   // The frame's shape sets how wide the page is on a big screen (see .page-width); keep
   // the last one while the next frame solves. A turned frame's shape is its turned box.
@@ -250,8 +212,7 @@ export function App() {
       ) : (
         <>
           {/*
-        With a target, guidance and the title lead, followed by the chart, then what
-        is in the field. Without one, keep the field roster under the title.
+        With no target, Pointing leads. The live chart precedes the field line.
       */}
           <main
             className={`page-width grid gap-x-10 gap-y-4 px-4 pt-3 pb-16 sm:gap-y-5 sm:px-5 sm:pt-4 lg:grid-cols-[minmax(22rem,30rem)_minmax(0,1fr)] ${session.target ? "max-sm:gap-y-1 lg:grid-rows-[auto_auto_auto_1fr_auto]" : "lg:grid-rows-[auto_auto_1fr_auto]"} lg:gap-y-8 lg:px-10 lg:pt-8`}
@@ -266,35 +227,29 @@ export function App() {
                 />
               </div>
             )}
-            {hasFrame && (
-              <div
-                className={`space-y-3 sm:space-y-4 lg:col-start-1 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}
-              >
-                {report ? (
-                  <ChartHeader
-                    report={report}
-                    label={label ?? ""}
-                    sigma={settings.sigma ?? 8}
-                    stale={showLive && stale}
-                    onRetry={(sigma) => {
-                      const next = { ...settings, sigma };
-                      setSettings(next);
-                      if (source) open(source, next);
-                    }}
-                  />
-                ) : (
-                  <ChartHeaderPlaceholder busy={busy} label={label} />
-                )}
-                {report?.pointing && !session.target && <FieldRoster report={report} />}
-                {!showLive && state.phase === "error" && (
-                  <ErrorNote message={state.message} onRetry={() => run(state.source, settings)} />
-                )}
+            {!session.target && (
+              <Pointing
+                report={report}
+                live={live}
+                stale={stale}
+                session={liveSession}
+                onChange={changed}
+                onNavigate={navigate}
+              />
+            )}
+            {session.target && report && (
+              <div className="space-y-3 sm:space-y-4 lg:col-start-1 lg:row-start-2">
+                <ChartHeader
+                  report={report}
+                  label={label}
+                  sigma={session.camera_settings?.sigma ?? 8}
+                  stale={showLive && stale}
+                />
               </div>
             )}
 
-            {!hasFrame && (
+            {!showLive && session.target && (
               <div className={`space-y-3 lg:col-span-2 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
-                {!session.target && <h1 className="chart-title text-[1.3rem]">Observe</h1>}
                 <p className="text-ink-2">Waiting for the finder camera's first live solve.</p>
                 <PageLink href="/start" onNavigate={navigate}>
                   Open Start
@@ -302,18 +257,18 @@ export function App() {
               </div>
             )}
 
-            {hasFrame && (
+            {showLive && (
               <div className={`lg:col-start-2 lg:row-span-3 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
                 <div className="lg:sticky lg:top-[calc(var(--frame-top)+2rem)]">
                   <Chart
                     report={report}
                     live={showLive}
-                    imageUrl={imageUrl}
-                    label={label ?? ""}
-                    busy={busy}
+                    imageUrl={LIVE_IMAGE}
+                    label={label}
+                    busy={false}
                     layers={layers}
                     onLayers={setLayers}
-                    session={chartSession}
+                    session={liveSession}
                   />
                   {showLive && (
                     <LivePreview
@@ -331,7 +286,7 @@ export function App() {
               <div
                 className={`space-y-3 pt-3 lg:col-start-1 ${session.target ? "lg:row-start-3" : "lg:row-start-2"} lg:pt-0`}
               >
-                {session.target && <FieldRoster report={report} />}
+                <FieldLine report={report} stars={live?.stars ?? 0} />
                 <FieldList report={report} live={showLive} selected={reference?.id ?? null} onSelect={setSelected} />
               </div>
             )}
