@@ -4,6 +4,7 @@ import type { Guidance } from "../api";
 import type { ObservingSession } from "../useSession";
 import { TARGET_CLASS_LABEL } from "./TargetSheet";
 import { GoToControl, gotoRunning } from "./GoToControl";
+import { GoToCard, GoToCorrections, observeGoTo, progressText, useCorrections } from "./GoToCard";
 import { recenterOffered, TrackControl } from "./TrackControl";
 import { NudgeBlock } from "./NudgeBlock";
 import { McpNote } from "./McpNote";
@@ -23,9 +24,13 @@ export function GuidanceBlock({
   onTarget?: () => void;
 }) {
   const [nudgeOpen, setNudgeOpen] = useState(false);
+  const goTo = observeGoTo(session);
+  const corrections = useCorrections(session);
   const { target, guidance, pointing } = session;
   if (!target) return null;
   const name = target.messier ?? target.id;
+  const goToRuns = goTo !== null && gotoRunning(goTo);
+  const goToDone = goTo?.state === "done";
   // A frame solved on Tools is not a live pointing: it gives no directions.
   const counted = pointing?.source === "upload" ? null : pointing;
   const age = counted && session.time !== undefined ? Math.max(0, Math.floor(session.time - counted.time)) : null;
@@ -65,8 +70,9 @@ export function GuidanceBlock({
         {target.kind}
         {guidance && ` · ${TARGET_CLASS_LABEL[guidance.class]}`}
       </p>
-      {stale || guidance?.stale ? (
+      {!goToRuns && (
         <>
+<<<<<<< HEAD
           <p className="font-semibold">Pointing stale</p>
           {ageText && <p className="quiet">no solve for {ageText}</p>}
         </>
@@ -130,9 +136,96 @@ export function GuidanceBlock({
         </>
       )}
       <TrackControl session={session} onChange={onChange} readout={false} />
+=======
+          {stale || guidance?.stale ? (
+            <>
+              <p className="font-semibold">Pointing stale</p>
+              {ageText && <p className="quiet">no solve for {ageText}</p>}
+            </>
+          ) : !guidance ? (
+            <p className="quiet">Loading guidance…</p>
+          ) : guidance.class === "no_site" ? (
+            <p>
+              A site is needed.{" "}
+              <a
+                href="/start"
+                className="link"
+                onClick={(e) => {
+                  if (!onSetup || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  onSetup();
+                }}
+              >
+                Set your site
+              </a>{" "}
+              on Start.
+            </p>
+          ) : guidance.class === "sun_guard" ? (
+            <>
+              <p>{name} · inside the Sun guard</p>
+              <p>The console will not point within 15° of the Sun.</p>
+            </>
+          ) : guidance.class === "below_horizon" || guidance.class === "too_low" ? (
+            <>
+              <p>
+                {name} · {guidance.class === "below_horizon" ? "below the horizon" : "too low"}
+              </p>
+              {guidance.class === "too_low" && <p>under your {session.min_alt_deg ?? 15}°</p>}
+              {guidance.never && <p>It never reaches {session.min_alt_deg ?? 15}° at this site.</p>}
+              <EventTimes guidance={guidance} />
+            </>
+          ) : (
+            <>
+              {counted && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined ? (
+                tenths(guidance.turn_deg) === 0 && tenths(guidance.tilt_deg) === 0 ? (
+                  <p>
+                    On target
+                    {guidance.separation_deg !== undefined ? ` · ${Math.round(guidance.separation_deg * 3600)}″` : ""}
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-2xl leading-tight font-semibold" data-push>
+                      {push(guidance.turn_deg, "right", "left")} · {push(guidance.tilt_deg, "up", "down")}
+                    </p>
+                    {(guidance.separation_deg !== undefined || ageText) && (
+                      <p className="quiet" {...(guidance.separation_deg !== undefined && { "data-away": true })}>
+                        {guidance.separation_deg !== undefined
+                          ? `${tenths(guidance.separation_deg).toFixed(1)}° away`
+                          : ""}
+                        {guidance.separation_deg !== undefined && ageText ? " · " : ""}
+                        {ageText ? `pointing ${ageText} ago` : ""}
+                      </p>
+                    )}
+                  </>
+                )
+              ) : (
+                <p>Waiting for a live solve.</p>
+              )}
+              {counted && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined && (
+                <p className="quiet">
+                  turn {guidance.turn_deg >= 0 ? "clockwise" : "anticlockwise"}{" "}
+                  {Math.round(Math.abs(guidance.turn_deg))}° · tilt {guidance.tilt_deg >= 0 ? "up" : "down"}{" "}
+                  {Math.round(Math.abs(guidance.tilt_deg))}°
+                </p>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {goTo && goTo.state !== "done" && <GoToCard session={session} onChange={onChange} corrections={corrections} />}
+      {goToDone && goTo && (
+        <>
+          <p role="status">{progressText(goTo)}</p>
+          <GoToCorrections items={corrections} />
+        </>
+      )}
+      <TrackControl session={session} onChange={onChange} />
+>>>>>>> origin/main
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <GoToControl session={session} onChange={onChange} label={`GoTo ${name}`} />
+          {(!goTo || goToDone) && (
+            <GoToControl session={session} onChange={onChange} label={goToDone ? "GoTo again" : `GoTo ${name}`} />
+          )}
           {goToEnabled && !isOnTarget && <span>or push the tube there</span>}
         </div>
         {trackHandsOver && <p>Track is on: GoTo hands Track the new target.</p>}

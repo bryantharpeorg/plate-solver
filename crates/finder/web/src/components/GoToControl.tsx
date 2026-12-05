@@ -5,20 +5,6 @@ export function gotoRunning(goto?: GoToProgress): boolean {
   return goto?.state === "slewing" || goto?.state === "solving" || goto?.state === "correcting";
 }
 
-function progressText(goto: GoToProgress): string {
-  const correction = goto.correction > 0 ? `Correction ${goto.correction} · ` : "";
-  const error = goto.error_arcsec === null ? "" : ` · ${goto.error_arcsec.toFixed(1)}″`;
-  const phase = {
-    slewing: "Slewing…",
-    solving: "Solving…",
-    correcting: "Planning correction…",
-    done: "On target",
-    failed: "GoTo failed",
-    halted: "Halted",
-  }[goto.state];
-  return `${correction}${phase}${error}${goto.reason ? ` · ${goto.reason}` : ""}`;
-}
-
 export function GoToControl({
   session,
   onChange,
@@ -63,7 +49,6 @@ export function GoToControl({
         >
           {label}
         </button>
-        {session.goto && <p role="status">{progressText(session.goto)}</p>}
       </div>
       {refusal && (
         <p id={reasonId} className="text-sm text-ink-2">

@@ -262,7 +262,13 @@ test("Stop from the console and Settings halts the axes and reports the observer
   for (const setup of [false, true]) {
     await choose(page, "M31");
     const block = page.getByRole("region", { name: /^Target M31/ });
-    await block.getByRole("button", { name: "GoTo M31", exact: true }).click();
+    if (setup) {
+      // The first pass's halted GoTo is M31's, so its card stands with GoTo again.
+      const card = block.getByRole("region", { name: "GoTo" });
+      await card.getByRole("button", { name: "GoTo again", exact: true }).click();
+    } else {
+      await block.getByRole("button", { name: "GoTo M31", exact: true }).click();
+    }
     await expect(block.getByRole("status")).toContainText("Slewing");
     await expect.poll(async () => (await session(request)).mount?.moving).toBe(true);
     const before = (await truth(request)).eyepiece;
