@@ -1273,11 +1273,6 @@ stories:
         disposition: replace
         assertion: "the offline test keeps every request on the console's host; its survey half is removed (D3)"
         decision: "spec.md:US2-S4"
-      - path: crates/finder/web/src/components/SurveyView.test.tsx
-        status: existing
-        disposition: replace
-        assertion: "removed with SurveyView.tsx (3 cases): the survey leaves the console's pages, D3"
-        decision: "spec.md:FR-005"
       - path: crates/finder/web/src/components/ChartSeen.test.tsx
         status: existing
         disposition: preserve
@@ -1523,16 +1518,6 @@ stories:
         other_story: US7
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US7 last changed it (5d75462e)"
-      - path: crates/finder/web/e2e/console.spec.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US3 edits the night test's picker step and US2 edits the offline test, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US3 removes the first-run card, footer, health read and picker and adds the waiting block and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US7:
     tests:
@@ -1675,17 +1660,7 @@ stories:
       - crates/finder/web/src/test/observeActivity.ts
       - crates/finder/web/src/components/ActivityBanner.test.tsx
     no_write_reason: ""
-    shared_writes:
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US10 adds the activity hook and the banner after MountSkyBanner and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US3
-        disposition: concurrent
-        reason: "US10 adds the activity hook and the banner after MountSkyBanner and US3 removes the first-run card, footer, health read and picker and adds the waiting block, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
+    shared_writes: []
     open_questions: []
   US5:
     tests:
@@ -1809,21 +1784,6 @@ stories:
         other_story: US3
         disposition: merge_order
         reason: "069 depends_on_landed 038, whose US3 last changed it (1c2b427b)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US5 removes the solve state and adds Pointing and the line after the chart and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: concurrent
-        reason: "US5 removes the solve state and adds Pointing and the line after the chart and US10 adds the activity hook and the banner after MountSkyBanner, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/api.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: concurrent
-        reason: "US5 adds SessionTrackHere beside SessionTrack and US10 adds ActivityEntry and getActivity beside the session's reads, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US8:
     tests:
@@ -1977,26 +1937,6 @@ stories:
         other_story: US26
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US26 last changed it (454baad1)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US8 adds the rows' buttons and Search inside the NextTargets block and onTarget on the GuidanceBlock element, and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US3
-        disposition: concurrent
-        reason: "US8 adds the rows' buttons and Search inside the NextTargets block and onTarget on the GuidanceBlock element, and US3 removes the first-run card, footer, health read and picker and adds the waiting block, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/components/StopButton.test.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US3
-        disposition: concurrent
-        reason: "US8 edits the GoTo case and US3 edits the frame-sheet case, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: concurrent
-        reason: "US8 adds the rows' buttons and Search inside the NextTargets block and onTarget on the GuidanceBlock element, and US10 adds the activity hook and the banner after MountSkyBanner, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
       - path: crates/finder/web/src/App.tsx
         other_spec: 069-observe-shows-one-target-first
         other_story: US5
@@ -2153,16 +2093,6 @@ stories:
         other_story: US8
         disposition: merge_order
         reason: "069 depends_on_landed 015, whose US8 last changed it (3c04f8cd)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US6 moves the chart header, field list and photo into More after the rows and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: concurrent
-        reason: "US6 moves the chart header, field list and photo into More after the rows and US10 adds the activity hook and the banner after MountSkyBanner, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US18:
     tests:
@@ -2234,16 +2164,6 @@ stories:
       - crates/finder/web/e2e/goto.spec.ts
     no_write_reason: ""
     shared_writes:
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US18 adds the slewing line inside the chart's column and hides FieldLine's block while the mount slews, and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: concurrent
-        reason: "US18 adds the slewing line inside the chart's column and hides FieldLine's block while the mount slews, and US10 adds the activity hook and the banner after MountSkyBanner, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
       - path: crates/finder/web/e2e/goto.spec.ts
         other_spec: 069-observe-shows-one-target-first
         other_story: US6
@@ -2320,11 +2240,6 @@ stories:
         other_story: US19
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US19 last changed it (96365542)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US11 changes main's grid and its blocks' column classes and US2 removes the survey's import and element, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
       - path: crates/finder/web/src/App.tsx
         other_spec: 069-observe-shows-one-target-first
         other_story: US18
