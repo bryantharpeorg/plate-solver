@@ -1,5 +1,4 @@
-// The console works with no internet: everything it loads comes from `finder` itself. The
-// one exception is the survey view, which fetches Aladin Lite from CDS when asked.
+// The console works with no internet: everything it loads comes from `finder` itself.
 
 import { describe, expect, it } from "vitest";
 import { readWebFile } from "./test/files";
@@ -14,14 +13,12 @@ const sources: Record<string, string> = { ...scripts, "./index.css": readWebFile
 const html = readWebFile("index.html");
 
 describe("offline", () => {
-  it("references no other host, except the survey view's Aladin Lite", () => {
+  it("names no URL of another host", () => {
     const external: string[] = [];
     for (const [path, text] of [...Object.entries(sources), ["index.html", html] as const]) {
       for (const m of text.matchAll(/https?:\/\/[^\s"'`)]+/g)) external.push(`${path}: ${m[0]}`);
     }
-    expect(external).toEqual([
-      "./components/SurveyView.tsx: https://aladin.cds.unistra.fr/AladinLite/api/v3/3.9.2-beta/aladin.js",
-    ]);
+    expect(external).toEqual([]);
   });
 
   it("serves its own fonts", () => {

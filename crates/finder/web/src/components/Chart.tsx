@@ -56,6 +56,11 @@ interface Props {
 /** Unsolved live frames in a row that keep the last live solve on the chart. */
 export const LIVE_HOLD = 2;
 
+/** A catalog star's steady dot, in CSS pixels before the chart's scale. */
+export function dotRadius(mag: number): number {
+  return Math.min(3, Math.max(1, 3 - 0.3 * mag));
+}
+
 interface Steady {
   live: boolean;
   /** The report this state was last advanced for. */
@@ -248,6 +253,11 @@ export function Chart({ report: newest, imageUrl, label, busy, layers, onLayers,
             onPick={() => setPicked({ kind: "object", object: o })}
           />
         ))}
+        <g className="star-dots">
+          {report.stars.map((s) => (
+            <circle key={s.id} className="dot" data-dot={s.id} cx={s.x} cy={s.y} r={dotRadius(s.mag) * u} />
+          ))}
+        </g>
         {stars.map((s) => (
           <StarSymbol
             key={s.id}

@@ -15,7 +15,6 @@ import { NextTargets } from "./components/NextTargets";
 import { SetupPage } from "./components/SetupPage";
 import { StartPage } from "./components/StartPage";
 import { StatusPanel } from "./components/StatusPanel";
-import { SurveyView } from "./components/SurveyView";
 import { ToolsPage } from "./components/ToolsPage";
 import { ErrorNote } from "./components/TestingSection";
 import { TopBar } from "./components/TopBar";
@@ -355,7 +354,6 @@ export function App() {
                   rotation={rotation}
                   onSetSite={() => navigate("/start")}
                 />
-                <SurveyView pointing={report.pointing} />
               </div>
             )}
 
