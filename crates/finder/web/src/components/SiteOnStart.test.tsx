@@ -27,7 +27,7 @@ it.each([
   const api = rig(path, { session: paired, setup });
   await act(async () => {});
   expect(api.fetch).toHaveBeenCalledWith("/api/session");
-  expect(banner().getByRole("button", { name: "Frames" })).toBeTruthy();
+  expect(banner().queryByRole("button", { name: "Frames" })).toBeNull();
   expect(banner().getByRole("button", { name: "Choose target" })).toBeTruthy();
   noSiteChip();
 });

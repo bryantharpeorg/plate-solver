@@ -94,10 +94,15 @@ describe("Stop", () => {
 
   it("also keeps the frame sheet from making Stop inert", async () => {
     serve();
+    window.history.replaceState(null, "", "/tools");
     const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
     render(<App />);
     await screen.findByRole("button", { name: "Stop" });
-    fireEvent.click(screen.getByRole("button", { name: "Frames" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Testing" })).getByRole("button", {
+        name: "Open your own frame",
+      }),
+    );
     expect(screen.getByRole("dialog")).toBeTruthy();
     assertAccessible();
     expect(modal).not.toHaveBeenCalled();

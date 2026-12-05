@@ -1,6 +1,6 @@
 // Oracles: 063 US9-S1–S2 and FR-039's paths, headings and History API contract.
 // Paths, query/hash preservation and request counts are exact (no tolerance).
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { I, N, V, paired, rig, unpaired } from "../test/frame";
 
@@ -34,9 +34,9 @@ it.each([
 it.each(
   [V, I].flatMap((setup) =>
     [
-      ["/", "Chart a frame"],
+      ["/", "Observe"],
       ["/imaging", "Imaging"],
-      ["/elsewhere", "Chart a frame"],
+      ["/elsewhere", "Observe"],
     ].map(([path, heading]) => ({ setup, kind: setup.setup.kind, path: path!, heading: heading! })),
   ),
 )("US9-S2: with $kind, $path keeps its path and opens $heading", async ({ setup, path, heading }) => {
@@ -46,7 +46,11 @@ it.each(
   replace.mockClear();
   await act(async () => {});
   expect(api.fetch).toHaveBeenCalledWith("/api/session");
-  expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+  if (heading === "Observe")
+    expect(
+      within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+    ).toBeTruthy();
+  else expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
   expect(window.location.pathname).toBe(path);
   expect(replace).not.toHaveBeenCalled();
   expect(push).not.toHaveBeenCalled();

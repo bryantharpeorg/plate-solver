@@ -17,12 +17,16 @@ afterEach(() => {
 function start(path = "/start") {
   expect(window.location.pathname).toBe(path);
   expect(screen.getByRole("heading", { name: "Start", level: 1 })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Chart a frame" })).toBeNull();
+  expect(
+    within(screen.getByRole("main")).queryByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeNull();
 }
 
 function observe() {
   expect(window.location.pathname).toBe("/");
-  expect(screen.getByRole("heading", { name: "Chart a frame", level: 1 })).toBeTruthy();
+  expect(
+    within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeTruthy();
 }
 
 function openObserve() {
@@ -109,7 +113,7 @@ it("FR-042: popstate alone opens a typed page without tonight's evidence", async
 });
 
 it.each([
-  { setup: V, path: "/", heading: "Chart a frame" },
+  { setup: V, path: "/", heading: "Observe" },
   { setup: I, path: "/imaging", heading: "Imaging" },
 ])("US13-S4: tonight's evidence opens $path at load", async ({ setup, path, heading }) => {
   const replace = vi.spyOn(window.history, "replaceState");
@@ -117,7 +121,11 @@ it.each([
   replace.mockClear();
   await act(async () => {});
   expect(window.location.pathname).toBe(path);
-  expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+  if (path === "/")
+    expect(
+      within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+    ).toBeTruthy();
+  else expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
   expect(replace).not.toHaveBeenCalled();
 });
 
