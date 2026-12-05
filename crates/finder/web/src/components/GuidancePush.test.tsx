@@ -27,26 +27,32 @@ describe("the observer's push directions", () => {
     expect(block().querySelector("[data-push]")?.textContent).toBe("left 2.7° · down 1.4°");
   });
 
-  it("keeps right and up when either signed reading rounds to zero", () => {
-    render(
+  it("reads on target when both signed readings round to zero, keeping the positive word when one does", () => {
+    const { rerender } = render(
       <GuidanceBlock session={{ ...SESSION, guidance: { class: "pointable", turn_deg: -0.04, tilt_deg: 0.04 } }} />,
     );
-    expect(block().querySelector("[data-push]")?.textContent).toBe("right 0.0° · up 0.0°");
+    expect(block().querySelector("[data-push]")).toBeNull();
+    expect(block().textContent).toContain("On target");
+    rerender(
+      <GuidanceBlock session={{ ...SESSION, guidance: { class: "pointable", turn_deg: -0.04, tilt_deg: 2.04 } }} />,
+    );
+    expect(block().querySelector("[data-push]")?.textContent).toBe("right 0.0° · up 2.0°");
   });
 
   it("prints a quiet on-sky distance in tenths only when supplied", () => {
     const { rerender } = render(
       <GuidanceBlock session={{ ...SESSION, guidance: { ...SESSION.guidance!, separation_deg: 2.83 } }} />,
     );
-    expect(block().querySelector("[data-away]")?.textContent).toBe("2.8° away");
+    expect(block().querySelector("[data-away]")?.textContent).toBe("2.8° away · pointing 2 min ago");
     expect(block().querySelector("[data-away]")?.classList.contains("quiet")).toBe(true);
     rerender(<GuidanceBlock session={{ ...SESSION, guidance: { ...SESSION.guidance!, separation_deg: 0.35 } }} />);
-    expect(block().querySelector("[data-away]")?.textContent).toBe("0.4° away");
+    expect(block().querySelector("[data-away]")?.textContent).toBe("0.4° away · pointing 2 min ago");
     rerender(<GuidanceBlock session={SESSION} />);
     expect(block().querySelector("[data-away]")).toBeNull();
+    expect(block().textContent).toContain("pointing 2 min ago");
   });
 
-  it("keeps the old words quiet, after push and away and before pointing age", () => {
+  it("keeps the old words quiet, after push and the away line", () => {
     const { rerender } = render(<GuidanceBlock session={SESSION} />);
     const old = screen.getByText("turn clockwise 34° · tilt up 12°");
     expect(old.classList.contains("quiet")).toBe(true);
@@ -58,9 +64,8 @@ describe("the observer's push directions", () => {
     const lines = [...block().querySelectorAll("[data-push], [data-away], p.quiet")].map((p) => p.textContent);
     expect(lines).toEqual([
       "right 33.6° · up 12.4°",
-      "2.8° away",
+      "2.8° away · pointing 2 min ago",
       "turn clockwise 34° · tilt up 12°",
-      "Pointing 2 min ago.",
     ]);
   });
 
@@ -102,6 +107,6 @@ describe("the observer's push directions", () => {
     expect(block().querySelector("[data-away]")).toBeNull();
     rerender(<GuidanceBlock session={withSeparation} />);
     expect(block().querySelector("[data-push]")?.textContent).toBe("right 33.6° · up 12.4°");
-    expect(block().querySelector("[data-away]")?.textContent).toBe("2.8° away");
+    expect(block().querySelector("[data-away]")?.textContent).toBe("2.8° away · pointing 2 min ago");
   });
 });
