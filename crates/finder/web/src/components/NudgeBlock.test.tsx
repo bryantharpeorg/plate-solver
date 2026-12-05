@@ -25,6 +25,15 @@ const options = () =>
     .map((option) => option.textContent);
 const NUDGE = "/api/mount/nudge";
 
+// US8: the block opens behind its button.
+function openNudge() {
+  const block = screen.getByRole("region", { name: /^Target/ });
+  const button = within(block).getByRole("button", { name: "Nudge" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+}
+
 const READY: ImagingView = {
   state: "ready",
   camera: {
@@ -62,6 +71,7 @@ describe("the Nudge block in the guidance block", () => {
     const changed = vi.fn();
     const tracking = session("tracking");
     const { rerender } = render(<GuidanceBlock session={tracking} onChange={changed} />);
+    openNudge();
     fireEvent.change(follow(), { target: { value: "finder_camera" } });
     fireEvent.click(within(nudge()).getByRole("button", { name: "Coarse 4′" }));
     expect(within(nudge()).getByRole("button", { name: "Coarse 4′" }).getAttribute("aria-pressed")).toBe("true");
@@ -96,6 +106,7 @@ describe("the Nudge block in the guidance block", () => {
       }),
     );
     render(<GuidanceBlock session={session("tracking")} />);
+    openNudge();
     fireEvent.click(arrow("up"));
     for (const way of ["up", "right", "down", "left"]) expect(arrow(way).disabled).toBe(true);
     release();
@@ -108,6 +119,7 @@ describe("the Nudge block in the guidance block", () => {
     const tracking = session("tracking");
     const { imaging_camera: _camera, ...withoutCamera } = tracking;
     const { rerender } = render(<GuidanceBlock session={withoutCamera} />);
+    openNudge();
     expect(options()).toEqual(["the mount", "the finder camera"]);
     rerender(<GuidanceBlock session={tracking} />);
     expect(options()).toEqual(["the mount", "the finder camera", "the imaging camera"]);

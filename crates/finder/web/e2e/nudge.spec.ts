@@ -74,6 +74,11 @@ test.beforeEach(async ({ page, request }) => {
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
+  const target = page.getByRole("region", { name: /^Target M42/ });
+  const toggle = target.getByRole("button", { name: "Nudge", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(nudgeBlock(page)).toBeVisible();
   await expect.poll(async () => (await session(request)).mount?.moving).toBe(false);
 });

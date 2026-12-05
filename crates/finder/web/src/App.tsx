@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { postMotion } from "./api";
 import { useCalm } from "./calm";
 import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
@@ -143,6 +144,24 @@ export function App() {
 
   const label = live ? `Live frame ${live.frame_id}` : "";
   const rotation = rotationOf(liveSession);
+  const goToRow = async (id: string) => {
+    try {
+      await put({ target: id });
+      await postMotion("/api/goto");
+    } catch {
+      // The next session read shows why nothing moved; a row has no error line.
+    }
+  };
+  const rowAction = (row: { id: string; down: boolean }) =>
+    session.mount?.connected === true && !row.down ? (
+      <button type="button" className="button" onClick={() => void goToRow(row.id)}>
+        GoTo {row.id}
+      </button>
+    ) : (
+      <button type="button" className="button" onClick={() => void put({ target: row.id }).catch(() => {})}>
+        Choose {row.id}
+      </button>
+    );
 
   // The frame's shape sets how wide the page is on a big screen (see .page-width); keep
   // the last one while the next frame solves. A turned frame's shape is its turned box.
@@ -224,6 +243,7 @@ export function App() {
                   stale={stale}
                   onSetup={() => navigate("/start")}
                   onChange={changed}
+                  onTarget={() => setTargetSheet(true)}
                 />
               </div>
             )}
@@ -302,7 +322,16 @@ export function App() {
                   minAlt={session.min_alt_deg}
                   rotation={rotation}
                   onSetSite={() => navigate("/start")}
+                  rowAction={rowAction}
                 />
+              </div>
+            )}
+
+            {!session.target && (
+              <div className="lg:col-start-1 lg:row-start-4">
+                <button type="button" className="button" onClick={() => setTargetSheet(true)}>
+                  Search every target
+                </button>
               </div>
             )}
           </main>

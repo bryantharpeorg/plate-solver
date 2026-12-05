@@ -78,7 +78,7 @@ describe("Stop while Track may move the mount", () => {
             "scope.local:1",
           ),
         );
-      else await screen.findByRole("button", { name: "GoTo" });
+      else await screen.findByRole("button", { name: "GoTo M42" });
       expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     },
   );
