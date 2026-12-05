@@ -345,11 +345,32 @@ export interface SessionNode {
   out_of_range: { setting: "exposure_ms" | "gain"; stored: number; min: number; max: number }[];
 }
 
+/** Where a GoTo or second sync is going, in the counted pointing's terms (067). */
+export interface GoToDestination {
+  alt_deg: number;
+  az_deg: number;
+  to_go_deg?: number;
+}
+
 export interface GoToProgress {
   state: "slewing" | "solving" | "correcting" | "done" | "failed" | "halted";
   correction: number;
   error_arcsec: number | null;
   reason: string | null;
+  /** Where the move under way is going, while it runs (067). */
+  destination?: GoToDestination;
+  /** The target this GoTo was started for; absent for a second sync (FR-030). */
+  target_id?: string;
+}
+
+/** The mount's counted pointing, from the axis positions the model maps (067). */
+export interface CountedPointing {
+  source: "counts";
+  alt_deg: number;
+  az_deg: number;
+  ra_deg: number;
+  dec_deg: number;
+  time: number;
 }
 
 export interface SessionMount {
@@ -357,6 +378,7 @@ export interface SessionMount {
   board: string | null;
   firmware: string | null;
   moving: boolean;
+  counted?: CountedPointing;
 }
 
 export interface ImagingCamera {

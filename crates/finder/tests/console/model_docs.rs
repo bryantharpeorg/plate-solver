@@ -21,7 +21,7 @@ fn readme_and_glossary_explain_how_the_second_sync_fits_the_base_tilt() {
         "then for a solved exposure starting after that wait that the pointing model takes
          as a sync, and measures the error from that sync.",
         "`goto: {state, correction, error_arcsec, reason, frame_id, frame_time}` only after
-         one starts, retaining its result until the next GoTo; `frame_id` is the star frame
+         one starts, retaining its result until the next GoTo or a change of target; `frame_id` is the star frame
          whose sync gave `error_arcsec` or ended the second sync, and `frame_time` its
          mid-exposure, so its age is the session's `time` less `frame_time`.",
         "When 30 s pass after settling with frames solved but none taken as a sync, the GoTo

@@ -846,11 +846,15 @@ clutch`, angles in degrees from 1° up and in arcminutes below.
 
 `GET /api/session` adds
 `goto: {state, correction, error_arcsec, reason, frame_id, frame_time}` only after
-one starts, retaining its result until the next GoTo; `frame_id` is the star frame
+one starts, retaining its result until the next GoTo or a change of target; `frame_id` is the star frame
 whose sync gave `error_arcsec` or ended the second sync, and `frame_time` its
 mid-exposure, so its age is the session's `time` less `frame_time`. States are `slewing`,
 `solving` (including the settle wait), `correcting` (numbered 1–5), `done`,
 `failed`, and `halted`.
+A GoTo's progress names the target it was started for as `target_id`, that target's
+`id`; a second sync's names none. A session edit that changes the target's `id`
+forgets a finished GoTo's progress (`done`, `failed`, `halted`), while a running one
+is kept, and a second sync's is kept for Start's message.
 With `error_arcsec` come `error_east_arcsec` and `error_north_arcsec`, its parts along
 increasing right ascension and toward the north celestial pole: the aim point's place
 less the target's, both at the moment the move aimed for. While a GoTo or second
