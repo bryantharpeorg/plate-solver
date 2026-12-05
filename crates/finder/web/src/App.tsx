@@ -5,6 +5,7 @@ import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
 import { ChartHeader } from "./components/ChartHeader";
 import { FieldList } from "./components/FieldList";
+import { observeGoTo } from "./components/GoToCard";
 import { GuidanceBlock } from "./components/GuidanceBlock";
 import { ImagingPage } from "./components/ImagingPage";
 import { LivePreview } from "./components/LivePreview";
@@ -128,6 +129,8 @@ export function App() {
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<string | null>(null);
   const showLive = live !== null;
+  // FR-024: while Observe's GoTo slews, the chart and the field line step aside.
+  const slewing = observeGoTo(session)?.state === "slewing";
   const liveReport = useMemo(
     () =>
       live && {
@@ -280,16 +283,20 @@ export function App() {
             {showLive && (
               <div className={`lg:col-start-2 lg:row-span-3 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
                 <div className="lg:sticky lg:top-[calc(var(--frame-top)+2rem)]">
-                  <Chart
-                    report={report}
-                    live={showLive}
-                    imageUrl={LIVE_IMAGE}
-                    label={label}
-                    busy={false}
-                    layers={layers}
-                    onLayers={setLayers}
-                    session={liveSession}
-                  />
+                  {slewing ? (
+                    <p className="text-ink-2">The chart comes back when the mount stops.</p>
+                  ) : (
+                    <Chart
+                      report={report}
+                      live={showLive}
+                      imageUrl={LIVE_IMAGE}
+                      label={label}
+                      busy={false}
+                      layers={layers}
+                      onLayers={setLayers}
+                      session={liveSession}
+                    />
+                  )}
                   {showLive && (
                     <LivePreview
                       seq={previewSeq}
@@ -306,7 +313,7 @@ export function App() {
               <div
                 className={`space-y-3 pt-3 lg:col-start-1 ${session.target ? "lg:row-start-3" : "lg:row-start-2"} lg:pt-0`}
               >
-                <FieldLine report={report} stars={live?.stars ?? 0} />
+                {!slewing && <FieldLine report={report} stars={live?.stars ?? 0} />}
                 <FieldList report={report} live={showLive} selected={reference?.id ?? null} onSelect={setSelected} />
               </div>
             )}

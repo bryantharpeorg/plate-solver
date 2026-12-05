@@ -10,6 +10,7 @@ import recorded from "../test/fixtures/session-goto-m42.json";
 import { GuidanceBlock } from "./GuidanceBlock";
 import { StopButton } from "./StopButton";
 import { GoToControl } from "./GoToControl";
+import { GoToCard } from "./GoToCard";
 
 // Oracle: captured simulator sessions and the API's motion guards. Exact text,
 // correction numbers and 0.1 arcsecond display rounding; no browser clock.
@@ -46,9 +47,14 @@ describe("GoTo in guidance", () => {
   });
 
   it("renders the recorded M42 slew, solving, every numbered correction, and final error", () => {
-    const { rerender } = render(<GuidanceBlock session={recorded[0] as ObservingSession} />);
+    // US9: the console names a GoTo's target; the fixture is not edited.
+    const sessions = (recorded as ObservingSession[]).map((session) => ({
+      ...session,
+      goto: { ...session.goto!, target_id: "NGC 1976" },
+    }));
+    const { rerender } = render(<GuidanceBlock session={sessions[0]!} />);
     const corrections = new Set<number>();
-    for (const session of recorded as ObservingSession[]) {
+    for (const session of sessions) {
       rerender(<GuidanceBlock session={session} />);
       const progress = screen.getByRole("status");
       const go = session.goto!;
@@ -83,23 +89,26 @@ describe("GoTo in guidance", () => {
   });
 
   it.each(["slewing", "solving", "correcting"] as const)("disables GoTo during %s", (state) => {
+    const session = {
+      ...ready,
+      goto: { state, correction: 2, error_arcsec: 80, reason: null },
+    } as ObservingSession;
     render(
-      <GoToControl
-        session={{ ...ready, goto: { state, correction: 2, error_arcsec: 80, reason: null } } as ObservingSession}
-      />,
+      <>
+        <GoToControl session={session} />
+        <GoToCard session={session} />
+      </>,
     );
     expect((screen.getByRole("button", { name: "GoTo" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("status").textContent).toContain("Correction 2");
   });
 
   it.each(["halted", "failed"] as const)("shows a %s result and its reason", (state) => {
-    render(
-      <GoToControl
-        session={
-          { ...ready, goto: { state, correction: 5, error_arcsec: 85.4, reason: "lost link" } } as ObservingSession
-        }
-      />,
-    );
+    const session = {
+      ...ready,
+      goto: { state, correction: 5, error_arcsec: 85.4, reason: "lost link" },
+    } as ObservingSession;
+    render(<GoToCard session={session} />);
     expect(screen.getByRole("status").textContent).toMatch(/lost link/);
     expect(screen.getByRole("status").textContent).toContain("85.4″");
   });
