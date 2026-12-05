@@ -164,23 +164,32 @@ describe("the live console", () => {
     expect(guidance.textContent).toContain("turn clockwise 34° · tilt up 12°");
   });
 
-  it("keeps a newer uploaded chart until a newer live solve arrives", async () => {
+  it("a live solve never replaces Testing's chart, and / keeps the live chart", async () => {
     serve();
     render(<App />);
     await act(async () => {});
     const stream = FakeEventSource.instances[0]!;
     act(() => stream.emit(LIVE));
-    fireEvent.click(screen.getByRole("button", { name: "Live frame 42" }));
-    await act(async () => {});
+    window.history.replaceState(null, "", "/tools");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    const testing = within(screen.getByRole("region", { name: "Testing" }));
+    fireEvent.click(testing.getByRole("button", { name: "Open your own frame" }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Choose a frame" })).getByRole("button", { name: "Virgo" }),
     );
     await act(async () => {});
-    expect(screen.getByRole("heading", { name: VIRGO.pointing!.constellation.name })).toBeTruthy();
+    expect(testing.getByRole("heading", { name: VIRGO.pointing!.constellation.name, level: 3 })).toBeTruthy();
     act(() => stream.emit({ ...LIVE, frame_id: 41, pointing_seq: 8 }));
-    expect(screen.getByRole("heading", { name: VIRGO.pointing!.constellation.name })).toBeTruthy();
+    expect(testing.getByRole("heading", { name: VIRGO.pointing!.constellation.name, level: 3 })).toBeTruthy();
     act(() => stream.emit({ ...LIVE, frame_id: 43, pointing_seq: 10, report: { ...LIVE.report, pointing_seq: 10 } }));
-    expect(screen.getByRole("heading", { name: "Orion" })).toBeTruthy();
+    expect(testing.getByRole("heading", { name: VIRGO.pointing!.constellation.name, level: 3 })).toBeTruthy();
+    window.history.replaceState(null, "", "/");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(
+      within(screen.getByRole("main")).getByRole("img", {
+        name: "Chart of Live frame 43 with the solution drawn on it",
+      }),
+    ).toBeTruthy();
   });
 
   it("keeps the last solved pointing's age through an unsolved report", async () => {

@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+<<<<<<< HEAD
 import { getHealth, postMotion, type FrameSource, type Health, type SolveSettings } from "./api";
 import { healthLine } from "./healthLine";
+=======
+import type { FrameSource, SolveSettings } from "./api";
+>>>>>>> origin/main
 import { useCalm } from "./calm";
+import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
 import { ChartHeader, ChartHeaderPlaceholder } from "./components/ChartHeader";
 import { FieldList, FieldRoster } from "./components/FieldList";
-import { FramePicker, SampleGrid } from "./components/FramePicker";
 import { GuidanceBlock } from "./components/GuidanceBlock";
 import { ImagingPage } from "./components/ImagingPage";
 import { LivePreview } from "./components/LivePreview";
 import { MountSkyBanner } from "./components/MountSkyBanner";
-import { Upload } from "./components/Icons";
 import { NextTargets } from "./components/NextTargets";
+import { PageLink } from "./components/PageLink";
 import { SetupPage } from "./components/SetupPage";
 import { StartPage } from "./components/StartPage";
 import { StatusPanel } from "./components/StatusPanel";
-import { SurveyView } from "./components/SurveyView";
 import { ToolsPage } from "./components/ToolsPage";
 import { ErrorNote } from "./components/TestingSection";
 import { TopBar } from "./components/TopBar";
@@ -27,8 +30,8 @@ import { useSession } from "./useSession";
 import { useSetup } from "./useSetup";
 import { useStatus } from "./useStatus";
 import { useLive } from "./useLive";
+import { useActivity } from "./useActivity";
 
-const FIRST_SAMPLE = "orion2.jpg";
 // A transparent pixel keeps the chart's existing image layer empty until a preview
 // is available below it, without making a request for a full camera photograph.
 const LIVE_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -49,6 +52,7 @@ export function App() {
   const { session, loaded, error: sessionError, put, refresh } = useSession();
   const { setup, show, refresh: refreshSetup } = useSetup();
   const { status, readAt } = useStatus();
+  const { entry: activity, close: closeActivity } = useActivity();
   const [statusOpen, setStatusOpen] = useState(false);
   const changed = () => void refresh().catch(() => {});
   const { live, pointingSeq: liveSeq, previewSeq, stale, session: liveSession } = useLive(session);
@@ -73,7 +77,6 @@ export function App() {
   }, [loaded, browserSite, session.site, put, setBrowserSite]);
   const [lastSample, setLastSample] = useLastSample();
   const { state, run } = useSolve();
-  const [picker, setPicker] = useState(false);
   const [targetSheet, setTargetSheet] = useState(false);
   const [path, setPath] = useState(pagePath);
   const [moved, setMoved] = useState(false);
@@ -132,14 +135,7 @@ export function App() {
   };
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<string | null>(null);
-  const [health, setHealth] = useState<Health | null>(null);
   const [settings, setSettings] = useState<SolveSettings>({});
-
-  useEffect(() => {
-    getHealth()
-      .then(setHealth)
-      .catch(() => setHealth(null));
-  }, []);
 
   // Come back to the last sample charted.
   useEffect(() => {
@@ -223,11 +219,8 @@ export function App() {
         goto={session.goto}
         track={session.track}
         motion={session.motion}
-        source={source}
-        label={label}
         site={site}
         night={night}
-        onFrame={() => setPicker(true)}
         onTarget={() => setTargetSheet(true)}
         onSite={loaded && !kind ? () => navigate("/start") : undefined}
         onSetup={() => navigate("/settings")}
@@ -237,6 +230,7 @@ export function App() {
         onNight={setNight}
       />
       {session.mount_sky && <MountSkyBanner sky={session.mount_sky} />}
+      <ActivityBanner entry={activity} path={path} onClose={closeActivity} onNavigate={navigate} />
       {sessionError && (
         <p role="alert" className="page-width px-4 pt-3 text-ink">
           {sessionError}
@@ -314,8 +308,12 @@ export function App() {
             )}
 
             {!hasFrame && (
-              <div className={`lg:col-span-2 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
-                <FirstRun onPick={(name) => open({ kind: "sample", name })} onUpload={() => setPicker(true)} />
+              <div className={`space-y-3 lg:col-span-2 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
+                {!session.target && <h1 className="chart-title text-[1.3rem]">Observe</h1>}
+                <p className="text-ink-2">Waiting for the finder camera's first live solve.</p>
+                <PageLink href="/start" onNavigate={navigate}>
+                  Open Start
+                </PageLink>
               </div>
             )}
 
@@ -373,36 +371,21 @@ export function App() {
                     );
                   }}
                 />
+<<<<<<< HEAD
                 {!session.target && (
                   <button type="button" className="button" onClick={() => setTargetSheet(true)}>
                     Search every target
                   </button>
                 )}
                 <SurveyView pointing={report.pointing} />
+=======
+>>>>>>> origin/main
               </div>
             )}
-
-            <footer
-              className={`pt-5 text-sm text-ink-2 lg:col-span-2 ${session.target ? "lg:row-start-5" : "lg:row-start-4"} lg:pt-0`}
-            >
-              {health ? healthLine(health) : "Finder"}
-            </footer>
           </main>
         </>
       )}
       {statusOpen && <StatusPanel status={status} readAt={readAt} onClose={() => setStatusOpen(false)} />}
-      <FramePicker
-        open={picker}
-        keepTopBarActive={session.mount !== undefined}
-        current={source?.kind === "sample" ? source.name : null}
-        settings={settings}
-        onSettings={setSettings}
-        onClose={() => setPicker(false)}
-        onPick={(source) => {
-          if (path !== "/") navigate("/");
-          open(source);
-        }}
-      />
       <TargetSheet
         keepTopBarActive={session.mount !== undefined}
         open={targetSheet}
@@ -411,31 +394,5 @@ export function App() {
         onClose={() => setTargetSheet(false)}
       />
     </div>
-  );
-}
-
-function FirstRun({ onPick, onUpload }: { onPick: (name: string) => void; onUpload: () => void }) {
-  return (
-    <section aria-labelledby="first-title" className="space-y-5 border border-ink p-[3px]">
-      <div className="space-y-5 border border-ink p-4 sm:p-6">
-        <h1 id="first-title" className="chart-title text-[1.3rem]">
-          Chart a frame
-        </h1>
-        <p className="max-w-[60ch] text-ink-2">
-          Finder finds the stars in a frame, works out where it points with no hint, and draws the sky's grid, the
-          matched catalog stars and the Messier objects over it. Start with one of the sample frames, or your own.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className="button button-primary" onClick={() => onPick(FIRST_SAMPLE)}>
-            Chart the Orion sample
-          </button>
-          <button type="button" className="button" onClick={onUpload}>
-            <Upload size={18} />
-            Open your own frame
-          </button>
-        </div>
-        <SampleGrid current={null} onPick={onPick} heading="h2" />
-      </div>
-    </section>
   );
 }

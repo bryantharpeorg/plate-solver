@@ -11,9 +11,14 @@ test.beforeEach(async ({ page, request }) => {
 
 async function open(page: Page, path: string) {
   await page.goto(path);
-  const heading =
-    path === "/start" ? "Start" : path === "/imaging" ? "Imaging" : path === "/tools" ? "Tools" : "Chart a frame";
-  await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+  if (path === "/") {
+    await expect(
+      page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Observe", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  } else {
+    const heading = path === "/start" ? "Start" : path === "/imaging" ? "Imaging" : "Tools";
+    await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+  }
   await expect(
     page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Observe", exact: true }),
   ).toBeVisible();
@@ -80,7 +85,7 @@ for (const [width, height] of [
 
 test("US19-S3: a sheet clears the bar, and Start with its frame is red at night", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
-  // The heading waits for the session's first read, so mount telemetry makes
+  // The current Observe link waits for the session's first read, so mount telemetry makes
   // this the nonmodal sheet, which must leave Stop and the page bar interactive.
   await open(page, "/");
   await page.getByRole("button", { name: "Choose target", exact: true }).click();

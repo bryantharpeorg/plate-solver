@@ -1141,6 +1141,15 @@ export interface ObservingSession {
   mount_sky?: MountSky;
 }
 
+export interface ActivityEntry {
+  seq: number;
+  tool: string;
+  words: string;
+  target?: string;
+  at: number;
+  watch?: string;
+}
+
 export interface Observer {
   lat: number;
   lon: number;
@@ -1192,6 +1201,18 @@ export interface SolveSettings {
 }
 
 export class ApiError extends Error {}
+
+/** The list under activity of a 200 answer, or null for any other answer; never throws. */
+export async function getActivity(): Promise<ActivityEntry[] | null> {
+  try {
+    const response = await fetch("/api/activity");
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as { activity?: unknown } | null;
+    return Array.isArray(body?.activity) ? (body.activity as ActivityEntry[]) : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function postTrack(on: boolean): Promise<ObservingSession> {
   return json(

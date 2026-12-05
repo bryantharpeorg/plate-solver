@@ -194,3 +194,38 @@ roadmap:
   cadence_s: 300
   max_concurrent_epics: 4
   max_concurrent_nodes: 4
+
+# Attestation packets: one immutable ZIP per story after it lands, and one per spec
+# (`ergane attestation`; docs/attestation-packets.md in Ergane).
+#
+# The factory reads three of these keys, once, when an epic is dispatched (the same
+# pinned read as `ladder:`): `enabled`, `max_evidence_bytes` and `max_attempts`. With
+# them it writes a packet for every node that ends (merged, killed, or passed without
+# landing) and one for the epic, beside its attestation journal. Each packet step runs
+# after the merge, or after the node has already ended, and a failed step is logged,
+# never raised: a packet cannot fail a node, its verification or its landing. A
+# malformed block here is different: every reader of this file refuses it.
+#
+# The other keys are read only by `ergane attestation attach` and `export --policy`,
+# which the operator's seat runs once a story has landed. It attaches the story's CI
+# evidence from GitHub, from the last PR run (`branch`) and the merge-queue run
+# (`merge_group`): each gate's `attestation-<gate>` JSON and the runs' check verdicts
+# (integration, code_quality, security), the quality report's summary.json
+# (code_quality) and the `sbom` artifact (sbom). `require_complete` makes that export
+# refuse a packet missing any category listed here. Nothing reads it before landing,
+# so evidence that only exists once the queue has run cannot hold a story up; what
+# must exist before a story lands is what branch protection requires.
+#
+# Sizes on a real story (069 US9): a gate attestation is under 1 KB, the page SBOM
+# 167 KB, the quality report's summary.json 2.6 MB, about 2.6 MB a story in all
+# before the Rust SBOMs. Attachments are kept whole in the journal, hence the bounds:
+# 6 MiB fits the largest with room to grow, under export's own 8 MiB per entry.
+packet:
+  enabled: true
+  max_evidence_bytes: 65536
+  max_attempts: 3
+  categories: [integration, code_quality, security, sbom]
+  require_complete: true
+  max_attachment_bytes: 6291456
+  max_total_attachment_bytes: 16777216
+  retention: preserve

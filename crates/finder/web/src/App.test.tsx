@@ -1,10 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { V } from "./test/frame";
 import { App } from "./App";
 import { ORION2, SIMILAR_M42 } from "./test/fixtures";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 /** The console's API, answered from fixtures. */
 function serve() {
@@ -37,12 +40,13 @@ function serve() {
 const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe("the console", () => {
-  it("opens on a first-run card that offers a sample or your own frame", async () => {
+  it("offers a sample or your own frame in Tools' Testing section", async () => {
     serve();
+    window.history.replaceState(null, "", "/tools");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Chart a frame" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Chart the Orion sample" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open your own frame" })).toBeTruthy();
+    const testing = within(await screen.findByRole("region", { name: "Testing" }));
+    expect(await testing.findByRole("button", { name: "Chart the Orion sample" })).toBeTruthy();
+    expect(testing.getByRole("button", { name: "Open your own frame" })).toBeTruthy();
   });
 
   it("comes back to the last frame and reads, in order: where it points, what is in it, the chart, the rest", async () => {

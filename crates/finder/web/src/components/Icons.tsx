@@ -70,13 +70,6 @@ export const Alert = (p: P) => (
   </Icon>
 );
 
-export const Survey = (p: P) => (
-  <Icon {...p}>
-    <circle cx="10" cy="10" r="7.5" />
-    <path d="M2.5 10h15M10 2.5c2.2 2.2 3 4.7 3 7.5s-.8 5.3-3 7.5M10 2.5c-2.2 2.2-3 4.7-3 7.5s.8 5.3 3 7.5" />
-  </Icon>
-);
-
 /** Below the horizon: the horizon line with the object under it. */
 export const Horizon = (p: P) => (
   <Icon {...p}>

@@ -45,7 +45,9 @@ it("US7-S2: Settings and Back to console each push their own path", async () => 
   const api = rig("/", { session: paired, setup: V });
   await act(async () => {});
   expect(api.fetch).toHaveBeenCalledWith("/api/session");
-  expect(screen.getByRole("heading", { name: "Chart a frame", level: 1 })).toBeTruthy();
+  expect(
+    within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeTruthy();
   const push = vi.spyOn(window.history, "pushState");
   const replace = vi.spyOn(window.history, "replaceState");
 
@@ -58,7 +60,9 @@ it("US7-S2: Settings and Back to console each push their own path", async () => 
 
   await act(async () => fireEvent.click(screen.getByRole("link", { name: "Back to console" })));
   expect(window.location.pathname).toBe("/");
-  expect(screen.getByRole("heading", { name: "Chart a frame", level: 1 })).toBeTruthy();
+  expect(
+    within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeTruthy();
   expect(push.mock.calls).toEqual([
     [null, "", "/settings"],
     [null, "", "/"],

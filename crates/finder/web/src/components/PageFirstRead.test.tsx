@@ -1,10 +1,9 @@
-// Oracles: 063 US18-S1–S3, FR-038/040/041 and the saved ORION2 solve.
+// Oracles: 063 US18-S1–S2, FR-040/041 and 069 FR-007 (exact waiting words).
 // Paths, headings, request order and history calls are exact; the injected clock
 // proves the kind's session read precedes the unpaired session's 5 s poll.
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { N, V, paired, rig, unpaired } from "../test/frame";
-import { ORION2 } from "../test/fixtures";
+import { N, V, rig, unpaired } from "../test/frame";
 
 afterEach(() => {
   cleanup();
@@ -27,7 +26,11 @@ it("US18-S1: keeps Start and the typed path through a failed first session read"
     expect(window.location.pathname).toBe("/");
     expect(screen.getByRole("heading", { name: "Start", level: 1 })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Session kind" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Chart a frame" })).toBeNull();
+    expect(
+      within(screen.getByRole("main")).queryByText("Waiting for the finder camera's first live solve.", {
+        exact: true,
+      }),
+    ).toBeNull();
   };
   start();
   await act(async () => {});
@@ -40,7 +43,9 @@ it("US18-S1: keeps Start and the typed path through a failed first session read"
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(api.fetch.mock.calls.filter(([url]) => url === "/api/session")).toHaveLength(2);
   expect(window.location.pathname).toBe("/");
-  expect(screen.getByRole("heading", { name: "Chart a frame", level: 1 })).toBeTruthy();
+  expect(
+    within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Session kind" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(replace).not.toHaveBeenCalled();
@@ -76,37 +81,9 @@ it("US18-S2: re-reads the session after a kind answers and stays on Start", asyn
   window.history.replaceState(null, "", "/");
   await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
   expect(window.location.pathname).toBe("/");
-  expect(screen.getByRole("heading", { name: "Chart a frame", level: 1 })).toBeTruthy();
-});
-
-it("US18-S3: a frame picked on Start opens Observe only once a kind is set", async () => {
-  for (const setup of [V, N]) {
-    const api = rig("/start", {
-      session: paired,
-      setup,
-      answers: {
-        "GET /api/samples": { body: [{ name: "orion2.jpg", label: "Orion2" }] },
-        "POST /api/solve": { body: ORION2 },
-      },
-    });
-    await act(async () => {});
-    const push = vi.spyOn(window.history, "pushState");
-    fireEvent.click(within(screen.getAllByRole("banner")[0]!).getByRole("button", { name: /Frames/ }));
-    const picker = screen.getByRole("dialog", { name: "Choose a frame" });
-    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Orion2" })));
-    expect(push.mock.calls).toEqual([[null, "", "/"]]);
-    if (setup === V) {
-      expect(window.location.pathname).toBe("/");
-      expect(screen.getByRole("heading", { name: "Orion", level: 1 })).toBeTruthy();
-    } else {
-      expect(window.location.pathname).toBe("/start");
-      expect(screen.getByRole("heading", { name: "Start", level: 1 })).toBeTruthy();
-      expect(screen.queryByRole("heading", { name: "Orion" })).toBeNull();
-    }
-    api.unmount();
-    window.localStorage.clear();
-    push.mockRestore();
-  }
+  expect(
+    within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeTruthy();
 });
 
 it.each(["/", "/imaging", "/elsewhere"])(

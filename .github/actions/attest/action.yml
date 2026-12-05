@@ -41,15 +41,19 @@ runs:
       run: |
         set -uo pipefail
         mkdir -p .attest
+        # `sha` names the PR's head. `tested_sha` is the commit this run checked out: on a
+        # pull_request, GitHub's merge of that head into the base, which no API records
+        # afterwards; an attestation packet names it as the tested revision.
         jq -n \
           --arg gate        "${{ inputs.gate }}" \
           --arg proves      "${{ inputs.proves }}" \
           --arg measured    "${{ inputs.measured }}" \
           --arg sha         "${{ github.event.pull_request.head.sha || github.sha }}" \
+          --arg tested_sha  "${{ github.sha }}" \
           --arg run_id      "${{ github.run_id }}" \
           --arg run_attempt "${{ github.run_attempt }}" \
           '{gate:$gate, proves:$proves, measured:$measured,
-            sha:$sha, run_id:$run_id, run_attempt:($run_attempt|tonumber)}' \
+            sha:$sha, tested_sha:$tested_sha, run_id:$run_id, run_attempt:($run_attempt|tonumber)}' \
           > ".attest/${{ inputs.gate }}.json"
         cat ".attest/${{ inputs.gate }}.json"
 
