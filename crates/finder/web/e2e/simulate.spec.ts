@@ -2,6 +2,7 @@
 // the specified (700, 420) eyepiece pixel, and DESIGN.md's #e00000 night ink.
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
 import type { LiveReport, ObservingSession } from "../src/api";
+import { setKind } from "./frame";
 
 // Observe the real EventSource responses consumed by the page, without replacing
 // EventSource, injecting reports, or opening an extra stream.
@@ -277,56 +278,67 @@ test("the live chart and decoded preview obey the red-only night rule", async ({
 });
 
 // Calibration is last: preceding chart comparisons use the true camera direction.
-test("tapping the eyepiece star on Setup saves (700, 420) within 0.5 px", async ({ page, request, frames }) => {
-  expect(
-    (
-      await request.put("/api/session", {
-        data: { camera_settings: { exposure_ms: 200, gain: 1 } },
+test("tapping the eyepiece star on Start saves (700, 420) within 0.5 px", async ({ page, request, frames }) => {
+  await setKind(request, "visual");
+  try {
+    expect(
+      (
+        await request.put("/api/session", {
+          data: { camera_settings: { exposure_ms: 200, gain: 1 } },
+        })
+      ).ok(),
+    ).toBe(true);
+    await open(page, "/start");
+    const lineUp = page.getByRole("region", { name: "Line up", exact: true });
+    const header = lineUp.getByRole("button", { name: "Line up", exact: true });
+    if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+    await expect(preview(page)).toBeVisible();
+    await running(request, false);
+    // Drain the in-flight exposure and wait out the five-second preview interval.
+    // The next photograph must be taken immediately after centring the star.
+    await page.waitForTimeout(6000);
+    const response = await request.post("/api/sim/telescope", { data: { eyepiece_on_star: true } });
+    expect(response.ok()).toBe(true);
+    const centredAt = (await session(request)).time!;
+    await running(request, true);
+    await expect
+      .poll(() => frames.find((f) => f.time - 0.1 > centredAt && f.frame_id === f.preview_seq)?.frame_id, {
+        timeout: 2000,
+        intervals: [25],
       })
-    ).ok(),
-  ).toBe(true);
-  await open(page, "/setup");
-  await expect(preview(page)).toBeVisible();
-  await running(request, false);
-  // Drain the in-flight exposure and wait out the five-second preview interval.
-  // The next photograph must be taken immediately after centring the star.
-  await page.waitForTimeout(6000);
-  const response = await request.post("/api/sim/telescope", { data: { eyepiece_on_star: true } });
-  expect(response.ok()).toBe(true);
-  const centredAt = (await session(request)).time!;
-  await running(request, true);
-  await expect
-    .poll(() => frames.find((f) => f.time - 0.1 > centredAt && f.frame_id === f.preview_seq)?.frame_id, {
-      timeout: 2000,
-      intervals: [25],
-    })
-    .toBeDefined();
-  const frame = frames.find((f) => f.time - 0.1 > centredAt && f.frame_id === f.preview_seq)!;
-  await expect(preview(page)).toHaveAttribute("src", `/api/live/preview.jpg?seq=${frame.frame_id}`);
-  await decoded(page);
-  // Tap six full-frame pixels off the oracle star, exercising server-side snapping
-  // and the browser's displayed-preview to full-frame coordinate conversion.
-  await preview(page).scrollIntoViewIfNeeded();
-  const photo = await preview(page).boundingBox();
-  expect(photo).not.toBeNull();
-  const saved = page.waitForResponse((r) => r.url().endsWith("/api/aim") && r.request().method() === "POST");
-  await page.mouse.click(
-    photo!.x + (706 / frame.report.width) * photo!.width,
-    photo!.y + (420 / frame.report.height) * photo!.height,
-  );
-  expect((await saved).ok()).toBe(true);
-  await expect(page.getByRole("status")).toHaveText("Aim point set.");
-  const read = await session(request);
-  expect(read.aim).toBeDefined();
-  expect(Math.abs(read.aim!.x - 700)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(read.aim!.y - 420)).toBeLessThanOrEqual(0.5);
-  await expect
-    .poll(
-      async () => {
-        const pointing = (await session(request)).pointing!;
-        return arcseconds({ ra: pointing.ra_deg, dec: pointing.dec_deg }, (await truth(request)).eyepiece);
-      },
-      { timeout: 2000, intervals: [50] },
-    )
-    .toBeLessThan(30);
+      .toBeDefined();
+    const frame = frames.find((f) => f.time - 0.1 > centredAt && f.frame_id === f.preview_seq)!;
+    await expect(preview(page)).toHaveAttribute("src", `/api/live/preview.jpg?seq=${frame.frame_id}`);
+    await decoded(page);
+    // Tap six full-frame pixels off the oracle star, exercising server-side snapping
+    // and the browser's displayed-preview to full-frame coordinate conversion.
+    await preview(page).scrollIntoViewIfNeeded();
+    const photo = await preview(page).boundingBox();
+    expect(photo).not.toBeNull();
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/aim") && r.request().method() === "POST");
+    await page.mouse.click(
+      photo!.x + (706 / frame.report.width) * photo!.width,
+      photo!.y + (420 / frame.report.height) * photo!.height,
+    );
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByRole("status")).toHaveText("Aim point set.");
+    const read = await session(request);
+    expect(read.aim).toBeDefined();
+    expect(Math.abs(read.aim!.x - 700)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(read.aim!.y - 420)).toBeLessThanOrEqual(0.5);
+    await expect
+      .poll(
+        async () => {
+          const pointing = (await session(request)).pointing!;
+          return arcseconds({ ra: pointing.ra_deg, dec: pointing.dec_deg }, (await truth(request)).eyepiece);
+        },
+        { timeout: 2000, intervals: [50] },
+      )
+      .toBeLessThan(30);
+  } finally {
+    await setKind(request, "imaging");
+    const setup = (await (await request.get("/api/setup")).json()).setup;
+    if (setup.steps.find((step: { id: string }) => step.id === "line_up")?.state === "not_done")
+      expect((await request.post("/api/setup/steps/line_up", { data: { action: "skip" } })).ok()).toBe(true);
+  }
 });

@@ -71,8 +71,13 @@ describe("Stop while Track may move the mount", () => {
       });
       window.history.replaceState(null, "", path);
       render(<App />);
-      // Positive control: session has loaded, including its mount/model telemetry.
-      if (path === "/setup") await screen.findByText(/scope.local:1/);
+      // Positive control: the session has loaded, including its scope node address.
+      if (path === "/setup")
+        await waitFor(() =>
+          expect((screen.getByRole("textbox", { name: "Scope node address" }) as HTMLInputElement).value).toBe(
+            "scope.local:1",
+          ),
+        );
       else await screen.findByRole("button", { name: "GoTo" });
       expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     },

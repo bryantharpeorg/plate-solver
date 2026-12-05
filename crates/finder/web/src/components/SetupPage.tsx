@@ -3,9 +3,7 @@ import { useEffect, useState } from "react";
 import { Field } from "./SiteSection";
 import type { ObservingSession, SessionEdit } from "../useSession";
 import { useLive } from "../useLive";
-import { AimTap } from "./AimTap";
 import { ScopeNodeSection } from "./ScopeNodeSection";
-import { MountSection } from "./MountSection";
 import { ImagingCameraSection } from "./ImagingCameraSection";
 import { McpSection } from "./McpSection";
 import { RecordingSection } from "./RecordingSection";
@@ -157,9 +155,7 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
         </form>
       </section>
       <ScopeNodeSection session={session} live={live} />
-      <MountSection session={session} onChange={onChange} />
       <ImagingCameraSection session={session} put={put} />
-      <AimTap session={session} live={live} />
       <RecordingSection session={session} onChange={onChange} />
       {mcp !== undefined && <McpSection status={mcp} />}
     </main>

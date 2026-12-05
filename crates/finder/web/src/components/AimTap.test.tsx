@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveReport, ObservingSession } from "../api";
 import { ORION2 } from "../test/fixtures";
-import { SetupPage } from "./SetupPage";
+import { useLive } from "../useLive";
+import { AimTap } from "./AimTap";
 
 // Oracle: spec's full-frame coordinate contract. A 364×272 displayed preview
 // at (20, 40) is one quarter of 1456×1088: tap (195, 145) means (700, 420).
@@ -45,8 +46,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function Page({ session }: { session: ObservingSession }) {
+  const { live } = useLive(session);
+  return <AimTap session={session} live={live} />;
+}
+
 function open() {
-  render(<SetupPage session={SESSION} put={vi.fn()} onBack={() => {}} />);
+  render(<Page session={SESSION} />);
   act(() => LiveSource.current.emit());
   const image = screen.getByRole("img", { name: /preview.*42/i });
   vi.spyOn(image, "getBoundingClientRect").mockReturnValue({
@@ -63,7 +69,7 @@ function open() {
   fireEvent.load(image);
   return image;
 }
-describe("Setup's aim-point tap", () => {
+describe("the aim-point tap", () => {
   it("posts the shown preview's scaled pixel and frame id, even after newer frames arrive", async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(SESSION)));
     vi.stubGlobal("fetch", fetch);
@@ -127,7 +133,7 @@ describe("Setup's aim-point tap", () => {
   it("can reset a saved aim point before any preview arrives", async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ site: null })));
     vi.stubGlobal("fetch", fetch);
-    render(<SetupPage session={{ site: null, aim: SESSION.aim }} put={vi.fn()} onBack={() => {}} />);
+    render(<Page session={{ site: null, aim: SESSION.aim }} />);
     expect(screen.queryByRole("img")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reset aim point" }));
     expect(await screen.findByText(/Aim point: frame centre/)).toBeTruthy();
