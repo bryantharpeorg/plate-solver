@@ -49,22 +49,24 @@ describe("the console", () => {
     expect(testing.getByRole("button", { name: "Open your own frame" })).toBeTruthy();
   });
 
-  it("comes back to the last frame and reads, in order: where it points, what is in it, the chart, the rest", async () => {
+  it("restores the last sample in Testing and reads its title, roster, chart and field list in order", async () => {
     window.localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
     const calls = serve();
-    const { container } = render(<App />);
-    const pointing = await screen.findByRole("heading", { name: "Orion" });
+    window.history.replaceState(null, "", "/tools");
+    render(<App />);
+    const testing = within(await screen.findByRole("region", { name: "Testing" }));
+    const pointing = await testing.findByRole("heading", { name: "Orion", level: 3 });
     expect(calls).toContain("/api/solve");
 
     // The roster under the card and the full list after the chart name the same stars alike.
-    const [roster, listed] = screen.getAllByText("Alnilam, Alnitak, Mintaka") as [HTMLElement, HTMLElement];
-    const chart = container.querySelector("figure.chart") as Element;
-    const list = screen.getByRole("heading", { name: "In the field" });
-    const next = screen.getByRole("heading", { name: "What to look at next" });
+    const [roster, listed] = testing.getAllByText("Alnilam, Alnitak, Mintaka") as [HTMLElement, HTMLElement];
+    const chart = testing
+      .getByRole("img", { name: "Chart of orion2.jpg with the solution drawn on it" })
+      .closest("figure")!;
+    const list = testing.getByRole("heading", { name: "In the field" });
     expect(before(pointing, roster)).toBe(true);
     expect(before(roster, chart)).toBe(true);
     expect(before(chart, list)).toBe(true);
     expect(before(list, listed)).toBe(true);
-    expect(before(list, next)).toBe(true);
   });
 });

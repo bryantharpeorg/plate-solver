@@ -1,10 +1,11 @@
 import { V } from "./test/frame";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ORION2, SIMILAR_M42 } from "./test/fixtures";
 import { M31, SESSION } from "./test/targets";
 import type { Target } from "./api";
+import { K, LiveSource, live } from "./test/observe";
 
 // Oracles: the saved report, session contract, and FR-033's exact DOM reading order.
 beforeEach(() => window.history.replaceState(null, "", "/"));
@@ -12,12 +13,14 @@ afterEach(() => vi.unstubAllGlobals());
 const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 function serve(initial: Target | null = SESSION.target ?? null) {
   let target = initial;
+  LiveSource.made = [];
+  vi.stubGlobal("EventSource", LiveSource);
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/setup") return new Response(JSON.stringify(V));
     if (url === "/api/session") {
       if (init?.method === "PUT") target = JSON.parse(String(init.body)).target === null ? null : M31;
-      return new Response(JSON.stringify({ ...SESSION, target }));
+      return new Response(JSON.stringify({ ...SESSION, target, node: K.node }));
     }
     const body = url.startsWith("/api/targets?")
       ? [{ ...M31, class: "pointable" }]
@@ -35,24 +38,25 @@ function serve(initial: Target | null = SESSION.target ?? null) {
               };
     return new Response(JSON.stringify(body));
   });
-  window.localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
 }
 
 describe("the page with a target", () => {
-  it("reads guidance, title, chart and legend, then the field roster, field list and the rest", async () => {
+  it("reads guidance, title, chart and legend, then the field line, field list and the rest", async () => {
     serve();
     const { container } = render(<App />);
+    await act(async () => {});
+    act(() => LiveSource.made[0]!.emit(live(SESSION)));
     const title = await screen.findByRole("heading", { name: "Orion" });
     const guidance = await screen.findByRole("region", { name: /Target/ });
     const chart = container.querySelector("figure.chart")!;
     const legend = screen.getByRole("group", { name: "Show on the chart" });
-    const [roster] = screen.getAllByText("Alnilam, Alnitak, Mintaka");
+    const fieldLine = screen.getByText("In the field: M42 · M78 · M43 · 67 stars", { exact: true });
     const field = screen.getByRole("heading", { name: "In the field" });
     expect(before(guidance, title)).toBe(true);
     expect(before(title, chart)).toBe(true);
     expect(before(chart.querySelector("svg")!, legend)).toBe(true);
-    expect(before(legend, roster!)).toBe(true);
-    expect(before(roster!, field)).toBe(true);
+    expect(before(legend, fieldLine)).toBe(true);
+    expect(before(fieldLine, field)).toBe(true);
     expect(before(field, screen.getByRole("heading", { name: "What to look at next" }))).toBe(true);
     expect(container.querySelector('[data-target="M78"]')).toBeTruthy();
   });
@@ -60,6 +64,8 @@ describe("the page with a target", () => {
   it("opens the sheet from the top bar, chooses M31, then clears it and restores the no-target layout", async () => {
     serve(null);
     const { container } = render(<App />);
+    await act(async () => {});
+    act(() => LiveSource.made[0]!.emit(live(SESSION)));
     await screen.findByRole("heading", { name: "Orion" });
     fireEvent.click(screen.getByRole("button", { name: "Choose target" }));
     const sheet = screen.getByRole("dialog", { name: "Choose a target" });
@@ -74,8 +80,9 @@ describe("the page with a target", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: /Target/ })).toBeNull());
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a target" })).toBeNull());
     const chart = container.querySelector("figure.chart")!;
-    const [roster] = screen.getAllByText("Alnilam, Alnitak, Mintaka");
-    expect(before(roster!, chart)).toBe(true);
+    const fieldLine = screen.getByText("In the field: M42 · M78 · M43 · 67 stars", { exact: true });
+    expect(before(screen.getByRole("region", { name: "Pointing" }), chart)).toBe(true);
+    expect(before(chart, fieldLine)).toBe(true);
     expect(container.querySelector("[data-target]")).toBeNull();
   });
 });
