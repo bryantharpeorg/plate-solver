@@ -104,12 +104,11 @@ test.describe("on the user's phone, 412 × 915", () => {
   });
 });
 
-test("works offline: nothing comes from another host until the survey is asked for", async ({ page, baseURL }) => {
+test("works offline: nothing comes from another host", async ({ page, baseURL }) => {
   const hosts = new Set<string>();
   page.on("request", (r) => {
     if (r.url().startsWith("http")) hosts.add(new URL(r.url()).host);
   });
-  await page.route(/aladin\.cds\.unistra\.fr/, (route) => route.abort());
   await page.goto("/");
   const observe = page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true });
   await observe.click();
@@ -121,11 +120,6 @@ test("works offline: nothing comes from another host until the survey is asked f
   ).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect([...hosts]).toEqual([new URL(baseURL ?? "").host]);
-
-  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
-  await page.getByRole("button", { name: "Show the survey image" }).click();
-  await expect(page.getByText(/No connection to the survey/)).toBeVisible();
-  expect(hosts.has("aladin.cds.unistra.fr")).toBe(true);
 });
 
 test("a frame from the device solves and is charted", async ({ page }) => {

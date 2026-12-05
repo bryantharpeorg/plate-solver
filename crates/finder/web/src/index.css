@@ -363,6 +363,11 @@
     font-stretch: 82%;
     font-weight: 520;
   }
+  /* Every catalog star of the report: a steady dot, under the rings and chips. */
+  .star-dots circle.dot {
+    fill: var(--color-on-photo-2);
+    stroke: none;
+  }
   .mark-detected {
     fill: none;
     stroke: var(--color-on-photo-2);
