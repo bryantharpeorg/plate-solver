@@ -217,7 +217,11 @@ test("stopped frames make M78 guidance and the chart stale within 6 s of mid-exp
   expect(read.guidance?.tilt_deg).toBeUndefined();
 });
 
-test("Setup shows the simulated camera and each frame's star count within 2 s", async ({ page, request, frames }) => {
+test("Settings shows the simulated camera and each frame's star count within 2 s", async ({
+  page,
+  request,
+  frames,
+}) => {
   expect(
     (
       await request.put("/api/session", {
@@ -225,7 +229,7 @@ test("Setup shows the simulated camera and each frame's star count within 2 s", 
       })
     ).ok(),
   ).toBe(true);
-  await open(page, "/setup");
+  await open(page, "/settings");
   const node = page.getByRole("region", { name: "Scope node and camera" });
   await expect(node.getByText("Connected", { exact: true })).toBeVisible();
   await expect(node.getByText("simulator", { exact: true })).toBeVisible();

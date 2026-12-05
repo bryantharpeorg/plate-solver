@@ -56,8 +56,8 @@ describe("the drawn-sky banner", () => {
     expect(container.textContent).not.toContain("power-cycled");
   });
 
-  it("shows the same banner at /setup, which has no guidance region (S1)", async () => {
-    window.history.replaceState(null, "", "/setup");
+  it("shows the same banner at /settings, which has no guidance region (S1)", async () => {
+    window.history.replaceState(null, "", "/settings");
     serve(SKY);
     const { container } = render(<App />);
     const statuses = await screen.findAllByRole("status");

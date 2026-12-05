@@ -59,7 +59,7 @@ describe("Stop while Track may move the mount", () => {
     },
   );
 
-  it.each(["/", "/setup"].flatMap((path) => [false, true].map((ended) => ({ path, ended }))))(
+  it.each(["/", "/settings"].flatMap((path) => [false, true].map((ended) => ({ path, ended }))))(
     "hides with idle mount on $path, ended=$ended",
     async ({ path, ended }) => {
       const source = recorded.too_low as ObservingSession;
@@ -72,7 +72,7 @@ describe("Stop while Track may move the mount", () => {
       window.history.replaceState(null, "", path);
       render(<App />);
       // Positive control: the session has loaded, including its scope node address.
-      if (path === "/setup")
+      if (path === "/settings")
         await waitFor(() =>
           expect((screen.getByRole("textbox", { name: "Scope node address" }) as HTMLInputElement).value).toBe(
             "scope.local:1",

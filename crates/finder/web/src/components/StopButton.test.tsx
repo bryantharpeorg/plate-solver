@@ -66,9 +66,9 @@ describe("Stop", () => {
 
   it.each([
     ["/", false],
-    ["/setup", false],
+    ["/settings", false],
     ["/", true],
-    ["/setup", true],
+    ["/settings", true],
   ] as const)(
     "remains accessible on %s with moving telemetry %s and the target sheet open and closed",
     async (path, moving) => {
