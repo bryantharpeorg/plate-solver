@@ -17,6 +17,7 @@ import { StartPage } from "./components/StartPage";
 import { StatusPanel } from "./components/StatusPanel";
 import { SurveyView } from "./components/SurveyView";
 import { ToolsPage } from "./components/ToolsPage";
+import { ErrorNote } from "./components/TestingSection";
 import { TopBar } from "./components/TopBar";
 import { TargetSheet } from "./components/TargetSheet";
 import { useLastSample, useNight, useSite } from "./settings";
@@ -413,17 +414,5 @@ function FirstRun({ onPick, onUpload }: { onPick: (name: string) => void; onUplo
         <SampleGrid current={null} onPick={onPick} heading="h2" />
       </div>
     </section>
-  );
-}
-
-function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="space-y-3 border-t-2 border-alert pt-3">
-      <p className="font-semibold text-alert">That frame did not go through.</p>
-      <p className="text-ink-2">{message}</p>
-      <button type="button" className="button" onClick={onRetry}>
-        Try again
-      </button>
-    </div>
   );
 }

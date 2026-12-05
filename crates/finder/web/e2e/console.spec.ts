@@ -1,5 +1,5 @@
-// The console in a real browser against the real server: what the phone's first screen
-// shows, that night mode puts nothing on screen but red, the desktop layout, working
+// Testing in a real browser against the real server: the sample's chart on a phone,
+// that night mode puts nothing on screen but red, working
 // offline, and the paths a frame takes (a sample, an upload, a frame that does not solve).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -20,10 +20,11 @@ async function open(page: Page, { frame, night = false, site = false }: Visit = 
     },
     [frame, night, site] as const,
   );
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
-  if (frame) await expect(page.getByText(/stars matched|No match/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/tools");
+  if (frame)
+    await expect(
+      page.getByRole("region", { name: "Testing", exact: true }).getByText(/stars matched|No match/),
+    ).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -64,14 +65,16 @@ for (const [width, height] of [
   test.describe(`on a phone, ${width} × ${height}`, () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: 2 });
 
-    test("the first screen shows where it points, what is in it, and the whole chart with its legend", async ({
+    test("Testing, scrolled to, shows what is in the sample and the whole chart with its Layers button", async ({
       page,
     }) => {
       await open(page, { frame: "orion2.jpg", site: true });
-      const card = page.getByRole("region", { name: "Orion" });
-      const roster = page.getByText("Alnilam, Alnitak, Mintaka").first();
-      const chart = page.getByRole("img", { name: /^Chart of/ });
-      const layers = page.getByRole("button", { name: "Layers", exact: true });
+      const testing = page.getByRole("region", { name: "Testing", exact: true });
+      const card = testing.getByRole("region", { name: "Orion" });
+      await card.evaluate((element) => element.scrollIntoView());
+      const roster = testing.getByText("Alnilam, Alnitak, Mintaka").first();
+      const chart = testing.getByRole("img", { name: /^Chart of/ });
+      const layers = testing.getByRole("button", { name: "Layers", exact: true });
       for (const l of [card, roster, chart, layers]) await expect(l).toBeInViewport({ ratio: 1 });
       const tops = await Promise.all([card, roster, chart, layers].map(async (l) => (await box(l)).y));
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
@@ -101,38 +104,25 @@ test.describe("on the user's phone, 412 × 915", () => {
   });
 });
 
-test.describe("on a laptop, 1440 × 900", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("the chart sits beside the facts, stays in view, and the page keeps even margins", async ({ page }) => {
-    await open(page, { frame: "orion2.jpg", site: true });
-    const card = await box(page.getByRole("region", { name: "Orion" }));
-    const chart = page.locator("figure.chart");
-    const c = await box(chart);
-    expect(c.x).toBeGreaterThan(card.x + card.width);
-    expect(card.x).toBeGreaterThanOrEqual(40);
-    const right = 1440 - (c.x + c.width);
-    expect(right).toBeGreaterThanOrEqual(40);
-    expect(Math.abs(right - card.x)).toBeLessThan(32);
-    await expect(chart).toBeInViewport({ ratio: 1 });
-
-    // Reading on down the left column, the chart stays put.
-    await page.mouse.wheel(0, 500);
-    await expect(page.getByRole("heading", { name: "What to look at next" })).toBeInViewport();
-    await expect(page.getByRole("img", { name: /^Chart of/ })).toBeInViewport({ ratio: 1 });
-  });
-});
-
 test("works offline: nothing comes from another host until the survey is asked for", async ({ page, baseURL }) => {
   const hosts = new Set<string>();
   page.on("request", (r) => {
     if (r.url().startsWith("http")) hosts.add(new URL(r.url()).host);
   });
   await page.route(/aladin\.cds\.unistra\.fr/, (route) => route.abort());
+  await page.goto("/");
+  const observe = page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true });
+  await observe.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(observe).toHaveAttribute("aria-current", "page");
   await open(page, { frame: "orion2.jpg", site: true });
+  await expect(
+    page.getByRole("region", { name: "Testing", exact: true }).getByRole("heading", { name: "Orion", exact: true }),
+  ).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect([...hosts]).toEqual([new URL(baseURL ?? "").host]);
 
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
   await page.getByRole("button", { name: "Show the survey image" }).click();
   await expect(page.getByText(/No connection to the survey/)).toBeVisible();
   expect(hosts.has("aladin.cds.unistra.fr")).toBe(true);
@@ -140,22 +130,25 @@ test("works offline: nothing comes from another host until the survey is asked f
 
 test("a frame from the device solves and is charted", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Open your own frame" }).click();
+  const testing = page.getByRole("region", { name: "Testing", exact: true });
+  await testing.getByRole("button", { name: "Open your own frame", exact: true }).click();
   await page
+    .getByRole("dialog", { name: "Choose a frame", exact: true })
     .locator('input[type="file"]')
     .setInputFiles("../../../reference-solutions/cedar-solve/examples/data/medium_fov/pleiades.jpg");
-  await expect(page.getByRole("heading", { name: "Taurus" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('[data-object="M45"]')).toBeAttached();
+  await expect(testing.getByRole("heading", { name: "Taurus" })).toBeVisible({ timeout: 30_000 });
+  await expect(testing.locator('[data-object="M45"]')).toBeAttached();
 });
 
 test("a frame that does not solve says what to try, and solves at the lower threshold it offers", async ({ page }) => {
   await open(page, { frame: "roof.jpg" });
-  await expect(page.getByRole("heading", { name: "No match" })).toBeVisible();
+  const testing = page.getByRole("region", { name: "Testing", exact: true });
+  await expect(testing.getByRole("heading", { name: "No match" })).toBeVisible();
   const retry = page.waitForRequest(
     (r) => r.url().endsWith("/api/solve") && /name="sigma"\r\n\r\n5\r\n/.test(r.postData() ?? ""),
   );
-  await page.getByRole("button", { name: "Try again at 5σ" }).click();
+  await testing.getByRole("button", { name: "Try again at 5σ" }).click();
   await retry;
   // The roof frame's stars are faint: at 5σ there are enough of them to solve.
-  await expect(page.getByText(/Solved in/)).toBeVisible({ timeout: 30_000 });
+  await expect(testing.getByText(/Solved in/)).toBeVisible({ timeout: 30_000 });
 });

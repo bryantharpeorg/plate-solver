@@ -62,20 +62,22 @@ interface HeaderProps {
   label: string;
   /** The threshold the frame was solved at, and a way to solve it again at another. */
   sigma: number;
-  onRetry: (sigma: number) => void;
+  onRetry?: (sigma: number) => void;
+  level?: 1 | 2 | 3;
   stale?: boolean;
 }
 
-export function ChartHeader({ report, label, sigma, onRetry, stale = false }: HeaderProps) {
+export function ChartHeader({ report, label, sigma, onRetry, stale = false, level = 1 }: HeaderProps) {
+  const Heading = `h${level}` as const;
   const p = report.pointing;
   const t = report.timing_ms;
   if (!p) {
     const lower = sigma > 5 ? 5 : sigma > 3 ? 3 : null;
     return (
       <Frame>
-        <h1 id="pointing-title" className="chart-title text-[1.05rem]">
+        <Heading id="pointing-title" className="chart-title text-[1.05rem]">
           No match
-        </h1>
+        </Heading>
         <p className="mt-2 flex gap-2 text-[0.9375rem] text-ink">
           <span className="mt-0.5 shrink-0 text-alert">
             <Alert size={18} />
@@ -85,7 +87,7 @@ export function ChartHeader({ report, label, sigma, onRetry, stale = false }: He
         <p className="mt-2 text-sm text-ink-2">
           {label}: {report.detected.length} stars detected at {sigma}σ, {report.used} tried · {ms(t.detect + t.solve)}
         </p>
-        {lower !== null && (
+        {lower !== null && onRetry && (
           <button type="button" className="button mt-3" onClick={() => onRetry(lower)}>
             Try again at {lower}σ
           </button>
@@ -96,9 +98,9 @@ export function ChartHeader({ report, label, sigma, onRetry, stale = false }: He
   return (
     <Frame>
       <div className="flex items-baseline justify-between gap-3">
-        <h1 id="pointing-title" className="chart-title text-[1.05rem] sm:text-[1.2rem]">
+        <Heading id="pointing-title" className="chart-title text-[1.05rem] sm:text-[1.2rem]">
           {p.constellation.name}
-        </h1>
+        </Heading>
         <span className="text-xs font-semibold tracking-[0.18em] text-ink-2">J2000</span>
       </div>
       <dl className="mt-1.5 grid sm:mt-2 grid-cols-[2.6rem_1fr] items-baseline gap-x-2 leading-none">
