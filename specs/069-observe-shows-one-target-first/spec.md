@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "020-live-chart-calm", "021-chart-orientation", "022-altaz-guidance", "031-imaging-frames-on-console", "032-imaging-solve-and-aim-point", "038-track-follows-a-push", "042-imaging-run-page-and-mcp", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "053-second-sync-fits-base-tilt", "055-nudge-arrows-follow-the-frame", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "067-goto-lands-where-it-measures", "068-stack-keeps-solved-subs-and-cores", "071-console-reports-every-component"]
+depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "020-live-chart-calm", "021-chart-orientation", "022-altaz-guidance", "031-imaging-frames-on-console", "032-imaging-solve-and-aim-point", "038-track-follows-a-push", "042-imaging-run-page-and-mcp", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "053-second-sync-fits-base-tilt", "055-nudge-arrows-follow-the-frame", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "067-goto-lands-where-it-measures", "068-stack-keeps-solved-subs-and-cores", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack"]
 # Drafted 2026-12-02 by the plate-solver operator seat's spec agent at the owner's ask ("Start
 # now on 063": draft 069 on top of 063's reviewed draft), against `main` at 92ec58a4, from the
 # owner's split of 2026-11-30 (063 the page frame, 069 the Observe page, 070 the Image page,
@@ -35,6 +35,12 @@ depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "0
 # Folded on 2026-12-04 by the seat with cynical reviews r4 and r5 (no blocker; 3 majors, 7
 # minors): US6's More hands its chart header `stale` and draws its field list `live`, as App
 # does today; approval 4's device-frame edit picks the file in the open dialog.
+# Re-anchored on 2026-12-05 by the seat's agent on 063 as landed (all 26 stories), 072 and
+# #525 (the page's build out of git), `main` 85ec36a1: every cite read again, 063 US6's phone
+# kept (448 by 838, `Layers`), Track's control during a here hold (the owner, 2026-12-04), and
+# the nineteen stories merged into twelve that fan out (Ergane 272; the owner, 2026-12-05).
+# Folded on 2026-12-05 by the seat with the fan-out's narrow review (2 blockers, 2 majors, 8
+# minors; § Clarifications).
 ---
 
 # Feature Specification: Observe Shows One Target First
@@ -83,7 +89,7 @@ console's testing tools.
 - **The boards draw data the console does not answer** (decision 6): a pointable target's
   altitude, compass point and set time ("38° SE · sets 04:12", o-push, o-on-target) and the
   `Up now` list (o-choose, G20). The guidance answers rise, transit and set only for a target
-  that is down (`crates/finder/src/pushto.rs:138-144`), and no route lists the targets that
+  that is down (`crates/finder/src/pushto.rs:141-147`), and no route lists the targets that
   are up. 069 shows what the console answers.
 - **Departures from the boards**, each because a decision or a landed rule makes it: Track's
   line keeps TrackControl's words (`Tracking M42`,
@@ -178,13 +184,13 @@ console's testing tools.
   struct's own words, `crates/finder/src/goto.rs:678`; its getter,
   `crates/finder/src/goto.rs:817-820`, never clears it); a second sync halted while slewing reads
   `{"state":"halted","correction":0,"error_arcsec":null}` like a GoTo halted there, and
-  `motion` names the tool only while the move runs (`crates/finder/src/api.rs:1206`). So US9
+  `motion` names the tool only while the move runs (`crates/finder/src/api.rs:1213`). So US9
   changes the server once, additively: the progress names its target (`target_id`), and a
   change of target through a session edit clears a finished one that names a target, so a
   second sync's stays (FR-030). One Rust test's expectation changes, the README sentence it
   pins (owner approval 11).
 - **A frame solved on Tools never stands in for the sky on Observe**: the server records its
-  solve as the session's pointing (`crates/finder/src/api.rs:1917`, source `upload`), so
+  solve as the session's pointing (`crates/finder/src/api.rs:1948`, source `upload`), so
   Observe reads such a pointing as none (FR-033, US16).
 - **Track's line comes before Nudge, Next target and GoTo again**, as o-on-target, o-night and
   w-observe draw it and as today's block orders it (FR-017).
@@ -206,7 +212,7 @@ console's testing tools.
   `Observe` (063 US13); those that move to `/tools` load it directly (a path that names its
   own page opens it whatever the evidence, 063 FR-039).
 - **The held chart is named by the newest frame** (`Chart of Live frame 43 …` after an
-  unsolved frame 43, as `crates/finder/web/src/components/Chart.tsx:287` names it today).
+  unsolved frame 43, as `crates/finder/web/src/components/Chart.tsx:302` names it today).
 - **`GoTo again` is US18's** (FR-022; US9's until the cut of 2026-12-04): US8 draws `GoTo
   <name>` alone, whatever `goto` holds.
 - **A change of target keeps a second sync's finished progress** (it names no target), so
@@ -311,13 +317,77 @@ the owner chose changes:
   chart header's `stale` (`Pointing stale`, which App.live.test.tsx and simulate.spec.ts read
   in More from US6) and the field list's `live` (its named-stars line, which
   App.calm.test.tsx reads). Neither waits for US15.
-- **Approval 4 (US3), `crates/finder/web/e2e/console.spec.ts:139-147`**: the file is chosen in
+- **Approval 4 (US3), `crates/finder/web/e2e/console.spec.ts:141-149`**: the file is chosen in
   the open dialog `Choose a frame`, because App's own closed frame picker holds a second file
   input at `/tools` until US13.
 - **The rest**: US14 adds the `unsolved` fixture its US14-S2 emits; the corrections' list is
   kept by the target line, which stays mounted when the card leaves at done; props a later
   story adds (`corrections`, `onTarget`) are optional; US14 is sized at about 75 % and US18 at
   70-75 %, both probed; wording.
+
+### Session 2026-12-05 (re-anchored on 063 as landed, merged and fanned out)
+
+At the seat's direction (its brief of 2026-12-05). Behaviour the owner chose is unchanged but
+where an item says so:
+
+- **The base.** `main` 85ec36a1: 063 (26 stories), 072 and #525 have landed. Every `path:line`
+  was mapped from 4ad34e7c through `git diff`, and every cite into a file 063 rewrote, every
+  approval's "from" and every 063 test 069 edits was read again at the head. Found on the
+  way: 063's `PageBar.test.tsx` 063 US2-S3 reads `Chart a frame` at `/` (approval 4 now edits
+  it, US3); `e2e/frame-pages.spec.ts` waits for it in a shared `open` helper serving 063
+  US19-S1 to S3 (US3 edits the helper's `/` branch); `console.spec.ts`'s `open` waits for
+  `stars matched` and its phone test reads `Layers`.
+- **063 US6's phone** (#518, #520). Below 40rem the chart header drops its field line and
+  `Solved in`, and the legend sits behind `Layers` in the chart (063 FR-048, FR-049); both
+  hold wherever 069 draws them (More, Testing). US11-S1 and US11-S6 check Observe's first
+  screen as 063 US6-S5 checks the phone, at 448 by 838 with a 4:3 frame up to the page bar,
+  reading `Layers` in place of the legend (and, after the narrow review, at 390 by 844 and 412
+  by 915 again). 063's `e2e/observe-phone.spec.ts` charted a stored
+  sample at `/`, which 069 moves to Testing: approval 5 moves its checks there (US1), and
+  approval 1 names `observe-page.spec.ts` exactly so 063's file stays on `default`.
+- **Track during a hold** (the owner, 2026-12-04: "show track on observe ... put the general
+  coordinates in the sky tracking is pinned to"). With no target and a here hold, the region
+  `Pointing` holds Track's control, its status `Tracking <ra_text> <dec_text> · <constellation
+  name>` from 072's `track.here` (FR-009, US5-S8); 070's Image reads the same words, since
+  TrackControl is shared. 072 joins `depends_on_landed`.
+- **No committed page build** (#525). No story writes `crates/finder/web/dist`; the `test`
+  gate builds the page first and `npm run e2e` builds it again.
+- **Merged at the 64 KiB line and fanned out** (the owner, 2026-12-05; Ergane 272). Stories
+  that write one component merge, keeping the lower key: US4 into US1 (its S1, S2 now S5, S6),
+  US13 into US3 (S4), US14 into US5 (S5 to S7; US5-S8 is new), US15 into US6 (S5), US16 into
+  US7 (S5 to S8), US17 into US8 (S4 to S8) and US19 into US18 (S6 to S8); each old story's
+  last scenario that only repeated its new story's "the edited tests pass" is dropped. Every FR
+  is kept. The graph names what each edge carries (§ Work Graph): width 5, longest chain 5 (6
+  after the narrow review, below).
+  To keep the target line's lane off More's, US6 now merges after US7 and US8: the turn and
+  tilt line stays in the target line, under the upload rule, until US6 moves it, so US7-S8
+  reads the target line for it and US6-S5 reads More for an upload's pointing; approvals 7
+  and 8 compose in that order. Each story's fixtures go in a module of its own beside US1's
+  rig, and `TurnTilt` in its own module, so stories that build side by side do not append to
+  one file.
+- **No probe builds** (the owner's rule of 2026-12-04): plan.md § Prerequisites no longer
+  lists any.
+
+### Session 2026-12-05 (the fan-out's narrow review, folded at the seat's direction)
+
+The review found 2 blockers, 2 majors and 8 minors; the seat chose each fix:
+
+- **The device-frame test moves to US1** (B1): `crates/finder/web/e2e/console.spec.ts:141-149`
+  lands on `/tools` with `open` and picks its file in the open dialog, so App's closed picker never matches;
+  approval 4 loses it and approval 5 gains it.
+- **The offline test waits for the bar** (B2): at US1 it waits for `Pages`' link `Observe`
+  with `aria-current` `page`, not for US3's waiting line. No other story that can land before
+  US3 waits on US3's words.
+- **US18 waits on US5** (M1) for `FieldLine`, which it hides while the mount slews; US18-S8
+  reads no `In the field:`. US3 and US5 no longer build beside US18.
+- **The phone sizes stay** (M2): US11-S1 and US11-S6 check the first screen at 448 by 838,
+  390 by 844 and 412 by 915, as before this pass (FR-028, SC-002).
+- **Smaller fixes.** HERE carries the server's here place as its `target`; Pointing's Track
+  shows while Track is on with `here`, and US5-S8 adds an ended run. US8 may set `onTarget` on
+  App's `GuidanceBlock`. Pointing's props are named. SC-004 is the 64 KiB line. US12 also
+  waits on US11, and US11 on US9 (`edit_session`); the longest chain is 6. US3-S5, US6-S6,
+  US7-S9 and US8-S9 repeated US3-S3, US6-S4, US7-S4 and US8-S3 and are dropped: 64
+  scenarios.
 
 ## Owner decisions
 
@@ -351,7 +421,7 @@ scenarios are written to those answers.
    target's line reads its kind and class, with rise, transit and set while it is down, as
    today; the rows are today's `What to look at next`.** (b) A server story first: the
    guidance gains the target's `alt_deg` and `az_deg` for every class with a site and `set`
-   for a pointable target (`crates/finder/src/pushto.rs:116-165`, additive), and a new route
+   for a pointable target (`crates/finder/src/pushto.rs:119-168`, additive), and a new route
    lists the Messier objects and planets above the minimum altitude, highest first; about two
    stories more, Rust tests that compare guidance read again. Evidence: G20 draws `Up now` in
    the target sheet too, which is not this spec's. **Answered 2026-12-03: (a), with (b) as its own
@@ -378,8 +448,8 @@ scenarios are written to those answers.
     declarations: console.spec 4 and night-legibility.spec 4), while console.spec's offline
     test stays at `/`; the server's `/api/solve` and `/api/samples` stay for scripts.
     Evidence: the map's answer "development builds only"; Tools is where the console's other
-    bench tools live (050, 051). The page ships as one committed `dist`, built once for every
-    console, so no build is a development build: (a) ships Testing in every build, and the
+    bench tools live (050, 051). The page is one build for every console (built by the
+    `test` gate and by the release, not committed since #525), so no build is a development build: (a) ships Testing in every build, and the
     owner's "development builds only" becomes "only on Tools, under Testing". **Answered
     2026-12-03: (a).**
 
@@ -391,16 +461,18 @@ impact counts them. No golden, recorded fixture (`crates/finder/web/src/test/fix
 `scripts/ci/`, `.github/`, `ergane.yaml` or `CODEOWNERS` file changes, and no file under
 `crates/` outside `crates/finder/web/` changes but US9's server change (FR-030):
 `crates/finder/src/goto.rs`, `crates/finder/src/api.rs`, `crates/finder/README.md`, the Rust
-test approval 11 edits and one new Rust test. Line cites are at `main` 4ad34e7c, the same
-lines at 39663cc2 (`api.rs`'s are 39663cc2's, 80 lines below 4ad34e7c's); 063's tests
-are cited by its scenarios, with the edits 063's own approvals give them. Each edit may also
+test approval 11 edits and one new Rust test. Line cites are at `main` 85ec36a1, where 063
+and 072 have landed: every "from" is the landed test's, 063's tests cited by line beside the
+063 scenario they serve. Each edit may also
 remove an import or a helper that its own change leaves unused (`noUnusedLocals`, which
 `npm run typecheck` holds over `src` and `e2e`), and nothing else.
 
 1. **The Playwright configuration** (US11): the `simulate` project's `testMatch` gains
-   `**/observe-*.spec.ts` and the `default` project's `testIgnore` the same glob, so
+   `**/observe-page.spec.ts` and the `default` project's `testIgnore` the same name, so
    Observe's browser tests run on the simulate console 063 gives the imaging kind; no project
-   or server is added.
+   or server is added. The name is exact, not a glob: 063's `e2e/observe-phone.spec.ts` would
+   match `**/observe-*.spec.ts` and move to `simulate`, and it stays on `default`
+   (approval 5).
 2. **The words** (US12): `DESIGN.md` gains `### Observe page — built`, `### Testing section —
    built` and `### MCP activity banner — built`; its Layout reading-order sentence, the
    top bar's Navigation sentence (no frame chip), the Chart section (the steady dots), the
@@ -426,25 +498,25 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
    - `crates/finder/web/src/offline.test.ts:17-25`: from the one expected external URL (the
      survey's script) to none; its comment names no exception. Why: the page now loads
      nothing from another host, the test's subject.
-   - `crates/finder/web/e2e/console.spec.ts:124-137`: its title and its survey half (the
+   - `crates/finder/web/e2e/console.spec.ts:126-139`: its title and its survey half (the
      button `Show the survey image`, `No connection to the survey`, the survey's host) are
      removed; its offline half (every request to the console's own host) stays. Why: D3.
-4. **The frame chip, the first-run card and the health line leave Observe** (US3, FR-007;
-   US13, FR-006; decision 10). Each item names its story: US3 for the first-run card, the
-   health line and the waiting line, US13 for the frame chip and App's picker.
-   - (US3) `crates/finder/web/src/App.test.tsx:34-40`, as 063's approval 6 (063 US9) leaves it
-     (its `serve` answering `/api/session` with `{"site":null,"target":null,"session_kind":
+4. **The frame chip, the first-run card and the health line leave Observe** (US3, FR-006,
+   FR-007; decision 10). Every item is US3's (the old US3 and US13, merged on 2026-12-05).
+   - (US3) `crates/finder/web/src/App.test.tsx:40-46` ("opens on a first-run card that offers a sample or
+     your own frame"), as 063's approval 6 (063 US9) leaves it (its `serve`,
+     `crates/finder/web/src/App.test.tsx:10-35`, answering `/api/session` with `{"site":null,"target":null,"session_kind":
      "visual"}` and `/api/setup` with V, and the first test finding `Chart a frame` with
      `findByRole` after the reads): from `/` and the first-run card to `/tools` and the region
      `Testing` holding `Chart the Orion sample` and `Open your own frame`, found after the
      reads as 063 finds them; `serve` as 063 leaves it. Why: the testing tools live on Tools.
-   - (US13) `crates/finder/web/src/App.calm.test.tsx:135-156` (2 rows, upload and sample),
+   - (US3) `crates/finder/web/src/App.calm.test.tsx:137-158` (2 rows, upload and sample),
      with its `serve` as 063's approval 6 (063 US18) leaves it (`/api/setup` answered with V): the three
      live sightings stay at `/`; then the test sets the location to `/tools`, dispatches
      `popstate` and picks the frame in the region `Testing` (its `Open your own frame` with
      the dialog's file input, or the dialog's `Orion` button) where it pressed the frame chip
      `Live frame 44`; the mark and named-stars checks are read in the region `Testing`. Its
-     last check (`crates/finder/web/src/App.calm.test.tsx:154-155`, the next live report after
+     last check (`crates/finder/web/src/App.calm.test.tsx:156-157`, the next live report after
      the pick) moves with its subject: it emits that report at `/tools` and reads that the
      region `Testing` still holds the image `Chart of frame.jpg with the solution drawn on it`
      (upload) or `Chart of orion2.jpg with the solution drawn on it` (sample) with the star
@@ -452,7 +524,7 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
      `Chart of Live frame 142 with the solution drawn on it` in `main`. Why: the upload is
      drawn on Testing's chart, from its own report; a live solve never replaces it, and
      Observe keeps the live chart.
-   - (US13) `crates/finder/web/src/App.live.test.tsx:165-182` ("keeps a newer uploaded chart
+   - (US3) `crates/finder/web/src/App.live.test.tsx:167-184` ("keeps a newer uploaded chart
      until a newer live solve arrives"), with its `serve` as 063 US18 leaves it: after the first live report at `/`, the test sets the
      location to `/tools`, dispatches `popstate`, presses the region `Testing`'s `Open your own
      frame` and the dialog's `Virgo` where it pressed the frame chip `Live frame 42`; the
@@ -462,241 +534,306 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
      heading `Orion`. Its name becomes "a live solve never replaces Testing's chart, and `/`
      keeps the live chart". Why: Observe charts only live reports and Testing only its own
      frame, so the preference becomes that rule.
-   - (US13) `crates/finder/web/src/components/StopButton.test.tsx:92-101`, with its `serve`
+   - (US3) `crates/finder/web/src/components/StopButton.test.tsx:95-104`, with its `serve`
      as 063's approval 6 (063 US9) leaves it: from `/` and the frame chip `Frames` to `/tools` and the region `Testing`'s `Open your own frame`; the dialog
      and Stop's checks as they are. Why: the frame sheet opens there.
-   - (US13) `crates/finder/web/src/components/ToolsPage.test.tsx:78-87` ("FR-017: picking a
-     frame on Tools opens the console"; 063 edits only its `serve`, 063 US9, and the file's other
-     cases, 063 US10 and 063 US7): from the frame chip and the path `/` with the heading `Orion`
+   - (US3) `crates/finder/web/src/components/ToolsPage.test.tsx:82-91` ("FR-017: picking a
+     frame on Tools opens the console"; 063 edits only its `serve`,
+     `crates/finder/web/src/components/ToolsPage.test.tsx:13-57`, in 063 US9, 063 US10 and 063 US7, and the
+     file's other cases, in 063 US10 and 063 US7): from the frame chip and the path `/` with the heading `Orion`
      to the region `Testing`'s `Open your own frame`, the dialog's `Orion2`, the path `/tools`
      and the heading `Orion` (level 3) in the region `Testing`; the name to "picking a frame
      on Tools charts it there". Why: 063 FR-038 (063 US18) is withdrawn (FR-006).
-   - (US13) `crates/finder/web/e2e/console.spec.ts:83-99`: the picker step (the frame chip
-     `virgo.jpg`, `crates/finder/web/e2e/console.spec.ts:95-98`) opens `/tools` with
+   - (US3) `crates/finder/web/e2e/console.spec.ts:85-101`: the picker step (the frame chip
+     `virgo.jpg`, `crates/finder/web/e2e/console.spec.ts:97-100`) opens `/tools` with
      `page.goto("/tools")` and presses `Open your own frame` in the region `Testing`; the
-     night checks as they are (until US4 its `open` keeps 063's press of the bar's `Observe`
-     after `page.goto("/")`, approval 5). Why: as above.
-   - (US3) `crates/finder/web/e2e/console.spec.ts:139-147`, which pressed the first-run card's
-     `Open your own frame`: from `open(page)` at `/` with no frame to `page.goto("/tools")` in the test itself (its
-     siblings still use `open` at `/` until US4) with no press of the bar's `Observe` (a path
-     that names its own page opens it whatever tonight's evidence, 063 FR-039), then `Open
-     your own frame` in the region `Testing`, its file chosen in the open dialog
-     (`page.getByRole("dialog", { name: "Choose a frame" }).locator('input[type="file"]')` for the
-     page-wide `page.locator('input[type="file"]')` at `:142-144`: until US13, App's own closed
-     `FramePicker` (`crates/finder/web/src/App.tsx:310`) holds a second file input at `/tools`, and
-     Playwright's strict `setInputFiles` refuses two), and the heading `Taurus` and the mark
-     `[data-object="M45"]` in that region. Why: the testing tools live on Tools.
-   - (US3) `crates/finder/web/e2e/live-off.spec.ts:5-18`, as 063 US13-S7 leaves it
-     (`page.goto("/")`, the path `/start` and the heading `Start`, then a press of `Pages`'
-     `Observe` (exact) and the path `/`): the read after that press, the heading `Chart a
-     frame` (exact; `crates/finder/web/e2e/live-off.spec.ts:11` before 063), becomes `main`
+     night checks as they are (its `open` loads `/tools` from US1, approval 5). Why: as above.
+   - (US3) `crates/finder/web/e2e/live-off.spec.ts:5-25`, as 063 US13-S7 leaves it
+     (`page.goto("/", { waitUntil: "networkidle" })`, the path `/start` and the heading `Start`
+     (level 1), then a press of `Pages`' `Observe` (exact) and the path `/`, `:10-14`): the read
+     after that press, the heading `Chart a frame` (exact,
+     `crates/finder/web/e2e/live-off.spec.ts:15`), becomes `main`
      holding the text `Waiting for the finder camera's first live solve.` (exact); the path
      checks, the `GET /api/session` and `GET /api/setup` checks and the stream count as they
      are. Why: `/` with no scope node is Observe waiting, with or without a target (FR-007).
-   - (US3) 063's `FreshTab.test.tsx` (063 US13): 063 US13-S3, 063 US13-S4 (its three renders),
-     063 US13-S5 and 063 US13-S6 (its three renders) read, wherever they read the heading `Chart a
-     frame`, `main` holding the text `Waiting for the finder camera's first live solve.`
+   - (US3) 063's `FreshTab.test.tsx` (063 US13,
+     `crates/finder/web/src/components/FreshTab.test.tsx:1-211`, 9 declarations, 17 cases): its
+     helper `observe()` (`:23-26`: the path `/` and the heading `Chart a frame`, level 1), which
+     063 US13-S3 (`:73-98`), the case `FR-042: popstate alone opens a typed page without
+     tonight's evidence` (`:100-109`), 063 US13-S4's second test (`:124-141`), 063 US13-S5
+     (`:143-164`) and 063 US13-S6's two tests (`:166-186`, and `:188-211` where the checklist
+     answers) call, and 063 US13-S4's `/` row (`:112`, read at `:120`; its `/imaging` row as it
+     is) read, where they read the heading `Chart a frame`, `main` holding the text `Waiting for the finder camera's first live solve.`
      (their sessions, the unpaired and the paired with no live report, chart nothing, so the
-     line shows with and without a target at every story from US3, FR-007); each negative, no
-     heading `Chart a frame` (063 US13-S2's two renders, and 063 US13-S6's second render before its
-     good answer and its third at every read), becomes no text `Waiting for the finder
+     line shows with and without a target at every story from US3, FR-007); the helper `start()`'s
+     negative (`:17-21`: the path, the heading `Start` and no heading `Chart a frame`), which
+     063 US13-S1's six renders, 063 US13-S2's two, S3, the FR-042 case, S5 and both cases of
+     S6's `:188-211` call, becomes no text `Waiting for the finder
      camera's first live solve.`, which Observe would show and Start never shows, so each
      check still finds Observe's line had the typed page opened. Why: Observe's own line,
-     where 063 read the old view's first heading; once US3 removes that heading, S3 to S6
-     would fail and the negatives would pass with nothing to find.
-   - (US3) 063's `PagePaths.test.tsx` (063 US9) 063 US9-S2, and 063's `PageFirstRead.test.tsx`
-     (063 US18) 063 US18-S1 and 063 US18-S2, read, where they read the heading `Chart a frame`,
-     `main` holding the text `Waiting for the finder camera's first live solve.`. 063's
-     `SettingsPage.test.tsx` (063 US7) 063 US7-S2: `Back to console` lands on `main` holding that
-     text where it read `Chart a frame`. Composed with 063's text: its unpaired session has no
+     where 063 read the old view's first heading; once US3 removes that heading, the cases
+     that call `observe()` and S4's `/` row would fail and `start()`'s negative would pass with
+     nothing to find. The two helpers and the row reach 16 of the file's 17 cases (all but
+     S4's `/imaging` row).
+   - (US3) 063's `PagePaths.test.tsx` (063 US9) 063 US9-S2
+     (`crates/finder/web/src/components/PagePaths.test.tsx:34-53`, the paired session: its rows
+     `/` and `/elsewhere` under V and under I, four of six, read at `:49`), and 063's
+     `PageFirstRead.test.tsx` (063 US18) 063 US18-S1
+     (`crates/finder/web/src/components/PageFirstRead.test.tsx:17-47`, at `:43`) and 063 US18-S2
+     (`crates/finder/web/src/components/PageFirstRead.test.tsx:49-80`, at `:79`), both the
+     unpaired session, read, where they read the heading `Chart a frame`, `main` holding the
+     text `Waiting for the finder camera's first live solve.`; 063 US18-S1's own `start`
+     (`:26-31`) checks no such text where it checks no heading `Chart a frame` (`:30`), before
+     and after the failed first read. 063's `SettingsPage.test.tsx` (063 US7) 063 US7-S2
+     (`crates/finder/web/src/components/SettingsPage.test.tsx:44-68`, the paired session) reads
+     `main` holding that text where it reads `Chart a frame`, at load (`:48`) and after `Back to
+     console` (`:61`). Composed with 063's text: its unpaired session has no
      target and no scope node, and its paired session (session-track.json's `base`) has M42
      and a connected scope node but no live report, so nothing is charted in any of them;
      the line shows with and without a target at every story from US3 (FR-007), and no later
      story of 069 charts anything without a live report or adds a GoTo to these sessions.
      Why: Observe's own line, where 063 read the old view's first heading.
-   - (US3) 063's `e2e/frame-pages.spec.ts` (063 US19) 063 US19-S3, on the `setup` console at
-     412 by 915: its wait for the session's first read, the heading `Chart a frame` (063
-     US19-S3's words, "waits for the session's first read (the heading `Chart a frame`)"; 063's
-     trial build reads it with `getByRole("heading", { name: "Chart a frame", exact: true })`
-     after the first `GET /api/session` answer), becomes a wait for the navigation `Pages`'
-     link `Observe` with `aria-current` `page` (063 FR-009, as 063 US13-S8 reads it), which
-     holds once the first read opens Observe, charted or not; the press of `Choose target`,
+   - (US3) 063's `e2e/frame-pages.spec.ts` (063 US19), on the `setup` console: its shared
+     helper `open` (`crates/finder/web/e2e/frame-pages.spec.ts:12-21`) loads the path, waits for
+     the level-1 heading its map names (`:14-16`; for `/` the heading `Chart a frame`, 063
+     US19-S3's "waits for the session's first read"), then for the navigation `Pages`' link
+     `Observe`. Its `/` branch's heading wait becomes a wait for that link `Observe` with
+     `aria-current` `page` (063 FR-009, as 063 US13-S8 reads it), which holds once the first
+     reads open Observe, charted or not; `/start`, `/imaging` and `/tools` keep their headings,
+     and 063 US19-S3's comment (`:83-84`) names the link where it names the heading. The helper
+     opens `/` in 063 US19-S1 (`:23-59`, 390 by 844 and 412 by 915), 063 US19-S2 (`:61-79`,
+     1280 by 800 and 1440 by 900) and 063 US19-S3 (`:81-104`, 412 by 915), so the one edit
+     covers the file's three declarations, five runs. Their other checks, and 063 US19-S3's press
+     of `Choose target`,
      the dialog `Choose a target`, its opening animation, its measure against `Pages`, then
      `/start` and its two screenshots are as 063 leaves them: no story of 069 changes the
      banner's `Choose target`, the target sheet, the page bar or Start, and the activity banner
-     (US10) shows nothing there without a new MCP entry. The "from" is 063's scenario and plan
-     text (the trial build's as a guide); the seat re-anchors it to 063's landed test once 063
-     lands. Why: US3 removes the heading everywhere (FR-007), and the `test` gate runs every
+     (US10) shows nothing there without a new MCP entry. Why: US3 removes the heading everywhere
+     (FR-007), and the `test` gate runs every
      browser project, `setup` among them.
-   - (US13) 063's `PageFirstRead.test.tsx` 063 US18-S3 (a frame picked on Start pushes `/`, 063
-     FR-038) is removed. Why: 063 FR-038 is withdrawn, the picker lives on Tools (FR-006).
-     063's `SiteOnStart.test.tsx` (063 US11) 063 US11-S1: the banner holds the button `Choose
+   - (US3) 063's `PageFirstRead.test.tsx` 063 US18-S3
+     (`crates/finder/web/src/components/PageFirstRead.test.tsx:82-110`: a frame picked from the
+     chip `Frames` on Start pushes `/`, 063 FR-038, with V and again with N) is removed. Why:
+     063 FR-038 is withdrawn, the picker lives on Tools (FR-006).
+     063's `SiteOnStart.test.tsx` (063 US11) 063 US11-S1
+     (`crates/finder/web/src/components/SiteOnStart.test.tsx:23-33`, its two rows, `/` with V and
+     `/start` with I, `Frames` read at `:30`): the banner holds the button `Choose
      target` and no button `Frames` (its positive control `Frames` leaves). Why: the frame
      chip leaves the top bar (FR-006).
-5. **The last sample comes back on Tools, and Observe charts only live reports** (US4,
-   FR-031; US14, FR-008). Each item names its story: US4 for the browser tests whose subject,
+   - (US3) 063's `PageBar.test.tsx` (063 US2) 063 US2-S3
+     (`crates/finder/web/src/components/PageBar.test.tsx:78-106`, with 063's `paired` session,
+     M42 and a connected scope node but no live report): its `Observe` row, which reads the
+     level-1 heading `Chart a frame` at `/` (`:88`, read at `:95`), reads `main` holding the text
+     `Waiting for the finder camera's first live solve.`; its other rows (`Image`, `Start`,
+     `Finder home`), the pushes, the paths and the one marked link as they are. Why: Observe's
+     own line, where 063 read the old view's first heading (FR-007); the paired session has a
+     target, so from US7 its level-1 heading is the target's, which no row reads.
+5. **The last sample comes back on Tools, and Observe charts only live reports** (US1,
+   FR-031; US5, FR-008). Each item names its story: US1 for the browser tests whose subject,
    the stored frame, moves with their helpers to Tools' `Testing` (each passes once Testing
-   restores the sample, US4, and again once `/` restores nothing, US14), US14 for the tests
+   restores the sample, US1, and again once `/` restores nothing, US5), US5 for the tests
    that break when `/` stops restoring it.
-   - (US14) `crates/finder/web/src/App.test.tsx:42-59`, with `serve` as 063's approval 6 (063 US9)
+   - (US5) `crates/finder/web/src/App.test.tsx:48-65`, with `serve` as 063's approval 6 (063 US9)
      leaves it: from `/` with the sample restored to `/tools` with the sample restored in the
      region `Testing`: the heading `Orion`, the roster, the
      chart, `In the field` and the field list's named stars in that order, inside the region;
-     its last check (`crates/finder/web/src/App.test.tsx:58`, `What to look at next` after
+     its last check (`crates/finder/web/src/App.test.tsx:64`, `What to look at next` after
      the list) leaves this test: the rows are Observe's, and their place after the field line
-     is `crates/finder/web/src/App.target.test.tsx:40-56`'s order (approval 7). Why: the last
+     is `crates/finder/web/src/App.target.test.tsx:42-58`'s order (approval 7). Why: the last
      sample comes back on Testing (FR-031) and never at `/` (FR-008).
-   - (US14) `crates/finder/web/src/components/SetupPage.test.tsx:118-163`, as 063's approvals 6
+   - (US5) `crates/finder/web/src/components/SetupPage.test.tsx:126-173` ("uses pushState to open
+     Settings and return to the chart with a shared 30° minimum"), as 063's approvals 6
      (063 US9: its `session` of kind visual, `/api/setup` answered with V) and 2 (063 US7: the link,
      the path `/settings`, the heading and the name's `Settings` for `Setup`) leave it: the
      session gains a connected scope node, the test stubs `EventSource` as
-     `crates/finder/web/src/App.live.test.tsx:10-20` does and emits ORION2 as a live report
-     where it restored `orion2.jpg`; every check as it is. Why: healthy setup, `/` charts
+     `crates/finder/web/src/App.live.test.tsx:11-21` does and emits ORION2 as a live report
+     where it restored `orion2.jpg` (`:150`); every check as it is. Why: healthy setup, `/` charts
      only live.
-   - (US14) `crates/finder/web/src/App.target.test.tsx:40-56` and `crates/finder/web/src/App.target.test.tsx:58-78`, with `serve` as 063's
+   - (US5) `crates/finder/web/src/App.target.test.tsx:42-58` and `crates/finder/web/src/App.target.test.tsx:60-80`, with `serve` as 063's
      approval 6 (063 US18) leaves it: as SetupPage's, a live report where the sample was
      restored. Why: as above.
-   - (US14) 063's `SiteOnStart.test.tsx` (063 US11) 063 US11-S5: its unpaired session, `site` null,
-     gains K's connected `node`; after 063's `stub` (063 US17, whose `EventSource` stub keeps its
-     constructions but cannot emit) and before the render, the test stubs `EventSource` as
-     `crates/finder/web/src/App.live.test.tsx:10-20` does and emits ORION2 as a live report
-     where `finder.frame` was stored (`src/test/frame.ts` is not edited); V, the press of the next targets' `Set your site` and
+   - (US5) 063's `SiteOnStart.test.tsx` (063 US11) 063 US11-S5
+     (`crates/finder/web/src/components/SiteOnStart.test.tsx:88-102`): its unpaired session, `site` null,
+     gains K's connected `node`; where it calls `rig` (`:90-94`;
+     `crates/finder/web/src/test/frame.ts:313-317`: 063's `stub`, 063 US17, whose `EventSource`
+     stub keeps its constructions but cannot emit, then the path and the render), the test calls
+     `stub` and sets the path itself and, before it renders `<App />`, stubs `EventSource` as
+     `crates/finder/web/src/App.live.test.tsx:11-21` does and emits ORION2 as a live report
+     where `finder.frame` was stored (`:89`; `src/test/frame.ts` is not edited); V, the press of the next targets' `Set your site` and
      its checks as they are. Why: healthy setup, `/` charts only live; the Given keeps its
      subject, a kind and tonight's evidence with no site, so `Set your site` still shows.
-   - (US4) `crates/finder/web/e2e/console.spec.ts:58-78` (2 runs), `crates/finder/web/e2e/console.spec.ts:83-99`, `crates/finder/web/e2e/console.spec.ts:124-137` and
-     `crates/finder/web/e2e/console.spec.ts:149-159`, and `crates/finder/web/e2e/night-legibility.spec.ts:5-14` (the helper of its
+   - (US1) `crates/finder/web/e2e/console.spec.ts:60-80` (2 runs), `crates/finder/web/e2e/console.spec.ts:85-101`, `crates/finder/web/e2e/console.spec.ts:126-139` and
+     `crates/finder/web/e2e/console.spec.ts:151-161`, and `crates/finder/web/e2e/night-legibility.spec.ts:5-16` (the helper of its
      4 tests): from `/` with the frame restored to `/tools` with the frame restored, the
-     checks read in the region `Testing` (the phone test first scrolls the region `Orion` to
+     checks read in the region `Testing` (the phone test, which reads the card (the region `Orion`), the roster, the chart and the
+     button `Layers` (063's approval 9, FR-049: below 40rem the legend sits behind it), each
+     wholly in view and in that order, first scrolls the region `Orion` to
      the viewport's top with `scrollIntoView()`, and its title, "the first screen shows where it
      points, what is in it, and the whole chart with its legend", becomes "Testing, scrolled
-     to, shows what is in the sample and the whole chart with its legend": its subject is no
+     to, shows what is in the sample and the whole chart with its Layers button": its subject is no
      longer the first screen). Both helpers (`open`,
-     `crates/finder/web/e2e/console.spec.ts:14-26` and
-     `crates/finder/web/e2e/night-legibility.spec.ts:5-14`) load `page.goto("/tools")` where
+     `crates/finder/web/e2e/console.spec.ts:14-28` and
+     `crates/finder/web/e2e/night-legibility.spec.ts:5-16`) load `page.goto("/tools")` where
      063's helper loads `/` and presses the bar's `Observe` (063 approval 6, 063 US13): that press
      and its wait for the path `/` go, since `/tools` names its own page and opens at load
-     whatever tonight's evidence (063 FR-039); the `Solved in|No match` (and `Solved in`) wait
-     follows as it is. The offline test opens `/` as 063 US13-S7 opens live-off.spec's
+     whatever tonight's evidence (063 FR-039); `open`'s wait for `stars matched|No match`
+     (`crates/finder/web/e2e/console.spec.ts:26`, 063's approval 9) and night-legibility's for
+     `Solved in` (`crates/finder/web/e2e/night-legibility.spec.ts:14`) follow as they are. The offline test opens `/` as 063 US13-S7 opens live-off.spec's
      (`page.goto("/")`, then a press of `Pages`' `Observe` (exact) and the path `/`; the
-     `default` console never solves live, so the load opens Start), waits for `main` holding
-     `Waiting for the finder camera's first live solve.`, then calls `open` (to `/tools`) and
+     `default` console never solves live, so the load opens Start), waits for `Pages`' link
+     `Observe` with `aria-current` `page` (063 FR-009, as 063 US13-S8 reads it and approval 4
+     reads it for frame-pages.spec; there since 063, so the wait holds at US1's tip, before
+     US3's waiting line, and after it), then calls `open` (to `/tools`) and
      reads the heading `Orion` in the region `Testing`, so the hosts of both pages are
      counted; it goes with `open`'s move, so the offline check never stops reading `/`. Each
-     of these passes at US4's tip, where Testing restores the frame (and App's own restore
-     renders nothing on Tools), and at US14's, where `/` restores nothing. Why: the default
+     of these passes at US1's tip, where Testing restores the frame (and App's own restore
+     renders nothing on Tools), and at US5's, where `/` restores nothing. Why: the default
      console has no frames; Testing charts the sample.
-   - (US4) `crates/finder/web/e2e/console.spec.ts:102-122` (the wide margins): removed with
-     `open`'s move (its chart and header are read where `open` lands, which from US4 is
+   - (US1) `crates/finder/web/e2e/console.spec.ts:104-124` (the wide margins): removed with
+     `open`'s move (its chart and header are read where `open` lands, which from US1 is
      Testing's one column); its checks
      (the chart right of the facts, 40 px margins, even within 32 px, the chart in view
      before and after a scroll) are US11-S3's. Why: Observe's wide layout needs live frames,
      which the default console does not make.
-   - (US14) `crates/finder/web/e2e/session.spec.ts:71-104` (2 runs) and `crates/finder/web/e2e/session.spec.ts:182-189`: removed; their
-     subjects (the first screen with a target and its legend, and night with a target) are
-     US11-S1 and US11-S2 on the simulate console.
-     (US14) `crates/finder/web/e2e/session.spec.ts:106-165`, as 063's approvals 6 (063 US13:
+   - (US1) `crates/finder/web/e2e/console.spec.ts:141-149` (the device frame), which pressed
+     the first-run card's `Open your own frame`: its `open(page)`, with no frame, now loads
+     `page.goto("/tools")` (above), with no press of the bar's `Observe` and no wait for a
+     solve; then `Open your own frame` in the region `Testing`, its file chosen in the open
+     dialog (`page.getByRole("dialog", { name: "Choose a frame" }).locator('input[type="file"]')`
+     for the page-wide `page.locator('input[type="file"]')` at `:144-146`: until US3, App's own
+     closed `FramePicker` (`crates/finder/web/src/App.tsx:370`) holds a second file input at
+     `/tools`, which a closed dialog never exposes to the role query, and Playwright's strict
+     `setInputFiles` refuses two), and the heading `Taurus` and the mark `[data-object="M45"]`
+     in that region. It passes at US1's tip and after US3. Why: `open` moves to Tools (above),
+     where the testing tools live.
+   - (US1) 063's `e2e/observe-phone.spec.ts` (063 US6, on the `default` console at 448 by 838):
+     its `open` (`crates/finder/web/e2e/observe-phone.spec.ts:14-25`) stores `finder.frame`
+     (`jan1_g90_e100ms.jpg`, 4:3, Taurus), loads `/`, presses the bar's `Observe` and waits for
+     `stars matched`; it loads `/tools` instead, with no press (`/tools` opens at load, 063
+     FR-039), and waits for `stars matched` in the region `Testing`. 063 US6-S5 (`:34-53`): the
+     test first scrolls the region `Taurus` to the viewport's top with `scrollIntoView()`, and
+     its `scrollY` check (`:36`) becomes that region's top at the viewport's top within 1 px;
+     the card, the image and `Layers` fully in the viewport above `Pages`, `Layers` inside the
+     image with `aria-expanded="false"`, no `Field `, `roll ` or `Solved in` and the visible
+     `stars matched` and `RMS`, the group hidden and the page fitting are read as they are, in
+     the region `Testing`. Its title, "the shorter card, 4:3 chart and Layers clear Pages on
+     the first screen", becomes "on Testing, the shorter card, 4:3 chart and Layers clear
+     Pages": its subject is no longer Observe's first screen, which US11-S1 and US11-S6 check
+     at the same size. 063 US6-S6 (`:55-105`): the same `open`, the chart and the group read in
+     the region `Testing`, and its 1440 by 900 reload (`:96-99`) loads `/tools` and waits for
+     `stars matched` there; every check as it is. Each passes at US1's tip and at US5's. Why:
+     the stored sample is charted on Testing (FR-031) and never at `/` (FR-008), and from US6
+     the coordinates card is in More; the card's trim (063 FR-048) and `Layers` (063 FR-049)
+     are the same blocks on Testing.
+   - (US5) `crates/finder/web/e2e/session.spec.ts:73-113` (2 runs) and `crates/finder/web/e2e/session.spec.ts:198-205`: removed; their
+     subjects (the first screen with a target and its `Layers` button at 412 by 915 and 390 by
+     844, 063's approval 9, and night with a target) are
+     US11-S1 (at 448 by 838, 390 by 844 and 412 by 915) and US11-S2 on the simulate console.
+     (US5) `crates/finder/web/e2e/session.spec.ts:115-181`, as 063's approvals 6 (063 US13:
      `openConsole`'s press), 7 (063 US10: the site on Start's ①) and 8 (063 US11: the laptop's chip
      check dropped) leave it:
      the title loses "and ranks its suggestions"; the phone half stays as 063 edits it; on
-     the laptop, the clock line and its comment (`crates/finder/web/e2e/session.spec.ts:122-124`), the wait for `/api/similar`
-     (`crates/finder/web/e2e/session.spec.ts:125-128`) and `openConsole(other)` (`crates/finder/web/e2e/session.spec.ts:129`, which 063 makes press the bar's `Observe` after `goto("/")`) become `other.goto("/")`, a press of the navigation `Pages`' link `Observe` (exact) and a wait for the path `/` (the `session` console never solves live, so the load opens Start, 063 FR-042), then a wait for the
+     the laptop, the clock line and its comment (`crates/finder/web/e2e/session.spec.ts:135-137`), the wait for `/api/similar`
+     (`crates/finder/web/e2e/session.spec.ts:138-141`) and `openConsole(other)` (`crates/finder/web/e2e/session.spec.ts:142`, which 063 makes press the bar's `Observe` after `goto("/")`) become `other.goto("/")`, a press of the navigation `Pages`' link `Observe` (exact) and a wait for the path `/` (the `session` console never solves live, so the load opens Start, 063 FR-042), then a wait for the
      text `Waiting for the finder camera's first live solve.` in `main`; the `finder.site`
-     check (`crates/finder/web/e2e/session.spec.ts:131`) stays; the ranking (`crates/finder/web/e2e/session.spec.ts:133-156`) is removed, its checks US11-S5's; 063's
-     readback on `Start` (`crates/finder/web/e2e/session.spec.ts:158-161` as 063 edits it) stays. The helpers `openConsole`,
+     check (`crates/finder/web/e2e/session.spec.ts:143`) stays; the ranking (`crates/finder/web/e2e/session.spec.ts:145-168`) is removed, its checks US11-S5's; 063's
+     readback on `Start` (`crates/finder/web/e2e/session.spec.ts:170-177` as 063 edits it) stays. The helpers `openConsole`,
      `chooseM78` and `box` and the imports `Locator`, `SimilarReport` and `similarM42` go with
      them; `offRed`, `enableNight` and `Page` stay for the night test of the other page. Why:
      the session console has no frames, so `/` charts nothing there and asks for no rows.
    - **The fresh-tab press, test by test.** On the `default` and `session` consoles, which
      never solve live, 063's helpers press the bar's `Observe` after `page.goto("/")` (063
      approval 6, from 063 US13). Of the tests 069 edits there: console.spec's first-screen (2 runs), night
-     and no-match tests and night-legibility's four load `/tools` through `open` (US4), with no
-     press, and read the region `Testing`; console.spec's offline test (US4) presses `Observe`
-     after `page.goto("/")`, reads `main`'s waiting line, then loads `/tools`; its
-     device-frame test (US3, approval 4) and its night test's picker step (US13, approval 4)
-     load `/tools` themselves; its wide test (US4) and
-     session.spec's first-screen and night tests (US14) are removed with their presses;
-     session.spec's laptop (US14) presses `Observe` after `other.goto("/")` and reads `main`'s
+     and no-match tests and night-legibility's four load `/tools` through `open` (US1), with no
+     press, and read the region `Testing`; console.spec's offline test (US1) presses `Observe`
+     after `page.goto("/")`, waits for that link's `aria-current` `page`, then loads `/tools`;
+     its device-frame test (US1) loads `/tools` through `open` and picks its file in the open
+     dialog; its night test's picker step (US3, approval 4) loads `/tools` itself; its wide test (US1) and
+     session.spec's first-screen and night tests (US5) are removed with their presses;
+     session.spec's laptop (US5) presses `Observe` after `other.goto("/")` and reads `main`'s
      waiting line; live-off.spec keeps 063's press and reads `main`'s waiting line (approval
      4, US3). Observe's own browser tests run on `simulate` and load `/` directly (US11).
 6. **The region Pointing and `In the field`** (US5, FR-009, FR-010):
-   `crates/finder/web/src/App.target.test.tsx:40-56` and `crates/finder/web/src/App.target.test.tsx:58-78`: the roster's place (the
+   `crates/finder/web/src/App.target.test.tsx:42-58` and `crates/finder/web/src/App.target.test.tsx:60-80`: the roster's place (the
    first `Alnilam, Alnitak, Mintaka`) becomes the text `In the field: …` after the chart, and
    the no-target layout's check reads the region `Pointing` before the chart. Why: the line
    replaces the roster.
-7. **More** (US6, FR-011; US15, FR-032, FR-012), each because the part is now inside the region `More`,
-   opened by its button first. Each item names its story: US6 for the chart header, the field
-   list and the live photo, US15 for the turn and tilt and Track's readout.
-   (US15) Every read of the turn and tilt words, and every check that they are gone once stale,
+7. **More** (US6, FR-011, FR-012, FR-032), each because the part is now inside the region
+   `More`, opened by its button first. Every item is US6's (the old US6 and US15, merged).
+   US6 merges after US5, US7 and US8, so each "from" is the test as they leave it (the target
+   line's words and order from approvals 8 and 9).
+   (US6) Every read of the turn and tilt words, and every check that they are gone once stale,
    moves to the region `More` (opened first), where they now are; the target region's own
    stale words are read as they are.
-   - (US6) `crates/finder/web/src/App.live.test.tsx:108-141` and `crates/finder/web/src/App.live.test.tsx:184-206`: press `More` before
-     reading the regions `Orion` and `No match` and the preview. (US15) The last check of the second
-     (`crates/finder/web/src/App.live.test.tsx:205`, no turn words once stale) reads the region `More`.
-     (US6) `crates/finder/web/src/App.live.test.tsx:143-163`: press `More` after the first report; the region `Orion` (`crates/finder/web/src/App.live.test.tsx:150`) is found
-     inside the region `More`. (US15) The turn words (`crates/finder/web/src/App.live.test.tsx:151`, `crates/finder/web/src/App.live.test.tsx:162`) and their absence once stale
-     (`crates/finder/web/src/App.live.test.tsx:157`) read the region `More`; the target region's stale checks (`crates/finder/web/src/App.live.test.tsx:153`, `crates/finder/web/src/App.live.test.tsx:155`, `crates/finder/web/src/App.live.test.tsx:160`) as they
+   - (US6) `crates/finder/web/src/App.live.test.tsx:110-143` and `crates/finder/web/src/App.live.test.tsx:186-208`: press `More` before
+     reading the regions `Orion` and `No match` and the preview. (US6) The last check of the second
+     (`crates/finder/web/src/App.live.test.tsx:207`, no turn words once stale) reads the region `More`.
+     (US6) `crates/finder/web/src/App.live.test.tsx:145-165`: press `More` after the first report; the region `Orion` (`crates/finder/web/src/App.live.test.tsx:152`) is found
+     inside the region `More`. (US6) The turn words (`crates/finder/web/src/App.live.test.tsx:153`, `crates/finder/web/src/App.live.test.tsx:164`) and their absence once stale
+     (`crates/finder/web/src/App.live.test.tsx:159`) read the region `More`; the target region's stale checks (`crates/finder/web/src/App.live.test.tsx:155`, `crates/finder/web/src/App.live.test.tsx:157`, `crates/finder/web/src/App.live.test.tsx:162`) as they
      are.
-   - (US6) `crates/finder/web/src/App.calm.test.tsx:103-118` and `crates/finder/web/src/App.calm.test.tsx:120-133`: press `More` before the
+   - (US6) `crates/finder/web/src/App.calm.test.tsx:105-120` and `crates/finder/web/src/App.calm.test.tsx:122-135`: press `More` before the
      named-stars line.
-   - (US6) `crates/finder/web/src/App.rotation.test.tsx:90-105`: press `More` before the preview.
-   - (US6) `crates/finder/web/src/App.target.test.tsx:40-56`: the order becomes target region,
+   - (US6) `crates/finder/web/src/App.rotation.test.tsx:92-107`: press `More` before the preview.
+   - (US6) `crates/finder/web/src/App.target.test.tsx:42-58`: the order becomes target region,
      chart, legend, `In the field:` line, `What to look at next`, then (More open) the title
      and the field list.
-   - (US15) `crates/finder/web/src/components/ImagingCameraSection.test.tsx:42-72`, as 063's
+   - (US6) `crates/finder/web/src/components/ImagingCameraSection.test.tsx:43-77`, as 063's
      approvals 6 (063 US9: its sessions of kind imaging, `/api/setup` answered with I) and 2 (063 US7:
-     the link `Settings` at `crates/finder/web/src/components/ImagingCameraSection.test.tsx:59`)
-     leave it: the check that no camera means no `Longest exposure` (`crates/finder/web/src/components/ImagingCameraSection.test.tsx:58`) presses `More` and reads the region `More`;
-     after `Back to console`, `Longest exposure (1 px smear)` and `3.7 s` (`crates/finder/web/src/components/ImagingCameraSection.test.tsx:69-71`) read in
+     the link `Settings` at `crates/finder/web/src/components/ImagingCameraSection.test.tsx:64`)
+     leave it: the check that no camera means no `Longest exposure` (`crates/finder/web/src/components/ImagingCameraSection.test.tsx:63`) presses `More` and reads the region `More`;
+     after `Back to console`, `Longest exposure (1 px smear)` and `3.7 s` (`crates/finder/web/src/components/ImagingCameraSection.test.tsx:74-76`) read in
      the region `More` after its press, where they were read in the region `Track`.
-   - (US15) `crates/finder/web/src/components/GuidanceBlock.test.tsx:24-35` and `crates/finder/web/src/components/GuidanceBlock.test.tsx:37-42`: the turn
+   - (US6) `crates/finder/web/src/components/GuidanceBlock.test.tsx:24-35` and `crates/finder/web/src/components/GuidanceBlock.test.tsx:37-42`: the turn
      and tilt words are read from `TurnTilt` rendered with the same session (the block that
      now draws them). The helper `noDirections` (`crates/finder/web/src/components/GuidanceBlock.test.tsx:16`), used at
      `crates/finder/web/src/components/GuidanceBlock.test.tsx:47`, `crates/finder/web/src/components/GuidanceBlock.test.tsx:77`, `crates/finder/web/src/components/GuidanceBlock.test.tsx:89`, `crates/finder/web/src/components/GuidanceBlock.test.tsx:99` and `crates/finder/web/src/components/GuidanceBlock.test.tsx:116` (in the case 063's approval 8, 063 US11, edits to the `href`
      `/start`, its edit kept), asserts that the block holds no `[data-push]` and that
      `TurnTilt` rendered with the same session draws nothing.
-   - (US15) `crates/finder/web/src/components/GuidancePush.test.tsx:49-65`: the quiet class of the
+   - (US6) `crates/finder/web/src/components/GuidancePush.test.tsx:49-65`: the quiet class of the
      turn line (`crates/finder/web/src/components/GuidancePush.test.tsx:51-52`) is read on `TurnTilt` rendered with `SESSION`; the check that it
      follows the push words (`crates/finder/web/src/components/GuidancePush.test.tsx:53-55`) is removed, why: the turn line left the target line
-     for More, whose content US15-S1 reads; the order list (`crates/finder/web/src/components/GuidancePush.test.tsx:57-64`) loses the turn line.
-   - (US15) `crates/finder/web/src/components/TrackControl.test.tsx:20-29` and `crates/finder/web/src/components/TrackControl.test.tsx:31-36`: render
+     for More, whose content US6-S5 reads; the order list (`crates/finder/web/src/components/GuidancePush.test.tsx:57-64`) loses the turn line.
+   - (US6) `crates/finder/web/src/components/TrackControl.test.tsx:20-29` and `crates/finder/web/src/components/TrackControl.test.tsx:31-36`: render
      `TrackControl` itself (its readout drawn as today), where they rendered the guidance.
-   - (US6) `crates/finder/web/e2e/simulate.spec.ts:127-181` and `crates/finder/web/e2e/simulate.spec.ts:260-277`: press `More` (where
-     closed) before the preview. (US15) `crates/finder/web/e2e/tracking.spec.ts:97-119` and
-     `crates/finder/web/e2e/tracking.spec.ts:121-136`: press `More` (where closed) before the
-     readout; the readout is read in the region `More`. (US6) `crates/finder/web/e2e/simulate.spec.ts:183-217`: press `More` once the page opens; the
-     chart header (`crates/finder/web/e2e/simulate.spec.ts:190`) is found inside the region `More`. (US15) Its turn words (`crates/finder/web/e2e/simulate.spec.ts:191`) and their
-     absence once stale (`crates/finder/web/e2e/simulate.spec.ts:202`) read the region `More`; the target region's `Pointing stale`
-     (`crates/finder/web/e2e/simulate.spec.ts:197`) as it is; 063's edits of the same file
-     (`crates/finder/web/e2e/simulate.spec.ts:280-332`, 063 US23, and `crates/finder/web/e2e/simulate.spec.ts:219` and `crates/finder/web/e2e/simulate.spec.ts:227`, 063 US26) are
+   - (US6) `crates/finder/web/e2e/simulate.spec.ts:128-182` and `crates/finder/web/e2e/simulate.spec.ts:265-282`: press `More` (where
+     closed) before the preview. (US6) `crates/finder/web/e2e/tracking.spec.ts:97-119` and
+     `crates/finder/web/e2e/tracking.spec.ts:121-137`: press `More` (where closed) before the
+     readout; the readout is read in the region `More`. (US6) `crates/finder/web/e2e/simulate.spec.ts:184-218`: press `More` once the page opens; the
+     chart header (`crates/finder/web/e2e/simulate.spec.ts:191`) is found inside the region `More`. (US6) Its turn words (`crates/finder/web/e2e/simulate.spec.ts:192`) and their
+     absence once stale (`crates/finder/web/e2e/simulate.spec.ts:203`) read the region `More`; the target region's `Pointing stale`
+     (`crates/finder/web/e2e/simulate.spec.ts:198`) as it is; 063's edits of the same file
+     (`crates/finder/web/e2e/simulate.spec.ts:285-348` with its `setKind` import at `crates/finder/web/e2e/simulate.spec.ts:5`, 063 US23, and `crates/finder/web/e2e/simulate.spec.ts:220` and `crates/finder/web/e2e/simulate.spec.ts:232`, 063 US26) are
      outside these lines and stay. (US6) 063's edit (063 approval 7, 063 US23) of
-     `crates/finder/web/e2e/goto.spec.ts:118-169` ("one sync on Start": the preview read on
-     `/`) presses `More` before that read.
-8. **The target line** (US7, FR-013, FR-014; US16, FR-033). Each item names its story: US7 for
-   the heading and the statuses that are not `pointable`, US16 for `pointable` and the upload
-   rule. 063's `SiteOnStart.test.tsx` 063 US11-S4 (the
+     `crates/finder/web/e2e/goto.spec.ts:118-173` ("one sync on Start": the preview read on
+     `/`) presses `More` before that read (`crates/finder/web/e2e/goto.spec.ts:133-134`; More stays open for its `src` read at `crates/finder/web/e2e/goto.spec.ts:147`, on the same page).
+8. **The target line** (US7, FR-013, FR-014, FR-033). Every item is US7's (the old US7 and
+   US16, merged). US7 merges before US6, so when it edits these tests the turn and tilt line
+   is still the target line's; approval 7's edits (US6) follow from the text US7 leaves. 063's `SiteOnStart.test.tsx` 063 US11-S4 (the
    guidance's `Set your site` and its text at `/`) is not edited: the region `Target M42`
    holds `A site is needed. Set your site on Start.` and the link (plan.md § Shapes).
-   - (US16) `crates/finder/web/src/components/GuidanceBlock.test.tsx:24-35`: `Pointing 2 min ago` to
-     `pointing 2 min ago`; (US16) `crates/finder/web/src/components/GuidanceBlock.test.tsx:44-48`: `Solve a frame` to `Waiting for a live solve.`; (US7) `crates/finder/web/src/components/GuidanceBlock.test.tsx:80-90`:
+   - (US7) `crates/finder/web/src/components/GuidanceBlock.test.tsx:24-35`: `Pointing 2 min ago` to
+     `pointing 2 min ago`; (US7) `crates/finder/web/src/components/GuidanceBlock.test.tsx:44-48`: `Solve a frame` to `Waiting for a live solve.`; (US7) `crates/finder/web/src/components/GuidanceBlock.test.tsx:80-90`:
      `below the minimum altitude` to `M8 · too low` and `under your 15°`. Why: Observe's status words.
-   - (US16) `crates/finder/web/src/components/GuidancePush.test.tsx:30-35`: both axes rounding to
+   - (US7) `crates/finder/web/src/components/GuidancePush.test.tsx:30-35`: both axes rounding to
      zero now read `On target` (decision 4); the case keeps the positive words with one axis
      at zero (turn −0.04°, tilt 2.0° reads `right 0.0° · up 2.0°`). `crates/finder/web/src/components/GuidancePush.test.tsx:37-47`: `[data-away]`
      reads `2.8° away · pointing 2 min ago` (and `0.4° away · …`), and without a separation
      the line reads `pointing 2 min ago` with no `[data-away]`. `crates/finder/web/src/components/GuidancePush.test.tsx:49-65`: the order list
-     becomes the push words, then that line. `crates/finder/web/src/components/GuidancePush.test.tsx:67-106`:
+     becomes the push words, that line, then the turn and tilt line (the target line's until
+     US6, approval 7). `crates/finder/web/src/components/GuidancePush.test.tsx:67-106`:
      its last check (`crates/finder/web/src/components/GuidancePush.test.tsx:105`, `[data-away]`
      after the directions come back, `SESSION` with `separation_deg` 2.83) reads `2.8° away ·
      pointing 2 min ago` (`SESSION`'s pointing is `TIME` − 120,
-     `crates/finder/web/src/test/targets.ts:69-81`), as `crates/finder/web/src/components/GuidancePush.test.tsx:41` does; the rest of the case (no
+     `crates/finder/web/src/test/targets.ts:69-82`), as `crates/finder/web/src/components/GuidancePush.test.tsx:41` does; the rest of the case (no
      `[data-push]` and no `[data-away]` for the five sessions without directions and both
      stale forms, and the push words at `crates/finder/web/src/components/GuidancePush.test.tsx:104`) as it is. Why: the away and age words are one line.
-9. **What to do next** (US8, FR-015, FR-017; US17, FR-016, FR-018, FR-019). Each item names its
-   story: US8 for the GoTo button's name, US17 for `Nudge` behind its button.
-   - (US8) `crates/finder/web/src/components/StopButton.test.tsx:123-144` (the GoTo case, as 063's
+9. **What to do next** (US8, FR-015 to FR-019). Every item is US8's (the old US8 and US17,
+   merged): the GoTo button's name and `Nudge` behind its button.
+   - (US8) `crates/finder/web/src/components/StopButton.test.tsx:126-147` (the GoTo case, as 063's
      approval 6, 063 US9, leaves it: its session of kind visual, `serve`'s V) and
-     `crates/finder/web/src/components/StopTrack.test.tsx:59-76` (its 2 `/` rows; 063 edits
-     its `serve`, 063 US9, and its `/setup` rows, 063 US23 and 063 US26): the button `GoTo` to `GoTo
+     `crates/finder/web/src/components/StopTrack.test.tsx:62-84` (its 2 `/` rows, whose `GoTo` is read at `crates/finder/web/src/components/StopTrack.test.tsx:81`; 063 edits
+     its `serve`, 063 US9, and its `/settings` rows, `/setup` before 063: their positive control, 063 US23, and their path, 063 US26): the button `GoTo` to `GoTo
      M42`.
    - (US8) `crates/finder/web/src/components/GoToControl.test.tsx:18-35` (4 rows): `GoTo` to the
      row's target, `GoTo M8` (session-below-horizon), `GoTo M31` (session-sun-up), `GoTo M42`
@@ -708,14 +845,14 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
      (US8) `crates/finder/web/src/components/GoToControl.test.tsx:37-46`: `GoTo` to `GoTo M42` (session-ready). (US8) `crates/finder/web/src/components/GoToControl.test.tsx:71-75`: the query
      of the exact name `GoTo` to a name matching `/^GoTo /`, so the check still finds a
      button that names its target.
-   - (US17) `crates/finder/web/src/components/NudgeBlock.test.tsx:59-84`, `crates/finder/web/src/components/NudgeBlock.test.tsx:86-105` and `crates/finder/web/src/components/NudgeBlock.test.tsx:107-121`:
+   - (US8) `crates/finder/web/src/components/NudgeBlock.test.tsx:59-84`, `crates/finder/web/src/components/NudgeBlock.test.tsx:86-105` and `crates/finder/web/src/components/NudgeBlock.test.tsx:107-121`:
      press `Nudge` (`aria-expanded` `false` to `true`) before the region `Nudge`; the no-mount
      check as it is. Its order check (`crates/finder/web/src/components/NudgeBlock.test.tsx:115-116`, the region `Nudge` after the
      region `Track`) is kept unchanged: the boards (o-on-target, o-night, w-observe) draw
      Track's line before `Nudge`, `Next target` and `GoTo again`, as today's block orders
      them, so the target line keeps that order (FR-017) and no design change reverses it.
-   - (US8) `crates/finder/web/e2e/mcp.spec.ts:80`, `crates/finder/web/e2e/goto.spec.ts:192` and
-     `crates/finder/web/e2e/goto.spec.ts:260`: `GoTo` (exact) to `GoTo M42`, `GoTo M42` and `GoTo M31`. (US17) `crates/finder/web/e2e/nudge.spec.ts:72-79`
+   - (US8) `crates/finder/web/e2e/mcp.spec.ts:80`, `crates/finder/web/e2e/goto.spec.ts:196` and
+     `crates/finder/web/e2e/goto.spec.ts:264`: `GoTo` (exact) to `GoTo M42`, `GoTo M42` and `GoTo M31`. (US8) `crates/finder/web/e2e/nudge.spec.ts:72-79`
      (the `beforeEach` of its 4 tests): press `Nudge` in the target region before waiting for
      the region `Nudge`.
    Why for each: the GoTo button names its target and Nudge opens behind a button (o-push).
@@ -729,7 +866,7 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
       recorded fixture is not edited. Its running reads find the status in the card and its
       `done` read the progress line after the status (FR-022), both US18's. Why: healthy
       setup; a progress that names no target is a second sync's and shows no card.
-    - (US18) `crates/finder/web/e2e/goto.spec.ts:257-286` (Stop from the console and from Settings,
+    - (US18) `crates/finder/web/e2e/goto.spec.ts:261-290` ("Stop from the console and Settings halts the axes and reports the observer", `crates/finder/web/e2e/goto.spec.ts:258`, its link `Settings` at `crates/finder/web/e2e/goto.spec.ts:275`,
       as 063's approval 2, 063 US7, renames its title and link): its second pass
       starts the GoTo with the button `GoTo again` in the region `GoTo`, where it pressed
       `GoTo M31`: the first pass's halted GoTo was for M31, the target it chooses again, so
@@ -744,8 +881,8 @@ remove an import or a helper that its own change leaves unused (`noUnusedLocals`
     "retaining its result until the next GoTo;" to "retaining its result until the next
     GoTo or a change of target;". The field list the same sentence pins, `goto: {state,
     correction, error_arcsec, reason, frame_id, frame_time}`, does not change: the README
-    (`crates/finder/README.md:830-836`) keeps that list and names `target_id` in a sentence of
-    its own after the one on `destination` (`crates/finder/README.md:839-843`), as it names
+    (`crates/finder/README.md:847-853`) keeps that list and names `target_id` in a sentence of
+    its own after the one on `destination` (`crates/finder/README.md:856-860`), as it names
     `destination` and `error_east_arcsec` outside the list: "A GoTo's progress also carries
     `target_id`, the `id` of the target it was started for; a second sync's carries none, and
     a session edit that changes the target's `id` clears a finished progress that has one." Why:
@@ -766,9 +903,9 @@ Every scenario shares these definitions.
   add exports and change none): `observe(session, answers?, path?)` replaces the location
   with `path` (default `/`); sets fake timers (`vi.useFakeTimers()`) with the system time
   `TIME` × 1000 and mocks `document.visibilityState` as `visible`, as
-  `crates/finder/web/src/App.live.test.tsx:71-78` does with a date of its own; stubs `EventSource` with `LiveSource`,
+  `crates/finder/web/src/App.live.test.tsx:73-80` does with a date of its own; stubs `EventSource` with `LiveSource`,
   an `EventTarget` whose constructions are kept and whose `emit(report)` dispatches a `live`
-  `MessageEvent` carrying the report's JSON, as `crates/finder/web/src/App.live.test.tsx:10-20`
+  `MessageEvent` carrying the report's JSON, as `crates/finder/web/src/App.live.test.tsx:11-21`
   does; stubs `fetch` to answer by path (the URL before any `?`), an answer in `answers` for
   that path first (a function of the method and the body, returning the body or a
   `Response`), and else: `GET /api/session` the rig's session (`setSession(next)` replaces it
@@ -833,7 +970,16 @@ Every scenario shares these definitions.
   so the page takes the live report's guidance. **unsolved** is `{"frame_id":43,"time":TIME,
   "pointing_seq":null,"preview_seq":null,"stars":12,"report":ROOF with "name":null}`
   (`crates/finder/web/src/test/fixtures/roof.json`, which does not solve).
-- **Track.** TRACKING is `{"wanted":true,"state":"tracking","target":M42,"readout":
+- **Track.** HERE is `{"wanted":true,"state":"tracking","target":{"id":"here","messier":null,
+  "common_names":[],"code":"Place","kind":"Place","family":"star","ra_deg":84.1,"dec_deg":-3.6,
+  "constellation":"Ori","major_arcmin":null,"minor_arcmin":null,"pa_deg":null,"mag":null},
+  "here":{"ra_deg":84.1,"dec_deg":-3.6,"ra_text":"05h 36m 24s","dec_text":"−03° 36′ 00″",
+  "constellation":{"abbr":"Ori","name":"Orion"}}}` (072 FR-007's fields; the texts are the
+  oracle, written as the console writes a solve's place). Its `target` is the here place the
+  server always sends for a here run (`TrackView.target` is not optional,
+  `crates/finder/src/session.rs:166`; id `here`, kind `Place`, `family` `star` from
+  `Family::of("Place")`, no `body`, `crates/finder/src/session.rs:1124-1145`), so a
+  TrackControl that named `track.target` before `here` would read `Tracking here`. TRACKING is `{"wanted":true,"state":"tracking","target":M42,"readout":
   {"rms_arcsec":5.08,"field_rotation_deg_per_min":0.2496,"longest_exposure_s":3.67}}`;
   PUSHED is TRACKING with `"push":{"state":"following","ra_deg":83.9,"dec_deg":-5.3,
   "at":TIME-2}`; SATURN is `{"wanted":true,"state":"tracking","target":{"id":"Saturn",
@@ -844,7 +990,7 @@ Every scenario shares these definitions.
   "pitch_um":3.76}`, as TrackControl shows it only then
   (`crates/finder/web/src/components/TrackControl.tsx:19`).
 - **The GoTos** (067's fields, `crates/finder/src/goto.rs:680-722`,
-  `crates/finder/src/session.rs:639-673`, and FR-030's `target_id`, which every GoTo below
+  `crates/finder/src/session.rs:686-720`, and FR-030's `target_id`, which every GoTo below
   carries as `"target_id":"NGC 1976"`, M42's `id`). SLEW is aimed(PUSH) with
   `"goto":{"state":"slewing",
   "correction":0,"error_arcsec":null,"reason":null,"destination":{"alt_deg":29.6,
@@ -868,7 +1014,7 @@ Every scenario shares these definitions.
 - **The samples answer** SAMPLES is `[{"name":"orion2.jpg","label":"Orion2"}]`.
 - **The simulate console** is the Playwright project `simulate`'s server, which 063's
   `kind-simulate` project gives the imaging kind with `line_up` skipped, and where
-  `e2e/observe-*.spec.ts` run one file at a time (owner approval 1). `kind-simulate` also
+  `e2e/observe-page.spec.ts` runs with one worker (owner approval 1). `kind-simulate` also
   waits until `GET /api/setup` holds `solving_at` (063 approval 3), so a `page.goto("/")`
   there opens Observe at load (063 FR-042); the site the helpers below set before each load
   (40° N 75° W) keeps that evidence inside tonight's bound (063 FR-043), whatever site an
@@ -887,7 +1033,7 @@ Every scenario shares these definitions.
   is aimed in the browser, then `POST /api/track` `{"on":true}` and a wait of up to 120 s
   until `track.state` is `tracking`, as `crates/finder/web/e2e/tracking.spec.ts:60-71` does,
   so M42 is centred and is the rows' reference (the first object inside the field,
-  `crates/finder/web/src/App.tsx:137-140`); the test turns Track off after it.
+  `crates/finder/web/src/App.tsx:179-182`); the test turns Track off after it.
 - **Red by day** and **red at night**: a full-page screenshot's pixels off night red, counted
   as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, are more than 10,000 by day and
   none once the switch `Night mode: red and black` is on. **Fits** means
@@ -896,7 +1042,7 @@ Every scenario shares these definitions.
   progress words (`crates/finder/web/src/components/GoToControl.tsx:8-20`, landed), and the
   words of these scenarios. No expected value comes from page code.
 
-### User Story 1 - Tools tests the solver on a sample or a picture of your own (Priority: P1)
+### User Story 1 - Tools tests the solver on a sample or a picture of your own, and brings back the last sample (Priority: P1)
 
 As the developer or the observer at the bench, I open Tools and chart a sample frame or a
 picture of my own, without the telescope and without it touching Observe.
@@ -906,6 +1052,17 @@ decision 10).
 
 **Independent Test**: `crates/finder/web/src/components/TestingSection.test.tsx`, new, with
 the Observe rig `crates/finder/web/src/test/observe.ts`, new, under `npm test`.
+
+*Merged on 2026-12-05 from the old US4, whose scenarios S1 to S2 are now US1-S5 to US1-S6 (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer at the bench, I open Tools and find the last sample I charted there solved and
+charted again in `Testing`.
+
+**Why this priority**: D1 and decision 10 (a): the last sample comes back with the testing
+tools, before `/` stops restoring it (US5).
+
+**Independent Test**: `crates/finder/web/src/components/TestingRestore.test.tsx`, new, and the
+edited tests of owner approval 5 from US1, under `npm test` and `CI=1 npm run e2e`.
 
 **Acceptance Scenarios**:
 
@@ -927,7 +1084,7 @@ the Observe rig `crates/finder/web/src/test/observe.ts`, new, under `npm test`.
    region.
 3. **Given** the Observe rig at `/tools` with K, `POST /api/solve` answered ROOF, then
    ORION2, and `URL.createObjectURL` and `URL.revokeObjectURL` stubbed as
-   `crates/finder/web/src/App.calm.test.tsx:137-138` stubs them (jsdom has neither),
+   `crates/finder/web/src/App.calm.test.tsx:139-140` stubs them (jsdom has neither),
    **When** a committed test settles, presses `Open your own frame`, sets the file
    input of the dialog `Choose a frame` to a `frame.jpg` file, settles, then presses `Try
    again at 5σ` and settles, **Then** it asserts the dialog `Choose a frame` open after the
@@ -939,6 +1096,11 @@ the Observe rig `crates/finder/web/src/test/observe.ts`, new, under `npm test`.
    and settles, **Then** it asserts within the region `Testing` an element with the role
    `alert` holding `That frame did not go through.` and `no stars`, and the button `Try
    again`.
+5. **Given** the Observe rig at `/tools` with K, `finder.frame` set to `"orion2.jpg"` and
+   `POST /api/solve` answered ORION2, **When** a committed test settles, **Then** it asserts a
+   request `POST /api/solve` and, within the region `Testing`, the heading level 3 `Orion`.
+6. **Given** the tests owner approval 5 edits from US1 with their edits, **When** `CI=1 npm run
+   e2e` runs, **Then** they pass.
 
 ### User Story 2 - The chart's stars stay put, and the survey leaves (Priority: P1)
 
@@ -950,7 +1112,7 @@ another host.
 
 **Independent Test**: `crates/finder/web/src/components/SteadyChart.test.tsx`, new, under
 `npm test`; the edited `crates/finder/web/src/offline.test.ts` and
-`crates/finder/web/e2e/console.spec.ts:124-137` (owner approval 3).
+`crates/finder/web/e2e/console.spec.ts:126-139` (owner approval 3).
 
 **Acceptance Scenarios**:
 
@@ -971,22 +1133,31 @@ another host.
    **Then** it asserts the image `Chart of Live frame 42 with the solution drawn on it`, no
    button `Show the survey image` and no heading `The same field in a sky survey`.
 4. **Given** the edited `crates/finder/web/src/offline.test.ts` and
-   `crates/finder/web/e2e/console.spec.ts:124-137` (owner approval 3), **When** `npm test`
+   `crates/finder/web/e2e/console.spec.ts:126-139` (owner approval 3), **When** `npm test`
    and `CI=1 npm run e2e` run, **Then** they pass: the page's source names no URL of another
-   host, and `/` (and, from US4, `/tools` with the sample charted, owner approval 5) loads
+   host, and `/` (and, from US1, `/tools` with the sample charted, owner approval 5) loads
    nothing from another host.
 
-### User Story 3 - The first-run card and the health line leave Observe (Priority: P1)
+### User Story 3 - The first-run card, the health line and the frame chip leave Observe (Priority: P1)
 
 As the observer, I find no first-run card and no health line on Observe; with nothing solved
 yet Observe says it is waiting for the finder camera.
 
 **Why this priority**: D1: nothing of today's view stays, and the sample and the uploads have
-their home (US1). Cut from the frame chip's story (US13) by 063's measured ratios
-(2026-12-03).
+their home (US1).
 
 **Independent Test**: `crates/finder/web/src/components/ObserveWaiting.test.tsx`, new, and
 the edited tests of owner approval 4 from US3, under `npm test` and `CI=1 npm run e2e`.
+
+*Merged on 2026-12-05 from the old US13, whose scenario S1 is now US3-S4; its S2, the same as US3-S3, is dropped (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer, I find no frame chip in the top bar on any page; a frame is picked only in
+Tools' `Testing`.
+
+**Why this priority**: D1 and decision 10 (a): the uploads' picker lives on Tools (US1).
+
+**Independent Test**: `crates/finder/web/src/components/NoFrameChip.test.tsx`, new, and the
+edited tests of owner approval 4 from US3, under `npm test` and `CI=1 npm run e2e`.
 
 **Acceptance Scenarios**:
 
@@ -1002,28 +1173,13 @@ the edited tests of owner approval 4 from US3, under `npm test` and `CI=1 npm ru
    `Start` (level 1).
 3. **Given** the tests owner approval 4 edits from US3 with their edits, **When** `npm test`
    and `CI=1 npm run e2e` run, **Then** they pass.
+4. **Given** the Observe rig with K rendered in turn at `/`, `/start`, `/settings`, `/tools`
+   and `/imaging`, **When** a committed test settles each, emitting live(K) in the render at `/`
+   before it reads (before US3 the frame chip there then reads `Live frame 42`), **Then** it
+   asserts in each that the banner holds the button `Choose target`, no button `Frames` and no
+   button whose name begins `Live frame`.
 
-### User Story 4 - Tools brings back the last sample (Priority: P1)
-
-As the observer at the bench, I open Tools and find the last sample I charted there solved and
-charted again in `Testing`.
-
-**Why this priority**: D1 and decision 10 (a): the last sample comes back with the testing
-tools, before `/` stops restoring it (US14). Cut from US14 by 063's measured rates
-(2026-12-04): the browser tests whose stored frame moves to `Testing` move with it here.
-
-**Independent Test**: `crates/finder/web/src/components/TestingRestore.test.tsx`, new, and the
-edited tests of owner approval 5 from US4, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig at `/tools` with K, `finder.frame` set to `"orion2.jpg"` and
-   `POST /api/solve` answered ORION2, **When** a committed test settles, **Then** it asserts a
-   request `POST /api/solve` and, within the region `Testing`, the heading level 3 `Orion`.
-2. **Given** the tests owner approval 5 edits from US4 with their edits, **When** `CI=1 npm run
-   e2e` runs, **Then** they pass.
-
-### User Story 5 - Observe says where the finder camera points (Priority: P1)
+### User Story 5 - Observe charts only what the finder camera sees, and says where it points (Priority: P1)
 
 As the observer with no target, I see where the finder camera points, the chart, and what
 is in the field in one line.
@@ -1032,6 +1188,16 @@ is in the field in one line.
 
 **Independent Test**: `crates/finder/web/src/components/ObservePointing.test.tsx`, new, under
 `npm test`.
+
+*Merged on 2026-12-05 from the old US14, whose scenarios S1 to S3 are now US5-S5 to US5-S7 (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer, I see on Observe only the finder camera's live frames; a sample I charted on
+Tools comes back on Tools, never on Observe.
+
+**Why this priority**: D1; one chart per page, so a test frame never stands in for the sky.
+
+**Independent Test**: `crates/finder/web/src/components/ObserveLive.test.tsx`, new, and the
+edited tests of owner approval 5 from US5, under `npm test` and `CI=1 npm run e2e`.
 
 **Acceptance Scenarios**:
 
@@ -1055,45 +1221,47 @@ is in the field in one line.
    live(aimed(PUSH)), **Then** it asserts no region `Pointing`, the text `In the field: M42 ·
    M78 · M43 · 67 stars` after the image `Chart of Live frame 42 with the solution drawn on
    it` in document order.
+5. **Given** the Observe rig with K, `finder.frame` set to `"orion2.jpg"` in `localStorage`
+   before the render and `POST /api/solve` answered ORION2, **When** a committed test settles
+   and after 1 s, **Then** it asserts no request `POST /api/solve`; in `main` the heading
+   level 1 `Observe` and the text `Waiting for the finder camera's first live solve.`; and no
+   image whose name begins `Chart of`.
+6. **Given** the Observe rig with K, **When** a committed test settles, emits live(K) and then
+   unsolved, **Then** it asserts after the first emit
+   the image `Chart of Live frame 42 with the solution drawn on it`; after the second the
+   image `Chart of Live frame 43 with the solution drawn on it` and no image `Frame Live
+   frame 43` (the chart holds the last live solve, as
+   `crates/finder/web/src/components/Chart.tsx:56-57` does, named by the newest frame as
+   `crates/finder/web/src/components/Chart.tsx:302` names it today); and in the document no
+   button whose name begins `Try again` and no text `That frame did not go through.`
+7. **Given** the tests owner approval 5 edits from US5 with their edits, **When** `npm test`
+   and `CI=1 npm run e2e` run, **Then** they pass.
+8. **Given** the Observe rig with K plus `track` HERE, a second render with K, and a third
+   with K plus `track` HERE with `"wanted":false,"state":"off"` (a here run that has ended),
+   **When** a committed test settles each and emits live(that session), **Then** it asserts in
+   the first the region `Pointing` holding the region `Track`, its switch `Track` checked and
+   the text `Tracking 05h 36m 24s −03° 36′ 00″ · Orion`, and no region whose name begins
+   `Target`; in the second no region `Track`; and in the third no region `Track`.
 
-### User Story 6 - More holds the chart header, the field list and the live photo (Priority: P2)
-
-As the observer, I open More for where the frame points in RA and Dec, the field list and the
-live photo, and close it again.
-
-**Why this priority**: The map keeps every one of these; More keeps them off the first screen.
-Cut from US15 (the turn and tilt and Track's readout) by 063's measured rates (2026-12-04).
-
-**Independent Test**: `crates/finder/web/src/components/ObserveMore.test.tsx`, new, and the
-edited tests of owner approval 7 from US6, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, emits
-   live(aimed(PUSH)) and presses the button `More`, **Then** it asserts that before the press
-   `More` has `aria-expanded` `false` and there is no region `More`; after it `aria-expanded`
-   `true` and the region `More` holding the region labelled by the heading level 2 `Orion` with
-   the text `30 of 67 stars matched`, the heading `In the field` and the image `Live preview,
-   frame 42`; and in the document one heading `Orion`.
-2. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, emits
-   live(aimed(PUSH)) and presses `More` twice, **Then** it asserts no region `More` after the
-   second press, `More` with `aria-expanded` `false`, and no image whose name begins `Live
-   preview`.
-3. **Given** the Observe rig with K, **When** a committed test settles and presses `More`,
-   **Then** it asserts the region `More` holding no heading of level 2 and no text beginning
-   `turn `.
-4. **Given** the tests owner approval 7 edits from US6 with their edits, **When** `npm test` and
-   `CI=1 npm run e2e` run, **Then** they pass.
-
-### User Story 7 - The target line says what the target is, or why it cannot be pointed at (Priority: P1)
+### User Story 7 - The target line says what the target is, where to push, or why it cannot be pointed at (Priority: P1)
 
 As the observer with a target, I read in one place what it is and, while I cannot point at it,
 why not.
 
 **Why this priority**: The target first is the owner's ask; GoTo and the rest hang on it. Cut
-from US16 (where to push, or on target) by 063's measured rates (2026-12-04).
+from US7 (where to push, or on target) by 063's measured rates (2026-12-04).
 
 **Independent Test**: `crates/finder/web/src/components/ObserveTarget.test.tsx`, new, and the
+edited tests of owner approval 8 from US7, under `npm test`.
+
+*Merged on 2026-12-05 from the old US16, whose scenarios S1 to S4 are now US7-S5 to US7-S8; its S5, the same as US7-S4, is dropped (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer with a target I can point at, I read which way to push or that I am on it, and
+a test frame never gives me directions.
+
+**Why this priority**: decision 4 and the push words are what the target line is for.
+
+**Independent Test**: `crates/finder/web/src/components/ObservePush.test.tsx`, new, and the
 edited tests of owner approval 8 from US7, under `npm test`.
 
 **Acceptance Scenarios**:
@@ -1119,17 +1287,44 @@ edited tests of owner approval 8 from US7, under `npm test`.
    text `Pointable now`.
 4. **Given** the tests owner approval 8 edits from US7 with their edits, **When** `npm test`
    runs, **Then** they pass.
+5. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, **Then** it
+   asserts the region `Target M42` (exact) holding the heading level 1 `M42 · Great Orion
+   Nebula`, the text `Nebula with cluster · Pointable now`, the element `[data-push]` with
+   the text `right 2.7° · down 1.4°` and the text `5.5° away · pointing 1 s ago`, the heading
+   before `[data-push]` in document order; and no region `Pointing`.
+6. **Given** the Observe rig with aimed(ON), and a second render with aimed of ON less its
+   `separation_deg`, **When** a committed test settles each, **Then** it asserts in the first
+   the region `Target M42`'s text holding `On target · 14″` and no element `[data-push]` in
+   it; and in the second its text holding `On target` and no text matching `On target ·`.
+7. **Given** the Observe rig with aimed(BARE), **When** a committed test settles, **Then** it
+   asserts the region `Target M42` holding the text `Waiting for a live solve.` and no element
+   `[data-push]` in the region.
+8. **Given** the Observe rig with aimed(PUSH) whose `pointing` has `"source":"upload"` (a frame
+   solved on Tools), and a second render with aimed(ON) whose `pointing` likewise has
+   `"source":"upload"`, **When** a committed test settles each, **Then** it asserts in each,
+   in the region `Target M42`, the text `Waiting for a live solve.`, no element `[data-push]`,
+   no text beginning `On target` and no text beginning `turn ` (the turn and tilt line is still
+   the target line's until US6; More's is US6-S5's).
 
-### User Story 8 - GoTo names its target, after Track's line (Priority: P1)
+### User Story 8 - GoTo names its target after Track's line; Nudge, the next target and the rows (Priority: P1)
 
 As the observer, I start a GoTo to my target by its name or push the tube there, with Track's
 line first, and I see when Track holds another target.
 
-**Why this priority**: Observe's purpose is moving the telescope to the target. Cut from US17
-(Nudge, the next target and the rows) by 063's measured rates (2026-12-04).
+**Why this priority**: Observe's purpose is moving the telescope to the target.
 
 **Independent Test**: `crates/finder/web/src/components/ObserveActions.test.tsx`, new, and
 the edited tests of owner approval 9 from US8, under `npm test` and `CI=1 npm run e2e`.
+
+*Merged on 2026-12-05 from the old US17, whose scenarios S1 to S5 are now US8-S4 to US8-S8; its S6, the same as US8-S3, is dropped (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer, I nudge or recenter, pick the next target once I am on target, or send the
+telescope to a row of what to look at next.
+
+**Why this priority**: What to do once GoTo names its target (US8).
+
+**Independent Test**: `crates/finder/web/src/components/ObserveNext.test.tsx`, new, and the
+edited tests of owner approval 9 from US8, under `npm test` and `CI=1 npm run e2e`.
 
 **Acceptance Scenarios**:
 
@@ -1146,13 +1341,89 @@ the edited tests of owner approval 9 from US8, under `npm test` and `CI=1 npm ru
    target.` within the region `Target M42`.
 3. **Given** the tests owner approval 9 edits from US8 with their edits, **When** `npm test` and
    `CI=1 npm run e2e` run, **Then** they pass.
+4. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, **Then** it
+   asserts within the region `Target M42` the button `Nudge` with `aria-expanded` `false` and no
+   button `Next target`.
+5. **Given** the Observe rig with aimed(ON) plus `track` TRACKING and `imaging_camera`,
+   **When** a committed test settles, presses `Nudge`, presses `Nudge` again, presses `GoTo
+   M42` and then `Next target`, **Then** it asserts within the region `Target M42` the
+   buttons `Nudge`, `Next target` and `GoTo M42`, no button `GoTo again`, no text `or push
+   the tube there`, and in the region `Track` an element with the role `status` whose text is
+   `Tracking M42`, that region before the button `Nudge` in document order; after the first
+   press `Nudge` with `aria-expanded` `true` and the region `Nudge` holding the buttons `Nudge
+   up`, `Nudge right`, `Nudge down` and `Nudge left`, after the region `Track`; after the
+   second no region `Nudge`; that `GoTo M42` sends `POST /api/goto`; and that `Next target`
+   opens the dialog `Choose a target`.
+6. **Given** the Observe rig with aimed(ON) plus `track` PUSHED, **When** a committed test
+   settles, **Then** it asserts within the region `Target M42` the button `Recenter M42`
+   inside the region `Track` and no button `Nudge`.
+7. **Given** the Observe rig with aimed(ON), and a second render with aimed(ON) less its
+   `mount`, **When** a committed test settles, emits live(aimed(ON)), presses the button `GoTo
+   M78` in the first and `Choose M78` in the second, **Then** it asserts in the first the
+   region labelled by the heading `What to look at next` holding the buttons `GoTo M78`,
+   `Choose M8`, `Choose M20`, `Choose M17`, `GoTo M79` and `GoTo M50`, each in the list item
+   of its id, and that the press sends `PUT /api/session` `{"target":"M78"}` and, after its
+   answer, `POST /api/goto`, in that order; and in the second the buttons `Choose M78` and
+   `Choose M79`, no button whose name begins `GoTo`, and that the press sends `PUT
+   /api/session` `{"target":"M78"}` and no `POST /api/goto`.
+8. **Given** the Observe rig with K, **When** a committed test settles, emits live(K) and
+   presses `Search every target`, **Then** it asserts the button `Search every target` in
+   `main` after the region labelled by `What to look at next`, and the dialog `Choose a
+   target` open after the press.
+
+### User Story 6 - More holds the chart header, the field list, the live photo, the turn and tilt and Track's readout (Priority: P2)
+
+As the observer, I open More for where the frame points in RA and Dec, the field list and the
+live photo, and close it again.
+
+**Why this priority**: The map keeps every one of these; More keeps them off the first screen.
+
+**Independent Test**: `crates/finder/web/src/components/ObserveMore.test.tsx`, new, and the
+edited tests of owner approval 7 from US6, under `npm test` and `CI=1 npm run e2e`.
+
+*Merged on 2026-12-05 from the old US15, whose scenario S1 is now US6-S5; its S2, the same as US6-S4, is dropped (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer, I find in More the turn and tilt and Track's tracking error, field rotation
+and longest exposure, which leave the target line and Track's line.
+
+**Why this priority**: The map keeps both; More keeps them off the first screen.
+
+**Independent Test**: `crates/finder/web/src/components/ObserveMoreTrack.test.tsx`, new, and
+the edited tests of owner approval 7 from US6, under `npm test` and `CI=1 npm run e2e`.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, emits
+   live(aimed(PUSH)) and presses the button `More`, **Then** it asserts that before the press
+   `More` has `aria-expanded` `false` and there is no region `More`; after it `aria-expanded`
+   `true` and the region `More` holding the region labelled by the heading level 2 `Orion` with
+   the text `30 of 67 stars matched`, the heading `In the field` and the image `Live preview,
+   frame 42`; and in the document one heading `Orion`.
+2. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, emits
+   live(aimed(PUSH)) and presses `More` twice, **Then** it asserts no region `More` after the
+   second press, `More` with `aria-expanded` `false`, and no image whose name begins `Live
+   preview`.
+3. **Given** the Observe rig with K, **When** a committed test settles and presses `More`,
+   **Then** it asserts the region `More` holding no heading of level 2 and no text beginning
+   `turn `.
+4. **Given** the tests owner approval 7 edits from US6 with their edits, **When** `npm test` and
+   `CI=1 npm run e2e` run, **Then** they pass.
+5. **Given** the Observe rig with aimed(PUSH) plus `track` TRACKING and `imaging_camera`,
+   **When** a committed test settles, emits live(that session) and presses the button `More`,
+   **Then** it asserts the region `More` holding the text `turn clockwise 3° · tilt down 1°`
+   and the terms `Tracking error (RMS, last minute)`, `Field rotation` and `Longest exposure
+   (1 px smear)` with the values `5″`, `0.25°/min` and `3.7 s`; in the region `Track` no term
+   `Tracking error (RMS, last minute)`; and, after 6 s more (the live pointing stale), no text
+   beginning `turn ` in the region `More`; and in a second render, the same session whose
+   `pointing` has `"source":"upload"`, after the press no text beginning `turn ` in the region
+   `More` (FR-033).
 
 ### User Story 9 - The console names a GoTo's target (Priority: P1)
 
 As the observer, I find a stopped or finished GoTo kept for the target it was started for: a
 new target starts clean, and Start's second sync is never taken for a GoTo.
 
-**Why this priority**: The GoTo card (US18, US19) needs to know which target a GoTo was for,
+**Why this priority**: The GoTo card (US18) needs to know which target a GoTo was for,
 which the server does not say today (§ Clarifications, review r1). Cut from the card's stories
 by 063's measured rates (2026-12-04): the console's one change comes first.
 
@@ -1175,6 +1446,81 @@ owner approval 11, under `cargo nextest run`.
    and that the read after the fourth holds no `goto`.
 2. **Given** the test owner approval 11 edits with its edit, **When** `cargo nextest run` runs,
    **Then** it passes.
+
+### User Story 18 - The GoTo card shows the slew, where it landed, Cancel and the corrections (Priority: P1)
+
+As the observer, I watch a GoTo go: the mount's own count of where it is, what is left to go
+and plain words when the telescope did not follow; once it is done, where it landed.
+
+**Why this priority**: On a field night a slew read "Slewing" for 35 s with nothing else
+(goto-moving), and a slipping clutch went unseen through five corrections (goto-not-moving).
+
+**Independent Test**: `crates/finder/web/src/components/GoToCard.test.tsx`, new, and the edited
+tests of owner approval 10, under `npm test` and `CI=1 npm run e2e`.
+
+*Merged on 2026-12-05 from the old US19, whose scenarios S1 to S3 are now US18-S6 to US18-S8 (spec.md § Clarifications, Session 2026-12-05):*
+
+As the observer, I can cancel a running GoTo from its card, I read each correction as it is
+made, and the chart steps aside while the mount slews.
+
+**Why this priority**: The slipping clutch's five unseen corrections (goto-not-moving) and
+decision 5.
+
+**Independent Test**: `crates/finder/web/src/components/GoToRunning.test.tsx`, new, under
+`npm test`.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Observe rig with SLEW, **When** a committed test settles and emits
+   live(SLEW), **Then** it asserts within the region `Target M42` the region `GoTo` holding
+   an element with the role `status` whose text is `Slewing…`, the text `11.7° to go`, the
+   list `GoTo steps` with the items `Slew`, `Solve`, `Correct` and `On target` in order,
+   `Slew` alone with `aria-current` `step`, and the texts `Counted pointing: alt 41.2° · az
+   121.5°` and `Going to alt 29.6° · az 119.8°`; and within the region `Target M42` no element
+   `[data-push]` and no button `GoTo M42` or `GoTo again`.
+2. **Given** the Observe rig with SLEW, **When** a committed test settles, emits live(SLEW),
+   then sets the session to CORRECT and waits 1 s, then to DONE, emits live(DONE) and waits
+   1 s, **Then** it asserts at CORRECT the region `GoTo`'s status `Correction 1 · Planning
+   correction… · 250.4″`, `Correct` alone current and no text ending `to go`; and at DONE no
+   region `GoTo`, and the region `Target M42` holding the status `Correction 1 · On target ·
+   21.3″`, the text `On target · 14″` and the button `GoTo again`, with no button `GoTo M42`.
+3. **Given** the Observe rig with STOPPED, and a second render with HALTED, **When** a
+   committed test settles each and, in the first, presses `GoTo again`, **Then** it asserts
+   in the first within the region `GoTo` the status `GoTo failed · the azimuth axis turned
+   2.2° but the telescope moved 0.1′: check the mount for a snag or a slipping clutch` and
+   the button `GoTo again`, within the region `Target M42` the element `[data-push]` and no
+   button `GoTo M42`, and that the press sends `POST /api/goto`; and in the second within
+   the region `GoTo` the status `Halted · the observer stopped it` and the button `GoTo
+   again`.
+4. **Given** the Observe rig with STOPPED whose `target` is SATURN's target (a finished GoTo
+   for another target), and a second render with a second sync, **When** a committed test
+   settles each and emits live of that session, **Then** it asserts in the first the region
+   `Target Saturn` with no region `GoTo`, no text beginning `GoTo failed` and the enabled
+   button `GoTo Saturn`; and in the second no region `GoTo` and the button `GoTo M42` disabled.
+5. **Given** the tests owner approval 10 edits with their edits, **When** `npm test` and `CI=1
+   npm run e2e` run, **Then** they pass.
+6. **Given** the Observe rig with SLEW, **When** a committed test settles and presses the
+   button `Cancel GoTo` in the region `GoTo`, **Then** it asserts that the press sends `POST
+   /api/stop` with no body and that a `GET /api/session` follows it.
+7. **Given** the Observe rig with SLEW, **When** a committed test settles, emits live(SLEW),
+   then sets the session to CORRECT and waits 1 s (at least two reads of the same error),
+   then to DONE, emits live(DONE) and waits 1 s, then to SLEW and waits 1 s, then to CORRECT
+   with `target` SATURN's target and waits 1 s, **Then** it asserts at CORRECT the region
+   `GoTo`'s status `Correction 1 · Planning correction… · 250.4″`, `Correct` alone current,
+   the list `GoTo corrections` with one item `Arrived 250″ off`, no text ending `to go`, and
+   the image `Chart of Live frame 42 with the solution drawn on it` in `main`; at DONE no
+   region `GoTo`, and the region `Target M42` holding the status `Correction 1 · On target ·
+   21.3″`, the text `On target · 14″`, the list `GoTo corrections` holding `Arrived 250″
+   off` and `Correction 1 · 21″ off` in order, and the button `GoTo again` with no button
+   `GoTo M42`; at SLEW again the region `GoTo` with no list `GoTo corrections`; and at the
+   last, the GoTo still running for M42 after a change of target, the region `Target
+   Saturn` holding the region `GoTo` with no list `GoTo corrections`.
+8. **Given** the Observe rig with SLEW, and a second render with a second sync, **When** a
+   committed test settles each and emits live of that session, **Then** it asserts in the
+   first, in `main`, the text `The chart comes back when the mount stops.`, no image whose
+   name begins `Chart of` and no text beginning `In the field:`; and in the second no list `GoTo corrections`, no text `The chart
+   comes back when the mount stops.`, and the image `Chart of Live frame 42 with the solution
+   drawn on it` in `main`.
 
 ### User Story 10 - A banner says what an MCP client did (Priority: P2)
 
@@ -1224,12 +1570,15 @@ project (owner approval 1), under `CI=1 npm run e2e`.
 **Acceptance Scenarios**:
 
 1. **Given** the simulate console aimed in the browser, **When** a committed Playwright test
-   opens `/` in a 390 by 844 viewport and in a 412 by 915 one, day mode, and waits for the
+   opens `/` in a 448 by 838 viewport (the owner's phone in Chrome, as 063 US6-S5 sizes it; the
+   simulate console's frame, 1456 by 1088, is about the finder camera's 4:3), in a 390 by 844
+   one and in a 412 by 915 one, day mode, and waits for the
    image whose name begins `Chart of`, **Then** it asserts in each that the region `Target
-   M42`'s heading `M42 · Great Orion Nebula`, its region `Track`, the chart's image and the
-   chart's legend (the group `Show on the chart`) lie wholly in the viewport, each below the
-   one before with no overlap; that the legend's bottom lies at or above the top of the
-   navigation `Pages`; and that the page fits.
+   M42`'s heading `M42 · Great Orion Nebula`, its region `Track` and the chart's image lie
+   wholly in the viewport, each below the one before with no overlap, with the button `Layers`
+   wholly inside the image (below 40rem the legend, the group `Show on the chart`, sits behind
+   it, 063 FR-049); that the image's bottom lies at or above the top of the navigation
+   `Pages`; and that the page fits.
 2. **Given** the simulate console aimed in the browser, **When** a committed Playwright test
    opens `/` in a 412 by 915 viewport, waits for the chart, presses `More`, takes a full-page
    screenshot, turns night mode on and takes another, **Then** it asserts the region `More`
@@ -1249,8 +1598,8 @@ project (owner approval 1), under `CI=1 npm run e2e`.
    M42` and the button `Close`, the page fitting, and the screenshot red at night.
 5. **Given** the simulate console aimed by Track and the browser's clock fixed at
    `similar-m42.json`'s `observer.time` (`page.clock.setFixedTime`, as
-   `crates/finder/web/e2e/session.spec.ts:124` fixes it; the request carries the browser's
-   time, `crates/finder/web/src/api.ts:1153-1160`), **When** a committed Playwright test
+   `crates/finder/web/e2e/session.spec.ts:137` fixes it; the request carries the browser's
+   time, `crates/finder/web/src/api.ts:1312-1319`), **When** a committed Playwright test
    opens `/` in a 1440 by 900 viewport and waits for the response to `GET /api/similar` whose
    `lat` is `40`, **Then** it asserts the response `200`, its `lon` `-75`, its `observer`
    equal to `crates/finder/web/src/test/fixtures/similar-m42.json`'s, its `reference.id`
@@ -1259,13 +1608,15 @@ project (owner approval 1), under `CI=1 npm run e2e`.
    next`, under the heading `Like M42: other diffuse nebulae`, one list item per id in that
    order, the first holding `47° up` and the button `GoTo <id>`, each other `below 15°` and
    the button `Choose <id>`, and no button `Set your site` (the checks of
-   `crates/finder/web/e2e/session.spec.ts:133-156`, moved).
+   `crates/finder/web/e2e/session.spec.ts:145-168`, moved).
 6. **Given** the simulate console aimed with no target, **When** a committed Playwright test
-   opens `/` in a 390 by 844 viewport and in a 412 by 915 one, day mode, and waits for the
+   opens `/` in a 448 by 838 viewport (the owner's phone in Chrome, as 063 US6-S5 sizes it; the
+   simulate console's frame, 1456 by 1088, is about the finder camera's 4:3), in a 390 by 844
+   one and in a 412 by 915 one, day mode, and waits for the
    image whose name begins `Chart of`, **Then** it asserts in each that the region
-   `Pointing`'s level-1 heading, the chart's image and its legend lie wholly in the viewport,
-   each below the one before with no overlap, the legend's bottom at or above the top of the
-   navigation `Pages`; no region whose name begins `Target`; and that the page fits.
+   `Pointing`'s level-1 heading and the chart's image lie wholly in the viewport, each below
+   the one before with no overlap, the button `Layers` wholly inside the image (063 FR-049),
+   the image's bottom at or above the top of the navigation `Pages`; no region whose name begins `Target`; and that the page fits.
 
 ### User Story 12 - The design notes name Observe and Testing (Priority: P3)
 
@@ -1284,238 +1635,6 @@ As a later spec's author, I read in `DESIGN.md` where each part of the old conso
    line` and `Testing section on Tools` and none of `survey view`, `first-run` and `frame
    chip`; and that the design file's components hold `Observe Page`, `Testing Section` and
    `MCP Activity Banner` once each.
-
-### User Story 13 - The frame chip leaves the top bar (Priority: P1)
-
-As the observer, I find no frame chip in the top bar on any page; a frame is picked only in
-Tools' `Testing`.
-
-**Why this priority**: D1 and decision 10 (a): the uploads' picker lives on Tools (US1).
-Cut from US3 by 063's measured ratios (2026-12-03); it follows US3 and comes before US4.
-
-**Independent Test**: `crates/finder/web/src/components/NoFrameChip.test.tsx`, new, and the
-edited tests of owner approval 4 from US13, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with K rendered in turn at `/`, `/start`, `/settings`, `/tools`
-   and `/imaging`, **When** a committed test settles each, emitting live(K) in the render at `/`
-   before it reads (before US13 the frame chip there then reads `Live frame 42`), **Then** it
-   asserts in each that the banner holds the button `Choose target`, no button `Frames` and no
-   button whose name begins `Live frame`.
-2. **Given** the tests owner approval 4 edits from US13 with their edits, **When** `npm test`
-   and `CI=1 npm run e2e` run, **Then** they pass.
-
-### User Story 14 - Observe charts only what the finder camera sees (Priority: P1)
-
-As the observer, I see on Observe only the finder camera's live frames; a sample I charted on
-Tools comes back on Tools, never on Observe.
-
-**Why this priority**: D1; one chart per page, so a test frame never stands in for the sky.
-Cut from US4 by 063's measured rates (2026-12-04); it follows US4 and comes before US5.
-
-**Independent Test**: `crates/finder/web/src/components/ObserveLive.test.tsx`, new, and the
-edited tests of owner approval 5 from US14, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with K, `finder.frame` set to `"orion2.jpg"` in `localStorage`
-   before the render and `POST /api/solve` answered ORION2, **When** a committed test settles
-   and after 1 s, **Then** it asserts no request `POST /api/solve`; in `main` the heading
-   level 1 `Observe` and the text `Waiting for the finder camera's first live solve.`; and no
-   image whose name begins `Chart of`.
-2. **Given** the Observe rig with K, **When** a committed test settles, emits live(K) and then
-   unsolved, **Then** it asserts after the first emit
-   the image `Chart of Live frame 42 with the solution drawn on it`; after the second the
-   image `Chart of Live frame 43 with the solution drawn on it` and no image `Frame Live
-   frame 43` (the chart holds the last live solve, as
-   `crates/finder/web/src/components/Chart.tsx:56-57` does, named by the newest frame as
-   `crates/finder/web/src/components/Chart.tsx:287` names it today); and in the document no
-   button whose name begins `Try again` and no text `That frame did not go through.`
-3. **Given** the tests owner approval 5 edits from US14 with their edits, **When** `npm test`
-   and `CI=1 npm run e2e` run, **Then** they pass.
-
-### User Story 15 - More holds the turn and tilt and Track's readout (Priority: P2)
-
-As the observer, I find in More the turn and tilt and Track's tracking error, field rotation
-and longest exposure, which leave the target line and Track's line.
-
-**Why this priority**: The map keeps both; More keeps them off the first screen. Cut from US6
-by 063's measured rates (2026-12-04); it follows US6 and comes before US7.
-
-**Independent Test**: `crates/finder/web/src/components/ObserveMoreTrack.test.tsx`, new, and
-the edited tests of owner approval 7 from US15, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with aimed(PUSH) plus `track` TRACKING and `imaging_camera`,
-   **When** a committed test settles, emits live(that session) and presses the button `More`,
-   **Then** it asserts the region `More` holding the text `turn clockwise 3° · tilt down 1°`
-   and the terms `Tracking error (RMS, last minute)`, `Field rotation` and `Longest exposure
-   (1 px smear)` with the values `5″`, `0.25°/min` and `3.7 s`; in the region `Track` no term
-   `Tracking error (RMS, last minute)`; and, after 6 s more (the live pointing stale), no text
-   beginning `turn ` in the region `More`.
-2. **Given** the tests owner approval 7 edits from US15 with their edits, **When** `npm test`
-   and `CI=1 npm run e2e` run, **Then** they pass.
-
-### User Story 16 - The target line says where to push, or that you are on it (Priority: P1)
-
-As the observer with a target I can point at, I read which way to push or that I am on it, and
-a test frame never gives me directions.
-
-**Why this priority**: decision 4 and the push words are what the target line is for. Cut from
-US7 by 063's measured rates (2026-12-04); it follows US7 and comes before US8.
-
-**Independent Test**: `crates/finder/web/src/components/ObservePush.test.tsx`, new, and the
-edited tests of owner approval 8 from US16, under `npm test`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, **Then** it
-   asserts the region `Target M42` (exact) holding the heading level 1 `M42 · Great Orion
-   Nebula`, the text `Nebula with cluster · Pointable now`, the element `[data-push]` with
-   the text `right 2.7° · down 1.4°` and the text `5.5° away · pointing 1 s ago`, the heading
-   before `[data-push]` in document order; and no region `Pointing`.
-2. **Given** the Observe rig with aimed(ON), and a second render with aimed of ON less its
-   `separation_deg`, **When** a committed test settles each, **Then** it asserts in the first
-   the region `Target M42`'s text holding `On target · 14″` and no element `[data-push]` in
-   it; and in the second its text holding `On target` and no text matching `On target ·`.
-3. **Given** the Observe rig with aimed(BARE), **When** a committed test settles, **Then** it
-   asserts the region `Target M42` holding the text `Waiting for a live solve.` and no element
-   `[data-push]` in the region.
-4. **Given** the Observe rig with aimed(PUSH) whose `pointing` has `"source":"upload"` (a frame
-   solved on Tools), and a second render with aimed(ON) whose `pointing` likewise has
-   `"source":"upload"`, **When** a committed test settles each and presses `More`, **Then** it
-   asserts in each, in the region `Target M42`, the text `Waiting for a live solve.`, no
-   element `[data-push]` and no text beginning `On target`; and in the region `More` no text
-   beginning `turn `.
-5. **Given** the tests owner approval 8 edits from US16 with their edits, **When** `npm test`
-   runs, **Then** they pass.
-
-### User Story 17 - Nudge, the next target and the rows (Priority: P1)
-
-As the observer, I nudge or recenter, pick the next target once I am on target, or send the
-telescope to a row of what to look at next.
-
-**Why this priority**: What to do once GoTo names its target (US8). Cut from US8 by 063's
-measured rates (2026-12-04); it follows US8 and comes before US9.
-
-**Independent Test**: `crates/finder/web/src/components/ObserveNext.test.tsx`, new, and the
-edited tests of owner approval 9 from US17, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with aimed(PUSH), **When** a committed test settles, **Then** it
-   asserts within the region `Target M42` the button `Nudge` with `aria-expanded` `false` and no
-   button `Next target`.
-2. **Given** the Observe rig with aimed(ON) plus `track` TRACKING and `imaging_camera`,
-   **When** a committed test settles, presses `Nudge`, presses `Nudge` again, presses `GoTo
-   M42` and then `Next target`, **Then** it asserts within the region `Target M42` the
-   buttons `Nudge`, `Next target` and `GoTo M42`, no button `GoTo again`, no text `or push
-   the tube there`, and in the region `Track` an element with the role `status` whose text is
-   `Tracking M42`, that region before the button `Nudge` in document order; after the first
-   press `Nudge` with `aria-expanded` `true` and the region `Nudge` holding the buttons `Nudge
-   up`, `Nudge right`, `Nudge down` and `Nudge left`, after the region `Track`; after the
-   second no region `Nudge`; that `GoTo M42` sends `POST /api/goto`; and that `Next target`
-   opens the dialog `Choose a target`.
-3. **Given** the Observe rig with aimed(ON) plus `track` PUSHED, **When** a committed test
-   settles, **Then** it asserts within the region `Target M42` the button `Recenter M42`
-   inside the region `Track` and no button `Nudge`.
-4. **Given** the Observe rig with aimed(ON), and a second render with aimed(ON) less its
-   `mount`, **When** a committed test settles, emits live(aimed(ON)), presses the button `GoTo
-   M78` in the first and `Choose M78` in the second, **Then** it asserts in the first the
-   region labelled by the heading `What to look at next` holding the buttons `GoTo M78`,
-   `Choose M8`, `Choose M20`, `Choose M17`, `GoTo M79` and `GoTo M50`, each in the list item
-   of its id, and that the press sends `PUT /api/session` `{"target":"M78"}` and, after its
-   answer, `POST /api/goto`, in that order; and in the second the buttons `Choose M78` and
-   `Choose M79`, no button whose name begins `GoTo`, and that the press sends `PUT
-   /api/session` `{"target":"M78"}` and no `POST /api/goto`.
-5. **Given** the Observe rig with K, **When** a committed test settles, emits live(K) and
-   presses `Search every target`, **Then** it asserts the button `Search every target` in
-   `main` after the region labelled by `What to look at next`, and the dialog `Choose a
-   target` open after the press.
-6. **Given** the tests owner approval 9 edits from US17 with their edits, **When** `npm test`
-   and `CI=1 npm run e2e` run, **Then** they pass.
-
-### User Story 18 - The GoTo card shows the slew and where it landed (Priority: P1)
-
-As the observer, I watch a GoTo go: the mount's own count of where it is, what is left to go
-and plain words when the telescope did not follow; once it is done, where it landed.
-
-**Why this priority**: On a field night a slew read "Slewing" for 35 s with nothing else
-(goto-moving), and a slipping clutch went unseen through five corrections (goto-not-moving).
-Cut from US9 by 063's measured rates (2026-12-04); it follows US9 and comes before US19.
-
-**Independent Test**: `crates/finder/web/src/components/GoToCard.test.tsx`, new, and the edited
-tests of owner approval 10, under `npm test` and `CI=1 npm run e2e`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with SLEW, **When** a committed test settles and emits
-   live(SLEW), **Then** it asserts within the region `Target M42` the region `GoTo` holding
-   an element with the role `status` whose text is `Slewing…`, the text `11.7° to go`, the
-   list `GoTo steps` with the items `Slew`, `Solve`, `Correct` and `On target` in order,
-   `Slew` alone with `aria-current` `step`, and the texts `Counted pointing: alt 41.2° · az
-   121.5°` and `Going to alt 29.6° · az 119.8°`; and within the region `Target M42` no element
-   `[data-push]` and no button `GoTo M42` or `GoTo again`.
-2. **Given** the Observe rig with SLEW, **When** a committed test settles, emits live(SLEW),
-   then sets the session to CORRECT and waits 1 s, then to DONE, emits live(DONE) and waits
-   1 s, **Then** it asserts at CORRECT the region `GoTo`'s status `Correction 1 · Planning
-   correction… · 250.4″`, `Correct` alone current and no text ending `to go`; and at DONE no
-   region `GoTo`, and the region `Target M42` holding the status `Correction 1 · On target ·
-   21.3″`, the text `On target · 14″` and the button `GoTo again`, with no button `GoTo M42`.
-3. **Given** the Observe rig with STOPPED, and a second render with HALTED, **When** a
-   committed test settles each and, in the first, presses `GoTo again`, **Then** it asserts
-   in the first within the region `GoTo` the status `GoTo failed · the azimuth axis turned
-   2.2° but the telescope moved 0.1′: check the mount for a snag or a slipping clutch` and
-   the button `GoTo again`, within the region `Target M42` the element `[data-push]` and no
-   button `GoTo M42`, and that the press sends `POST /api/goto`; and in the second within
-   the region `GoTo` the status `Halted · the observer stopped it` and the button `GoTo
-   again`.
-4. **Given** the Observe rig with STOPPED whose `target` is SATURN's target (a finished GoTo
-   for another target), and a second render with a second sync, **When** a committed test
-   settles each and emits live of that session, **Then** it asserts in the first the region
-   `Target Saturn` with no region `GoTo`, no text beginning `GoTo failed` and the enabled
-   button `GoTo Saturn`; and in the second no region `GoTo` and the button `GoTo M42` disabled.
-5. **Given** the tests owner approval 10 edits with their edits, **When** `npm test` and `CI=1
-   npm run e2e` run, **Then** they pass.
-
-### User Story 19 - While a GoTo runs: Cancel, the corrections and the chart's pause (Priority: P1)
-
-As the observer, I can cancel a running GoTo from its card, I read each correction as it is
-made, and the chart steps aside while the mount slews.
-
-**Why this priority**: The slipping clutch's five unseen corrections (goto-not-moving) and
-decision 5. Cut from US18 by 063's measured rates (2026-12-04); it follows US18 and comes
-before US10.
-
-**Independent Test**: `crates/finder/web/src/components/GoToRunning.test.tsx`, new, under
-`npm test`.
-
-**Acceptance Scenarios**:
-
-1. **Given** the Observe rig with SLEW, **When** a committed test settles and presses the
-   button `Cancel GoTo` in the region `GoTo`, **Then** it asserts that the press sends `POST
-   /api/stop` with no body and that a `GET /api/session` follows it.
-2. **Given** the Observe rig with SLEW, **When** a committed test settles, emits live(SLEW),
-   then sets the session to CORRECT and waits 1 s (at least two reads of the same error),
-   then to DONE, emits live(DONE) and waits 1 s, then to SLEW and waits 1 s, then to CORRECT
-   with `target` SATURN's target and waits 1 s, **Then** it asserts at CORRECT the region
-   `GoTo`'s status `Correction 1 · Planning correction… · 250.4″`, `Correct` alone current,
-   the list `GoTo corrections` with one item `Arrived 250″ off`, no text ending `to go`, and
-   the image `Chart of Live frame 42 with the solution drawn on it` in `main`; at DONE no
-   region `GoTo`, and the region `Target M42` holding the status `Correction 1 · On target ·
-   21.3″`, the text `On target · 14″`, the list `GoTo corrections` holding `Arrived 250″
-   off` and `Correction 1 · 21″ off` in order, and the button `GoTo again` with no button
-   `GoTo M42`; at SLEW again the region `GoTo` with no list `GoTo corrections`; and at the
-   last, the GoTo still running for M42 after a change of target, the region `Target
-   Saturn` holding the region `GoTo` with no list `GoTo corrections`.
-3. **Given** the Observe rig with SLEW, and a second render with a second sync, **When** a
-   committed test settles each and emits live of that session, **Then** it asserts in the
-   first, in `main`, the text `The chart comes back when the mount stops.` and no image whose
-   name begins `Chart of`; and in the second no list `GoTo corrections`, no text `The chart
-   comes back when the mount stops.`, and the image `Chart of Live frame 42 with the solution
-   drawn on it` in `main`.
 
 ### Edge Cases
 
@@ -1570,15 +1689,15 @@ before US10.
   heading level 2 `Testing`; `Solve a sample frame or a picture of your own and chart it, to
   test the solver without the telescope.`; the buttons `Chart the Orion sample` (the sample
   `orion2.jpg`) and `Open your own frame`; today's sample grid
-  (`crates/finder/web/src/components/FramePicker.tsx:95-146`, its heading at level 3); and,
+  (`crates/finder/web/src/components/FramePicker.tsx:100-151`, its heading at level 3); and,
   last, the health line (`crates/finder/web/src/healthLine.ts:3-11`, from `GET /api/health`).
   The sample grid and the health line SHALL be drawn from a good answer only: a list from `GET
   /api/samples`, and from `GET /api/health` an object holding its `database`; any other answer
   or a failed read SHALL leave them out and throw nothing, as 063 treats a read that fails or
-  answers junk (`specs/063-console-pages-share-a-frame/spec.md:2040-2043`). Once a frame is charted, the charted frame (FR-003) and `Choose another frame` follow the
+  answers junk (`specs/063-console-pages-share-a-frame/spec.md:2099-2102`). Once a frame is charted, the charted frame (FR-003) and `Choose another frame` follow the
   buttons, and the sample grid and the health line stay after them. The section takes the
   page's session: its frame picker stays non-modal while a mount is described
-  (`keepTopBarActive`, as `crates/finder/web/src/App.tsx:312` sets it), and its chart reads
+  (`keepTopBarActive`, as `crates/finder/web/src/App.tsx:372` sets it), and its chart reads
   that session, not live, as the console view charts an upload today (US1-S1, US1-S2).
 - **FR-002**: `Open your own frame`, and `Choose another frame` once a frame is charted, SHALL
   open today's frame picker, the dialog `Choose a frame`, unchanged; a sample or file picked
@@ -1602,29 +1721,29 @@ before US10.
 - **FR-005**: The page SHALL hold no sky survey and load nothing from another host:
   `SurveyView` and its `Survey` icon are removed (US2-S3, US2-S4).
 
-**The testing tools leave Observe** (US3, US13; D1, decision 10):
+**The testing tools leave Observe** (US3; D1, decision 10):
 
 - **FR-006**: The top bar SHALL hold no frame chip (today's `Frames` or charted frame's
-  label, `crates/finder/web/src/components/TopBar.tsx:77-93`) on any page, and the page SHALL
+  label, `crates/finder/web/src/components/TopBar.tsx:84-100`) on any page, and the page SHALL
   render the frame picker only within Testing (FR-002); 063 FR-038 (063 US18-S3: a frame
-  picked away from Observe pushes `/`) is withdrawn (US13-S1).
-- **FR-007**: Observe SHALL hold no first-run card (`crates/finder/web/src/App.tsx:333-357`)
-  and no health-line footer (`crates/finder/web/src/App.tsx:302-306`); with nothing charted,
+  picked away from Observe pushes `/`) is withdrawn (US3-S4).
+- **FR-007**: Observe SHALL hold no first-run card (`crates/finder/web/src/App.tsx:393-417`)
+  and no health-line footer (`crates/finder/web/src/App.tsx:361-365`); with nothing charted,
   its `main` SHALL hold `Waiting for the finder camera's first live solve.` and the link
   `Open Start` (`/start`, 063's `PageLink`): with no target after the heading level 1
   `Observe` (inside the region `Pointing` from US5, FR-009); with a target under the target
   region, with no heading of its own, so the page holds one level-1 heading, the target's
   once US7 gives it one (FR-013) (US3-S1, US3-S2, US5-S3).
 
-**Observe charts only live** (US4, US14; D1):
+**Observe charts only live** (US1, US5; D1):
 
 - **FR-008**: Observe SHALL chart only the live report (today's `showLive` report,
-  `crates/finder/web/src/App.tsx:123-136`, with its calm hold): no sample or upload, no
+  `crates/finder/web/src/App.tsx:165-178`, with its calm hold): no sample or upload, no
   `Try again` at another threshold and no error note, and the page SHALL keep no solve state
-  outside Testing; the last sample charted (FR-031) SHALL never come back at `/` (US14-S1,
-  US14-S2).
+  outside Testing; the last sample charted (FR-031) SHALL never come back at `/` (US5-S5,
+  US5-S6).
 - **FR-031**: The last sample charted (`finder.frame`,
-  `crates/finder/web/src/App.tsx:101-105`) SHALL come back in Testing when Tools opens (US4-S1).
+  `crates/finder/web/src/App.tsx:143-147`) SHALL come back in Testing when Tools opens (US1-S5).
 
 **Where the finder camera points** (US5):
 
@@ -1635,34 +1754,46 @@ before US10.
   words it; while the charted live report has no pointing, the heading `No match` and
   `<stars> stars in the last frame` from the live report's `stars`; while none has come, the
   heading `Observe` (FR-007). With no target, the chart header leaves the top of the page
-  (US5-S1 to US5-S3).
+  (US5-S1 to US5-S3). While Track is on with `here` and there is no target (on as
+  TrackControl reads it, `track.wanted` true and `track.state` not `off`,
+  `crates/finder/web/src/components/TrackControl.tsx:17`, with 072 FR-007's `track.here`, a
+  hold on the place rather than on a target), the region `Pointing` SHALL also hold Track's
+  control (`TrackControl`, the region `Track`), whose status names the place: `Tracking
+  <ra_text> <dec_text> · <constellation name>`, from `track.here`'s `ra_text`, `dec_text`
+  and `constellation.name`, where it names a target (`track.here` before `track.target`,
+  which for a here run is the place `here`); with no target and Track not on with `here`
+  (no `here`, or a here run that has ended, whose `here` the console keeps as the place
+  pressed, `crates/finder/src/session.rs:176-179`), Observe holds no Track control.
+  TrackControl is shared, so Image (070) reads the same words wherever it shows a here hold
+  (US5-S8).
 - **FR-010**: After the chart, when the report has a pointing, Observe SHALL show `In the
   field: <ids> · <n> stars`, the report's object ids in its order joined by ` · ` and `n` the
   live report's `stars`, or `In the field: <n> stars` with no object, in place of the field
   roster, with or without a target (US5-S1, US5-S2, US5-S4).
 
-**More** (US6, US15):
+**More** (US6):
 
 - **FR-011**: Observe SHALL hold, last in its `main`, the button `More` with
   `aria-expanded`, `false` at load, which shows and hides below it the region `More`,
   holding in this order: the chart header (`ChartHeader`, at level 2, with no `Try again`)
   for the charted live report, its threshold the session's `camera_settings.sigma` (the one
-  live frames are solved at), else 8, the console's default; from US15, the turn and tilt and
+  live frames are solved at), else 8, the console's default; from US6, the turn and tilt and
   Track's readout (FR-032); the field list for a solved
   report; and the live photo while a preview has come (US6-S1 to US6-S3).
 - **FR-032**: In the region `More`, after the chart header and before the field list,
   Observe SHALL hold `turn <clockwise|anticlockwise>
   <t>° · tilt <up|down> <u>°` (`TurnTilt`, the words of
   `crates/finder/web/src/components/GuidanceBlock.tsx:86-89`, which leave the target line),
-  drawn exactly when today's block draws them: a pointable guidance with turn and tilt, a
-  pointing, and no stale mark (`crates/finder/web/src/components/GuidanceBlock.tsx:42-76`);
+  drawn exactly when the target line draws them as US7 and US8 leave it: a pointable
+  guidance with turn and tilt, a pointing that counts (FR-033), and no stale mark
+  (`crates/finder/web/src/components/GuidanceBlock.tsx:42-76`);
   then Track's readout (`TrackReadout`, the list of
-  `crates/finder/web/src/components/TrackControl.tsx:68-85`) (US15-S1).
+  `crates/finder/web/src/components/TrackControl.tsx:68-85`) (US6-S5).
 - **FR-012**: Observe's Track control SHALL show no readout (`TrackControl`'s `readout`
   prop, default true, as 063's Start card ⑤ `Focus the imaging camera` keeps it, 063 FR-024)
-  (US15-S1).
+  (US6-S5).
 
-**The target line** (US7, US16):
+**The target line** (US7):
 
 - **FR-013**: With a target, Observe's `main` SHALL begin with the region `Target <name>`
   (`GuidanceBlock`, rewritten as the target line) in place of `Pointing`, `<name>` the
@@ -1680,20 +1811,21 @@ before US10.
   two then `It never reaches <min>° at this site.` when `never`, and the times `Rises`,
   `Transits`, `Sets` that the guidance holds, each a `<time>` as
   `crates/finder/web/src/components/GuidanceBlock.tsx:112-132` draws them; `pointable` → the
-  words of FR-033, US16's (US7-S1 to US7-S3).
+  words of FR-033, US7's (US7-S1 to US7-S3).
 - **FR-033**: A pointing whose `source` is `upload` (a frame solved on Tools, which the
-  server records as the session's pointing, `crates/finder/src/api.rs:1916-1917`) SHALL count
-  in the target line, and for More's turn and tilt (FR-032), as no pointing, so a test frame gives no push
-  words, `On target` or turn and tilt (US16-S4). A `pointable` status (FR-014) SHALL read: with
+  server records as the session's pointing, `crates/finder/src/api.rs:1947-1948`) SHALL count
+  in the target line, for its turn and tilt line while the line is there and for More's once
+  US6 moves it (FR-032), as no pointing, so a test frame gives no push words, `On target` or
+  turn and tilt (US7-S8, US6-S5). A `pointable` status (FR-014) SHALL read: with
   `turn_deg` and `tilt_deg`: when both round to 0.0° as the push words round them
   (`crates/finder/web/src/components/GuidanceBlock.tsx:103-110`), `On target · <n>″` with `n`
   the separation in whole arcseconds, or `On target` with no separation (decision 4); else the
   push words `[data-push]` `<right|left> <x>° · <up|down> <y>°` and then the line
   `[data-away]` `<s>° away · pointing <age> ago`, `<s>` the separation to a tenth, or
   `pointing <age> ago` with no `[data-away]` when there is no separation; with
-  neither, or with no pointing that counts → `Waiting for a live solve.` (US16-S1 to US16-S4).
+  neither, or with no pointing that counts → `Waiting for a live solve.` (US7-S5 to US7-S8).
 
-**What to do next** (US8, US17):
+**What to do next** (US8):
 
 - **FR-015**: While a mount is connected and no GoTo card shows (FR-020), the region SHALL
   hold `GoTo <name>`, GoToControl's button (a `label`) with its refusal, its description,
@@ -1707,24 +1839,24 @@ before US10.
   sheet. On target or not, while a mount is connected and Recenter is not offered (the rule
   of `crates/finder/web/src/components/TrackControl.tsx:35-36`, exported for it), the region
   SHALL hold `Nudge` with `aria-expanded`, which shows today's Nudge block below the actions
-  and hides it on a second press (US17-S1 to US17-S3).
+  and hides it on a second press (US8-S4 to US8-S6).
 - **FR-017**: After the status (and the GoTo card, FR-020), the region SHALL hold, in this
   order, Track's control (the switch, Recenter, its status and its end reason, FR-012); the
   actions (`GoTo <name>`, or `GoTo again` from US18, FR-022; `or push the tube there`, the Track-is-on line,
-  and, from US17, `Next target` and `Nudge`, FR-016); the Nudge block (while open, from US17;
+  and, from US8, `Next target` and `Nudge`, FR-016); the Nudge block (while open, from US8;
   before it, drawn there as today); and, last, today's MCP motion note.
   Track's line before Nudge is the boards' order (o-on-target, o-night, w-observe) and
-  today's (US8-S1; US17-S2, US17-S3).
+  today's (US8-S1; US8-S5, US8-S6).
 - **FR-018**: Observe SHALL show today's `What to look at next` (NextTargets, with the
   reference object and the live report's nearby) after `In the field`, each row with a
   button: `GoTo <id>` while a mount is connected and the row is not shown as down, which
   sends `PUT /api/session` `{"target":"<id>"}` and, once it answers, `POST /api/goto`; else
   `Choose <id>`, which sends the `PUT` alone; NextTargets takes the row's button as a prop
-  and draws none without it (US17-S4).
+  and draws none without it (US8-S7).
 - **FR-019**: With no target, Observe SHALL hold `Search every target` after `What to look
-  at next`, which opens the target sheet (US17-S5).
+  at next`, which opens the target sheet (US8-S8).
 
-**The GoTo card** (US9, US18, US19):
+**The GoTo card** (US9, US18):
 
 - **FR-020**: Observe's GoTo SHALL be the session's `goto` while it names a target
   (`target_id`, FR-030) and either runs (`gotoRunning`,
@@ -1739,11 +1871,11 @@ before US10.
   `Solve`, `Correct` and `On target` with the state's step `aria-current="step"`, `Counted
   pointing: alt <a>° · az <z>°` from `mount.counted` when present (the glossary's term),
   `Going to alt <a>° · az <z>°` from `goto.destination` when present, each to a tenth, and,
-  from US19, `Cancel GoTo` (FR-034); once
+  from US18, `Cancel GoTo` (FR-034); once
   stopped, `GoTo again`, GoToControl with that label (its refusal, description, disabled
   state and error as `GoTo <name>`'s) (US18-S1, US18-S3, US18-S4).
 - **FR-034**: While Observe's GoTo runs, its card SHALL hold `Cancel GoTo`, which sends `POST
-  /api/stop` with no body and reads the session again (US19-S1).
+  /api/stop` with no body and reads the session again (US18-S6).
 - **FR-021**: The page SHALL keep, from Observe's GoTo's `slewing` with `correction` 0 until
   the next such start, each `goto.error_arcsec` it reads that is not null and differs from
   the one kept before it, in order, so a repeated read adds nothing; a change of the
@@ -1751,22 +1883,22 @@ before US10.
   `GoTo corrections` SHALL show the first as `Arrived <e>″ off` and each later one as
   `Correction <c> · <e>″ off`, `<e>` in whole arcseconds and `<c>` the `correction` read with
   it (067's plan, § Interplay, "For 069"), in the card while it shows and after the status
-  once done (US19-S2).
+  once done (US18-S7).
 - **FR-022**: While Observe's GoTo is `done`, no region `GoTo`; the region `Target <name>`
-  SHALL hold the progress line after its status and, from US19, the list `GoTo corrections`
+  SHALL hold the progress line after its status and, from US18, the list `GoTo corrections`
   (FR-021), and the GoTo button SHALL read `GoTo again` (GoToControl with that label, FR-020)
   (US18-S2).
 - **FR-023**: While Observe's GoTo runs, the region SHALL hold no status (FR-014) and no
   `GoTo <name>` or `GoTo again` outside the card (US18-S1).
 - **FR-024**: While Observe's GoTo is `slewing`, Observe's chart and `In the field` SHALL
-  give way to `The chart comes back when the mount stops.` (decision 5) (US19-S2, US19-S3).
+  give way to `The chart comes back when the mount stops.` (decision 5) (US18-S7, US18-S8).
 - **FR-030**: The console SHALL name, in a GoTo's progress, the target it was started for
   (`target_id`, that target's `id`; a second sync's progress names none), and SHALL clear a
   finished progress (`done`, `failed`, `halted`) that has a `target_id` when a session edit
-  (`api::edit_session`, `crates/finder/src/api.rs:1498-1503`, through which the page's `PUT
+  (`api::edit_session`, `crates/finder/src/api.rs:1529-1534`, through which the page's `PUT
   /api/session`, an MCP client and the overrides set the target) changes the target's `id`;
   a running one is kept, and so is a second sync's, whose watcher reads the finished
-  progress once a second for Start's message (`crates/finder/src/api.rs:1392-1414`).
+  progress once a second for Start's message (`crates/finder/src/api.rs:1423-1445`).
   `crates/finder/README.md` says both (owner approval 11) (US9-S1).
 
 **The MCP activity banner** (US10; D7):
@@ -1786,13 +1918,14 @@ before US10.
 
 - **FR-027**: From 64rem Observe's `main` SHALL be two columns by grid placement over the same
   document order: the chart, or the line that stands for it, right, sticky as today's chart
-  column (`crates/finder/web/src/App.tsx:252-254`), and everything else left (w-observe),
+  column (`crates/finder/web/src/App.tsx:311-313`), and everything else left (w-observe),
   with even margins (US11-S3).
-- **FR-028**: Observe SHALL fit 390, 412, 1280 and 1440 px wide by day and at night; at 390 by
-  844 and 412 by 915 its first screen SHALL hold, with a target, the region's heading, its
-  Track line, the chart's image and its legend, and with none, the region `Pointing`'s
-  heading, the image and the legend, the legend ending at or above the page bar's top (063
-  FR-011); every part SHALL take the night tokens; and the rows SHALL rank as the console
+- **FR-028**: Observe SHALL fit 390, 412, 448, 1280 and 1440 px wide by day and at night; at 448
+  by 838 (the owner's phone, as 063 US6-S5 checks it), 390 by 844 and 412 by 915 its first
+  screen SHALL hold, with a target, the region's heading, its
+  Track line and the chart's image with its `Layers` button (the legend behind it, 063
+  FR-049), and with none, the region `Pointing`'s heading and the image with `Layers`, the
+  image ending at or above the page bar's top (063 FR-011); every part SHALL take the night tokens; and the rows SHALL rank as the console
   ranks them for the site and the browser's time (US11-S1, US11-S2, US11-S4 to US11-S6).
 
 **The words** (US12):
@@ -1826,12 +1959,12 @@ before US10.
 - **SC-001**: Nothing of today's console view renders on any page but what FR-001 to FR-003
   move to Testing and FR-011 and FR-032 to More; every existing test passes with the edits approvals 3
   to 11 list, each keeping its check or listed as removed, with why.
-- **SC-002**: On a 390 by 844 phone, the target's heading, its Track line, the chart and its
-  legend are on the first screen, and with no target the region `Pointing`, the chart and
-  its legend (US11-S1, US11-S6).
+- **SC-002**: On the owner's phone, 448 by 838 in Chrome, and at 390 by 844 and 412 by 915, the target's heading, its Track line, the chart and its
+  `Layers` button are on the first screen, and with no target the region `Pointing`, the
+  chart and its `Layers` button (US11-S1, US11-S6).
 - **SC-003**: Observe fits 390, 412, 1280 and 1440 px and is red only at night (US11-S1 to
   US11-S4).
-- **SC-004**: Each story's whole diff stays under 60 % of 65,536 B (plan.md § Plan traps 1).
+- **SC-004**: Each story's whole diff stays under 65,536 B (plan.md § Plan traps 1).
 
 ## Assumptions
 
@@ -1861,91 +1994,104 @@ before US10.
 ```yaml
 US1:
   depends_on: []
-  implements: [FR-001, FR-002, FR-003]
+  consumes: {}
+  implements: [FR-001, FR-002, FR-003, FR-031]
+US9:
+  depends_on: []
+  consumes: {}
+  implements: [FR-030]
+  concurrent_with: [US5, US10]
 US2:
   depends_on: []
   depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/web/src/test/observe.ts::observe]}
   implements: [FR-004, FR-005]
+  concurrent_with: [US3, US5, US6, US8, US10, US11, US18]
 US3:
   depends_on: []
-  depends_on_merged: [US2]
-  implements: [FR-007]
-US13:
-  depends_on: []
-  depends_on_merged: [US3]
-  implements: [FR-006]
-US4:
-  depends_on: []
-  depends_on_merged: [US13]
-  implements: [FR-031]
-US14:
-  depends_on: []
-  depends_on_merged: [US4]
-  implements: [FR-008]
-US5:
-  depends_on: []
-  depends_on_merged: [US14]
-  implements: [FR-009, FR-010]
-US6:
-  depends_on: []
-  depends_on_merged: [US5]
-  implements: [FR-011]
-US15:
-  depends_on: []
-  depends_on_merged: [US6]
-  implements: [FR-012, FR-032]
+  depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/web/src/components/TestingSection.tsx::TestingSection]}
+  implements: [FR-006, FR-007]
+  concurrent_with: [US2, US8, US10]
 US7:
   depends_on: []
-  depends_on_merged: [US15]
-  implements: [FR-013, FR-014]
-US16:
-  depends_on: []
-  depends_on_merged: [US7]
-  implements: [FR-033]
-US8:
-  depends_on: []
-  depends_on_merged: [US16]
-  implements: [FR-015, FR-017]
-US17:
-  depends_on: []
-  depends_on_merged: [US8]
-  implements: [FR-016, FR-018, FR-019]
-US9:
-  depends_on: []
-  depends_on_merged: [US17]
-  implements: [FR-030]
-US18:
-  depends_on: []
-  depends_on_merged: [US9]
-  implements: [FR-020, FR-022, FR-023]
-US19:
-  depends_on: []
-  depends_on_merged: [US18]
-  implements: [FR-021, FR-024, FR-034]
+  depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/web/src/test/observe.ts::aimed]}
+  implements: [FR-013, FR-014, FR-033]
 US10:
   depends_on: []
-  depends_on_merged: [US19]
+  depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/web/src/test/observe.ts::observe]}
   implements: [FR-025, FR-026]
+  concurrent_with: [US2, US3, US5, US6, US8, US9, US18]
+US5:
+  depends_on: []
+  depends_on_merged: [US3]
+  consumes: {US3: [crates/finder/web/src/App.tsx]}
+  implements: [FR-008, FR-009, FR-010]
+  concurrent_with: [US2, US8, US9, US10]
+US8:
+  depends_on: []
+  depends_on_merged: [US7]
+  consumes: {US7: [crates/finder/web/src/components/GuidanceBlock.tsx]}
+  implements: [FR-015, FR-016, FR-017, FR-018, FR-019]
+  concurrent_with: [US2, US3, US5, US10]
+US6:
+  depends_on: []
+  depends_on_merged: [US5, US8]
+  consumes: {US5: [crates/finder/web/src/components/Pointing.tsx::Pointing], US8: [crates/finder/web/src/components/GuidanceBlock.tsx]}
+  implements: [FR-011, FR-012, FR-032]
+  concurrent_with: [US2, US10, US18]
+US18:
+  depends_on: []
+  depends_on_merged: [US5, US8, US9]
+  consumes: {US5: [crates/finder/web/src/components/Pointing.tsx::FieldLine], US8: [crates/finder/web/src/components/GoToControl.tsx::GoToControl], US9: [crates/finder/web/src/api.ts::GoToDestination]}
+  implements: [FR-020, FR-021, FR-022, FR-023, FR-024, FR-034]
+  concurrent_with: [US2, US6, US10, US11]
 US11:
   depends_on: []
-  depends_on_merged: [US10]
+  depends_on_merged: [US6, US9, US10]
+  consumes: {US6: [crates/finder/web/src/components/ObserveMore.tsx::ObserveMore], US9: [crates/finder/src/api.rs::edit_session], US10: [crates/finder/web/src/components/ActivityBanner.tsx::ActivityBanner]}
   implements: [FR-027, FR-028]
+  concurrent_with: [US2, US18]
 US12:
   depends_on: []
-  depends_on_merged: [US11]
+  depends_on_merged: [US2, US6, US7, US10, US11]
+  consumes: {US2: [crates/finder/web/src/components/Chart.tsx], US6: [crates/finder/web/src/components/ObserveMore.tsx::ObserveMore], US7: [crates/finder/web/src/components/GuidanceBlock.tsx], US10: [crates/finder/web/src/components/ActivityBanner.tsx::ActivityBanner], US11: [crates/finder/web/src/App.tsx::App]}
   implements: [FR-029]
 ```
 
-Nineteen stories, each estimated under 60 % of 65,536 B (39,321 B) at 1.35 times its estimate,
-all but US1 (about 76 % of that line) and US14 (about 75 %) at or under 75 % of it,
-both probed (plan.md § Plan traps 1),
-merged in this order
-(US1, US2, US3, US13, US4, US14, US5, US6, US15, US7, US16, US8, US17, US9, US18, US19, US10,
-US11, US12): Testing on Tools; the steady dots and the survey's removal; the first-run card and
-the health line leave Observe; the frame chip leaves the top bar; Tools brings back the last
-sample; Observe charts only live; the region Pointing; More's chart header, field list and
-photo; More's turn and tilt and Track's readout; the target line's statuses; its push words and
-`On target`; GoTo by name after Track's line; Nudge, the next target and the rows; the console
-names a GoTo's target; the GoTo card; Cancel, the corrections and the chart's pause; the
-activity banner; wide and in a browser; the words. Each merges after the one before it; US4,
-US14 to US19 were cut from US4, US6, US7, US8 and US9 by 063's measured rates on 2026-12-04.
+The graph opts in to Ergane 272 (D-086): every story declares `consumes`, and each edge is a
+merge edge naming the file, or the file and symbol, that the later story uses. No edge is
+there for caution. Twelve stories, width 5, longest chain 6 (US1 → US3 → US5 → US6 → US11 →
+US12), fan-out 2.0. The edges and what they carry:
+
+- **US1** (Tools) and **US9** (the console) are roots. US9 is Rust and `api.ts` types only,
+  with no edge in, so it builds beside the whole page.
+- **US2, US7, US10** use US1's rig (`src/test/observe.ts`: `observe`, and `aimed` for the
+  target line); **US3** reads US1's region `Testing` in every test it moves there.
+- **US5** waits on US3: it removes the solve state the first-run card and App's picker
+  called, and `Pointing` holds US3's waiting block (`App.tsx` as US3 leaves it).
+- **US8** waits on US7: the actions follow US7's rewritten target line.
+- **US6** waits on US5 and US8: More takes the chart header from where US5's `Pointing`
+  left it, and the turn and tilt line and Track's readout leave the block US8 reordered.
+- **US18** waits on US5, US8 and US9: while the mount slews it hides US5's `FieldLine` with
+  the chart (FR-024), the card moves US8's `GoToControl` lines, and it shows only Observe's
+  GoTo, which needs US9's `target_id` types.
+- **US11** waits on US6, US9 and US10 (and so on US5 and US8): its browser tests measure the
+  finished page, More and the banner among it, on a console aimed by `PUT /api/session`,
+  which forgets a GoTo an earlier file finished only from US9 (`edit_session`, FR-030).
+- **US12** waits on US2, US6, US7, US10 and US11, and comes last: its docs describe built
+  code (FR-029: the dots, More, the target line, the banner and the wide columns), so each
+  edge carries the code its words name.
+
+Pairs that build side by side and write one file declare `concurrent_with` both ways, and
+plan.md § Refinement Record gives each shared write `disposition: concurrent` and its reason:
+App.tsx (each story's edit local to its own block), `api.ts` (US5, US9, US10: each adds types
+beside the one it extends), `console.spec.ts` (US2, US3: different tests),
+`StopButton.test.tsx` (US3, US8: different cases), `TrackControl.tsx` (US5, US8: the status's
+name, an export), and `GuidanceBlock.tsx` and `goto.spec.ts` (US6, US18: different lines and
+tests). Every story's raw estimate is under the 64 KiB line's 47 KB (plan.md § Plan traps 1),
+the largest US5 at 80-86 %. The old keys merged into the lower one on 2026-12-05: US4 into
+US1, US13 into US3, US14 into US5, US15 into US6, US16 into US7, US17 into US8 and US19 into
+US18 (§ Clarifications, Session 2026-12-05).
