@@ -238,7 +238,7 @@ export function App() {
             className={`page-width grid gap-x-10 gap-y-4 px-4 pt-3 pb-16 sm:gap-y-5 sm:px-5 sm:pt-4 lg:grid-cols-[minmax(22rem,30rem)_minmax(0,1fr)] ${session.target ? "max-sm:gap-y-1 lg:grid-rows-[auto_auto_auto_1fr_auto]" : "lg:grid-rows-[auto_auto_1fr_auto]"} lg:gap-y-8 lg:px-10 lg:pt-8`}
           >
             {session.target && (
-              <div className="lg:col-span-2 lg:row-start-1">
+              <div className="lg:col-start-1 lg:row-start-1">
                 <GuidanceBlock
                   session={liveSession}
                   stale={stale}
@@ -260,7 +260,7 @@ export function App() {
             )}
 
             {!showLive && session.target && (
-              <div className={`space-y-3 lg:col-span-2 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
+              <div className={`space-y-3 lg:col-start-1 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
                 <p className="text-ink-2">Waiting for the finder camera's first live solve.</p>
                 <PageLink href="/start" onNavigate={navigate}>
                   Open Start
@@ -269,7 +269,7 @@ export function App() {
             )}
 
             {showLive && (
-              <div className={`lg:col-start-2 lg:row-span-3 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
+              <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1">
                 <div className="lg:sticky lg:top-[calc(var(--frame-top)+2rem)]">
                   {slewing ? (
                     <p className="text-ink-2">The chart comes back when the mount stops.</p>
