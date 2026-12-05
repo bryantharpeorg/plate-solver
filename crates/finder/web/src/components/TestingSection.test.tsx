@@ -5,6 +5,7 @@ import { ORION2, ROOF } from "../test/fixtures";
 import { K, live, LiveSource, observe, SAMPLES } from "../test/observe";
 import { TestingSection } from "./TestingSection";
 import { ChartHeader } from "./ChartHeader";
+import { SampleGrid } from "./FramePicker";
 
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 const testing = () => screen.getByRole("region", { name: "Testing" });
@@ -136,4 +137,12 @@ it("FR-003: a chart header at level 3 offers no retry without a handler", () => 
   render(<ChartHeader level={3} report={ROOF} label="frame.jpg" sigma={8} />);
   expect(screen.getByRole("heading", { name: "No match", level: 3 })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
+});
+
+it("FR-001: treats a non-list samples answer as a failed read", async () => {
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ focus: null })));
+  render(<SampleGrid current={null} onPick={vi.fn()} />);
+  expect(await screen.findByText("The sample frames could not be listed.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Sample frames" })).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
 });

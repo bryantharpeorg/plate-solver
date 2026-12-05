@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FramePicker, SampleGrid } from "./FramePicker";
+import { FramePicker } from "./FramePicker";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,15 +17,6 @@ function picker(current: string | null = null) {
 }
 
 describe("the frame picker", () => {
-  it("treats a non-list samples answer as a failed read", async () => {
-    // FR-001: a junk read follows the same failure path as an unavailable list.
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ focus: null })));
-    render(<SampleGrid current={null} onPick={vi.fn()} />);
-    expect(await screen.findByText("The sample frames could not be listed.")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Sample frames" })).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it("offers the server's samples with previews, and charts the one tapped", async () => {
     const { onPick, onClose } = picker("orion2.jpg");
     const virgo = await screen.findByRole("button", { name: "Virgo" });
