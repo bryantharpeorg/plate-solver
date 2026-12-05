@@ -1676,11 +1676,6 @@ stories:
       - crates/finder/web/src/components/ActivityBanner.test.tsx
     no_write_reason: ""
     shared_writes:
-      - path: crates/finder/web/src/api.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US9
-        disposition: concurrent
-        reason: "US10 adds ActivityEntry and getActivity beside the session's reads and US9 adds the GoTo and mount types beside theirs, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
       - path: crates/finder/web/src/App.tsx
         other_spec: 069-observe-shows-one-target-first
         other_story: US2
@@ -1814,11 +1809,6 @@ stories:
         other_story: US3
         disposition: merge_order
         reason: "069 depends_on_landed 038, whose US3 last changed it (1c2b427b)"
-      - path: crates/finder/web/src/api.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US9
-        disposition: concurrent
-        reason: "US5 adds SessionTrackHere beside SessionTrack and US9 adds the GoTo and mount types beside theirs, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
       - path: crates/finder/web/src/App.tsx
         other_spec: 069-observe-shows-one-target-first
         other_story: US2
