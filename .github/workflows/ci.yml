@@ -24,7 +24,7 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   # The Ergane merge queue builds each queued PR on a temporary branch and waits for
   # every required check to report there. Branch protection requires 12 of the jobs
-  # below, all but quality-report and test-coverage, so without this trigger none of
+  # below, all but quality-report, test-coverage and sbom, so without this trigger none of
   # them would run on the queued commit and every queued PR would wait out the queue's
   # timeout and be removed. `hold` reads PR labels, which a merge group does not
   # carry, so it passes there; the brake still works on the PR itself, which cannot
@@ -50,6 +50,8 @@ env:
   RUST_CODE_ANALYSIS_VERSION: "0.0.25"
   CARGO_DENY_VERSION: "0.20.2"
   RIPSECRETS_VERSION: "0.1.11"
+  # The workspace's SBOMs (the `sbom` job).
+  CARGO_CYCLONEDX_VERSION: "0.5.7"
   # The vendored cedar-solve's runtime is pinned by hash in scripts/ci/cedar-requirements.txt.
 
 jobs:
@@ -434,6 +436,64 @@ jobs:
           gate: cargo-deny
           proves: "no dependency carries a known security advisory, a banned crate, an unvetted source registry, or a disallowed licence"
           measured: "0 findings across advisories, bans, sources, licenses"
+
+  # Software bills of materials: every package the finder page and the Rust workspace are
+  # built from, as CycloneDX JSON, kept 90 days in the `sbom` artifact. The operator's seat
+  # attaches them to each story's attestation packet (ergane.yaml `packet:`), and that
+  # packet's export refuses a story without one. So, unlike the evidence-only reports, this
+  # job fails when it cannot write an SBOM. It runs in the merge queue too: the queued
+  # commit is the one that lands, and the queue can combine lockfile changes no single PR
+  # had. The page's SBOM lists what its lockfile installs, the build's tools included; the
+  # workspace's is one document per crate, as cargo-cyclonedx writes them.
+  sbom:
+    name: sbom
+    needs: detect
+    if: needs.detect.outputs.has_code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+      - run: cargo install cargo-cyclonedx --version "$CARGO_CYCLONEDX_VERSION" --locked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: crates/finder/web/package-lock.json
+      - name: Write the SBOMs
+        id: sbom
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/sbom"
+          mkdir -p "$out"
+          (cd crates/finder/web && npm ci --ignore-scripts --no-audit --no-fund &&
+            npm sbom --sbom-format cyclonedx > "$out/finder-web.cdx.json")
+          cargo cyclonedx --format json --all-features
+          find crates -path '*/node_modules' -prune -o -name '*.cdx.json' -print0 |
+            xargs -0 -r mv -t "$out"
+          crates=$(find "$out" -name '*.cdx.json' ! -name finder-web.cdx.json | wc -l)
+          if [ "$crates" -eq 0 ]; then
+            echo "::error::cargo-cyclonedx wrote no SBOM for the workspace"
+            exit 1
+          fi
+          # Distinct packages, by package URL, across every document of a kind.
+          packages='[.[] | .. | .components? // empty | .[] | .purl // .name] | unique | length'
+          {
+            echo "crates=$crates"
+            echo "page=$(jq -s "$packages" "$out/finder-web.cdx.json")"
+            echo "rust=$(find "$out" -name '*.cdx.json' ! -name finder-web.cdx.json -print0 | xargs -0 jq -s "$packages")"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+          retention-days: 90
+          if-no-files-found: error
+      - uses: ./.github/actions/attest
+        continue-on-error: true
+        with:
+          gate: sbom
+          proves: "every package the finder page and the Rust workspace are built from is listed by name, version and package URL in CycloneDX JSON kept with this run"
+          measured: "${{ steps.sbom.outputs.page }} page packages; ${{ steps.sbom.outputs.rust }} Rust packages across ${{ steps.sbom.outputs.crates }} crates"
 
   # The code-quality report (docs/quality.md): complexity, duplication, size, clippy's
   # pedantic and nursery lints, panic paths, `unsafe` and advisories, graded A to E per crate,
