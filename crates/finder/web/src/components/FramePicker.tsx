@@ -112,7 +112,10 @@ export function SampleGrid({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     getSamples()
-      .then(setSamples)
+      .then((answer) => {
+        if (!Array.isArray(answer)) throw new Error("The samples answer is not a list.");
+        setSamples(answer);
+      })
       .catch(() => setFailed(true));
   }, []);
 
