@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["012-targets-and-push-to", "013-live-finder", "014-goto", "015-tracking", "016-mcp", "019-night-legibility", "020-live-chart-calm", "021-chart-orientation", "022-altaz-guidance", "031-imaging-frames-on-console", "032-imaging-solve-and-aim-point", "038-track-follows-a-push", "042-imaging-run-page-and-mcp", "050-tools-page-aligns-finder-camera", "051-tools-page-focuses-either-camera", "053-second-sync-fits-base-tilt", "055-nudge-arrows-follow-the-frame", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "067-goto-lands-where-it-measures", "068-stack-keeps-solved-subs-and-cores", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack"]
 # Drafted 2026-12-02 by the plate-solver operator seat's spec agent at the owner's ask ("Start
 # now on 063": draft 069 on top of 063's reviewed draft), against `main` at 92ec58a4, from the
@@ -2001,6 +2001,7 @@ US9:
   consumes: {}
   implements: [FR-030]
   concurrent_with: [US5, US10]
+  persona: ergo-implementer
 US2:
   depends_on: []
   depends_on_merged: [US1]
