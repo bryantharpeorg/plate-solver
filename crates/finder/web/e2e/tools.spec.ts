@@ -47,7 +47,7 @@ test("Tools aligns the finder camera and stays within a phone's width in day and
   expect((await imaging()).relation?.scale?.arcsec_per_px).toBeGreaterThan(0);
 
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
-  await page.goto("/setup");
+  await page.goto("/settings");
   await page.getByRole("link", { name: "Tools", exact: true }).click();
   await expect(page).toHaveURL(/\/tools$/);
   await expect(page.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();

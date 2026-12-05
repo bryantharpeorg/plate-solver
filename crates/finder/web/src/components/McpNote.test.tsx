@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["/", "/setup"])("keeps one enabled Stop on %s before moving telemetry, for either source", async (path) => {
+it.each(["/", "/settings"])("keeps one enabled Stop on %s before moving telemetry, for either source", async (path) => {
   window.history.replaceState(null, "", path);
   vi.stubGlobal(
     "EventSource",
