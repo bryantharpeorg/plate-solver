@@ -85,14 +85,20 @@ it("US2-S3: Image, Start, home and Observe each push their page and mark only it
     ["Image", "/imaging", "Imaging"],
     ["Start", "/start", "Start"],
     ["Finder home", "/start", "Start"],
-    ["Observe", "/", "Chart a frame"],
+    ["Observe", "/", "Observe"],
   ]) {
     push.mockClear();
     const link = name === "Finder home" ? banner().getByRole("link", { name }) : pages().getByRole("link", { name });
     await act(async () => fireEvent.click(link));
     expect(push.mock.calls).toEqual([[null, "", path]]);
     expect(window.location.pathname).toBe(path);
-    expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+    if (path === "/")
+      expect(
+        within(screen.getByRole("main")).getByText("Waiting for the finder camera's first live solve.", {
+          exact: true,
+        }),
+      ).toBeTruthy();
+    else expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
     const active = pages()
       .getAllByRole("link")
       .filter((item) => item.getAttribute("aria-current") === "page");

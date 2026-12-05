@@ -79,13 +79,14 @@ it("US5-S6: Settings has no Tools link without a paired scope node", async () =>
   expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
 });
 
-it("FR-017: picking a frame on Tools opens the console", async () => {
+it("FR-017: picking a frame on Tools charts it there", async () => {
   serve(true);
   render(<App />);
   fireEvent.click(await screen.findByRole("link", { name: "Tools" }));
-  fireEvent.click(screen.getByRole("button", { name: "Frames" }));
+  const testing = within(screen.getByRole("region", { name: "Testing" }));
+  fireEvent.click(testing.getByRole("button", { name: "Open your own frame" }));
   const picker = screen.getByRole("dialog", { name: "Choose a frame" });
   fireEvent.click(await within(picker).findByRole("button", { name: "Orion2" }));
-  expect(window.location.pathname).toBe("/");
-  expect(await screen.findByRole("heading", { name: "Orion" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/tools");
+  expect(await testing.findByRole("heading", { name: "Orion", level: 3 })).toBeTruthy();
 });

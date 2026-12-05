@@ -12,7 +12,9 @@ test("a console with no scope node opens no live stream and reaches network idle
   await expect(page.getByRole("heading", { name: "Start", level: 1, exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Chart a frame", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Waiting for the finder camera's first live solve.", { exact: true }),
+  ).toBeVisible();
   const response = await page.request.get("/api/session");
   expect(response.ok()).toBe(true);
   expect((await response.json()).node).toBeUndefined();

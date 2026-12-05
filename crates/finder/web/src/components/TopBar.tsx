@@ -1,21 +1,13 @@
-// The top bar: the frame being charted, the observing site, and night mode.
+// The top bar: targets, pages, mount controls and night mode.
 
 import type { ComponentProps } from "react";
-import {
-  thumbUrl,
-  type StatusView,
-  type GoToProgress,
-  type SessionMount,
-  type SessionTrack,
-  type SessionMotion,
-  type FrameSource,
-} from "../api";
+import type { StatusView, GoToProgress, SessionMount, SessionTrack, SessionMotion } from "../api";
 import { StopButton } from "./StopButton";
 import { McpNote } from "./McpNote";
 import { PageBar } from "./PageBar";
 import { StatusBar } from "./StatusBar";
 import type { Site } from "../settings";
-import { Chevron, Pin, Reticle, Torch } from "./Icons";
+import { Pin, Reticle, Torch } from "./Icons";
 
 interface Props {
   status: StatusView | null;
@@ -24,11 +16,8 @@ interface Props {
   goto?: GoToProgress;
   track?: SessionTrack;
   motion?: SessionMotion;
-  source: FrameSource | null;
-  label: string | null;
   site: Site | null;
   night: boolean;
-  onFrame: () => void;
   onTarget: () => void;
   onSite?: () => void;
   onNight: (on: boolean) => void;
@@ -48,11 +37,8 @@ export function TopBar({
   goto,
   track,
   motion,
-  source,
-  label,
   site,
   night,
-  onFrame,
   onTarget,
   onSite,
   onNight,
@@ -81,23 +67,6 @@ export function TopBar({
           <Reticle size={22} />
           <span className="hidden text-[1.05rem] sm:inline">Finder</span>
         </a>
-        <button
-          type="button"
-          className="chip min-w-0 max-w-[30vw] sm:max-w-[44vw] pl-1.5"
-          onClick={onFrame}
-          aria-label={label ?? "Frames"}
-          aria-haspopup="dialog"
-        >
-          {source?.kind === "sample" ? (
-            <img src={thumbUrl(source.name)} alt="" className="photo size-7 object-cover" />
-          ) : (
-            <span className="grid size-7 place-items-center bg-paper-2" aria-hidden="true">
-              <Reticle size={14} />
-            </span>
-          )}
-          <span className="hidden truncate sm:inline">{label ?? "Frames"}</span>
-          <Chevron size={16} />
-        </button>
         <button
           type="button"
           className="chip px-2.5"

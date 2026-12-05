@@ -97,7 +97,11 @@ test.describe("on the user's phone, 412 × 915", () => {
       await page.waitForTimeout(1500); // the chart inks in
       expect(await offRed(page, await page.screenshot({ fullPage: true })), frame).toBe(0);
     }
-    await page.getByRole("button", { name: "virgo.jpg" }).click();
+    await page.goto("/tools");
+    await page
+      .getByRole("region", { name: "Testing", exact: true })
+      .getByRole("button", { name: "Open your own frame", exact: true })
+      .click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.waitForTimeout(800); // thumbnails
     expect(await offRed(page, await page.screenshot()), "frame picker").toBe(0);

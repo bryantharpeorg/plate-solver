@@ -142,8 +142,10 @@ describe("the live console's star hold", () => {
     await act(async () => {});
     for (let i = 0; i < 3; i++) await emit(i, true);
     mark(container, true);
-    fireEvent.click(screen.getByRole("button", { name: "Live frame 44" }));
-    await act(async () => {});
+    window.history.replaceState(null, "", "/tools");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    const testing = screen.getByRole("region", { name: "Testing" });
+    fireEvent.click(within(testing).getByRole("button", { name: "Open your own frame" }));
     const picker = screen.getByRole("dialog", { name: "Choose a frame" });
     if (source === "sample") fireEvent.click(within(picker).getByRole("button", { name: "Orion" }));
     else
@@ -151,10 +153,24 @@ describe("the live console's star hold", () => {
         target: { files: [new File(["frame"], "frame.jpg", { type: "image/jpeg" })] },
       });
     await act(async () => {});
-    mark(container, false);
-    expect(namedLine()).toBeNull();
+    mark(testing, false);
+    expect(
+      within(testing).getByRole("region", { name: "In the field" }).querySelector("[data-named-stars]"),
+    ).toBeNull();
     await emit(100, false);
-    mark(container, false);
+    mark(testing, false);
+    expect(
+      within(testing).getByRole("img", {
+        name: `Chart of ${source === "upload" ? "frame.jpg" : "orion2.jpg"} with the solution drawn on it`,
+      }),
+    ).toBeTruthy();
+    window.history.replaceState(null, "", "/");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(
+      within(screen.getByRole("main")).getByRole("img", {
+        name: "Chart of Live frame 142 with the solution drawn on it",
+      }),
+    ).toBeTruthy();
   });
 
   it("records raw sightings so three misses drop the star on the sixth report (S8)", async () => {
