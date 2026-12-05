@@ -1,4 +1,4 @@
-// The Settings page edits the shared observing session.
+// The Settings page keeps the SetupPage component name for its existing hosts.
 import { useEffect, useState } from "react";
 import { Field } from "./SiteSection";
 import type { ObservingSession, SessionEdit } from "../useSession";
@@ -69,7 +69,7 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
     <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
       <header className="border border-ink p-[3px]">
         <div className="space-y-2 border border-ink px-4 py-3">
-          <h1 className="chart-title text-[1.3rem]">Setup</h1>
+          <h1 className="chart-title text-[1.3rem]">Settings</h1>
           <p className="quiet">One observing session, shared by every device at the telescope.</p>
           <a
             href="/"

@@ -180,12 +180,12 @@ test("a site saved on the phone reaches a separate laptop and ranks its suggesti
   }
 });
 
-test("opening /setup directly renders Setup through the server's page fallback", async ({ page }) => {
-  const response = await page.goto("/setup");
+test("opening /settings directly renders Settings through the server's page fallback", async ({ page }) => {
+  const response = await page.goto("/settings");
   expect(response?.status()).toBe(200);
   expect(response?.headers()["content-type"]).toContain("text/html");
-  await expect(page).toHaveURL(/\/setup$/);
-  await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Chart rotation", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Scope node address", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Minimum altitude", exact: true })).toHaveValue("15");
@@ -204,9 +204,9 @@ test.describe("red-only night on a phone", () => {
     expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBe(0);
   });
 
-  test("Setup has no off-red pixel", async ({ page }) => {
-    await page.goto("/setup");
-    await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
+  test("Settings has no off-red pixel", async ({ page }) => {
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await offRed(page, await page.screenshot({ fullPage: true }))).toBeGreaterThan(100_000);
     await enableNight(page);

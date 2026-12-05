@@ -33,7 +33,7 @@ const FIRST_SAMPLE = "orion2.jpg";
 const LIVE_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 // Paths without a page of their own keep opening Observe once a kind is set.
-const typed = (path: string) => path !== "/start" && path !== "/tools" && path !== "/setup";
+const typed = (path: string) => path !== "/start" && path !== "/tools" && path !== "/setup" && path !== "/settings";
 
 export function App() {
   const [night, setNight] = useNight();
@@ -86,7 +86,7 @@ export function App() {
   useEffect(() => {
     let current = true;
     setMcp(undefined);
-    if (path === "/setup") {
+    if (path === "/setup" || path === "/settings") {
       void (async () => {
         try {
           const response = await fetch("/api/mcp");
@@ -94,7 +94,7 @@ export function App() {
           const status: unknown = await response.json();
           if (current) setMcp(status);
         } catch {
-          // Setup remains usable if this optional read fails.
+          // Settings remains usable if this optional read fails.
         }
       })();
     }
@@ -213,9 +213,9 @@ export function App() {
         onFrame={() => setPicker(true)}
         onTarget={() => setTargetSheet(true)}
         onSite={loaded && !kind ? () => navigate("/start") : undefined}
-        onSetup={() => navigate("/setup")}
+        onSetup={() => navigate("/settings")}
         onHome={() => navigate("/start")}
-        setup={path === "/setup"}
+        setup={path === "/setup" || path === "/settings"}
         pages={{ shown, kind, setup, paired: !!session.node, onNavigate: navigate }}
         onNight={setNight}
       />
@@ -237,7 +237,7 @@ export function App() {
           onSession={changed}
           onStatus={() => setStatusOpen(true)}
         />
-      ) : path === "/setup" ? (
+      ) : path === "/setup" || path === "/settings" ? (
         <SetupPage
           session={session}
           mcp={mcp}
