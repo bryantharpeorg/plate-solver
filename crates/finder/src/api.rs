@@ -2062,10 +2062,18 @@ async fn api_not_found(uri: Uri) -> ApiError {
 }
 
 /// The page's production build, embedded at compile time (read from disk in debug
-/// builds). Rebuild it with `npm run build` in `web/` after changing the page.
+/// builds). `npm run build` in `web/` writes it; it is not committed. Without it the
+/// crate still compiles, so cargo never needs Node, and [`page_built`] is false.
 #[derive(RustEmbed)]
 #[folder = "web/dist"]
+#[allow_missing = true]
 struct Page;
+
+/// Whether this build holds the page: false for a release build compiled before
+/// `npm run build`, which serves the API but answers the page's paths 404.
+pub fn page_built() -> bool {
+    Page::get("index.html").is_some()
+}
 
 /// The media type of a page file, by extension.
 fn page_type(path: &str) -> &'static str {

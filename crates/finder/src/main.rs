@@ -289,6 +289,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         bound_addr,
         ..Default::default()
     });
+    if !finder::api::page_built() {
+        eprintln!(
+            "finder console: this build has no page; run `npm ci && npm run build` in crates/finder/web, then build finder again"
+        );
+    }
     if args.mount_sky {
         eprintln!(
             "finder console: drawn sky: stars come from the mount's encoders, not the camera"

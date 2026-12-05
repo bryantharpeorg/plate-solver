@@ -2,8 +2,9 @@
 //! telescope points, what is in the field and what to look at next.
 //!
 //! The `finder` binary serves the page and a small JSON API over one loaded pattern
-//! database. The page is a React app in `web/`; its production build (`web/dist/`) is
-//! committed and embedded in the binary, so building the crate never needs Node.
+//! database. The page is a React app in `web/`; `npm run build` writes its production
+//! build (`web/dist/`, not committed), which a release binary embeds. The crate compiles
+//! without it, so building it never needs Node; such a binary serves no page.
 //!
 //! * `GET /api/health`: the first database, every database, and how many samples there are.
 //! * `GET /api/samples`, `GET /api/samples/{name}`, `GET /api/samples/{name}/thumb`: the

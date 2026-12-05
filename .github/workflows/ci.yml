@@ -136,6 +136,15 @@ jobs:
         with: { components: llvm-tools-preview }
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
       - run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
+      # The finder's Rust tests serve the page, whose build (dist/) is not committed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: crates/finder/web/package-lock.json
+      - name: Build the finder page
+        working-directory: crates/finder/web
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Tests + coverage gate (80% workspace line-coverage floor)
         id: cov
         run: |
@@ -280,11 +289,12 @@ jobs:
           proves: "e2e-eval is not vacuous: ten probes (one golden nudged past one tolerance, or one star ID dropped) and five bugs re-injected from main (docs/audit-e2e-parity.md: S1 twice, S2, G1, S5), each applied alone, turn the e2e tier that owns them red with a recorded failure, and the unmutated tree is green"
           measured: "${{ steps.canary.outputs.measured }}"
 
-  # The finder console's page (crates/finder/web). The binary embeds the committed build
-  # (dist/), so a source change with a stale build ships the old page: rebuild and compare.
-  # Then the real thing: the release binary with the real database and samples, driven in
-  # Chromium (the phone's first screen, night mode's red-only pixels, offline use, the
-  # solve paths). The night check carries its own control, so it cannot pass vacuously.
+  # The finder console's page (crates/finder/web). Its build (dist/) is not committed
+  # (2026-12-05); `npm run e2e` builds it from this source before the release binary that
+  # embeds it. Then the real thing: the release binary with the real database and
+  # samples, driven in Chromium (the phone's first screen, night mode's red-only pixels,
+  # offline use, the solve paths). The night check carries its own control, so it cannot
+  # pass vacuously.
   finder-page:
     name: finder-page
     needs: detect
@@ -335,14 +345,6 @@ jobs:
           path: ${{ runner.temp }}/coverage
           retention-days: 30
           if-no-files-found: warn
-      - name: The committed build is the build of this source
-        run: |
-          npm run build
-          if [ -n "$(git status --porcelain -- dist)" ]; then
-            git status --short -- dist
-            echo "::error::crates/finder/web/dist is stale: run npm run build there and commit dist/"
-            exit 1
-          fi
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with: { shared-key: finder-page }
@@ -358,7 +360,7 @@ jobs:
         continue-on-error: true
         with:
           gate: finder-page
-          proves: "the finder page typechecks and is Prettier-clean, its unit and component tests pass, the committed dist/ is exactly the build of this source, and in Chromium against the release binary the phone's first screen holds the pointing card, roster, chart and legend, night mode leaves no pixel off the red channel or brighter than the night ink (with a day control), and nothing loads from another host until the survey is asked for"
+          proves: "the finder page typechecks and is Prettier-clean, its unit and component tests pass, and in Chromium against the release binary the phone's first screen holds the pointing card, roster, chart and legend, night mode leaves no pixel off the red channel or brighter than the night ink (with a day control), and nothing loads from another host until the survey is asked for"
           measured: "${{ steps.unit.outputs.tests }} unit/component tests, ${{ steps.e2e.outputs.tests }} end-to-end tests"
 
   docs:
