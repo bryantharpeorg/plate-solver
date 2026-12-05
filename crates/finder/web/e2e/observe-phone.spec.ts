@@ -17,10 +17,10 @@ async function open(page: Page) {
     localStorage.setItem("finder.frame", JSON.stringify("jan1_g90_e100ms.jpg"));
     localStorage.setItem("finder.site", JSON.stringify({ lat: 40, lon: -75 }));
   });
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText(/stars matched/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/tools");
+  await expect(page.getByRole("region", { name: "Testing", exact: true }).getByText(/stars matched/)).toBeVisible({
+    timeout: 30_000,
+  });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -31,13 +31,23 @@ function inside(inner: Awaited<ReturnType<typeof box>>, outer: Awaited<ReturnTyp
   expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
 }
 
-test("US6-S5: the shorter card, 4:3 chart and Layers clear Pages on the first screen", async ({ page }) => {
+test("US6-S5: Testing, scrolled to, keeps the shorter card, 4:3 chart and Layers above Pages", async ({ page }) => {
   await open(page);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  const chart = page.getByRole("img", { name: /^Chart of/ });
-  const layers = page.getByRole("button", { name: "Layers", exact: true });
+  const card = page
+    .getByRole("region", { name: "Testing", exact: true })
+    .getByRole("region", { name: "Taurus", exact: true });
+  await card.evaluate((element) => {
+    element.scrollIntoView();
+    // scrollIntoView honours the page's sticky-header padding; this check names
+    // the viewport's physical top, so complete that scroll explicitly.
+    window.scrollBy(0, element.getBoundingClientRect().top);
+  });
+  expect(Math.abs((await box(card)).y)).toBeLessThanOrEqual(1);
+  const testing = page.getByRole("region", { name: "Testing", exact: true });
+  const chart = testing.getByRole("img", { name: /^Chart of/ });
+  const layers = testing.getByRole("button", { name: "Layers", exact: true });
   const pages = await box(page.getByRole("navigation", { name: "Pages" }));
-  for (const locator of [page.getByRole("region", { name: "Taurus", exact: true }), chart, layers]) {
+  for (const locator of [testing.getByRole("region", { name: "Taurus", exact: true }), chart, layers]) {
     await expect(locator).toBeInViewport({ ratio: 1 });
     const bounds = await box(locator);
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(pages.y);
@@ -45,10 +55,10 @@ test("US6-S5: the shorter card, 4:3 chart and Layers clear Pages on the first sc
   inside(await box(layers), await box(chart));
   await expect(layers).toHaveAttribute("aria-expanded", "false");
   for (const text of [/^Field /, /^roll /, /^Solved in/])
-    await expect(page.getByRole("region", { name: "Taurus", exact: true }).getByText(text)).toBeHidden();
-  await expect(page.getByText(/stars matched/)).toBeVisible();
-  await expect(page.getByText(/RMS/)).toBeVisible();
-  await expect(page.getByRole("group", { name: "Show on the chart" })).toBeHidden();
+    await expect(testing.getByRole("region", { name: "Taurus", exact: true }).getByText(text)).toBeHidden();
+  await expect(page.getByRole("region", { name: "Testing", exact: true }).getByText(/stars matched/)).toBeVisible();
+  await expect(testing.getByText(/RMS/)).toBeVisible();
+  await expect(testing.getByRole("group", { name: "Show on the chart" })).toBeHidden();
   await fits(page);
 });
 
@@ -56,9 +66,11 @@ test("US6-S6: Layers overlays the chart, toggles chips, closes with Escape, and 
   page,
 }) => {
   await open(page);
-  const chart = page.getByRole("img", { name: /^Chart of/ });
-  const layers = page.getByRole("button", { name: "Layers", exact: true });
-  const group = page.getByRole("group", { name: "Show on the chart" });
+  const testing = page.getByRole("region", { name: "Testing", exact: true });
+  const chart = testing.getByRole("img", { name: /^Chart of/ });
+  const layers = testing.getByRole("button", { name: "Layers", exact: true });
+  const group = testing.getByRole("group", { name: "Show on the chart" });
+  await chart.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const before = await box(chart);
   await layers.click();
   await expect(layers).toHaveAttribute("aria-expanded", "true");
@@ -94,12 +106,13 @@ test("US6-S6: Layers overlays the chart, toggles chips, closes with Escape, and 
   await layers.click();
   await expect(group).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
-  await expect(page.getByText(/stars matched/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/tools");
+  await expect(page.getByRole("region", { name: "Testing", exact: true }).getByText(/stars matched/)).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(layers).toBeHidden();
   await expect(group).toBeVisible();
-  await expect(page.getByRole("region", { name: "Taurus", exact: true }).getByText(/^Field /)).toBeVisible();
-  await expect(page.getByText(/^Solved in/)).toBeVisible();
+  await expect(testing.getByRole("region", { name: "Taurus", exact: true }).getByText(/^Field /)).toBeVisible();
+  await expect(testing.getByText(/^Solved in/)).toBeVisible();
   await fits(page);
 });

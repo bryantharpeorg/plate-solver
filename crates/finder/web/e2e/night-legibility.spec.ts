@@ -8,10 +8,10 @@ async function open(page: Page, night: boolean) {
     localStorage.setItem("finder.frame", JSON.stringify("orion2.jpg"));
     localStorage.setItem("finder.site", JSON.stringify({ lat: 40, lon: -75 }));
   }, night);
-  await page.goto("/");
-  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Observe", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText(/Solved in/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/tools");
+  await expect(page.getByRole("region", { name: "Testing", exact: true }).getByText(/Solved in/)).toBeVisible({
+    timeout: 30_000,
+  });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -100,7 +100,7 @@ test("US1-S2: night body is heavier and small text is one step larger than day",
 
 test("US1-S3: day chart retains its thin rings, dashed unseen stars and 11 px edge labels", async ({ page }) => {
   await open(page, false);
-  const chart = page.getByRole("img", { name: /^Chart of/ });
+  const chart = page.getByRole("region", { name: "Testing", exact: true }).getByRole("img", { name: /^Chart of/ });
   const matched = chart.locator(".mark-matched circle.ring").first();
   const unseen = chart.locator(".mark-expected circle.ring").first();
   const edge = chart.locator(".edge-label").first();
@@ -126,7 +126,7 @@ test("US1-S3: day chart retains its thin rings, dashed unseen stars and 11 px ed
 test("US1-S4: night chart puts fixed-width star rings and brighter labels ahead of the grid", async ({ page }) => {
   await open(page, true);
   await page.waitForTimeout(1500); // The chart inks in before its styles are measured.
-  const chart = page.getByRole("img", { name: /^Chart of/ });
+  const chart = page.getByRole("region", { name: "Testing", exact: true }).getByRole("img", { name: /^Chart of/ });
   const matched = chart.locator(".mark-matched circle.ring").first();
   const unseen = chart.locator(".mark-expected circle.ring").first();
   const grid = chart.locator(".grid-line").first();
