@@ -16,11 +16,11 @@ import { GoToControl } from "./GoToControl";
 afterEach(() => vi.unstubAllGlobals());
 describe("GoTo in guidance", () => {
   it.each([
-    [below, /below the horizon/i],
-    [daylight, /Sun is up/i],
-    [unsynced, /no sync yet/i],
-    [approach, /approach.*minimum altitude/i],
-  ])("explains a refused session while Stop remains available", (fixture, reason) => {
+    [below, /below the horizon/i, "GoTo M8"],
+    [daylight, /Sun is up/i, "GoTo M31"],
+    [unsynced, /no sync yet/i, "GoTo M42"],
+    [approach, /approach.*minimum altitude/i, "GoTo M42"],
+  ])("explains a refused session while Stop remains available", (fixture, reason, goName) => {
     const session = fixture as ObservingSession;
     render(
       <>
@@ -29,7 +29,7 @@ describe("GoTo in guidance", () => {
       </>,
     );
     const block = screen.getByRole("region", { name: /Target/ });
-    expect((within(block).getByRole("button", { name: "GoTo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(block).getByRole("button", { name: goName }) as HTMLButtonElement).disabled).toBe(true);
     expect(block.textContent).toMatch(reason);
     expect((screen.getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -38,7 +38,7 @@ describe("GoTo in guidance", () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ error: "mount did not answer" }), { status: 409 }));
     vi.stubGlobal("fetch", fetch);
     render(<GuidanceBlock session={ready as ObservingSession} />);
-    const go = screen.getByRole("button", { name: "GoTo" }) as HTMLButtonElement;
+    const go = screen.getByRole("button", { name: "GoTo M42" }) as HTMLButtonElement;
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/goto", { method: "POST" }));
@@ -71,7 +71,7 @@ describe("GoTo in guidance", () => {
   it("renders no GoTo without mount telemetry", () => {
     const { mount: _mount, ...session } = ready;
     render(<GuidanceBlock session={session as ObservingSession} />);
-    expect(screen.queryByRole("button", { name: "GoTo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^GoTo / })).toBeNull();
   });
 
   it("requests fresh session progress immediately after an accepted GoTo", async () => {

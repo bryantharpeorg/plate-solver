@@ -8,6 +8,17 @@ const END_REASON: Record<string, string> = {
   too_low: "the target is too low",
 };
 
+/**
+ * Whether Track offers Recenter: a push by hand it is holding, and the session's
+ * target is the one Track holds. Nudge stands down while this is true (FR-016).
+ */
+export function recenterOffered(session: ObservingSession): boolean {
+  const target = session.track?.target ?? session.target;
+  return (
+    session.track?.push !== undefined && session.target != null && target != null && session.target.id === target.id
+  );
+}
+
 export function TrackControl({ session, onChange }: { session: ObservingSession; onChange?: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,8 +43,7 @@ export function TrackControl({ session, onChange }: { session: ObservingSession;
   };
   // The push by hand is Track's own news, so the Recenter button appears only
   // while the session's target is the tracked one.
-  const recenter =
-    track?.push !== undefined && session.target != null && target != null && session.target.id === target.id;
+  const recenter = recenterOffered(session);
   return (
     <section aria-label="Track" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

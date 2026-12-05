@@ -77,7 +77,7 @@ test("MCP GoTo announces its source, stays red at night, and the single Stop hal
   await page.evaluate(() => document.fonts.ready);
   const block = page.getByRole("region", { name: /^Target M42/ });
   const top = page.getByRole("banner");
-  await expect(block.getByRole("button", { name: "GoTo", exact: true })).toBeEnabled();
+  await expect(block.getByRole("button", { name: "GoTo M42", exact: true })).toBeEnabled();
   const response = await request.post("/mcp", {
     headers: {
       Accept: "application/json, text/event-stream",

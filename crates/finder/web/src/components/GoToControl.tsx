@@ -19,7 +19,16 @@ function progressText(goto: GoToProgress): string {
   return `${correction}${phase}${error}${goto.reason ? ` · ${goto.reason}` : ""}`;
 }
 
-export function GoToControl({ session, onChange }: { session: ObservingSession; onChange?: () => void }) {
+export function GoToControl({
+  session,
+  onChange,
+  label = "GoTo",
+}: {
+  session: ObservingSession;
+  onChange?: () => void;
+  /** The button's name; Observe names its target, Start's cards keep GoTo. */
+  label?: string;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
@@ -52,7 +61,7 @@ export function GoToControl({ session, onChange }: { session: ObservingSession; 
           aria-describedby={refusal ? reasonId : undefined}
           onClick={() => void start()}
         >
-          GoTo
+          {label}
         </button>
         {session.goto && <p role="status">{progressText(session.goto)}</p>}
       </div>
