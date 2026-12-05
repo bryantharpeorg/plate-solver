@@ -112,7 +112,9 @@ describe("the live console", () => {
     const { container } = render(<App />);
     await act(async () => {});
     act(() => FakeEventSource.instances[0]!.emit(LIVE));
-    const title = screen.getByRole("region", { name: "Orion" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const more = screen.getByRole("region", { name: "More" });
+    const title = within(more).getByRole("region", { name: "Orion" });
     const coordinates = title.querySelectorAll("dd");
     expect(coordinates[0]!.textContent).toBe(ORION2.pointing!.ra_text.replace(/\s/g, ""));
     expect(coordinates[1]!.textContent).toBe(ORION2.pointing!.dec_text.replace(/\s/g, ""));
@@ -149,19 +151,21 @@ describe("the live console", () => {
     const stream = FakeEventSource.instances[0]!;
     act(() => stream.emit(LIVE));
     const guidance = screen.getByRole("region", { name: /Target/ });
-    const title = screen.getByRole("region", { name: "Orion" });
-    expect(guidance.textContent).toContain("turn clockwise 34° · tilt up 12°");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const more = screen.getByRole("region", { name: "More" });
+    const title = within(more).getByRole("region", { name: "Orion" });
+    expect(more.textContent).toContain("turn clockwise 34° · tilt up 12°");
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(within(guidance).queryByText(/pointing stale/i)).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(250));
     expect(within(guidance).getByText(/pointing stale/i)).toBeTruthy();
     expect(within(title).getByText(/pointing stale/i)).toBeTruthy();
-    expect(guidance.textContent).not.toMatch(/turn |tilt /i);
+    expect(more.textContent).not.toMatch(/turn |tilt /i);
     expect(title.textContent).not.toMatch(/turn |tilt /i);
     act(() => stream.emit({ ...LIVE, time: TIME + 5.25, pointing_seq: 10 }));
     expect(within(guidance).queryByText(/pointing stale/i)).toBeNull();
     expect(within(title).queryByText(/pointing stale/i)).toBeNull();
-    expect(guidance.textContent).toContain("turn clockwise 34° · tilt up 12°");
+    expect(more.textContent).toContain("turn clockwise 34° · tilt up 12°");
   });
 
   it("a live solve never replaces Testing's chart, and / keeps the live chart", async () => {
@@ -198,6 +202,7 @@ describe("the live console", () => {
     await act(async () => {});
     const stream = FakeEventSource.instances[0]!;
     act(() => stream.emit(LIVE));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     act(() =>
       stream.emit({
@@ -212,7 +217,11 @@ describe("the live console", () => {
     await act(() => vi.advanceTimersByTimeAsync(4000));
     await act(() => vi.advanceTimersByTimeAsync(250));
     expect(within(screen.getByRole("region", { name: /Target/ })).getByText(/pointing stale/i)).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "No match" })).getByText(/pointing stale/i)).toBeTruthy();
-    expect(screen.getByRole("region", { name: /Target/ }).textContent).not.toMatch(/turn |tilt /i);
+    expect(
+      within(within(screen.getByRole("region", { name: "More" })).getByRole("region", { name: "No match" })).getByText(
+        /pointing stale/i,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "More" }).textContent).not.toMatch(/turn |tilt /i);
   });
 });

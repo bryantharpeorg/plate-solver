@@ -127,15 +127,9 @@ export function GuidanceBlock({
           ) : (
             <p>Waiting for a live solve.</p>
           )}
-          {counted && guidance.turn_deg !== undefined && guidance.tilt_deg !== undefined && (
-            <p className="quiet">
-              turn {guidance.turn_deg >= 0 ? "clockwise" : "anticlockwise"} {Math.round(Math.abs(guidance.turn_deg))}° ·
-              tilt {guidance.tilt_deg >= 0 ? "up" : "down"} {Math.round(Math.abs(guidance.tilt_deg))}°
-            </p>
-          )}
         </>
       )}
-      <TrackControl session={session} onChange={onChange} />
+      <TrackControl session={session} onChange={onChange} readout={false} />
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <GoToControl session={session} onChange={onChange} label={`GoTo ${name}`} />

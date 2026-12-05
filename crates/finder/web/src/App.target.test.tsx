@@ -41,23 +41,26 @@ function serve(initial: Target | null = SESSION.target ?? null) {
 }
 
 describe("the page with a target", () => {
-  it("reads guidance, title, chart and legend, then the field line, field list and the rest", async () => {
+  it("reads guidance, chart and legend, field line and next targets, then the title and list in More", async () => {
     serve();
     const { container } = render(<App />);
     await act(async () => {});
     act(() => LiveSource.made[0]!.emit(live(SESSION)));
-    const title = await screen.findByRole("heading", { name: "Orion" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const more = within(screen.getByRole("region", { name: "More" }));
+    const title = more.getByRole("heading", { name: "Orion", level: 2 });
     const guidance = await screen.findByRole("region", { name: /Target/ });
     const chart = container.querySelector("figure.chart")!;
     const legend = screen.getByRole("group", { name: "Show on the chart" });
     const fieldLine = screen.getByText("In the field: M42 · M78 · M43 · 67 stars", { exact: true });
-    const field = screen.getByRole("heading", { name: "In the field" });
-    expect(before(guidance, title)).toBe(true);
-    expect(before(title, chart)).toBe(true);
+    const field = more.getByRole("heading", { name: "In the field" });
+    const next = screen.getByRole("heading", { name: "What to look at next" });
+    expect(before(guidance, chart)).toBe(true);
     expect(before(chart.querySelector("svg")!, legend)).toBe(true);
     expect(before(legend, fieldLine)).toBe(true);
-    expect(before(fieldLine, field)).toBe(true);
-    expect(before(field, screen.getByRole("heading", { name: "What to look at next" }))).toBe(true);
+    expect(before(fieldLine, next)).toBe(true);
+    expect(before(next, title)).toBe(true);
+    expect(before(title, field)).toBe(true);
     expect(container.querySelector('[data-target="M78"]')).toBeTruthy();
   });
 

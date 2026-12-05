@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { M8, M75, M78, SESSION, TIME } from "../test/targets";
 import type { ObservingSession } from "../useSession";
 import { GuidanceBlock } from "./GuidanceBlock";
+import { TurnTilt } from "./TurnTilt";
 
 // US1-S1–S6: exact display oracles from the spec and the explicit SESSION fixture.
 // Tenths round magnitudes half up, including 0.35 and readings that round to zero.
@@ -52,21 +53,15 @@ describe("the observer's push directions", () => {
     expect(block().textContent).toContain("pointing 2 min ago");
   });
 
-  it("keeps the old words quiet, after push and the away line", () => {
+  it("keeps the turn words quiet in TurnTilt and the away line after push", () => {
     const { rerender } = render(<GuidanceBlock session={SESSION} />);
+    render(<TurnTilt session={SESSION} />);
     const old = screen.getByText("turn clockwise 34° · tilt up 12°");
     expect(old.classList.contains("quiet")).toBe(true);
-    const push = block().querySelector("[data-push]")!;
-    expect(push).not.toBeNull();
-    expect(push.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     rerender(<GuidanceBlock session={{ ...SESSION, guidance: { ...SESSION.guidance!, separation_deg: 2.83 } }} />);
     const lines = [...block().querySelectorAll("[data-push], [data-away], p.quiet")].map((p) => p.textContent);
-    expect(lines).toEqual([
-      "right 33.6° · up 12.4°",
-      "2.8° away · pointing 2 min ago",
-      "turn clockwise 34° · tilt up 12°",
-    ]);
+    expect(lines).toEqual(["right 33.6° · up 12.4°", "2.8° away · pointing 2 min ago"]);
   });
 
   it("suppresses both new lines without directions or while stale, and restores both with directions", () => {

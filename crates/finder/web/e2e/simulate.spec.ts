@@ -129,6 +129,7 @@ test("a push reaches the chart in 2 s and a post-push preview in 5.5 s", async (
   await open(page);
   const chart = page.getByRole("img", { name: /^Chart of Live frame / });
   await expect(chart).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(preview(page)).toBeVisible();
   // The node sends a preview at most once every 5 s and the console never asks for one
   // (FR-013). A push just after a preview leaves the next one 5.0–5.25 s away, and only
@@ -188,8 +189,10 @@ test("stopped frames make M78 guidance and the chart stale within 6 s of mid-exp
 }) => {
   await open(page);
   const guidance = page.getByRole("region", { name: /^Target M78/ });
-  const header = page.locator('[aria-labelledby="pointing-title"]');
-  await expect(guidance).toContainText(/turn .*tilt /);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const more = page.getByRole("region", { name: "More", exact: true });
+  const header = more.locator('[aria-labelledby="pointing-title"]');
+  await expect(more).toContainText(/turn .*tilt /);
   await expect.poll(() => frames.length).toBeGreaterThan(0);
   await running(request, false);
   await expect
@@ -200,7 +203,7 @@ test("stopped frames make M78 guidance and the chart stale within 6 s of mid-exp
       { timeout: 6000, intervals: [50] },
     )
     .toBe(true);
-  await expect(guidance).not.toContainText(/\bturn\b|\btilt\b/i);
+  await expect(more).not.toContainText(/\bturn\b|\btilt\b/i);
   await expect(header).not.toContainText(/\bturn\b|\btilt\b/i);
   const read = await session(request);
   expect(read.site).toEqual({ lat_deg: 40, lon_deg: -75 });
@@ -267,6 +270,7 @@ test("the live chart and decoded preview obey the red-only night rule", async ({
   await open(page);
   await expect(page.getByRole("img", { name: /^Chart of Live frame / })).toBeVisible();
   await expect.poll(() => frames.length).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(preview(page)).toBeVisible();
   await decoded(page);
   // Negative control: the same live page in day mode must fail the pixel rule.

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { M31, M8, M75, M78, SESSION, TIME } from "../test/targets";
 import { useSession } from "../useSession";
 import { GuidanceBlock } from "./GuidanceBlock";
+import { TurnTilt } from "./TurnTilt";
+import type { ObservingSession } from "../api";
 
 // Oracles: explicit wire answers at 40° N, 75° W, 2026-01-16 02:00 UT.
 // Whole degrees and minute text are exact; the clock and device zone are external.
@@ -13,7 +15,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const block = () => screen.getByRole("region", { name: /Target/ });
-const noDirections = () => expect(block().textContent).not.toMatch(/turn |tilt /);
+const noDirections = () => {
+  expect(block().querySelector("[data-push]")).toBeNull();
+  expect(document.querySelector("[data-turn-tilt]")?.textContent).toBe("");
+};
+function guidance(session: ObservingSession) {
+  return (
+    <>
+      <GuidanceBlock session={session} />
+      <div data-turn-tilt>
+        <TurnTilt session={session} />
+      </div>
+    </>
+  );
+}
 
 function SharedGuidance() {
   const { session } = useSession();
@@ -24,7 +39,7 @@ describe("the guidance block", () => {
   it("names M78 and its class and reads the rounded turn, tilt and pointing age", () => {
     vi.useFakeTimers();
     vi.setSystemTime(TIME * 1000);
-    render(<GuidanceBlock session={SESSION} />);
+    render(guidance(SESSION));
     expect(block().textContent).toContain("M78");
     expect(block().textContent).toContain("Reflection nebula");
     expect(block().textContent).toContain("Pointable");
@@ -35,14 +50,12 @@ describe("the guidance block", () => {
   });
 
   it("uses anticlockwise and down for negative directions", () => {
-    render(
-      <GuidanceBlock session={{ ...SESSION, guidance: { class: "pointable", turn_deg: -33.6, tilt_deg: -12.4 } }} />,
-    );
+    render(guidance({ ...SESSION, guidance: { class: "pointable", turn_deg: -33.6, tilt_deg: -12.4 } }));
     expect(screen.getByText("turn anticlockwise 34° · tilt down 12°")).toBeTruthy();
   });
 
   it("prompts for a solved frame when pointable without a pointing", () => {
-    render(<GuidanceBlock session={{ ...SESSION, pointing: null, guidance: { class: "pointable" } }} />);
+    render(guidance({ ...SESSION, pointing: null, guidance: { class: "pointable" } }));
     expect(screen.getByText(/Waiting for a live solve/)).toBeTruthy();
     noDirections();
   });
@@ -57,18 +70,16 @@ describe("the guidance block", () => {
       return native.call(this, "en-GB", { ...options, timeZone: "America/New_York" });
     });
     render(
-      <GuidanceBlock
-        session={{
-          ...SESSION,
-          target: M8,
-          guidance: {
-            class: "below_horizon",
-            rise: Date.parse("2026-01-16T11:36:42Z") / 1000,
-            transit: Date.parse("2026-01-16T15:13:18Z") / 1000,
-            set: Date.parse("2026-01-16T18:50:54Z") / 1000,
-          },
-        }}
-      />,
+      guidance({
+        ...SESSION,
+        target: M8,
+        guidance: {
+          class: "below_horizon",
+          rise: Date.parse("2026-01-16T11:36:42Z") / 1000,
+          transit: Date.parse("2026-01-16T15:13:18Z") / 1000,
+          set: Date.parse("2026-01-16T18:50:54Z") / 1000,
+        },
+      }),
     );
     expect(block().textContent).toMatch(/M8[\s\S]*below the horizon/i);
     const times = [...block().querySelectorAll("time")].map((t) => t.textContent);
@@ -78,11 +89,7 @@ describe("the guidance block", () => {
   });
 
   it("handles too low and a target that never reaches the minimum altitude", () => {
-    render(
-      <GuidanceBlock
-        session={{ ...SESSION, target: M8, guidance: { class: "too_low", never: true, transit: TIME + 3600 } }}
-      />,
-    );
+    render(guidance({ ...SESSION, target: M8, guidance: { class: "too_low", never: true, transit: TIME + 3600 } }));
     expect(block().textContent).toMatch(/M8 · too low/);
     expect(block().textContent).toMatch(/under your 15°/);
     expect(block().textContent).toMatch(/never reaches 15°/i);
@@ -92,9 +99,7 @@ describe("the guidance block", () => {
 
   it("refuses M75 within 15° of the Sun and shows no directions or times", () => {
     render(
-      <GuidanceBlock
-        session={{ ...SESSION, target: M75, guidance: { class: "sun_guard", turn_deg: 3, tilt_deg: 4, rise: TIME } }}
-      />,
+      guidance({ ...SESSION, target: M75, guidance: { class: "sun_guard", turn_deg: 3, tilt_deg: 4, rise: TIME } }),
     );
     expect(block().textContent).toContain("The console will not point within 15° of the Sun.");
     noDirections();
@@ -103,14 +108,12 @@ describe("the guidance block", () => {
 
   it("asks for a site and links to Start, without directions or times", () => {
     render(
-      <GuidanceBlock
-        session={{
-          ...SESSION,
-          site: null,
-          target: { ...M78, id: "NGC 1976", messier: "M42" },
-          guidance: { class: "no_site" },
-        }}
-      />,
+      guidance({
+        ...SESSION,
+        site: null,
+        target: { ...M78, id: "NGC 1976", messier: "M42" },
+        guidance: { class: "no_site" },
+      }),
     );
     expect(block().textContent).toMatch(/site is needed/i);
     expect(screen.getByRole("link", { name: /Set your site/ }).getAttribute("href")).toBe("/start");

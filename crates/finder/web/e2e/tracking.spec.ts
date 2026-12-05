@@ -95,6 +95,7 @@ test.afterAll(async ({ request }) => {
 });
 
 test("Tracking M42: guidance rounds the session error, field rotation and longest exposure", async ({ page }) => {
+  await page.getByRole("button", { name: "More", exact: true }).click();
   // Read an actual poll received by this page, so the three expectations come
   // from the same session snapshot that React displays, even while it tracks.
   const response = await page.waitForResponse(async (response) => {
@@ -111,7 +112,7 @@ test("Tracking M42: guidance rounds the session error, field rotation and longes
   expect(typeof readout.longest_exposure_s).toBe("number"); // M42 has nonzero rotation here.
   const exposure = readout.longest_exposure_s as number;
   expect(exposure).toBeGreaterThan(0);
-  const block = page.getByRole("region", { name: /^Target M42/ }).getByRole("region", { name: "Track", exact: true });
+  const block = page.getByRole("region", { name: "More", exact: true });
   const value = (label: string) => block.getByText(label, { exact: true }).locator("..").locator("dd");
   await expect(value("Tracking error (RMS, last minute)")).toHaveText(`${Math.round(readout.rms_arcsec)}″`);
   await expect(value("Field rotation")).toHaveText(`${readout.field_rotation_deg_per_min.toFixed(2)}°/min`);
@@ -119,7 +120,8 @@ test("Tracking M42: guidance rounds the session error, field rotation and longes
 });
 
 test("M42 tracked in night mode has no off-red pixel", async ({ page, request }) => {
-  const block = page.getByRole("region", { name: /^Target M42/ }).getByRole("region", { name: "Track", exact: true });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const block = page.getByRole("region", { name: "More", exact: true });
   await expect(block.getByText("Longest exposure (1 px smear)", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: /^Chart of Live frame / })).toBeVisible();
   // Negative control: this exact scanner must reject the day edition while tracking.
@@ -129,7 +131,9 @@ test("M42 tracked in night mode has no off-red pixel", async ({ page, request })
   await expect(night).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
   await page.waitForTimeout(1500); // 012's allowance for the chart's ink-in animation.
-  await expect(block.getByRole("switch", { name: "Track", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("region", { name: "Track", exact: true }).getByRole("switch", { name: "Track", exact: true }),
+  ).toBeChecked();
   expect((await session(request)).track?.state).toBe("tracking");
   const png = await page.screenshot({ fullPage: true, path: test.info().outputPath("tracking-night.png") });
   expect(await offRed(page, png)).toBe(0);
