@@ -100,7 +100,7 @@ describe("the guidance block", () => {
     expect(block().querySelector("time")).toBeNull();
   });
 
-  it("asks for a site and links to Setup, without directions or times", () => {
+  it("asks for a site and links to Start, without directions or times", () => {
     render(
       <GuidanceBlock
         session={{
@@ -112,7 +112,7 @@ describe("the guidance block", () => {
       />,
     );
     expect(block().textContent).toMatch(/site is needed/i);
-    expect(screen.getByRole("link", { name: /Set your site/ }).getAttribute("href")).toBe("/setup");
+    expect(screen.getByRole("link", { name: /Set your site/ }).getAttribute("href")).toBe("/start");
     noDirections();
     expect(block().querySelector("time")).toBeNull();
   });

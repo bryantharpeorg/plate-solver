@@ -52,7 +52,7 @@ export function GuidanceBlock({
         <p>
           A site is needed.{" "}
           <a
-            href="/setup"
+            href="/start"
             className="link"
             onClick={(e) => {
               if (!onSetup || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -62,7 +62,7 @@ export function GuidanceBlock({
           >
             Set your site
           </a>{" "}
-          in Setup.
+          on Start.
         </p>
       ) : guidance.class === "below_horizon" || guidance.class === "too_low" ? (
         <>

@@ -30,7 +30,7 @@ interface Props {
   night: boolean;
   onFrame: () => void;
   onTarget: () => void;
-  onSite: () => void;
+  onSite?: () => void;
   onNight: (on: boolean) => void;
   onSetup: () => void;
   onHome: () => void;
@@ -108,16 +108,18 @@ export function TopBar({
           <Reticle size={17} />
           <span className="hidden sm:inline">Target</span>
         </button>
-        <button
-          type="button"
-          className={`chip px-2.5 ${mount ? "max-[380px]:hidden" : ""}`}
-          onClick={onSite}
-          aria-label={site ? `Site ${siteText(site)}` : "Set your site"}
-        >
-          <Pin size={17} />
-          <span className="hidden sm:inline">{site ? siteText(site) : "Set site"}</span>
-          {site && <span className="sm:hidden">{Math.round(site.lat)}°</span>}
-        </button>
+        {onSite && (
+          <button
+            type="button"
+            className={`chip px-2.5 ${mount ? "max-[380px]:hidden" : ""}`}
+            onClick={onSite}
+            aria-label={site ? `Site ${siteText(site)}` : "Set your site"}
+          >
+            <Pin size={17} />
+            <span className="hidden sm:inline">{site ? siteText(site) : "Set site"}</span>
+            {site && <span className="sm:hidden">{Math.round(site.lat)}°</span>}
+          </button>
+        )}
         <a
           href="/setup"
           className="chip"

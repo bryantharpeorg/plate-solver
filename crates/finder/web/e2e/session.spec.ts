@@ -140,7 +140,6 @@ test("a site saved on the phone reaches a separate laptop and ranks its suggesti
       return url.pathname === "/api/similar" && url.searchParams.get("lat") === "40";
     });
     await openConsole(other);
-    await expect(other.getByRole("button", { name: "Site 40.0° N", exact: true })).toBeVisible();
     expect(await other.evaluate(() => localStorage.getItem("finder.site"))).toBeNull();
 
     const ranked = await response;

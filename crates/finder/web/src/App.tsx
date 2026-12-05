@@ -212,7 +212,7 @@ export function App() {
         night={night}
         onFrame={() => setPicker(true)}
         onTarget={() => setTargetSheet(true)}
-        onSite={() => navigate("/setup")}
+        onSite={loaded && !kind ? () => navigate("/start") : undefined}
         onSetup={() => navigate("/setup")}
         onHome={() => navigate("/start")}
         setup={path === "/setup"}
@@ -264,7 +264,7 @@ export function App() {
                 <GuidanceBlock
                   session={liveSession}
                   stale={stale}
-                  onSetup={() => navigate("/setup")}
+                  onSetup={() => navigate("/start")}
                   onChange={changed}
                 />
               </div>
@@ -345,7 +345,7 @@ export function App() {
                   site={site}
                   minAlt={session.min_alt_deg}
                   rotation={rotation}
-                  onSetSite={() => navigate("/setup")}
+                  onSetSite={() => navigate("/start")}
                 />
                 <SurveyView pointing={report.pointing} />
               </div>
