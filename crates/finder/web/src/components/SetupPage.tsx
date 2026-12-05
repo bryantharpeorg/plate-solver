@@ -1,10 +1,9 @@
-// The atlas's front matter: the site and minimum altitude shared by every device.
+// The Settings page edits the shared observing session.
 import { useEffect, useState } from "react";
-import { Field, SiteSection } from "./SiteSection";
+import { Field } from "./SiteSection";
 import type { ObservingSession, SessionEdit } from "../useSession";
 import { useLive } from "../useLive";
 import { AimTap } from "./AimTap";
-import { FieldWarning } from "./FieldWarning";
 import { ScopeNodeSection } from "./ScopeNodeSection";
 import { MountSection } from "./MountSection";
 import { ImagingCameraSection } from "./ImagingCameraSection";
@@ -103,8 +102,6 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
         </div>
       </header>
 
-      <SiteSection session={session} put={put} />
-
       <section aria-labelledby="setup-alt-title" className="space-y-3">
         <h2 id="setup-alt-title" className="section-title">
           Minimum altitude
@@ -162,7 +159,6 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
       <ScopeNodeSection session={session} live={live} />
       <MountSection session={session} onChange={onChange} />
       <ImagingCameraSection session={session} put={put} />
-      <FieldWarning field={session.field} />
       <AimTap session={session} live={live} />
       <RecordingSection session={session} onChange={onChange} />
       {mcp !== undefined && <McpSection status={mcp} />}

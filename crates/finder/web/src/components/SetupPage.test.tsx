@@ -5,12 +5,19 @@ import { App } from "../App";
 import { ORION2, SIMILAR_M42 } from "../test/fixtures";
 import { NextTargets } from "./NextTargets";
 import { SetupPage } from "./SetupPage";
+import { SiteSection } from "./SiteSection";
 
 // Oracles: US6's exact ranges and the saved M42 suggestions at 40° N, 75° W.
 const SESSION = { site: { lat_deg: 40, lon_deg: -75 }, min_alt_deg: 15, target: null };
 function open(session: { site: typeof SESSION.site | null; min_alt_deg: number } = SESSION) {
   const put = vi.fn(async () => {});
   render(<SetupPage session={session} put={put} onBack={() => {}} />);
+  return put;
+}
+
+function openSite(session: { site: typeof SESSION.site | null; min_alt_deg: number } = SESSION) {
+  const put = vi.fn(async () => {});
+  render(<SiteSection session={session} put={put} />);
   return put;
 }
 
@@ -50,7 +57,7 @@ describe("Setup", () => {
     ["0", "181"],
     ["", "0"],
   ])("refuses site %s, %s and explains both ranges", (lat, lon) => {
-    const put = open();
+    const put = openSite();
     fireEvent.change(screen.getByLabelText("Latitude"), { target: { value: lat } });
     fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: lon } });
     fireEvent.click(screen.getByRole("button", { name: "Save site" }));
@@ -59,7 +66,7 @@ describe("Setup", () => {
   });
 
   it("saves typed coordinates with the session's wire names and forgets them", async () => {
-    const put = open();
+    const put = openSite();
     fireEvent.change(screen.getByLabelText("Latitude"), { target: { value: "-90" } });
     fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "180" } });
     fireEvent.click(screen.getByRole("button", { name: "Save site" }));
@@ -77,7 +84,7 @@ describe("Setup", () => {
         getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 51.4779, longitude: -0.0015 } }),
       },
     });
-    const put = open({ site: null, min_alt_deg: 15 });
+    const put = openSite({ site: null, min_alt_deg: 15 });
     fireEvent.click(screen.getByRole("button", { name: "Use this device's location" }));
     expect((screen.getByLabelText("Latitude") as HTMLInputElement).value).toBe("51.478");
     expect((screen.getByLabelText("Longitude") as HTMLInputElement).value).toBe("-0.002");
@@ -88,7 +95,7 @@ describe("Setup", () => {
 
   it("explains when the device cannot share its location", () => {
     vi.stubGlobal("isSecureContext", false);
-    open();
+    openSite();
     fireEvent.click(screen.getByRole("button", { name: "Use this device's location" }));
     expect(screen.getByRole("status").textContent).toMatch(/HTTPS.*Enter it by hand/);
   });
@@ -101,7 +108,7 @@ describe("Setup", () => {
           fail({ message: "Permission denied" }),
       },
     });
-    open();
+    openSite();
     fireEvent.click(screen.getByRole("button", { name: "Use this device's location" }));
     expect(screen.getByRole("status").textContent).toContain("No location: Permission denied. Enter it by hand.");
   });
@@ -182,8 +189,9 @@ describe("Setup", () => {
     );
     render(<App />);
     expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
-    await waitFor(() => expect((screen.getByLabelText("Latitude") as HTMLInputElement).value).toBe("40"));
-    expect((screen.getByRole("textbox", { name: "Minimum altitude" }) as HTMLInputElement).value).toBe("30");
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "Minimum altitude" }) as HTMLInputElement).value).toBe("30"),
+    );
   });
 
   it("labels every down M42 suggestion below the supplied 30° minimum in readable ink", async () => {
