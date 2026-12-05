@@ -2008,6 +2008,7 @@ US2:
   consumes: {US1: [crates/finder/web/src/test/observe.ts::observe]}
   implements: [FR-004, FR-005]
   concurrent_with: [US3, US5, US6, US8, US10, US11, US18]
+  persona: ergo-implementer
 US3:
   depends_on: []
   depends_on_merged: [US1]
@@ -2019,6 +2020,7 @@ US7:
   depends_on_merged: [US1]
   consumes: {US1: [crates/finder/web/src/test/observe.ts::aimed]}
   implements: [FR-013, FR-014, FR-033]
+  persona: ergo-implementer
 US10:
   depends_on: []
   depends_on_merged: [US1]
@@ -2037,6 +2039,7 @@ US8:
   consumes: {US7: [crates/finder/web/src/components/GuidanceBlock.tsx]}
   implements: [FR-015, FR-016, FR-017, FR-018, FR-019]
   concurrent_with: [US2, US3, US5, US10]
+  persona: ergo-implementer
 US6:
   depends_on: []
   depends_on_merged: [US5, US8]
@@ -2049,17 +2052,20 @@ US18:
   consumes: {US5: [crates/finder/web/src/components/Pointing.tsx::FieldLine], US8: [crates/finder/web/src/components/GoToControl.tsx::GoToControl], US9: [crates/finder/web/src/api.ts::GoToDestination]}
   implements: [FR-020, FR-021, FR-022, FR-023, FR-024, FR-034]
   concurrent_with: [US2, US6, US10, US11]
+  persona: ergo-implementer
 US11:
   depends_on: []
   depends_on_merged: [US6, US9, US10]
   consumes: {US6: [crates/finder/web/src/components/ObserveMore.tsx::ObserveMore], US9: [crates/finder/src/api.rs::edit_session], US10: [crates/finder/web/src/components/ActivityBanner.tsx::ActivityBanner]}
   implements: [FR-027, FR-028]
   concurrent_with: [US2, US18]
+  persona: ergo-implementer
 US12:
   depends_on: []
   depends_on_merged: [US2, US6, US7, US10, US11]
   consumes: {US2: [crates/finder/web/src/components/Chart.tsx], US6: [crates/finder/web/src/components/ObserveMore.tsx::ObserveMore], US7: [crates/finder/web/src/components/GuidanceBlock.tsx], US10: [crates/finder/web/src/components/ActivityBanner.tsx::ActivityBanner], US11: [crates/finder/web/src/App.tsx::App]}
   implements: [FR-029]
+  persona: ergo-implementer
 ```
 
 The graph opts in to Ergane 272 (D-086): every story declares `consumes`, and each edge is a
