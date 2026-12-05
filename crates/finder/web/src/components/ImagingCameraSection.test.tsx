@@ -60,7 +60,8 @@ describe("Setup's imaging camera", () => {
     vi.stubGlobal("fetch", fetch);
     render(<App />);
     await screen.findByRole("region", { name: "Track" });
-    expect(screen.queryByText(/Longest exposure/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(within(screen.getByRole("region", { name: "More" })).queryByText(/Longest exposure/)).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Save imaging camera" }));
@@ -71,9 +72,10 @@ describe("Setup's imaging camera", () => {
       body: JSON.stringify({ imaging_camera: { width_mm: 23.5, height_mm: 15.6, pitch_um: 3.76 } }),
     });
     fireEvent.click(screen.getByRole("link", { name: "Back to console" }));
-    const track = screen.getByRole("region", { name: "Track" });
-    expect(track.textContent).toContain("Longest exposure (1 px smear)");
-    expect(track.textContent).toContain("3.7 s");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const more = screen.getByRole("region", { name: "More" });
+    expect(more.textContent).toContain("Longest exposure (1 px smear)");
+    expect(more.textContent).toContain("3.7 s");
   });
 
   it.each([

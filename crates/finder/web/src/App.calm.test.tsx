@@ -111,6 +111,7 @@ describe("the live console's star hold", () => {
     mark(container, false);
     await emit(2, true);
     mark(container, true);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     const names = namedLine()!.textContent;
     expect(names).toBe(ORION2.stars[0]!.name);
     await emit(3, false);
@@ -124,6 +125,7 @@ describe("the live console's star hold", () => {
     render(<App />);
     await act(async () => {});
     await emit(0, true);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(namedLine()!.textContent).toBe(ORION2.stars[0]!.name);
     for (let i = 1; i <= 3; i++) {
       await emit(i, false);

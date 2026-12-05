@@ -1,5 +1,5 @@
 import { V } from "./test/frame";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { LiveReport, ObservingSession } from "./api";
@@ -102,6 +102,7 @@ describe("the turned live page", () => {
       ),
     ).toBe(true);
     expect(container.querySelector<HTMLElement>("div")!.style.getPropertyValue("--chart-aspect")).toBe("0.75");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     const preview = screen.getByRole("img", { name: /preview/i });
     expect((preview.parentElement as HTMLElement)!.style.getPropertyValue("aspect-ratio")).toBe("0.75 / 1");
   });
