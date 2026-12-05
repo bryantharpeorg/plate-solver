@@ -59,13 +59,13 @@ afterEach(() => {
 });
 
 describe("Setup recording (025 US3)", () => {
-  it("places one quiet Recording region immediately after Aim point and starts a recording", async () => {
+  it("places one quiet Recording region immediately after Imaging camera and starts a recording", async () => {
     const fetch = answer({ ...SESSION, recording: RECORDING });
     setup();
     expect(screen.getAllByRole("region", { name: "Recording" })).toHaveLength(1);
-    const aim = screen.getByRole("region", { name: "Aim point" });
-    expect(aim.compareDocumentPosition(region()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(aim.nextElementSibling).toBe(region());
+    const camera = screen.getByRole("region", { name: "Imaging camera" });
+    expect(camera.compareDocumentPosition(region()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(camera.nextElementSibling).toBe(region());
     const recording = within(region());
     expect(recording.queryByRole("status")).toBeNull();
     expect(recording.queryByRole("alert")).toBeNull();

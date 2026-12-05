@@ -115,7 +115,7 @@ test.afterAll(async ({ request }) => {
   await post(request, "/api/model/reset", { what: "night" });
 });
 
-test("one sync on Setup: Second sync slews, solves, and displays the base tilt", async ({ page, request, frames }) => {
+test("one sync on Start: Second sync slews, solves, and displays the base tilt", async ({ page, request, frames }) => {
   test.setTimeout(120_000);
   expect(
     (
@@ -129,7 +129,7 @@ test("one sync on Setup: Second sync slews, solves, and displays the base tilt",
     ).ok(),
   ).toBe(true);
   await post(request, "/api/sim/telescope", { alt_deg: 50, az_deg: 120 });
-  await open(page, "/setup");
+  await open(page);
   const preview = page.getByRole("img", { name: /^Live preview, frame / });
   await expect(preview).toBeVisible();
   await post(request, "/api/sim/frames", { running: false });
@@ -152,12 +152,16 @@ test("one sync on Setup: Second sync slews, solves, and displays the base tilt",
   await post(request, "/api/model/reset", { what: "night" });
   await expect.poll(async () => (await session(request)).model?.syncs).toBe(1);
   expect((await session(request)).model?.base_tilt).toBeUndefined();
-  const model = page.getByRole("region", { name: "Mount and pointing model" });
+  await open(page, "/start");
+  const improve = page.getByRole("region", { name: "Improve GoTo", exact: true });
+  const header = improve.getByRole("button", { name: "Improve GoTo", exact: true });
+  if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+  const model = improve.getByRole("region", { name: "Mount and pointing model", exact: true });
   await expect(model.getByText("1 sync", { exact: true })).toBeVisible();
   const before = (await truth(request)).eyepiece;
   await model.getByRole("button", { name: "Second sync", exact: true }).click();
   await expect.poll(async () => (await session(request)).mount?.moving).toBe(true);
-  await exposedStop(page); // Setup's top bar during the second-sync slew.
+  await exposedStop(page); // Start's top bar during the second-sync slew.
   await expect.poll(async () => (await session(request)).goto?.state, { timeout: 90_000 }).toBe("done");
   const after = await session(request);
   expect(after.model!.syncs).toBeGreaterThanOrEqual(2);

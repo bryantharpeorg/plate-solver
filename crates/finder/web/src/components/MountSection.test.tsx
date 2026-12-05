@@ -3,13 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ObservingSession } from "../api";
 import captured from "../test/fixtures/session-two-syncs.json";
 import { MountSection } from "./MountSection";
-import { SetupPage } from "./SetupPage";
 
 // Oracle: true simulator base is 1° toward 130°, with two syncs >=90° apart.
 // Display tolerances: 0.1° magnitude and 2° direction; RMS rounds to 0.1″.
 afterEach(() => vi.unstubAllGlobals());
-describe("Setup's mount and pointing model", () => {
-  it("shows the two-sync base tilt, RMS and count inside Setup", () => {
+describe("the mount and pointing model", () => {
+  it("shows the two-sync base tilt, RMS and count in its section", () => {
     vi.stubGlobal(
       "EventSource",
       class {
@@ -18,7 +17,7 @@ describe("Setup's mount and pointing model", () => {
         close() {}
       },
     );
-    render(<SetupPage session={captured as ObservingSession} put={async () => {}} onBack={() => {}} />);
+    render(<MountSection session={captured as ObservingSession} />);
     const tilt = screen.getByText(/base tilt [\d.]+° toward [\d.]+°/);
     const values = tilt.textContent!.match(/base tilt ([\d.]+)° toward ([\d.]+)°/)!;
     expect(Math.abs(Number(values[1]) - 1)).toBeLessThanOrEqual(0.1);

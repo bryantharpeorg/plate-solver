@@ -1,11 +1,10 @@
-// The aim point's source on Setup (032 US6-S7). Oracle: the stated words,
+// The aim point's source (032 US6-S7). Oracle: the stated words,
 // compared exactly, with the coordinates line and the section's roles unchanged.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ObservingSession } from "../api";
 import { useSession } from "../useSession";
 import { AimTap } from "./AimTap";
-import { SetupPage } from "./SetupPage";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,7 +44,7 @@ describe("the aim point's source", () => {
   });
 });
 
-describe("Setup fed by useSession", () => {
+describe("AimTap fed by useSession", () => {
   it("keeps the aim's source and the imaging relation", async () => {
     const session = {
       site: null,
@@ -75,8 +74,8 @@ describe("Setup fed by useSession", () => {
       },
     );
     function Page() {
-      const { session: read, put } = useSession();
-      return <SetupPage session={read} put={put} onBack={() => {}} />;
+      const { session: read } = useSession();
+      return <AimTap session={read} live={null} />;
     }
     render(<Page />);
     await waitFor(() =>
