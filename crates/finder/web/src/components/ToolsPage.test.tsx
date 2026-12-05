@@ -53,10 +53,10 @@ function serve(nodePaired: boolean) {
                 : { status: "ok", version: "test", database: { catalog: "hip", stars: 1 }, samples: 1 };
     return new Response(JSON.stringify(body));
   });
-  window.history.pushState(null, "", "/setup");
+  window.history.pushState(null, "", "/settings");
 }
 
-it("US5-S5: opens Tools from Setup with a paired scope node and returns to the console", async () => {
+it("US5-S5: opens Tools from Settings with a paired scope node and returns to the console", async () => {
   serve(true);
   render(<App />);
   const tools = await screen.findByRole("link", { name: "Tools" });
@@ -69,10 +69,10 @@ it("US5-S5: opens Tools from Setup with a paired scope node and returns to the c
   expect(window.location.pathname).toBe("/");
 });
 
-it("US5-S6: Setup has no Tools link without a paired scope node", async () => {
+it("US5-S6: Settings has no Tools link without a paired scope node", async () => {
   serve(false);
   render(<App />);
-  await screen.findByRole("heading", { name: "Setup", level: 1 });
+  await screen.findByRole("heading", { name: "Settings", level: 1 });
   await waitFor(() =>
     expect((screen.getByRole("textbox", { name: "Minimum altitude" }) as HTMLInputElement).value).toBe("30"),
   );

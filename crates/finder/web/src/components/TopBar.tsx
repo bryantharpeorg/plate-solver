@@ -121,7 +121,7 @@ export function TopBar({
           </button>
         )}
         <a
-          href="/setup"
+          href="/settings"
           className="chip"
           aria-current={setup ? "page" : undefined}
           onClick={(e) => {
@@ -130,7 +130,7 @@ export function TopBar({
             onSetup();
           }}
         >
-          Setup
+          Settings
         </a>
         <PageBar {...pages} />
         <div

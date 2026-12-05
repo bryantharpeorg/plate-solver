@@ -61,7 +61,7 @@ describe("Setup's imaging camera", () => {
     render(<App />);
     await screen.findByRole("region", { name: "Track" });
     expect(screen.queryByText(/Longest exposure/)).toBeNull();
-    fireEvent.click(screen.getByRole("link", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Save imaging camera" }));
     await screen.findByText("Imaging camera saved.");
