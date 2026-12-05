@@ -95,6 +95,7 @@ test.afterAll(async ({ request }) => {
 });
 
 test("Tracking M42: guidance rounds the session error, field rotation and longest exposure", async ({ page }) => {
+  await page.getByRole("button", { name: "More", exact: true }).click();
   // Read an actual poll received by this page, so the three expectations come
   // from the same session snapshot that React displays, even while it tracks.
   const response = await page.waitForResponse(async (response) => {
@@ -111,8 +112,8 @@ test("Tracking M42: guidance rounds the session error, field rotation and longes
   expect(typeof readout.longest_exposure_s).toBe("number"); // M42 has nonzero rotation here.
   const exposure = readout.longest_exposure_s as number;
   expect(exposure).toBeGreaterThan(0);
-  const block = page.getByRole("region", { name: /^Target M42/ }).getByRole("region", { name: "Track", exact: true });
-  const value = (label: string) => block.getByText(label, { exact: true }).locator("..").locator("dd");
+  const more = page.getByRole("region", { name: "More", exact: true });
+  const value = (label: string) => more.getByText(label, { exact: true }).locator("..").locator("dd");
   await expect(value("Tracking error (RMS, last minute)")).toHaveText(`${Math.round(readout.rms_arcsec)}″`);
   await expect(value("Field rotation")).toHaveText(`${readout.field_rotation_deg_per_min.toFixed(2)}°/min`);
   await expect(value("Longest exposure (1 px smear)")).toHaveText(`${exposure.toFixed(1)} s`);
@@ -120,7 +121,9 @@ test("Tracking M42: guidance rounds the session error, field rotation and longes
 
 test("M42 tracked in night mode has no off-red pixel", async ({ page, request }) => {
   const block = page.getByRole("region", { name: /^Target M42/ }).getByRole("region", { name: "Track", exact: true });
-  await expect(block.getByText("Longest exposure (1 px smear)", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const more = page.getByRole("region", { name: "More", exact: true });
+  await expect(more.getByText("Longest exposure (1 px smear)", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: /^Chart of Live frame / })).toBeVisible();
   // Negative control: this exact scanner must reject the day edition while tracking.
   expect(await offRed(page, await page.screenshot({ fullPage: true }))).toBeGreaterThan(100_000);

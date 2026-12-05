@@ -52,7 +52,7 @@ export function Pointing({
           </PageLink>
         </>
       )}
-      {holdingHere && <TrackControl session={session} onChange={onChange} />}
+      {holdingHere && <TrackControl session={session} onChange={onChange} readout={false} />}
     </section>
   );
 }

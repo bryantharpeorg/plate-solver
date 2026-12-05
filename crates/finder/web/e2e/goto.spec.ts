@@ -130,6 +130,7 @@ test("one sync on Start: Second sync slews, solves, and displays the base tilt",
   ).toBe(true);
   await post(request, "/api/sim/telescope", { alt_deg: 50, az_deg: 120 });
   await open(page);
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const preview = page.getByRole("img", { name: /^Live preview, frame / });
   await expect(preview).toBeVisible();
   await post(request, "/api/sim/frames", { running: false });

@@ -19,15 +19,21 @@ export function recenterOffered(session: ObservingSession): boolean {
   );
 }
 
-export function TrackControl({ session, onChange }: { session: ObservingSession; onChange?: () => void }) {
+export function TrackControl({
+  session,
+  onChange,
+  readout = true,
+}: {
+  session: ObservingSession;
+  onChange?: () => void;
+  readout?: boolean;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { track } = session;
   useEffect(() => setError(null), [session.target?.id, track?.state, track?.ended_reason]);
   if (!session.mount?.connected) return null;
   const on = track?.wanted === true && track.state !== "off";
-  const readout = on ? track?.readout : undefined;
-  const exposure = session.imaging_camera ? readout?.longest_exposure_s : undefined;
   const target = track?.target ?? session.target;
   const change = async (next: boolean) => {
     setPending(true);
@@ -81,28 +87,37 @@ export function TrackControl({ session, onChange }: { session: ObservingSession;
           </p>
         )}
       </div>
-      {readout && (
-        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <div>
-            <dt className="text-ink-2">Tracking error (RMS, last minute)</dt>
-            <dd>{Math.round(readout.rms_arcsec)}″</dd>
-          </div>
-          <div>
-            <dt className="text-ink-2">Field rotation</dt>
-            <dd>{readout.field_rotation_deg_per_min.toFixed(2)}°/min</dd>
-          </div>
-          {exposure !== undefined && (
-            <div>
-              <dt className="text-ink-2">Longest exposure (1 px smear)</dt>
-              <dd>{exposure === "no limit" ? exposure : `${exposure.toFixed(1)} s`}</dd>
-            </div>
-          )}
-        </dl>
-      )}
+      {readout && <TrackReadout session={session} />}
       {!on && track?.ended_reason && (
         <p role="status">Tracking ended: {END_REASON[track.ended_reason] ?? track.ended_reason}.</p>
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+export function TrackReadout({ session }: { session: ObservingSession }) {
+  const { track } = session;
+  const on = track?.wanted === true && track.state !== "off";
+  const readout = on ? track?.readout : undefined;
+  const exposure = session.imaging_camera ? readout?.longest_exposure_s : undefined;
+  if (!session.mount?.connected || !readout) return null;
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <div>
+        <dt className="text-ink-2">Tracking error (RMS, last minute)</dt>
+        <dd>{Math.round(readout.rms_arcsec)}″</dd>
+      </div>
+      <div>
+        <dt className="text-ink-2">Field rotation</dt>
+        <dd>{readout.field_rotation_deg_per_min.toFixed(2)}°/min</dd>
+      </div>
+      {exposure !== undefined && (
+        <div>
+          <dt className="text-ink-2">Longest exposure (1 px smear)</dt>
+          <dd>{exposure === "no limit" ? exposure : `${exposure.toFixed(1)} s`}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

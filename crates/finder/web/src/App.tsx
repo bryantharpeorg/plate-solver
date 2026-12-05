@@ -3,14 +3,12 @@ import { postMotion } from "./api";
 import { useCalm } from "./calm";
 import { ActivityBanner } from "./components/ActivityBanner";
 import { Chart, DEFAULT_LAYERS, type Layers } from "./components/Chart";
-import { ChartHeader } from "./components/ChartHeader";
-import { FieldList } from "./components/FieldList";
 import { observeGoTo } from "./components/GoToCard";
 import { GuidanceBlock } from "./components/GuidanceBlock";
 import { ImagingPage } from "./components/ImagingPage";
-import { LivePreview } from "./components/LivePreview";
 import { MountSkyBanner } from "./components/MountSkyBanner";
 import { NextTargets } from "./components/NextTargets";
+import { ObserveMore } from "./components/ObserveMore";
 import { PageLink } from "./components/PageLink";
 import { FieldLine, Pointing } from "./components/Pointing";
 import { SetupPage } from "./components/SetupPage";
@@ -260,16 +258,6 @@ export function App() {
                 onNavigate={navigate}
               />
             )}
-            {session.target && report && (
-              <div className="space-y-3 sm:space-y-4 lg:col-start-1 lg:row-start-2">
-                <ChartHeader
-                  report={report}
-                  label={label}
-                  sigma={session.camera_settings?.sigma ?? 8}
-                  stale={showLive && stale}
-                />
-              </div>
-            )}
 
             {!showLive && session.target && (
               <div className={`space-y-3 lg:col-span-2 ${session.target ? "lg:row-start-2" : "lg:row-start-1"}`}>
@@ -297,14 +285,6 @@ export function App() {
                       session={liveSession}
                     />
                   )}
-                  {showLive && (
-                    <LivePreview
-                      seq={previewSeq}
-                      width={live?.report.width}
-                      height={live?.report.height}
-                      rotation={rotation}
-                    />
-                  )}
                 </div>
               </div>
             )}
@@ -314,7 +294,6 @@ export function App() {
                 className={`space-y-3 pt-3 lg:col-start-1 ${session.target ? "lg:row-start-3" : "lg:row-start-2"} lg:pt-0`}
               >
                 {!slewing && <FieldLine report={report} stars={live?.stars ?? 0} />}
-                <FieldList report={report} live={showLive} selected={reference?.id ?? null} onSelect={setSelected} />
               </div>
             )}
 
@@ -341,6 +320,17 @@ export function App() {
                 </button>
               </div>
             )}
+            <ObserveMore
+              report={report}
+              label={label}
+              sigma={session.camera_settings?.sigma ?? 8}
+              stale={showLive && stale}
+              previewSeq={previewSeq}
+              rotation={rotation}
+              reference={reference}
+              onSelect={setSelected}
+              session={liveSession}
+            />
           </main>
         </>
       )}
