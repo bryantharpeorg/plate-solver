@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ObservingSession } from "../api";
 import recorded from "../test/fixtures/session-track";
 import { GuidanceBlock } from "./GuidanceBlock";
+import { TrackControl } from "./TrackControl";
 
 // Oracle: unedited simulator/API captures (record-tracking.rs). Expectations below
 // are fixed decimal rounding of those values: 1″, 0.01°/min and 0.1 s, exact text.
@@ -18,7 +19,7 @@ describe("Track in guidance", () => {
   });
 
   it("rounds the recorded RMS, rotation and exposure independently", () => {
-    render(<GuidanceBlock session={session("tracking")} />);
+    render(<TrackControl session={session("tracking")} />);
     const track = screen.getByRole("region", { name: "Track" });
     expect(within(track).getByRole("switch", { name: "Track" }).getAttribute("aria-checked")).toBe("true");
     expect(track.textContent).toContain("Tracking error (RMS, last minute)");
@@ -29,9 +30,9 @@ describe("Track in guidance", () => {
   });
 
   it("shows no limit exactly and omits exposure without an imaging camera", () => {
-    const { rerender } = render(<GuidanceBlock session={session("no_limit")} />);
+    const { rerender } = render(<TrackControl session={session("no_limit")} />);
     expect(screen.getByRole("region", { name: "Track" }).textContent).toContain("no limit");
-    rerender(<GuidanceBlock session={session("no_camera")} />);
+    rerender(<TrackControl session={session("no_camera")} />);
     expect(screen.getByRole("region", { name: "Track" }).textContent).not.toMatch(/Longest exposure/);
   });
 
