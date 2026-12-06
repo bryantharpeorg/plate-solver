@@ -431,7 +431,7 @@
       {
         "name": "double-rule",
         "value": "1px solid ink, 3px gap, 1px solid ink",
-        "purpose": "Chart header and first-run title block."
+        "purpose": "Chart header and Testing's title block."
       },
       {
         "name": "label-casing",
@@ -571,9 +571,9 @@
       "name": "Top Bar",
       "kind": "nav",
       "refersTo": "chip",
-      "description": "Sticky bar: reticle mark and wordmark opening Start, frame chip, target button, site chip while no session kind is set opening Start, Settings link, page bar from 80rem, Stop and night switch; status bar below. Each row caps at 90rem.",
-      "html": "<header class=\"ds-topbar\"><a class=\"ds-mark\" href=\"#\"><svg viewBox=\"0 0 20 20\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><circle cx=\"10\" cy=\"10\" r=\"5.5\"/><path d=\"M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4\"/></svg>Finder</a><button class=\"ds-tchip\"><span class=\"ds-thumb\"></span>orion2.jpg</button><button class=\"ds-tchip\">40.0° N</button></header>",
-      "css": ".ds-topbar{font-family: var(--font-sans, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif);display:flex;align-items:center;gap:.75rem;height:4rem;padding:0 1.25rem;border-bottom:1px solid var(--color-rule,#d0d3d8);background:var(--color-paper,#f8fafc);color:var(--color-ink,#0f141d)}.ds-mark{margin-right:auto;display:flex;align-items:center;gap:.5rem;font-weight:600;font-size:1.05rem;letter-spacing:.02em;color:inherit;text-decoration:none}.ds-tchip{font:inherit;display:inline-flex;align-items:center;gap:.4rem;min-height:2.375rem;padding:0 .625rem 0 .375rem;border:1px solid var(--color-ink,#0f141d);background:var(--color-paper,#f8fafc);color:inherit;font-size:.875rem;font-weight:520;cursor:pointer}.ds-tchip:hover{background:var(--color-paper-2,#eff1f4)}.ds-thumb{width:1.75rem;height:1.75rem;background:var(--color-photo,#06070b)}"
+      "description": "Sticky bar: reticle mark and wordmark opening Start, target button, site chip while no session kind is set opening Start, Settings link, page bar from 80rem, Stop and night switch; status bar below. Each row caps at 90rem.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-mark\" href=\"#\"><svg viewBox=\"0 0 20 20\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><circle cx=\"10\" cy=\"10\" r=\"5.5\"/><path d=\"M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4\"/></svg>Finder</a><button class=\"ds-tchip\">M42</button><button class=\"ds-tchip\">40.0° N</button></header>",
+      "css": ".ds-topbar{font-family: var(--font-sans, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif);display:flex;align-items:center;gap:.75rem;height:4rem;padding:0 1.25rem;border-bottom:1px solid var(--color-rule,#d0d3d8);background:var(--color-paper,#f8fafc);color:var(--color-ink,#0f141d)}.ds-mark{margin-right:auto;display:flex;align-items:center;gap:.5rem;font-weight:600;font-size:1.05rem;letter-spacing:.02em;color:inherit;text-decoration:none}.ds-tchip{font:inherit;display:inline-flex;align-items:center;gap:.4rem;min-height:2.375rem;padding:0 .625rem;border:1px solid var(--color-ink,#0f141d);background:var(--color-paper,#f8fafc);color:inherit;font-size:.875rem;font-weight:520;cursor:pointer}.ds-tchip:hover{background:var(--color-paper-2,#eff1f4)}"
     },
     {
       "name": "Chart Header",
@@ -595,8 +595,8 @@
       "name": "Guidance Block",
       "kind": "custom",
       "refersTo": "list-row",
-      "description": "Built in src/components/GuidanceBlock.tsx. Ink-only ruled block before the title and chart: target name, kind and class; whole-degree turn/tilt and pointing age, device-local rise/transit/set to the minute, Sun-guard refusal or a /setup site link. Red ink at night. For a live pointing older than 5 s, the direction and age lines become Pointing stale and Waiting for a live solve; turn and tilt are removed.",
-      "html": "<section class=\"ds-guidance\"><h2>Target <i>M78</i></h2><p>Reflection nebula · Pointable now</p><p>turn clockwise 34° · tilt up 12°</p><p>Pointing 2 min ago.</p></section>",
+      "description": "Built in src/components/GuidanceBlock.tsx as the target line on Observe, the region Target <name>. Ink-only ruled block before the chart: target name, kind and class; push words or On target, distance and pointing age, device-local rise/transit/set to the minute, Sun-guard refusal or a /start site link. Track, GoTo <name>, Nudge, Next target and the MCP note follow the status; the GoTo card sits inside the target line. Whole-degree turn and tilt read in More. Red ink at night. For a live pointing older than 5 s, the direction and age lines become Pointing stale and Waiting for a live solve.",
+      "html": "<section class=\"ds-guidance\"><h2>Target <i>M78</i></h2><p>Reflection nebula · Pointable now</p><p>right 2.7° · down 1.4°</p><p>2.8° away · Pointing 1 s ago.</p><button>GoTo M78</button></section>",
       "css": ".ds-guidance{color:var(--color-ink);border-block:1px solid var(--color-ink);padding-block:.75rem}.ds-guidance h2{font-size:1.125rem;font-weight:650}.ds-guidance p{margin-block:.5rem}"
     },
     {
@@ -806,6 +806,30 @@
       "description": "First on the Imaging page while the camera is ready or a run exists, the idle block offers optional sub and minute limits, Keep every sub, a size estimate and primary Start imaging run, with an alert for an unfinished run. A running block shows the console message, counts, elapsed and stacking times, warnings and MCP attribution, with a five-second second-tap Stop on its own last row and, at a focus pause, a countdown and separate Check focus again and Go anyway row, all buttons disabled while a request is out. An ended block names the reason and saved stack or unsaved subs, as a status for a stop or limit and an alert for other endings or an unsaved stack, with a quiet Track reminder and warnings above the start form.",
       "html": "<section class=\"ds-imaging-run\"><h2>Imaging run</h2><label>Subs to stack<input type=\"number\"/></label><label>Minutes to stack<input type=\"number\" placeholder=\"120\"/></label><label><input type=\"checkbox\" checked/>Keep every sub</label><p>About 14.6 GB of subs in 120 minutes at the current exposure.</p><button>Start imaging run</button><p role=\"status\">Stacking M42: 12 stacked, 3 dropped.</p><p>12 stacked · 3 dropped (not solved 2, too few stars 1)</p><p>Elapsed 2:05</p><p>Stacking for 1:05 of 120:00</p><p>Started by an MCP client</p><div><button>Check focus again</button><button>Go anyway</button></div><div><button>Stop imaging run</button></div></section>",
       "css": ".ds-imaging-run{color:var(--color-ink)}.ds-imaging-run input,.ds-imaging-run button{min-height:44px;border:1px solid var(--color-ink);border-radius:0;background:transparent;color:inherit}.ds-imaging-run div{display:flex;flex-wrap:wrap;gap:12px}"
+    },
+    {
+      "name": "Observe Page",
+      "kind": "custom",
+      "refersTo": "button",
+      "description": "Built in src/App.tsx at /. One target first: with a target, the target line (the region Target <name>) holds its status, actions and GoTo card, then the live chart with its steady dots and legend chips, In the field, What to look at next and More; with none, the region Pointing leads. More holds the chart header, the turn and tilt, Track's readout, the field list and the live photo. From 64rem the chart column is right and sticky, spanning the rows, and the target line or Pointing and the lists are left in the same document order. Live frames only; uploads and samples chart in the Testing section on Tools.",
+      "html": "<main class=\"ds-observe\"><section aria-label=\"Target M42\"><h1>M42</h1><p>Pointable now</p><button>GoTo M42</button></section><figure aria-label=\"Chart of Live frame 42\">Chart</figure><p>In the field: M42, M78, M43, 67 stars</p><section aria-label=\"What to look at next\"><h2>What to look at next</h2></section><button aria-expanded=\"false\">More</button></main>",
+      "css": ".ds-observe{color:var(--color-ink);display:grid;gap:1rem}.ds-observe button{min-height:44px;border:1px solid var(--color-ink);border-radius:0;background:transparent;color:inherit;padding:.5rem .75rem;justify-self:start}@media(min-width:64rem){.ds-observe{grid-template-columns:minmax(22rem,30rem) minmax(0,1fr);column-gap:2.5rem}.ds-observe figure{grid-column:2;grid-row:1/span 5}}"
+    },
+    {
+      "name": "Testing Section",
+      "kind": "custom",
+      "refersTo": "button",
+      "description": "Built in src/components/TestingSection.tsx, last on Tools after Align the finder camera and Focus a camera. Chart the Orion sample or Open your own frame; Sample frames lists the samples. A charted frame shows a level-3 chart header, the field roster, the chart with its layer chips, the field list and Choose another frame; a failed solve shows the error note and Try again. The sample grid and the health line draw from a good answer only, and a junk answer or failed read leaves them out and throws nothing. Opening a sample stores it as the last sample, Tools restores it on its next visit, and the section owns its solve, settings and layers so live reports never replace it.",
+      "html": "<section class=\"ds-testing\" aria-label=\"Testing\"><h2>Testing</h2><p>Solve a sample frame or a picture of your own and chart it.</p><button>Chart the Orion sample</button><button>Open your own frame</button><h3>Sample frames</h3></section>",
+      "css": ".ds-testing{color:var(--color-ink);display:grid;gap:.75rem;justify-items:start}.ds-testing h2,.ds-testing h3{margin:0}.ds-testing button{min-height:44px;border:1px solid var(--color-ink);border-radius:0;background:transparent;color:inherit;padding:.5rem .75rem}"
+    },
+    {
+      "name": "MCP Activity Banner",
+      "kind": "custom",
+      "refersTo": "button",
+      "description": "Built in src/components/ActivityBanner.tsx with useActivity over 062's GET /api/activity. The region named MCP activity sits under the top bar on every page and at every kind, with the entry's words, a Watch link to the page it names while that page is not open, and Close. The first good read sets the starting point; a newer entry shows, a closed one stays away, and a junk answer or failed read shows nothing and throws nothing. A region rather than a banner landmark, with no status or alert role; existing ink, paper and night tokens.",
+      "html": "<section class=\"ds-activity\" aria-label=\"MCP activity\"><p>An MCP client started a GoTo to M42</p><a href=\"/\">Watch</a><button>Close</button></section>",
+      "css": ".ds-activity{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;color:var(--color-ink);border-bottom:1px solid var(--color-rule);padding:.5rem 1rem}.ds-activity p{flex:1;min-width:0;margin:0}.ds-activity a{color:inherit;text-underline-offset:.2em}.ds-activity button{min-height:44px;border:1px solid transparent;background:transparent;color:inherit}"
     }
   ],
   "narrative": {

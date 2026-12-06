@@ -22,7 +22,7 @@ what to look at next.
 - Night ("dark mode", the user's words): red and black only, no white pixels anywhere,
   frames, previews and embedded views included. It follows the device's dark setting until
   the user picks.
-- Works offline (fonts self-hosted); the sky survey view is an online extra.
+- Works offline (fonts self-hosted); nothing loads from another host.
 - Proof, not claims: every matched star sits on the frame where the solution puts it.
 
 ## Direction contract
@@ -40,11 +40,11 @@ red ink in three brightnesses, every pixel red.
 STORY: The observer reads where the frame points at a glance, sees the grid and symbols
 land on the actual stars, then picks what is in the field or what to look at next.
 
-FIRST VIEWPORT: Phone: top bar (Finder, frame chip, site chip, Night switch); the chart's
-margin header (constellation, J2000, RA and Dec at display size, field and fit lines); then
-the frame, graticule labelled in the paper margin at its edges, matched stars ringed and
-named, objects in atlas symbols; legend chips under it. Desktop: header and lists left, the
-chart large on the right.
+FIRST VIEWPORT: Phone: top bar (Finder, Night switch); the target line (the target, its
+status, Track and GoTo), then the live frame, a steady dot for every catalog star, the
+graticule labelled in the paper margin at its edges and the atlas symbols; legend chips
+under it, and More below. Without a target the region Pointing leads. Desktop: the target
+line or Pointing and the lists left, the live chart large on the right.
 
 FORM: Field atlas, rank 1 of my 7 (the pick); seed: seed:229035abade06bae. Signature move:
 the RA/Dec graticule drawn over the real frame and labelled at its edges like an atlas chart.
