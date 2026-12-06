@@ -176,6 +176,13 @@ export function App() {
 
   const showStart = path === "/start" || (typed(path) && (!kind || (!moved && solvedAtLoad !== true)));
   const shown = showStart ? "start" : typed(path) && path !== "/imaging" ? "observe" : path.slice(1);
+  // Observe uses the red field palette by day too (US11-S2). Keep the saved
+  // Night preference for other pages and apply the same tokens to the whole page.
+  useEffect(() => {
+    const red = night || shown === "observe";
+    document.documentElement.dataset.theme = red ? "night" : "day";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", red ? "#000000" : "#f8fafc");
+  }, [night, shown]);
 
   return (
     <div className="contents" style={{ "--chart-aspect": aspect } as CSSProperties}>

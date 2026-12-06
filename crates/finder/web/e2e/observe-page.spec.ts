@@ -1,5 +1,5 @@
 // 069 US11: Observe's first screen on a phone, its two columns on a laptop, and
-// red-only night. Oracles: spec.md US11-S1 to US11-S6, the saved M42 suggestions,
+// red by day and night. Oracles: US11-S1 to US11-S6, the saved M42 suggestions,
 // and DESIGN.md's #e00000 night ink. The simulate console is aimed by e2e/observe.ts.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { enableNight } from "./frame";
@@ -91,20 +91,31 @@ test.describe("with More open on a phone, 412 × 915", () => {
     const more = page.getByRole("region", { name: "More", exact: true });
     await expect(more).toBeVisible();
     await fits(page);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "day");
     await expect(page.getByRole("switch", { name: "Night mode: red and black" })).not.toBeChecked();
     const day = await page.screenshot({ fullPage: true, animations: "disabled" });
     await enableNight(page);
     await page.waitForTimeout(1500); // the chart's ink-in animation
     const night = await page.screenshot({ fullPage: true, animations: "disabled" });
     await expect(more).toBeVisible();
-    // US11-S2's daylight negative control, defined in spec.md:1037-1039:
-    // "**Red by day** and **red at night**: a full-page screenshot's pixels off night red, counted
-    // as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, are more than 10,000 by day and
-    // none once the switch `Night mode: red and black` is on."
-    expect(await offRed(page, day)).toBeGreaterThan(10_000);
+    expect(await offRed(page, day)).toBe(0);
     expect(await offRed(page, night)).toBe(0);
     await fits(page);
+
+    // Observe stays red when Night is turned off again. The preference still
+    // controls the other pages; Start also keeps the pixel scanner's day control.
+    const toggle = page.getByRole("switch", { name: "Night mode: red and black" });
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBe(0);
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("link", { name: /^Start/ })
+      .click();
+    await expect(page.getByRole("heading", { name: "Start", exact: true, level: 1 })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "day");
+    expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBeGreaterThan(
+      10_000,
+    );
   });
 });
 
