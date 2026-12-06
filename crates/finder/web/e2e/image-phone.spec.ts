@@ -74,7 +74,10 @@ test("US10-S2: each run stage holds its first-screen actions and picture on both
   }
 });
 
-test("US10-S3: the phone stack is red at night, with colour only while held", async ({ page, request }) => {
+test("US10-S3: the phone stack is red by day and red at night as defined, with held colour", async ({
+  page,
+  request,
+}) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await answerImaging(page, V_STACKING);
   await setInBrowser(page, request);
@@ -82,10 +85,22 @@ test("US10-S3: the phone stack is red at night, with colour only while held", as
   const image = figure.getByRole("img", { name: "Stack of 648 subs", exact: true });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1236);
-  // Day is the scanner's negative control: more than 10,000 off-red pixels.
-  expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBeGreaterThan(10_000);
-  await enableNight(page);
-  expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBe(0);
+  // specs/070-image-holds-the-run-first/spec.md, "User Scenarios & Testing",
+  // "Above the page bar" definition, explicitly defines
+  // "Red by day" and "red at night" as pixels off night red: more than 10,000
+  // by day, none with Night mode on. These terms in US10-S3 name that pair of
+  // scanner checks; daytime keeps DESIGN.md's paper and ink as the negative control.
+  await test.step('"Red by day": more than 10,000 pixels off night red (spec 070 definition)', async () => {
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "day");
+    await expect(page.getByRole("switch", { name: "Night mode: red and black", exact: true })).not.toBeChecked();
+    const day = await page.screenshot({ fullPage: true, animations: "disabled" });
+    expect(await offRed(page, day)).toBeGreaterThan(10_000);
+  });
+  await test.step('"Red at night": no pixels off night red (spec 070 definition)', async () => {
+    await enableNight(page);
+    const night = await page.screenshot({ fullPage: true, animations: "disabled" });
+    expect(await offRed(page, night)).toBe(0);
+  });
   const hold = figure.getByRole("button", { name: "Hold to see colour", exact: true });
   await hold.scrollIntoViewIfNeeded();
   const bounds = (await hold.boundingBox())!;
