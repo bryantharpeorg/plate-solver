@@ -132,7 +132,8 @@ test("one sync on Start: Second sync slews, solves, and displays the base tilt",
   await open(page);
   await page.getByRole("button", { name: "More", exact: true }).click();
   const preview = page.getByRole("img", { name: /^Live preview, frame / });
-  await expect(preview).toBeVisible();
+  // The first preview can take longer than expect's 5 s default: the node sends one at most every 5 s.
+  await expect(preview).toBeVisible({ timeout: 15_000 });
   await post(request, "/api/sim/frames", { running: false });
   await page.waitForTimeout(6000); // Drain the exposure and the 5 s preview cadence.
   await post(request, "/api/sim/telescope", { eyepiece_on_star: true });

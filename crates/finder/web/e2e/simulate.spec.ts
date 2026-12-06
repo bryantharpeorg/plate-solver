@@ -85,6 +85,10 @@ function preview(page: Page) {
   return page.getByRole("img", { name: /^Live preview, frame / });
 }
 
+// The node sends a preview at most once every 5 s, so the first one after a page opens can
+// take longer than expect's 5 s default. Waiting for it only sets a test up and times nothing.
+const FIRST_PREVIEW = { timeout: 15_000 };
+
 async function decoded(page: Page) {
   await expect
     .poll(() => preview(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
@@ -133,7 +137,7 @@ test("a push reaches the chart in 2 s and a post-push preview in 5.5 s", async (
   await page.getByRole("button", { name: "More", exact: true }).click();
   const chart = page.getByRole("img", { name: /^Chart of Live frame / });
   await expect(chart).toBeVisible();
-  await expect(preview(page)).toBeVisible();
+  await expect(preview(page)).toBeVisible(FIRST_PREVIEW);
   // The node sends a preview at most once every 5 s and the console never asks for one
   // (FR-013). A push just after a preview leaves the next one 5.0–5.25 s away, and only
   // the rest of the 5.5 s for the solve, the report and the image. Push 1 s after a
@@ -274,7 +278,7 @@ test("the live chart and decoded preview obey the red-only night rule", async ({
   await expect(page.getByRole("img", { name: /^Chart of Live frame / })).toBeVisible();
   await expect.poll(() => frames.length).toBeGreaterThan(0);
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await expect(preview(page)).toBeVisible();
+  await expect(preview(page)).toBeVisible(FIRST_PREVIEW);
   await decoded(page);
   // Negative control: the same live page in day mode must fail the pixel rule.
   expect(await offRed(page, await page.screenshot({ fullPage: true }))).toBeGreaterThan(100_000);
@@ -303,7 +307,7 @@ test("tapping the eyepiece star on Start saves (700, 420) within 0.5 px", async 
     const lineUp = page.getByRole("region", { name: "Line up", exact: true });
     const header = lineUp.getByRole("button", { name: "Line up", exact: true });
     if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
-    await expect(preview(page)).toBeVisible();
+    await expect(preview(page)).toBeVisible(FIRST_PREVIEW);
     await running(request, false);
     // Drain the in-flight exposure and wait out the five-second preview interval.
     // The next photograph must be taken immediately after centring the star.
