@@ -173,10 +173,14 @@ export function ImagingPage({
   const busy = frame?.state === "exposing" || frame?.state === "receiving";
   const stackPicture =
     view?.stack?.preview && (view.state === "ready" || view.run != null) ? (
-      <StackPicture stack={view.stack} night={night} />
+      <div className="image-media lg:col-start-2 lg:row-span-3 lg:self-stretch">
+        <div className="lg:sticky lg:top-[var(--frame-top)]">
+          <StackPicture stack={view.stack} night={night} />
+        </div>
+      </div>
     ) : null;
   return (
-    <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
+    <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6 lg:grid lg:max-w-[70rem] lg:grid-flow-row-dense lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-6 lg:space-y-0 lg:[&>:not(.image-media)]:col-start-1">
       <ImageHeader view={view} session={session} onChange={onChange} onBack={onBack} />
       {activeRun && stackPicture}
       {view != null && <ImagingRunBlock view={view} refresh={refresh} />}
@@ -190,63 +194,65 @@ export function ImagingPage({
         ))}
       {camera != null && settings != null && !activeRun && (
         <>
-          <section aria-labelledby="imaging-frame-title" className="space-y-3">
-            <h2 id="imaging-frame-title" className="section-title">
-              Imaging frame
-            </h2>
-            <div className="space-y-3 border-y border-rule py-4">
-              <div className="flex flex-wrap gap-3">
-                <button type="button" className="button button-primary" disabled={busy} onClick={() => void take()}>
-                  Take imaging frame
-                </button>
-                {busy && (
-                  <button type="button" className="button" onClick={() => void abort()}>
-                    Abort exposure
+          <div className="image-media lg:col-start-2 lg:row-span-3 lg:self-stretch">
+            <section aria-labelledby="imaging-frame-title" className="space-y-3 lg:sticky lg:top-[var(--frame-top)]">
+              <h2 id="imaging-frame-title" className="section-title">
+                Imaging frame
+              </h2>
+              <div className="space-y-3 border-y border-rule py-4">
+                <div className="flex flex-wrap gap-3">
+                  <button type="button" className="button button-primary" disabled={busy} onClick={() => void take()}>
+                    Take imaging frame
                   </button>
+                  {busy && (
+                    <button type="button" className="button" onClick={() => void abort()}>
+                      Abort exposure
+                    </button>
+                  )}
+                </div>
+                {frame?.purpose === "preview" && (
+                  <p className="quiet">
+                    {`Take imaging frame saves the whole frame each time: about ${Math.round(
+                      (settings.roi.width * settings.roi.height * 2) / settings.binning ** 2 / 1_000_000,
+                    )} MB.`}
+                  </p>
+                )}
+                {frame?.state === "exposing" && <p role="status">{`Exposing for ${frame.exposure_ms} ms`}</p>}
+                {frame?.state === "receiving" && (
+                  <p role="status">{`Receiving ${frame.received ?? 0} of ${frame.bytes ?? 0} bytes`}</p>
+                )}
+                {frame?.state === "saved" && <p role="status">{savedLine(frame)}</p>}
+                {frame?.state === "aborted" && <p role="status">Exposure aborted.</p>}
+                {frame?.state === "failed" && <p role="alert">{`Imaging frame failed: ${frame.error ?? ""}.`}</p>}
+                {frame?.state === "saved" && frame.node_save_error && (
+                  <p role="alert">{`The scope node kept no copy: ${frame.node_save_error}.`}</p>
+                )}
+                {frameAlert && <p role="alert">{frameAlert}</p>}
+                {picture != null && (
+                  <div className="border border-ink bg-photo">
+                    <img
+                      src={picture.src}
+                      alt={`Imaging frame ${picture.id}`}
+                      className={held ? "block h-auto w-full" : "photo block h-auto w-full"}
+                    />
+                  </div>
+                )}
+                {picture != null && frame?.preview == null && (
+                  <p className="quiet">{`Frame ${picture.id}, the last picture`}</p>
+                )}
+                {night && picture != null && (
+                  <>
+                    <button type="button" className="button" aria-pressed={held} {...bind}>
+                      Hold to see colour
+                    </button>
+                    <p className="quiet">
+                      The picture is red at night. Hold the control to see its colours for up to 10 seconds.
+                    </p>
+                  </>
                 )}
               </div>
-              {frame?.purpose === "preview" && (
-                <p className="quiet">
-                  {`Take imaging frame saves the whole frame each time: about ${Math.round(
-                    (settings.roi.width * settings.roi.height * 2) / settings.binning ** 2 / 1_000_000,
-                  )} MB.`}
-                </p>
-              )}
-              {frame?.state === "exposing" && <p role="status">{`Exposing for ${frame.exposure_ms} ms`}</p>}
-              {frame?.state === "receiving" && (
-                <p role="status">{`Receiving ${frame.received ?? 0} of ${frame.bytes ?? 0} bytes`}</p>
-              )}
-              {frame?.state === "saved" && <p role="status">{savedLine(frame)}</p>}
-              {frame?.state === "aborted" && <p role="status">Exposure aborted.</p>}
-              {frame?.state === "failed" && <p role="alert">{`Imaging frame failed: ${frame.error ?? ""}.`}</p>}
-              {frame?.state === "saved" && frame.node_save_error && (
-                <p role="alert">{`The scope node kept no copy: ${frame.node_save_error}.`}</p>
-              )}
-              {frameAlert && <p role="alert">{frameAlert}</p>}
-              {picture != null && (
-                <div className="border border-ink bg-photo">
-                  <img
-                    src={picture.src}
-                    alt={`Imaging frame ${picture.id}`}
-                    className={held ? "block h-auto w-full" : "photo block h-auto w-full"}
-                  />
-                </div>
-              )}
-              {picture != null && frame?.preview == null && (
-                <p className="quiet">{`Frame ${picture.id}, the last picture`}</p>
-              )}
-              {night && picture != null && (
-                <>
-                  <button type="button" className="button" aria-pressed={held} {...bind}>
-                    Hold to see colour
-                  </button>
-                  <p className="quiet">
-                    The picture is red at night. Hold the control to see its colours for up to 10 seconds.
-                  </p>
-                </>
-              )}
-            </div>
-          </section>
+            </section>
+          </div>
           <PreviewBlock view={view ?? undefined} />
         </>
       )}
