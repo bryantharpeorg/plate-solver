@@ -24,6 +24,7 @@ import { PreviewBlock } from "./PreviewBlock";
 import { StackBlock } from "./StackBlock";
 import { StackPicture } from "./StackPicture";
 import { SteeringBlock } from "./SteeringBlock";
+import { TrackHere } from "./TrackHere";
 
 // The words of each state that is not ready (031 US7-S2).
 const NOT_READY: Record<string, string> = {
@@ -259,7 +260,14 @@ export function ImagingPage({
       {view?.state === "ready" && (
         <>
           {!activeRun && (
-            <StackBlock view={view} night={night} onChange={refresh} picture={false} saves={view.run == null} />
+            <StackBlock
+              view={view}
+              night={night}
+              onChange={refresh}
+              picture={false}
+              saves={view.run == null}
+              track={session && <TrackHere session={session} onChange={onChange} />}
+            />
           )}
           {view.run == null && stackPicture}
           <ul aria-label="Image tools">

@@ -12,7 +12,9 @@ function targetWords(view: ImagingView | null, session?: ObservingSession) {
     const common = target.common_names[0];
     return { region: `Target ${name}`, heading: common ? `${name} · ${common}` : name };
   }
-  return { region: "No target", heading: "No target" };
+  const track = session?.track;
+  const here = track?.wanted === true && track.state !== "off" ? track.here : undefined;
+  return { region: "No target", heading: here ? `No target · pointing at ${here.constellation.name}` : "No target" };
 }
 
 export function ImageHeader({
