@@ -2,6 +2,7 @@
 import { useLayoutEffect, useState } from "react";
 import { deleteImagingStack, postImagingStack, type ImagingView, type StackDropped, type StackStart } from "../api";
 import { useColourHold } from "../useColourHold";
+import { StackSaves } from "./StackSaves";
 
 const DROPPED: [keyof StackDropped, string][] = [
   ["not_solved", "not solved"],
@@ -26,7 +27,19 @@ function exposure(seconds: number): string {
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`;
 }
 
-export function StackBlock({ view, night, onChange }: { view: ImagingView; night: boolean; onChange: () => void }) {
+export function StackBlock({
+  view,
+  night,
+  onChange,
+  picture = true,
+  saves = false,
+}: {
+  view: ImagingView;
+  night: boolean;
+  onChange: () => void;
+  picture?: boolean;
+  saves?: boolean;
+}) {
   const stack = view.stack;
   const { held, bind } = useColourHold(night);
   const gains = stack?.options.gains;
@@ -106,6 +119,7 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
           )}
           {stack.ended_reason === "camera" && <p role="alert">{`Stacking stopped: ${stack.error}.`}</p>}
           {stack.save_error && <p role="alert">{`The stack was not saved: ${stack.save_error}.`}</p>}
+          {saves && <StackSaves stack={stack} />}
         </>
       )}
       <div className="space-y-3 border-y border-rule py-4">
@@ -159,7 +173,7 @@ export function StackBlock({ view, night, onChange }: { view: ImagingView; night
         </div>
         {refusal && <p role="alert">{refusal}</p>}
       </div>
-      {stack?.preview && (
+      {picture && stack?.preview && (
         <>
           <div className="border border-ink bg-photo">
             <img
