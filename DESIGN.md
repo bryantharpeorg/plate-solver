@@ -188,7 +188,7 @@ The paper variants sit on paper in lists; the `-photo` variants are lightened to
 - **Graticule** (`grid`): RA/Dec lines over the frame, translucent.
 
 ### Night edition
-Under `[data-theme="night"]` every token above is reassigned. `paper` becomes Night Ground (`night-ground`), `paper-2` becomes `night-ground-2`, the inks become Night Ink, Second and Third (`night-ink`, `night-ink-2`, `night-ink-3`), and `rule` becomes `night-rule`. All three object colours, `alert`, `on-photo` and the object `-photo` colours collapse to Night Ink, and `grid` becomes `night-grid`. Object families are then told apart by symbol shape alone. Photographs, thumbnails and the survey view take the `#red-only` SVG filter (luminance into the red channel, scaled so white lands just under Night Ink; then luminance at or below 3% is black and the rest rises as a square root to the same white, so a picture's faint half stays visible in red while its sky stays black), and the pre-paint script and inline style set a black ground before any stylesheet loads.
+Under `[data-theme="night"]` every token above is reassigned. `paper` becomes Night Ground (`night-ground`), `paper-2` becomes `night-ground-2`, the inks become Night Ink, Second and Third (`night-ink`, `night-ink-2`, `night-ink-3`), and `rule` becomes `night-rule`. All three object colours, `alert`, `on-photo` and the object `-photo` colours collapse to Night Ink, and `grid` becomes `night-grid`. Object families are then told apart by symbol shape alone. Photographs and thumbnails take the `#red-only` SVG filter (luminance into the red channel, scaled so white lands just under Night Ink; then luminance at or below 3% is black and the rest rises as a square root to the same white, so a picture's faint half stays visible in red while its sky stays black), and the pre-paint script and inline style set a black ground before any stylesheet loads.
 
 The dimmer inks sit close to Night Ink so that secondary text keeps at least 3.5 : 1 on black; `on-photo-2` uses `night-on-photo-2` (`#c00000`).
 
@@ -211,7 +211,7 @@ At night, body text is weight 540 and small text is a step larger: `text-xs` is 
 
 ### Hierarchy
 - **Display** (680, 2.75rem on wide screens and 2.35rem on phones, line-height 1, -0.02em): RA and Dec, and the focus reading on the Imaging page. Unit marks (h m s, ° ′ ″) are set at 0.5em in Second Ink and raised as superscripts.
-- **Chart Title** (640, wdth 118%, 0.3em tracking, uppercase, 1.05 to 1.3rem): the constellation name, and the title of the no-frame, no-match and first-run blocks. It is the atlas's chart title, not a kicker.
+- **Chart Title** (640, wdth 118%, 0.3em tracking, uppercase, 1.05 to 1.3rem): the constellation name, and the title of the no-frame and no-match blocks. It is the atlas's chart title, not a kicker.
 - **Headline** (650, 1.125rem, -0.01em): section titles ("In the field", "What to look at next") and sheet titles.
 - **Push** (600, 1.5rem, line-height 1.25): the push line in the guidance block, the
   largest text there.
@@ -229,7 +229,7 @@ At night, body text is weight 540 and small text is a step larger: `text-xs` is 
 
 ## Layout
 
-One column on a phone. With a target set, the reading order is the guidance block, the chart header (where it points), the chart with its legend chips, then the field roster, field list, next targets and survey view. Without a target the field roster sits under the chart header, before the chart. From 64rem the main grid becomes two columns, `minmax(22rem, 30rem)` on the left for the header and lists and the chart on the right. The chart spans three rows and sticks at `top: 6rem` while the left column scrolls. With a target, guidance spans both columns above the title and chart. The page width follows the frame. `.page-width` caps at `min(90rem, 30rem + 2.5rem + (100dvh − 11rem) × frame aspect + 5rem)`, so a wide window holds the left column plus the chart at window height, centred. The chart is likewise capped at `(100dvh − 11rem) × aspect`.
+One column on a phone. On Observe, with a target set, the reading order is the target line (the region `Target <name>`), the live chart with its legend chips, `In the field`, `What to look at next`, and More. Without a target it is the region `Pointing`, the live chart with its legend chips, `In the field`, `What to look at next`, and More; `Search every target` follows the rows. More holds the chart header, the whole-degree turn and tilt, Track's readout, the field list and the live photo. From 64rem the main grid becomes two columns, `minmax(22rem, 30rem)` on the left for the target line or `Pointing` and the lists, and the chart on the right. The chart spans the rows and sticks while the left column scrolls. The page width follows the frame. `.page-width` caps at `min(90rem, 30rem + 2.5rem + (100dvh − 11rem) × frame aspect + 5rem)`, so a wide window holds the left column plus the chart at window height, centred. The chart is likewise capped at `(100dvh − 11rem) × aspect`.
 
 Gutters are 1rem on phones, 1.25rem from 40rem and 2.5rem from 64rem. Vertical gaps are 1rem, 1.25rem and 2rem across those widths, with a 2.5rem column gap. The top bar is 3.5rem tall on phones and 4rem from 40rem. Sections stack at 1.5 to 2.5rem, and list rows have 10px of vertical padding over a 4-track grid (`1.5rem 3.25rem 1fr auto`: symbol, ID, name and detail, measure). The chart keeps a 30-unit paper margin round the frame for edge labels. Facts in a line are joined by centred dots that wrap only between facts, and no line starts or ends with a dot.
 
@@ -273,7 +273,7 @@ Ruled, square and quiet. The ink does the work.
 - **Focus:** a 2px ink outline offset 2px on the field box.
 
 ### Navigation
-- **Top bar:** sticky, Cool Paper ground, a hairline bottom rule. It carries the reticle mark and "Finder" (weight 600), opening Start, then the frame chip with a 28px thumbnail, the target-sheet button, the site chip while no session kind is set (also opening Start), the Settings link, the page bar from 80rem, Stop while the mount may move, and the Night switch. Its row and the status bar below it each cap at 90rem. On phones the wordmark, frame label and target button label are hidden to leave room for the controls.
+- **Top bar:** sticky, Cool Paper ground, a hairline bottom rule. It carries the reticle mark and "Finder" (weight 600), opening Start, then the target-sheet button, the site chip while no session kind is set (also opening Start), the Settings link, the page bar from 80rem, Stop while the mount may move, and the Night switch. Its row and the status bar below it each cap at 90rem. On phones the wordmark and target button label are hidden to leave room for the controls.
 - **Page bar:** the navigation named Pages, fixed at the window's bottom below 80rem and inside the top bar's row from 80rem. It links to Start and the typed pages offered by the session kind, with a progress badge on Start and an underline for the current page.
 - **Status bar:** under the top bar's row on every page, a single summary button opens the nonmodal Status panel. Shapes distinguish Up, Look at this and Down, including in red-only night mode.
 
@@ -281,7 +281,7 @@ Ruled, square and quiet. The ink does the work.
 - **Style:** a native `<dialog>`, Cool Paper ground, 1px ink border, up to 640px wide (448px for the site sheet). It rises from the bottom on phones and centres from 48rem. The header row has a headline title, a quiet Close button and a hairline below. It enters with a 280ms rise and fade on the expo-out curve. The built target sheet searches the catalog as typed and shows its ordered answers as hairline-divided rows: family symbol, italic catalog and Messier IDs, common names, kind, magnitude and pointability class. Picking or clearing saves the shared session before closing; a failed save keeps the sheet open with an ink error.
 
 ### Chart (signature)
-The frame sits inside a 1.4-unit ink neatline with a 30-unit paper margin. The RA/Dec graticule is drawn over the frame in Graticule, animating on in 900ms. Ticks and condensed edge labels sit in the margin on all four sides. Matched stars get solid Frame Ink rings with upright names. Expected stars get dashed rings at 70%, and detected centroids get small rings at 55%. Messier objects get atlas symbols in their object colour with italic labels, and leaders run to labels set off in open sky. Compass and scale-bar furniture are in Frame Ink. Labels are laid out to avoid each other (`src/labels.ts`). A picked object thickens to 2.4. Marks ink in over 500ms after a 250 to 300ms delay. With reduced motion all animation is off.
+The frame sits inside a 1.4-unit ink neatline with a 30-unit paper margin. The RA/Dec graticule is drawn over the frame in Graticule, animating on in 900ms. Ticks and condensed edge labels sit in the margin on all four sides. Matched stars get solid Frame Ink rings with upright names. Expected stars get dashed rings at 70%, and detected centroids get small rings at 55%. Under those marks, every catalog star is a steady dot sized by brightness, in the group `g.star-dots`; the dots stay on every frame whether or not its star is matched or its layer chip is on. Messier objects get atlas symbols in their object colour with italic labels, and leaders run to labels set off in open sky. Compass and scale-bar furniture are in Frame Ink. Labels are laid out to avoid each other (`src/labels.ts`). A picked object thickens to 2.4. Marks ink in over 500ms after a 250 to 300ms delay. With reduced motion all animation is off.
 
 At night, matched rings are 2.2px at full opacity and unseen stars are plain 1.2px rings at 55%, with non-scaling strokes; a picked star thickens to 3.2px. Edge labels are 127% of their inherited size (14px on screen), weight 640, in Night Ink. Star and object labels keep their sizes at weight 680. Furniture uses 1.8px non-scaling strokes, and the grid sits at 45% so the stars lead.
 
@@ -295,10 +295,54 @@ was seen in two of the three frames before, for at most 10 s after it was last s
 Tapping a solid ring the solver did not use says why it is solid.
 
 ### Guidance block — built
-An ink-only ruled block leads the page when a target is set, before the doubled-rule title block. It names the target and kind, and prints the session's pointability class in Second Ink. Pointable guidance leads with the push in the observer's own directions, "right 2.7°
+On Observe the guidance block is the target line, the region `Target <name>`. An ink-only ruled block leads the page when a target is set, before the chart. It names the target and kind, and prints the session's pointability class in Second Ink. Pointable guidance leads with the push in the observer's own directions, "right 2.7°
 · down 1.4°", in the Push style, to a tenth of a degree. Under it, in Body Quiet, are
-the distance left on the sky ("2.8° away"), the whole-degree turn and tilt, and the
-latest pointing's age. Without a pointing it asks for a solved frame. Down targets show the session's rising, transit and setting in device-local time to the minute; a target that never reaches the minimum altitude says so. The Sun guard refuses directions within 15° of the Sun. Without a site the block links to `/start`. It uses no object colours, fill or shadow; night uses the existing red ink tokens.
+the distance left on the sky ("2.8° away") and the latest pointing's age; when both
+rounded axes are zero the line reads `On target`. Without a pointing it asks for a live
+solve, and a frame solved on Tools counts as no pointing here. Down targets show the
+session's rising, transit and setting in device-local time to the minute; a target that
+never reaches the minimum altitude says so. The Sun guard refuses directions within 15°
+of the Sun. Without a site the block links to `/start`. The whole-degree turn and tilt
+now read in More. Track, `GoTo <name>`, `or push the tube there`, Nudge, Next target and
+the MCP note follow the status, with the region `Nudge` only while it is open; while
+Observe's GoTo runs or has stopped, its GoTo card sits inside the target line with its
+progress, its counted pointing and its corrections. It uses no object colours, fill or
+shadow; night uses the existing red ink tokens.
+
+### Observe page — built
+`App` at `/` shows one target first. With a target, the target line names the region
+`Target <name>`, its status and what to do next, then the live chart with its steady
+dots and legend chips, `In the field`, `What to look at next`, and More. Without a
+target, the region `Pointing` says where the finder camera points and holds the waiting
+line and `Open Start` until a live solve arrives; with a target those wait after the
+target line. Each row of `What to look at next` carries `GoTo <id>` while a mount is
+connected and `Choose <id>` without one, and `Search every target` follows the rows with
+no target. More holds the chart header, the turn and tilt, Track's readout, the field
+list and the live photo. While Observe's GoTo runs, its card holds the target line and
+the chart column says `The chart comes back when the mount stops.` From 64rem the chart
+column sits on the right, spanning the rows and sticky, with the target line or `Pointing`
+and the lists on the left in the same document order.
+
+### Testing section — built
+The Testing section on Tools is last, after `Align the finder camera` and
+`Focus a camera`. `Chart the Orion sample` charts `orion2.jpg`; `Open your own frame`
+opens the dialog `Choose a frame`, and `Sample frames` lists the samples. Once a frame
+is charted it shows a level-3 chart header, the field roster, the chart with its layer
+chips, the field list and `Choose another frame`; a failed solve shows the error note
+and `Try again`. The sample grid and the health line draw from a good answer only, so a
+junk answer or a failed read leaves them out and throws nothing. Opening a sample stores
+it as the last sample, and Tools restores it on its next visit. From 64rem Tools keeps
+its two columns; Testing comes after both blocks in document order, so it sits in a
+later row.
+
+### MCP activity banner — built
+Under the top bar, on every page and at every kind, the region `MCP activity` says what
+an MCP client did, from 062's `GET /api/activity`. It holds the entry's words, a `Watch`
+link to the page it names while that page is not open, and `Close`; closing keeps that
+entry and older ones away, and a newer entry shows. The first good read only sets the
+starting point, a junk answer or a failed read shows nothing, and nothing throws. The
+banner is a region rather than a `banner` landmark, it adds no status or alert role, and
+it uses the existing ink, paper and night tokens.
 
 ### MCP motion note — built
 `McpNote` prints “Moved by an MCP client · <tool>” only while the session's `motion.by` is `mcp`. It is plain Second Ink text in the guidance block and beside the top bar's single Stop, with no status or alert role and no guidance Stop. While this note is present, the top bar adds a full-width ruled row for the wrapping note and the 44px Stop, keeping both readable on phones. Any `motion` keeps Stop enabled even before mount telemetry arrives, and disables the model actions on Start. The note uses the same red-only night tokens as other text.
@@ -373,7 +417,7 @@ The bar or ①'s Open Status opens `StatusPanel`, a nonmodal dialog titled Statu
 `SetupPage` keeps its component name but serves Settings at `/settings`, opened by the top bar's Settings link; `/setup` is replaced by `/start`, keeping its query and hash. The `/settings` page edits the shared observing session's minimum altitude from 0° to 80° and chart rotation, followed by Scope node and camera, Imaging camera, Recording and MCP. The field warning, model and aim tools live on Start's cards; the site is set on Start's `Equipment & site` card. The page uses labelled 44px ruled fields, ink links and buttons, hairline separators and a doubled-rule title block. Validation and failed requests stay readable in ink. Back to console returns to Observe, and Tools is linked while paired. From 64rem the main grid has two columns with its title spanning both; sections keep their document order and MCP stays last. The same paper and ink tokens make it red on black at night.
 
 ### Live chart and preview — built
-While the scope link is connected, live events feed the existing chart, its title block, stars and target guidance. Pointing sequence numbers keep a newer uploaded solve on screen until a newer live solve arrives. The five legend chips are unchanged. The occasional JPEG preview sits below the chart and its legend, inside `.photo` so the night edition passes it through the luminance-to-red filter. It keeps the last preview between photographs. Nothing is added above the phone's legend.
+While the scope link is connected, live events feed the existing chart, its title block, stars and target guidance. The five legend chips are unchanged. Observe charts live frames only; an uploaded frame is charted in the Testing section on Tools. On Observe the chart header, the field list and the occasional JPEG preview sit under More, the preview inside `.photo` so the night edition passes it through the luminance-to-red filter. It keeps the last preview between photographs. Nothing is added above the phone's legend.
 
 ### Chart rotation — built
 Setup's Chart rotation section, after Minimum altitude, holds one ruled degrees field
@@ -385,7 +429,7 @@ together inside a level paper edge, and the compass stays true. Star and object 
 are laid out where they are seen and read upright; edge labels read along their edges
 and never upside down. A tap on the turned aim-point photo maps back to the frame pixel
 under it. The "Just off the frame" arrows turn with the chart. Uploads and samples are
-drawn as captured.
+charted in the Testing section on Tools and are drawn as captured.
 
 ### Stale pointing — built
 More than 5 s after a live pointing, the guidance block replaces its directions with “Pointing stale” and “Waiting for a live solve.” The chart title replaces its solved-time clause with “Pointing stale.” These replacements use existing lines and ink tokens. A 250 ms timer uses the console time supplied by session reads and live events; the next live solve restores guidance. Uploaded pointings keep their existing behaviour.
