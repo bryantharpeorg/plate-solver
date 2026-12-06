@@ -14,6 +14,9 @@ import { useImaging } from "../useImaging";
 import { CalibrationBlock } from "./CalibrationBlock";
 import { CentreBlock } from "./CentreBlock";
 import { FocusBlock } from "./FocusBlock";
+import { ImageHeader } from "./ImageHeader";
+import { ImageMore } from "./ImageMore";
+import { ImageRow, calibrationState, centreState, focusState } from "./ImageRows";
 import { ImagingSolveBlock } from "./ImagingSolveBlock";
 import { ImagingRunBlock } from "./ImagingRunBlock";
 import { NudgeBlock } from "./NudgeBlock";
@@ -64,6 +67,14 @@ export function ImagingPage({
   const settings = view?.state === "ready" ? view.settings : undefined;
   const status = view?.state === "ready" ? view.status : undefined;
   const frame = view?.state === "ready" ? view.frame : undefined;
+  const activeRun = view?.run != null && view.run.state !== "ended";
+  const showFocus = view?.state === "ready" && view.focus != null && view.run?.state !== "focus_pause";
+  const [open, setOpen] = useState<"focus" | "centre" | "calibration" | "camera" | null>(null);
+  const toggle = (row: NonNullable<typeof open>) => setOpen((current) => (current === row ? null : row));
+  // Polls keep the open tool; a run that hides it closes it, so it cannot reopen later.
+  useLayoutEffect(() => {
+    if ((open === "centre" && activeRun) || (open === "focus" && !showFocus)) setOpen(null);
+  }, [open, activeRun, showFocus]);
 
   // Drafts start from the settings in force and follow them only when those
   // settings change, so they survive the one-second reads.
@@ -161,22 +172,7 @@ export function ImagingPage({
   const busy = frame?.state === "exposing" || frame?.state === "receiving";
   return (
     <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
-      <header className="border border-ink p-[3px]">
-        <div className="space-y-2 border border-ink px-4 py-3">
-          <h1 className="chart-title text-[1.3rem]">Imaging</h1>
-          <a
-            href="/"
-            className="link"
-            onClick={(e) => {
-              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              onBack();
-            }}
-          >
-            Back to console
-          </a>
-        </div>
-      </header>
+      <ImageHeader view={view} session={session} onChange={onChange} onBack={onBack} />
       {view != null && <ImagingRunBlock view={view} refresh={refresh} />}
       {view != null &&
         view.state !== "ready" &&
@@ -322,24 +318,59 @@ export function ImagingPage({
           <PreviewBlock view={view ?? undefined} />
         </>
       )}
-      {session && <NudgeBlock session={session} onChange={onChange} first="imaging_camera" />}
       {view?.state === "ready" && (
         <>
-          <ImagingSolveBlock view={view} refresh={refresh} />
-          <CentreBlock
-            view={view}
-            session={session}
-            onChange={() => {
-              onChange?.();
-              void refresh();
-            }}
-          />
-          <FocusBlock view={view} refresh={refresh} />
-          {view.calibration && <CalibrationBlock calibration={view.calibration} onChange={refresh} />}
           <StackBlock view={view} night={night} onChange={refresh} />
-          <SteeringBlock view={view} onChange={refresh} />
+          <ul aria-label="Image tools">
+            {showFocus && view.focus && (
+              <ImageRow
+                name="Focus"
+                state={focusState(view.focus)}
+                open={open === "focus"}
+                onToggle={() => toggle("focus")}
+              >
+                <FocusBlock view={view} refresh={refresh} />
+              </ImageRow>
+            )}
+            {!activeRun && (
+              <ImageRow
+                name="Centre"
+                state={centreState(view, session)}
+                open={open === "centre"}
+                onToggle={() => toggle("centre")}
+              >
+                <CentreBlock
+                  view={view}
+                  session={session}
+                  onChange={() => {
+                    onChange?.();
+                    void refresh();
+                  }}
+                />
+              </ImageRow>
+            )}
+            {view.calibration && (
+              <ImageRow
+                name="Calibration"
+                state={calibrationState(view.calibration)}
+                open={open === "calibration"}
+                onToggle={() => toggle("calibration")}
+              >
+                <CalibrationBlock calibration={view.calibration} onChange={refresh} />
+              </ImageRow>
+            )}
+          </ul>
         </>
       )}
+      <ImageMore>
+        {session && <NudgeBlock session={session} onChange={onChange} first="imaging_camera" />}
+        {view?.state === "ready" && (
+          <>
+            <ImagingSolveBlock view={view} refresh={refresh} />
+            <SteeringBlock view={view} onChange={refresh} />
+          </>
+        )}
+      </ImageMore>
     </main>
   );
 }

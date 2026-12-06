@@ -115,15 +115,20 @@ describe("the Focus block on the Imaging page", () => {
     ...(withFocus ? { focus: focus() } : {}),
   });
 
-  it("US8-S1: shows Focus after Imaging solve with the standing words, frame time and one Focus button", async () => {
+  it("US8-S1: opens Focus after Imaging frame with the standing words, frame time and one Focus button", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify(page(true)))),
     );
     render(<ImagingPage night={false} onBack={() => {}} />);
-    const solveRegion = await screen.findByRole("region", { name: "Imaging solve" });
-    const focusRegion = screen.getByRole("region", { name: "Focus" });
-    expect(Boolean(solveRegion.compareDocumentPosition(focusRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const frameRegion = await screen.findByRole("region", { name: "Imaging frame" });
+    const row = within(screen.getByRole("list", { name: "Image tools" })).getByRole("button", {
+      name: "Focus",
+      expanded: false,
+    });
+    fireEvent.click(row);
+    const focusRegion = within(row.closest("li")!).getByRole("region", { name: "Focus" });
+    expect(Boolean(frameRegion.compareDocumentPosition(focusRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(within(focusRegion).getByText(STANDING)).toBeTruthy();
     expect(within(focusRegion).queryByRole("combobox", { name: "Focus region" })).toBeNull();
     expect((within(focusRegion).getByRole("textbox", { name: "Focus frame time" }) as HTMLInputElement).value).toBe(

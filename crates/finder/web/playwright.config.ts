@@ -60,6 +60,7 @@ export default defineConfig({
         "**/solve-centre.spec.ts",
         "**/planets.spec.ts",
         "**/observe-page.spec.ts",
+        "**/image-*.spec.ts",
       ],
     },
     {
@@ -87,6 +88,7 @@ export default defineConfig({
         "**/solve-centre.spec.ts",
         "**/planets.spec.ts",
         "**/observe-page.spec.ts",
+        "**/image-*.spec.ts",
       ],
       workers: 1,
       use: { baseURL: externalURL ?? simulateURL },
