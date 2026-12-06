@@ -43,12 +43,15 @@ it("US3-S1: opens the three tools in More after Image tools, then closes them", 
 
 it("US3-S2: opens Nudge in More while the scope node is off", async () => {
   image({ state: "off" }, { session: PAIRED });
-  await screen.findByText("The scope node is not connected.");
   const button = screen.getByRole("button", { name: "More" });
   expect(button.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("region", { name: "More" })).toBeNull();
+  await screen.findByText("The scope node is not connected.");
+  expect(screen.getByRole("main").lastElementChild!.contains(button)).toBe(true);
   fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
   const more = within(screen.getByRole("region", { name: "More" }));
   expect(more.getByRole("region", { name: "Nudge" })).toBeTruthy();
   expect(more.queryByRole("region", { name: "Imaging solve" })).toBeNull();
+  expect(more.queryByRole("region", { name: "Tracking from the subs" })).toBeNull();
 });
