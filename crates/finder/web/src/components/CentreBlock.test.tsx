@@ -160,15 +160,18 @@ describe("the Centre block's refusals and parts (US6-S3)", () => {
 });
 
 describe("the Centre block on the Imaging page (US6-S4)", () => {
-  it("follows the Imaging solve block and holds the button", async () => {
+  it("opens in its row and holds the button", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify(solvedView()))),
     );
     render(<ImagingPage night={false} onBack={() => {}} session={tracking} />);
-    const centre = await screen.findByRole("region", { name: "Centre" });
-    const solving = screen.getByRole("region", { name: "Imaging solve" });
-    expect(solving.compareDocumentPosition(centre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const row = within(await screen.findByRole("list", { name: "Image tools" })).getByRole("button", {
+      name: "Centre",
+      expanded: false,
+    });
+    fireEvent.click(row);
+    const centre = within(row.closest("li")!).getByRole("region", { name: "Centre" });
     expect(within(centre).getByRole("button", { name: "Centre M42" })).toBeTruthy();
   });
 });

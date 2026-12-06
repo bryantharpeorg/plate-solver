@@ -30,6 +30,10 @@ test("US9-S3: Focus follows a star within a phone's width by day and by night", 
   try {
     await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
     await page.goto("/imaging");
+    await page
+      .getByRole("list", { name: "Image tools", exact: true })
+      .getByRole("button", { name: "Focus", exact: true, expanded: false })
+      .click();
     const focus = page.getByRole("region", { name: "Focus", exact: true });
     const start = focus.getByRole("button", { name: "Focus", exact: true });
     await expect(start).toBeVisible({ timeout: 15_000 });

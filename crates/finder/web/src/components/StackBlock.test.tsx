@@ -365,14 +365,14 @@ describe("US9-S5: colour settings", () => {
 });
 
 describe("US9-S6: the Stack region on ImagingPage", () => {
-  it("appears once after Calibration for a ready view", async () => {
+  it("appears once before Image tools for a ready view", async () => {
     serve({ ...READY, calibration: { masters: [] } });
     render(<ImagingPage night={false} onBack={() => {}} />);
     const stack = await screen.findByRole("region", { name: "Stack" });
     expect(screen.getAllByRole("region", { name: "Stack" })).toHaveLength(1);
     expect(
       Boolean(
-        screen.getByRole("region", { name: "Calibration" }).compareDocumentPosition(stack) &
+        stack.compareDocumentPosition(screen.getByRole("list", { name: "Image tools" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);

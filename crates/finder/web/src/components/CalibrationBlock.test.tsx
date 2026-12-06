@@ -151,20 +151,26 @@ describe("US9-S1: the block and its placement", () => {
     serve(view);
     render(<ImagingPage night={false} onBack={() => {}} />);
     await act(async () => {});
+    if (view.state === "ready") {
+      const tools = await screen.findByRole("list", { name: "Image tools" });
+      expect(within(tools).queryByRole("button", { name: "Calibration" })).toBeNull();
+    }
     expect(screen.queryByRole("region", { name: "Calibration" })).toBeNull();
   });
 
-  it("places Calibration after Imaging frame and Focus in a ready view that carries it", async () => {
+  it("opens Calibration after Imaging frame and the Focus row in a ready view that carries it", async () => {
     serve({ ...READY, focus: { unit: "arcsec", arcsec_per_px: 2.19 }, calibration: { masters: [] } });
     render(<ImagingPage night={false} onBack={() => {}} />);
-    const calibration = await screen.findByRole("region", { name: "Calibration" });
+    const tools = within(await screen.findByRole("list", { name: "Image tools" }));
+    const row = tools.getByRole("button", { name: "Calibration", expanded: false });
+    fireEvent.click(row);
+    const calibration = within(row.closest("li")!).getByRole("region", { name: "Calibration" });
     expect(screen.getAllByRole("region", { name: "Calibration" })).toHaveLength(1);
-    for (const name of ["Imaging frame", "Focus"]) {
-      expect(
-        Boolean(
-          screen.getByRole("region", { name }).compareDocumentPosition(calibration) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-      ).toBe(true);
+    for (const before of [
+      screen.getByRole("region", { name: "Imaging frame" }),
+      tools.getByRole("button", { name: "Focus", expanded: false }),
+    ]) {
+      expect(Boolean(before.compareDocumentPosition(calibration) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     }
   });
 });
@@ -414,7 +420,13 @@ it("US9-S6: reads the imaging view immediately after the answer, displays progre
   });
   vi.stubGlobal("fetch", fetch);
   render(<ImagingPage night={false} onBack={() => {}} />);
-  await act(async () => {});
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "Image tools" })).getByRole("button", {
+      name: "Calibration",
+      expanded: false,
+    }),
+  );
   fireEvent.change(field("Dark frames"), { target: { value: "5" } });
   fireEvent.change(field("Flat frames"), { target: { value: "4" } });
   fireEvent.change(field("Flat label"), { target: { value: "desk" } });

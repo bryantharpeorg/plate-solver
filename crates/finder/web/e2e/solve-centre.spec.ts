@@ -150,6 +150,10 @@ test("a solved frame centres M42, and a tap on its picture centres the tapped po
 
   const centre = region(page, "Centre");
   const first = await takeAndSolve(page);
+  await page
+    .getByRole("list", { name: "Image tools", exact: true })
+    .getByRole("button", { name: "Centre", exact: true, expanded: false })
+    .click();
   const answered = page.waitForResponse(isCentreResponse);
   await centre.getByRole("button", { name: "Centre M42" }).click();
   const answer = await answered;
@@ -187,6 +191,10 @@ test("a solved frame centres M42, and a tap on its picture centres the tapped po
 
 test("the Centre block follows the red-only night rule with its picture shown (US6-S6)", async ({ page }) => {
   await takeAndSolve(page);
+  await page
+    .getByRole("list", { name: "Image tools", exact: true })
+    .getByRole("button", { name: "Centre", exact: true, expanded: false })
+    .click();
   const centre = region(page, "Centre");
   await expect(centre.getByRole("img", { name: /^Solved imaging frame \d+: tap a point to centre it$/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
