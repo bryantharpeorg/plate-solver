@@ -156,6 +156,16 @@ async fn no_kind_or_unsolved_frames_never_supply_solving_evidence() {
     state.simulator().unwrap().set_finder_focus_error(100.0);
     let app = mcp::app(state.with_live(), "127.0.0.1");
     visual(&app).await;
+    // Each blurred frame runs the solver's whole failing search while the paused clock waits
+    // for it. A fixed 2 s exposure keeps the 40 s to about 20 such frames, which still arrive
+    // and fail for the whole window.
+    ok(
+        &app,
+        "PUT",
+        "/api/session",
+        json!({"camera_settings": {"exposure_ms": 2000}}),
+    )
+    .await;
     tokio::time::sleep(Duration::from_secs(40)).await;
     let setup = get(&app, "/api/setup").await;
     let session = get(&app, "/api/session").await;
