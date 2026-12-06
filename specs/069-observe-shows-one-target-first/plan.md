@@ -1937,16 +1937,6 @@ stories:
         other_story: US26
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US26 last changed it (454baad1)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US5
-        disposition: concurrent
-        reason: "US8 adds the rows' buttons and Search inside the NextTargets block and onTarget on the GuidanceBlock element, and US5 removes the solve state and adds Pointing and the line after the chart, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/components/TrackControl.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US5
-        disposition: concurrent
-        reason: "US8 exports the Recenter rule where it stands and US5 names a here hold in the status, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US6:
     tests:
@@ -2163,22 +2153,7 @@ stories:
       - crates/finder/web/src/components/GoToControl.test.tsx
       - crates/finder/web/e2e/goto.spec.ts
     no_write_reason: ""
-    shared_writes:
-      - path: crates/finder/web/e2e/goto.spec.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US6
-        disposition: concurrent
-        reason: "US18 starts the Stop test's second pass with GoTo again and US6 presses More in the one-sync test, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US6
-        disposition: concurrent
-        reason: "US18 adds the slewing line inside the chart's column and hides FieldLine's block while the mount slews, and US6 moves the chart header, field list and photo into More after the rows, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/components/GuidanceBlock.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US6
-        disposition: concurrent
-        reason: "US18 adds the card, the done line and the corrections and US6 drops the turn and tilt line and turns Track's readout off, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
+    shared_writes: []
     open_questions: []
   US11:
     tests:
@@ -2190,7 +2165,7 @@ stories:
       - path: crates/finder/web/e2e/observe-page.spec.ts
         status: new
         disposition: add
-        assertion: "412 x 915, More open: region More visible, fits by day and night, red by day and red at night"
+        assertion: "412 x 915, More open: region More visible, fits by day and night, day screenshot not red (more than 10,000 pixels off night red), night screenshot red (none off night red)"
         decision: "spec.md:US11-S2"
       - path: crates/finder/web/e2e/observe-page.spec.ts
         status: new
@@ -2240,11 +2215,6 @@ stories:
         other_story: US19
         disposition: merge_order
         reason: "069 depends_on_landed 063, whose US19 last changed it (96365542)"
-      - path: crates/finder/web/src/App.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US18
-        disposition: concurrent
-        reason: "US11 changes main's grid and its blocks' column classes and US18 adds the slewing line inside the chart's column, different lines; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US12:
     tests:

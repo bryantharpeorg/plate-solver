@@ -1034,9 +1034,9 @@ Every scenario shares these definitions.
   until `track.state` is `tracking`, as `crates/finder/web/e2e/tracking.spec.ts:60-71` does,
   so M42 is centred and is the rows' reference (the first object inside the field,
   `crates/finder/web/src/App.tsx:179-182`); the test turns Track off after it.
-- **Red by day** and **red at night**: a full-page screenshot's pixels off night red, counted
-  as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, are more than 10,000 by day and
-  none once the switch `Night mode: red and black` is on. **Fits** means
+- **Not red by day** and **red at night**: a full-page screenshot's pixels off night red, counted
+  as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, are more than 10,000 by day (the
+  day page is not red) and none once the switch `Night mode: red and black` is on. **Fits** means
   `document.documentElement.scrollWidth` is at most the viewport's width.
 - **Oracles.** The fixtures above, 062's and 067's field names and words, the console's
   progress words (`crates/finder/web/src/components/GoToControl.tsx:8-20`, landed), and the
@@ -1582,7 +1582,8 @@ project (owner approval 1), under `CI=1 npm run e2e`.
 2. **Given** the simulate console aimed in the browser, **When** a committed Playwright test
    opens `/` in a 412 by 915 viewport, waits for the chart, presses `More`, takes a full-page
    screenshot, turns night mode on and takes another, **Then** it asserts the region `More`
-   visible, the page fitting by day and by night, and the page red by day and red at night.
+   visible, the page fitting by day and by night, the day screenshot not red (more than 10,000
+   pixels off night red) and the night screenshot red (no pixel off night red).
 3. **Given** the simulate console aimed in the browser, **When** a committed Playwright test
    opens `/` in a 1280 by 800 viewport and in a 1440 by 900 one, waits for the chart, then
    scrolls to the page's end, **Then** it asserts in each that the chart's image's left edge
