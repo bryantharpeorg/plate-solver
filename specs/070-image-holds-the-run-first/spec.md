@@ -564,9 +564,10 @@ Every scenario shares these definitions.
   it.
 - **Above the page bar**: the element's bounding box's bottom is at or above the top of 063's
   navigation `Pages` (063 FR-011). **Fits** means `document.documentElement.scrollWidth` is at
-  most the viewport's width. **Red by day** and **red at night**: a screenshot's pixels off
+  most the viewport's width. **Not red by day** and **red at night**: a screenshot's pixels off
   night red, counted as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, more than
-  10,000 by day and none once the switch `Night mode: red and black` is on.
+  10,000 by day (the day page is not red) and none once the switch `Night mode: red and black`
+  is on.
 - **Oracles.** The fixtures above, 042's, 035's and 040's field names, today's block words
   (each cited), and the words of these scenarios. No expected value comes from page code.
   US14's browser test: the session's own `track.here` read.
@@ -837,8 +838,9 @@ Merged 2026-12-05 from US10 and US11, one browser lane with one helper module.
 3. **Given** the simulate console set in the browser at 412 by 915 answered V_STACKING, **When**
    a committed test screenshots the page by day, turns night on, screenshots it, then holds
    the mouse down on `Hold to see colour` and screenshots the figure, then releases, **Then**
-   it asserts the page red by day and red at night, the held figure with pixels off night
-   red, and none again after the release.
+   it asserts the day screenshot not red (more than 10,000 pixels off night red) and the night
+   screenshot red (no pixel off night red), the held figure with pixels off night red, and none
+   again after the release.
 4. **Given** the simulate console set in the browser at 1280 by 800 and at 1440 by 900 by day,
    **When** a committed test waits for `Camera & settings`, **Then** it asserts the region
    `Imaging frame`'s left at or right of the region `Imaging run`'s right, its top above the
@@ -920,7 +922,8 @@ Image rig; `crates/finder/web/e2e/image-with-track-here.spec.ts`, new, on the si
    pointing at <name>`, `<name>` that read's `track.here.constellation.name`, the heading
    above the page bar, the region `Track`'s status `Tracking <ra_text> <dec_text> · <name>`
    from that read's `track.here` (069 FR-009's words), no button `Track here`, and that the
-   page fits; and at 412 by 915 the page red by day and red at night.
+   page fits; and at 412 by 915 the day screenshot not red (more than 10,000 pixels off night
+   red) and the night screenshot red (no pixel off night red).
 
 ---
 
