@@ -30,7 +30,8 @@ test("the stack's picture alone can show colour at night while its control is he
   const region = page.getByRole("region", { name: "Stack", exact: true });
   await region.getByRole("button", { name: "Start stacking" }).click();
   try {
-    const picture = region.getByRole("img", { name: /^Stack of / });
+    const figure = page.getByRole("figure", { name: "Stack picture", exact: true });
+    const picture = figure.getByRole("img", { name: /^Stack of / });
     await expect(picture).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await page.evaluate(() => document.fonts.ready);
@@ -40,7 +41,7 @@ test("the stack's picture alone can show colour at night while its control is he
     await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
     expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBe(0);
 
-    const hold = region.getByRole("button", { name: "Hold to see colour" });
+    const hold = figure.getByRole("button", { name: "Hold to see colour" });
     await hold.scrollIntoViewIfNeeded();
     const box = (await hold.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

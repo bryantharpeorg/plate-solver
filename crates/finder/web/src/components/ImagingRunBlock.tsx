@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { deleteImagingRun, postImagingRun, postImagingRunContinue, type ImagingRun, type ImagingView } from "../api";
 import { FocusBlock } from "./FocusBlock";
+import { StackSaves } from "./StackSaves";
 
 const RUN_STAGE: Partial<Record<ImagingRun["state"], number>> = {
   slewing: 0,
@@ -156,6 +157,13 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
           <p role={endedAlert ? "alert" : "status"}>{endedLine(run, ended)}</p>
           {ended.track_on && <p className="quiet">Track is still on: the top bar's Stop stops the mount.</p>}
           {warnings}
+          {dropped > 0 && <p className="quiet">{`${dropped} dropped: ${reasons}`}</p>}
+          {!run.settings.keep_subs ? (
+            <p className="quiet">Subs were not kept.</p>
+          ) : (
+            run.folder && <p className="quiet">{`Every sub is kept in ${run.folder}/subs.`}</p>
+          )}
+          <StackSaves stack={view.stack} />
         </>
       )}
       {active ? (

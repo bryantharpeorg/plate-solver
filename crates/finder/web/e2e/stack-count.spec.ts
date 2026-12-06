@@ -39,7 +39,9 @@ test("a count of 2 stops the simulated stack by itself, and the page shows it by
     );
     await expect(region.getByText("Stopped at the 2 subs asked for.")).toBeVisible();
     await expect(region.getByRole("spinbutton", { name: "Stop after (subs)" })).toBeVisible();
-    const picture = region.getByRole("img", { name: /^Stack of / });
+    const picture = page
+      .getByRole("figure", { name: "Stack picture", exact: true })
+      .getByRole("img", { name: /^Stack of / });
     await expect(picture).toBeVisible();
     await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await page.evaluate(() => document.fonts.ready);

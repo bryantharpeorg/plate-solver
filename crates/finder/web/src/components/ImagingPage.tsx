@@ -22,6 +22,7 @@ import { ImagingRunBlock } from "./ImagingRunBlock";
 import { NudgeBlock } from "./NudgeBlock";
 import { PreviewBlock } from "./PreviewBlock";
 import { StackBlock } from "./StackBlock";
+import { StackPicture } from "./StackPicture";
 import { SteeringBlock } from "./SteeringBlock";
 
 // The words of each state that is not ready (031 US7-S2).
@@ -170,10 +171,16 @@ export function ImagingPage({
   const picture = frame?.preview != null ? { id: frame.id, src: frame.preview } : kept;
 
   const busy = frame?.state === "exposing" || frame?.state === "receiving";
+  const stackPicture =
+    view?.stack?.preview && (view.state === "ready" || view.run != null) ? (
+      <StackPicture stack={view.stack} night={night} />
+    ) : null;
   return (
     <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6">
       <ImageHeader view={view} session={session} onChange={onChange} onBack={onBack} />
+      {activeRun && stackPicture}
       {view != null && <ImagingRunBlock view={view} refresh={refresh} />}
+      {view?.run != null && !activeRun && stackPicture}
       {view != null &&
         view.state !== "ready" &&
         (view.state === "error" ? (
@@ -181,7 +188,7 @@ export function ImagingPage({
         ) : (
           <p role="status">{NOT_READY[view.state] ?? NOT_READY.off!}</p>
         ))}
-      {camera != null && settings != null && (
+      {camera != null && settings != null && !activeRun && (
         <>
           <section aria-labelledby="imaging-frame-title" className="space-y-3">
             <h2 id="imaging-frame-title" className="section-title">
@@ -245,7 +252,10 @@ export function ImagingPage({
       )}
       {view?.state === "ready" && (
         <>
-          <StackBlock view={view} night={night} onChange={refresh} />
+          {!activeRun && (
+            <StackBlock view={view} night={night} onChange={refresh} picture={false} saves={view.run == null} />
+          )}
+          {view.run == null && stackPicture}
           <ul aria-label="Image tools">
             {showFocus && view.focus && (
               <ImageRow
@@ -384,6 +394,7 @@ export function ImagingPage({
           <>
             <ImagingSolveBlock view={view} refresh={refresh} />
             <SteeringBlock view={view} onChange={refresh} />
+            {activeRun && <StackBlock view={view} night={night} onChange={refresh} picture={false} />}
           </>
         )}
       </ImageMore>
