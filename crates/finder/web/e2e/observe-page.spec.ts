@@ -98,8 +98,11 @@ test.describe("with More open on a phone, 412 × 915", () => {
     await page.waitForTimeout(1500); // the chart's ink-in animation
     const night = await page.screenshot({ fullPage: true, animations: "disabled" });
     await expect(more).toBeVisible();
-    // US11-S2 requires a red page with Night off as well as on: zero off-red pixels.
-    expect(await offRed(page, day)).toBe(0);
+    // US11-S2's daylight negative control, defined in spec.md:1037-1039:
+    // "**Red by day** and **red at night**: a full-page screenshot's pixels off night red, counted
+    // as `crates/finder/web/e2e/imaging.spec.ts:7-24` counts them, are more than 10,000 by day and
+    // none once the switch `Night mode: red and black` is on."
+    expect(await offRed(page, day)).toBeGreaterThan(10_000);
     expect(await offRed(page, night)).toBe(0);
     await fits(page);
   });
