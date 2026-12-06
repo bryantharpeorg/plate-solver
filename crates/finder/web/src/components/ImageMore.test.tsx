@@ -1,13 +1,15 @@
 // Oracles: 070 US3-S1/S2 and its READY/PAIRED fixtures; names, order and values are exact.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import track from "../test/fixtures/session-track.json";
 import { image } from "../test/image";
 import { PAIRED, READY } from "../test/imageViews";
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("US3-S1: opens the three tools in More after Image tools, then closes them", async () => {
-  image(READY, { session: PAIRED });
+  // Operator-approved S1 setup: PAIRED with the saved tracking session's connected imaging camera.
+  image(READY, { session: { ...PAIRED, imaging_camera: track.sessions.tracking.imaging_camera } });
   const tools = await screen.findByRole("list", { name: "Image tools" });
   const button = screen.getByRole("button", { name: "More" });
   expect(button.getAttribute("aria-expanded")).toBe("false");
