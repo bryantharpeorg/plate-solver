@@ -34,7 +34,8 @@ async function enableNight(page: Page) {
 async function openImaging(page: Page) {
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
   await page.goto("/imaging");
-  await expect(page.getByRole("region", { name: "Camera", exact: true })).toContainText("simulated imaging camera");
+  const camera = page.getByRole("button", { name: "Camera & settings", exact: true });
+  await expect(camera).toHaveAccessibleDescription("simulated imaging camera · 20.0 °C");
 }
 
 async function takeFrame(page: Page) {
@@ -48,6 +49,7 @@ async function takeFrame(page: Page) {
 
 test("a frame taken from the Imaging page appears as a 618 × 411 picture", async ({ page }) => {
   await openImaging(page);
+  await page.getByRole("button", { name: "Camera & settings", exact: true }).click();
   await page.getByRole("textbox", { name: "Exposure", exact: true }).fill("200");
   await page.getByRole("button", { name: "Save imaging settings" }).click();
   await takeFrame(page);

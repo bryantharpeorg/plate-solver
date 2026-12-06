@@ -339,12 +339,12 @@ describe("US9-S5/S8: an ended run", () => {
 });
 
 describe("US9-S6: the page through useImaging", () => {
-  it("places the run before Camera, retains an ended run without a link, and hides an empty block without a link", async () => {
+  it("places the run before Image tools, retains an ended run without a link, and hides an empty block without a link", async () => {
     serve({ ...READY, run: STACKING });
     const first = render(<ImagingPage night={false} onBack={() => {}} />);
     const region = await screen.findByRole("region", { name: "Imaging run" });
-    const camera = screen.getByRole("region", { name: "Camera" });
-    expect(Boolean(region.compareDocumentPosition(camera) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const tools = screen.getByRole("list", { name: "Image tools" });
+    expect(Boolean(region.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(within(region).getByRole("status").textContent).toBe("Stacking M42: 12 stacked, 3 dropped.");
     first.unmount();
     serve({ state: "no_link", run: ENDED });

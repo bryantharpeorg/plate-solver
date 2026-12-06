@@ -16,7 +16,7 @@ import { CentreBlock } from "./CentreBlock";
 import { FocusBlock } from "./FocusBlock";
 import { ImageHeader } from "./ImageHeader";
 import { ImageMore } from "./ImageMore";
-import { ImageRow, calibrationState, centreState, focusState } from "./ImageRows";
+import { ImageRow, calibrationState, cameraState, centreState, focusState } from "./ImageRows";
 import { ImagingSolveBlock } from "./ImagingSolveBlock";
 import { ImagingRunBlock } from "./ImagingRunBlock";
 import { NudgeBlock } from "./NudgeBlock";
@@ -183,81 +183,6 @@ export function ImagingPage({
         ))}
       {camera != null && settings != null && (
         <>
-          <section aria-labelledby="imaging-camera-title" className="space-y-3">
-            <h2 id="imaging-camera-title" className="section-title">
-              Camera
-            </h2>
-            <p className="quiet">{`${camera.model} · ${camera.width} × ${camera.height} px · ${camera.pixel_um} µm · ${camera.bits}-bit · ${camera.bayer ?? "mono"}`}</p>
-            <p role="status">{sensorLine(status, settings)}</p>
-          </section>
-
-          <section aria-labelledby="imaging-settings-title" className="space-y-3">
-            <h2 id="imaging-settings-title" className="section-title">
-              Settings
-            </h2>
-            <form
-              className="space-y-3 border-y border-rule py-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save();
-              }}
-            >
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Exposure" unit="ms" value={exposure} onChange={setExposure} placeholder="1000" />
-                {camera.gain && <Field label="Gain" unit="" value={gain} onChange={setGain} placeholder="120" />}
-                {camera.offset && <Field label="Offset" unit="" value={offset} onChange={setOffset} placeholder="10" />}
-                <label className="block space-y-1">
-                  <span className="text-sm font-semibold text-ink-2">Binning</span>
-                  <select
-                    aria-label="Binning"
-                    value={binning}
-                    onChange={(e) => setBinning(Number(e.target.value))}
-                    className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                  >
-                    {camera.binnings.map((b) => (
-                      <option key={b} value={b}>{`${b} × ${b}`}</option>
-                    ))}
-                  </select>
-                </label>
-                {camera.cooler && (
-                  <>
-                    <label className="flex min-h-11 items-center gap-3 font-semibold">
-                      Cooler
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Cooler"
-                        aria-checked={coolerOn}
-                        className="switch"
-                        onClick={() => setCoolerOn(!coolerOn)}
-                      />
-                    </label>
-                    <Field label="Set temperature" unit="°C" value={setTemp} onChange={setSetTemp} placeholder="-10" />
-                  </>
-                )}
-              </div>
-              {camera.binnings.includes(2) && (
-                <p className="quiet">2 × 2 is half resolution: a quarter of the bytes for each imaging frame.</p>
-              )}
-              <Field label="Forwarding limit" unit="KiB/s" value={forward} onChange={setForward} placeholder="" />
-              <p className="quiet">Empty for no limit. From 64 to 1048576 KiB a second.</p>
-              <label className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  aria-label="Also keep each imaging frame at the scope node"
-                  checked={saveAtNode}
-                  onChange={(e) => setSaveAtNode(e.target.checked)}
-                  className="appearance-none size-5 border border-ink checked:bg-ink"
-                />
-                <span>Also keep each imaging frame at the scope node</span>
-              </label>
-              {settingsAlert && <p role="alert">{settingsAlert}</p>}
-              <button type="submit" className="button button-primary">
-                Save imaging settings
-              </button>
-            </form>
-          </section>
-
           <section aria-labelledby="imaging-frame-title" className="space-y-3">
             <h2 id="imaging-frame-title" className="section-title">
               Imaging frame
@@ -357,6 +282,97 @@ export function ImagingPage({
                 onToggle={() => toggle("calibration")}
               >
                 <CalibrationBlock calibration={view.calibration} onChange={refresh} />
+              </ImageRow>
+            )}
+            {camera != null && settings != null && (
+              <ImageRow
+                name="Camera & settings"
+                state={cameraState(camera, status)}
+                open={open === "camera"}
+                onToggle={() => toggle("camera")}
+              >
+                <section aria-labelledby="imaging-camera-title" className="space-y-3">
+                  <h2 id="imaging-camera-title" className="section-title">
+                    Camera
+                  </h2>
+                  <p className="quiet">{`${camera.model} · ${camera.width} × ${camera.height} px · ${camera.pixel_um} µm · ${camera.bits}-bit · ${camera.bayer ?? "mono"}`}</p>
+                  <p role="status">{sensorLine(status, settings)}</p>
+                </section>
+
+                <section aria-labelledby="imaging-settings-title" className="space-y-3">
+                  <h2 id="imaging-settings-title" className="section-title">
+                    Settings
+                  </h2>
+                  <form
+                    className="space-y-3 border-y border-rule py-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void save();
+                    }}
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Exposure" unit="ms" value={exposure} onChange={setExposure} placeholder="1000" />
+                      {camera.gain && <Field label="Gain" unit="" value={gain} onChange={setGain} placeholder="120" />}
+                      {camera.offset && (
+                        <Field label="Offset" unit="" value={offset} onChange={setOffset} placeholder="10" />
+                      )}
+                      <label className="block space-y-1">
+                        <span className="text-sm font-semibold text-ink-2">Binning</span>
+                        <select
+                          aria-label="Binning"
+                          value={binning}
+                          onChange={(e) => setBinning(Number(e.target.value))}
+                          className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        >
+                          {camera.binnings.map((b) => (
+                            <option key={b} value={b}>{`${b} × ${b}`}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {camera.cooler && (
+                        <>
+                          <label className="flex min-h-11 items-center gap-3 font-semibold">
+                            Cooler
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-label="Cooler"
+                              aria-checked={coolerOn}
+                              className="switch"
+                              onClick={() => setCoolerOn(!coolerOn)}
+                            />
+                          </label>
+                          <Field
+                            label="Set temperature"
+                            unit="°C"
+                            value={setTemp}
+                            onChange={setSetTemp}
+                            placeholder="-10"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {camera.binnings.includes(2) && (
+                      <p className="quiet">2 × 2 is half resolution: a quarter of the bytes for each imaging frame.</p>
+                    )}
+                    <Field label="Forwarding limit" unit="KiB/s" value={forward} onChange={setForward} placeholder="" />
+                    <p className="quiet">Empty for no limit. From 64 to 1048576 KiB a second.</p>
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Also keep each imaging frame at the scope node"
+                        checked={saveAtNode}
+                        onChange={(e) => setSaveAtNode(e.target.checked)}
+                        className="appearance-none size-5 border border-ink checked:bg-ink"
+                      />
+                      <span>Also keep each imaging frame at the scope node</span>
+                    </label>
+                    {settingsAlert && <p role="alert">{settingsAlert}</p>}
+                    <button type="submit" className="button button-primary">
+                      Save imaging settings
+                    </button>
+                  </form>
+                </section>
               </ImageRow>
             )}
           </ul>

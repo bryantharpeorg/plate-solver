@@ -59,7 +59,8 @@ const region = (page: Page, name: string) => page.getByRole("region", { name, ex
 async function openImaging(page: Page) {
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
   await page.goto("/imaging");
-  await expect(region(page, "Camera")).toContainText("simulated imaging camera");
+  const camera = page.getByRole("button", { name: "Camera & settings", exact: true });
+  await expect(camera).toHaveAccessibleDescription("simulated imaging camera · 20.0 °C");
   await page.evaluate(() => document.fonts.ready);
 }
 
