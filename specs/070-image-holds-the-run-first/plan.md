@@ -18,20 +18,21 @@ stacks. From 64rem the picture is a right column. The console's two server chang
 which the done card's `Save stack (FITS)` links to (decision 2 (a)), and `POST /api/track`'s
 `here` with the session's `track.here`, which Image's Stack block sends as `Track here` and
 reads for the header `No target · pointing at <constellation>` (US14, decision 3 (b)). Ten
-stories, fanned out for Ergane 272 (width 4, longest chain 6, spec.md § Work Graph); 070
-writes nothing under `crates/` outside `crates/finder/web/`.
+stories, fanned out for Ergane 272 (width 4, longest chain 6, spec.md § Work Graph; US2, US4
+and US9 on Ergo, the rest on Sol); 070 writes nothing under `crates/` outside
+`crates/finder/web/`.
 
 ## Technical Context
 
 - **Language**: TypeScript with React (the page, `crates/finder/web`), Vite, Vitest,
   Testing Library, Playwright (Chromium); no Rust (072 holds the server's two stories).
-- **Gates** (`ergane.yaml` at d6215247, as #525 left it): § Verification lists them; the
+- **Gates** (`ergane.yaml` at d8784098, the gates as #525 left them): § Verification lists them; the
   page's build, `crates/finder/web/dist`, is not in git, and the `test` gate builds it
   first.
 - **Storage**: none new; the page keeps the open row and the zoom in component state only.
 - **Constraints**: no npm package or crate added; `package.json`, `package-lock.json`,
   `Cargo.toml`, `Cargo.lock`, `useImaging.ts` and `useColourHold.ts` unchanged; `api.ts`
-  gains only US14's `postTrack` optional `here` (072 FR-003; 069 US5 adds `SessionTrackHere`
+  gains only US14's `postTrack` optional `here` (072 FR-003; 069 US5 added `SessionTrackHere`
   and `SessionTrack.here`, 072 FR-007's fields).
 
 ## Constitution Check
@@ -50,7 +51,9 @@ writes nothing under `crates/` outside `crates/finder/web/`.
 
 ```text
 crates/finder/web/src/
-  components/ImagingPage.tsx        US1 US2 US3 US4 US6 US10 US14 (arranges; each its block)
+  components/ImagingPage.tsx        US1 US2 US6 US10 US14 (arranges; each its block)
+  components/ImageHeader.tsx        US1 new (today's header); US4 (one row, the target); US14 (here)
+  components/ImageMore.tsx          US1 new (its children as they are); US3 (More)
   components/ImageRows.tsx          US1 new (ImageRow, rows' state words); US2 (cameraState)
   components/ImagingRunBlock.tsx    US5 (settings line, stages, pause, numbers); US6 (done)
   components/StackPicture.tsx       US6 new (figure, hold); US9 (zoom)
@@ -92,6 +95,20 @@ No story writes `crates/finder/web/dist` (not in git since #525) or `App.tsx`.
   in its ended branch only, the done lines and `StackSaves` (FR-016, FR-017). Nothing new in it has a role of `status` or `alert` (its tests read the one
   status and the alerts in order, `crates/finder/web/src/components/ImagingRunBlock.test.tsx:100`,
   `crates/finder/web/src/components/ImagingRunBlock.test.tsx:415`, `crates/finder/web/src/components/ImagingRunBlock.test.tsx:436`, `crates/finder/web/src/components/ImagingRunBlock.test.tsx:447`).
+- `ImageHeader({ view, session, onChange, onBack })` (`ImageHeader.tsx`, US1): today's
+  header (`crates/finder/web/src/components/ImagingPage.tsx:164-179`), moved unchanged, so
+  that the page's header and target are one file wave 2's US4 alone writes. US1 destructures
+  `onBack` only (the other three are in its props' type and given by the page, unused until
+  US4; no binding is unused). US4 lays it on one row and renders the region `Target <name>`
+  or `No target` after the `header` (a fragment), with `TrackControl` while a session is
+  given (FR-005, FR-006); US14 changes that heading while Track holds here (FR-029).
+- `ImageMore({ children })` (`ImageMore.tsx`, US1): renders `children` as they are, so
+  that More is one file wave 2's US3 alone writes. `ImagingPage` renders it last in `main`
+  holding `NudgeBlock` (whenever a session is given) and, while the view is ready,
+  `ImagingSolveBlock` and `SteeringBlock`, with today's props (US1); US3 adds the button
+  `More` and shows the children in the region `More` while open (FR-004); US6 passes
+  `StackBlock` as its last child while a run is active (FR-012). Neither component is a
+  stand-in: each renders today's elements from US1 on.
 - `StackPicture({ stack, night })`: `figure` with `aria-label="Stack picture"`; a frame `div`
   (`overflow: hidden`, `touch-action: none`) holding the image; `figcaption`; at night the
   hold button and its line (`useColourHold(night)`). US9 adds the zoom inside the frame.
@@ -102,12 +119,11 @@ No story writes `crates/finder/web/dist` (not in git since #525) or `App.tsx`.
   (US14).
 - `TrackHere({ session, onChange })` (`TrackHere.tsx`, US14): nothing unless the session's
   mount is connected, Track is off (TrackControl's `on`,
-  `crates/finder/web/src/components/TrackControl.tsx:17` at d6215247, negated; 069 changes the
-  file, so the re-anchor reads the line again) and the session holds no
+  `crates/finder/web/src/components/TrackControl.tsx:36`, negated) and the session holds no
   target (FR-028); else the button `Track here` (`postTrack(true, true)`, 072's request, then
   `onChange`; disabled while pending; a refusal's
   message as `role="alert"` after it, as TrackControl shows its own). It imports nothing
-  from TrackControl (069 writes that file).
+  from TrackControl (069's file).
 
 ### ImagingPage's order
 
@@ -119,7 +135,8 @@ while a session is given); the figure (when the stack has a preview);
 `Image tools` (no Centre; no Focus in a pause); `More` (with `StackBlock`). While the run
 has ended (retained): header; `Target`; the run's block; the figure; `Imaging frame`;
 `PreviewBlock`; `StackBlock` (no saves); `Image tools`; `More`. Not ready: header; `Target`;
-a retained run's block; today's line or alert; `More` (Nudge alone).
+a retained run's block; today's line or alert; `More` (Nudge alone). The header and
+`Target` are `ImageHeader`, and `More` is `ImageMore`, each placed by US1 (§ Components).
 
 ### The server's half (072)
 
@@ -161,7 +178,8 @@ from the subs: More. None is dropped.
 ## What was read, and what was not run
 
 Read for the draft and its folds at `main` 7ad66b55, and read again at d6215247 for the
-re-anchor of 2026-12-05 (every cite below is at d6215247):
+re-anchor of 2026-12-05 (every cite below is at d8784098 since the re-anchor of
+2026-12-06, § Plan traps 16):
 `crates/finder/web/src/components/ImagingPage.tsx`,
 `ImagingRunBlock.tsx`, `StackBlock.tsx`, `CentreBlock.tsx`, `TrackControl.tsx`, the block
 signatures of `FocusBlock`, `CalibrationBlock`, `SteeringBlock`, `ImagingSolveBlock`,
@@ -197,7 +215,17 @@ re-anchor, at d6215247: every file 063 or 072 rewrote that this trio cites
 FR-039 to FR-042, the page rig, approvals 1 and 6) and 069's trio as flipped on `main`
 (FR-004 to FR-034, among them FR-009's here hold and FR-012's `readout`; US5-S8, US10-S2;
 approvals 1, 2 and 9; its Clarifications, Session 2026-12-05; its Record's writes). The
-boards' text. Not run: no build, no test, no browser; the first-screen heights in § Plan
+boards' text. For the re-anchor of 2026-12-06, at d8784098 (069 landed): `git diff
+d6215247 d8784098` of every file 069 changed that this trio cites (`api.ts`,
+`TrackControl.tsx`, `GuidanceBlock.tsx`, `NudgeBlock.test.tsx`, `nudge.spec.ts`,
+`session.spec.ts`, `tracking.spec.ts`, `playwright.config.ts`, `DESIGN.md`,
+`.impeccable/design.json`, `ergane.yaml`, the README's and `api.rs`'s rows), 069's landed
+tests that open `/imaging` (`ActivityBanner.test.tsx`, `FreshTab.test.tsx`,
+`PageBar.test.tsx`, `PageFirstRead.test.tsx`, `PagePaths.test.tsx`,
+`NoFrameChip.test.tsx`, `e2e/frame-pages.spec.ts`), `observeWords.test.ts`,
+`e2e/observe-page.spec.ts` and `e2e/observe.ts`, `ImagingPage.tsx` whole (not changed by
+069) for the pre-staging, and `git log` at d8784098 for each written file's last writer.
+Not run: no build, no test, no browser; the first-screen heights in § Plan
 traps 5 are worked from the classes, not measured.
 
 ## Shapes that existing tests pin (lesson 1)
@@ -219,10 +247,21 @@ Every query an earlier test makes on Image, and the story that could break it:
 - **Page placement tests** (each in owner approvals 3 to 5): the region named, its order
   against `Imaging frame`, `Imaging solve`, `Calibration`, `Stack`, `Camera`. US1 rewrites
   each order check against a part whose place no later 070 story moves while no run is
-  active (`Imaging frame`, the list `Image tools`, the row buttons), so US3's move of the
-  imaging solve and US6's moves while a run is active break none of US1's edits; the one
-  check US3 then breaks (`crates/finder/web/src/components/FocusBlock.test.tsx:140-148`, which waits for `Imaging solve`) is
-  US3's own edit. US3 builds on US1 for this: before US1's edits,
+  active (`Imaging frame`, the list `Image tools`, the row buttons), so US1's own move of
+  Nudge, the imaging solve and tracking from the subs to the page's end (inside
+  `ImageMore`, shown as today), US3's More and US6's moves while a run is active break none
+  of US1's edits. At US1's tip the three moved blocks still meet every check that reads
+  their place: `crates/finder/web/src/components/NudgeBlock.test.tsx:137-155` and
+  `crates/finder/web/src/components/ImagingSolveBlock.test.tsx:220-259` want them after the
+  region `Imaging frame`, `crates/finder/web/src/components/SteeringBlock.test.tsx:252-261`
+  after the region `Stack`, and
+  `crates/finder/web/src/components/FocusBlock.test.tsx:140-148` waits for `Imaging solve`,
+  still shown; the two that ordered Focus and Centre against `Imaging solve`
+  (`crates/finder/web/src/components/FocusBlock.test.tsx:118-138`,
+  `crates/finder/web/src/components/CentreBlock.test.tsx:163-173`) are US1's own edits. The
+  one check US3 then breaks
+  (`crates/finder/web/src/components/FocusBlock.test.tsx:140-148`, whose `Imaging solve` goes
+  behind More) is US3's own edit. US3 builds on US1 for this: before US1's edits,
   `crates/finder/web/src/components/FocusBlock.test.tsx:118-138` waits for `Imaging solve`
   and `crates/finder/web/src/components/CentreBlock.test.tsx:163-173` orders against it, so
   both would fail at US3's tip without them.
@@ -233,10 +272,13 @@ Every query an earlier test makes on Image, and the story that could break it:
   under US9's zoom (a `style` only); US6-S3's Stack region holds US6-S7's links, which it
   does not count; US10-S1 to US10-S3 measure below 64rem, US10-S4 and US10-S5 above.
 - **Stories that build side by side** (§ Work Graph), each against the other's tip and both
-  merged: US2, US3, US4 and US5 each read only their own elements and US1's (US2's row, More,
-  the target region, the run block's lines); an old test one of them edits reads, at the
-  other's tip, a block that one leaves where it was (the region `Camera` until US2, the
-  region `Imaging solve` until US3). US6 builds on US5 (both write `ImagingRunBlock.tsx`, and
+  merged: US2, US5, US3 and US4 each read only their own elements and US1's (US2's row, the
+  run block's lines, More, the target region), and write no file in common but
+  `solve-centre.spec.ts` (US2's `openImaging`, US3's `takeAndSolve`, ten unchanged lines
+  apart): US1's `ImageHeader` and `ImageMore` keep US4 and US3 out of `ImagingPage.tsx`, so
+  the import US2 adds there (`cameraState`) meets no other. An old test one of them edits
+  reads, at the other's tip, a block that one leaves where it was (the region `Camera` until
+  US2, the region `Imaging solve` until US3). US6 builds on US5 (both write `ImagingRunBlock.tsx`, and
   both add an import at its top): US6-S5's ended lines stand in the ended fragment, before
   the ready form where US5's settings line sits, and US5-S5's numbers stand in the active
   branch, where US6 writes nothing. US9 and US10 share no element: the zoom is a `style`, and
@@ -252,19 +294,26 @@ Every query an earlier test makes on Image, and the story that could break it:
   `e2e/frame-pages.spec.ts` and `e2e/frame-fresh.spec.ts` (063 US19, the `setup` project)
   open `/imaging` and read the heading `Imaging` at level 1 (exact), the bar, the page
   fitting and night red, which FR-005, FR-019 and FR-020 keep; 063's `designFile.test.ts`,
-  as #534 leaves it, hashes no entry and checks that no design description puts a part on
-  Setup, which US12's descriptions do not, so it runs unchanged (owner approval 2).
-- **069's** (as flipped, read by scenario): US10-S2's heading `Imaging` and region `MCP
-  activity` stay; its Observe tests read `/`; 069 US8's edits of
-  `crates/finder/web/src/components/NudgeBlock.test.tsx:59-121` and
-  `crates/finder/web/e2e/nudge.spec.ts:72-79` are not 070's lines (070 edits
-  `crates/finder/web/src/components/NudgeBlock.test.tsx:125-143` and
-  `crates/finder/web/e2e/nudge.spec.ts:168-173`, the Image tests, lines that 069's edits move
-  down); `TrackControl`'s `readout` prop (069 US6) and its here hold's words (069 US5) are
-  read, not written; 069 US3 edits `FreshTab.test.tsx`, `PageBar.test.tsx`,
-  `PageFirstRead.test.tsx` and `PagePaths.test.tsx`, which open `/imaging` and read no Image
-  part 070 adds (the re-anchor reads them again); 069 US12's design entries, like 070's, meet
-  `designFile.test.ts` as #534 leaves it (no hash).
+  as #534 leaves it, checks that no design description puts a part on Setup, which US12's
+  descriptions do not, so it runs unchanged (owner approval 2).
+- **069's** (landed, read at d8784098): US10-S2
+  (`crates/finder/web/src/components/ActivityBanner.test.tsx:49-71`) reads at `/imaging` the
+  heading `Imaging` at level 1 and the region `MCP activity`, which stay; its Observe tests
+  read `/`; 069 US8's `openNudge`
+  (`crates/finder/web/src/components/NudgeBlock.test.tsx:28-35`) with its three calls in
+  the guidance block's cases, and its `beforeEach` toggle
+  (`crates/finder/web/e2e/nudge.spec.ts:77-81`), are not 070's lines (070 edits
+  `crates/finder/web/src/components/NudgeBlock.test.tsx:137-155` and
+  `crates/finder/web/e2e/nudge.spec.ts:173-178`, the Image tests, below them);
+  `TrackControl`'s `readout` prop (069 US6) and its here hold's words (069 US5) are read, not
+  written; 069 US3's edits of `FreshTab.test.tsx`, `PageBar.test.tsx`,
+  `PageFirstRead.test.tsx` and `PagePaths.test.tsx`, 069's `NoFrameChip.test.tsx` and its
+  edit of `e2e/frame-pages.spec.ts` open `/imaging` and read only the heading `Imaging`, the
+  top bar's `banner`, the page bar and the fetch counts of `/api/session` and `/api/setup`,
+  no Image part 070 adds; 069 US12's design entries, like 070's, meet `designFile.test.ts`
+  as #534 leaves it, and 069's `observeWords.test.ts` asks for its three headings and three
+  entries once each and forbids `survey view`, `first-run` and `frame chip` anywhere in
+  `DESIGN.md`, words 070's notes do not use (owner approval 2).
 - **No 070 story adds a match to a 063 or 069 query**: its new names are `Target <name>` and
   `No target` (069's `Target <name>` is on Observe, never rendered with Image), `Image
   tools`, `Run stages`, `Stack picture`, `More` (on Image only), `Save picture`, `Save stack
@@ -274,7 +323,7 @@ Every query an earlier test makes on Image, and the story that could break it:
   `/imaging` asks for a button `Track`), and it adds no status: its one alert shows only
   after a refused press. The 063 tests that open `/imaging` (`FreshTab.test.tsx`,
   `PageBar.test.tsx`, `PageFirstRead.test.tsx`, `PagePaths.test.tsx` and
-  `crates/finder/web/src/components/ImagingPage.test.tsx:136-170`, read at d6215247) count fetches, page-bar links and
+  `crates/finder/web/src/components/ImagingPage.test.tsx:136-170`, read at d8784098) count fetches, page-bar links and
   banners, never Image's buttons; `TrackHere` fetches nothing until pressed.
 - **072 against these tests**: 072 changes no page file; the session's JSON gains
   `track.here` only on a here run, which no page fixture holds.
@@ -297,9 +346,10 @@ Every query an earlier test makes on Image, and the story that could break it:
 | `CentreBlock` | `view`, `session`, `onChange` = page `onChange` then `refresh` (`crates/finder/web/src/components/ImagingPage.tsx:329-336`) | US1 | all three |
 | `CalibrationBlock` | `calibration={view.calibration}`, `onChange={refresh}`, shown while `view.calibration` (`crates/finder/web/src/components/ImagingPage.tsx:338`) | US1 | both, same condition |
 | Camera, Settings | `camera`, `settings`, `status`, the eight drafts, the seed (`crates/finder/web/src/components/ImagingPage.tsx:68-107`), `save`, `settingsAlert`, `sensorLine`, `Field` | US2 | all, kept in `ImagingPage.tsx` |
-| `NudgeBlock` | `session`, `onChange`, `first="imaging_camera"`, shown whenever a session is given (`crates/finder/web/src/components/ImagingPage.tsx:325`) | US3 | all three, same condition |
-| `ImagingSolveBlock` | `view`, `refresh` (`crates/finder/web/src/components/ImagingPage.tsx:328`) | US3 | both |
-| `SteeringBlock` | `view`, `onChange={refresh}` (`crates/finder/web/src/components/ImagingPage.tsx:340`) | US3 | both |
+| `NudgeBlock` | `session`, `onChange`, `first="imaging_camera"`, shown whenever a session is given (`crates/finder/web/src/components/ImagingPage.tsx:325`) | US1 (into `ImageMore`, last in `main`), US3 (behind More) | all three, same condition |
+| `ImagingSolveBlock` | `view`, `refresh` (`crates/finder/web/src/components/ImagingPage.tsx:328`) | US1 (into `ImageMore`), US3 (behind More) | both, while ready |
+| `SteeringBlock` | `view`, `onChange={refresh}` (`crates/finder/web/src/components/ImagingPage.tsx:340`) | US1 (into `ImageMore`), US3 (behind More) | both, while ready |
+| The header | `onBack` (`crates/finder/web/src/components/ImagingPage.tsx:164-179`) | US1 (into `ImageHeader`, unchanged), US4 (one row) | `onBack`, and `view`, `session`, `onChange` for US4 |
 | `StackBlock` | `view`, `night`, `onChange={refresh}` (`crates/finder/web/src/components/ImagingPage.tsx:339`) | US6 (into More while a run is active) | all three, plus `picture={false}` and `saves` (US6) |
 | The frame's section, `PreviewBlock` | the page's own state; `view` (`crates/finder/web/src/components/ImagingPage.tsx:322`) | not moved; hidden while a run is active (US6) | as today |
 
@@ -340,7 +390,7 @@ active (in More, during a run, it gets none).
 
 ## Test impact (lesson 4)
 
-Counted on the landed tests at d6215247 (063 and 072 landed); 069's promised edits of the same
+Counted on the landed tests at d8784098 (063, 072 and 069 landed); 069's edits of the same
 files are noted where they meet 070's.
 
 | File | Story | Edited (breaks without) | Kind | Edit |
@@ -352,13 +402,13 @@ files are noted where they meet 070's.
 | `crates/finder/web/src/components/ImagingPage.test.tsx` | US2 | 12 (10) | unit | `openCamera` in the cases from `crates/finder/web/src/components/ImagingPage.test.tsx:202` to `crates/finder/web/src/components/ImagingPage.test.tsx:304`, and `crates/finder/web/src/components/ImagingPage.test.tsx:508`, `crates/finder/web/src/components/ImagingPage.test.tsx:530`, `crates/finder/web/src/components/ImagingPage.test.tsx:549`; no list `Image tools` in `crates/finder/web/src/components/ImagingPage.test.tsx:173-188` and `crates/finder/web/src/components/ImagingPage.test.tsx:190-199` |
 | `crates/finder/web/src/components/ImagingRunBlock.test.tsx` | US2 | 1 (1) | unit | `crates/finder/web/src/components/ImagingRunBlock.test.tsx:342-361` before `Image tools` |
 | `crates/finder/web/src/components/ImagingSolveBlock.test.tsx` | US3 | 1 (1) | unit | `crates/finder/web/src/components/ImagingSolveBlock.test.tsx:220-259` presses `More` |
-| `crates/finder/web/src/components/NudgeBlock.test.tsx` | US3 | 1 (1) | unit | `crates/finder/web/src/components/NudgeBlock.test.tsx:125-143` presses `More` in both renders (after 069 US8's edits above it) |
+| `crates/finder/web/src/components/NudgeBlock.test.tsx` | US3 | 1 (1) | unit | `crates/finder/web/src/components/NudgeBlock.test.tsx:137-155` presses `More` in both renders (below 069 US8's `openNudge` and its calls) |
 | `crates/finder/web/src/components/SteeringBlock.test.tsx` | US3 | 1 (1) | unit | `crates/finder/web/src/components/SteeringBlock.test.tsx:252-261` presses `More` |
 | `crates/finder/web/e2e/imaging-focus-star.spec.ts` | US1 | 1 declaration (1) | e2e | `crates/finder/web/e2e/imaging-focus-star.spec.ts:33` presses `Focus` |
 | `crates/finder/web/e2e/solve-centre.spec.ts` | US1, US2, US3 | 2 (2) | e2e | `crates/finder/web/e2e/solve-centre.spec.ts:151` and `crates/finder/web/e2e/solve-centre.spec.ts:190` press `Centre` (US1); `openImaging` at `crates/finder/web/e2e/solve-centre.spec.ts:59-64` (US2); `takeAndSolve` at `crates/finder/web/e2e/solve-centre.spec.ts:75-104` opens `More` (US3) |
 | `crates/finder/web/e2e/imaging.spec.ts` | US2 | 2 (2) | e2e | `openImaging` at `crates/finder/web/e2e/imaging.spec.ts:34-38`; `crates/finder/web/e2e/imaging.spec.ts:51-52` |
 | `crates/finder/web/e2e/imaging-preview.spec.ts` | US2 | 2 (2) | e2e | `openImaging` at `crates/finder/web/e2e/imaging-preview.spec.ts:34-38`; `crates/finder/web/e2e/imaging-preview.spec.ts:59-61` and `crates/finder/web/e2e/imaging-preview.spec.ts:131-133` |
-| `crates/finder/web/e2e/nudge.spec.ts` | US3 | 1 (1) | e2e | `crates/finder/web/e2e/nudge.spec.ts:168-173` presses `More` (after 069 US8's `beforeEach` edit above it) |
+| `crates/finder/web/e2e/nudge.spec.ts` | US3 | 1 (1) | e2e | `crates/finder/web/e2e/nudge.spec.ts:173-178` presses `More` (below 069 US8's `beforeEach` toggle) |
 | `crates/finder/web/e2e/stack.spec.ts` | US6 | 1 (1) | e2e | `crates/finder/web/e2e/stack.spec.ts:33` and `crates/finder/web/e2e/stack.spec.ts:43` the figure |
 | `crates/finder/web/e2e/stack-count.spec.ts` | US6 | 1 (1) | e2e | `crates/finder/web/e2e/stack-count.spec.ts:42` the figure |
 
@@ -384,18 +434,23 @@ that 3619f0df gave US7 and US13 are 072's). US14 edits no existing test and brea
 `crates/finder/web/src/components/ImagingPage.test.tsx:136-170`, which 070 does not touch;
 063 US18 at `crates/finder/web/e2e/imaging.spec.ts:37` and
 `crates/finder/web/e2e/imaging-preview.spec.ts:37`, which 070 rewrites), the "from" is the
-landed text. Where 069 edits one (069 US8 at `crates/finder/web/src/components/NudgeBlock.test.tsx:59-121`
-and `crates/finder/web/e2e/nudge.spec.ts:72-79`, which 070 does not touch), the "from" is
-what 069's spec promises, read again once 069 lands.
+landed text. Where 069 edited one (069 US8's `openNudge` at
+`crates/finder/web/src/components/NudgeBlock.test.tsx:28-35` with its calls, and its
+`beforeEach` toggle at `crates/finder/web/e2e/nudge.spec.ts:77-81`, which 070 does not
+touch), the "from" is the landed text too, read at d8784098.
 
 ## User Story notes
 
 - **US1**: the rows after the Stack region, with FR-001's whole rule (a run hides Centre, a
   focus pause hides Focus); Centre, Focus and Calibration leave their old places. The rig,
-  every shared view and session, and the Playwright name (approval 1).
+  every shared view and session, and the Playwright name (approval 1). `ImageHeader` (today's
+  header) and `ImageMore` (Nudge, the imaging solve and tracking from the subs, as today, last
+  in `main`), imported and rendered, so wave 2 writes `ImagingPage.tsx` once (US2).
 - **US2**: the Camera and Settings sections move behind the last row, unchanged inside.
-- **US3**: `More` last; Nudge shows in it whether or not the view is ready.
-- **US4**: the header on one row; `Target <name>`; `TrackControl` with `readout={false}`.
+- **US3**: `More` last, in `ImageMore.tsx` alone; Nudge shows in it whether or not the view is
+  ready.
+- **US4**: the header on one row; `Target <name>`; `TrackControl` with `readout={false}`; in
+  `ImageHeader.tsx` alone.
 - **US5**: `ImagingRunBlock` alone: the settings line, the stages, the pause and the numbers.
 - **US6**: `StackPicture`, the run-active rules and `StackBlock`'s `picture`; the done lines
   and `StackSaves` in the run's block (its ended branch) and the Stack block (`saves`; the
@@ -403,14 +458,15 @@ what 069's spec promises, read again once 069 lands.
 - **US9**: the zoom inside `StackPicture`.
 - **US10**: the browser tests at the phone's and the laptop's sizes, and the wide grid.
 - **US14**: `TrackHere` in the Stack block (no target selected), the header while Track holds
-  here, `postTrack`'s `here` in `api.ts`; its own here views; a unit file and a browser file
+  here (in `ImageHeader.tsx`), `postTrack`'s `here` in `api.ts`; its own here views; a unit file and a browser file
   (`image-with-track-here.spec.ts`, under US1's glob, after `image-wide.spec.ts`).
 - **US12**: words, last, so they name `Track here`; no part put on Setup, so 063's
   `designFile.test.ts` (as #534 leaves it) runs unchanged.
 
 ## Verification (every story, before proposing)
 
-- **The factory gates** (`ergane.yaml` at d6215247, as #525 left it):
+- **The factory gates** (`ergane.yaml` at d8784098, the gates as #525 left them; 069 added
+  only the `packet:` block):
   - `lint` = `cargo fmt --all --check`,
     `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
     `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`
@@ -426,28 +482,29 @@ what 069's spec promises, read again once 069 lands.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. **The earlier specs have landed**: every spec in `depends_on_landed`. At d6215247 every
-   one has but 069: 063 in full (its 26 stories) and 072 have landed, and #525 is merged
-   (e468f856). 069 is flipped (2fde09f8) and building, and must land first. The trio was
-   re-anchored on d6215247 on 2026-12-05: every `path:line` was mapped from 7ad66b55 through
-   `git diff`, every cite into a file 063 or 072 rewrote was read again by hand, and the
-   shared writes in § Refinement Record name each file's last landed writer, read from
-   `git log` at d6215247 (`ImagingPage.tsx` 066 US10, `ImagingPage.test.tsx` and
-   `imaging.spec.ts` 063 US2, `imaging-preview.spec.ts` 063 US18, `playwright.config.ts`
-   063 US19, `api.ts` 063 US22, `DESIGN.md` 063 US25, `.impeccable/design.json` 063 US15),
-   beside 069's writer where 069 also writes the file. A
-   short re-anchor follows 069's landing: map every cite again, read every "from" that rests
-   on 069 (plan.md § Test impact; the report's re-check list), name 069's stories as the last
-   writers where they are, and run the validator and the dry preflight.
+1. **The earlier specs have landed**: every spec in `depends_on_landed`: met at d8784098.
+   063 in full (its 26 stories), 072 and 069 in full (its 12 stories, #533 to #553) have
+   landed, and #525 (e468f856) and #534 (656e0098) are merged. The trio was re-anchored on
+   d6215247 on 2026-12-05 (from 7ad66b55) and again on d8784098 on 2026-12-06: every
+   `path:line` into a file 069 changed was mapped through `git diff` and read again by hand,
+   each "from" that rested on 069 was read in the landed file, and the shared writes in
+   § Refinement Record name each file's last landed writer, read from `git log` at d8784098
+   (`ImagingPage.tsx` 066 US10, `ImagingPage.test.tsx` and `imaging.spec.ts` 063 US2,
+   `imaging-preview.spec.ts` 063 US18, `playwright.config.ts` 069 US11, `api.ts` 069 US5,
+   `NudgeBlock.test.tsx` and `nudge.spec.ts` 069 US8, `DESIGN.md` and
+   `.impeccable/design.json` 069 US12).
 2. **063's and 072's shapes as landed**: 063's frame (`Pages`, `--frame-top`), `kind-simulate`
    with its wait, `e2e/frame.ts` (`offRed`, `enableNight`, `fits`), the edits its approvals
    1 and 6 made to `ImagingPage.test.tsx`, `imaging.spec.ts` and `imaging-preview.spec.ts`;
    072's `GET /api/imaging/stack/stack.fits` and `POST /api/track`'s `here` with
-   `track.here`: met, read at d6215247.
-3. **069's shapes as flipped**: `TrackControl`'s `readout` prop (069 US6, FR-012), its here
-   hold's words and `SessionTrackHere` (069 US5, FR-009), its Playwright name (069 US11,
-   approval 1) and its edits of `NudgeBlock.test.tsx` and `nudge.spec.ts` (069 US8): read
-   from its trio on `main`; met when 069 lands.
+   `track.here`: met, read at d8784098.
+3. **069's shapes as landed**: `TrackControl`'s `readout` prop
+   (`crates/finder/web/src/components/TrackControl.tsx:25`, 069 US6, FR-012), its here
+   hold's words (`crates/finder/web/src/components/TrackControl.tsx:74-87`, 069 US5,
+   FR-009) and `SessionTrackHere` (`crates/finder/web/src/api.ts:395-401`, 069 US5), its
+   Playwright name (`crates/finder/web/playwright.config.ts:62` and
+   `crates/finder/web/playwright.config.ts:89`, 069 US11, approval 1) and its edits of
+   `NudgeBlock.test.tsx` and `nudge.spec.ts` (069 US8): met, read at d8784098.
 4. **The owner decisions are answered** (spec.md § Owner decisions, 1 to 7): met on
    2026-12-04, six as recommended and 3 as (b), folded as US13 (now 072's US2 and US3) and
    US14; the regrouping for side-by-side builds on 2026-12-05. The approvals are given by the
@@ -456,11 +513,10 @@ what 069's spec promises, read again once 069 lands.
    factory's first build is the measurement, and a spec defect it surfaces goes in the
    refinement-gaps log. The cynical review round 1 is folded, and the narrow review of the
    fan-out (2026-12-05) too.
-6. **#534 merged**: `crates/finder/web/src/designFile.test.ts` no longer hashes the design
-   entries; it checks 063 FR-044's five placements, each frame entry named once, and that
-   no description puts a part on Setup. US12 then edits no existing test (owner approval
-   2). Not yet at d6215247 (PR #534, branch `test/design-file-intent`, merging); the
-   re-anchor after 069 lands reads the test as merged.
+6. **#534 merged**: `crates/finder/web/src/designFile.test.ts` checks 063 FR-044's five
+   placements, each frame entry named once, and that no description puts a part on Setup.
+   US12 then edits no existing test (owner approval 2). Met (656e0098), read at
+   d8784098.
 
 ## Outside the factory
 
@@ -490,23 +546,23 @@ what 069's spec promises, read again once 069 lands.
    is the sum of its old parts' estimates, plus what the regrouping of 2026-12-05 moved:
    | Story | Parts (KB raw) | Total | % |
    |---|---|---|---|
-   | US1 | rows 4.2, page 2.1 (the list, with FR-001's run rules), rig 2.1, every shared view and session 11.8 (the views the old US1, US4, US5, US6 and US8 added), config 0.65, new test 6.9 (four scenarios), 8 hunks 5.2 | 33.0 | 68 |
+   | US1 | rows 4.2, page 2.1 (the list, with FR-001's run rules), slots 3.7 (`ImageHeader.tsx` with today's header moved 2.3, `ImageMore.tsx` with the three blocks moved into it 1.2, their two imports 0.2; 2026-12-06), rig 2.1, every shared view and session 11.8 (the views the old US1, US4, US5, US6 and US8 added), config 0.65, new test 6.9 (four scenarios), 8 hunks 5.2 | 36.7 | 76 |
    | US2 | page 7.0 (the sections moved), state 0.6, new test 2.55, 18 hunks 11.7 | 21.8 | 45 |
-   | US3 | page 2.1, new test 4.0, 7 hunks 4.55 | 10.7 | 22 |
-   | US4 | page 3.1, new test 5.45 | 8.6 | 18 |
+   | US3 | More 1.3 (the button, its state and the region, in `ImageMore.tsx`; US1 moved the blocks), new test 4.0, 7 hunks 4.55 | 9.9 | 20 |
+   | US4 | header 3.1 (the row and the target, in `ImageHeader.tsx`), new test 5.45 | 8.6 | 18 |
    | US5 | run block 6.3 (with the numbers, from US6), new test 6.9 (four scenarios) | 13.2 | 27 |
    | US6 | figure 3.5, saves 1.1, page 2.9, run block 2.0 (the done lines), stack 0.8 (`picture`, `saves`), two new tests 10.9, 3 hunks 1.95 (old US6 and US8, their views in US1) | 23.2 | 48 |
    | US9 | zoom 4.5, new test 5.45 | 10.0 | 21 |
    | US10 | helpers 2.1, two browser files 11.7, page 1.7 (old US10 and US11, the config in US1) | 15.5 | 32 |
    | US14 | TrackHere 2.0, stack's `track` 0.3, page 0.6, `api.ts` 0.3 (`postTrack` alone), its views 1.3, new test 6.2, browser file 3.9 | 14.6 | 30 |
    | US12 | DESIGN.md 4.4 (with `Track here`), design.json 3.5, new test 4.05 (no existing test edited, #534) | 12.0 | 25 |
-   US1 is the largest, at 68 % of the line; every story is under it. Stories that would write
+   US1 is the largest, at 76 % of the line; every story is under it. Stories that would write
    one component side by side were merged (US8 into US6, US11 into US10); stories in
    different lanes were not, so the graph keeps its width. US7 (33 %) and US13 (measured by
    072's probe as its US2, 76.4 %, and US3, 60.7 %) are 072's, sized there.
 2. **Blocks stay whole.** No story edits inside `FocusBlock`, `CentreBlock`,
    `CalibrationBlock`, `SteeringBlock`, `ImagingSolveBlock`, `NudgeBlock`, `PreviewBlock` or
-   `TrackControl` (069 writes it); `StackBlock` gains three optional props only (`picture`,
+   `TrackControl` (069's); `StackBlock` gains three optional props only (`picture`,
    `saves`, `track`); `ImagingRunBlock` gains lines that hold no status or alert. Check: `git
    diff` of a story names none of the eight files.
 3. **Fixture and helper modules, one writer each.** `crates/finder/web/src/test/image.ts` and
@@ -516,7 +572,7 @@ what 069's spec promises, read again once 069 lands.
    `imageHere.ts` import no test library. Playwright imports `imageViews.ts` (US10's
    `e2e/image.ts`), so it writes `TIME` out as `crates/finder/web/src/test/targets.ts:67`
    does, imports `session-track.json` `with { type: "json" }` as
-   `crates/finder/web/e2e/session.spec.ts:5` does, and imports nothing else at run time
+   `crates/finder/web/e2e/observe-page.spec.ts:7` does (069 US11), and imports nothing else at run time
    (types only). Why: Playwright loads the page's tests as ES modules (`package.json`'s
    `"type": "module"`) and refuses a JSON import without that attribute, so the module may
    not import `targets.ts` (which imports `./fixtures`, whose four JSON imports carry none,
@@ -569,13 +625,17 @@ what 069's spec promises, read again once 069 lands.
     (069 FR-009: `Tracking <ra_text> <dec_text> · <constellation name>`, not `Tracking
     here`) and offers no Recenter (the session's target is never `here`); the pointable
     check's words read `here is below the minimum altitude`. Check: US14-S1.
-16. **Lines 069 will move.** Every cite here is at d6215247, where 063 and 072 have landed
-    (re-anchored 2026-12-05 from 7ad66b55 through `git diff`). 069, which lands first, edits
-    lines above 070's in `crates/finder/web/src/components/NudgeBlock.test.tsx` and
-    `crates/finder/web/e2e/nudge.spec.ts` (069 US8), and changes `TrackControl.tsx` (069 US5,
-    US6, US8), `api.ts` (069 US5, US9, US10), `playwright.config.ts` (069 US11), `DESIGN.md`
-    and `.impeccable/design.json` (069 US12) and `crates/finder/web/e2e/tracking.spec.ts`
-    (069 US6). Find each by its name; the re-anchor after 069 lands rewrites the cites.
+16. **Lines 069 moved.** Every cite here is at d8784098, where 063, 072 and 069 have landed
+    (re-anchored 2026-12-05 from 7ad66b55 and 2026-12-06 from d6215247, through `git diff`,
+    each cite into a file 069 changed read again by hand). 069 edited lines above 070's in
+    `crates/finder/web/src/components/NudgeBlock.test.tsx` and
+    `crates/finder/web/e2e/nudge.spec.ts` (069 US8), and changed `TrackControl.tsx` (069
+    US5, US6, US8), `api.ts` (069 US5, US9, US10), `playwright.config.ts` (069 US11),
+    `DESIGN.md` and `.impeccable/design.json` (069 US12), `GuidanceBlock.tsx` (FR-002's time
+    words, now at its lines 204-206), `crates/finder/web/e2e/tracking.spec.ts` (069 US6,
+    below the steps US14-S4 copies) and `crates/finder/web/e2e/session.spec.ts` (069 US11
+    moved its JSON import to `crates/finder/web/e2e/observe-page.spec.ts:7`). Find each by
+    its name if a later landing moves it again.
 17. **The simulate server's file order** (review round 1, major 2). The `simulate` project
     runs one worker, so its files run one at a time in name order: `goto`, `image-phone`
     and `image-wide` (US10), `image-with-track-here` (US14), `imaging-focus-star`,
@@ -595,17 +655,23 @@ what 069's spec promises, read again once 069 lands.
     which none reads, and `Track here` matches none of those names and adds no status;
     `mcp`, `nudge`, 069's `observe-page`, `planets`, `simulate`, `solve-centre`, `tools` and
     `tracking` set their own target, Track and frames (`nudge.spec.ts` already turns Track on
-    and off, leaving an ended run, before 069's file; an ended here run's `here` shows no
+    and off, leaving an ended run, before 069's file; 069's `observe-page.spec.ts` aims with
+    `aim`, `crates/finder/web/e2e/observe.ts:30-42`, which turns Track off and sets its own
+    target first, and leaves Track off after each test; an ended here run's `here` shows no
     Track control on Observe, 069 FR-009). Check: US14's file name sorts after
     `image-wide.spec.ts` and before `imaging-focus-star.spec.ts`; US14 builds after US10 has
     merged, and US10's files run before its own and pass in its gate unchanged.
 18. **063's design-file test** (#534). `crates/finder/web/src/designFile.test.ts`, as #534
-    leaves it, hashes no entry: it checks 063 FR-044's five placements, each frame entry
+    leaves it, checks 063 FR-044's five placements, each frame entry
     named once, and that no design description puts a part on Setup (`on`, `in`, `to`,
     `from`, `under` or `and` before `Setup` but in the name `Setup MCP Section`, or `Setup
     page`). US12 adds and rewrites eight design entries and edits no existing test: none of
     its descriptions puts a part on Setup (tasks.md T035), so the test runs unchanged; no
-    other 070 story writes `.impeccable/design.json`. Check: US12's diff names no existing
+    other 070 story writes `.impeccable/design.json`. 069's
+    `crates/finder/web/src/observeWords.test.ts` (069 US12) reads `DESIGN.md` whole and
+    forbids `survey view`, `first-run` and `frame chip` in it; US12's words use none of them
+    (tasks.md T035), and the headings and entries it counts (`Observe page`, `Testing
+    section`, `MCP activity banner`) are not US12's. Check: US12's diff names no existing
     test, and its diff of `.impeccable/design.json` touches only the eight entries.
 
 ## Risks
@@ -615,23 +681,33 @@ what 069's spec promises, read again once 069 lands.
   it (§ Outside the factory).
 - **The FITS on a phone** is large (decision 2); the link downloads it whole (072 reads it
   whole on the console; streaming is a later option there).
-- **069's tests at `/imaging`** were read from its scenarios, not its files (063's were read
-  at d6215247); one that counts statuses or regions on Image with the paired session would
-  see Track's `Tracking M42` (US4). The re-anchor after 069 lands reads them.
+- **069's tests at `/imaging`**, read in its landed files at d8784098, read the heading
+  `Imaging`, the top bar's `banner`, the page bar, the region `MCP activity` and fetch counts
+  (§ Shapes); none counts statuses or regions on Image, so Track's `Tracking M42` (US4)
+  meets none of them.
 - **US2's size** rests on 18 edit hunks at 650 B (45 % of the line), and US1's on 11.8 KB of
-  views (68 %); the factory's first build measures them.
-- **Side-by-side collisions.** US2, US3 and US4 each edit their own block of
-  `ImagingPage.tsx`; an import line each adds at the file's top can still meet another's, and
-  US2's last row (before the list's `</ul>`) and US3's removal of `SteeringBlock` (right after
-  the list) may touch. A collision is settled by the free rebase or a rerun of that node
-  (D-086); the rerun is accepted. US5 and US6 (`ImagingRunBlock.tsx`'s two imports) and US10
-  and US14 (the figure's wrapper beside the no-run Stack block) are ordered by an edge, not
-  built side by side, at the cost of a longest chain of 6.
+  views and the 3.7 KB of slots for wave 2 (76 %); the factory's first build measures them.
+- **Side-by-side collisions.** On the deployed worker a story that a sibling's landing ejects
+  is rebuilt from scratch by its own builder (069 paid such full rebuilds, mostly over import
+  blocks). So US1 places `ImageHeader` and `ImageMore` with their imports
+  (the owner, 2026-12-05), and in wave 2 only US2 writes `ImagingPage.tsx`; US3 writes
+  `ImageMore.tsx` and US4 `ImageHeader.tsx`, files no sibling writes. The one file left
+  shared is `solve-centre.spec.ts` (US2's `openImaging` at its lines 59-64, US3's
+  `takeAndSolve` at 75-104, ten unchanged lines apart, no import touched); a collision there
+  is settled by the free rebase or a rerun of that node (D-086), and the rerun is accepted.
+  US9 and US10, side by side after US6, write no file in common. US5 and US6
+  (`ImagingRunBlock.tsx`'s two imports) and US10 and US14 (the figure's wrapper beside the
+  no-run Stack block in `ImagingPage.tsx`) are ordered by an edge, not built side by side,
+  at the cost of a longest chain of 6.
 - **A focus pause between US1 and US5.** Once US1 has landed and until US5 does, a focus
   pause on `main` shows no Focus block anywhere: US1-S5 hides the Focus row in a pause, and
   US5 (T018) adds the block to the run's. Meanwhile the run's line still says `Focus aid open
   below` (`crates/finder/web/src/components/ImagingRunBlock.tsx:127`). No test fails; the
   window closes when US5 lands.
+- **The three blocks at the page's end between US1 and US3.** Once US1 has landed and until
+  US3 does, Nudge, the imaging solve and tracking from the subs show as today, open, at the
+  end of `main` inside `ImageMore`, below the list `Image tools`, instead of their old places.
+  No test fails (§ Shapes); the window closes when US3 lands, in the same wave.
 - **The place's `family`** reads `star` (072 FR-004); `TrackControl` reads `messier ?? id`
   only, so the page shows no family for it.
 - **The simulate console's night** for US14-S4: Track needs a sync and the Sun down, as
@@ -642,18 +718,21 @@ what 069's spec promises, read again once 069 lands.
 Drafted on 2026-12-04 by the plate-solver operator seat's spec agent against `main` at
 7ad66b55 and folded the same day (the owner's answers, the carve of US7 and US13 to 072, the
 cynical review round 1). Re-anchored on 2026-12-05 against `main` at d6215247, where 063 (all
-26 stories) and 072 have landed and #525 has taken the page's build out of git, and read
-against 069 as flipped on `main` (not landed); nothing built or run (§ What was read). Writes
-come from the task text; no story writes `crates/finder/web/dist`. Each existing file a story
-writes names, once, on its first 070 writer in the graph's order, the spec story that last
-changed it on `main`, read from `git log` at d6215247; where 069 also writes the file, a
-further entry names 069's writer (by its new key), which the re-anchor after 069 lands reads
-again. Stories that build side by side and write one file carry one `disposition:
-concurrent` entry for the pair, on the later of the two in this order, with the reason their
-edits stay apart; spec.md § Work Graph declares the matching `concurrent_with` both ways.
-Files written by an earlier story on the same path (`ImagingPage.tsx`, `ImageRows.tsx`,
-`StackBlock.tsx`, `StackPicture.tsx`, `FocusBlock.test.tsx`, `solve-centre.spec.ts` after
-US1, `ImagingRunBlock.tsx` after US5) carry no entry: the edge orders them. The merged stories (2026-12-05) keep the lower
+26 stories) and 072 have landed and #525 has taken the page's build out of git, and again on
+2026-12-06 against `main` at d8784098, where 069 (all 12 stories) has landed and #534 is
+merged; nothing built or run (§ What was read). Writes come from the task text; no story
+writes `crates/finder/web/dist`. Each existing file a story writes names, once, on its first
+070 writer in the graph's order, the spec story that last changed it on `main`, read from
+`git log` at d8784098 (069's stories where they are). Stories that build side by side and
+write one file carry one `disposition: concurrent` entry for the pair, on the later of the
+two in this order, with the reason their edits stay apart; spec.md § Work Graph declares the
+matching `concurrent_with` both ways. Files written by an earlier story on the same path
+(`ImagingPage.tsx`, `ImageRows.tsx`, `ImageHeader.tsx`, `ImageMore.tsx`, `StackBlock.tsx`,
+`StackPicture.tsx`, `FocusBlock.test.tsx`, `solve-centre.spec.ts` after US1,
+`ImagingRunBlock.tsx` after US5) carry no entry: the edge orders them. Wave 2 writes
+`ImagingPage.tsx` once (the owner, 2026-12-05): US1 places `ImageHeader` and `ImageMore`,
+US3 and US4 write those files instead, and their `concurrent` entries on `ImagingPage.tsx`
+are gone; US2/US3 keep one, on `solve-centre.spec.ts`. The merged stories (2026-12-05) keep the lower
 key: US8 into US6 and US11 into US10, each test entry's scenario renumbered (spec.md
 § Clarifications, Session 2026-12-05). Every choice the record rests on is an owner decision
 or approval in spec.md: decision 1 (a) for US4; 2 (a) for US6; 3 (b) for US6 and US14 (the
@@ -661,13 +740,14 @@ Stack block stays and Track holds here); 4 (a) for what is left out; 5 (a) for U
 for US5; 7 (a) for US9; approvals 1 to 6, given by the flip, for the edits each names.
 The fan-out's narrow review is folded (2026-12-05, the seat's decisions): US6 waits on US5
 and US14 on US10, so the pairs US5/US6 and US10/US14 and their `concurrent` entries are gone,
-and US2/US3 stay `concurrent` with a rerun accepted. US12's five edges stay: its words
+and US2/US3 stay `concurrent` (now on `solve-centre.spec.ts` alone) with a rerun accepted.
+US12's five edges stay: its words
 describe built code, each edge carrying the code its notes name, the same decision 069 made
 for its US12.
 
 ```yaml
 version: 1
-reviewed_revision: d6215247ce4090b08df33eede752710c445bedb5
+reviewed_revision: d8784098dce9dbf68a5bcd9ebaf54a923e8da02d
 stories:
   US1:
     tests:
@@ -723,11 +803,11 @@ stories:
         decision: "spec.md:US1-S4"
     preserved_behavior:
       - "every block renders as today inside its row; FocusBlock, CentreBlock and CalibrationBlock files are not edited"
-      - "the Camera, Settings, Imaging frame, preview frames, Stack, Nudge, Imaging solve and tracking-from-the-subs blocks stay where they are; US2 and US3 move theirs"
+      - "the Camera, Settings, Imaging frame, preview frames and Stack blocks stay where they are (US2 moves the first two); the header renders as today from ImageHeader, and Nudge, Imaging solve and tracking from the subs render as today, with today's props, last in main inside ImageMore, which shows its children as they are until US3 puts them behind More"
       - "every other Playwright project and file runs as before; the glob matches no landed file"
     checks:
       development:
-        - "npm test -- ImageRows FocusBlock CentreBlock CalibrationBlock StackBlock ImagingPage"
+        - "npm test -- ImageRows FocusBlock CentreBlock CalibrationBlock StackBlock ImagingPage NudgeBlock ImagingSolveBlock SteeringBlock"
         - "npx playwright test --project=simulate e2e/imaging-focus-star.spec.ts e2e/solve-centre.spec.ts"
       handoff: declared_gates
       independent: declared_pipeline
@@ -736,6 +816,8 @@ stories:
     writes:
       - crates/finder/web/src/components/ImageRows.tsx
       - crates/finder/web/src/components/ImagingPage.tsx
+      - crates/finder/web/src/components/ImageHeader.tsx
+      - crates/finder/web/src/components/ImageMore.tsx
       - crates/finder/web/src/test/image.ts
       - crates/finder/web/src/test/imageViews.ts
       - crates/finder/web/src/components/ImageRows.test.tsx
@@ -784,15 +866,10 @@ stories:
         disposition: merge_order
         reason: "070 depends_on_landed 057, whose US6 last changed it (2ebfdec6)"
       - path: crates/finder/web/playwright.config.ts
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US19
-        disposition: merge_order
-        reason: "070 depends_on_landed 063, whose US19 last changed it (96365542)"
-      - path: crates/finder/web/playwright.config.ts
         other_spec: 069-observe-shows-one-target-first
         other_story: US11
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US11 adds **/observe-page.spec.ts beside which approval 1's glob goes; the re-anchor after 069 lands reads it again"
+        reason: "070 depends_on_landed 069, whose US11 last changed it (2045e6b3), adding **/observe-page.spec.ts at its lines 62 and 89, beside which approval 1's glob goes"
     open_questions: []
   US2:
     tests:
@@ -907,7 +984,7 @@ stories:
         assertion: "takeAndSolve opens More (exact) while closed before the region Imaging solve; the solve and centre checks as they were"
         decision: "spec.md:US3-S3"
     preserved_behavior:
-      - "NudgeBlock, ImagingSolveBlock and SteeringBlock render as today, with today's props"
+      - "NudgeBlock, ImagingSolveBlock and SteeringBlock render as today, with today's props, as US1 placed them in ImageMore; US3 writes no line of ImagingPage.tsx"
     checks:
       development:
         - "npm test -- ImageMore ImagingSolveBlock NudgeBlock SteeringBlock FocusBlock"
@@ -917,7 +994,7 @@ stories:
       release:
         - "release owner: the repository owner, through the merge queue's ci.yml jobs"
     writes:
-      - crates/finder/web/src/components/ImagingPage.tsx
+      - crates/finder/web/src/components/ImageMore.tsx
       - crates/finder/web/src/components/ImageMore.test.tsx
       - crates/finder/web/src/components/ImagingSolveBlock.test.tsx
       - crates/finder/web/src/components/NudgeBlock.test.tsx
@@ -933,40 +1010,25 @@ stories:
         disposition: merge_order
         reason: "070 depends_on_landed 032, whose US6 last changed it (b507edc8)"
       - path: crates/finder/web/src/components/NudgeBlock.test.tsx
-        other_spec: 055-nudge-arrows-follow-the-frame
-        other_story: US5
-        disposition: merge_order
-        reason: "070 depends_on_landed 055, whose US5 last changed it (936b140d)"
-      - path: crates/finder/web/src/components/NudgeBlock.test.tsx
         other_spec: 069-observe-shows-one-target-first
         other_story: US8
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US8 edits its lines 59-121, above 070's; the re-anchor after 069 lands reads it again"
+        reason: "070 depends_on_landed 069, whose US8 last changed it (219929d2): openNudge at its lines 28-35 and three calls in the guidance block's cases, above 070's lines 137-155"
       - path: crates/finder/web/src/components/SteeringBlock.test.tsx
         other_spec: 040-stack-waits-for-steady
         other_story: US8
         disposition: merge_order
         reason: "070 depends_on_landed 040, whose US8 last changed it (112b3069)"
       - path: crates/finder/web/e2e/nudge.spec.ts
-        other_spec: 055-nudge-arrows-follow-the-frame
-        other_story: US5
-        disposition: merge_order
-        reason: "070 depends_on_landed 055, whose US5 last changed it (936b140d)"
-      - path: crates/finder/web/e2e/nudge.spec.ts
         other_spec: 069-observe-shows-one-target-first
         other_story: US8
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US8 edits its beforeEach at lines 72-79, above 070's; the re-anchor after 069 lands reads it again"
-      - path: crates/finder/web/src/components/ImagingPage.tsx
-        other_spec: 070-image-holds-the-run-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US3 moves Nudge, the imaging solve and tracking from the subs into More at the end of main and US2 moves the Camera and Settings sections into the list's last row, different blocks; both declare concurrent_with. Their edits around the list's end may touch (US2's row before the list's closing tag, US3's removal of SteeringBlock right after it), and then the free rebase or a rerun of the node settles it; that rerun is possible and the risk is accepted"
+        reason: "070 depends_on_landed 069, whose US8 last changed it (219929d2): the beforeEach's Nudge toggle at its lines 77-81, above 070's lines 173-178"
       - path: crates/finder/web/e2e/solve-centre.spec.ts
         other_spec: 070-image-holds-the-run-first
         other_story: US2
         disposition: concurrent
-        reason: "US3 edits takeAndSolve and US2 edits openImaging, different functions; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
+        reason: "US3 edits takeAndSolve (lines 75-104) and US2 edits openImaging (lines 59-64), different functions ten unchanged lines apart, no import touched; neither edit can be made in US1, since each presses a control only its own story adds; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US4:
     tests:
@@ -986,7 +1048,7 @@ stories:
         assertion: "READY with UNTARGETED: region No target, h2 No target, switch Track unchecked; with no session: no switch Track"
         decision: "spec.md:US4-S3"
     preserved_behavior:
-      - "the heading Imaging and Back to console as 063's tests read them"
+      - "the heading Imaging and Back to console as 063's tests read them, in US1's ImageHeader; US4 writes no line of ImagingPage.tsx"
       - "TrackControl as 069 leaves it, its readout off (069 US6, FR-012)"
     checks:
       development:
@@ -996,20 +1058,10 @@ stories:
       release:
         - "release owner: the repository owner, through the merge queue's ci.yml jobs"
     writes:
-      - crates/finder/web/src/components/ImagingPage.tsx
+      - crates/finder/web/src/components/ImageHeader.tsx
       - crates/finder/web/src/components/ImageTarget.test.tsx
     no_write_reason: ""
-    shared_writes:
-      - path: crates/finder/web/src/components/ImagingPage.tsx
-        other_spec: 070-image-holds-the-run-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US4 lays the header on one row and adds the target region after it and US2 moves the Camera and Settings sections into the list's last row, different blocks; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
-      - path: crates/finder/web/src/components/ImagingPage.tsx
-        other_spec: 070-image-holds-the-run-first
-        other_story: US3
-        disposition: concurrent
-        reason: "US4 lays the header on one row and adds the target region after it and US3 moves three blocks into More at the end of main, different blocks; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
+    shared_writes: []
     open_questions: []
   US5:
     tests:
@@ -1261,7 +1313,7 @@ stories:
         assertion: "postTrack(true) still sends the body on true alone"
         decision: "spec.md:FR-028"
     preserved_behavior:
-      - "TrackControl.tsx untouched (069 writes it); Observe unchanged"
+      - "TrackControl.tsx untouched (069's); Observe unchanged"
       - "with Track on, a target selected, no session, the mount not connected or a run active, Image holds no Track here"
       - "US14 builds after US10 has merged; US10's browser files run before US14's (name order, plan.md § Plan traps 17) and pass unchanged"
     checks:
@@ -1276,6 +1328,7 @@ stories:
       - crates/finder/web/src/components/TrackHere.tsx
       - crates/finder/web/src/components/StackBlock.tsx
       - crates/finder/web/src/components/ImagingPage.tsx
+      - crates/finder/web/src/components/ImageHeader.tsx
       - crates/finder/web/src/api.ts
       - crates/finder/web/src/test/imageHere.ts
       - crates/finder/web/src/components/ImageHere.test.tsx
@@ -1283,25 +1336,10 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/web/src/api.ts
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US22
-        disposition: merge_order
-        reason: "070 depends_on_landed 063, whose US22 last changed it (c8a4f45b)"
-      - path: crates/finder/web/src/api.ts
         other_spec: 069-observe-shows-one-target-first
         other_story: US5
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US5 adds SessionTrackHere and SessionTrack's here; the re-anchor after 069 lands reads it again"
-      - path: crates/finder/web/src/api.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US9
-        disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US9 adds the GoTo and mount types; the re-anchor after 069 lands reads it again"
-      - path: crates/finder/web/src/api.ts
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US10
-        disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US10 adds ActivityEntry and getActivity; the re-anchor after 069 lands reads it again"
+        reason: "070 depends_on_landed 069, whose US5 last changed it (0cbdf3da), adding SessionTrackHere and SessionTrack's here at its lines 395-407, after its US9 (the GoTo and mount types) and US10 (ActivityEntry, getActivity); postTrack is at its line 1227"
     open_questions: []
   US12:
     tests:
@@ -1336,7 +1374,7 @@ stories:
         assertion: "063 US15-S1's two cases as #534 leaves them (FR-044's five placements, each frame entry once, no description putting a part on Setup), unchanged: 070's new and rewritten entries put no part on Setup"
         decision: "spec.md:FR-022"
     preserved_behavior:
-      - "every DESIGN.md sentence and design.json entry 063's frameWords, designPlaces and designFile tests and 069's observeWords test read stays, every design entry outside the eight is unchanged, and no description puts a part on Setup; US12 edits no existing test"
+      - "every DESIGN.md sentence and design.json entry 063's frameWords, designPlaces and designFile tests and 069's observeWords test read stays, every design entry outside the eight is unchanged, no description puts a part on Setup, and DESIGN.md gains none of survey view, first-run or frame chip; US12 edits no existing test"
     checks:
       development:
         - "npm test -- imageWords nightPicture ImagingRunBlock frameWords designPlaces designFile"
@@ -1351,24 +1389,14 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: DESIGN.md
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US25
-        disposition: merge_order
-        reason: "070 depends_on_landed 063, whose US25 last changed it (befd6f62)"
-      - path: DESIGN.md
         other_spec: 069-observe-shows-one-target-first
         other_story: US12
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US12 writes it; the re-anchor after 069 lands reads it again"
-      - path: .impeccable/design.json
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US15
-        disposition: merge_order
-        reason: "070 depends_on_landed 063, whose US15 last changed it (8e9f0ce1)"
+        reason: "070 depends_on_landed 069, whose US12 last changed it (d8784098): the Observe, Testing and MCP activity banner sections and the guidance block's, none of the five sections US12 rewrites"
       - path: .impeccable/design.json
         other_spec: 069-observe-shows-one-target-first
         other_story: US12
         disposition: merge_order
-        reason: "070 depends_on_landed 069 (flipped, not landed at d6215247), whose US12 writes it; the re-anchor after 069 lands reads it again"
+        reason: "070 depends_on_landed 069, whose US12 last changed it (d8784098): Observe Page, Testing Section and MCP Activity Banner added, Top Bar and Guidance Block rewritten, none of the eight entries US12 adds or rewrites"
     open_questions: []
 ```

@@ -5,21 +5,20 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
 # Tasks: Image Holds the Run First
 
 **Prerequisites** (plan.md § Prerequisites, each with its evidence there):
-- every spec in `depends_on_landed` has landed on `main`: not met at d6215247. 063 (all 26
-  stories) and 072 have landed and #525 is merged; 069 is flipped and building, not landed,
-  and lands first. The trio is re-anchored once 069 has landed (plan.md § Prerequisites 1);
+- every spec in `depends_on_landed` has landed on `main`: met at d8784098. 063 (all 26
+  stories), 072 and 069 (all 12 stories) have landed and #525 is merged; the trio is
+  re-anchored on d8784098 (plan.md § Prerequisites 1);
 - 063's shapes as landed: the page bar `Pages` and `--frame-top` (063 FR-011, FR-012),
   `kind-simulate`'s imaging kind and its wait for `solving_at` (063 US17), `e2e/frame.ts`'s
   `offRed`, `enableNight` and `fits` (063 US19), 063's edits of `ImagingPage.test.tsx`,
   `imaging.spec.ts` and `imaging-preview.spec.ts` (063 US9, US2, US18): met, read at
-  d6215247;
+  d8784098;
 - #534 merged: `crates/finder/web/src/designFile.test.ts` checks placements and no part on
-  Setup, and hashes no design entry, so US12 edits no existing test: not yet at d6215247
-  (plan.md § Prerequisites 6);
-- 069's shapes as its trio promises them: `TrackControl`'s `readout` prop (069 US6, FR-012),
-  its here hold's words and `SessionTrackHere` (069 US5, FR-009), its Playwright name
+  Setup, so US12 edits no existing test: met (656e0098) (plan.md § Prerequisites 6);
+- 069's shapes as landed: `TrackControl`'s `readout` prop (069 US6, FR-012), its here hold's
+  words and `SessionTrackHere` (069 US5, FR-009), its Playwright name
   `**/observe-page.spec.ts` (069 US11) and its edits of `NudgeBlock.test.tsx` and
-  `nudge.spec.ts` (069 US8): not yet, read again at the re-anchor;
+  `nudge.spec.ts` (069 US8): met, read at d8784098;
 - the owner decisions in spec.md are answered: met (the owner, 2026-12-04: 1, 2, 4, 5, 6
   and 7 as recommended, 3 as (b), folded as US13, now 072's US2 and US3, and US14);
 - no probe builds: the owner's rule of 2026-12-04 drops them; the cynical review round 1 is
@@ -44,16 +43,19 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   outside `crates/finder/web/` is touched (072 holds the console's FITS route and Track's
   `here`); no npm package or crate is added; `package.json`, `package-lock.json`,
   `Cargo.toml`, `Cargo.lock`, `useImaging.ts` and `useColourHold.ts` are never edited, and
-  `api.ts` only by US14 (`postTrack`'s optional `here`; 069 US5 adds `SessionTrackHere` and
+  `api.ts` only by US14 (`postTrack`'s optional `here`; 069 US5 added `SessionTrackHere` and
   `SessionTrack`'s `here`). No story writes `App.tsx` or `crates/finder/web/dist` (not in git
   since #525; the `test` gate builds the page first).
-- `ImagingPage.tsx` is written by stories that build side by side (plan.md § Refinement
-  Record, `concurrent`): keep your edit small and local to the block your story's tasks name,
-  and never reformat, reorder or move code outside it. The same holds for `solve-centre.spec.ts`
-  (US2 and US3).
+- No two stories that build side by side write `ImagingPage.tsx` (the owner, 2026-12-05):
+  US1 adds the imports and the two slot components, `ImageHeader.tsx` and `ImageMore.tsx`,
+  that US4 and US3 fill in their own files, and US2 is the one writer of `ImagingPage.tsx`
+  in its wave. Whoever writes a page file, keep the edit small and local to the block your
+  story's tasks name, and never reformat, reorder or move code outside it. The one file two
+  side-by-side stories write is `solve-centre.spec.ts` (US2's `openImaging`, US3's
+  `takeAndSolve`; plan.md § Refinement Record, `concurrent`): the same holds there.
 - The blocks stay whole (plan.md § Plan traps 2): never edit `FocusBlock.tsx`,
   `CentreBlock.tsx`, `CalibrationBlock.tsx`, `SteeringBlock.tsx`, `ImagingSolveBlock.tsx`,
-  `NudgeBlock.tsx`, `PreviewBlock.tsx` or `TrackControl.tsx` (069 writes it);
+  `NudgeBlock.tsx`, `PreviewBlock.tsx` or `TrackControl.tsx` (069's);
   `StackBlock.tsx` gains only the optional `picture` and `saves` (US6) and `track` (US14);
   `ImagingRunBlock.tsx` gains lines with no role of `status` or `alert` (plan.md § Plan traps
   6). Give a moved block every prop today's page passes it (plan.md § Moved blocks).
@@ -79,7 +81,7 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   SLEWING, CENTRING, PAUSED, STACKING, ENDED, DROPS, LIVE, DONE, ALONE, STEER, V_SLEWING,
   V_CENTRING, V_PAUSED, V_STACKING, V_ENDED and V_STACKED. PAIRED's `base` comes from
   `import track from "./fixtures/session-track.json" with { type: "json" }` (the attribute
-  as `crates/finder/web/e2e/session.spec.ts:5` writes it); the module imports nothing else at
+  as `crates/finder/web/e2e/observe-page.spec.ts:7` writes it); the module imports nothing else at
   run time, only types (plan.md § Plan traps 3); and
   `crates/finder/web/src/test/image.ts` with the Image rig (`image(view, options)`, the kept
   requests); then `crates/finder/web/src/components/ImageRows.test.tsx` with one test for each
@@ -105,11 +107,25 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   the state words of `Focus`, `Centre` and `Calibration` (FR-001, FR-002, plan.md
   § Interfaces); in `crates/finder/web/src/components/ImagingPage.tsx`, in the ready block
   only (where `CentreBlock`, `FocusBlock` and `CalibrationBlock` stand), keep the open row in
-  state and render, after `StackBlock` and before `SteeringBlock`, the list `Image tools`
-  with the rows `Focus` (while `view.focus` and the run is not in `focus_pause`), `Centre`
-  (while no run is active) and `Calibration` (while `view.calibration`), each block with
-  today's props (FR-003), closing an open row that a run hides; remove the three blocks
-  from their old places.
+  state and render, after `StackBlock`, the list `Image tools` with the rows `Focus` (while
+  `view.focus` and the run is not in `focus_pause`), `Centre` (while no run is active) and
+  `Calibration` (while `view.calibration`), each block with today's props (FR-003), closing
+  an open row that a run hides; remove the three blocks from their old places. Then make
+  `ImagingPage.tsx` ready for wave 2 (the owner, 2026-12-05; plan.md § Interfaces), so US3
+  and US4 write no line of it: create
+  `crates/finder/web/src/components/ImageHeader.tsx` with `ImageHeader`, its props `{ view,
+  session, onChange, onBack }` (`view` the page's `ImagingView | null`, `session` and
+  `onChange` optional; it destructures and uses only `onBack`, and US4 reads the rest),
+  rendering today's header (`crates/finder/web/src/components/ImagingPage.tsx:164-179`)
+  unchanged, and render it in the header's place, given all four; create
+  `crates/finder/web/src/components/ImageMore.tsx` with `ImageMore({ children })`, which
+  renders its children as they are, and render it last in `main` holding, in order, today's
+  `NudgeBlock` (whenever a session is given) and, while the view is ready,
+  `ImagingSolveBlock` and `SteeringBlock`, each with today's props, removed from their old
+  lines. Import both in `ImagingPage.tsx`, beside `ImageRows.tsx`'s; add no other import,
+  and use every import you add (`noUnusedLocals`, the `test` gate's `npm run typecheck`).
+  Neither component holds a stand-in: the header is today's and the three blocks render as
+  today, so no test reads a placeholder.
 - [ ] T005 [US1] Run the `lint` and `test` gates with every other existing test unchanged and
   green, then commit the green story (FR-001 to FR-003; US1-S1 to US1-S5).
 
@@ -150,20 +166,20 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   for each of US3-S1 and US3-S2. Before T012 they fail: no button `More`.
 - [ ] T011 [US3] Make owner approval 4's edits:
   `crates/finder/web/src/components/ImagingSolveBlock.test.tsx:220-259`,
-  `crates/finder/web/src/components/NudgeBlock.test.tsx:125-143`,
+  `crates/finder/web/src/components/NudgeBlock.test.tsx:137-155`,
   `crates/finder/web/src/components/SteeringBlock.test.tsx:252-261`,
   `crates/finder/web/src/components/FocusBlock.test.tsx:140-148` (with no button `Focus` in
   the list `Image tools`),
-  `crates/finder/web/e2e/nudge.spec.ts:168-173` and
+  `crates/finder/web/e2e/nudge.spec.ts:173-178` and
   `crates/finder/web/e2e/solve-centre.spec.ts:75-104` (`takeAndSolve` only).
 
 ### Implementation
 
-- [ ] T012 [US3] In `crates/finder/web/src/components/ImagingPage.tsx` render, last in `main`,
-  the button `More` and, while open, the region `More` holding `NudgeBlock` (whenever a
-  session is given), and while ready `ImagingSolveBlock` and `SteeringBlock`, each with
-  today's props (FR-004); remove the three from their old lines (Nudge's after the camera
-  block, the other two in the ready block) and touch no other block.
+- [ ] T012 [US3] In `crates/finder/web/src/components/ImageMore.tsx` (US1's, which
+  `ImagingPage.tsx` renders last in `main` holding `NudgeBlock` whenever a session is given
+  and, while ready, `ImagingSolveBlock` and `SteeringBlock`, each with today's props) render
+  the button `More`, always, and, while open, the region `More` below it holding the
+  children (FR-004). Write no line of `ImagingPage.tsx`: US1 placed the three blocks.
 - [ ] T013 [US3] Run the gates, then commit the green story (FR-004; US3-S1 to US3-S3).
 
 ## Phase 4: User Story 4 - Image names its target and Track (Priority: P1)
@@ -176,10 +192,12 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
 
 ### Implementation
 
-- [ ] T015 [US4] In `crates/finder/web/src/components/ImagingPage.tsx`, in the header block
-  only, lay the heading and `Back to console` on one row (FR-005) and render after the
-  header the region `Target <name>` or `No target` with its level-2 heading and
-  `TrackControl` with `readout={false}` (FR-006; the prop is 069 US6's).
+- [ ] T015 [US4] In `crates/finder/web/src/components/ImageHeader.tsx` (US1's, which
+  `ImagingPage.tsx` already gives `view`, `session`, `onChange` and `onBack`), lay the
+  heading and `Back to console` on one row (FR-005) and render after the header the region
+  `Target <name>` or `No target` with its level-2 heading and, while a session is given,
+  `TrackControl` with `readout={false}` (FR-006; the prop is 069 US6's). Write no line of
+  `ImagingPage.tsx`.
 - [ ] T016 [US4] Run the gates, then commit the green story (FR-005, FR-006; US4-S1 to
   US4-S3).
 
@@ -227,8 +245,9 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   the region `Target` and before the run's block while a run is active, after the run's block
   while it has ended, after `StackBlock` while no run is retained), pass `picture={false}`
   and, while no run is retained, `saves`, hide the `Imaging frame` section and `PreviewBlock`
-  while a run is active (nothing else in the camera block), and while a run is active put
-  `StackBlock` in More (FR-012).
+  while a run is active (nothing else in the camera block), and while a run is active pass
+  `StackBlock` to US1's `ImageMore` as its last child, after `SteeringBlock` (FR-004,
+  FR-012).
 - [ ] T023 [US6] Run the gates, then commit the green story (FR-010 to FR-012, FR-016,
   FR-017; US6-S1 to US6-S7).
 
@@ -292,8 +311,9 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   `crates/finder/web/src/components/StackBlock.tsx` the optional `track`, drawn after its
   lines and before its fields; in `crates/finder/web/src/components/ImagingPage.tsx` pass
   `track={<TrackHere …/>}` to the `StackBlock` that stands while no run is active (with a
-  session given), and in the target block the heading `No target · pointing at <name>` while
-  Track holds here (FR-029); touch no other block.
+  session given), and in `crates/finder/web/src/components/ImageHeader.tsx` (US4's target
+  block) the heading `No target · pointing at <name>` while Track holds here (FR-029);
+  touch no other block.
 - [ ] T033 [US14] Run the gates with US10's browser files unchanged (they run before US14's
   file), then commit the green story (FR-028, FR-029; US14-S1 to US14-S4).
 
@@ -310,8 +330,10 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
   keeping every sentence and entry it names, changing no design entry outside the eight, and
   putting no part on Setup in any description it adds or rewrites (no `on`, `in`, `to`,
   `from`, `under` or `and` before `Setup`, no `Setup page`), so
-  `crates/finder/web/src/designFile.test.ts` as #534 leaves it passes unchanged. Edit no
-  existing test.
+  `crates/finder/web/src/designFile.test.ts` as #534 leaves it passes unchanged, and writing
+  none of `survey view`, `first-run` or `frame chip`, which 069's
+  `crates/finder/web/src/observeWords.test.ts` forbids in `DESIGN.md`. Edit no existing
+  test.
 - [ ] T036 [US12] Run the gates with `designFile.test.ts`, `frameWords.test.ts`,
   `designPlaces.test.ts`, `observeWords.test.ts`, `nightPicture.test.ts`,
   `ImagingRunBlock.test.tsx` and `imaging-focus-star.spec.ts` unchanged, then commit the
@@ -321,9 +343,9 @@ description: "Task list for 070-image-holds-the-run-first: Image Holds the Run F
 
 ```text
 US1
-  -> US2, US3, US4, US5                 (side by side)
+  -> US2, US3, US4, US5                 (side by side; Ergo US2, US4; Sol US3, then US5)
   -> US6     after US2, US3, US4, US5
-  -> US9     after US6                  (beside US10, then US14)
+  -> US9     after US6                  (beside US10, then US14; Ergo)
   -> US10    after US2, US4, US5, US6   (beside US9)
   -> US14    after US4, US6, US10       (beside US9)
   -> US12    after US5, US6, US9, US10, US14
@@ -333,14 +355,16 @@ spec.md § Work Graph names what each edge carries.
 
 - **US1** starts from a `main` that holds every spec of `depends_on_landed`.
 - **US2**, **US3**, **US4** and **US5** start once US1 has merged and build side by side: US2's
-  row joins US1's list; More follows the list, and US3 builds on US1's edits of the two tests
-  that stop waiting for the imaging solve; the target and the run block use US1's rig and
-  views.
+  row joins US1's list, and US2 alone writes `ImagingPage.tsx`; US3 fills US1's `ImageMore`
+  and builds on US1's edits of the two tests that stop waiting for the imaging solve; US4
+  fills US1's `ImageHeader`; the run block uses US1's rig and views. US2 and US4 build on
+  Ergo; US3, first in the spec's order, takes the Sol lease before US5.
 - **US6** starts once US2, US3, US4 and US5 have merged: its first scenario reads the row
   `Camera & settings`, the Stack block in More and the region `Target M42`, and it writes
   `ImagingRunBlock.tsx` after US5 (both add an import at its top).
 - **US9** and **US10** start once US6 has merged (US10 also after US2, US4 and US5) and build
-  side by side: the zoom is inside US6's figure; the browser tests measure the finished page.
+  side by side, writing no file in common: the zoom is inside US6's figure (US9, on Ergo);
+  the browser tests measure the finished page.
 - **US14** starts once US10 has merged (and after US4 and US6): `Track here` goes into US6's
   `StackBlock`, beside the figure US10 wraps for the right column.
 - **US12** starts once US5, US6, US9, US10 and US14 have merged: the words describe the
