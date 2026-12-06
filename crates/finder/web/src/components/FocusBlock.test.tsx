@@ -148,8 +148,11 @@ describe("the Focus block on the Imaging page", () => {
       vi.fn(async () => new Response(JSON.stringify(page(false)))),
     );
     render(<ImagingPage night={false} onBack={() => {}} />);
-    await screen.findByRole("region", { name: "Imaging solve" });
+    await screen.findByRole("region", { name: "Imaging frame" });
     expect(screen.queryByRole("region", { name: "Focus" })).toBeNull();
+    expect(
+      within(screen.getByRole("list", { name: "Image tools" })).queryByRole("button", { name: "Focus" }),
+    ).toBeNull();
   });
 });
 

@@ -75,6 +75,8 @@ async function statusOf(block: Locator): Promise<string> {
  */
 async function takeAndSolve(page: Page): Promise<number> {
   const frame = region(page, "Imaging frame");
+  const more = page.getByRole("button", { name: "More", exact: true });
+  if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
   const solving = region(page, "Imaging solve");
 
   const savedBefore = await statusOf(frame);

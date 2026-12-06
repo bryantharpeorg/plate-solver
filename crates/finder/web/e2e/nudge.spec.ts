@@ -172,6 +172,7 @@ test("the Nudge block is light by day and red and black by night (US5-S7)", asyn
 
 test("the Imaging page shows the Nudge block with the imaging camera chosen (US5-S8)", async ({ page }) => {
   await page.goto("/imaging");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const block = nudgeBlock(page);
   await expect(block).toBeVisible({ timeout: 20_000 });
   await expect(block.getByRole("combobox", { name: "Arrows follow" })).toHaveValue("imaging_camera");

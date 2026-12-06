@@ -142,6 +142,7 @@ describe("the Nudge block on the Imaging page", () => {
     const { target: _target, ...untargeted } = session("tracking");
     const { unmount } = render(<ImagingPage night={false} onBack={() => {}} session={untargeted} />);
     const frame = await screen.findByRole("region", { name: "Imaging frame" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(frame.compareDocumentPosition(nudge()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(follow().value).toBe("imaging_camera");
     unmount();
@@ -151,6 +152,7 @@ describe("the Nudge block on the Imaging page", () => {
     );
     render(<ImagingPage night={false} onBack={() => {}} session={untargeted} />);
     expect(await screen.findByText("The scope node is not connected.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("region", { name: "Nudge" })).toBeTruthy();
   });
 });

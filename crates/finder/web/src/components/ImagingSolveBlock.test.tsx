@@ -254,6 +254,7 @@ describe("the Imaging page's solve block", () => {
     );
     render(<ImagingPage night={false} onBack={() => {}} />);
     const frameRegion = await screen.findByRole("region", { name: "Imaging frame" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     const solveRegion = screen.getByRole("region", { name: "Imaging solve" });
     expect(Boolean(frameRegion.compareDocumentPosition(solveRegion) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });

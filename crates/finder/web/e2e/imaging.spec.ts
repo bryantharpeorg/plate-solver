@@ -39,8 +39,12 @@ async function openImaging(page: Page) {
 }
 
 async function takeFrame(page: Page) {
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/imaging/frame" && reply.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Take imaging frame" }).click();
-  const picture = page.getByRole("img", { name: /^Imaging frame / });
+  const view = await (await response).json();
+  const picture = page.getByRole("img", { name: `Imaging frame ${view.frame.id}`, exact: true });
   await expect(picture).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(618);
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(411);

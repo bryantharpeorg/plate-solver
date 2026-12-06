@@ -252,7 +252,9 @@ describe("US8-S5/S6: saving settings", () => {
   it("is after the stack on the Imaging page and saving reads /api/imaging again", async () => {
     const fetch = serve({ ...READY, stack: STACK });
     render(<ImagingPage night={false} onBack={() => {}} />);
-    const steering = await screen.findByRole("region", { name: "Tracking from the subs" });
+    await screen.findByRole("region", { name: "Stack" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const steering = screen.getByRole("region", { name: "Tracking from the subs" });
     const stack = screen.getByRole("region", { name: "Stack" });
     expect(Boolean(stack.compareDocumentPosition(steering) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(fetch.mock.calls.filter(([url]) => url === "/api/imaging")).toHaveLength(1);
