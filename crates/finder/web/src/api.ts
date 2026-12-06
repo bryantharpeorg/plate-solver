@@ -1224,12 +1224,12 @@ export async function getActivity(): Promise<ActivityEntry[] | null> {
   }
 }
 
-export async function postTrack(on: boolean): Promise<ObservingSession> {
+export async function postTrack(on: boolean, here?: boolean): Promise<ObservingSession> {
   return json(
     await fetch("/api/track", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ on }),
+      body: JSON.stringify({ on, here }),
     }),
   );
 }

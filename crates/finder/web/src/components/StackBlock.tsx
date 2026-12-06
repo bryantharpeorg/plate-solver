@@ -1,5 +1,5 @@
 // The Imaging page's live stack (035).
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { deleteImagingStack, postImagingStack, type ImagingView, type StackDropped, type StackStart } from "../api";
 import { useColourHold } from "../useColourHold";
 import { StackSaves } from "./StackSaves";
@@ -33,12 +33,14 @@ export function StackBlock({
   onChange,
   picture = true,
   saves = false,
+  track,
 }: {
   view: ImagingView;
   night: boolean;
   onChange: () => void;
   picture?: boolean;
   saves?: boolean;
+  track?: ReactNode;
 }) {
   const stack = view.stack;
   const { held, bind } = useColourHold(night);
@@ -122,6 +124,7 @@ export function StackBlock({
           {saves && <StackSaves stack={stack} />}
         </>
       )}
+      {track}
       <div className="space-y-3 border-y border-rule py-4">
         <div className="grid grid-cols-2 gap-3">
           {["Red gain", "Green gain", "Blue gain", "Stretch"].map((name, index) => (
