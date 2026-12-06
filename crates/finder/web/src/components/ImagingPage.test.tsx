@@ -104,6 +104,14 @@ function serveApp(session: object, nodePaired: boolean) {
   }
 }
 
+/** Open the camera row, waiting for the first imaging read when needed. */
+async function openCamera() {
+  const button =
+    screen.queryByRole("button", { name: "Camera & settings" }) ??
+    (await screen.findByRole("button", { name: "Camera & settings" }));
+  fireEvent.click(button);
+}
+
 // US10-S4: 4944 × 3284 × 2 / binning² / 1,000,000, rounded to a whole MB.
 // Expected values are the worked sizes (32.472192 and 8.118048 MB), not product constants.
 describe("Take imaging frame's cost during preview frames", () => {
@@ -185,6 +193,7 @@ describe("ImagingPage's states that are not ready", () => {
     expect((await screen.findByRole("status")).textContent).toBe(words);
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Imaging frame" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Image tools" })).toBeNull();
   });
 
   it("shows the state error as an alert", async () => {
@@ -195,6 +204,7 @@ describe("ImagingPage's states that are not ready", () => {
     );
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Imaging frame" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Image tools" })).toBeNull();
   });
 });
 
@@ -202,7 +212,8 @@ describe("ImagingPage's camera and settings", () => {
   it("shows the camera, its sensor and the settings the camera has", async () => {
     serve(READY);
     render(<ImagingPage night={false} onBack={() => {}} />);
-    const camera = await screen.findByRole("region", { name: "Camera" });
+    await openCamera();
+    const camera = screen.getByRole("region", { name: "Camera" });
     expect(camera.textContent).toContain("simulated imaging camera · 1236 × 822 px · 19.12 µm · 16-bit · RGGB");
     expect(within(camera).getByRole("status").textContent).toBe("Sensor 20.0 °C · cooler off");
     const settings = screen.getByRole("region", { name: "Settings" });
@@ -224,7 +235,7 @@ describe("ImagingPage's camera and settings", () => {
   it("saves the settings with one PUT in the stated key order", async () => {
     const fetch = serve(READY);
     render(<ImagingPage night={false} onBack={() => {}} />);
-    await screen.findByRole("region", { name: "Settings" });
+    await openCamera();
     fireEvent.change(screen.getByRole("textbox", { name: "Exposure" }), { target: { value: "2000" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Binning" }), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save imaging settings" }));
@@ -252,6 +263,7 @@ describe("ImagingPage's camera and settings", () => {
   it("shows a forwarding limit the settings hold", async () => {
     serve({ ...READY, settings: { ...READY.settings!, forward_kib_per_s: 4096 } });
     render(<ImagingPage night={false} onBack={() => {}} />);
+    await openCamera();
     await screen.findByRole("textbox", { name: "Forwarding limit" });
     // The draft follows the settings once they arrive (they seed it, not the test).
     await waitFor(() =>
@@ -265,7 +277,7 @@ describe("ImagingPage's camera and settings", () => {
         new Response(JSON.stringify({ error: "gain 301 is outside the camera's range 0–300" }), { status: 400 }),
     });
     render(<ImagingPage night={false} onBack={() => {}} />);
-    await screen.findByRole("region", { name: "Settings" });
+    await openCamera();
     fireEvent.click(screen.getByRole("button", { name: "Save imaging settings" }));
     expect((await screen.findByRole("alert")).textContent).toBe("gain 301 is outside the camera's range 0–300");
   });
@@ -277,6 +289,7 @@ describe("ImagingPage's camera and settings", () => {
       settings: { ...READY.settings!, cooler_on: true, set_temp_c: -10.0 },
     });
     render(<ImagingPage night={false} onBack={() => {}} />);
+    await openCamera();
     expect((await screen.findByRole("status")).textContent).toBe("Sensor -10.0 °C · cooler on at 75% · set -10.0 °C");
   });
 
@@ -287,13 +300,15 @@ describe("ImagingPage's camera and settings", () => {
       settings: { ...READY.settings!, cooler_on: true },
     });
     render(<ImagingPage night={false} onBack={() => {}} />);
+    await openCamera();
     expect((await screen.findByRole("status")).textContent).toBe("Sensor 5.0 °C · cooler on at 40%");
   });
 
   it("shows only the controls a camera has", async () => {
     serve({ ...READY, camera: { ...READY.camera!, gain: null, offset: null, cooler: false, bayer: null } });
     render(<ImagingPage night={false} onBack={() => {}} />);
-    const camera = await screen.findByRole("region", { name: "Camera" });
+    await openCamera();
+    const camera = screen.getByRole("region", { name: "Camera" });
     expect(camera.textContent).toContain("· 16-bit · mono");
     expect(camera.textContent).not.toContain("RGGB");
     const settings = screen.getByRole("region", { name: "Settings" });
@@ -516,6 +531,7 @@ describe("ImagingPage's reads", () => {
     expect(reads()).toBe(2);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(reads()).toBe(3);
+    await openCamera();
     fireEvent.click(screen.getByRole("button", { name: "Save imaging settings" }));
     await act(async () => {});
     expect(reads()).toBe(4);
@@ -539,6 +555,7 @@ describe("ImagingPage's reads", () => {
     );
     render(<ImagingPage night={false} onBack={() => {}} />);
     await act(async () => {});
+    await openCamera();
     expect(screen.getByRole("region", { name: "Camera" })).toBeTruthy();
     fail = true;
     await act(() => vi.advanceTimersByTimeAsync(1000));
@@ -551,6 +568,7 @@ describe("ImagingPage's reads", () => {
     serve(READY);
     render(<ImagingPage night={false} onBack={() => {}} />);
     await act(async () => {});
+    await openCamera();
     fireEvent.change(screen.getByRole("textbox", { name: "Exposure" }), { target: { value: "2000" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
     await act(() => vi.advanceTimersByTimeAsync(1000));

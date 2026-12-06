@@ -34,7 +34,8 @@ async function enableNight(page: Page) {
 async function openImaging(page: Page) {
   await page.addInitScript(() => localStorage.setItem("finder.night", "false"));
   await page.goto("/imaging");
-  await expect(page.getByRole("region", { name: "Camera", exact: true })).toContainText("simulated imaging camera");
+  const camera = page.getByRole("button", { name: "Camera & settings", exact: true });
+  await expect(camera).toHaveAccessibleDescription("simulated imaging camera · 20.0 °C");
 }
 
 type ImagingView = { frame?: { id: number; state: string; purpose: string; file?: string } };
@@ -56,6 +57,7 @@ test.describe("preview frames on a phone", () => {
   }) => {
     try {
       await openImaging(page);
+      await page.getByRole("button", { name: "Camera & settings", exact: true }).click();
       const settings = page.getByRole("region", { name: "Settings" });
       await settings.getByRole("textbox", { name: "Exposure", exact: true }).fill("200");
       await settings.getByRole("button", { name: "Save imaging settings" }).click();
@@ -128,6 +130,7 @@ test("preview frames from another page appear on a phone and expire after that p
   await phone.setViewportSize({ width: 412, height: 915 });
   try {
     await openImaging(page);
+    await page.getByRole("button", { name: "Camera & settings", exact: true }).click();
     const settings = page.getByRole("region", { name: "Settings" });
     await settings.getByRole("textbox", { name: "Exposure", exact: true }).fill("200");
     await settings.getByRole("button", { name: "Save imaging settings" }).click();

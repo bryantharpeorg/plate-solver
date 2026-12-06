@@ -1,5 +1,12 @@
 import { useId, type ReactNode } from "react";
-import type { ImagingCalibration, ImagingFocus, ImagingView, ObservingSession } from "../api";
+import type {
+  ImagingCalibration,
+  ImagingCameraInfo,
+  ImagingFocus,
+  ImagingStatus,
+  ImagingView,
+  ObservingSession,
+} from "../api";
 
 export function ImageRow({
   name,
@@ -74,4 +81,8 @@ export function calibrationState(calibration: ImagingCalibration): string {
     return n === 0 ? `no ${kind}s` : `${n} ${kind}${n === 1 ? "" : "s"}`;
   };
   return `${count("dark")} · ${count("flat")}`;
+}
+
+export function cameraState(camera: ImagingCameraInfo, status?: ImagingStatus): string {
+  return `${camera.model}${status?.temp_c != null ? ` · ${status.temp_c.toFixed(1)} °C` : ""}`;
 }
