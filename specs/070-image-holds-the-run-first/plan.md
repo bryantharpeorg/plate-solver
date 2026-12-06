@@ -1024,11 +1024,6 @@ stories:
         other_story: US8
         disposition: merge_order
         reason: "070 depends_on_landed 069, whose US8 last changed it (219929d2): the beforeEach's Nudge toggle at its lines 77-81, above 070's lines 173-178"
-      - path: crates/finder/web/e2e/solve-centre.spec.ts
-        other_spec: 070-image-holds-the-run-first
-        other_story: US2
-        disposition: concurrent
-        reason: "US3 edits takeAndSolve (lines 75-104) and US2 edits openImaging (lines 59-64), different functions ten unchanged lines apart, no import touched; neither edit can be made in US1, since each presses a control only its own story adds; both declare concurrent_with, and a collision is settled by the free rebase or a rerun"
     open_questions: []
   US4:
     tests:
@@ -1250,7 +1245,7 @@ stories:
       - path: crates/finder/web/e2e/image-phone.spec.ts
         status: new
         disposition: add
-        assertion: "answered V_STACKING at 412x915: red by day, red at night, the held figure off red, none after release"
+        assertion: "answered V_STACKING at 412x915: day screenshot not red (over 10,000 off night red), night screenshot red (none), the held figure off red, none after release"
         decision: "spec.md:US10-S3"
       - path: crates/finder/web/e2e/image-wide.spec.ts
         status: new
@@ -1300,7 +1295,7 @@ stories:
       - path: crates/finder/web/e2e/image-with-track-here.spec.ts
         status: new
         disposition: add
-        assertion: "simulate console aimed with no target at 390x844 and 412x915: Track here in view above the page bar, pressed, the session tracking with track.here; region No target h2 No target · pointing at the session's track.here.constellation.name above the page bar; Track status Tracking <ra_text> <dec_text> · <name> from that read; no Track here; fits; at 412x915 red by day and red at night"
+        assertion: "simulate console aimed with no target at 390x844 and 412x915: Track here in view above the page bar, pressed, the session tracking with track.here; region No target h2 No target · pointing at the session's track.here.constellation.name above the page bar; Track status Tracking <ra_text> <dec_text> · <name> from that read; no Track here; fits; at 412x915 day screenshot not red (over 10,000 off night red) and night screenshot red (none)"
         decision: "spec.md:US14-S4"
       - path: crates/finder/web/src/components/StackBlock.test.tsx
         status: existing
