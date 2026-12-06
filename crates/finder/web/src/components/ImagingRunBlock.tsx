@@ -1,6 +1,48 @@
 // One place to start, follow and stop the console's imaging run (042 US9).
 import { useEffect, useLayoutEffect, useState } from "react";
 import { deleteImagingRun, postImagingRun, postImagingRunContinue, type ImagingRun, type ImagingView } from "../api";
+import { FocusBlock } from "./FocusBlock";
+
+const RUN_STAGE: Partial<Record<ImagingRun["state"], number>> = {
+  slewing: 0,
+  tracking: 1,
+  first_frame: 2,
+  focus_check: 2,
+  solving: 3,
+  centring: 3,
+};
+
+const FOCUS_VERDICT: Record<NonNullable<ImagingRun["focus"]>["verdict"], string> = {
+  good: "fine",
+  slightly_soft: "slightly soft",
+  clearly_out: "clearly out",
+  unmeasurable: "not measurable",
+  no_record: "no record yet",
+};
+
+function focusReading(value: number, focus: NonNullable<ImagingRun["focus"]>): string {
+  return `${value.toFixed(1)}${focus.unit === "arcsec" ? "″" : " px"}`;
+}
+
+function RunStages({ run }: { run: ImagingRun }) {
+  const current = RUN_STAGE[run.state];
+  if (current === undefined) return null;
+  const focus = run.focus;
+  return (
+    <ol aria-label="Run stages" className="text-sm text-ink-2">
+      {["GoTo", "Track on", "Focus check", `Centre ${run.target.name}`, "Stack"].map((name, index) => (
+        <li key={name} aria-current={index === current ? "step" : undefined}>
+          {`${index < current ? "✓" : index === current ? "→" : "·"} ${name}`}
+          {index === 2 &&
+            index < current &&
+            focus?.reading != null &&
+            ` · ${focusReading(focus.reading, focus)} · ${FOCUS_VERDICT[focus.verdict]}`}
+          {index === 3 && index === current && run.centring && ` · correction ${run.centring.tries}`}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function time(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -83,6 +125,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
     ended &&
     (!["stopped", "count_limit", "duration_limit"].includes(ended.reason) || (!ended.saved && run.subs.stacked > 0));
   const disabled = pending !== null;
+  const sensorTemp = view.status?.temp_c;
   const durationMinutes = positive(minutes) ?? 120;
   const size =
     view.camera && view.settings
@@ -118,6 +161,10 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
       {active ? (
         <>
           <p role={run.state === "focus_pause" ? "alert" : "status"}>{run.message}</p>
+          <RunStages run={run} />
+          {run.state === "focus_pause" && run.focus?.reading != null && run.focus.record != null && (
+            <p>{`Stars ${focusReading(run.focus.reading, run.focus)} · best tonight ${focusReading(run.focus.record, run.focus)}`}</p>
+          )}
           <p>{`${run.subs.stacked} stacked · ${dropped} dropped${dropped > 0 ? ` (${reasons})` : ""}`}</p>
           <p>{`Elapsed ${time(run.elapsed_s)}`}</p>
           {run.stacking_since !== undefined && (
@@ -128,6 +175,28 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
           )}
           {run.by === "mcp" && <p className="min-w-0 break-words text-sm text-ink-2">Started by an MCP client</p>}
           {warnings}
+          {(run.state === "stacking" || run.state === "paused_by_tracker") && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              {view.steering?.error_rms_arcsec != null && (
+                <>
+                  <dt className="text-ink-2">Tracking</dt>
+                  <dd>{`${view.steering.error_rms_arcsec.toFixed(1)}″`}</dd>
+                </>
+              )}
+              {run.focus?.reading != null && (
+                <>
+                  <dt className="text-ink-2">Focus</dt>
+                  <dd>{focusReading(run.focus.reading, run.focus)}</dd>
+                </>
+              )}
+              {sensorTemp != null && (
+                <>
+                  <dt className="text-ink-2">Sensor</dt>
+                  <dd>{`${sensorTemp.toFixed(1)} °C`}</dd>
+                </>
+              )}
+            </dl>
+          )}
         </>
       ) : (
         <>
@@ -150,6 +219,11 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
             />
             Keep every sub
           </label>
+          {view.settings && (
+            <p className="quiet">
+              {`${view.settings.exposure_ms / 1000} s subs${view.settings.gain != null ? ` · gain ${view.settings.gain}` : ""}${sensorTemp != null ? ` · sensor ${sensorTemp.toFixed(1)} °C` : ""} · ${keepSubs ? "keeps every sub" : "keeps the stack, not each sub"}`}
+            </p>
+          )}
           {size !== undefined && (
             <p className="quiet">{`About ${size.toFixed(1)} GB of subs in ${durationMinutes} minutes at the current exposure.`}</p>
           )}
@@ -196,6 +270,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
         </>
       )}
       {refusal && <p role="alert">{refusal}</p>}
+      {active && run.state === "focus_pause" && <FocusBlock view={view} refresh={refresh} />}
     </section>
   );
 }
