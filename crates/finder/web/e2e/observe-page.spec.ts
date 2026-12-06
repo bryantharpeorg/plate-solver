@@ -84,18 +84,26 @@ for (const [width, height] of [
 test.describe("with More open on a phone, 412 × 915", () => {
   test.use({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
 
-  test("US11-S2: More fits and stays red by day and at night", async ({ page, request }) => {
+  test("US11-S2: More fits by day and by night, red by day and red at night", async ({ page, request }) => {
     await aim(request, "M42");
     await open(page);
     await page.getByRole("button", { name: "More", exact: true }).click();
     const more = page.getByRole("region", { name: "More", exact: true });
     await expect(more).toBeVisible();
     await fits(page);
-    // Red by day: the day edition is far from night red (spec.md's definition).
-    expect(await offRed(page, await page.screenshot({ fullPage: true }))).toBeGreaterThan(10_000);
+    const day = await page.screenshot({ fullPage: true, animations: "disabled" });
     await enableNight(page);
     await page.waitForTimeout(1500); // the chart's ink-in animation
-    expect(await offRed(page, await page.screenshot({ fullPage: true, animations: "disabled" }))).toBe(0);
+    const night = await page.screenshot({ fullPage: true, animations: "disabled" });
+    await expect(more).toBeVisible();
+    // spec.md's definition, in its words: "**Red by day** and **red at night**:
+    // a full-page screenshot's pixels off night red, counted as
+    // crates/finder/web/e2e/imaging.spec.ts:7-24 counts them, are more than
+    // 10,000 by day and none once the switch Night mode: red and black is on."
+    // Red by day:
+    expect(await offRed(page, day)).toBeGreaterThan(10_000);
+    // Red at night:
+    expect(await offRed(page, night)).toBe(0);
     await fits(page);
   });
 });
