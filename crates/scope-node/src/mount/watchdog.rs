@@ -48,7 +48,13 @@ impl Watchdog {
                     }
                 };
                 if stop {
-                    queue.stop_all().await;
+                    if queue.stop_all().await {
+                        eprintln!("mount watchdog: no heartbeat for 1 s, both axes stopped");
+                    } else {
+                        eprintln!(
+                            "mount watchdog: no heartbeat for 1 s, the stop was not confirmed"
+                        );
+                    }
                 }
             }
         });
