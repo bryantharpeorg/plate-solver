@@ -1,0 +1,130 @@
+---
+description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Holds the Imaging Camera's Centre"
+---
+
+# Tasks: Track Holds the Imaging Camera's Centre
+
+**Prerequisites** (plan.md § Prerequisites):
+- every spec in `depends_on_landed` has landed on `main`: not met (073 is drafted, not
+  landed); this trio re-anchors on 073 once it lands (plan.md § Where B and A touch the
+  same code);
+- the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: open (the
+  flip ask);
+- no operator-staged file is needed: met (every request, fixture and tracker a test uses
+  is written in the test).
+
+**Rules for every story:**
+- Edit no existing test but the lines owner approvals 1 to 9 name, as each says (from/to
+  there). New tests go where the story's tasks say: a new file, or added after the last
+  test of an existing file the tasks name, changing none of its tests. Never edit a golden,
+  fixture, `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or
+  `.specify/`. If any other existing test fails, stop and escalate with its exact output.
+- Write only the files your story's tasks name; they are its `writes` in plan.md
+  § Refinement Record. A story that needs another file escalates. No crate is added;
+  `Cargo.toml`, `Cargo.lock` and `proto/` are never edited; only `set_steering` among MCP
+  tools changes (US2); nothing under `crates/finder/web/dist` is committed (#525).
+- Copy the words of spec.md's scenarios, FRs and plan.md's README and glossary sentences
+  exactly. Say "imaging camera" and "finder camera", never "finder" alone, in every
+  message. Every new public item has its doc comment (`cargo doc -D warnings`).
+- No test downloads anything, reads a file outside the repository or writes outside its
+  scratch folder. No committed text names a host, network, place, observer or machine
+  timing.
+
+## Phase 1: User Story 1 - Track holds the imaging camera's measured centre, reached gradually (Priority: P1)
+
+- [ ] T001 [US1] Create `crates/finder/tests/motion/aim_held.rs` with one test for each of
+  US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6 and US1-S7 on `super::centre::Rig` (its `aim_off`-like setter written in the file),
+  and add `mod aim_held;` to `crates/finder/tests/motion/main.rs` in its sorted place.
+  Before T002 they fail: the aim point is held while Track is on.
+- [ ] T002 [US1] In `crates/finder/src/session.rs`, remove the held aim point and apply a
+  measured one at once, disarming the push check; gate the centring's re-take on no
+  measured aim point (FR-001, FR-002, plan.md § The aim point). In
+  `crates/finder/src/imaging/solving.rs`, `crates/finder/src/imaging/relation.rs`,
+  `crates/finder/src/imaging/mod.rs`, `crates/finder/src/imaging/run/console.rs`,
+  `crates/finder/src/imaging/run.rs` and `crates/finder/src/centre.rs`, follow (no `held`).
+- [ ] T003 [US1] In `crates/finder/src/tracking.rs`, add `CORRECTION_LIMIT_ARCSEC_PER_S`
+  and cap the finder camera's proportional term on the sky (FR-003); nothing else in the
+  loop changes.
+- [ ] T004 [US1] Edit `crates/finder/tests/motion/imaging_track.rs` (approval 1) and
+  `crates/finder/tests/motion/centre_aim.rs` (approvals 2 and 3), exactly as spec.md says.
+- [ ] T005 [US1] Write the README's and the glossary's sentences of plan.md § The aim
+  point in `crates/finder/README.md` and `GLOSSARY.md` (FR-005).
+
+## Phase 2: User Story 2 - The dead zone follows the finder camera's own noise, and the rate learns inside it (Priority: P1)
+
+- [ ] T006 [US2] Add tests for US2-S1, US2-S2, US2-S3, US2-S4 and US2-S5 after the last test of
+  `crates/finder/tests/motion/tracking/pi_loop.rs`, on its `Rig`; create
+  `crates/finder/tests/motion/dead_zone.rs` with US2-S6, US2-S7 and US2-S8 on `super::centre::Rig`
+  and `crate::support::mcp`, and add `mod dead_zone;` to
+  `crates/finder/tests/motion/main.rs`. Before T007 they fail.
+- [ ] T007 [US2] In `crates/finder/src/tracking.rs`, rename the backlash band, add the
+  noise, the dead zone, `State::noise_arcsec` and `dead_zone_arcsec`,
+  `Tracker::set_dead_zone`, and the integral from every pointing (FR-006 to FR-008, FR-010,
+  plan.md § The dead zone).
+- [ ] T008 [US2] Add the `dead_zone` setting: `crates/finder/src/imaging/steering.rs`,
+  `crates/finder/src/imaging/routes.rs`, `crates/finder/src/mcp/tools.rs` and
+  `crates/finder/src/session.rs` (`Values::dead_zone`, `Session::set_dead_zone`, the call
+  in `begin_tracking`) (FR-009).
+- [ ] T009 [US2] Edit `crates/finder/tests/motion/tracking/pi_loop.rs` (approvals 4 and 5),
+  `crates/finder/tests/motion/steering_claim.rs` (approval 7) and
+  `crates/finder/tests/mcp/steering.rs` (approval 8), exactly as spec.md says.
+- [ ] T010 [US2] Write plan.md § The dead zone's README text in `crates/finder/README.md`.
+
+## Phase 3: User Story 3 - Track removes errors as gentle rate changes (Priority: P1)
+
+- [ ] T011 [US3] Add tests for US3-S1, US3-S2 and US3-S3 after the last test of
+  `crates/finder/tests/motion/tracking/pi_loop.rs`; create
+  `crates/finder/tests/motion/tracking/trim.rs` with US3-S4 and US3-S5 on
+  `crate::support::tracker::Rig`, and add `mod trim;` to
+  `crates/finder/tests/motion/tracking/mod.rs`. Before T012 they fail.
+- [ ] T012 [US3] In `crates/finder/src/tracking.rs`, add `TRIM_SHARE_PER_S` and make the
+  proportional term a tenth of the error a second (FR-011, FR-012).
+- [ ] T013 [US3] Edit `crates/finder/tests/motion/tracking/pi_loop.rs:518` (approval 6), and
+  write plan.md § The trim's README text in `crates/finder/README.md`.
+
+## Phase 4: User Story 4 - Track's own lag at slow frames is never read as a push (Priority: P1)
+
+- [ ] T014 [US4] Create `crates/finder/tests/motion/tracking/cadence.rs` with the cadence
+  rig and one test for each of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5 and US4-S6, and add `mod cadence;` to
+  `crates/finder/tests/motion/tracking/mod.rs`. Before T015 US4-S1 and US4-S2 fail.
+- [ ] T015 [US4] In `crates/finder/src/tracking.rs`, add `Travel`, `Control::travel`,
+  `Shared::sent` before every rate send and `Tracker::untaken_play_deg` (FR-015); in
+  `crates/finder/src/session.rs`, `SKY_ARCSEC_PER_S`, `TrackRun::seen` and the growth rule
+  in `track_live_pointing` (FR-013, FR-014, FR-016, plan.md § The push check).
+- [ ] T016 [US4] Write plan.md § The push check's six sentences in `crates/finder/README.md`
+  and its glossary sentence in `GLOSSARY.md` (FR-017, FR-018).
+
+## Phase 5: User Story 5 - A stack says when its subs are shortened, and judges the limit over its own span (Priority: P2)
+
+- [ ] T017 [US5] Add US5-S1 after the last test of
+  `crates/finder/tests/motion/steering_cap.rs`, and US5-S2, US5-S3, US5-S4 and US5-S5 with their scripted
+  tracker after the last test of `crates/finder/tests/motion/steering_stack.rs`. Before
+  T018 they fail.
+- [ ] T018 [US5] In `crates/finder/src/imaging/steering.rs` add
+  `Steered::longest_exposure_over_s` with its default, `Steering::set_span` and the span in
+  the first decision; in `crates/finder/src/tracking.rs` the limit over a span; in
+  `crates/finder/src/imaging/stack/service.rs` the span and `shortened` (FR-019, FR-020).
+- [ ] T019 [US5] Write plan.md § The stack's span's README text in `crates/finder/README.md`.
+
+## Phase 6: User Story 6 - Track's readout shows distance beside scatter, and its tracking offset (Priority: P2)
+
+- [ ] T020 [US6] Add US6-S1, US6-S2, US6-S3 and US6-S4 after the last test of
+  `crates/finder/tests/motion/tracking/routes.rs`, on its rig. Before T021 they fail.
+- [ ] T021 [US6] In `crates/finder/src/session.rs`, add the readout's keys (FR-022); in
+  `crates/finder/src/api.rs`'s module paragraph and `crates/finder/README.md`, plan.md
+  § The readout's words (FR-023).
+
+## Phase 7: User Story 7 - The page shows distance, scatter and a shortened stack (Priority: P3)
+
+- [ ] T022 [US7] Create `crates/finder/web/src/components/TrackHoldsCentre.test.tsx` with
+  US7-S1, US7-S2, US7-S3 and US7-S4. Before T023 they fail.
+- [ ] T023 [US7] In `crates/finder/web/src/api.ts`, `TrackControl.tsx`, `StackBlock.tsx`
+  and `ImagingSolveBlock.tsx` (all under `crates/finder/web/src/`), plan.md § The page
+  (FR-024 to FR-026); edit
+  `crates/finder/web/src/components/ImagingSolveBlock.test.tsx` (approval 9).
+
+## Verification (every story, before proposing)
+
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features
+  --locked -- -D warnings`, the story's development checks (plan.md § Refinement Record),
+  then the gates.
