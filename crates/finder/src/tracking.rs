@@ -38,6 +38,9 @@ const RESTART_WITHIN: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const PROPORTIONAL_GAIN: f64 = 0.6;
+/// The fastest the finder camera's proportional correction may move the
+/// telescope on the sky, in arcseconds per second.
+const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;
 const INTEGRAL_TIME_S: f64 = 60.0;
 const DEADBAND_ARCSEC: f64 = 10.0;
 const FORECAST_S: f64 = 30.0 * 60.0;
@@ -802,6 +805,14 @@ impl Shared {
                                 + proportional[i] * interval / INTEGRAL_TIME_S)
                                 .clamp(-OFFSET_LIMIT, OFFSET_LIMIT);
                         }
+                    }
+                }
+                let (_, elevation) = self.axis_frame(target, time);
+                let speed = (proportional[0] * elevation.cos()).hypot(proportional[1]);
+                if speed > CORRECTION_LIMIT_ARCSEC_PER_S {
+                    let scale = CORRECTION_LIMIT_ARCSEC_PER_S / speed;
+                    for rate in proportional {
+                        *rate *= scale;
                     }
                 }
             }

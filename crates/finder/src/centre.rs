@@ -18,8 +18,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 /// How long a solve holds, in seconds after its frame ended: a centring
-/// refuses an older one, and the finder camera's first solve within it after a
-/// centring takes the aim point from the place Track holds.
+/// refuses an older one and, while the relation has measured no aim point,
+/// the finder camera's first solve within it after a centring takes the aim
+/// point from the place Track holds.
 pub const AGE_S: f64 = 60.0;
 
 /// The body of a centring: none of the three for the session's target, or
@@ -158,6 +159,16 @@ pub async fn centre(
     if now - (start + frame.exposure_ms / 1000.0) > AGE_S {
         return Err(conflict(format!(
             "imaging frame {} is more than a minute old: take another and solve it",
+            solve.frame_id
+        )));
+    }
+    if state
+        .session()
+        .aim_changed_at()
+        .is_some_and(|at| at > start)
+    {
+        return Err(conflict(format!(
+            "the aim point moved after imaging frame {}: take another and solve it",
             solve.frame_id
         )));
     }

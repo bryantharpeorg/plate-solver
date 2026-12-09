@@ -266,9 +266,9 @@ impl MountSteps for ConsoleMount {
             }
             self.memory.lock().unwrap().repointing = true;
             self.state.session().stop_tracking().await;
-            // A pointing recorded with Track on still uses the old aim point.
-            // The first live pointing with Track off applies the held measured
-            // aim before Track decides whether another GoTo is needed.
+            // A measured aim point more than 5′ from the one in force is still
+            // held while Track is on: the first live pointing with Track off
+            // applies it before Track decides whether another GoTo is needed.
             let seq = self
                 .state
                 .session()

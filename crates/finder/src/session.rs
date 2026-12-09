@@ -887,6 +887,10 @@ struct Values {
     /// Whether the aim point was measured from the imaging camera (032,
     /// FR-022).
     aim_measured: bool,
+    /// The aim point in force was measured by the relation, not a centring.
+    aim_from_relation: bool,
+    /// Console time of the latest aim change. Run-only.
+    aim_changed_at: Option<f64>,
     /// The measured aim point held back while Track is on (032, FR-036).
     /// Run-only: never written to the state file.
     held_aim: Option<Aim>,
@@ -930,6 +934,8 @@ impl Default for Values {
             link_status: LinkStatus::default(),
             aim: None,
             aim_measured: false,
+            aim_from_relation: false,
+            aim_changed_at: None,
             held_aim: None,
             chart_rotation_deg: None,
             source: PointingSource::Upload,
@@ -945,6 +951,21 @@ impl Default for Values {
 }
 
 impl Values {
+    /// Apply a relation measurement without changing the push or its check.
+    fn with_measured_aim(&self, aim: Aim, time: f64) -> Self {
+        let mut next = self.clone();
+        // A refinement keeps the first measurement's night (062 FR-017).
+        if next.setup.kind.is_some() && !next.aim_measured {
+            next.setup.times.aim = Some(time);
+        }
+        next.aim = Some(aim);
+        next.aim_measured = true;
+        next.aim_from_relation = true;
+        next.aim_changed_at = Some(time);
+        next.held_aim = None;
+        next
+    }
+
     fn counted(&self) -> Option<CountedPointing> {
         let (positions, time) = self.mount_positions?;
         let site = self.site?;
@@ -1333,6 +1354,16 @@ impl Session {
                 {
                     return Ok(());
                 }
+            }
+        }
+        {
+            let mut values = self.values.lock().expect("observing session");
+            if let Some(aim) = values.held_aim.take() {
+                let next = values.with_measured_aim(aim, clock.now());
+                if let Some(path) = &self.state_file {
+                    write_state(path, &next).map_err(|error| error.to_string())?;
+                }
+                *values = next;
             }
         }
         let old = self.tracker();
@@ -2030,9 +2061,9 @@ impl Session {
     }
 
     /// A centring (057) has brought the place Track holds to the imaging
-    /// camera's set point: the first live pointing recorded before `until`
-    /// with Track steady takes the aim point from that place, persisted as
-    /// measured and in force at once, since its pointing is the place held.
+    /// camera's set point: while the relation has measured no aim point, the
+    /// first live pointing recorded before `until` with Track steady takes the
+    /// aim point from that place, persisted as measured and in force at once.
     pub fn centred(&self, until: f64) {
         if let Some(run) = &mut self.values.lock().expect("observing session").track {
             run.centred = Some(until);
@@ -2077,12 +2108,7 @@ impl Session {
         }
         if values.held_aim.is_some() && !track_on(&values) {
             let aim = values.held_aim.take().expect("held_aim just checked");
-            let mut next = values.clone();
-            if next.setup.kind.is_some() && !next.aim_measured {
-                next.setup.times.aim = Some(time);
-            }
-            next.aim = Some(aim);
-            next.aim_measured = true;
+            let next = values.with_measured_aim(aim, time);
             let written = match &self.state_file {
                 Some(path) => write_state(path, &next)
                     .map_err(|error| eprintln!("could not persist the measured aim point: {error}"))
@@ -2093,7 +2119,11 @@ impl Session {
                 *values = next;
             }
         }
+        let aim_from_relation = values.aim_from_relation;
         if let Some(run) = &mut values.track {
+            if aim_from_relation {
+                run.centred = None;
+            }
             if let Some(until) = run.centred {
                 let held = run
                     .tracker
@@ -2121,6 +2151,7 @@ impl Session {
                                 }
                                 next.aim = Some(aim);
                                 next.aim_measured = true;
+                                next.aim_changed_at = Some(time);
                                 next.held_aim = None;
                                 let written = match &self.state_file {
                                     Some(path) => write_state(path, &next)
@@ -2259,10 +2290,9 @@ impl Session {
         }
     }
 
-    /// Persist the aim for subsequent solves, or reset it. A changed aim point
-    /// disarms the push check until a pointing within the threshold is handed
-    /// over again. A tap or a reset clears the measured mark and drops a held
-    /// aim point (032, FR-022, FR-036).
+    /// Persist the aim for subsequent solves, or reset it. A tap or a reset
+    /// clears both measured marks and drops a held aim point, without changing
+    /// a push or disarming its check (032 FR-022, 074 FR-001).
     pub fn set_aim(&self, aim: Option<Aim>, time: f64) -> Result<SessionView, SessionError> {
         if let Some(aim) = aim {
             aim.validate()?;
@@ -2274,37 +2304,42 @@ impl Session {
             next.setup.times.aim = aim.map(|_| time);
         }
         next.aim_measured = false;
+        next.aim_from_relation = false;
+        next.aim_changed_at = Some(time);
         next.held_aim = None;
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
         *values = next;
-        if let Some(run) = &mut values.track {
-            run.check_armed = false;
-        }
         Ok(values.view(time))
     }
 
     /// Persist a measured aim point (032, FR-022, FR-036). Like `set_aim`, and
     /// the read then carries `source: "measured"` until the next `set_aim`.
-    /// While Track is on it holds the aim point back instead: nothing is
-    /// persisted, the view's `aim` is unchanged, and `held_aim` answers it
-    /// until the first live solve recorded with Track off applies it.
+    /// With Track on, apply it within 5′ of the aim in force through the latest
+    /// live frame; otherwise hold it until a live solve with Track off or a
+    /// Track-on request that starts a tracker. No aim change touches a push.
     pub fn set_measured_aim(&self, aim: Aim, time: f64) -> Result<SessionView, SessionError> {
         aim.validate()?;
         let mut values = self.values.lock().expect("observing session");
-        if track_on(&values) {
+        let nearby = (values.source == PointingSource::Live)
+            .then_some(values.pointing.as_ref())
+            .flatten()
+            .and_then(|pointing| {
+                let frame = &pointing.frame;
+                let old = match values.aim {
+                    Some(old) => frame.unproject((old.x, old.y))?,
+                    None => frame.center,
+                };
+                let new = frame.unproject((aim.x, aim.y))?;
+                Some(math_core::angular_distance(old, new).to_degrees() <= PUSH_THRESHOLD_DEG)
+            })
+            .unwrap_or(false);
+        if track_on(&values) && !nearby {
             values.held_aim = Some(aim);
             return Ok(values.view(time));
         }
-        let mut next = values.clone();
-        // A refinement keeps the first measurement's night (062 FR-017).
-        if next.setup.kind.is_some() && !next.aim_measured {
-            next.setup.times.aim = Some(time);
-        }
-        next.aim = Some(aim);
-        next.aim_measured = true;
-        next.held_aim = None;
+        let next = values.with_measured_aim(aim, time);
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
@@ -2316,6 +2351,14 @@ impl Session {
     /// FR-036). Never persisted: a restart forgets it.
     pub fn held_aim(&self) -> Option<Aim> {
         self.values.lock().expect("observing session").held_aim
+    }
+
+    /// Console time when the aim point in force last changed; never persisted.
+    pub fn aim_changed_at(&self) -> Option<f64> {
+        self.values
+            .lock()
+            .expect("observing session")
+            .aim_changed_at
     }
 
     /// Send the scope node these values as fixed, in place of the session's automatic
@@ -2618,6 +2661,9 @@ struct StoredSession {
     /// camera (032, FR-022).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     aim_measured: bool,
+    /// Written only while the relation's measured aim point is in force.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    aim_from_relation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chart_rotation_deg: Option<f64>,
 }
@@ -2666,6 +2712,7 @@ fn read_state(path: &Path) -> io::Result<Values> {
             values.aim = aim;
             // The mark is read as true only with an aim point (FR-022).
             values.aim_measured = aim_measured && values.aim.is_some();
+            values.aim_from_relation = stored.aim_from_relation && values.aim.is_some();
             values.backlash = stored.backlash.and_then(Backlash::present);
             values.model = stored.model.unwrap_or_default();
             values.setup = stored.setup.unwrap_or_default();
@@ -2710,6 +2757,7 @@ fn write_state(path: &Path, values: &Values) -> io::Result<()> {
             camera_settings: values.camera_settings.clone(),
             aim: values.aim,
             aim_measured: values.aim_measured,
+            aim_from_relation: values.aim_from_relation,
             chart_rotation_deg: values.chart_rotation_deg,
         },
     )

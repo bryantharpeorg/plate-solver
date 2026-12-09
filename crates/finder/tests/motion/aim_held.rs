@@ -305,3 +305,61 @@ fn docs_describe_the_measured_aim_and_centring() {
     assert!(include_str!("../../../../GLOSSARY.md")
         .contains("Once the relation has measured the aim point, a centring leaves it as it is"));
 }
+
+// FR-001: a no-op Track on keeps a far reading held; starting Track for
+// another target applies it before the new run, without waiting for a frame.
+#[tokio::test(start_paused = true)]
+async fn starting_track_for_another_target_applies_a_held_measurement() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 600.0).await;
+    rig.solve().await;
+    let measured = rig.get("/api/imaging").await["relation"]["aim"].clone();
+    assert!(rig.state.session().held_aim().is_some());
+    rig.call("POST", "/api/track", json!({"on": true})).await;
+    assert!(rig.state.session().held_aim().is_some());
+    rig.sim.stop_frames();
+    rig.call("PUT", "/api/session", json!({"target": "M43"}))
+        .await;
+    rig.call("POST", "/api/track", json!({"on": true})).await;
+    assert!(rig.state.session().held_aim().is_none());
+    let session = rig.get("/api/session").await;
+    assert_eq!(session["aim"]["source"], "measured");
+    same_aim(&session["aim"], &measured);
+}
+
+// FR-002: only a relation measurement persists the new mark; taps and reset
+// remove it. Restart retains the mark, but never its run-only change time.
+#[test]
+fn relation_mark_survives_reload_and_is_cleared_by_a_tap_or_reset() {
+    use finder::session::Session;
+    let scratch = crate::support::Scratch::new("aim-relation-mark");
+    let path = scratch.0.join("session.json");
+    let stored = || -> Value { serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap() };
+    let session = Session::with_state_file(&path).unwrap();
+    let aim = Aim { x: 700.0, y: 420.0 };
+    session.set_measured_aim(aim, 100.0).unwrap();
+    assert_eq!(stored()["aim_from_relation"], true);
+    assert_eq!(session.aim_changed_at(), Some(100.0));
+    let session = Session::with_state_file(&path).unwrap();
+    assert_eq!(
+        session.snapshot(101.0).aim.unwrap().source,
+        Some("measured")
+    );
+    assert_eq!(session.aim_changed_at(), None);
+    session.edit(Default::default(), 101.0).unwrap();
+    assert_eq!(stored()["aim_from_relation"], true);
+    session.set_aim(Some(aim), 102.0).unwrap();
+    assert!(stored().get("aim_from_relation").is_none());
+    session.set_measured_aim(aim, 103.0).unwrap();
+    session.set_aim(None, 104.0).unwrap();
+    assert!(stored().get("aim_from_relation").is_none());
+    assert!(stored().get("aim_changed_at").is_none());
+
+    // A mark without an aim point cannot survive a read/write cycle.
+    let mut no_aim = stored();
+    no_aim["aim_from_relation"] = json!(true);
+    std::fs::write(&path, serde_json::to_vec(&no_aim).unwrap()).unwrap();
+    let session = Session::with_state_file(&path).unwrap();
+    session.edit(Default::default(), 105.0).unwrap();
+    assert!(stored().get("aim_from_relation").is_none());
+}

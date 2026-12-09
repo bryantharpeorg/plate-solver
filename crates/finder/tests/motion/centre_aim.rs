@@ -38,6 +38,12 @@ async fn finder_return_keeps_the_centring_and_leaves_the_aim_for_track_on() {
         }
         let before = rig.get("/api/session").await;
         rig.solve().await;
+        // The first solve supplies the aim in force. The second may refine
+        // the relation's median by less than 032's unchanged 10″ step.
+        let measured = rig.get("/api/imaging").await["relation"]["aim"].clone();
+        if frames_running {
+            rig.solve().await;
+        }
         rig.call("POST", CENTRE, json!({})).await;
         let rested = rig.rests().await;
         assert!(rested["track"]["push"].is_null(), "{rested}");
@@ -57,7 +63,19 @@ async fn finder_return_keeps_the_centring_and_leaves_the_aim_for_track_on() {
         let (x, y) = rig.sim.optics().eyepiece_px;
         let dx = after["aim"]["x"].as_f64().unwrap() - x;
         let dy = after["aim"]["y"].as_f64().unwrap() - y;
-        assert!(dx.hypot(dy) <= 1.0, "aim: {}", after["aim"]);
+        let tolerance = if frames_running { 1.5 } else { 1.0 };
+        assert!(dx.hypot(dy) <= tolerance, "aim: {}", after["aim"]);
+        if frames_running {
+            for axis in ["x", "y"] {
+                assert!(
+                    (after["aim"][axis].as_f64().unwrap() - measured[axis].as_f64().unwrap()).abs()
+                        <= 1e-9,
+                    "aim {} differs from measured relation aim {}",
+                    after["aim"],
+                    measured
+                );
+            }
+        }
 
         rig.call("POST", "/api/track", json!({"on": false})).await;
         rig.sleep(2.0).await;
@@ -92,14 +110,16 @@ async fn an_expired_centring_does_not_take_the_aim_but_the_next_one_does() {
     assert_eq!(after["aim"]["source"], "measured");
 }
 
-// S3: the imaging solve's held aim must be dropped when the centring supplies
-// the aim, so Track off cannot apply that older reading over it.
+// S3: the 240″ relation measurement applies at once; a subsequent centring
+// and Track off leave that measured aim exactly as it was.
 #[tokio::test(start_paused = true)]
-async fn track_off_keeps_the_centred_aim_instead_of_applying_the_held_reading() {
+async fn track_off_keeps_the_measured_aim() {
     let rig = Rig::new(17.0).await;
     aim_off(&rig).await;
     rig.solve().await;
-    assert!(rig.state.session().held_aim().is_some());
+    assert!(rig.state.session().held_aim().is_none());
+    assert_eq!(rig.get("/api/session").await["aim"]["source"], "measured");
+    rig.solve().await;
     rig.call("POST", CENTRE, json!({})).await;
     rig.rests().await;
     rig.sleep(30.0).await;
