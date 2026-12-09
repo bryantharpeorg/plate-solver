@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["015-tracking", "021-chart-orientation", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "035-live-stack", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "055-nudge-arrows-follow-the-frame", "057-imaging-solve-centres-the-target", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "067-goto-lands-where-it-measures", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so"]
 ---
 # Drafted 2026-12-08 by the plate-solver operator seat's spec agent at the owner's ask, as
