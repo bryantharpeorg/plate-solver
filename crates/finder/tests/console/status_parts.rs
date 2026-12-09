@@ -514,6 +514,7 @@ fn us6_s3_mount_connection_firmware_and_resets() {
                 connected: mount_connected,
                 firmware: firmware.map(str::to_owned),
                 resets,
+                sync_needed: resets > 0,
             }),
             ..connected()
         };

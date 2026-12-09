@@ -275,6 +275,7 @@ impl AppState {
             self.session.clone(),
             self.clock.clone(),
         )));
+        self.status_board().start_health(simulation.link.clone());
         self.simulation = Some(simulation);
         Ok(self)
     }
@@ -297,6 +298,8 @@ impl AppState {
             self.session.clone(),
             self.clock.clone(),
         )));
+        self.status_board()
+            .start_health(self.link.as_ref().unwrap().clone());
         self
     }
 
@@ -329,6 +332,8 @@ impl AppState {
             self.session.clone(),
             self.clock.clone(),
         )));
+        self.status_board()
+            .start_health(self.link.as_ref().unwrap().clone());
         self.mount_sky = Some(sky);
         self
     }

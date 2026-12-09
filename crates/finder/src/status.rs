@@ -138,6 +138,8 @@ pub struct MountFacts {
     pub connected: bool,
     pub firmware: Option<String>,
     pub resets: u64,
+    /// A reset still needs a sync from a newly exposed star frame.
+    pub sync_needed: bool,
 }
 
 /// Measures only the viewer can supply, from its previous read and its own clock.
@@ -159,6 +161,8 @@ pub struct Facts {
     pub field: Option<FieldView>,
     pub imaging: Option<ImagingFacts>,
     pub mount: Option<MountFacts>,
+    /// The node is connected, no mount was described, and push-to only is not chosen.
+    pub mount_missing: bool,
     /// No imaging, imaging without a solver, or the configured solver.
     pub solver: Option<Option<SolverFacts>>,
     pub viewer: Viewer,
@@ -191,13 +195,19 @@ impl Default for Board {
 }
 
 impl Board {
-    fn start_health(self: &Arc<Self>, link: Arc<LinkManager>) {
+    pub(crate) fn start_health(self: &Arc<Self>, link: Arc<LinkManager>) {
         let mut poll = self.poll.lock().unwrap();
         if poll.is_some() {
             return;
         }
         let board = Arc::downgrade(self);
         *poll = Some(tokio::spawn(async move {
+            let mut status = link.status();
+            while link.health().is_none() {
+                if status.changed().await.is_err() {
+                    return;
+                }
+            }
             let mut every = time::interval(HEALTH_EVERY);
             every.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
             loop {
@@ -356,6 +366,17 @@ pub fn judge(facts: &Facts) -> StatusView {
     let mut groups = vec![group("Scope node", node_rows)];
     if let Some(mount) = &facts.mount {
         groups.push(group("Mount", vec![mount_row(mount, &facts.node)]));
+    } else if facts.mount_missing {
+        groups.push(group(
+            "Mount",
+            vec![row(
+                "mount",
+                "Mount",
+                State::Down,
+                "No mount answers: 12 V before USB, or choose push-to only",
+                Some("not answering"),
+            )],
+        ));
     }
     groups.push(group("Finder camera", finder_rows));
     if let Some(camera) = facts
@@ -522,9 +543,10 @@ fn mount_row(mount: &MountFacts, node: &NodeFacts) -> Row {
             } else {
                 format!("{} times", mount.resets)
             };
-            words.push_str(&format!(
-                " · reset {resets} since the scope node started: sync again"
-            ));
+            words.push_str(&format!(" · reset {resets} since the scope node started"));
+        }
+        if mount.resets > 0 && mount.sync_needed {
+            words.push_str(": sync again");
             (State::Look, words, Some("reset"))
         } else {
             (State::Up, words, None)
@@ -889,10 +911,14 @@ pub async fn read(state: &AppState, viewer: Viewer) -> StatusView {
         solver,
         viewer,
         console_time: now,
+        mount_missing: status.connected
+            && session.mount.is_none()
+            && !state.session().setup_record().push_to_only,
         mount: session.mount.map(|mount| MountFacts {
             connected: mount.connected,
             firmware: mount.firmware,
             resets: mount.resets,
+            sync_needed: state.session().sync_needed(),
         }),
     })
 }
