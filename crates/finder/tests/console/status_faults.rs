@@ -3,18 +3,37 @@
 //! tokio's paused clock: 2 s before the first health read; reset polls every
 //! 100 ms for at most 10 s, then at most 60 s for a newly exposed sync.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::Router;
-use finder::{link::Transport, samples::Samples, session::Session, AppState};
+use finder::{
+    link::Transport,
+    samples::Samples,
+    session::{Aim, Session},
+    AppState,
+};
 use scope_link::memory;
-use scope_node::health::{Host, HostFuture, HostReading};
+use scope_node::{
+    clock::NodeClock,
+    health::{Host, HostFuture, HostReading},
+    mount::{Axis, AxisInfo, AxisState, Mount, MountFuture},
+    service::{NodeControls, NodeService},
+};
 use serde_json::{json, Value};
-use simulator::SimNode;
+use simulator::{
+    mount::{MountConfig, SimMount},
+    SimCamera, SimNode, Simulator, VirtualClock,
+};
 
 use crate::{
     status_parts::row,
-    support::{goto::Rig, live},
+    support::{
+        goto::{self, Rig},
+        live,
+    },
 };
 
 async fn status(app: &Router) -> Value {
@@ -131,9 +150,121 @@ async fn us5_s3_health_is_ready_on_the_first_read_without_an_earlier_status_read
         .starts_with("Up "));
 }
 
+// Spec 073 mount rig (goto::Rig with a mount, synced), with resets() forwarded so a reported power cycle reaches the console; support/goto.rs is left unchanged because goto/sim.rs power-cycles through Recorded.
+struct ReportsResets(goto::Recorded);
+
+impl Mount for ReportsResets {
+    fn resets(&self) -> u64 {
+        self.0.mount.resets()
+    }
+    fn axes(&self) -> [AxisInfo; 2] {
+        self.0.axes()
+    }
+    fn state(&self, axis: Axis) -> MountFuture<'_, AxisState> {
+        self.0.state(axis)
+    }
+    fn goto(&self, axis: Axis, position: i32) -> MountFuture<'_, ()> {
+        self.0.goto(axis, position)
+    }
+    fn rate(&self, axis: Axis, rate: f64) -> MountFuture<'_, ()> {
+        self.0.rate(axis, rate)
+    }
+    fn stop_all(&self) -> MountFuture<'_, ()> {
+        self.0.stop_all()
+    }
+}
+
+struct NodeTime(VirtualClock);
+
+impl NodeClock for NodeTime {
+    fn now(&self) -> f64 {
+        self.0.node_now()
+    }
+}
+
+async fn mount_rig() -> Rig {
+    let clock = VirtualClock::new(live::START);
+    let sim = Simulator::new(live::DB.clone(), simulator::Site::default(), clock.clone());
+    let mount = SimMount::with_config(
+        clock.clone(),
+        MountConfig {
+            base_tilt_deg: 1.0,
+            base_tilt_toward_deg: 130.0,
+            zero_points_deg: [120.0, 50.0],
+            backlash_deg: 0.3,
+        },
+    );
+    sim.connect_mount(mount.clone());
+    let stops = Arc::new(Mutex::new(Vec::new()));
+    let node = NodeService::with_controls_and_mount(
+        SimCamera::new(sim.clone()),
+        Arc::new(NodeTime(clock.clone())),
+        "test-token",
+        Default::default(),
+        NodeControls::default(),
+        Some(Arc::new(ReportsResets(goto::Recorded {
+            mount: mount.clone(),
+            clock: clock.clone(),
+            stops: stops.clone(),
+        }))),
+    )
+    .unwrap();
+    let controls = node.controls();
+    controls.set_frame_interval(Duration::from_millis(500));
+    let transport = Transport::connector(move || {
+        let node = node.clone();
+        async move {
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(async move {
+                memory::serve_routes_on(server, node.routes())
+                    .await
+                    .unwrap();
+            });
+            Ok::<_, std::io::Error>(client)
+        }
+    });
+    let session = Session::default();
+    session
+        .edit(
+            serde_json::from_value(json!({
+                "node": {"address": "scope.local:1", "token": "test-token"},
+                "site": {"lat_deg": 40, "lon_deg": -75},
+                "target": "M42",
+                "camera_settings": {"exposure_ms": 200, "gain": 1}
+            }))
+            .unwrap(),
+            live::START,
+        )
+        .unwrap();
+    session
+        .set_aim(Some(Aim { x: 700.0, y: 420.0 }), live::START)
+        .unwrap();
+    let state = AppState::shared(live::DB.clone(), Samples::default())
+        .with_session(session)
+        .with_clock(Arc::new(live::ConsoleClock(clock)))
+        .with_link(transport)
+        .with_live_solver(Arc::new(goto::Stars));
+    let rig = Rig {
+        sim,
+        mount,
+        app: finder::router(state.clone()),
+        state,
+        stops,
+        controls,
+    };
+    for _ in 0..100 {
+        if rig.state.link().unwrap().status().borrow().connected {
+            break;
+        }
+        rig.tick().await;
+    }
+    assert!(rig.state.link().unwrap().status().borrow().connected);
+    rig
+}
+
 #[tokio::test(start_paused = true)]
 async fn us5_s4_reset_only_asks_for_sync_until_a_new_sync_is_in() {
-    let rig = Rig::new(live::START, 50.0, 120.0, true).await;
+    let rig = mount_rig().await;
     rig.sync().await;
     rig.mount.power_cycle_reported();
     let mut first = status(&rig.app).await;
