@@ -208,6 +208,13 @@ async fn attempt<S: BaudStream + 'static>(inner: &Inner<S>) -> Result<(), String
             let stream = (inner.open)().map_err(|error| error.to_string())?;
             let board = Arc::new(SkyWatcher::connect(stream, inner.clock.clone())
                 .await.map_err(|error| error.to_string())?);
+            // Never offer a board that may still be driving. Stop both axes
+            // before this connect becomes the link's board (FR-018); an
+            // unacknowledged stop fails the connect, which is tried again
+            // (FR-019), and the reset is counted by the connect that succeeds.
+            if !board.stop_confirmed().await {
+                return Err("the stop was not acknowledged".into());
+            }
             let report = board.report();
             eprintln!(
                 "mount connected: {} at {} baud; azimuth {}; altitude {}",

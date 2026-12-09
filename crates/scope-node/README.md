@@ -261,6 +261,12 @@ An axis without auxiliary-encoder support reads `no auxiliary encoders, no :W`.
 `:W sent` means the connect sequence disabled that axis's auxiliary encoders.
 Any existing firmware warnings follow as `mount warning: <text>`.
 
+The node stops both axes on every connect, the first after start included, before
+it offers the board to any other call: `:K` on both axes, then `:L` on any that did
+not acknowledge. A stop on connect that is not acknowledged fails that connect,
+which is tried again as any failed connect is; the reset it follows is counted
+once, by the connect that succeeds.
+
 The link recognises a power cycle when an axis's initialisation bit clears after
 having read set, or when counts jump farther than 1.5 times the axis's top rate
 over the elapsed time plus 1,000 counts (with the count difference wrapped at 24
@@ -275,6 +281,17 @@ watchdog still reach both axes over the last successful connect's stream, making
 any connect attempt under way give the device up first. While disconnected, Stop
 sends `:K` on both axes before `:L` on either unacknowledged axis, once per command;
 it confirms only when both axes acknowledge.
+
+After 1 s without a heartbeat the watchdog stops the mount, as Stop does, and logs
+one line for each stop:
+
+```text
+mount watchdog: no heartbeat for 1 s, both axes stopped
+mount watchdog: no heartbeat for 1 s, the stop was not confirmed
+```
+
+The second line covers an unconfirmed stop, no board ever having connected among
+its causes.
 
 Each successful re-initialisation counts one reset, even when the same read found
 both a cleared bit and a count jump. Reconnecting after link loss also counts one;
