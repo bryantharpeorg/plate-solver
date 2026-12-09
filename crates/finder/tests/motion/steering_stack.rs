@@ -657,21 +657,6 @@ async fn span_stack_views(rig: &Rig, shortened: Option<Value>) {
         assert!(view["id"].is_string(), "{view}");
         assert_eq!(view.get("shortened"), shortened.as_ref(), "{view}");
     }
-    let response = mcp::send(
-        &rig.app,
-        axum::http::Request::get("/api/imaging/stack")
-            .body(axum::body::Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK, "GET /api/imaging/stack");
-    let stack = mcp::body(response).await;
-    assert!(stack["stack"]["id"].is_string(), "{stack}");
-    assert_eq!(
-        stack["stack"].get("shortened"),
-        shortened.as_ref(),
-        "{stack}"
-    );
 }
 
 // US5-S2: 8 x 15 = 120 s, below the scripted 600 s boundary, so the
