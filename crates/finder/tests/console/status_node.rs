@@ -156,7 +156,8 @@ async fn us5_s1_node_readings_reach_the_status_and_change_on_later_polls() {
     let host = FakeHost::new();
     let app = rig(Some(host.clone()), false);
     let view = until(&app, |view| {
-        row(view, "power").is_some() && row(view, "finder_camera").unwrap()["state"] == "up"
+        row(view, "power").is_some()
+            && row(view, "finder_camera").unwrap()["state"] == "up"
             && row(view, "mount").is_some_and(|mount| mount["state"] == "up")
     })
     .await;
