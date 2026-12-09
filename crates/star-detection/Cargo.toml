@@ -10,6 +10,7 @@ description = "Star detection pipeline: noise estimation, binning cascade, sub-p
 [dependencies]
 
 [dev-dependencies]
-image = "0.25.1"
+# JPEG decoding only (the parity tests read .jpg frames); the defaults pull in paste.
+image = { version = "0.25.1", default-features = false, features = ["jpeg"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

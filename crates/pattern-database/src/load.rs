@@ -1,7 +1,7 @@
 //! On-disk loader: npz decode and memory-mapped loading.
 //!
-//! An `.npz` archive is a `.npy`-per-array zip container. `npyz` parses the `.npy` headers
-//! (dtype, shape, order) for us; this module supplies the element decoding that `npyz` cannot
+//! An `.npz` archive is a `.npy`-per-array zip container. `zip` opens the archive and finds
+//! each member by name; `npyz` parses the member's `.npy` header (dtype, shape, order) for us; this module supplies the element decoding that `npyz` cannot
 //! do on its own — `float16` has no native Rust representation, and the `props_packed` record
 //! carries a variable, version-dependent set of fields (see "Legacy fallbacks" below) that the
 //! derive-based structured-array reading can't express.
@@ -57,7 +57,8 @@ impl From<io::Error> for LoadError {
 
 /// Load a pattern database from an `.npz` file, reading it into memory.
 pub fn load_from_path(path: &Path) -> Result<PatternDatabase, LoadError> {
-    let mut archive = npyz::npz::NpzArchive::open(path)?;
+    let file = io::BufReader::new(std::fs::File::open(path)?);
+    let mut archive = zip::ZipArchive::new(file).map_err(io::Error::from)?;
     decode_database(&mut archive)
 }
 
@@ -74,12 +75,12 @@ pub fn load_mmap(path: &Path) -> Result<PatternDatabase, LoadError> {
     // Safety: standard file-backed mmap caveat — the file must not be mutated by another
     // process while mapped. The database is generated offline and treated as read-only.
     let mmap = unsafe { memmap2::Mmap::map(&file)? };
-    let mut archive = npyz::npz::NpzArchive::new(io::Cursor::new(&mmap[..]))?;
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(&mmap[..])).map_err(io::Error::from)?;
     decode_database(&mut archive)
 }
 
 fn decode_database<R: io::Read + io::Seek>(
-    archive: &mut npyz::npz::NpzArchive<R>,
+    archive: &mut zip::ZipArchive<R>,
 ) -> Result<PatternDatabase, LoadError> {
     let star = read_raw(archive, "star_table")?;
     let star_ty = parse_type_str(&star.dtype)?;
@@ -403,12 +404,18 @@ fn decode_field(dtype: &DType, bytes: &[u8]) -> Result<FieldValue, LoadError> {
 /// the decompressor and a heap allocation per element, millions of each for a real
 /// database, and that was most of the load time.
 fn read_raw<R: io::Read + io::Seek>(
-    archive: &mut npyz::npz::NpzArchive<R>,
+    archive: &mut zip::ZipArchive<R>,
     name: &str,
 ) -> Result<RawArray, LoadError> {
-    let npy = archive
-        .by_name(name)?
-        .ok_or_else(|| LoadError::MissingArray(name.to_string()))?;
+    // numpy stores array `name` as the member `name.npy`.
+    let member = match archive.by_name(&format!("{name}.npy")) {
+        Ok(member) => member,
+        Err(zip::result::ZipError::FileNotFound) => {
+            return Err(LoadError::MissingArray(name.to_string()))
+        }
+        Err(e) => return Err(io::Error::from(e).into()),
+    };
+    let npy = npyz::NpyFile::new(member)?;
     let dtype = npy.dtype();
     // u64 to match npyz::NpyFile::shape()'s element type (the .npy header stores each
     // dimension as a 64-bit count, independent of the array's own element dtype).
