@@ -104,6 +104,7 @@ mod star_detected;
 mod status;
 mod status_counts;
 mod status_docs;
+mod status_faults;
 mod status_imaging;
 mod status_node;
 mod status_parts;

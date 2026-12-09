@@ -18,7 +18,7 @@ use finder::{
 use scope_link::{memory, proto};
 use scope_node::health::{Host, HostFuture, HostReading, IndiReading};
 use serde_json::{json, Value};
-use simulator::SimNode;
+use simulator::{mount::SimMount, SimNode};
 
 use crate::support::live;
 
@@ -66,6 +66,7 @@ impl Host for FakeHost {
 
 fn rig(host: Option<FakeHost>, legacy: bool) -> Router {
     let sim = live::sim();
+    sim.connect_mount(SimMount::new(sim.clock().clone()));
     let node = SimNode::new(sim.clone(), "test-token", Default::default())
         .unwrap()
         .with_frame_interval(Duration::from_millis(500));
@@ -156,6 +157,7 @@ async fn us5_s1_node_readings_reach_the_status_and_change_on_later_polls() {
     let app = rig(Some(host.clone()), false);
     let view = until(&app, |view| {
         row(view, "power").is_some() && row(view, "finder_camera").unwrap()["state"] == "up"
+            && row(view, "mount").is_some_and(|mount| mount["state"] == "up")
     })
     .await;
     for (key, words) in [
