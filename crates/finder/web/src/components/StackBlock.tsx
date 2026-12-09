@@ -114,6 +114,9 @@ export function StackBlock({
           )}
         </>
       )}
+      {stack?.shortened && (
+        <p className="quiet">{`Subs ${stack.shortened.taken_s} s, shorter than the ${stack.shortened.asked_s} s asked, to keep corner stars round`}</p>
+      )}
       {stack?.state === "ended" && (
         <>
           <p role="status">{`Stack ${stack.id}: ${stack.stacked} subs stacked, ${dropped} dropped.${stack.files?.fits && stack.files.png ? ` Saved ${stack.files.fits} and stack.png.` : ""}`}</p>
