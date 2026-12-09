@@ -126,6 +126,7 @@ fn tests_are_grouped_into_one_binary_per_system() {
     assert_eq!(
         helpers,
         [
+            "faults.rs",
             "goto.rs",
             "live.rs",
             "mcp.rs",
