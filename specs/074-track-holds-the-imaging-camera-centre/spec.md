@@ -162,10 +162,20 @@ offset (R4). Folded from 061: Track's own lag at slow frames is never read as a 
 - **Finding 7** was answered by a model (plan.md § What was read): both paces keep
   night.rs's and the keyhole's bounds with wide margin; (a) stays the recommendation.
 
+### Session 2026-12-08 (the owner's answers)
+
+- Q: D1 (the aim point)? → A: (a), a measured aim point within 5′ at once under the cap, a
+  farther one held until Track is off or a Track on.
+- Q: D3 (the dead zone)? → A: (a), three times the finder camera's live noise.
+- Q: D4 (the pace)? → A: (a), a tenth of the error a second, held at most 6 s.
+- Q: D5 (the span of a counted stack)? → A: (a), its own span.
+- Q: D2, the Sol-only list (US1 to US4) and approvals 1 to 7? → A: "Yes, as recommended". The
+  spec flips after 073 lands and this trio is re-anchored on it.
+
 ## Owner decisions
 
-Five decisions, each with the seat's recommendation first. They are open: the flip ask
-confirms them, and the trio is written to the recommendations.
+Five decisions, each with the seat's recommendation first. The owner answered all five as
+recommended on 2026-12-08 (Clarifications), and the trio is written to those answers.
 
 1. **D1: Track's aim point is the imaging camera's centre as last measured, reached
    gradually** (US1; FR-001 to FR-005). (a) **A measured aim point within 5′ (the push
