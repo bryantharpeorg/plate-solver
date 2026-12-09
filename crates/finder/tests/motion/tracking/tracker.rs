@@ -391,12 +391,13 @@ async fn observer_stop_wins_over_next_rate_and_explicit_restart_is_required() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn watchdog_stops_after_one_second_of_silence_and_link_return_never_resumes() {
+async fn watchdog_stops_after_one_second_of_silence_and_track_restarts_when_the_link_returns() {
     let target = targets::find("M42").unwrap();
     let rig = Rig::new(START, target).await;
     rig.begin(target).await;
     let status = rig.link.status().borrow().clone();
     let last = rig.now() - status.last_heartbeat_at.unwrap().elapsed().as_secs_f64();
+    let silence = rig.now();
     rig.controls.set_unresponsive(true);
     rig.silent_stop.store(true, Ordering::SeqCst);
     for _ in 0..30 {
@@ -409,7 +410,8 @@ async fn watchdog_stops_after_one_second_of_silence_and_link_return_never_resume
         "{stop} vs last beat {last}"
     );
     assert!(rig.stationary().await);
-    rig.stays_ended("link_lost").await;
+    assert_eq!(rig.tracker.state().state, "restarting");
+    assert_eq!(rig.tracker.state().ended_reason.as_deref(), Some("link_lost"));
     rig.controls.set_unresponsive(false);
     rig.silent_stop.store(false, Ordering::SeqCst);
     for _ in 0..200 {
@@ -419,7 +421,17 @@ async fn watchdog_stops_after_one_second_of_silence_and_link_return_never_resume
         }
     }
     assert!(rig.link.status().borrow().connected);
-    rig.stays_ended("link_lost").await;
+    rig.tracker.pointing(0.0, 0.0);
+    while rig.tracker.state().state != "tracking" && rig.now() - silence <= 12.0 {
+        rig.tick().await;
+    }
+    assert!(rig.now() - silence <= 12.0);
+    assert_eq!(rig.tracker.state().state, "tracking");
+    assert!(rig.tracker.state().ended_reason.is_none());
+    for _ in 0..60 {
+        rig.tick().await;
+    }
+    assert!(!rig.stationary().await);
 }
 
 #[tokio::test(start_paused = true)]

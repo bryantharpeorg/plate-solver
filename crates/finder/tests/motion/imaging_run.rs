@@ -360,11 +360,19 @@ async fn minimum_altitude_ends_too_low_and_stops_the_mount() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn link_loss_ends_the_run() {
+async fn short_link_loss_leaves_the_run_running() {
     let rig = Rig::new().await;
-    rig.stacking().await;
+    let initial = rig.stacking().await;
     rig.sim.set_unresponsive(true);
-    rig.ended("link_lost").await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    rig.sim.set_unresponsive(false);
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let view = rig.get("/api/imaging").await;
+        assert_ne!(view["run"]["state"], "ended", "{view}");
+        assert_eq!(view["run"]["id"], initial["run"]["id"], "{view}");
+    }
+    assert_eq!(rig.get("/api/imaging").await["run"]["state"], "stacking");
 }
 
 #[tokio::test(start_paused = true)]
