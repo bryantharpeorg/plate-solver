@@ -563,7 +563,7 @@ one.
 
 After the first accepted Track-on request, session reads include
 `track: {wanted, state, target, ended_reason?, ended_detail?, readout?, push?, here?}`. `state` is `armed`,
-`tracking`, `keyhole_wait` or `off`; `target` is the canonical object being tracked,
+`tracking`, `restarting`, `keyhole_wait` or `off`; `target` is the canonical object being tracked,
 or the place pressed (`id` `here`) for a run asked with `here`. Such a run also
 holds `track.here`:
 `{"ra_deg":…,"dec_deg":…,"ra_text":…,"dec_text":…,"constellation":{"abbr":…,"name":…}}`.
@@ -574,7 +574,16 @@ constellation containing that place. Other runs omit `track.here`.
 `ended_reason` holds the last tracker or GoTo ending reason. A `mount_error`
 keeps the node's words (or `no answer within 1 s`) in `ended_detail`, absent for
 other reasons. Each Track ending journals `track ended: <reason>`, or
-`track ended: mount_error: <the node's words>`. While tracking, the
+`track ended: mount_error: <the node's words>`. After `mount_error` or `link_lost`,
+Track reads `restarting`, still wanted but not steady, keeping the reason and
+detail. For up to 10 s it tries each second for a connected link with a heartbeat
+under 1 s old, a live pointing newer than the ending, and both axes answering
+with the original reset count. It restarts at the place held, or follows the
+latest pointing if it is more than 5′ away, clearing the tracking offset and
+settling as at a start. It journals `track restarted after <reason>` on recovery,
+or `track not restarted: <reason> lasted 10 s` and stays off after the window.
+Track off, Stop, a power cycle, the Sun guard or the minimum altitude ends the
+restart for good. While tracking, the
 readout reports `rms_arcsec` over the last 60 s of live pointing errors and
 `field_rotation_deg_per_min` at the target; while Track follows a push by hand,
 the readout's field rotation and longest exposure are computed at the place

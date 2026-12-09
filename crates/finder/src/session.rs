@@ -135,7 +135,7 @@ pub struct TrackingReadout {
     pub longest_exposure_s: Option<ExposureView>,
 }
 /// Push check bounds (spec owner decisions 1 and 2), in degrees.
-const PUSH_THRESHOLD_DEG: f64 = 5.0 / 60.0;
+pub(crate) const PUSH_THRESHOLD_DEG: f64 = 5.0 / 60.0;
 const PUSH_STILL_DEG: f64 = 1.0 / 60.0;
 /// Seconds of stillness that settle a push, and the window after a follow.
 const PUSH_SETTLE_S: f64 = 5.0;
@@ -1481,6 +1481,22 @@ impl Session {
         let separation = |ra_deg: f64, dec_deg: f64| {
             crate::model::separation(ra_deg, dec_deg, target_ra, target_dec)
         };
+        // While Track is down a push is already followed: recovery holds the
+        // newest live place instead of driving back toward the previous hold.
+        if state.state == "restarting" {
+            let (east, north) = error(&pointing);
+            hand_over(east, north);
+            if separation(pointing.ra_deg, pointing.dec_deg) > PUSH_THRESHOLD_DEG {
+                self.edit_push(generation, |run| {
+                    run.push = Push::Following {
+                        ra_deg: pointing.ra_deg,
+                        dec_deg: pointing.dec_deg,
+                        at: now,
+                    };
+                });
+            }
+            return;
+        }
         // Step 2: the check does not run while the tracker waits in the keyhole
         // or measures a backlash, and until a pointing within the threshold has
         // armed it. The error is handed over as today.
