@@ -58,7 +58,7 @@ export function focusState(focus: ImagingFocus): ReactNode {
   const at = new Date(tonight.at * 1000);
   return (
     <>
-      {focus.unit === "px" ? `${tonight.value.toFixed(1)} px` : `${tonight.value}″`}
+      {focus.unit === "px" ? `${tonight.value.toFixed(1)} px` : `${tonight.value.toFixed(2)}″`}
       {" · "}
       <time dateTime={at.toISOString()}>
         {at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}

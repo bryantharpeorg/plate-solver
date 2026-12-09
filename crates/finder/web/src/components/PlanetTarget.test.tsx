@@ -57,6 +57,8 @@ describe("a planet as the session's target", () => {
     const [first] = within(list).getAllByRole("button");
     expect(first!.textContent).toContain("Jupiter");
     expect(first!.textContent).toContain("Planet · Pointable");
+    // A planet has no magnitude (060 decision 5), so its row shows none rather than "mag —".
+    expect(first!.textContent).not.toContain("mag");
     const icon = first!.querySelector("svg.icon-planet")!;
     expect(icon).toBeTruthy();
     expect(icon.querySelector("circle")!.getAttribute("r")).toBe("4.4");
