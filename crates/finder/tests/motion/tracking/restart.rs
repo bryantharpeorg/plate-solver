@@ -33,7 +33,10 @@ fn off(view: &Value, reason: &str) {
 fn place(view: &Value) -> (f64, f64) {
     let push = &view["track"]["push"];
     assert_eq!(push["state"], "following", "{view}");
-    (push["ra_deg"].as_f64().unwrap(), push["dec_deg"].as_f64().unwrap())
+    (
+        push["ra_deg"].as_f64().unwrap(),
+        push["dec_deg"].as_f64().unwrap(),
+    )
 }
 
 async fn holds(rig: &Rig, followed: Option<(f64, f64)>) {
@@ -45,7 +48,10 @@ async fn holds(rig: &Rig, followed: Option<(f64, f64)>) {
         assert_eq!(view["track"]["state"], "tracking", "{view}");
         let (true_ra, true_dec) = rig.true_place();
         let error = separation(true_ra, true_dec, ra, dec) * 3600.0;
-        assert!(error <= 60.0, "true place is {error} arcsec from held place");
+        assert!(
+            error <= 60.0,
+            "true place is {error} arcsec from held place"
+        );
         if followed.is_some() {
             assert_eq!(place(&view), (ra, dec));
             assert!(separation(ra, dec, m42.ra_deg, m42.dec_deg) > 1.9);
@@ -63,12 +69,18 @@ async fn short_heartbeat_silence_restarts_and_holds_m42() {
     let view = until(&rig, start, 2, "restarting").await;
     restarting(&view, "link_lost");
     assert!(!rig.state.session().tracker().unwrap().steady());
-    assert_eq!(rig.state.session().tracker().unwrap().pause(), Some("restarting"));
+    assert_eq!(
+        rig.state.session().tracker().unwrap().pause(),
+        Some("restarting")
+    );
     sleep(Duration::from_secs(2).saturating_sub(start.elapsed())).await;
     rig.controls.set_unresponsive(false);
     let view = until(&rig, start, 12, "tracking").await;
     assert!(view["track"].get("ended_reason").is_none(), "{view}");
-    assert_eq!(rig.journal_lines(), ["track ended: link_lost", "track restarted after link_lost"]);
+    assert_eq!(
+        rig.journal_lines(),
+        ["track ended: link_lost", "track restarted after link_lost"]
+    );
     holds(&rig, None).await;
 }
 
@@ -85,7 +97,13 @@ async fn six_seconds_without_mount_restarts_and_holds_m42() {
     assert_eq!(view["track"]["target"]["messier"], "M42");
     assert!(view["track"].get("ended_reason").is_none());
     assert!(view["track"].get("ended_detail").is_none());
-    assert_eq!(rig.journal_lines(), ["track ended: mount_error: mount not connected", "track restarted after mount_error"]);
+    assert_eq!(
+        rig.journal_lines(),
+        [
+            "track ended: mount_error: mount not connected",
+            "track restarted after mount_error"
+        ]
+    );
     holds(&rig, None).await;
 }
 
@@ -98,7 +116,8 @@ async fn twenty_seconds_without_mount_exhausts_restart_and_stays_off() {
     rig.mount.set_answering(false);
     while start.elapsed() < Duration::from_secs(20) {
         let view = rig.view().await;
-        if view["track"]["ended_reason"] == "mount_error" {
+        if ended.is_some() || view["track"]["ended_reason"] == "mount_error" {
+            assert_eq!(view["track"]["ended_reason"], "mount_error", "{view}");
             let since = *ended.get_or_insert_with(Instant::now);
             assert_eq!(view["track"]["ended_detail"], "mount not connected");
             if view["track"]["state"] == "off" {
@@ -123,7 +142,13 @@ async fn twenty_seconds_without_mount_exhausts_restart_and_stays_off() {
         off(&view, "mount_error");
         assert_eq!(view["track"]["ended_detail"], "mount not connected");
     }
-    assert_eq!(rig.journal_lines(), ["track ended: mount_error: mount not connected", "track not restarted: mount_error lasted 10 s"]);
+    assert_eq!(
+        rig.journal_lines(),
+        [
+            "track ended: mount_error: mount not connected",
+            "track not restarted: mount_error lasted 10 s"
+        ]
+    );
     assert!(rig.stationary().await);
 }
 
@@ -134,10 +159,10 @@ async fn followed_push_keeps_the_same_place_through_link_restart() {
     let pushed = Instant::now();
     let before = loop {
         let view = rig.view().await;
+        assert!(pushed.elapsed() <= Duration::from_secs(120), "{view}");
         if view["track"]["push"]["state"] == "following" {
             break place(&view);
         }
-        assert!(pushed.elapsed() <= Duration::from_secs(120), "{view}");
         rig.tick().await;
     };
     let start = Instant::now();
@@ -162,11 +187,19 @@ async fn power_cycle_during_restart_ends_for_good() {
         let view = rig.view().await;
         if second >= 3 {
             assert_eq!(view["track"]["state"], "off", "{view}");
-            assert!(view["track"]["ended_reason"].as_str().unwrap().contains("power-cycled"), "{view}");
+            assert!(
+                view["track"]["ended_reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("power-cycled"),
+                "{view}"
+            );
         }
     }
     let lines = rig.journal_lines();
-    assert!(lines.iter().any(|l| l.starts_with("track ended: ") && l.contains("power-cycled")));
+    assert!(lines
+        .iter()
+        .any(|l| l.starts_with("track ended: ") && l.contains("power-cycled")));
     assert!(!lines.iter().any(|l| l.starts_with("track restarted")));
 }
 
@@ -182,7 +215,10 @@ async fn push_while_mount_is_down_is_followed_when_it_returns() {
     let view = until(&rig, start, 15, "tracking").await;
     let followed = place(&view);
     holds(&rig, Some(followed)).await;
-    assert_eq!(rig.journal_lines().last().unwrap(), "track restarted after mount_error");
+    assert_eq!(
+        rig.journal_lines().last().unwrap(),
+        "track restarted after mount_error"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -203,7 +239,10 @@ async fn track_off_wins_while_restart_reads_unanswered_axes() {
         off(&rig.view().await, "stopped");
     }
     assert_eq!(rig.journal_lines().last().unwrap(), "track ended: stopped");
-    assert!(!rig.journal_lines().iter().any(|l| l.starts_with("track restarted")));
+    assert!(!rig
+        .journal_lines()
+        .iter()
+        .any(|l| l.starts_with("track restarted")));
     assert!(rig.stationary().await);
 }
 
@@ -223,7 +262,10 @@ async fn minimum_altitude_ends_restart_for_good() {
         }
     }
     assert_eq!(rig.journal_lines().last().unwrap(), "track ended: too_low");
-    assert!(!rig.journal_lines().iter().any(|l| l.starts_with("track restarted")));
+    assert!(!rig
+        .journal_lines()
+        .iter()
+        .any(|l| l.starts_with("track restarted")));
     assert!(rig.stationary().await);
 }
 
@@ -237,7 +279,8 @@ async fn twelve_seconds_of_silent_heartbeats_exhausts_restart_and_stays_stopped(
     for second in 1..=27 {
         sleep(Duration::from_secs(1)).await;
         let view = rig.view().await;
-        if view["track"]["ended_reason"] == "link_lost" {
+        if ended.is_some() || view["track"]["ended_reason"] == "link_lost" {
+            assert_eq!(view["track"]["ended_reason"], "link_lost", "{view}");
             let since = *ended.get_or_insert_with(Instant::now);
             if view["track"]["state"] == "off" {
                 assert!(since.elapsed() >= Duration::from_secs(9));
@@ -252,21 +295,41 @@ async fn twelve_seconds_of_silent_heartbeats_exhausts_restart_and_stays_stopped(
             }
         }
         if second >= 2 {
-            assert!(rig.stationary().await, "mount moving at {:?}", start.elapsed());
+            assert!(
+                rig.stationary().await,
+                "mount moving at {:?}",
+                start.elapsed()
+            );
         }
         if second == 12 {
             rig.controls.set_unresponsive(false);
         }
     }
     assert!(ended.is_some() && expired);
-    assert_eq!(rig.journal_lines(), ["track ended: link_lost", "track not restarted: link_lost lasted 10 s"]);
+    assert_eq!(
+        rig.journal_lines(),
+        [
+            "track ended: link_lost",
+            "track not restarted: link_lost lasted 10 s"
+        ]
+    );
 }
 
 #[test]
 fn readme_describes_restarting_and_both_journal_lines() {
     let readme = include_str!("../../../README.md");
-    let track = readme.split("`track: {wanted").nth(1).unwrap().split("Track state is never persisted").next().unwrap();
-    for text in ["restarting", "track restarted after <reason>", "track not restarted: <reason> lasted 10 s"] {
+    let track = readme
+        .split("`track: {wanted")
+        .nth(1)
+        .unwrap()
+        .split("Track state is never persisted")
+        .next()
+        .unwrap();
+    for text in [
+        "restarting",
+        "track restarted after <reason>",
+        "track not restarted: <reason> lasted 10 s",
+    ] {
         assert!(track.contains(text), "track paragraph missing {text}");
     }
 }

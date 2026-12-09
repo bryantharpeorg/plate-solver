@@ -9,7 +9,7 @@ use crate::{
     imaging::steering::{GapFuture, Steered, Stepped, TrackingError},
     link::{stop_deadline, LinkManager, MountClient},
     model::Model,
-    session::{Clock, Journal, Site},
+    session::{Clock, Journal, Site, PUSH_THRESHOLD_DEG},
     sky::{self, Observer},
     targets::Target,
 };
@@ -23,7 +23,7 @@ use std::{
 use tokio::{
     sync::{oneshot, watch, Mutex as AsyncMutex, Notify},
     task::JoinHandle,
-    time::{interval, sleep, timeout, Instant, MissedTickBehavior},
+    time::{interval, interval_at, sleep, sleep_until, timeout, Instant, MissedTickBehavior},
 };
 
 const TICK: Duration = Duration::from_millis(50);
@@ -32,6 +32,8 @@ const SECOND: Duration = Duration::from_secs(1);
 const CALL_LIMIT: Duration = SECOND;
 /// Time to ride out mount errors in the once-a-second turn.
 const RIDE_OUT: Duration = Duration::from_secs(3);
+/// Maximum time after a mount or scope-link ending in which Track may restart.
+const RESTART_WITHIN: Duration = Duration::from_secs(10);
 /// Tube settling after first rates, a take-up or a keyhole pass.
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
@@ -109,7 +111,7 @@ pub struct PointingError {
 /// so later tracking phases can be reported without exhaustive enum matches.
 #[derive(Debug, Clone)]
 pub struct State {
-    /// `off`, `tracking` or `keyhole_wait` (including the slew and exit solve).
+    /// `off`, `restarting`, `tracking` or `keyhole_wait` (including the slew and exit solve).
     pub state: &'static str,
     /// `stopped`, `link_lost`, `mount_error`, `sun_up`, `too_low`, or a motion failure reason.
     pub ended_reason: Option<String>,
@@ -150,6 +152,8 @@ struct Control {
     encoder_residual_deg: [f64; 2],
     solve_after: Option<f64>,
     resume_pointing: Option<PointingError>,
+    /// Latest live pointing received while restarting, relative to the held place.
+    restart_pointing: Option<PointingError>,
     /// The target has been replaced by a followed push; the rate loop's next
     /// turn clears it and refreshes every forecast made for the old place.
     followed: bool,
@@ -595,6 +599,8 @@ impl Tracker {
         let control = self.shared.control.lock().unwrap();
         if control.steady || control.state.state == "off" {
             None
+        } else if control.state.state == "restarting" {
+            Some("restarting")
         } else if control.trouble {
             Some("mount_trouble")
         } else if control.pushed {
@@ -740,6 +746,16 @@ impl Shared {
             },
         );
         self.wind.lock().unwrap().observe(az);
+        // A recovery solve is evidence of where the telescope was left. It
+        // must never form a correction that would pull a push back to the target.
+        if control.state.state == "restarting" {
+            control.restart_pointing = Some(PointingError {
+                time,
+                east_arcsec,
+                north_arcsec,
+            });
+            return;
+        }
         // A nudge's step, and the window after it, feed the loop no pointing (055 FR-011).
         if control.stepping.is_some() || time < control.quiet_until {
             return;
@@ -850,13 +866,18 @@ impl Shared {
                 None => format!("track ended: {reason}"),
             };
             self.journal.line(&line);
-            state.state = "off";
+            state.state = if restartable(&reason) {
+                "restarting"
+            } else {
+                "off"
+            };
             state.ended_detail = detail.filter(|_| reason == "mount_error");
             state.ended_reason = Some(reason);
             state.tracking_offset = [0.0; 2];
         }
         control.proportional = [0.0; 2];
         control.previous_pointing = None;
+        control.restart_pointing = None;
         control.subs = None;
         control.pending = None;
         control.lapsed = false;
@@ -1665,11 +1686,47 @@ impl Shared {
 
     async fn run(
         self: Arc<Self>,
-        client: MountClient,
+        mut client: MountClient,
         axes: [AxisInfo; 2],
-        generation: u64,
+        mut generation: u64,
         mut resets: Option<u64>,
     ) {
+        loop {
+            let fault = self
+                .run_until_fault(&client, axes, generation, &mut resets)
+                .await;
+            // Publish before StopAll; the dropped rate future cannot refresh again.
+            let ended = Instant::now();
+            let ended_at = self.clock.now();
+            let may_restart = restartable(&fault.reason);
+            self.end(fault.reason, fault.detail);
+            // end() itself changes the generation. A later Stop must win both
+            // while waiting and while a restart's axis reads are pending.
+            generation = *self.cancel.borrow();
+            self.link
+                .clone()
+                .stop_until_acknowledged(Some(client), stop_deadline())
+                .await;
+            if !may_restart {
+                return;
+            }
+            let Some(reconnected) = self
+                .restart(axes, generation, resets, ended, ended_at)
+                .await
+            else {
+                return;
+            };
+            client = reconnected;
+        }
+    }
+
+    async fn run_until_fault(
+        &self,
+        client: &MountClient,
+        axes: [AxisInfo; 2],
+        generation: u64,
+        resets: &mut Option<u64>,
+    ) -> Fault {
         let mut movement = client.clone();
         let counts = axes.map(|a| a.counts_per_revolution);
         let rates = async {
@@ -1890,19 +1947,135 @@ impl Shared {
                 self.mark(&mut control);
             }
         };
-        let fault = tokio::select! {
+        tokio::select! {
             biased;
             reason = self.guard(generation) => reason,
             reason = rates => reason,
-        };
-        // Publish the ending before StopAll; dropping the selected-out rate
-        // future and invalidating the node queue prevents any later refresh.
-        self.end(fault.reason, fault.detail);
-        self.link
-            .clone()
-            .stop_until_acknowledged(Some(client), stop_deadline())
-            .await;
+        }
     }
+
+    /// Wait for a fresh pointing and both axes, without outliving Stop or the
+    /// ten-second window. No motion is sent until publication under the state lock.
+    async fn restart(
+        &self,
+        axes: [AxisInfo; 2],
+        generation: u64,
+        resets: Option<u64>,
+        ended: Instant,
+        ended_at: f64,
+    ) -> Option<MountClient> {
+        let mut cancel = self.cancel.subscribe();
+        let attempt = async {
+            let mut second = interval_at(ended + SECOND, SECOND);
+            second.set_missed_tick_behavior(MissedTickBehavior::Skip);
+            loop {
+                second.tick().await;
+                let target = {
+                    let control = self.control.lock().unwrap();
+                    if *self.cancel.borrow() != generation || control.state.state != "restarting" {
+                        return None;
+                    }
+                    control.state.target.clone()?
+                };
+                if let Some(reason) = self.ending(&target) {
+                    if reason != "link_lost" {
+                        self.end(reason, None);
+                        return None;
+                    }
+                    continue;
+                }
+                if !self
+                    .control
+                    .lock()
+                    .unwrap()
+                    .restart_pointing
+                    .is_some_and(|p| p.time > ended_at)
+                {
+                    continue;
+                }
+                let Some(mut client) = self.link.mount() else {
+                    continue;
+                };
+                let mut answered = true;
+                for axis in AXES {
+                    match self.call(client.axis_state(axis)).await {
+                        Ok(state) if resets.is_some_and(|n| state.mount_resets != n) => {
+                            self.end("the mount was power-cycled".into(), None);
+                            return None;
+                        }
+                        Ok(_) => {}
+                        Err(_) => {
+                            answered = false;
+                            break;
+                        }
+                    }
+                }
+                if !answered {
+                    continue;
+                }
+                // Guards can change while the axes answer, too.
+                if let Some(reason) = self.ending(&target) {
+                    if reason != "link_lost" {
+                        self.end(reason, None);
+                        return None;
+                    }
+                    continue;
+                }
+                let mut control = self.control.lock().unwrap();
+                if *self.cancel.borrow() != generation || control.state.state != "restarting" {
+                    return None;
+                }
+                let mut target = control.state.target.clone()?;
+                let p = control.restart_pointing?;
+                if p.east_arcsec.hypot(p.north_arcsec) > PUSH_THRESHOLD_DEG * 3600.0 {
+                    let (ra, dec) = target.place(p.time);
+                    target.hold(
+                        (ra + p.east_arcsec / (3600.0 * dec.to_radians().cos())).rem_euclid(360.0),
+                        dec + p.north_arcsec / 3600.0,
+                        p.time,
+                    );
+                }
+                let reason = control.state.ended_reason.clone()?;
+                *control = Control {
+                    counts: axes.map(|a| a.counts_per_revolution),
+                    axes: Some(axes),
+                    settling: true,
+                    cause: "starting",
+                    unsteady: VecDeque::from([(f64::NEG_INFINITY, None)]),
+                    step_share: SUB_STEP_SHARE,
+                    rate_share: SUB_RATE_SHARE,
+                    state: State {
+                        state: "tracking",
+                        target: Some(target),
+                        ..State::default()
+                    },
+                    ..Control::default()
+                };
+                self.journal
+                    .line(&format!("track restarted after {reason}"));
+                return Some(client);
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = cancel.changed() => None,
+            _ = sleep_until(ended + RESTART_WITHIN) => {
+                let mut control = self.control.lock().unwrap();
+                if *self.cancel.borrow() == generation && control.state.state == "restarting" {
+                    control.state.state = "off";
+                    self.mark(&mut control);
+                    let reason = control.state.ended_reason.as_deref().unwrap();
+                    self.journal.line(&format!("track not restarted: {reason} lasted 10 s"));
+                }
+                None
+            }
+            result = attempt => result,
+        }
+    }
+}
+
+fn restartable(reason: &str) -> bool {
+    matches!(reason, "mount_error" | "link_lost")
 }
 
 /// Forget the correction's memory for the place now held: the proportional term, the

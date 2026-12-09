@@ -411,7 +411,10 @@ async fn watchdog_stops_after_one_second_of_silence_and_track_restarts_when_the_
     );
     assert!(rig.stationary().await);
     assert_eq!(rig.tracker.state().state, "restarting");
-    assert_eq!(rig.tracker.state().ended_reason.as_deref(), Some("link_lost"));
+    assert_eq!(
+        rig.tracker.state().ended_reason.as_deref(),
+        Some("link_lost")
+    );
     rig.controls.set_unresponsive(false);
     rig.silent_stop.store(false, Ordering::SeqCst);
     for _ in 0..200 {
@@ -421,6 +424,13 @@ async fn watchdog_stops_after_one_second_of_silence_and_track_restarts_when_the_
         }
     }
     assert!(rig.link.status().borrow().connected);
+    // The link and axes alone cannot restart Track: this rig feeds solves by
+    // hand, and none has arrived since the ending.
+    for _ in 0..20 {
+        rig.tick().await;
+        assert_eq!(rig.tracker.state().state, "restarting");
+        assert!(!rig.tracker.steady());
+    }
     rig.tracker.pointing(0.0, 0.0);
     while rig.tracker.state().state != "tracking" && rig.now() - silence <= 12.0 {
         rig.tick().await;
