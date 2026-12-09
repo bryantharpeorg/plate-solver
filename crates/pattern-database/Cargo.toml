@@ -10,10 +10,19 @@ description = "Read-side precomputed sky index: on-disk format, loader, KD-tree,
 [dependencies]
 math-core = { version = "0.1.0", path = "../math-core" }
 serde = { version = "1.0", features = ["derive"] }
-npyz = { version = "0.9.1", features = ["npz"] }
+npyz = "0.9.1"
 memmap2 = "0.9.0"
 # Exact pin: kdtree 0.8.1 removed `within_unsorted` (src/kdtree.rs uses it) in a patch release.
 kdtree = { version = "=0.8.0", default-features = false }
+# .npz archives are opened with zip and each member parsed by npyz (its own `npz` feature
+# pins zip 0.6). Members are stored or deflated, so only flate2 is needed for reading.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# flate2's pure-Rust backend for zip's deflate reader (zip turns flate2's defaults off).
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 tempfile = "3.10"
+
+[package.metadata.cargo-machete]
+# Used only to pick zip's deflate backend; no `use flate2` in the code.
+ignored = ["flate2"]

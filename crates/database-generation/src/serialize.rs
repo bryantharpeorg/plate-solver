@@ -85,7 +85,7 @@ pub fn serialize_to_path(
     // when the `time` feature is enabled, which would break reproducible builds.
     let fixed_mtime = zip::DateTime::from_date_and_time(2000, 1, 1, 0, 0, 0)
         .expect("fixed mtime is a valid date");
-    let options = zip::write::FileOptions::default()
+    let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored)
         .last_modified_time(fixed_mtime);
 
@@ -373,7 +373,7 @@ fn write_npy_array<W: Write + io::Seek>(
     dtype: &str,
     shape: &[u64],
     data: &[u8],
-    options: zip::write::FileOptions,
+    options: zip::write::SimpleFileOptions,
 ) -> io::Result<()> {
     zip.start_file(format!("{name}.npy"), options)?;
     write_npy_header(zip, dtype, shape)?;
