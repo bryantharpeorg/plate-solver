@@ -79,7 +79,7 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
   return (
     <dialog
       ref={dialog}
-      className="sheet"
+      className="sheet open:flex open:flex-col"
       style={
         keepTopBarActive
           ? {
@@ -98,7 +98,7 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
         if (!keepTopBarActive || !open) onClose();
       }}
     >
-      <header className="flex items-center justify-between border-b border-rule px-4 py-3 sm:px-5">
+      <header className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-5">
         <h2 id="target-sheet-title" className="section-title">
           Choose a target
         </h2>
@@ -106,7 +106,7 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
           Close
         </button>
       </header>
-      <div className="space-y-4 overflow-y-auto px-4 py-4 sm:px-5" style={{ maxHeight: "calc(88dvh - 4rem)" }}>
+      <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-4 sm:px-5" style={{ maxHeight: "calc(88dvh - 4rem)" }}>
         <label className="block space-y-1">
           <span className="group-title">Search catalog</span>
           <input
@@ -164,7 +164,7 @@ export function TargetSheet({ open, keepTopBarActive = false, target, put, onClo
                       {match.kind} · {TARGET_CLASS_LABEL[match.class]}
                     </span>
                   </span>
-                  <span className="text-right text-sm text-ink-2">mag {mag(match.mag)}</span>
+                  {match.mag != null && <span className="text-right text-sm text-ink-2">mag {mag(match.mag)}</span>}
                 </button>
               </li>
             ))}
