@@ -7,6 +7,7 @@ use scope_node::mount::{Axis, AxisInfo, AxisState, Mount, MountFuture};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 const COUNTS_PER_REVOLUTION: u32 = 1_620_000;
@@ -57,6 +58,8 @@ struct Mechanics {
     axes: [Motor; 2],
     config: MountConfig,
     rate_error: f64,
+    answering: bool,
+    stalled_until: Option<tokio::time::Instant>,
     count_steps: bool,
     resets: u64,
     last_s: f64,
@@ -254,6 +257,8 @@ impl SimMount {
                 axes: [Motor::new(), Motor::new()],
                 config,
                 rate_error: 0.0,
+                answering: true,
+                stalled_until: None,
                 count_steps: false,
                 resets: 0,
                 last_s,
@@ -328,6 +333,25 @@ impl SimMount {
         self.inner.lock().unwrap().rate_error = fraction;
     }
 
+    /// Report the mount disconnected while false, without changing motion or
+    /// counting a reset. True by default; clones share this fault setting.
+    pub fn set_answering(&self, on: bool) {
+        self.inner.lock().unwrap().answering = on;
+    }
+
+    /// Delay reads and moves until this duration from now on tokio's clock.
+    /// Waiting calls execute when the stall ends; stopping never waits.
+    pub fn stall_for(&self, duration: Duration) {
+        self.inner.lock().unwrap().stalled_until = Some(tokio::time::Instant::now() + duration);
+    }
+
+    async fn wait_for_answer(&self) {
+        let until = self.inner.lock().unwrap().stalled_until;
+        if let Some(until) = until {
+            tokio::time::sleep_until(until).await;
+        }
+    }
+
     /// Fractional rate error shared by both axes; exactly zero at construction.
     pub fn rate_error(&self) -> f64 {
         self.inner.lock().unwrap().rate_error
@@ -360,6 +384,10 @@ impl SimMount {
 }
 
 impl Mount for SimMount {
+    fn connected(&self) -> bool {
+        self.inner.lock().unwrap().answering
+    }
+
     fn resets(&self) -> u64 {
         self.inner.lock().unwrap().resets
     }
@@ -374,6 +402,7 @@ impl Mount for SimMount {
 
     fn state(&self, axis: Axis) -> MountFuture<'_, AxisState> {
         Box::pin(async move {
+            self.wait_for_answer().await;
             let mut inner = self.inner.lock().unwrap();
             inner.advance(self.clock.node_now());
             inner.axes[axis.index()].state()
@@ -382,6 +411,7 @@ impl Mount for SimMount {
 
     fn goto(&self, axis: Axis, position: i32) -> MountFuture<'_, ()> {
         Box::pin(async move {
+            self.wait_for_answer().await;
             let mut inner = self.inner.lock().unwrap();
             inner.advance(self.clock.node_now());
             let motor = &mut inner.axes[axis.index()];
@@ -391,6 +421,7 @@ impl Mount for SimMount {
 
     fn rate(&self, axis: Axis, deg_per_s: f64) -> MountFuture<'_, ()> {
         Box::pin(async move {
+            self.wait_for_answer().await;
             assert!(deg_per_s.is_finite());
             let mut inner = self.inner.lock().unwrap();
             inner.advance(self.clock.node_now());

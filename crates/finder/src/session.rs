@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fs::{self, OpenOptions};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +22,33 @@ use crate::setup;
 use crate::sky::{self, Frame, Observer};
 use crate::targets::{self, Target};
 use crate::tracking::Tracker;
+
+/// Cloneable console journal, independent of the MCP call log.
+#[derive(Clone)]
+pub struct Journal(Arc<Mutex<Box<dyn Write + Send>>>);
+impl Journal {
+    /// Write to stderr (and the system journal under the service manager).
+    pub fn stderr() -> Self {
+        Self::to(io::stderr())
+    }
+
+    /// Write to a caller's sink.
+    pub fn to(writer: impl Write + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Box::new(writer))))
+    }
+
+    /// Write one line and flush; journal errors never interrupt control.
+    pub fn line(&self, text: &str) {
+        let mut writer = self.0.lock().unwrap();
+        let _ = writeln!(writer, "{text}");
+        let _ = writer.flush();
+    }
+}
+impl Default for Journal {
+    fn default() -> Self {
+        Self::stderr()
+    }
+}
 
 /// The console's time source, in Unix seconds. Each application owns its clock.
 pub trait Clock: Send + Sync {
@@ -167,6 +194,9 @@ pub struct TrackView {
     /// Last tracking or GoTo ending reason, absent before an end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_reason: Option<String>,
+    /// Scope node's words for a `mount_error`, absent for other endings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_detail: Option<String>,
     /// Present while the tracker is active.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readout: Option<TrackingReadout>,
@@ -299,6 +329,7 @@ impl TrackRun {
             wanted: self.wanted && state != "off",
             state,
             target: self.target.at(time),
+            ended_detail: tracker.as_ref().and_then(|t| t.ended_detail.clone()),
             ended_reason: tracker
                 .and_then(|t| t.ended_reason)
                 .or_else(|| self.ended_reason.clone()),
@@ -984,6 +1015,7 @@ impl Values {
 
 /// One shared observing session. By default it lives entirely in memory.
 pub struct Session {
+    journal: Mutex<Journal>,
     track_gate: tokio::sync::Mutex<()>,
     values: Arc<Mutex<Values>>,
     state_file: Option<PathBuf>,
@@ -1060,12 +1092,18 @@ impl Session {
             Ok(())
         }));
         Self {
+            journal: Mutex::new(Journal::default()),
             track_gate: tokio::sync::Mutex::new(()),
             values,
             state_file,
             changes,
         }
     }
+    /// Set the journal handed to each tracker this session subsequently builds.
+    pub fn set_journal(&self, journal: Journal) {
+        *self.journal.lock().unwrap() = journal;
+    }
+
     pub(crate) fn tracking_owner(self: &Arc<Self>) -> TrackingOwner {
         TrackingOwner(Arc::downgrade(self))
     }
@@ -1326,13 +1364,16 @@ impl Session {
                 });
             self.track_target(clock.now(), &link, source)?;
             let view = self.snapshot(clock.now());
-            let tracker = Arc::new(Tracker::new(
-                clock.clone(),
-                link,
-                self.model(clock.now()),
-                view.site.ok_or("a site is needed")?,
-                view.min_alt_deg,
-            ));
+            let tracker = Arc::new(
+                Tracker::new(
+                    clock.clone(),
+                    link,
+                    self.model(clock.now()),
+                    view.site.ok_or("a site is needed")?,
+                    view.min_alt_deg,
+                )
+                .with_journal(self.journal.lock().unwrap().clone()),
+            );
             let target = {
                 let mut values = self.values.lock().expect("observing session");
                 if values.track_generation != generation {

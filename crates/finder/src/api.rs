@@ -44,7 +44,7 @@
 //! before the MCP door's checks.
 //!
 //! Session reads include run-only `track: {wanted, state, target, ended_reason?,
-//! readout?, push?, here?}` after the first accepted Track-on request. `here`
+//! ended_detail?, readout?, push?, here?}` after the first accepted Track-on request. `here`
 //! gives the held place and its constellation for a run asked with `here`.
 //! `state` is `armed` or the tracker's stable state name. The readout contains
 //! `rms_arcsec` over the last 60 seconds and `field_rotation_deg_per_min`;
@@ -222,6 +222,13 @@ impl AppState {
     /// Share this observing session among all clients. The default is in memory.
     pub fn with_session(mut self, session: Session) -> Self {
         self.session = Arc::new(session);
+        self
+    }
+
+    /// Set the console journal's writer. Call after `with_session`.
+    pub fn with_journal(self, writer: impl Write + Send + 'static) -> Self {
+        self.session()
+            .set_journal(crate::session::Journal::to(writer));
         self
     }
 
