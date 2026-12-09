@@ -236,8 +236,25 @@ pub enum MountState {
     Slewing,
     /// `steady` is false while the tracker says it is not steady enough to expose.
     Tracking { steady: bool },
+    /// A Track fault pauses an existing stack; earlier run steps still end.
+    /// `words` holds the Track sentence and advice, without the stacked count.
+    Paused { reason: String, words: String },
     /// The motion is over, and why.
     Ended(Ending),
+}
+
+impl MountState {
+    /// Before stacking, preserve the endings that these Track faults had.
+    fn ending(self) -> Option<Ending> {
+        match self {
+            Self::Ended(ending) => Some(ending),
+            Self::Paused { reason, .. } => Some(match reason.as_str() {
+                "link_lost" | "halted by a lost link" => Ending::LinkLost,
+                _ => Ending::MountFailed(reason),
+            }),
+            _ => None,
+        }
+    }
 }
 
 pub trait MountSteps: Send + Sync {
@@ -593,6 +610,8 @@ pub struct RunView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pause_ends_at: Option<f64>,
     pub message: String,
+    #[serde(skip)]
+    tracker_words: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -635,9 +654,19 @@ impl RunView {
                 self.subs.stacked,
                 self.subs.dropped.values().sum::<u64>()
             ),
-            "paused_by_tracker" => format!(
-                "Exposures paused: {} stacked so far. They resume by themselves.",
-                self.subs.stacked
+            "paused_by_tracker" => self.tracker_words.as_ref().map_or_else(
+                || {
+                    format!(
+                        "Exposures paused: {} stacked so far. They resume by themselves.",
+                        self.subs.stacked
+                    )
+                },
+                |words| {
+                    format!(
+                        "Exposures paused: {words} {} stacked so far.",
+                        self.subs.stacked
+                    )
+                },
             ),
             "ended" => self
                 .ended
@@ -783,6 +812,7 @@ impl Runner {
             limit_at: None,
             pause_ends_at: None,
             message: String::new(),
+            tracker_words: None,
             warnings: Vec::new(),
             ended: None,
             folder: None,
@@ -996,7 +1026,7 @@ impl RunTask {
                 biased;
                 _ = stopped.wait_for(|stop| *stop) => return Err(Ending::RunStopped),
                 _ = poll.tick() => {
-                    if let MountState::Ended(ending) = self.steps.mount.state() {
+                    if let Some(ending) = self.steps.mount.state().ending() {
                         return Err(ending);
                     }
                 }
@@ -1017,7 +1047,9 @@ impl RunTask {
                 return Err(Ending::RunStopped);
             }
             match self.steps.mount.state() {
-                MountState::Ended(ending) => return Err(ending),
+                state @ (MountState::Ended(_) | MountState::Paused { .. }) => {
+                    return Err(state.ending().expect("mount ending"));
+                }
                 MountState::Tracking { steady: true } => {
                     if show.is_none() {
                         self.waiting_for_tracker(false);
@@ -1175,7 +1207,7 @@ impl RunTask {
                 _ = stopped.wait_for(|stop| *stop) => Ending::RunStopped,
                 anyway = &mut resumed => break Ok(anyway.expect("claimed focus resume")),
                 _ = poll.tick() => {
-                    if let MountState::Ended(ending) = self.steps.mount.state() {
+                    if let Some(ending) = self.steps.mount.state().ending() {
                         ending
                     } else {
                         continue;
@@ -1348,11 +1380,18 @@ impl RunTask {
         let mut dropped = BTreeMap::<String, u64>::new();
         loop {
             let progress = self.read_stack_counts();
-            // Once stacking, the mount's ending takes precedence over a stop
-            // observed at the same poll, including after an unguarded start.
-            if let MountState::Ended(ending) = self.steps.mount.state() {
-                return Err(ending);
-            }
+            // Actual endings still take precedence over a simultaneous stop.
+            let tracker_words = match self.steps.mount.state() {
+                MountState::Ended(ending) => return Err(ending),
+                MountState::Paused { words, .. } => Some(words),
+                _ => None,
+            };
+            let tracker_paused = tracker_words.is_some();
+            self.update(|run| {
+                if tracker_paused || !progress.waiting_for_tracker {
+                    run.view.tracker_words = tracker_words;
+                }
+            });
             if *stopped.borrow() {
                 return Err(Ending::RunStopped);
             }
@@ -1382,7 +1421,7 @@ impl RunTask {
             if progress.stacked > stacked {
                 quiet = Duration::ZERO;
                 dropped = progress.dropped.clone();
-            } else if !progress.waiting_for_tracker {
+            } else if !progress.waiting_for_tracker && !tracker_paused {
                 quiet += now.duration_since(previous_poll);
             }
             previous_poll = now;
@@ -1401,7 +1440,7 @@ impl RunTask {
                     return Err(Ending::SubsFailing(reasons.join(", ")));
                 }
             }
-            self.set_state(if progress.waiting_for_tracker {
+            self.set_state(if progress.waiting_for_tracker || tracker_paused {
                 "paused_by_tracker"
             } else {
                 "stacking"

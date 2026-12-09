@@ -1973,6 +1973,19 @@ stack keys (optional keys are absent until known):
 - `last`: the last sub reaching the solver, with `frame_id`, `outcome`, `took_ms`, and when known `turn_deg`, `shift_px` (x, y), `rejected_px` and `focus_arcsec`.
 - `missing`, `focus_median_arcsec` and `preview`, the latest picture's URL with a counter that changes whenever a picture is made.
 - `ended_at`, `ended_reason` (`stopped`, `camera` or `count`), `error`, `files` and `save_error`.
+- `paused`, only while a stack waits for Track restarting or ended after a fault: `{"reason":"mount_error","words":"Track ended: the mount stopped answering (mount not connected). Turn Track on to go on."}`. The same words appear through `get_stack`.
+
+A stack whose last sub went with Track waits through a fault, restart, and a
+later Track-on GoTo until Track tracks steadily again. During a restart its
+words are `Track is restarting after <why>.`; after an end they are
+`Track ended: <why>.` with the advice for going on. For a lost scope link,
+`<why>` is `the scope link was lost`; for a mount error it names the mount's
+answer as above. A power cycle advises `Sync again, then turn Track on to go on.`;
+the Sun and minimum altitude have no advice. No new sub is taken while it
+waits; a sub exposed across the fault is dropped `not_steady`. A restart
+resumes by itself. After a fault ends Track, follow its advice:
+`Turn Track on to go on.` Turning Track off yourself lets a plain stack go on untracked,
+with no `paused` key. A stack started without Track can go on without it.
 
 Before a stack exists the imaging and session views omit `stack`;
 `get_stack` answers `{"state":"none"}`. Its picture, when kept, is a second
@@ -2222,7 +2235,7 @@ MCP. In the messages below, angle brackets stand for the target or a reading.
 | `solving` | Another imaging frame is taken and solved to measure the target's offset and the aim point: `Solving an imaging frame.` |
 | `centring` | Track is asked again using the measured aim point: `Centring <target>: <offset> from the sensor's centre, try <n> of 3.` Without a new aim point it says `no new aim point yet.` |
 | `stacking` | The stack takes subs: `Stacking <target>: <n> stacked, <n> dropped.` |
-| `paused_by_tracker` | The stack waits for steady tracking or a usable exposure limit: `Exposures paused: <n> stacked so far. They resume by themselves.` |
+| `paused_by_tracker` | The stack waits for steady tracking or a usable exposure limit: `Exposures paused: <n> stacked so far. They resume by themselves.` After Track ends for a link or mount fault: `Exposures paused: Track ended: <why>. <advice> <n> stacked so far.` Turn Track on to go on; the same run resumes once Track tracks steadily again. |
 | `ended` | The run is over. Its message says why, followed by whether anything was stacked and saved, and the folder. A new run starts from the beginning. |
 
 At a focus pause, turn the focuser while watching the aid, then press
@@ -2250,8 +2263,8 @@ Track indication and the mount itself, especially after a lost link.
 | `duration_limit` | The stacking time limit has been reached. | Track on. | Nothing, or start another run; call `stop` to rest the mount. |
 | `too_low` | The target fell below the minimum altitude. | Track off; mount at rest. | Choose a pointable target and start again. |
 | `sun_up` | The Sun guard ended Track. | Track off; mount at rest. | Wait until the Sun is down before starting again. |
-| `link_lost` | The mount or scope link stopped answering. A link lost while stacking may read `camera_failed` instead. | Track off; the node's watchdog stops the mount when the link is lost. Check that it is at rest. | Check the scope node and the mount's cable, then start again. |
-| `mount_failed` | Track or GoTo ended for a reason of its own, a guard's among them; the message carries its words. | Track ended; after a re-centre that Track refused, Track is off. | Check the mount and the reason in the message, then start again. |
+| `link_lost` | The mount or scope link stopped answering. A stacking run pauses instead and resumes with the same run when Track tracks again; an independent camera failure still ends it `camera_failed`. | Track off; the node's watchdog stops the mount when the link is lost. Check that it is at rest. | Check the scope node and the mount's cable, then start again. |
+| `mount_failed` | Track or GoTo ended for a reason of its own, a guard's among them; the message carries its words. A stacking run pauses instead for a mount fault and resumes with the same run once Track tracks steadily again; Sun, minimum-altitude and observer stops still end it. | Track ended; after a re-centre that Track refused, Track is off. | Check the mount and the reason in the message, then start again. |
 | `target_changed` | The observing session's target changed during the run. | Track may still be on; it is off when the target changed during a re-centre. | Start a new run for the new target; call `stop` first if the mount should rest. |
 | `pushed_away` | A push by hand settled away from the target or lasted too long. | Track follows where the telescope is left. | Start a new run to return to the target, or call `stop`. |
 | `camera_failed` | The imaging camera failed; the message gives its words. A link lost while stacking may read this or `link_lost`. | Track on unless the lost link or another guard ended it. | Check the camera and scope link, then start again; call `stop` if necessary. |

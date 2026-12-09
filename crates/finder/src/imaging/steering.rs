@@ -12,7 +12,7 @@ use std::{
 use serde::Serialize;
 use tokio::time::sleep;
 
-use crate::session::Clock;
+use crate::session::{Clock, PausedView, Session, TrackPause};
 
 use super::solver::{ImagingSolve, Region, SolveFrame};
 
@@ -233,6 +233,7 @@ impl Drop for Hold {
 struct Taken {
     go_time: f64,
     tracker: Option<Weak<dyn Steered>>,
+    with_track: bool,
     sensor: (u32, u32),
     stepped: Stepped,
 }
@@ -264,6 +265,8 @@ struct State {
     steady: bool,
     waiting: bool,
     pause: Option<&'static str>,
+    paused: Option<PausedView>,
+    session: Option<Weak<Session>>,
     dropped_not_steady: u64,
 }
 
@@ -357,6 +360,70 @@ impl Steering {
         self.state.lock().expect("steering state").source = Some(source);
     }
 
+    pub(crate) fn set_session(&self, session: Option<Weak<Session>>) {
+        self.state.lock().expect("steering state").session = session;
+    }
+
+    /// Public fault words while this stack waits for Track.
+    pub fn paused(&self) -> Option<PausedView> {
+        let session = {
+            let state = self.state.lock().expect("steering state");
+            if !state.waiting || state.paused.is_none() {
+                return None;
+            }
+            state.session.as_ref().and_then(Weak::upgrade)
+        }?;
+        // Track can change between exposure polls. Never publish old fault
+        // words while a fresh Track-on GoTo arms, or once tracking resumes.
+        match session.track_pause() {
+            TrackPause::Waiting(paused) => paused,
+            _ => None,
+        }
+    }
+
+    fn wait_for_track(&self, tracker: Option<&dyn Steered>) -> bool {
+        let session = {
+            let mut state = self.state.lock().expect("steering state");
+            state.paused = None;
+            if !state.taken.back().is_some_and(|taken| taken.with_track) {
+                return false;
+            }
+            state.session.as_ref().and_then(Weak::upgrade)
+        };
+        let Some(session) = session else {
+            return false;
+        };
+        if let TrackPause::Waiting(paused) = session.track_pause() {
+            let pause = tracker
+                .and_then(Steered::pause)
+                .or(Some("waiting_for_track"));
+            let mut state = self.state.lock().expect("steering state");
+            state.waiting = true;
+            state.steady = false;
+            state.pause = pause;
+            state.paused = paused;
+            return true;
+        }
+        false
+    }
+
+    // Scripted steering sources need not be the observing session's Track.
+    fn with_track(&self, tracker: Option<&Arc<dyn Steered>>) -> bool {
+        let session = self
+            .state
+            .lock()
+            .expect("steering state")
+            .session
+            .as_ref()
+            .and_then(Weak::upgrade);
+        session
+            .and_then(|session| session.tracker())
+            .is_some_and(|held| {
+                let held: Arc<dyn Steered> = held;
+                tracker.is_some_and(|tracker| Arc::ptr_eq(tracker, &held))
+            })
+    }
+
     /// For the life of a stack's taker.
     pub fn hold(self: &Arc<Self>) -> Hold {
         {
@@ -383,7 +450,7 @@ impl Steering {
             let mut tracker = source.and_then(|source| source());
             let weak = tracker.as_ref().map(Arc::downgrade);
             self.state.lock().expect("steering state").tracker = weak.clone();
-            if !self.read_steady(tracker.as_deref()) {
+            if self.wait_for_track(tracker.as_deref()) || !self.read_steady(tracker.as_deref()) {
                 drop(tracker);
                 sleep(POLL).await;
                 continue;
@@ -430,7 +497,8 @@ impl Steering {
                 }
                 // The answer owns no tracker; it may have gone while awaited.
                 tracker = weak.as_ref().and_then(Weak::upgrade);
-                if !self.read_steady(tracker.as_deref()) {
+                if self.wait_for_track(tracker.as_deref()) || !self.read_steady(tracker.as_deref())
+                {
                     continue;
                 }
             }
@@ -462,13 +530,16 @@ impl Steering {
                 continue;
             }
             let go_time = self.clock.now();
+            let with_track = self.with_track(tracker.as_ref());
             let mut state = self.state.lock().expect("steering state");
             let (exposure_s, limited) = state.held.unwrap();
             state.steady = true;
             state.waiting = false;
             state.pause = None;
+            state.paused = None;
             state.remember(Taken {
                 go_time,
+                with_track,
                 tracker: tracker.as_ref().map(Arc::downgrade),
                 sensor: ask.sensor,
                 stepped,
@@ -616,6 +687,7 @@ impl Steering {
             state.steady = true;
             state.waiting = false;
             state.pause = None;
+            state.paused = None;
             state.tracker.take()
         };
         if let Some(tracker) = tracker.and_then(|weak| weak.upgrade()) {

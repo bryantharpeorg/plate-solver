@@ -262,27 +262,38 @@ async fn stack_folder_failure_ends_as_save_failed() {
     );
 }
 
-// S6: either Track or the console's stack can observe the lost link first.
+// S6 (073 approval 3): Track pauses; the camera can independently fail first.
 #[tokio::test(start_paused = true)]
-async fn lost_scope_link_finishes_the_run_with_the_stack_stopped() {
+async fn lost_scope_link_takes_no_sub_after_it() {
     let rig = Rig::new().await;
     rig.stacking().await;
     rig.sim.set_unresponsive(true);
-    let view = rig
-        .wait("/api/imaging", |v| v["run"]["state"] == "ended")
-        .await;
-    match view["run"]["ended"]["reason"].as_str().unwrap() {
-        "link_lost" => {}
-        "camera_failed" => assert!(
-            view["run"]["ended"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("the scope node is not connected"),
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let taken = rig.get("/api/imaging").await["stack"]["taken"]
+        .as_u64()
+        .unwrap();
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let view = rig.get("/api/imaging").await;
+        assert!(
+            view["stack"]["taken"].as_u64().unwrap() <= taken + 1,
             "{view}"
-        ),
-        _ => panic!("unexpected ending: {view}"),
+        );
+        if view["run"]["state"] == "ended" {
+            assert_eq!(view["run"]["ended"]["reason"], "camera_failed", "{view}");
+            assert!(
+                view["run"]["ended"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("the scope node is not connected"),
+                "{view}"
+            );
+            assert_eq!(view["stack"]["state"], "ended", "{view}");
+        } else {
+            assert_eq!(view["run"]["state"], "paused_by_tracker", "{view}");
+            assert!(view["stack"]["paused"].is_object(), "{view}");
+        }
     }
-    assert_eq!(view["stack"]["state"], "ended");
 }
 
 // S7: arithmetic is typed from the plan, independently of reserve_bytes.
