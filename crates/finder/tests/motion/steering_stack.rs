@@ -647,21 +647,31 @@ async fn span_rig() -> (Rig, Arc<SpanTracker>) {
 async fn span_stack_views(rig: &Rig, shortened: Option<Value>) {
     use crate::support::mcp;
     let imaging = rig.imaging().await;
-    let stack = rig.call("GET", "/api/imaging/stack", Value::Null).await;
     let app = mcp::app(rig.state.clone(), "127.0.0.1");
     let response = mcp::send(&app, mcp::call("get_stack", json!({}))).await;
     assert_eq!(response.status(), StatusCode::OK);
     let rpc = mcp::body(response).await;
     assert!(rpc.get("error").is_none(), "{rpc}");
     assert_ne!(rpc["result"]["isError"], true, "{rpc}");
-    for view in [
-        &imaging["stack"],
-        &stack["stack"],
-        &rpc["result"]["structuredContent"],
-    ] {
+    for view in [&imaging["stack"], &rpc["result"]["structuredContent"]] {
         assert!(view["id"].is_string(), "{view}");
         assert_eq!(view.get("shortened"), shortened.as_ref(), "{view}");
     }
+    let response = mcp::send(
+        &rig.app,
+        axum::http::Request::get("/api/imaging/stack")
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK, "GET /api/imaging/stack");
+    let stack = mcp::body(response).await;
+    assert!(stack["stack"]["id"].is_string(), "{stack}");
+    assert_eq!(
+        stack["stack"].get("shortened"),
+        shortened.as_ref(),
+        "{stack}"
+    );
 }
 
 // US5-S2: 8 x 15 = 120 s, below the scripted 600 s boundary, so the
@@ -673,9 +683,7 @@ async fn a_stack_of_eight_keeps_fifteen_second_subs_over_its_own_span() {
         .call("POST", "/api/imaging/stack", json!({"subs":8}))
         .await;
     let id = started["stack"]["id"].as_str().unwrap();
-    let view = rig
-        .wait("/api/imaging", |_| !rig.subs(id).is_empty())
-        .await;
+    let view = rig.wait("/api/imaging", |_| !rig.subs(id).is_empty()).await;
     assert_eq!(sub_times(&rig.subs(id)[0]).1, 15.0);
     assert!(view["stack"].get("shortened").is_none(), "{view}");
     assert_eq!(view["steering"]["limited"], false);
@@ -727,9 +735,7 @@ async fn a_stack_of_one_hundred_records_its_shortened_subs() {
         .call("POST", "/api/imaging/stack", json!({"subs":100}))
         .await;
     let id = started["stack"]["id"].as_str().unwrap();
-    let first = rig
-        .wait("/api/imaging", |_| !rig.subs(id).is_empty())
-        .await;
+    let first = rig.wait("/api/imaging", |_| !rig.subs(id).is_empty()).await;
     let shortened = json!({"asked_s":15.0,"taken_s":7.5});
     assert_eq!(sub_times(&rig.subs(id)[0]).1, 7.5);
     assert_eq!(first["stack"]["shortened"], shortened);

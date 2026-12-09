@@ -177,6 +177,15 @@ pub struct FilesView {
     pub json: String,
 }
 
+/// The exposure asked and the shorter exposure steering chose for this stack.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Shortened {
+    /// The observer's exposure setting, in seconds.
+    pub asked_s: f64,
+    /// The exposure held for this stack's subs, in seconds.
+    pub taken_s: f64,
+}
+
 /// The latest stack, running or ended.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
@@ -184,6 +193,9 @@ pub struct StackView {
     /// Why this stack waits for Track after a fault; absent at other times.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<PausedView>,
+    /// Steering's shorter exposure, retained after this stack ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortened: Option<Shortened>,
     /// `stacking` or `ended`.
     pub state: &'static str,
     pub id: String,
@@ -476,6 +488,7 @@ impl Stacker {
         lease.save_in(&format!("runs/{id}/subs"));
         let view = StackView {
             paused: None,
+            shortened: None,
             state: "stacking",
             id,
             started_at,
@@ -844,6 +857,16 @@ impl Stacker {
             )),
             _ => None,
         };
+        let subs = self
+            .counts
+            .lock()
+            .expect("stack counts")
+            .as_ref()
+            .expect("the taking stack")
+            .view
+            .options
+            .subs;
+        steering.set_span(ask.and_then(|(_, ask)| subs.map(|n| f64::from(n) * ask.wanted_s)));
         let mut first = true;
         let mut restore_ms = None;
         async {
@@ -860,6 +883,14 @@ impl Stacker {
                     };
                     if first {
                         first = false;
+                        if go.limited {
+                            let mut counts = self.counts.lock().expect("stack counts");
+                            let run = counts.as_mut().expect("the taking stack");
+                            run.view.shortened = Some(Shortened {
+                                asked_s: ask.wanted_s,
+                                taken_s: go.exposure_s,
+                            });
+                        }
                         let wanted_ms = go.exposure_s * 1000.0;
                         if (wanted_ms - observer_ms).abs() > 0.0005 {
                             let edit = SettingsEdit {

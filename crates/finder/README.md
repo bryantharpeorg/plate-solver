@@ -2081,9 +2081,10 @@ checks each time it reads the stack.
 
 ### The longest exposure a stack keeps to
 
-A stack's subs are held to the longest exposure for the hour ahead at the
-steering's corner smear, `smear_px`, 6 px unless set (see Tracking steered
-by the subs), measured from the set point to the farthest corner of the
+A stack's subs are held to the longest exposure over the field rotation of the stack's
+own span, its count of subs times the exposure asked, or of the hour ahead for a stack
+with no count, at the steering's corner smear, `smear_px`, 6 px unless set (see Tracking
+steered by the subs), measured from the set point to the farthest corner of the
 region read out, at its binning. A longer exposure is halved when the
 stack starts, the stack waits while the limit now is under half its
 exposure, and the Imaging page warns while the limit now is under it.
@@ -2097,6 +2098,9 @@ less than `smear_px`. On the field kit's imaging camera, at 0.5475″ a
 pixel, 6 px is about 3.3″, two thirds of the stars' width on a field
 night. To hold subs to Track's reading, set `smear_px` to 1 before
 starting.
+
+When the steering shortens the subs, the stack's view carries `shortened`,
+`{"asked_s":…,"taken_s":…}`, to the stack's end and after it.
 
 Both limits are field rotation alone: neither limit measures drift during
 a sub, from tracking error or wind. On a field night of 5 s subs, stars
