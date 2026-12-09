@@ -5,11 +5,13 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
 # Tasks: Track Holds the Imaging Camera's Centre
 
 **Prerequisites** (plan.md § Prerequisites):
-- every spec in `depends_on_landed` has landed on `main`: not met (073 is drafted, not
-  landed); this trio re-anchors on 073 once it lands (plan.md § Where B and A touch the
-  same code);
-- the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: open (the
-  flip ask);
+- every spec in `depends_on_landed` has landed on `main`: met (073 landed; this trio was
+  re-anchored on it at d1b2265a on 2026-12-09, plan.md § Where B and A touch the same
+  code);
+- the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: met
+  (2026-12-08, spec.md § Clarifications);
+- the seat's choice on plan.md § Where B and A touch the same code, place 8: open (before
+  the flip);
 - cynical review round 1, folded: met (this revision);
 - no operator-staged file is needed: met (every request, fixture and tracker a test uses
   is written in the test).
@@ -52,7 +54,8 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
 - [ ] T004 [US1] Edit `crates/finder/tests/motion/centre_aim.rs` (approvals 1 and 2),
   exactly as spec.md says.
 - [ ] T005 [US1] Write the README's and the glossary's sentences of plan.md § The aim
-  point in `crates/finder/README.md` and `GLOSSARY.md` (FR-006).
+  point in `crates/finder/README.md` and `GLOSSARY.md` (FR-006), keeping the words
+  `crates/finder/tests/mcp/centre.rs` pins (plan.md § Shapes).
 
 ## Phase 2: User Story 2 - The dead zone follows the finder camera's own noise, and the rate learns inside it (Priority: P1)
 
@@ -66,11 +69,14 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
 - [ ] T007 [US2] In `crates/finder/src/tracking.rs`, rename the backlash band, add the
   median noise, the dead zone and its floor, `State::noise_arcsec` and `dead_zone_arcsec`,
   `Tracker::set_dead_zone`, `Tracker::aim_moved`, and the integral from every pointing
-  while the subs do not steer (FR-007 to FR-009, FR-011, plan.md § The dead zone).
+  while the subs do not steer (FR-007 to FR-009, FR-011, plan.md § The dead zone): the two
+  `State` fields with their defaults in `impl Default for State`, which every start and
+  073's restart build from, and the loop's changes after 073's `restarting` return.
 - [ ] T008 [US2] Add the session's `dead_zone` and the aim-change report:
   `crates/finder/src/session.rs` (`SessionEdit`, `Values`, the edit's hand-over, the call
-  in `begin_tracking`, `aim_moved` at every aim change) and `crates/finder/src/mcp/tools.rs`
-  (`set_session`) (FR-010).
+  in `begin_tracking` after the tracker 073 builds with `with_journal` is put in its `Arc`,
+  `aim_moved` at every aim change) and `crates/finder/src/mcp/tools.rs` (`set_session`)
+  (FR-010).
 - [ ] T009 [US2] Edit `crates/finder/tests/motion/tracking/pi_loop.rs` (approvals 3 and 4),
   `crates/finder/tests/motion/steering_claim.rs` (approval 6),
   `crates/finder/tests/mcp/session_rotation.rs` and
@@ -98,9 +104,11 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
   `mod cadence;` to `crates/finder/tests/motion/tracking/mod.rs`. Before T015 US4-S1,
   US4-S2 and US4-S6 fail.
 - [ ] T015 [US4] In `crates/finder/src/tracking.rs`, add `Travel`, `Control::travel`,
-  `Shared::sent` before every rate send and `Tracker::untaken_play_deg` (FR-016); in
-  `crates/finder/src/session.rs`, `SKY_ARCSEC_PER_S`, `TrackRun::seen` and the growth rule
-  in `track_live_pointing` (FR-014, FR-015, FR-017, plan.md § The push check).
+  `Shared::sent` right before every rate send inside 073's bounded `self.call(…)`, and
+  `Tracker::untaken_play_deg` (FR-016); in `crates/finder/src/session.rs`,
+  `SKY_ARCSEC_PER_S`, `TrackRun::seen` and the growth rule in `track_live_pointing`, after
+  073's `restarting` branch and before Step 2 (FR-014, FR-015, FR-017, plan.md § The push
+  check and § Where B and A touch the same code, places 3 to 5 and 7).
 - [ ] T016 [US4] Write plan.md § The push check's six sentences in `crates/finder/README.md`
   and its glossary sentence in `GLOSSARY.md` (FR-018, FR-019).
 
@@ -113,7 +121,9 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
 - [ ] T018 [US5] In `crates/finder/src/imaging/steering.rs` add
   `Steered::longest_exposure_over_s` with its default, `Steering::set_span` and the span in
   the first decision; in `crates/finder/src/tracking.rs` the limit over a span; in
-  `crates/finder/src/imaging/stack/service.rs` the span and `shortened` (FR-020, FR-021).
+  `crates/finder/src/imaging/stack/service.rs` the span, set after `steering.hold()`, and
+  `shortened` beside 073's `paused` (FR-020, FR-021, plan.md § Where B and A touch the
+  same code, places 10 and 11).
 - [ ] T019 [US5] Write plan.md § The stack's span's README text in `crates/finder/README.md`.
 
 ## Phase 6: User Story 6 - Track's readout shows distance beside scatter, and its tracking offset (Priority: P2)
@@ -122,7 +132,8 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
   `crates/finder/tests/motion/tracking/routes.rs`, on its rig. Before T021 they fail.
 - [ ] T021 [US6] In `crates/finder/src/session.rs`, add the readout's keys (FR-023); in
   `crates/finder/src/api.rs`'s module paragraph and `crates/finder/README.md`, plan.md
-  § The readout's words (FR-024).
+  § The readout's words (FR-024), in the readout sentence and not in the `track: {…}`
+  line that 073's tests pin.
 
 ## Phase 7: User Story 7 - The page shows distance, scatter and a shortened stack (Priority: P3)
 
@@ -130,7 +141,7 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
   US7-S1, US7-S2 and US7-S3. Before T023 US7-S1 and US7-S3 fail.
 - [ ] T023 [US7] In `crates/finder/web/src/api.ts` and in `TrackControl.tsx` and
   `StackBlock.tsx` (both under `crates/finder/web/src/components/`), plan.md § The page
-  (FR-025, FR-026).
+  (FR-025, FR-026), beside 073's restart, ending and `paused` lines.
 
 ## Verification (every story, before proposing)
 

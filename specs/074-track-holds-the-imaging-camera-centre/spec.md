@@ -9,12 +9,13 @@ depends_on_landed: ["015-tracking", "021-chart-orientation", "027-finder-tests-b
 # noise, the continuous rate trim), the owner's note on longer subs of 2026-12-08, the
 # field night's report (R1, R3, R4, N17, N18) and the parts of the held spec 061 the owner
 # asked on 2026-12-06 to fold here ("drop the goto, and fold the tracking parts that make
-# sense"). Against `main` at 17760f7a: every `path:line` here was read at 17760f7a.
-# Nothing was built or run: there is no probe build (the owner, 2026-12-04); the field
-# night's logs were read and measured (Clarifications). 073 (spec A, faults stop safely)
-# is drafted and not landed; it edits the same tracking loop and builds first, so this spec
-# re-anchors on it once it lands (plan.md § Where B and A touch the same code). The owner
-# decisions below carry the seat's recommendations and are open until the flip ask.
+# sense"). Drafted against `main` at 17760f7a and re-anchored on 2026-12-09 on `main` at
+# d1b2265a, where 073 (spec A, faults stop safely) has landed in full: every `path:line`
+# here was read at d1b2265a. Nothing was built or run: there is no probe build (the owner,
+# 2026-12-04); the field night's logs were read and measured (Clarifications). 073 edited
+# the same tracking loop; plan.md § Where B and A touch the same code says what it left on
+# `main` and where each story's edits go beside it. The owner answered the decisions below
+# on 2026-12-08; the seat's choice on that section's place 8 is open until the flip.
 # Folded on 2026-12-08 by the same agent with the seat's decisions on cynical review round
 # 1 (1 blocker, 6 major, 12 minor, 3 lens C, all taken): a measured aim point more than 5′
 # away is held as today, an aim change never touches a push, the noise is a median, the
@@ -39,45 +40,48 @@ offset (R4). Folded from 061: Track's own lag at slow frames is never read as a 
 
 ## Clarifications
 
-### Session 2026-12-08 (the code at 17760f7a, the field night's logs, the owner's notes)
+### Session 2026-12-08 (the code, re-read at d1b2265a; the field night's logs; the owner's notes)
 
-- **What Track holds today, read at 17760f7a.** The finder camera's live solve is turned
-  into a pointing at the session's aim pixel (`crates/finder/src/session.rs:1994-1999`),
+- **What Track holds today, read at d1b2265a.** The finder camera's live solve is turned
+  into a pointing at the session's aim pixel (`crates/finder/src/session.rs:2144-2149`),
   and Track corrects the error between that pointing and the place it holds
-  (`crates/finder/src/session.rs:1393`, `crates/finder/src/tracking.rs:679-758`). The aim
+  (`crates/finder/src/session.rs:1527`, `crates/finder/src/tracking.rs:729-818`). The aim
   pixel changes in three ways:
-  1. A tap or a reset (`Session::set_aim`, `crates/finder/src/session.rs:2116-2136`).
+  1. A tap or a reset (`Session::set_aim`, `crates/finder/src/session.rs:2266-2286`).
   2. A measured aim point from an imaging solve (`Session::set_measured_aim`,
-     `crates/finder/src/session.rs:2143-2163`), which is **held back while Track is on**
-     (032 FR-036: `held_aim`, `crates/finder/src/session.rs:2146-2149`), shown as
+     `crates/finder/src/session.rs:2293-2313`), which is **held back while Track is on**
+     (032 FR-036: `held_aim`, `crates/finder/src/session.rs:2296-2299`), shown as
      `relation.held` (`crates/finder/src/imaging/relation.rs:197-199`), and applied at
-     the first live solve with Track off (`crates/finder/src/session.rs:1928-1941`).
+     the first live solve with Track off (`crates/finder/src/session.rs:2078-2091`).
   3. **A centring's re-take** (057 FR-010): after Centre, the first steady live pointing
      within `AGE_S` (60 s, `crates/finder/src/centre.rs:20-23`, marked at
      `crates/finder/src/centre.rs:178`) sets the aim pixel to where the place Track holds
-     lies in that frame (`crates/finder/src/session.rs:1946-1990`), as if the step had
+     lies in that frame (`crates/finder/src/session.rs:2096-2140`), as if the step had
      landed, whatever aim point was in force.
 - **The loop today** (015 FR-008). Below 10″ (`DEADBAND_ARCSEC`,
-  `crates/finder/src/tracking.rs:35`, judged at `crates/finder/src/tracking.rs:731`)
+  `crates/finder/src/tracking.rs:42`, judged at `crates/finder/src/tracking.rs:791`)
   nothing moves: no proportional term and no integral. At or above it, a proportional
   rate of 0.6 of the error spread over one frame interval
-  (`crates/finder/src/tracking.rs:738`, held until `proportional_until`,
-  `crates/finder/src/tracking.rs:729`) and an integral step of 0.6/60 of the error
-  (`crates/finder/src/tracking.rs:739-744`), held to 5 % of the sidereal rate
-  (`crates/finder/src/tracking.rs:68`). While a stack's claim has lapsed, the error is a
-  step of 0.6 of it made in the next gap instead (`crates/finder/src/tracking.rs:735-736`),
+  (`crates/finder/src/tracking.rs:798`, held until `proportional_until`,
+  `crates/finder/src/tracking.rs:789`) and an integral step of 0.6/60 of the error
+  (`crates/finder/src/tracking.rs:799-804`), held to 5 % of the sidereal rate
+  (`crates/finder/src/tracking.rs:97`). While a stack's claim has lapsed, the error is a
+  step of 0.6 of it made in the next gap instead (`crates/finder/src/tracking.rs:795-796`),
   and no integral moves. While the subs steer, the finder camera corrects nothing
-  (`crates/finder/src/tracking.rs:713`); 036 steps half a sub's error in each gap and
+  (`crates/finder/src/tracking.rs:773`); 036 steps half a sub's error in each gap and
   trims the rate by 0.3 of the measured drift, but only when the steps between two subs
-  stayed under twice its own dead band (`crates/finder/src/tracking.rs:1255-1256`). The
+  stayed under twice its own dead band (`crates/finder/src/tracking.rs:1369-1370`). The
   backlash measurement reads the same 10″ as its settled band
-  (`crates/finder/src/tracking.rs:1158-1159`).
+  (`crates/finder/src/tracking.rs:1272-1273`). Since 073, while Track reads `restarting`
+  after a lost link or a mount error, the tracker keeps each pointing as its
+  `restart_pointing` and returns before all of this (`crates/finder/src/tracking.rs:749-758`):
+  it corrects nothing and adds the pointing to no sample.
 - **`limited` today** (036 FR-018). A stack's first gap halves the exposure asked until
   it fits the shortest field-rotation limit of the hour ahead
-  (`crates/finder/src/imaging/steering.rs:191-200`, `crates/finder/src/tracking.rs:585-620`,
-  `LIMIT_AHEAD_S` at `crates/finder/src/tracking.rs:59`), and the steering view's
-  `limited` reads true while that stack holds it (`crates/finder/src/imaging/steering.rs:717`).
-  `release` clears it when the stack ends (`crates/finder/src/imaging/steering.rs:606-623`).
+  (`crates/finder/src/imaging/steering.rs:191-200`, `crates/finder/src/tracking.rs:635-670`,
+  `LIMIT_AHEAD_S` at `crates/finder/src/tracking.rs:66`), and the steering view's
+  `limited` reads true while that stack holds it (`crates/finder/src/imaging/steering.rs:789`).
+  `release` clears it when the stack ends (`crates/finder/src/imaging/steering.rs:677-695`).
 - **Measured from the field night's logs** (the minute log of the session and the imaging
   view, the 1 Hz Track logs of the steering A/B, the per-step logs of the exposure ladder):
   - **The finder camera's frame-to-frame noise**: 0.53″ to 0.60″ east and 0.57″ to 0.60″
@@ -92,7 +96,7 @@ offset (R4). Folded from 061: Track's own lag at slow frames is never read as a 
     Track's readout read 20″ to 30″: Track's aim pixel, taken by a centring, sat 3.2 px
     (about 24″ at 7.3″ a pixel) from the relation's measured aim, which was held back.
     So R3's "steering holds the stack's first frame" was the finder camera's view of a
-    stale aim: 036 steers to the place Track holds (`crates/finder/src/imaging/steering.rs:567-571`).
+    stale aim: 036 steers to the place Track holds (`crates/finder/src/imaging/steering.rs:638-642`).
   - **N18 answered.** Through the exposure ladder the relation's measured aim moved 18.8
     finder pixels (about 138″) as the target climbed, while Track's aim stayed where a
     centring had put it; each step's first sub opened 60″ to 160″ off, the subs steered
@@ -129,21 +133,23 @@ offset (R4). Folded from 061: Track's own lag at slow frames is never read as a 
   Track half of US3 (README and glossary) come here as US4, with 061's answered decisions
   1 (a) and 2 (i) (the owner, 2026-11-28 and 2026-12-06: "do as you rec"). Dropped: US2
   (a GoTo judging its landing at rest; 067 changed how a GoTo judges a landing) and the
-  GoTo's README sentences. Checked against 062 to 072 at 17760f7a: the push check
-  (`crates/finder/src/session.rs:1393-1553`) and the tracker's sends are as 061 read
-  them; 072's `here` runs go through the same check. The finder camera's noise (about 1″)
-  is small beside the rule's 1′ margin.
+  GoTo's README sentences. Checked against 062 to 073 at d1b2265a: the push check
+  (`crates/finder/src/session.rs:1527-1703`) and the tracker's sends are as 061 read
+  them, with 073's `restarting` branch ahead of the check and 073's bounded mount calls
+  around the sends (plan.md § Where B and A touch the same code, places 4 and 7); 072's
+  `here` runs go through the same check. The finder camera's noise (about 1″) is small
+  beside the rule's 1′ margin.
 - **Hand pushes stay uncounted** (owner decision 2; the triage's D5): Track follows a push
   by solving (038); encoders stay off (014).
 - **Sky terms, mount-neutral.** Every rule here is on the sky or in the mount's own counts
   a revolution; axis rates are turned to the sky as the tracker turns them (`axis_frame`,
-  `crates/finder/src/tracking.rs:840-859`), and nothing names an altitude-azimuth mount.
+  `crates/finder/src/tracking.rs:963-982`), and nothing names an altitude-azimuth mount.
 
 ### Session 2026-12-08 (cynical review round 1, folded with the seat's decisions)
 
 - **An aim change never touches a push** (finding 1). The draft disarmed the push check on
   every measured aim point, which ended a moving or followed push and pulled it back
-  (`crates/finder/src/session.rs:1446-1466`). Now no aim change disarms it, a measured aim
+  (`crates/finder/src/session.rs:1596-1616`). Now no aim change disarms it, a measured aim
   point more than 5′ away waits as FR-036 has it, and two scenarios hold a push through
   a reading (US1-S4, US1-S5).
 - **The noise is a median** (finding 2): of the distances between successive pointings,
@@ -229,7 +235,7 @@ existing tests are edited (approvals 1 to 7), each keeping its check's meaning o
 it only as a decision says. No golden, recorded fixture, `scripts/ci/`, `.github/`,
 `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or `Cargo.lock` changes, no crate is
 added and no proto changes. MCP's `set_session` takes `dead_zone` (approval 7). Line cites
-are at 17760f7a.
+are at d1b2265a; 073 changed none of the seven tests.
 
 1. **A centring with a measured aim point keeps it** (US1, D1):
    `crates/finder/tests/motion/centre_aim.rs:40-41` and
@@ -271,7 +277,7 @@ are at 17760f7a.
    `-0.6 * axis_error[i] / 2.0 + offset[i]`. To: `-0.1 * axis_error[i] + offset[i]`. Why:
    D4's proportional rate is a tenth of the error a second, held to the next pointing;
    the rotation, axis order, sign and sec(E) the test pins stay, and the integral line
-   (`crates/finder/tests/motion/tracking/pi_loop.rs:505`) is unchanged.
+   (`crates/finder/tests/motion/tracking/pi_loop.rs:506`) is unchanged.
 6. **A lapsed claim's small error steps nothing** (US2, D3):
    `crates/finder/tests/motion/steering_claim.rs:702` (036's lapse test). From:
    `rig.tracker.pointing(3.0, 4.0)`. To: `rig.tracker.pointing(0.3, 0.4)`. Why: as
@@ -313,7 +319,7 @@ Every scenario shares these definitions.
   t** is the rates recorded from t + 0.01 s to t + 1.99 s, as
   `crates/finder/tests/motion/tracking/pi_loop.rs:427` and
   `crates/finder/tests/motion/steering_claim.rs:447` read rates. The simulated mount counts
-  1,620,000 a revolution on each axis (`crates/simulator/src/mount.rs:12`), so two counts
+  1,620,000 a revolution on each axis (`crates/simulator/src/mount.rs:13`), so two counts
   are 1.6″. The noise of a run of distances d between successive pointings is the median
   of d divided by 2√(ln 2); for pointings alternating 1″ either side it is 1/√(ln 2),
   1.2011224″.
@@ -429,8 +435,8 @@ nextest command runs it; during development,
     asserts that the README holds the text `within 5′ of the one in force is in force from
     the next live solve`, the text `at no more than 10″/s on the sky`, the text `waits
     while Track is on` and the text `the aim point moved after imaging frame`, and no text
-    `held back instead of applied`, and that the glossary holds the text `while the
-    relation has measured no aim point`.
+    `held back instead of applied`, and that the glossary holds the text `Once the
+    relation has measured the aim point, a centring leaves it as it is`.
 
 ### User Story 2 - The dead zone follows the finder camera's own noise, and the rate learns inside it (Priority: P1)
 
@@ -686,7 +692,7 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
 ### Edge Cases
 
 - **An aim point that moves while the subs steer.** The finder camera corrects nothing
-  during a stack (`crates/finder/src/tracking.rs:713`), so a measured aim point applied
+  during a stack (`crates/finder/src/tracking.rs:773`), so a measured aim point applied
   then moves nothing until the stack ends; the subs held the target at the set point, so
   the finder camera then finds it at the new aim point.
 - **An aim point that moves while the finder camera steers a stack** (steering off). The
@@ -721,8 +727,15 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
   in count × exposure; 040's pause on the limit now covers the rest, as today.
 - **No imaging camera.** The dead zone's multiple is a session value, so it is set the
   same way.
-- **073's restart** (spec A). While Track reads `restarting`, pointings correct nothing
-  (073); after a restart the dead zone's pairs start again.
+- **073's restart** (spec A). While Track reads `restarting`, the tracker keeps each
+  pointing as `restart_pointing` and corrects nothing (`crates/finder/src/tracking.rs:749-758`);
+  the restart rebuilds the tracker's state from its defaults
+  (`crates/finder/src/tracking.rs:2039-2053`), so the noise's pairs, the samples and the
+  tracking offset start again, while the session's `dead_zone` multiple, held in the
+  tracker's shared part, stays. A measured aim point that moves the pointing during a
+  restart, or one Track is still bringing in at the fault, meets 073's restart rule (a
+  pointing more than 5′ from the place held is followed): plan.md § Where B and A touch the
+  same code, place 8, the seat's choice before the flip.
 
 ## Requirements *(mandatory)*
 
@@ -758,10 +771,10 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
   step and its other refusals, 062's Forget aim point, and the imaging run's centring step,
   which turns Track off and on when a solve moves the aim point (037).
 - **FR-006**: `crates/finder/README.md` (its measured aim point, centring and field
-  checklist paragraphs) and the comment of `crates/finder/src/imaging/run/console.rs:254-256`
+  checklist paragraphs) and the comment of `crates/finder/src/imaging/run/console.rs:269-271`
   SHALL say what FR-001 to FR-004 do, in plan.md § The aim point's words; `GLOSSARY.md`'s
-  **Centring from an imaging solve** entry SHALL say the re-take happens only while the
-  relation has measured no aim point.
+  **Centring from an imaging solve** entry SHALL keep its words and add that a centring
+  leaves an aim point the relation measured as it is.
 
 **The dead zone** (US2):
 
@@ -789,7 +802,7 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
   SHALL reach a running Track at once and every Track started later. **Refs**: owner
   decision 3; owner approval 7.
 - **FR-011**: The backlash measurement SHALL keep its settled band of 10″
-  (`crates/finder/src/tracking.rs:1158-1159`), under its own name. `crates/finder/README.md`
+  (`crates/finder/src/tracking.rs:1272-1273`), under its own name. `crates/finder/README.md`
   SHALL say what FR-007 to FR-010 do, in plan.md § The dead zone's words.
 
 **The trim** (US3):
@@ -910,10 +923,11 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
 ## Assumptions
 
 - The relation's aim readings are as good as 032 holds them (1.5 px on the simulator).
-- 073 lands first; its endings and restart are kept, and this spec's edits to the same
-  functions are re-anchored on its code (plan.md § Where B and A touch the same code).
-- The page's TrackControl and StackBlock are as 069 and 070 left them; 073's US6 adds
-  words beside them.
+- 073 has landed (`main` d1b2265a); its endings, ride-out, restart and stack pause are
+  kept, and this spec's edits to the same functions go beside its code as plan.md § Where
+  B and A touch the same code says.
+- The page's TrackControl and StackBlock are as 069 and 070 left them, with 073's US6
+  restart and ending line and the stack's `paused` line beside them.
 
 ## Work Graph
 
@@ -976,10 +990,10 @@ The edges:
   reads the readout's and stack's keys as data written in its test.
 
 Pairs that may build side by side and share a file: US5 with US1, US2, US3 or US4 on
-`crates/finder/src/tracking.rs` (US5 only the exposure limit, `crates/finder/src/tracking.rs:580-620`
+`crates/finder/src/tracking.rs` (US5 only the exposure limit, `crates/finder/src/tracking.rs:630-670`
 and the `Steered` impl, far from the loop) and on `crates/finder/README.md` (its own
 section); US6 with US4 on `crates/finder/src/session.rs` (US6 only the readout,
-`crates/finder/src/session.rs:101-109` and `crates/finder/src/session.rs:236-282`) and
+`crates/finder/src/session.rs:128-136` and `crates/finder/src/session.rs:305-351`) and
 with US3, US4 and US5 on the README. They declare `concurrent_with` above, both ways, and
 plan.md § Refinement Record gives each later write disposition `concurrent`. US7 writes
 only page files; no story writes `crates/finder/web/dist` (#525). Every story is under 85 %
