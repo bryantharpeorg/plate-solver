@@ -95,8 +95,8 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   (`crates/finder/src/session.rs:138`), whose restart reads it too. `track_on`
   (`crates/finder/src/session.rs:383-397`) is true while the tracker reads `restarting`
   (073), so on `main` every measured aim point is held during a restart; what this gate
-  does then is § Where B and A touch the same code, place 8 (the seat's choice before the
-  flip).
+  does then is § Where B and A touch the same code, place 8 (accepted by the owner on
+  2026-12-09; the README sentence below).
 - `session.rs`, a held aim point at Track on: `start_tracking` (`crates/finder/src/session.rs:1295`),
   after the no-op return (`crates/finder/src/session.rs:1320-1337`) and before it stops the
   old tracker, applies a `held_aim` as `record_exposed_pointing`'s Track-off branch does
@@ -135,7 +135,10 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   gradually, at no more than 10″/s on the sky, and a push by hand is read as before. One
   farther away waits while Track is on, shown as `relation.held`, until the first live
   solve after Track is off or a Track on that starts Track again, the page's Recenter; a
-  restart forgets a held one." In `## Centring from an imaging solve`, the sentence at
+  restart forgets a held one. If the mount faults while Track is still bringing the target
+  to a newly measured aim point, or an aim point is measured while Track restarts, the
+  restart can take that move for a push and hold where the telescope points; the page's
+  Recenter brings the target back." In `## Centring from an imaging solve`, the sentence at
   `crates/finder/README.md:1044-1046` becomes, keeping the words
   `crates/finder/tests/mcp/centre.rs:380-388` pins (`A centring is never a sync.` before
   it, and its own start): "The finder camera's first solve within a minute after it takes
@@ -164,7 +167,9 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   `Tracker::new`); `Tracker::set_dead_zone(&self, multiple)` stores it;
   `Tracker::aim_moved(&self)` clears `state.samples`. `State`
   (`crates/finder/src/tracking.rs:112-130`) gains `noise_arcsec: Option<f64>` and
-  `dead_zone_arcsec: f64` (doc comments), with their defaults in `impl Default for State`
+  `dead_zone_arcsec: f64` (doc comments; `None` and `0.0` by default, so after a start or
+  a restart `dead_zone_arcsec` reads 0.0 until the finder camera's first pointing writes
+  it, and US6's readout shows it as it is), with their defaults in `impl Default for State`
   (`crates/finder/src/tracking.rs:131-143`, beside 073's `ended_detail: None`): every
   start (`crates/finder/src/tracking.rs:333-347`) and 073's restart
   (`crates/finder/src/tracking.rs:2039-2053`) rebuild `State` from `..State::default()`,
@@ -511,7 +516,7 @@ edits go:
    branch and before Step 2; `seen` is written only while `checks_push` is true
    (`crates/finder/src/tracking.rs:389-393`), which `restarting` never is, so after a
    restart `seen` is the last pointing before the fault.
-8. **A's restart and an aim move within 5′ (open: the seat's choice before the flip).** On
+8. **A's restart and an aim move within 5′ (accepted: the owner, 2026-12-09).** On
    `main`, `set_measured_aim` holds every measured aim point while Track is on, `restarting`
    included (`track_on`, `crates/finder/src/session.rs:383-397`), so no aim change happens
    during a restart; the restart follows its latest pointing when that lies more than 5′
@@ -521,13 +526,13 @@ edits go:
    included, and Track brings the target to it at 10″/s: a move made during a restart, or
    one still being reached at the fault, adds to that lag and can carry the restart's
    pointing past 5′, and the restart then holds where the telescope was left, not the
-   target. The options: accept it and say so in the README (US1); hold a measured aim
-   point while the tracker reads `restarting`, as `main` does (US1's gate), which covers a
-   move during a restart but not one still being reached at the fault; or read a
-   restart's pointing by US4's growth rule, handing Track's own lag over scaled to 5′ so
-   that the restart's 5′ rule keeps the place held (US4; it changes 073's landed restart
-   rule). Waiting for a pointing after the latest `aim_changed_at` does not help: such a
-   pointing carries the move.
+   target. The owner accepted it on 2026-12-09: US1's README sentence in `### The measured
+   aim point` says so and that the page's Recenter brings the target back (§ The aim point
+   (US1)); no code changes for it. Not taken: holding a measured aim point while the
+   tracker reads `restarting` (covers a move during a restart only) and reading a
+   restart's pointing by US4's growth rule (covers one still being reached only, and
+   changes 073's landed restart rule). Waiting for a pointing after the latest
+   `aim_changed_at` does not help: such a pointing carries the move.
 9. `session.rs` `TrackView` (`crates/finder/src/session.rs:187-210`) and `TrackingReadout`
    (`crates/finder/src/session.rs:128-136`): A added `TrackView::ended_detail`
    (`crates/finder/src/session.rs:197-199`), filled at `crates/finder/src/session.rs:371`,
@@ -589,7 +594,7 @@ edits go:
    docs ×1.39. New tests added to an existing test file count as a new test file.
    | Story | Parts (KB raw) | Total | % |
    |---|---|---|---|
-   | US1 | session.rs 3.2 → 7.0, tracking.rs 0.6 → 1.3, centre.rs 0.7 → 1.5, run/console.rs 0.2 → 0.4, README 1.3 → 4.2, GLOSSARY 0.4 → 0.6, aim_held.rs (ten tests) 17.5 → 18.4, mod line 0.1, centre_aim.rs 3 hunks 5.0 | 38.5 | 79 |
+   | US1 | session.rs 3.2 → 7.0, tracking.rs 0.6 → 1.3, centre.rs 0.7 → 1.5, run/console.rs 0.2 → 0.4, README 1.55 → 5.0, GLOSSARY 0.4 → 0.6, aim_held.rs (ten tests) 17.5 → 18.4, mod line 0.1, centre_aim.rs 3 hunks 5.0 | 39.3 | 81 |
    | US2 | tracking.rs 4.4 → 9.7 (its unit test included), session.rs 1.6 → 3.5, tools.rs 0.6 → 1.3, README 1.0 → 3.2, pi_loop.rs five tests 7.5 → 7.9, dead_zone.rs (four tests) 8.3 → 8.7, mod line 0.1, pi_loop.rs 2 hunks 2.7, steering_claim.rs 1 hunk 0.7, session tools 2 hunks 1.4 | 39.2 | 81 |
    | US3 | tracking.rs 0.9 → 2.0, README 0.5 → 1.6, pi_loop.rs four tests 6.5 → 6.8, trim.rs (two tests) 5.5 → 5.8, mod line 0.1, pi_loop.rs 1 hunk 0.7 | 17.0 | 35 |
    | US4 | session.rs 2.2 → 4.8, tracking.rs 2.6 → 5.7, README 1.6 → 5.1, GLOSSARY 0.5 → 0.7, cadence.rs (rig and six tests) 15.0 → 15.8, mod line 0.1 | 32.2 | 66 |
@@ -603,7 +608,7 @@ edits go:
    part above; each edit that now sits beside A's code (§ Where B and A touch) is the same
    edit at the same number of places. US1's README and glossary words, reworded to keep
    `crates/finder/tests/mcp/centre.rs`'s pins, are the same length within 0.1 KB. Place
-   8's choice may add to US1 or US4 (the seat's note).
+   8's README sentence adds about 0.8 KB to US1 (about 81 %).
 2. **No stand-in pinned.** US1's scenarios pin the cap (10″/s), not 015's 0.6; US2's
    pin "more than 0.1″/s" outside the dead zone, not the law US3 replaces. Approval 5 is
    US3's only edit of an earlier law.
@@ -631,7 +636,7 @@ edits go:
 10. **Page stories commit nothing in `dist`** (#525). US7 touches only `src`.
 11. **Re-anchor on 073** (§ Where B and A touch): done at d1b2265a on 2026-12-09, each
     place rebuilt from 073's landed code and carried into its story's interfaces and
-    tasks; place 8 is open for the seat's choice before the flip.
+    tasks; place 8 accepted by the owner on 2026-12-09 (US1's README sentence).
 12. **The 1 Hz rate loop's ticks.** Every window after a pointing is from t + 0.01 s to
     t + 1.99 s (or 6.01 s to 7.99 s), never ending on the tick at which the next pointing
     lands in paused time.
@@ -677,7 +682,7 @@ Scored on the five factors (the owner, 2026-12-05):
 
 | Story | Size | Track/run state, math, safety or server logic | Existing tests edited | Shared with stories beside it | Reworks a recent spec's code | Tier | Builder |
 |---|---|---|---|---|---|---|---|
-| US1 | 79 % | the aim point under Track, the push left alone, the cap, a refusal | 2 | `tracking.rs`, README with US5 | `session.rs` (073), 057's re-take | Sol only | Sol |
+| US1 | 81 % | the aim point under Track, the push left alone, the cap, a refusal | 2 | `tracking.rs`, README with US5 | `session.rs` (073), 057's re-take | Sol only | Sol |
 | US2 | 81 % | Track's loop law, the noise, a session value reaching the tracker | 5 | `tracking.rs`, README with US5 | `tracking.rs` (073), `mcp/tools.rs` (072) | Sol only | Sol |
 | US3 | 35 % | Track's loop law, its stability | 1 | `tracking.rs`, README with US5 and US6 | US2's | Sol only | Sol |
 | US4 | 66 % | the push check, the gears' play | 0 | `session.rs` with US6, `tracking.rs` with US5 | `session.rs` and `tracking.rs` (073) | Sol only | Sol |
@@ -703,8 +708,8 @@ stays, so it needs nothing of US1.
 2. The owner's answers to D1 to D5, the Sol-only list and approvals 1 to 7: met on
    2026-12-08 (spec.md § Clarifications).
 3. 061 closed in the seat's notes once this spec carries its parts.
-4. The seat's choice on § Where B and A touch the same code, place 8, written into the
-   story it lands in.
+4. Place 8 (§ Where B and A touch the same code): met on 2026-12-09, the owner's (a),
+   written into US1's README sentence.
 
 ## Refinement Record
 

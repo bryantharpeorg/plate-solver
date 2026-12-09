@@ -15,7 +15,7 @@ depends_on_landed: ["015-tracking", "021-chart-orientation", "027-finder-tests-b
 # 2026-12-04); the field night's logs were read and measured (Clarifications). 073 edited
 # the same tracking loop; plan.md § Where B and A touch the same code says what it left on
 # `main` and where each story's edits go beside it. The owner answered the decisions below
-# on 2026-12-08; the seat's choice on that section's place 8 is open until the flip.
+# on 2026-12-08, and that section's place 8 on 2026-12-09 (accepted, said in US1's README).
 # Folded on 2026-12-08 by the same agent with the seat's decisions on cynical review round
 # 1 (1 blocker, 6 major, 12 minor, 3 lens C, all taken): a measured aim point more than 5′
 # away is held as today, an aim change never touches a push, the noise is a median, the
@@ -177,6 +177,15 @@ offset (R4). Folded from 061: Track's own lag at slow frames is never read as a 
 - Q: D5 (the span of a counted stack)? → A: (a), its own span.
 - Q: D2, the Sol-only list (US1 to US4) and approvals 1 to 7? → A: "Yes, as recommended". The
   spec flips after 073 lands and this trio is re-anchored on it.
+
+### Session 2026-12-09 (the owner's answer on place 8)
+
+- Q: Place 8 (plan.md § Where B and A touch the same code): a measured aim point applied
+  during 073's restart, or one Track is still bringing in at the fault, can carry the
+  restart's pointing past 5′, so the restart holds where the telescope was left and an
+  imaging run ends `pushed_away`. Accept it and say so in the README, hold aim points while
+  Track restarts, or read a restart's pointing by US4's growth rule? → A: (a), accept it
+  and say so in the README (US1).
 
 ## Owner decisions
 
@@ -734,8 +743,9 @@ During development, `npx vitest run src/components/TrackHoldsCentre.test.tsx` in
   tracking offset start again, while the session's `dead_zone` multiple, held in the
   tracker's shared part, stays. A measured aim point that moves the pointing during a
   restart, or one Track is still bringing in at the fault, meets 073's restart rule (a
-  pointing more than 5′ from the place held is followed): plan.md § Where B and A touch the
-  same code, place 8, the seat's choice before the flip.
+  pointing more than 5′ from the place held is followed). The owner accepted this on
+  2026-12-09 (plan.md § Where B and A touch the same code, place 8): the README says so,
+  and the page's Recenter brings the target back.
 
 ## Requirements *(mandatory)*
 

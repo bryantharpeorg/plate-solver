@@ -10,8 +10,8 @@ description: "Task list for 074-track-holds-the-imaging-camera-centre: Track Hol
   code);
 - the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: met
   (2026-12-08, spec.md § Clarifications);
-- the seat's choice on plan.md § Where B and A touch the same code, place 8: open (before
-  the flip);
+- place 8 of plan.md § Where B and A touch the same code: met (2026-12-09, the owner's
+  (a): US1's README sentence);
 - cynical review round 1, folded: met (this revision);
 - no operator-staged file is needed: met (every request, fixture and tracker a test uses
   is written in the test).
