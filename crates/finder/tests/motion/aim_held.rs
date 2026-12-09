@@ -1,0 +1,307 @@
+//! 074 US1: measured aim points, gradual correction and centring.
+//! Oracles: simulator truth (directions and eyepiece pixel), M42's catalogue
+//! place, state saved before each operation, and the spec's literal bounds.
+//! Distances use the haversine below, independently of the control loop.
+//! All times are injected and paused; angular bounds are arcseconds.
+use super::centre::{m42, Cause, Rig, CENTRE, FINDER_ARCSEC_PER_PX};
+use finder::session::Aim;
+use serde_json::{json, Value};
+
+/// Leave the finder frames running, with a tapped aim displaced along 30°.
+async fn aim_off(rig: &Rig, arcsec: f64) {
+    let (x, y) = rig.sim.optics().eyepiece_px;
+    let angle = 30.0_f64.to_radians();
+    rig.state
+        .session()
+        .set_aim(
+            Some(Aim {
+                x: x + arcsec * angle.cos() / FINDER_ARCSEC_PER_PX,
+                y: y + arcsec * angle.sin() / FINDER_ARCSEC_PER_PX,
+            }),
+            rig.now(),
+        )
+        .unwrap();
+    rig.track_on().await;
+    rig.sleep(30.0).await;
+}
+
+fn distance(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (ra1, dec1) = (a.0.to_radians(), a.1.to_radians());
+    let (ra2, dec2) = (b.0.to_radians(), b.1.to_radians());
+    let h = ((dec2 - dec1) / 2.0).sin().powi(2)
+        + dec1.cos() * dec2.cos() * ((ra2 - ra1) / 2.0).sin().powi(2);
+    2.0 * h.sqrt().min(1.0).asin().to_degrees() * 3600.0
+}
+
+fn place(value: &Value) -> (f64, f64) {
+    (
+        value["ra_deg"].as_f64().unwrap(),
+        value["dec_deg"].as_f64().unwrap(),
+    )
+}
+
+fn same_aim(actual: &Value, expected: &Value) {
+    for axis in ["x", "y"] {
+        assert!(
+            (actual[axis].as_f64().unwrap() - expected[axis].as_f64().unwrap()).abs() <= 1e-9,
+            "aim {actual} differs from {expected} on {axis}"
+        );
+    }
+}
+
+/// Every read includes both the deadline and the initial instant.
+async fn measured_within(rig: &Rig, seconds: f64) -> Value {
+    for i in 0..=(seconds * 10.0) as usize {
+        let session = rig.get("/api/session").await;
+        if session["aim"]["source"] == "measured" {
+            return session;
+        }
+        if i < (seconds * 10.0) as usize {
+            rig.sleep(0.1).await;
+        }
+    }
+    panic!("aim not measured within {seconds} s");
+}
+
+fn push(rig: &Rig, arcsec: f64) {
+    // Horizon-axis hand movement, independent of Track and the pointing model.
+    rig.sim.push_by(0.0, -arcsec / 3600.0);
+}
+
+fn true_eyepiece(rig: &Rig) -> (f64, f64) {
+    let p = rig.sim.directions_at(rig.now()).eyepiece;
+    (p.ra, p.dec)
+}
+
+fn imaging_near_m42(rig: &Rig) {
+    let truth = rig.sim.imaging_truth();
+    let off = distance((truth.ra_deg, truth.dec_deg), m42());
+    assert!(off <= 25.0, "imaging centre {off} arcsec off M42");
+}
+
+fn aim_near_true_pixel(rig: &Rig, session: &Value) {
+    let (x, y) = rig.sim.optics().eyepiece_px;
+    let dx = session["aim"]["x"].as_f64().unwrap() - x;
+    let dy = session["aim"]["y"].as_f64().unwrap() - y;
+    assert!(dx.hypot(dy) <= 1.0, "aim {} vs ({x}, {y})", session["aim"]);
+}
+
+// S1: within 2 s, the 240″ measurement is in force with no held key.
+#[tokio::test(start_paused = true)]
+async fn nearby_measurement_is_in_force_with_track_on() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 240.0).await;
+    rig.solve().await;
+    let session = measured_within(&rig, 2.0).await;
+    let imaging = rig.get("/api/imaging").await;
+    same_aim(&session["aim"], &imaging["relation"]["aim"]);
+    assert!(imaging["relation"].get("held").is_none(), "{imaging}");
+}
+
+// S2: true sky motion is at most 60″ over 5 s, with no push or model slip.
+#[tokio::test(start_paused = true)]
+async fn nearby_measurement_moves_gradually_without_a_push_or_slip() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 240.0).await;
+    rig.solve().await;
+    let first = true_eyepiece(&rig);
+    for i in 0..=50 {
+        let moved = distance(true_eyepiece(&rig), first);
+        assert!(moved <= 60.0, "moved {moved} arcsec at {}", rig.now());
+        let session = rig.get("/api/session").await;
+        assert!(session["track"].get("push").is_none(), "{session}");
+        assert!(!rig.state.session().model(rig.now()).slip_pending);
+        if i < 50 {
+            rig.sleep(0.1).await;
+        }
+    }
+}
+
+// S3: the imaging sensor reaches M42 within 25″ at 120 s, without a sync.
+#[tokio::test(start_paused = true)]
+async fn nearby_measurement_centres_the_imaging_camera_without_changing_the_model() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 240.0).await;
+    let before = rig.get("/api/session").await;
+    rig.solve().await;
+    rig.sleep(120.0).await;
+    imaging_near_m42(&rig);
+    let after = rig.get("/api/session").await;
+    assert_eq!(after["model"]["syncs"], before["model"]["syncs"]);
+    assert_eq!(after["model"]["epoch"], before["model"]["epoch"]);
+}
+
+// S4: a 600″ measurement waits; a 6′ push is followed within 60 s, held
+// within 60″ after 30 s, and Track off applies the measurement within 5 s.
+#[tokio::test(start_paused = true)]
+async fn far_measurement_waits_without_preventing_a_followed_push() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 600.0).await;
+    let before = rig.get("/api/session").await;
+    rig.solve().await;
+    let solved_at = rig.now();
+    let imaging = rig.get("/api/imaging").await;
+    assert_eq!(imaging["relation"]["held"], true, "{imaging}");
+    same_aim(&rig.get("/api/session").await["aim"], &before["aim"]);
+    assert!(rig.now() - solved_at <= 2.0);
+    push(&rig, 360.0);
+    let pushed_at = rig.now();
+    let mut followed = None;
+    for _ in 0..=600 {
+        let session = rig.get("/api/session").await;
+        if session["track"]["push"]["state"] == "following" {
+            followed = Some(place(&session["track"]["push"]));
+            break;
+        }
+        rig.sleep(0.1).await;
+    }
+    let followed = followed.expect("push not followed within 60 s");
+    assert!(rig.now() - pushed_at <= 60.0);
+    assert!(distance(followed, m42()) >= 300.0, "followed {followed:?}");
+    for _ in 0..300 {
+        rig.sleep(0.1).await;
+        rig.get("/api/session").await;
+    }
+    let after = rig.get("/api/session").await;
+    let off = distance(place(&after["pointing"]), followed);
+    assert!(off <= 60.0, "{off} arcsec from the followed place: {after}");
+    rig.call("POST", "/api/track", json!({"on": false})).await;
+    let mut applied = None;
+    for i in 0..=50 {
+        let session = rig.get("/api/session").await;
+        if session["aim"]["source"] == "measured" {
+            same_aim(&session["aim"], &imaging["relation"]["aim"]);
+            applied = Some(session);
+        }
+        if i < 50 {
+            rig.sleep(0.1).await;
+        }
+    }
+    assert!(applied.is_some(), "Track off did not apply the held aim");
+}
+
+// S5: an aim change during a 10′ hand push never cancels its followed state
+// and never pulls the session pointing within 400″ of M42 from t + 30 s.
+#[tokio::test(start_paused = true)]
+async fn measurement_during_a_push_keeps_following_where_the_tube_was_left() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 120.0).await;
+    push(&rig, 600.0);
+    let pushed_at = rig.now();
+    rig.solve().await;
+    let mut followed = false;
+    for _ in 0..=900 {
+        let session = rig.get("/api/session").await;
+        if session["track"]["push"]["state"] == "following" {
+            followed = true;
+        }
+        if followed {
+            assert_eq!(session["track"]["push"]["state"], "following", "{session}");
+        }
+        if rig.now() - pushed_at >= 30.0 {
+            let off = distance(place(&session["pointing"]), m42());
+            assert!(off > 400.0, "pointing {off} arcsec from M42: {session}");
+        }
+        rig.sleep(0.1).await;
+    }
+    assert!(followed, "the hand push was never followed");
+}
+
+// S6: centring with a relation-measured aim leaves that exact pixel in force
+// and corrects a 2′ hand displacement to within 25″ of M42.
+#[tokio::test(start_paused = true)]
+async fn centring_keeps_the_relation_measured_aim() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 240.0).await;
+    rig.solve().await;
+    rig.sleep(120.0).await;
+    let before = rig.get("/api/session").await;
+    assert_eq!(before["aim"]["source"], "measured");
+    rig.sim.stop_frames();
+    push(&rig, 120.0);
+    rig.solve().await;
+    rig.call("POST", CENTRE, json!({})).await;
+    rig.sim.start_frames();
+    rig.sleep(30.0).await;
+    same_aim(&rig.get("/api/session").await["aim"], &before["aim"]);
+    imaging_near_m42(&rig);
+}
+
+async fn centre_tapped_aim(rig: &Rig) {
+    rig.displace(Cause::Aim, 390.0, 30.0).await;
+    rig.solve().await;
+    rig.call("POST", CENTRE, json!({})).await;
+    rig.sim.start_frames();
+    rig.sleep(30.0).await;
+    let session = rig.get("/api/session").await;
+    assert_eq!(session["aim"]["source"], "measured");
+    aim_near_true_pixel(rig, &session);
+    imaging_near_m42(rig);
+}
+
+// S7: before any relation measurement, the first live pointing after a
+// centring still re-takes a tapped aim, within 1 px of simulator truth.
+#[tokio::test(start_paused = true)]
+async fn centring_re_takes_a_tapped_aim() {
+    centre_tapped_aim(&Rig::new(17.0).await).await;
+}
+
+// S8: that re-take is not a relation measurement; turning the ring screws
+// by 120″ still allows another centring to re-take the new true pixel.
+#[tokio::test(start_paused = true)]
+async fn centring_re_takes_again_after_the_ring_screws_turn() {
+    let rig = Rig::new(17.0).await;
+    centre_tapped_aim(&rig).await;
+    rig.sim.stop_frames();
+    let (x, y) = rig.sim.optics().eyepiece_px;
+    let angle = 30.0_f64.to_radians();
+    rig.sim.turn_ring_screws((
+        x + 120.0 * angle.cos() / FINDER_ARCSEC_PER_PX,
+        y + 120.0 * angle.sin() / FINDER_ARCSEC_PER_PX,
+    ));
+    rig.solve().await;
+    rig.call("POST", CENTRE, json!({})).await;
+    rig.sim.start_frames();
+    rig.sleep(30.0).await;
+    aim_near_true_pixel(&rig, &rig.get("/api/session").await);
+    imaging_near_m42(&rig);
+}
+
+// S9: the frame that moved the aim cannot also centre; a second solve can.
+#[tokio::test(start_paused = true)]
+async fn centring_refuses_an_aim_change_after_the_imaging_frame_began() {
+    let rig = Rig::new(17.0).await;
+    aim_off(&rig, 240.0).await;
+    let solve = rig.solve().await;
+    measured_within(&rig, 2.0).await;
+    let (status, answer) = super::nudge::write(&rig.app, "POST", CENTRE, json!({})).await;
+    assert_eq!(status, 409, "{answer}");
+    let frame_id = solve["frame_id"].as_u64().unwrap();
+    assert_eq!(
+        answer["error"],
+        format!("the aim point moved after imaging frame {frame_id}: take another and solve it")
+    );
+    rig.solve().await;
+    let (status, answer) = super::nudge::write(&rig.app, "POST", CENTRE, json!({})).await;
+    assert_eq!(status, 200, "{answer}");
+}
+
+// S10: documentation uses the owner's exact bounds and refusal words.
+#[test]
+fn docs_describe_the_measured_aim_and_centring() {
+    let readme = include_str!("../../README.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for words in [
+        "within 5′ of the one in force is in force from the next live solve",
+        "at no more than 10″/s on the sky",
+        "waits while Track is on",
+        "the aim point moved after imaging frame",
+    ] {
+        assert!(readme.contains(words), "README lacks {words}");
+    }
+    assert!(!readme.contains("held back instead of applied"));
+    assert!(include_str!("../../../../GLOSSARY.md")
+        .contains("Once the relation has measured the aim point, a centring leaves it as it is"));
+}

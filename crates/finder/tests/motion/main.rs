@@ -5,6 +5,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod aim_held;
 mod centre;
 mod centre_aim;
 mod centre_run;
