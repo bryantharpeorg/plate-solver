@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["015-tracking", "017-console-stop-confirm", "024-mount-link-recovery", "028-finder-tests-do-less", "035-live-stack", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "039-mount-replies-in-step", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "043-imaging-abort-answers-in-time", "056-console-opens-to-a-paired-phone", "057-imaging-solve-centres-the-target", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "066-one-focus-button-follows-a-star", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack"]
 ---
 # Drafted 2026-12-08 by the plate-solver operator seat's spec agent at the owner's ask, from
@@ -14,6 +14,9 @@ depends_on_landed: ["015-tracking", "017-console-stop-confirm", "024-mount-link-
 # Folded on 2026-12-08 by the same agent with the seat's decisions on cynical review round 1
 # (1 blocker, 7 major, 15 minor, all taken): D4 and D5 added, D3's recommendation turned to
 # (b), US2 and US3 widened, one approval moved and one added; cites still at 360dd512.
+# Flipped to `ready` on 2026-12-08 (2026-12-09 UTC) by the plate-solver operator seat at the
+# owner's "Yes flip 073" (every decision as recommended), rebased onto `main` at 3e6745bc
+# (the lockfile refresh #568 and the page fixes #567, neither in this spec's files).
 
 # Feature Specification: Faults Stop Safely and Say So
 
@@ -198,10 +201,15 @@ what happened and why. A stack or run never carries on untracked and silent.
   next field night: a watchdog line beside Track's `link_lost` means the node heard no
   heartbeat; Track's `link_lost` alone means the console heard no answer.
 
+### Session 2026-12-08 (the owner's answer)
+
+- Q: The five decisions, the five approvals and the Sol-only list? → A: The owner said "Yes
+  flip 073": D1 to D5 as recommended, approvals 1 to 5, and the Sol-only list US1, US2 and US3.
+
 ## Owner decisions
 
-Five decisions, each with the seat's recommendation first. They are open: the flip ask
-confirms them, and the trio is written to the recommendations. Everything else above is the
+Five decisions, each with the seat's recommendation first. The owner answered all five as
+recommended on 2026-12-08 (Clarifications), and the trio is written to those answers. Everything else above is the
 seat's reading or a clear case it decided.
 
 1. **D1: Track rides out up to 3 s of mount trouble while tracking** (US1; FR-003). (a)
