@@ -200,9 +200,9 @@ async fn here_holds_off_target_until_goto_hands_track_the_selected_target() {
 fn readme_lists_here_and_its_place_text_and_constellation() {
     let readme =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
-    assert!(
-        readme.contains("track: {wanted, state, target, ended_reason?, readout?, push?, here?}")
-    );
+    assert!(readme.contains(
+        "track: {wanted, state, target, ended_reason?, ended_detail?, readout?, push?, here?}"
+    ));
     assert!(readme.contains(
         r#"{"ra_deg":…,"dec_deg":…,"ra_text":…,"dec_text":…,"constellation":{"abbr":…,"name":…}}"#
     ));

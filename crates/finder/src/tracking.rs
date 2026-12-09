@@ -9,13 +9,14 @@ use crate::{
     imaging::steering::{GapFuture, Steered, Stepped, TrackingError},
     link::{stop_deadline, LinkManager, MountClient},
     model::Model,
-    session::{Clock, Site},
+    session::{Clock, Journal, Site},
     sky::{self, Observer},
     targets::Target,
 };
 use scope_link::proto::{Axis, AxisInfo};
 use std::{
     collections::VecDeque,
+    future::Future,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -27,6 +28,10 @@ use tokio::{
 
 const TICK: Duration = Duration::from_millis(50);
 const SECOND: Duration = Duration::from_secs(1);
+/// Maximum wait for any mount call made by Track's run.
+const CALL_LIMIT: Duration = SECOND;
+/// Time to ride out mount errors in the once-a-second turn.
+const RIDE_OUT: Duration = Duration::from_secs(3);
 /// Tube settling after first rates, a take-up or a keyhole pass.
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
@@ -59,6 +64,28 @@ const CORRECTIONS: usize = 16;
 const LIMIT_AHEAD_S: f64 = 3600.0;
 const LIMIT_SAMPLE_S: f64 = 60.0;
 
+/// A run's ending, with the node's words retained for mount failures.
+#[derive(Debug)]
+struct Fault {
+    reason: String,
+    detail: Option<String>,
+    at_once: bool,
+}
+impl From<String> for Fault {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            detail: None,
+            at_once: true,
+        }
+    }
+}
+impl From<&str> for Fault {
+    fn from(reason: &str) -> Self {
+        reason.to_owned().into()
+    }
+}
+
 struct Measurement {
     baseline_deg: f64,
     saw_error: bool,
@@ -84,8 +111,10 @@ pub struct PointingError {
 pub struct State {
     /// `off`, `tracking` or `keyhole_wait` (including the slew and exit solve).
     pub state: &'static str,
-    /// `stopped`, `link_lost`, `sun_up`, `too_low`, or a motion failure reason.
+    /// `stopped`, `link_lost`, `mount_error`, `sun_up`, `too_low`, or a motion failure reason.
     pub ended_reason: Option<String>,
+    /// Scope node's words, or the call limit's words, for `mount_error` only.
+    pub ended_detail: Option<String>,
     /// The target of the latest start, retained after ending.
     pub target: Option<Target>,
     /// Pointing errors over the last 60 seconds, for the session's RMS readout.
@@ -102,6 +131,7 @@ impl Default for State {
         Self {
             state: "off",
             ended_reason: None,
+            ended_detail: None,
             target: None,
             samples: Vec::new(),
             tracking_offset: [0.0; 2],
@@ -133,6 +163,8 @@ struct Control {
     settle_until: Option<Instant>,
     pushed: bool,
     stalled: bool,
+    trouble: bool,
+    trouble_since: Option<Instant>,
     /// Last azimuth tracking rate and its console time (not a take-up or slew).
     sent: Option<(f64, f64)>,
     cause: &'static str,
@@ -180,6 +212,7 @@ struct Correction {
 }
 
 struct Shared {
+    journal: Journal,
     clock: Arc<dyn Clock>,
     link: Arc<LinkManager>,
     model: Mutex<Arc<Model>>,
@@ -202,7 +235,7 @@ impl Drop for Tracker {
     fn drop(&mut self) {
         // The worker owns Shared, not Tracker: dropping the owner wakes the
         // worker so it can send StopAll before releasing its link and model.
-        self.shared.end("stopped".into());
+        self.shared.end("stopped".into(), None);
     }
 }
 impl Tracker {
@@ -221,6 +254,7 @@ impl Tracker {
         }
         Self {
             shared: Arc::new(Shared {
+                journal: Journal::default(),
                 clock,
                 link,
                 model: Mutex::new(Arc::new(model)),
@@ -233,6 +267,14 @@ impl Tracker {
             }),
             task: AsyncMutex::new(None),
         }
+    }
+
+    /// Send this tracker's ending lines to the console's journal.
+    pub fn with_journal(mut self, journal: Journal) -> Self {
+        Arc::get_mut(&mut self.shared)
+            .expect("tracker not started")
+            .journal = journal;
+        self
     }
 
     /// Update the minimum geometric altitude for ending checks and future plans.
@@ -315,11 +357,11 @@ impl Tracker {
 
     pub(crate) async fn stop_by(&self, reason: impl Into<String>, deadline: Instant) {
         let reason = reason.into();
-        self.shared.end(reason.clone());
+        self.shared.end(reason.clone(), None);
         let mut task = self.task.lock().await;
         // A concurrent start may have acquired the lifecycle lock first. Cancel
         // that run too before joining it, so Stop cannot wait on fresh tracking.
-        self.shared.end(reason);
+        self.shared.end(reason, None);
         if let Some(previous) = task.take() {
             let _ = previous.await;
         } else {
@@ -553,6 +595,8 @@ impl Tracker {
         let control = self.shared.control.lock().unwrap();
         if control.steady || control.state.state == "off" {
             None
+        } else if control.trouble {
+            Some("mount_trouble")
         } else if control.pushed {
             Some("pushed")
         } else if control.stepping.is_some() {
@@ -766,6 +810,7 @@ impl Shared {
             && !control.settling
             && !control.pushed
             && !control.stalled
+            && !control.trouble
             && control.measurement.iter().all(Option::is_none)
             && control.stepping.is_none();
         if steady == control.steady {
@@ -795,12 +840,18 @@ impl Shared {
         self.model.lock().unwrap().clone()
     }
 
-    fn end(&self, reason: String) {
+    fn end(&self, reason: String, detail: Option<String>) {
         let model = self.model();
         let mut control = self.control.lock().unwrap();
         let state = &mut control.state;
         if state.state != "off" {
+            let line = match detail.as_deref().filter(|_| reason == "mount_error") {
+                Some(detail) => format!("track ended: {reason}: {detail}"),
+                None => format!("track ended: {reason}"),
+            };
+            self.journal.line(&line);
             state.state = "off";
+            state.ended_detail = detail.filter(|_| reason == "mount_error");
             state.ended_reason = Some(reason);
             state.tracking_offset = [0.0; 2];
         }
@@ -813,6 +864,8 @@ impl Shared {
         control.corrections.clear();
         control.gaps.clear();
         control.pushed = false;
+        control.trouble = false;
+        control.trouble_since = None;
         control.stepping = None;
         self.mark(&mut control);
         for (i, measurement) in control.measurement.iter_mut().enumerate() {
@@ -822,6 +875,55 @@ impl Shared {
         }
         self.cancel
             .send_modify(|generation| *generation = generation.wrapping_add(1));
+    }
+
+    /// Bound one exchange, classifying its failure with the link at that moment.
+    async fn call<T>(
+        &self,
+        call: impl Future<Output = Result<T, tonic::Status>>,
+    ) -> Result<T, Fault> {
+        let words = match timeout(CALL_LIMIT, call).await {
+            Ok(Ok(answer)) => return Ok(answer),
+            Ok(Err(status)) => status.message().to_owned(),
+            Err(_) => "no answer within 1 s".to_owned(),
+        };
+        let status = self.link.status().borrow().clone();
+        if !status.connected
+            || status
+                .last_heartbeat_at
+                .is_none_or(|at| at.elapsed() >= SECOND)
+            || matches!(
+                words.as_str(),
+                "heartbeat required after link loss" | "mount command discarded by Stop"
+            )
+        {
+            Err("link_lost".into())
+        } else {
+            Err(Fault {
+                reason: "mount_error".into(),
+                detail: Some(words),
+                at_once: false,
+            })
+        }
+    }
+
+    /// A failed turn sends nothing else. Only a fully answered turn clears trouble.
+    fn ride_out(&self, fault: Fault) -> Result<(), Fault> {
+        if fault.at_once {
+            return Err(fault);
+        }
+        let mut control = self.control.lock().unwrap();
+        if control.state.state != "tracking" {
+            return Err(fault);
+        }
+        let since = *control.trouble_since.get_or_insert_with(Instant::now);
+        control.trouble = true;
+        self.mark(&mut control);
+        if since.elapsed() >= RIDE_OUT {
+            Err(fault)
+        } else {
+            Ok(())
+        }
     }
 
     fn place(&self, target: &Target, time: f64) -> (f64, f64) {
@@ -1011,20 +1113,14 @@ impl Shared {
         client: &mut MountClient,
         counts: [u32; 2],
         resets: u64,
-    ) -> Result<[i32; 2], String> {
+    ) -> Result<[i32; 2], Fault> {
         let model = self.model();
         loop {
-            let az = client
-                .axis_state(Axis::Azimuth)
-                .await
-                .map_err(|_| "link_lost")?;
+            let az = self.call(client.axis_state(Axis::Azimuth)).await?;
             if az.mount_resets != resets {
                 return Err("the mount was power-cycled".into());
             }
-            let alt = client
-                .axis_state(Axis::Altitude)
-                .await
-                .map_err(|_| "link_lost")?;
+            let alt = self.call(client.axis_state(Axis::Altitude)).await?;
             if alt.mount_resets != resets {
                 return Err("the mount was power-cycled".into());
             }
@@ -1045,7 +1141,7 @@ impl Shared {
         client: &mut MountClient,
         axes: [AxisInfo; 2],
         resets: u64,
-    ) -> Result<[f64; 2], String> {
+    ) -> Result<[f64; 2], Fault> {
         {
             let mut control = self.control.lock().unwrap();
             if control.state.state == "off" {
@@ -1067,7 +1163,7 @@ impl Shared {
                 model.motion.crossing(i, true);
             }
         }
-        client.stop_all().await.map_err(|_| "link_lost")?;
+        self.call(client.stop_all()).await?;
         let counts = axes.map(|a| a.counts_per_revolution);
         let mut current = self.at_rest(client, counts, resets).await?;
         let exit = self.keyhole_exit(target)?;
@@ -1094,10 +1190,7 @@ impl Shared {
                     .motion
                     .moving(i, f64::from(waypoint[i]) - f64::from(current[i]));
                 model.motion.crossing(i, true);
-                client
-                    .goto_axis(axis, waypoint[i])
-                    .await
-                    .map_err(|_| "mount refused the slew")?;
+                self.call(client.goto_axis(axis, waypoint[i])).await?;
             }
             current = self.at_rest(client, counts, resets).await?;
         }
@@ -1176,7 +1269,7 @@ impl Shared {
             if let Some(degrees) = degrees {
                 let model = self.model();
                 if let Err(reason) = model.motion.measured(i, degrees) {
-                    self.end(reason);
+                    self.end(reason, None);
                     return;
                 }
                 model.motion.crossing(i, false);
@@ -1185,7 +1278,7 @@ impl Shared {
     }
 
     /// Serve all live callers together, only from the once-a-second rate task.
-    async fn serve_gaps(&self, movement: &mut MountClient) -> Result<(), String> {
+    async fn serve_gaps(&self, movement: &mut MountClient) -> Result<(), Fault> {
         let senders: Vec<_> = std::mem::take(&mut self.control.lock().unwrap().gaps)
             .into_iter()
             .filter(|sender| !sender.is_closed())
@@ -1315,10 +1408,7 @@ impl Shared {
         if has_pulse {
             for (i, axis) in AXES.into_iter().enumerate() {
                 model.motion.moving(i, pulsed[i]);
-                movement
-                    .rate_axis(axis, pulsed[i])
-                    .await
-                    .map_err(|_| "link_lost")?;
+                self.call(movement.rate_axis(axis, pulsed[i])).await?;
                 began[i] = Instant::now();
             }
             sleep(SUB_STEP_TIME).await;
@@ -1330,10 +1420,7 @@ impl Shared {
         for (i, axis) in AXES.into_iter().enumerate() {
             let rate = commanded(rates[i], direction[i], offset[i] / 3600.0);
             model.motion.moving(i, rate);
-            movement
-                .rate_axis(axis, rate)
-                .await
-                .map_err(|_| "link_lost")?;
+            self.call(movement.rate_axis(axis, rate)).await?;
             if axis == Axis::Azimuth {
                 self.control.lock().unwrap().sent = Some((rate, self.clock.now()));
             }
@@ -1465,7 +1552,7 @@ impl Shared {
         client: &mut MountClient,
         axes: [AxisInfo; 2],
         resets: u64,
-    ) -> Result<(), String> {
+    ) -> Result<(), Fault> {
         let model = self.model();
         let counts = axes.map(|a| a.counts_per_revolution);
         let (from, to, direction) = {
@@ -1479,7 +1566,7 @@ impl Shared {
         let (Some(from), Some(to)) = (from, to) else {
             return Err("stopped".into());
         };
-        client.stop_all().await.map_err(|_| "link_lost")?;
+        self.call(client.stop_all()).await?;
         let mut current = self.at_rest(client, counts, resets).await?;
         let (first, last) = self.step_path(&model, axes, current, direction, &from, &to)?;
         let waypoints = if first == last {
@@ -1496,14 +1583,11 @@ impl Shared {
                     model
                         .motion
                         .moving(i, f64::from(waypoint[i]) - f64::from(current[i]));
-                    client
-                        .goto_axis(axis, waypoint[i])
-                        .await
-                        .map_err(|_| "mount refused the slew")?;
+                    self.call(client.goto_axis(axis, waypoint[i])).await?;
                 }
                 current = self.at_rest(client, counts, resets).await?;
             }
-            Ok::<(), String>(())
+            Ok::<(), Fault>(())
         }
         .await;
         for i in 0..2 {
@@ -1520,10 +1604,10 @@ impl Shared {
         Ok(())
     }
 
-    async fn stop_axis(client: &mut MountClient, axis: Axis) -> Result<(), String> {
-        client.rate_axis(axis, 0.0).await.map_err(|_| "link_lost")?;
+    async fn stop_axis(&self, client: &mut MountClient, axis: Axis) -> Result<(), Fault> {
+        self.call(client.rate_axis(axis, 0.0)).await?;
         loop {
-            let state = client.axis_state(axis).await.map_err(|_| "link_lost")?;
+            let state = self.call(client.axis_state(axis)).await?;
             if !state.moving {
                 return Ok(());
             }
@@ -1537,7 +1621,7 @@ impl Shared {
         i: usize,
         direction: f64,
         degrees: f64,
-    ) -> Result<(), String> {
+    ) -> Result<(), Fault> {
         {
             let mut control = self.control.lock().unwrap();
             control.settling = true;
@@ -1550,22 +1634,20 @@ impl Shared {
         let model = self.model();
         model.motion.moving(i, direction);
         model.motion.crossing(i, true);
-        Self::stop_axis(client, AXES[i]).await?;
-        client
-            .rate_axis(AXES[i], direction * TAKEUP_RATE)
-            .await
-            .map_err(|_| "link_lost")?;
+        self.stop_axis(client, AXES[i]).await?;
+        self.call(client.rate_axis(AXES[i], direction * TAKEUP_RATE))
+            .await?;
         // Acceleration and braking have equal areas about this rectangular
         // pulse. Wait for rest before resuming feed-forward; never interleave
         // the one-second rate refresh with the take-up pulse.
         sleep(Duration::from_secs_f64(degrees / TAKEUP_RATE)).await;
-        Self::stop_axis(client, AXES[i]).await?;
+        self.stop_axis(client, AXES[i]).await?;
         model.motion.moving(i, direction);
         model.motion.crossing(i, false);
         Ok(())
     }
 
-    async fn guard(&self, generation: u64) -> String {
+    async fn guard(&self, generation: u64) -> Fault {
         let mut cancel = self.cancel.subscribe();
         let mut tick = interval(TICK);
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -1575,7 +1657,7 @@ impl Shared {
             }
             let target = self.control.lock().unwrap().state.target.clone();
             if let Some(reason) = target.and_then(|target| self.ending(&target)) {
-                return reason;
+                return reason.into();
             }
             tokio::select! { biased; _ = cancel.changed() => {}, _ = tick.tick() => {} }
         }
@@ -1598,7 +1680,7 @@ impl Shared {
             let mut prepared = [false; 2];
             let mut keyhole_entry = None;
             let mut refresh_at = 0.0;
-            loop {
+            'turn: loop {
                 tokio::select! {
                     biased;
                     _ = self.wake.notified() => {
@@ -1609,9 +1691,14 @@ impl Shared {
                     }
                     _ = second.tick() => {}
                 }
-                let state = match movement.axis_state(Axis::Azimuth).await {
+                let state = match self.call(movement.axis_state(Axis::Azimuth)).await {
                     Ok(state) => state,
-                    Err(_) => return "link_lost".into(),
+                    Err(fault) => {
+                        if let Err(fault) = self.ride_out(fault) {
+                            return fault;
+                        }
+                        continue 'turn;
+                    }
                 };
                 {
                     let mut control = self.control.lock().unwrap();
@@ -1678,7 +1765,7 @@ impl Shared {
                 }
                 let rates = match self.rates(&target, counts) {
                     Ok(rates) => rates,
-                    Err(reason) => return reason,
+                    Err(reason) => return reason.into(),
                 };
                 for i in 0..2 {
                     let next = if rates[i] == 0.0 {
@@ -1715,12 +1802,12 @@ impl Shared {
                                 forecast[i] = None;
                             }
                         } else {
-                            if let Err(reason) = Self::stop_axis(&mut movement, AXES[i]).await {
+                            if let Err(reason) = self.stop_axis(&mut movement, AXES[i]).await {
                                 return reason;
                             }
-                            let state = match movement.axis_state(AXES[i]).await {
+                            let state = match self.call(movement.axis_state(AXES[i])).await {
                                 Ok(s) => s,
-                                Err(_) => return "link_lost".into(),
+                                Err(fault) => return fault,
                             };
                             let expected =
                                 self.positions(&target, counts, self.clock.now()).unwrap();
@@ -1746,9 +1833,14 @@ impl Shared {
                 // use this residual only to measure a settled dead band.
                 for i in 0..2 {
                     if self.control.lock().unwrap().measurement[i].is_some() {
-                        let state = match movement.axis_state(AXES[i]).await {
+                        let state = match self.call(movement.axis_state(AXES[i])).await {
                             Ok(s) => s,
-                            Err(_) => return "link_lost".into(),
+                            Err(fault) => {
+                                if let Err(fault) = self.ride_out(fault) {
+                                    return fault;
+                                }
+                                continue 'turn;
+                            }
                         };
                         let expected = self.positions(&target, counts, self.clock.now()).unwrap();
                         self.control.lock().unwrap().encoder_residual_deg[i] =
@@ -1771,8 +1863,11 @@ impl Shared {
                 for (i, axis) in AXES.into_iter().enumerate() {
                     let rate = commanded(rates[i], direction[i], correction[i]);
                     model.motion.moving(i, rate);
-                    if movement.rate_axis(axis, rate).await.is_err() {
-                        return "link_lost".into();
+                    if let Err(fault) = self.call(movement.rate_axis(axis, rate)).await {
+                        if let Err(fault) = self.ride_out(fault) {
+                            return fault;
+                        }
+                        continue 'turn;
                     }
                     if axis == Axis::Azimuth {
                         self.control.lock().unwrap().sent = Some((rate, self.clock.now()));
@@ -1780,6 +1875,8 @@ impl Shared {
                 }
                 let mut control = self.control.lock().unwrap();
                 control.stalled = false;
+                control.trouble = false;
+                control.trouble_since = None;
                 if control.settling {
                     match control.settle_until {
                         None => control.settle_until = Some(Instant::now() + SETTLE),
@@ -1793,14 +1890,14 @@ impl Shared {
                 self.mark(&mut control);
             }
         };
-        let reason = tokio::select! {
+        let fault = tokio::select! {
             biased;
             reason = self.guard(generation) => reason,
             reason = rates => reason,
         };
         // Publish the ending before StopAll; dropping the selected-out rate
         // future and invalidating the node queue prevents any later refresh.
-        self.end(reason);
+        self.end(fault.reason, fault.detail);
         self.link
             .clone()
             .stop_until_acknowledged(Some(client), stop_deadline())

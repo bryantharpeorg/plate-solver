@@ -1,4 +1,5 @@
 mod backlash;
+mod faults;
 mod here;
 mod here_view;
 mod keyhole;
