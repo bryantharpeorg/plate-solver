@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
-import { postTrack, type ObservingSession } from "../api";
+import { postTrack, type ObservingSession, type SessionTrack } from "../api";
 
+// FR-014's `<why>` for Track's endings, with 015's words for `stopped`.
 const END_REASON: Record<string, string> = {
   stopped: "stopped by the observer",
   link_lost: "the scope link was lost",
+  "halted by a lost link": "the scope link was lost",
+  mount_error: "the mount stopped answering",
   sun_up: "the Sun is up",
+  "halted by the Sun guard": "the Sun is up",
   too_low: "the target is too low",
 };
+
+/** The ending's `<why>`; a `mount_error` carries the mount's own words beside it. */
+function endWhy(track: SessionTrack): string {
+  const reason = track.ended_reason ?? "";
+  const why = END_REASON[reason] ?? reason;
+  return reason === "mount_error" && track.ended_detail ? `${why} (${track.ended_detail})` : why;
+}
 
 /**
  * Whether Track offers Recenter: a push by hand it is holding, and the session's
@@ -32,9 +43,21 @@ export function TrackControl({
   const [error, setError] = useState<string | null>(null);
   const { track } = session;
   useEffect(() => setError(null), [session.target?.id, track?.state, track?.ended_reason]);
-  if (!session.mount?.connected) return null;
   const on = track?.wanted === true && track.state !== "off";
   const target = track?.target ?? session.target;
+  const why = track?.ended_reason !== undefined ? endWhy(track) : undefined;
+  const restarting = track?.state === "restarting" && why !== undefined;
+  const ended = !on && why !== undefined ? `Tracking ended: ${why}.` : undefined;
+  const line = restarting ? `Track restarting after ${why}` : ended;
+  if (!session.mount?.connected) {
+    // 015 FR-017's switch needs a mount; an ending's words do not.
+    if (line === undefined) return null;
+    return (
+      <section aria-label="Track" className="space-y-2">
+        <p role="status">{line}</p>
+      </section>
+    );
+  }
   const change = async (next: boolean) => {
     setPending(true);
     setError(null);
@@ -72,25 +95,29 @@ export function TrackControl({
         )}
         {on && (
           <p role="status">
-            {track?.state === "armed"
-              ? "Track armed · Waiting for GoTo"
-              : track?.state === "keyhole_wait"
-                ? "Waiting at the keyhole"
-                : "Tracking"}{" "}
-            {track?.here ? (
-              <span>
-                {track.here.ra_text} {track.here.dec_text} · {track.here.constellation.name}
-              </span>
+            {restarting ? (
+              `Track restarting after ${why}`
             ) : (
-              <span className="italic">{target?.messier ?? target?.id}</span>
+              <>
+                {track?.state === "armed"
+                  ? "Track armed · Waiting for GoTo"
+                  : track?.state === "keyhole_wait"
+                    ? "Waiting at the keyhole"
+                    : "Tracking"}{" "}
+                {track?.here ? (
+                  <span>
+                    {track.here.ra_text} {track.here.dec_text} · {track.here.constellation.name}
+                  </span>
+                ) : (
+                  <span className="italic">{target?.messier ?? target?.id}</span>
+                )}
+              </>
             )}
           </p>
         )}
       </div>
       {readout && <TrackReadout session={session} />}
-      {!on && track?.ended_reason && (
-        <p role="status">Tracking ended: {END_REASON[track.ended_reason] ?? track.ended_reason}.</p>
-      )}
+      {ended !== undefined && <p role="status">{ended}</p>}
       {error && <p role="alert">{error}</p>}
     </section>
   );

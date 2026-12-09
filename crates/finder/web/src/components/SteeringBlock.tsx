@@ -21,6 +21,12 @@ function Status({ s }: { s: ImagingSteering }) {
         return <p role="status">Exposures paused: the telescope is being moved by hand</p>;
       case "stalled":
         return <p role="status">Exposures paused for a moment: the mount stopped and is being started again</p>;
+      case "mount_trouble":
+        return <p role="status">Exposures paused for a moment: the mount is not answering</p>;
+      case "restarting":
+        return <p role="status">Exposures paused: Track is restarting</p>;
+      case "waiting_for_track":
+        return <p role="status">Exposures paused: waiting for Track to track again</p>;
       case "limit":
         if (s.exposure_s !== undefined)
           return (

@@ -402,10 +402,12 @@ export interface SessionTrackHere {
 
 export interface SessionTrack {
   wanted: boolean;
-  state: "off" | "armed" | "tracking" | "keyhole_wait";
+  state: "off" | "armed" | "tracking" | "keyhole_wait" | "restarting";
   target?: Target;
   here?: SessionTrackHere;
   ended_reason?: string;
+  /** The mount's own words for a `mount_error` ending, while it is the last ending. */
+  ended_detail?: string;
   readout?: {
     rms_arcsec: number;
     field_rotation_deg_per_min: number;
@@ -707,6 +709,8 @@ export interface StackView {
   missing?: ("dark" | "flat" | "bad_pixels")[];
   focus_median_arcsec?: number;
   preview?: string;
+  /** Why no sub is taken while Track ends or restarts (073 FR-014). */
+  paused?: { reason: string; words: string };
   ended_reason?: "stopped" | "camera" | "count";
   error?: string;
   files?: { fits?: string; png?: string; json: string };

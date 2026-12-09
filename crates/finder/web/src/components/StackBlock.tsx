@@ -103,6 +103,7 @@ export function StackBlock({
       )}
       {running && stack && (
         <>
+          {stack.paused && <p role="status">{stack.paused.words}</p>}
           <p role="status">{`Stacking · ${stack.stacked} of ${stack.taken} subs stacked · ${exposure(stack.exposure_s)} of exposure`}</p>
           {dropped > 0 && <p className="quiet">{`Dropped ${dropped}: ${parts}`}</p>}
           {!!stack.missing?.length && (
