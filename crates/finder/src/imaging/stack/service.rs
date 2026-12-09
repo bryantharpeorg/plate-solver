@@ -29,7 +29,7 @@ use crate::{
         steering::{ExposureAsk, Verdict},
         Imaging, ImagingView, Lease, Refusal, SettingsEdit,
     },
-    session::Clock,
+    session::{Clock, PausedView},
 };
 
 /// The name a stack holds the imaging camera's lease under.
@@ -181,6 +181,9 @@ pub struct FilesView {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct StackView {
+    /// Why this stack waits for Track after a fault; absent at other times.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<PausedView>,
     /// `stacking` or `ended`.
     pub state: &'static str,
     pub id: String,
@@ -472,6 +475,7 @@ impl Stacker {
         };
         lease.save_in(&format!("runs/{id}/subs"));
         let view = StackView {
+            paused: None,
             state: "stacking",
             id,
             started_at,
@@ -638,11 +642,16 @@ impl Stacker {
     }
 
     pub fn view(&self) -> Option<StackView> {
-        self.counts
+        let mut view = self
+            .counts
             .lock()
             .expect("stack counts")
             .as_ref()
-            .map(|run| run.view.clone())
+            .map(|run| run.view.clone())?;
+        if view.state == "stacking" {
+            view.paused = self.imaging.steering().paused();
+        }
+        Some(view)
     }
 
     /// The latest stack's mean; None before a sub is stacked.
@@ -810,6 +819,15 @@ impl Stacker {
         mut stopping: watch::Receiver<bool>,
     ) {
         let steering = self.imaging.steering();
+        let session = self
+            .imaging
+            .state
+            .lock()
+            .expect("imaging state")
+            .session
+            .as_ref()
+            .map(|session| Arc::downgrade(&session.0));
+        steering.set_session(session);
         let _hold = steering.hold();
         let view = self.imaging.view();
         // A camera that stopped being ready has no ask; its take below refuses.

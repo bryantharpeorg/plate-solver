@@ -20,6 +20,7 @@ use crate::{
     api,
     imaging::{focus::run::FocusAsk, stack::service::StartRequest, ImagingView, Lease},
     model::separation,
+    session::track_words,
     targets, AppState,
 };
 
@@ -224,7 +225,21 @@ impl MountSteps for ConsoleMount {
                     Some("too_low") => Ending::TooLow,
                     _ => Ending::MountFailed(reason.unwrap_or("tracking ended").into()),
                 };
-                MountState::Ended(ending)
+                if matches!(ending, Ending::LinkLost | Ending::MountFailed(_)) {
+                    let reason = reason.unwrap_or("tracking ended");
+                    let (why, advice) = track_words(reason, track.ended_detail.as_deref());
+                    let mut words = format!("Track ended: {why}.");
+                    if let Some(advice) = advice {
+                        words.push(' ');
+                        words.push_str(advice);
+                    }
+                    MountState::Paused {
+                        reason: reason.into(),
+                        words,
+                    }
+                } else {
+                    MountState::Ended(ending)
+                }
             }
             _ => {
                 drop(memory);

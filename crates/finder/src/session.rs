@@ -208,6 +208,45 @@ pub struct TrackView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub here: Option<HereView>,
 }
+/// Why a stack is waiting for Track, shared by the page and MCP views.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PausedView {
+    pub reason: String,
+    pub words: String,
+}
+
+/// Whether the last tracked sub may be followed by another exposure.
+pub enum TrackPause {
+    /// Track is tracking and steady.
+    Tracking,
+    /// The observer explicitly turned Track off; untracked subs may go on.
+    Released,
+    /// Wait for Track, with public words only during a restart or after an end.
+    Waiting(Option<PausedView>),
+}
+
+/// Observer words for a Track ending, and the advice for going on afterwards.
+pub fn track_words(reason: &str, detail: Option<&str>) -> (String, Option<&'static str>) {
+    let why = match reason {
+        "link_lost" | "halted by a lost link" => "the scope link was lost".into(),
+        "mount_error" => detail.map_or_else(
+            || "the mount stopped answering".into(),
+            |detail| format!("the mount stopped answering ({detail})"),
+        ),
+        "sun_up" | "halted by the Sun guard" => "the Sun is up".into(),
+        "too_low" => "the target is too low".into(),
+        _ => reason.to_owned(),
+    };
+    let advice = if reason.contains("power-cycled") {
+        Some("Sync again, then turn Track on to go on.")
+    } else if matches!(reason, "sun_up" | "halted by the Sun guard" | "too_low") {
+        None
+    } else {
+        Some("Turn Track on to go on.")
+    };
+    (why, advice)
+}
+
 /// Where a Track request takes its place, including a re-check of a here run.
 enum Source {
     /// The session's selected target.
@@ -1124,6 +1163,60 @@ impl Session {
         self.tracker()
             .filter(|tracker| tracker.state().state != "off")
             .map(|tracker| tracker as Arc<dyn crate::imaging::steering::Steered>)
+    }
+
+    /// Read the exposure rule even when Track has ended or is arming a GoTo.
+    pub fn track_pause(&self) -> TrackPause {
+        let values = self.values.lock().expect("observing session");
+        let Some(track) = &values.track else {
+            return TrackPause::Waiting(None);
+        };
+        if track.armed {
+            return TrackPause::Waiting(None);
+        }
+        let tracker = track.tracker.as_ref().map(|tracker| tracker.state());
+        let state = tracker.as_ref().map_or("off", |tracker| tracker.state);
+        if state == "tracking"
+            && track
+                .tracker
+                .as_ref()
+                .is_some_and(|tracker| tracker.steady())
+        {
+            return TrackPause::Tracking;
+        }
+        let reason = tracker
+            .as_ref()
+            .and_then(|tracker| tracker.ended_reason.as_deref())
+            .or(track.ended_reason.as_deref());
+        // A start also stops the old tracker. Only the observer's off releases
+        // exposures through that stop and the GoTo that can follow it.
+        if reason == Some("stopped") && !track.wanted {
+            return TrackPause::Released;
+        }
+        let paused = reason
+            .filter(|_| matches!(state, "restarting" | "off"))
+            .filter(|reason| *reason != "stopped")
+            .map(|reason| {
+                let detail = tracker
+                    .as_ref()
+                    .and_then(|tracker| tracker.ended_detail.as_deref());
+                let (why, advice) = track_words(reason, detail);
+                let words = if state == "restarting" {
+                    format!("Track is restarting after {why}.")
+                } else {
+                    let mut words = format!("Track ended: {why}.");
+                    if let Some(advice) = advice {
+                        words.push(' ');
+                        words.push_str(advice);
+                    }
+                    words
+                };
+                PausedView {
+                    reason: reason.into(),
+                    words,
+                }
+            });
+        TrackPause::Waiting(paused)
     }
 
     /// Check today's guards and the pointability of the requested Track place.

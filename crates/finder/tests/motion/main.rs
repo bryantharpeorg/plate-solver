@@ -41,4 +41,5 @@ mod steering_stack;
 mod steering_steady;
 mod steering_unsteady;
 mod stop;
+mod track_pause;
 mod tracking;
