@@ -135,6 +135,18 @@ export function TrackReadout({ session }: { session: ObservingSession }) {
         <dt className="text-ink-2">Tracking error (RMS, last minute)</dt>
         <dd>{Math.round(readout.rms_arcsec)}″</dd>
       </div>
+      {readout.distance_arcsec !== undefined && (
+        <div>
+          <dt className="text-ink-2">Distance (last minute)</dt>
+          <dd>{readout.distance_arcsec.toFixed(1)}″</dd>
+        </div>
+      )}
+      {readout.scatter_arcsec !== undefined && (
+        <div>
+          <dt className="text-ink-2">Scatter (last minute)</dt>
+          <dd>{readout.scatter_arcsec.toFixed(1)}″</dd>
+        </div>
+      )}
       <div>
         <dt className="text-ink-2">Field rotation</dt>
         <dd>{readout.field_rotation_deg_per_min.toFixed(2)}°/min</dd>

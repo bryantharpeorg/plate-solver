@@ -412,6 +412,14 @@ export interface SessionTrack {
     rms_arcsec: number;
     field_rotation_deg_per_min: number;
     longest_exposure_s?: number | "no limit";
+    /** The mean pointing offset's length over the last minute (074 FR-025). */
+    distance_arcsec?: number;
+    /** The RMS about that mean over the last minute (074 FR-025). */
+    scatter_arcsec?: number;
+    /** The finder camera's frame-to-frame noise, once measured. */
+    noise_arcsec?: number;
+    dead_zone_arcsec?: number;
+    tracking_offset?: [number, number];
   };
   /** The push by hand Track is holding, absent unless it is moving or followed. */
   push?: SessionTrackPush;
@@ -711,6 +719,8 @@ export interface StackView {
   preview?: string;
   /** Why no sub is taken while Track ends or restarts (073 FR-014). */
   paused?: { reason: string; words: string };
+  /** The subs were shortened to keep corner stars round (074 FR-026). */
+  shortened?: { asked_s: number; taken_s: number };
   ended_reason?: "stopped" | "camera" | "count";
   error?: string;
   files?: { fits?: string; png?: string; json: string };
