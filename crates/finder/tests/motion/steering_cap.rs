@@ -418,3 +418,35 @@ async fn tuning_changes_the_rate_and_step_shares_and_reaches_the_trait() {
     assert!((step.north_arcsec - 16.0).abs() <= 0.2, "{step:?}");
     rig.tracker.stop("stopped").await;
 }
+
+// 074 US5-S1: the test's horizon rotation at now, each whole minute and the
+// span's end is the oracle, within relative_close's one part in a million.
+// Fractional-minute spans also require the endpoint, beyond the minute grid.
+#[tokio::test(start_paused = true)]
+async fn the_stack_span_limit_samples_its_own_minutes_and_endpoint() {
+    let rig = Rig::new(targets::find("M42").unwrap().clone()).await;
+    let turn = 2.0 / 618f64.hypot(411.0);
+    let now = rig.now();
+    let steered: &dyn Steered = rig.tracker.as_ref();
+    for span_s in [0.0, 31.0, 89.0, 600.0] {
+        let expected = (0..=(span_s / 60.0) as u32)
+            .map(|minute| f64::from(minute) * 60.0)
+            .chain(std::iter::once(span_s))
+            .map(|offset| turn / rotation(&rig.target, now + offset).abs())
+            .fold(f64::INFINITY, f64::min);
+        let actual = rig.tracker.longest_exposure_over_s(turn, span_s).unwrap();
+        relative_close(actual, expected);
+        assert_eq!(steered.longest_exposure_over_s(turn, span_s), Some(actual));
+        assert!(actual > rig.tracker.longest_exposure_ahead_s(turn).unwrap());
+    }
+    assert_eq!(
+        rig.tracker.longest_exposure_over_s(turn, 3600.0),
+        rig.tracker.longest_exposure_ahead_s(turn)
+    );
+    assert_eq!(
+        steered.longest_exposure_over_s(turn, 3600.0),
+        steered.longest_exposure_ahead_s(turn)
+    );
+    rig.tracker.stop("stopped").await;
+    assert_eq!(rig.tracker.longest_exposure_over_s(turn, 600.0), None);
+}
