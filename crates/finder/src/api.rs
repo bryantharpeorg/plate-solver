@@ -47,7 +47,12 @@
 //! ended_detail?, readout?, push?, here?}` after the first accepted Track-on request. `here`
 //! gives the held place and its constellation for a run asked with `here`.
 //! `state` is `armed` or the tracker's stable state name. The readout contains
-//! `rms_arcsec` over the last 60 seconds and `field_rotation_deg_per_min`;
+//! `rms_arcsec` over the last 60 seconds of live pointing errors, `distance_arcsec`,
+//! the length of their mean, and `scatter_arcsec`, their RMS about it, so a steady
+//! offset reads as distance and not as scatter; `noise_arcsec`, the finder camera's
+//! frame-to-frame noise, once measured; `dead_zone_arcsec`; and `tracking_offset`,
+//! the rate Track adds to each of the mount's two axes, in arcseconds a second,
+//! and `field_rotation_deg_per_min`;
 //! `longest_exposure_s` is added with an imaging camera, as seconds or `"no limit"` for one pixel of
 //! corner smear. Tracking is off at every binary start and is never persisted.
 //!

@@ -128,6 +128,17 @@ pub enum ExposureView {
 pub struct TrackingReadout {
     /// Root mean square of the last 60 seconds of pointing errors, in arcseconds.
     pub rms_arcsec: f64,
+    /// Length of the mean east and north error over the last 60 seconds, in arcseconds.
+    pub distance_arcsec: f64,
+    /// RMS of the last 60 seconds of pointing errors about that mean, in arcseconds.
+    pub scatter_arcsec: f64,
+    /// The finder camera's frame-to-frame noise, absent until measured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub noise_arcsec: Option<f64>,
+    /// The dead zone the tracker is using, in arcseconds.
+    pub dead_zone_arcsec: f64,
+    /// The rate Track adds to each of the mount's two axes, in arcseconds a second.
+    pub tracking_offset: [f64; 2],
     /// Signed field rotation at the tracked target, in degrees per minute.
     pub field_rotation_deg_per_min: f64,
     /// Absent until an imaging camera is set.
@@ -323,18 +334,35 @@ impl TrackRun {
             let rate =
                 ephemeris::altaz_rates_from_alt_az(site.lat_deg, alt, az).field_rotation_deg_per_h;
             let samples: Vec<_> = t.samples.iter().filter(|s| time - s.time <= 60.0).collect();
-            let rms = if samples.is_empty() {
-                0.0
+            let (rms, distance, scatter) = if samples.is_empty() {
+                (0.0, 0.0, 0.0)
             } else {
-                (samples
+                let count = samples.len() as f64;
+                let mean_east = samples.iter().map(|s| s.east_arcsec).sum::<f64>() / count;
+                let mean_north = samples.iter().map(|s| s.north_arcsec).sum::<f64>() / count;
+                let rms = (samples
                     .iter()
                     .map(|s| s.east_arcsec.powi(2) + s.north_arcsec.powi(2))
                     .sum::<f64>()
-                    / samples.len() as f64)
-                    .sqrt()
+                    / count)
+                    .sqrt();
+                let scatter = (samples
+                    .iter()
+                    .map(|s| {
+                        (s.east_arcsec - mean_east).powi(2) + (s.north_arcsec - mean_north).powi(2)
+                    })
+                    .sum::<f64>()
+                    / count)
+                    .sqrt();
+                (rms, mean_east.hypot(mean_north), scatter)
             };
             Some(TrackingReadout {
                 rms_arcsec: rms,
+                distance_arcsec: distance,
+                scatter_arcsec: scatter,
+                noise_arcsec: t.noise_arcsec,
+                dead_zone_arcsec: t.dead_zone_arcsec,
+                tracking_offset: t.tracking_offset,
                 field_rotation_deg_per_min: rate / 60.0,
                 longest_exposure_s: values.imaging_camera.map(|camera| {
                     match ephemeris::longest_exposure(

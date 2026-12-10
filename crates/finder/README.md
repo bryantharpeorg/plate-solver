@@ -601,10 +601,14 @@ settling as at a start. It journals `track restarted after <reason>` on recovery
 or `track not restarted: <reason> lasted 10 s` and stays off after the window.
 Track off, Stop, a power cycle, the Sun guard or the minimum altitude ends the
 restart for good. While tracking, the
-readout reports `rms_arcsec` over the last 60 s of live pointing errors and
-`field_rotation_deg_per_min` at the target; while Track follows a push by hand,
-the readout's field rotation and longest exposure are computed at the place
-followed. While the telescope is pushed by hand, session reads carry `track.push`:
+readout reports `rms_arcsec` over the last 60 s of live pointing errors,
+`distance_arcsec`, the length of their mean, and `scatter_arcsec`, their RMS about
+it, so a steady offset reads as distance and not as scatter; `noise_arcsec`, the
+finder camera's frame-to-frame noise, once measured; `dead_zone_arcsec`; and
+`tracking_offset`, the rate Track adds to each of the mount's two axes, in
+arcseconds a second, and `field_rotation_deg_per_min` at the target; while Track
+follows a push by hand, the readout's field rotation and longest exposure are
+computed at the place followed. While the telescope is pushed by hand, session reads carry `track.push`:
 `{"state":"moving"}` while it moves, or
 `{"state":"following","ra_deg":…,"dec_deg":…,"at":…}` once Track holds the place
 followed; the key is omitted once the push ends with Track. Uploaded frames never
