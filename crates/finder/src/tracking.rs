@@ -34,14 +34,12 @@ const CALL_LIMIT: Duration = SECOND;
 const RIDE_OUT: Duration = Duration::from_secs(3);
 /// Maximum time after a mount or scope-link ending in which Track may restart.
 const RESTART_WITHIN: Duration = Duration::from_secs(10);
-/// Bound the console's startup recovery, including its wait for fresh solves.
-const STARTUP_RECOVERY_WITHIN: Duration = Duration::from_secs(30);
 /// Tube settling after first rates, a take-up or a keyhole pass.
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const PROPORTIONAL_GAIN: f64 = 0.6;
 /// The fastest the finder camera's proportional correction may move the
-/// telescope on the sky, in arcseconds per second.
+/// telescope on the sky once Track has held its place, in arcseconds per second.
 const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;
 const INTEGRAL_TIME_S: f64 = 60.0;
 const DEADBAND_ARCSEC: f64 = 10.0;
@@ -147,18 +145,14 @@ impl Default for State {
     }
 }
 
-/// Recovery loads the tracking flank, then corrects its fresh solved landing.
-enum Recovery {
-    Load,
-    First,
-    Last,
-}
-
 #[derive(Default)]
 struct Control {
     state: State,
     previous_pointing: Option<f64>,
     proportional: [f64; 2],
+    /// A pointing has been inside 015's deadband since this hold began.
+    /// Starts and restarts rebuild Control; a followed push clears it below.
+    has_held: bool,
     proportional_until: f64,
     measurement: [Option<Measurement>; 2],
     encoder_residual_deg: [f64; 2],
@@ -200,9 +194,6 @@ struct Control {
     /// The place a nudge moved Track's hold from, while its step is to be made or being
     /// made (055).
     stepping: Option<Target>,
-    /// After a new hold's first recovery step loads the gears, use one fresh
-    /// solve to remove the unmeasured play's displacement on that flank.
-    recovery: Option<Recovery>,
     /// Until this console time, no live pointing feeds the loop and no push is checked:
     /// a step is made, and 1 s plus `SETTLE` pass after it (055).
     quiet_until: f64,
@@ -404,7 +395,6 @@ impl Tracker {
         state.checks_push = state.state == "tracking"
             && control.measurement[0].is_none()
             && control.measurement[1].is_none()
-            && control.recovery.is_none()
             && control.stepping.is_none()
             && now >= control.quiet_until;
         state
@@ -416,46 +406,6 @@ impl Tracker {
     /// every five seconds. Both solved frames and simulator pointings use this path.
     pub fn pointing(&self, east_arcsec: f64, north_arcsec: f64) {
         self.shared.pointing(east_arcsec, north_arcsec);
-    }
-
-    /// Load the tracking flank for a console hold, then correct one fresh solve
-    /// and optionally wait for settling. Recovery ends within 30 s even without solves.
-    /// The low-level rate loop can also be used without the console's live solves.
-    pub(crate) async fn recover_hold(&self, wait: bool) {
-        {
-            let mut control = self.shared.control.lock().unwrap();
-            if control.state.state != "tracking" {
-                return;
-            }
-            control.recovery = Some(Recovery::Load);
-            self.shared.mark(&mut control);
-        }
-        let shared = self.shared.clone();
-        let recover = async move {
-            let recovered = async {
-                loop {
-                    {
-                        let control = shared.control.lock().unwrap();
-                        if control.steady || control.state.state != "tracking" {
-                            return;
-                        }
-                    }
-                    sleep(TICK).await;
-                }
-            };
-            if timeout(STARTUP_RECOVERY_WITHIN, recovered).await.is_err() {
-                let mut control = shared.control.lock().unwrap();
-                // A solve arriving after the bound feeds the normal capped loop;
-                // it must not start a long-delayed recovery excursion.
-                control.recovery = None;
-                shared.mark(&mut control);
-            }
-        };
-        if wait {
-            recover.await;
-        } else {
-            tokio::spawn(recover);
-        }
     }
 
     /// Hold this J2000 place in place of the target from the rate loop's next
@@ -474,6 +424,7 @@ impl Tracker {
         };
         target.hold(ra_deg, dec_deg, self.shared.clock.now());
         control.followed = true;
+        control.has_held = false;
         forget(&mut control, self.shared.clock.now());
         self.shared.mark(&mut control);
         Ok(())
@@ -661,8 +612,6 @@ impl Tracker {
             Some("mount_trouble")
         } else if control.pushed {
             Some("pushed")
-        } else if control.recovery.is_some() {
-            Some("starting")
         } else if control.stepping.is_some() {
             Some("nudged")
         } else if control.measurement.iter().any(Option::is_some) {
@@ -828,34 +777,8 @@ impl Shared {
             }
             return;
         }
-        if matches!(control.recovery, Some(Recovery::Load)) {
-            control.recovery = Some(Recovery::First);
-            control.stepping = Some(moved(
-                &control.state.target.as_ref().unwrap().at(time),
-                east_arcsec,
-                north_arcsec,
-            ));
-            self.mark(&mut control);
-            // Recovery withholds proportional steering, but this fresh solve
-            // still observes the backlash on the original measurement terms.
-            drop(control);
-            self.settle(time, east_arcsec, north_arcsec);
-            return;
-        }
-        if matches!(control.recovery, Some(Recovery::First)) {
-            control.recovery = None;
-            if east_arcsec.hypot(north_arcsec) >= DEADBAND_ARCSEC {
-                control.recovery = Some(Recovery::Last);
-                control.stepping = Some(moved(
-                    &control.state.target.as_ref().unwrap().at(time),
-                    east_arcsec,
-                    north_arcsec,
-                ));
-                self.mark(&mut control);
-                drop(control);
-                self.settle(time, east_arcsec, north_arcsec);
-                return;
-            }
+        if east_arcsec.hypot(north_arcsec) < DEADBAND_ARCSEC {
+            control.has_held = true;
         }
         if control.subs.is_none() {
             let Control {
@@ -863,6 +786,7 @@ impl Shared {
                 previous_pointing,
                 proportional,
                 proportional_until,
+                has_held,
                 lapsed,
                 steady,
                 held,
@@ -891,12 +815,18 @@ impl Shared {
                         }
                     }
                 }
-                let (_, elevation) = self.axis_frame(target, time);
-                let speed = (proportional[0] * elevation.cos()).hypot(proportional[1]);
-                if speed > CORRECTION_LIMIT_ARCSEC_PER_S {
-                    let scale = CORRECTION_LIMIT_ARCSEC_PER_S / speed;
-                    for rate in proportional {
-                        *rate *= scale;
+                // The owner's rule: first catch the hold with 015's unchanged
+                // correction, after a start, restart or followed push. Once a
+                // pointing is inside its deadband, cap every later correction,
+                // including a newly measured aim. The lapsed step stays unchanged.
+                if *has_held {
+                    let (_, elevation) = self.axis_frame(target, time);
+                    let speed = (proportional[0] * elevation.cos()).hypot(proportional[1]);
+                    if speed > CORRECTION_LIMIT_ARCSEC_PER_S {
+                        let scale = CORRECTION_LIMIT_ARCSEC_PER_S / speed;
+                        for rate in proportional {
+                            *rate *= scale;
+                        }
                     }
                 }
             }
@@ -919,7 +849,6 @@ impl Shared {
     fn mark(&self, control: &mut Control) {
         let steady = control.state.state == "tracking"
             && !control.settling
-            && control.recovery.is_none()
             && !control.pushed
             && !control.stalled
             && !control.trouble
@@ -984,7 +913,6 @@ impl Shared {
         control.trouble = false;
         control.trouble_since = None;
         control.stepping = None;
-        control.recovery = None;
         self.mark(&mut control);
         for (i, measurement) in control.measurement.iter_mut().enumerate() {
             if measurement.take().is_some() {
@@ -1717,14 +1645,7 @@ impl Shared {
         control.quiet_until = self.clock.now() + 1.0 + SETTLE.as_secs_f64();
         control.settling = true;
         control.settle_until = None;
-        control.cause = if control.recovery.is_some() {
-            "starting"
-        } else {
-            "nudged"
-        };
-        if matches!(control.recovery, Some(Recovery::Last)) {
-            control.recovery = None;
-        }
+        control.cause = "nudged";
         self.mark(&mut control);
         Ok(())
     }
@@ -1836,7 +1757,7 @@ impl Shared {
         let rates = async {
             let mut second = interval(SECOND);
             second.set_missed_tick_behavior(MissedTickBehavior::Skip);
-            let mut direction = self.control.lock().unwrap().direction;
+            let mut direction = [0.0_f64; 2];
             let mut forecast = [None; 2];
             let mut prepared = [false; 2];
             let mut keyhole_entry = None;
@@ -2131,30 +2052,18 @@ impl Shared {
                 }
                 let mut target = control.state.target.clone()?;
                 let p = control.restart_pointing?;
-                let distance = p.east_arcsec.hypot(p.north_arcsec);
-                let stepping = if distance > PUSH_THRESHOLD_DEG * 3600.0 {
+                if p.east_arcsec.hypot(p.north_arcsec) > PUSH_THRESHOLD_DEG * 3600.0 {
                     let (ra, dec) = target.place(p.time);
                     target.hold(
                         (ra + p.east_arcsec / (3600.0 * dec.to_radians().cos())).rem_euclid(360.0),
                         dec + p.north_arcsec / 3600.0,
                         p.time,
                     );
-                    None
-                } else if distance >= DEADBAND_ARCSEC {
-                    // Re-establish the tracking flank using the existing guarded
-                    // step. Unknown play can shift this first landing; the next
-                    // fresh solve finishes recovery on the now-loaded flank.
-                    Some(moved(&target.at(p.time), p.east_arcsec, p.north_arcsec))
-                } else {
-                    None
-                };
+                }
                 let reason = control.state.ended_reason.clone()?;
                 *control = Control {
                     counts: axes.map(|a| a.counts_per_revolution),
                     axes: Some(axes),
-                    direction: control.direction,
-                    recovery: stepping.as_ref().map(|_| Recovery::First),
-                    stepping,
                     settling: true,
                     cause: "starting",
                     unsteady: VecDeque::from([(f64::NEG_INFINITY, None)]),
@@ -2199,7 +2108,6 @@ fn restartable(reason: &str) -> bool {
 /// lapse and a push by hand. Errors measured at the old place, or steps held for it,
 /// would steer back toward it by up to 30 arcseconds a gap (036 FR-011).
 fn forget(control: &mut Control, now: f64) {
-    control.recovery = None;
     control.proportional = [0.0; 2];
     control.previous_pointing = None;
     control.state.samples.clear();

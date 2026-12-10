@@ -1320,29 +1320,6 @@ impl Session {
         goto: Arc<crate::goto::GoTo>,
         here: bool,
     ) -> Result<(), String> {
-        self.start_tracking_with_recovery(clock, link, goto, here, true)
-            .await
-    }
-
-    /// The imaging run's repoint starts recovery without waiting for fresh frames.
-    pub(crate) async fn repoint_tracking(
-        self: &Arc<Self>,
-        clock: Arc<dyn Clock>,
-        link: Arc<link::LinkManager>,
-        goto: Arc<crate::goto::GoTo>,
-    ) -> Result<(), String> {
-        self.start_tracking_with_recovery(clock, link, goto, false, false)
-            .await
-    }
-
-    async fn start_tracking_with_recovery(
-        self: &Arc<Self>,
-        clock: Arc<dyn Clock>,
-        link: Arc<link::LinkManager>,
-        goto: Arc<crate::goto::GoTo>,
-        here: bool,
-        wait_for_recovery: bool,
-    ) -> Result<(), String> {
         let _gate = self.track_gate.lock().await;
         if here
             && goto
@@ -1381,7 +1358,7 @@ impl Session {
         }
         {
             let mut values = self.values.lock().expect("observing session");
-            if let Some(aim) = values.held_aim.take() {
+            if let Some(aim) = values.held_aim {
                 let next = values.with_measured_aim(aim, clock.now());
                 if let Some(path) = &self.state_file {
                     write_state(path, &next).map_err(|error| error.to_string())?;
@@ -1454,9 +1431,7 @@ impl Session {
             values.track_generation
         };
         if !armed {
-            return self
-                .begin_tracking(generation, clock, link, Some(wait_for_recovery))
-                .await;
+            return self.begin_tracking(generation, clock, link).await;
         }
         let session = Arc::downgrade(self);
         tokio::spawn(async move {
@@ -1477,7 +1452,7 @@ impl Session {
                 }
                 if let Some(progress) = goto.progress() {
                     if progress.state == "done" {
-                        let _ = session.begin_tracking(generation, clock, link, None).await;
+                        let _ = session.begin_tracking(generation, clock, link).await;
                         return;
                     }
                     if matches!(progress.state, "failed" | "halted") {
@@ -1497,7 +1472,6 @@ impl Session {
         generation: u64,
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
-        recovery: Option<bool>,
     ) -> Result<(), String> {
         let result = async {
             // Re-check a here run's own place after braking the old tracker:
@@ -1534,15 +1508,7 @@ impl Session {
                 track.tracker = Some(tracker.clone());
                 track.target.clone()
             };
-            tracker
-                .start_with_resets(target, self.mount_resets())
-                .await?;
-            // The GoTo's guarded approach already loaded the gears. Another
-            // loading step would pull its accepted landing away from the target.
-            if let Some(wait) = recovery {
-                tracker.recover_hold(wait).await;
-            }
-            Ok::<(), String>(())
+            tracker.start_with_resets(target, self.mount_resets()).await
         }
         .await;
         if let Err(reason) = &result {
@@ -1754,8 +1720,6 @@ impl Session {
                 } else if now - since >= PUSH_SETTLE_S
                     && tracker.follow(pointing.ra_deg, pointing.dec_deg).is_ok()
                 {
-                    // The motors kept tracking during the hand push, so the
-                    // gears already bear on the tracking flank. Reuse it.
                     self.edit_push(generation, |run| {
                         run.push = Push::Following {
                             ra_deg: pointing.ra_deg,

@@ -364,58 +364,6 @@ fn relation_mark_survives_reload_and_is_cleared_by_a_tap_or_reset() {
     assert!(stored().get("aim_from_relation").is_none());
 }
 
-// Operator-approved restart recovery: its gear-loading and fresh-solve steps
-// are still starting, with no false push. The unchanged 073 oracle is the
-// simulator's true place within 60″ of M42 from 30 s after resuming.
-#[tokio::test(start_paused = true)]
-async fn restart_recovery_stays_starting_until_steady_and_does_not_read_a_push() {
-    for heartbeat_loss in [true, false] {
-        let rig = crate::support::faults::Rig::tracking_m42().await;
-        let began = rig.now();
-        if heartbeat_loss {
-            rig.controls.set_unresponsive(true);
-        } else {
-            rig.mount.set_answering(false);
-        }
-        loop {
-            let view = rig.view().await;
-            if view["track"]["state"] == "restarting" {
-                break;
-            }
-            assert!(rig.now() - began <= 6.0, "{view}");
-            rig.tick().await;
-        }
-        while rig.now() - began < if heartbeat_loss { 2.0 } else { 6.0 } {
-            rig.tick().await;
-        }
-        rig.controls.set_unresponsive(false);
-        rig.mount.set_answering(true);
-        loop {
-            let view = rig.view().await;
-            if view["track"]["state"] == "tracking" {
-                break;
-            }
-            assert!(rig.now() - began <= 15.0, "{view}");
-            rig.tick().await;
-        }
-        let tracker = rig.state.session().tracker().unwrap();
-        for i in 0..=350 {
-            let view = rig.view().await;
-            assert_eq!(view["track"]["state"], "tracking", "{view}");
-            assert!(view["track"].get("push").is_none(), "{view}");
-            if !tracker.steady() {
-                assert_eq!(tracker.pause(), Some("starting"), "{view}");
-            }
-            if i >= 300 {
-                let off = distance(rig.true_place(), m42());
-                assert!(off <= 60.0, "{off} arcsec from M42 after recovery");
-            }
-            rig.tick().await;
-        }
-        assert!(tracker.steady(), "restart recovery never became steady");
-    }
-}
-
 /// A centred, stopped mount with its real, unpreloaded simulator gears.
 async fn ready_to_track() -> crate::support::goto::Rig {
     let rig = crate::support::goto::Rig::new(crate::support::goto::START, 50.0, 120.0, true).await;
@@ -431,56 +379,31 @@ async fn ready_to_track() -> crate::support::goto::Rig {
     panic!("no centred live solve: {}", rig.view().await);
 }
 
-// Operator decision: Track on (including Here, shared with MCP) waits for
-// its guarded startup recovery and a fresh solve, then permits a subs claim.
+// Owner's replacement rule: Track on and Here start the ordinary rate loop,
+// even without fresh frames; neither waits for a recovery or sends a GoTo.
 #[tokio::test(start_paused = true)]
-async fn track_on_answers_after_startup_recovery() {
+async fn centred_track_on_without_frames_answers_without_recovery() {
     for here in [false, true] {
         let rig = ready_to_track().await;
-        let began = rig.now();
-        let (status, answer) = super::nudge::write(
-            &rig.app,
-            "POST",
-            "/api/track",
-            json!({"on": true, "here": here}),
+        rig.controls.stop_frames();
+        for _ in 0..10 {
+            rig.tick().await;
+        }
+        let (status, answer) = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            super::nudge::write(
+                &rig.app,
+                "POST",
+                "/api/track",
+                json!({"on": true, "here": here}),
+            ),
         )
-        .await;
+        .await
+        .expect("centred Track on waited for recovery");
         assert_eq!(status, 200, "{answer}");
         assert_eq!(answer["track"]["state"], "tracking", "{answer}");
         assert!(answer.get("goto").is_none(), "{answer}");
-        let tracker = rig.state.session().tracker().unwrap();
-        assert!(tracker.steady(), "answered before recovery: {answer}");
-        assert!(rig.now() - began <= 30.1, "startup exceeded its 30 s bound");
-        tracker.gap().await;
-        assert!(tracker.steered_by_subs(), "startup prevented a subs claim");
     }
-}
-
-// Operator decision: no fresh solve must not hang Track on. The injected
-// clock bounds its wait at 30 s, within one 100 ms polling interval.
-#[tokio::test(start_paused = true)]
-async fn track_on_without_fresh_frames_answers_at_the_recovery_bound() {
-    let rig = ready_to_track().await;
-    rig.controls.stop_frames();
-    // Drain the frame already exposed before stopping the camera.
-    for _ in 0..10 {
-        rig.tick().await;
-    }
-    let began = rig.now();
-    let (status, answer) = tokio::time::timeout(
-        std::time::Duration::from_secs_f64(30.1),
-        super::nudge::write(&rig.app, "POST", "/api/track", json!({"on": true})),
-    )
-    .await
-    .expect("Track on hung without a fresh solve");
-    assert_eq!(status, 200, "{answer}");
-    assert_eq!(answer["track"]["state"], "tracking", "{answer}");
-    let elapsed = rig.now() - began;
-    assert!((30.0..=30.1).contains(&elapsed), "waited {elapsed} s");
-    assert_ne!(
-        rig.state.session().tracker().unwrap().pause(),
-        Some("starting")
-    );
 }
 
 // The GoTo's guarded approach already loads the gears: startup must not make
@@ -505,4 +428,104 @@ async fn goto_landing_starts_tracking_without_another_loading_excursion() {
             rig.sleep(0.1).await;
         }
     }
+}
+
+// Owner's replacement cap rule, using the existing rate rig. The independent
+// simulator horizon transform and model give feed-forward; subtract it and the
+// learned offset from the node's received rates to isolate the proportional
+// vector. Both sky components must scale together, within 0.01″/s.
+#[tokio::test(start_paused = true)]
+async fn proportional_cap_begins_only_after_holding_and_resets_on_follow_and_start() {
+    use crate::support::tracker::{apparent, Rig as RateRig, AXES, START};
+    use finder::{session::Session, targets};
+    use scope_node::mount::Mount;
+    use std::time::Duration;
+
+    fn feed_forward(rig: &RateRig, time: f64) -> [f64; 2] {
+        let counts = rig.mount.axes().map(|axis| axis.counts_per_revolution);
+        let positions = [time, time + 1.0].map(|t| {
+            let (alt, az) = apparent(&rig.target, t);
+            rig.model.inverse(az, alt, counts).unwrap()
+        });
+        [0, 1].map(|i| {
+            let delta = (positions[1][i] - positions[0][i]) * 360.0 / f64::from(counts[i]);
+            (if i == 0 {
+                (delta + 180.0).rem_euclid(360.0) - 180.0
+            } else {
+                delta
+            }) * 3600.0
+        })
+    }
+
+    async fn sample(rig: &RateRig, capped: bool) {
+        let time = rig.now();
+        let site = simulator::Site::default();
+        let (alt, az) = simulator::sky::horizontal(rig.target.vector(), site, time);
+        let mut north = rig.target.clone();
+        north.dec_deg += 1e-5;
+        let (north_alt, north_az) = simulator::sky::horizontal(north.vector(), site, time);
+        let q = (((north_az - az + 180.0).rem_euclid(360.0) - 180.0) * alt.to_radians().cos())
+            .atan2(north_alt - alt);
+        let elevation = apparent(&rig.target, time).0.to_radians();
+        let directions = feed_forward(rig, time).map(f64::signum);
+        // Ask 015 for 40″/s on each sky component, along the driven gears.
+        let cross = -directions[0] * 40.0 * 2.0 / 0.6;
+        let up = -directions[1] * 40.0 * 2.0 / 0.6;
+        let (s, c) = q.sin_cos();
+        rig.tracker
+            .pointing(-c * cross + s * up, s * cross + c * up);
+        let offset = rig.tracker.state().tracking_offset;
+        tokio::time::sleep(Duration::from_secs_f64(0.01)).await;
+        let since = rig.now();
+        tokio::time::sleep(Duration::from_secs_f64(1.98)).await;
+        {
+            let rates = rig.rates.lock().unwrap();
+            for (i, axis) in AXES.into_iter().enumerate() {
+                let received: Vec<_> = rates
+                    .iter()
+                    .filter(|(t, a, _)| *t >= since && *a == axis)
+                    .collect();
+                assert!(!received.is_empty(), "no rate for {axis:?}");
+                for (at, _, rate) in received {
+                    let sky = if i == 0 { elevation.cos() } else { 1.0 };
+                    let correction = (rate * 3600.0 - feed_forward(rig, *at)[i] - offset[i]) * sky;
+                    let expected =
+                        directions[i] * if capped { 10.0 / 2.0_f64.sqrt() } else { 40.0 };
+                    assert!(
+                        (correction - expected).abs() <= 0.01,
+                        "{axis:?}: capped={capped}, correction {correction}, expected {expected}"
+                    );
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs_f64(0.01)).await;
+    }
+
+    let rig = RateRig::new(
+        START,
+        targets::find("M42").unwrap().clone(),
+        Session::default(),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    for turn in 0..3 {
+        if turn == 1 {
+            let (ra, dec) = rig.tracker.target().unwrap();
+            rig.tracker.follow(ra, dec).unwrap();
+        } else if turn == 2 {
+            rig.tracker.stop("stopped").await;
+            rig.tracker.start(rig.target.clone()).await.unwrap();
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        // Neither a large first pointing nor a second one has held the place.
+        rig.tracker.pointing(100.0, 100.0);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        sample(&rig, false).await;
+        rig.tracker.pointing(0.0, 0.0);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        sample(&rig, true).await;
+        // A later large error never reopens the uncapped initial catch-up.
+        sample(&rig, true).await;
+    }
+    rig.tracker.stop("stopped").await;
 }

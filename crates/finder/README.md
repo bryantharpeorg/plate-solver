@@ -539,16 +539,10 @@ armed request and retains its reason. Track off stops tracking and both axes,
 leaving the telescope where it is. `POST /api/stop` also ends tracking as `stopped`
 and clears arming, so the next rate update cannot restart the axes.
 
-A Track-on request that starts tracking at once, including Here and the MCP
-track tool, waits for the guarded startup step, its settling and a fresh finder
-camera solve on the loaded gears. This wait is bounded at 30 s: the request
-answers even if no fresh solve arrives. A followed push reuses the gears'
-loaded flank without another loading excursion. The imaging run's internal
-repoint starts this recovery in the background, after its usual wait of up to
-5 s for a live solve. Recovery solves still feed the backlash measurement;
-proportional correction waits for recovery to finish.
-A GoTo has already loaded the gears on its guarded approach, so Track starts
-from that landing without another loading step.
+Track's finder camera corrections keep their ordinary gain until the first
+pointing within the 10″ deadband after Track starts, restarts, or follows a new
+place after a push. From that first held pointing, the proportional correction
+is capped at 10″/s on the sky, including after a measured aim point changes.
 
 While Track is tracking, a live pointing more than 5′ from the place Track holds is
 a push by hand: it is not corrected, and the pointing model's next sync is marked
