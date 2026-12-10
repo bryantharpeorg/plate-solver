@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "039-mount-replies-in-step", "050-tools-page-aligns-finder-camera", "056-console-opens-to-a-paired-phone", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics"]
+depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "039-mount-replies-in-step", "050-tools-page-aligns-finder-camera", "056-console-opens-to-a-paired-phone", "058-preview-frames-save-nothing", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics"]
 ---
 # Drafted 2026-12-09 by the plate-solver operator seat's spec agent at the owner's ask ("E
 # now, without the dark check"), as spec E of the seat's triage of the field night of
@@ -14,7 +14,10 @@ depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "
 # the seat re-anchors on them. Deferred: the dark check (triage § E item 7, the offset-frame
 # rule decided on the field night) waits on one offset frame from the imaging camera and
 # joins a later spec. The owner decisions below carry the seat's recommendations and are open
-# until the flip ask.
+# until the flip ask. Cynical review round 1 folded on 2026-12-10, with the seat's decisions:
+# D1 is now one rule that keeps no state between frames, measured on the field night's
+# numbers; D2 now recommends shortening an ask that would trail, with the limit in
+# arcseconds of sky; three owner approvals edit landed tests.
 
 # Feature Specification: Small Faults Need No Hand
 
@@ -28,9 +31,9 @@ depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "
 § E: five small, separate fixes, each making the console say or do the right thing without
 the observer's hand. The finder camera's automatic gain backs off a washed-out frame; a
 failed imaging solve keeps the imaging solver's own log where it can be read; Stop always
-says whether the scope node acknowledged it; the finder alignment's exposure keeps stars
-round with Track off, and says so when an asked exposure will trail; and firmware 2.09 no
-longer draws a warning that asks for an update that does not exist.
+says whether the scope node acknowledged it; the finder alignment shortens an asked exposure
+that would trail its stars with Track off, and says so; and firmware 2.09 no longer draws a
+warning that asks for an update that does not exist.
 
 ## Clarifications
 
@@ -60,11 +63,34 @@ longer draws a warning that asks for an update that does not exist.
   fixed values, `crates/finder/src/finder_focus.rs:327-330`); the white frame at gain 100
   came after the aid ended. A held or overridden value stays as it is (D1), so this spec
   fixes the automatic part.
+- Q: Where would D1's rule (a) have settled on the field night? → A: Measured on the
+  night's two previews and the frames it solved, with one model: the background at 1000 ms
+  as 41 times e to the power k × (gain − 50). The gain-50 preview fixes 41; the white
+  preview (every pixel 255 at gain 100) puts k at 0.0366 or more; the stars the finder camera
+  found and solved at gain 80 on Saturn's field put the background there under 192, so k
+  under 0.0515 (gain 80 reads 123 to 191). On Saturn's field, where the stars stayed under
+  25 at every gain: from the focus aid's 80 the rule holds at 80, or raises once to 88
+  (background 164), and stops there; from the white frame at gain 100 it halves to 50 and
+  climbs 1.1 times a frame, 55, 60.5, 66.6, 73.2, 80.5, 88.6, to stop between gain 73
+  (background 135) and 89 (168) after 4 to 6 raises, around the aid's gain 80, at which the
+  finder camera found 7 to 15 stars on that field and solved. No frame in either climb
+  reaches 192. On Sadr's field (58 to 69 stars at gain 50, over the band's 40) the rule takes
+  no part: today's step lowers the gain, as it would without it, and the rule never holds a
+  fall. On this steep camera a frame
+  at or under 32 still takes today's step (up to 4 times): from gain 40 (background 25 to
+  28) a 5-star field's step of 3.5 reaches 100, one white frame, halved at once to 50, then
+  the climb above.
 - Q: Does a bright frame happen on the desk? → A: The simulator draws its background at 8
-  levels times exposure times gain over 200 ms (`crates/simulator/src/render.rs:90-94`), so
-  a sparse simulated field at a frame interval of 300 ms or more can reach a white frame by
-  the same climb. Every landed test that runs automatic control settles before that
-  (plan.md § Shapes that existing tests pin).
+  levels times exposure times gain over 200 ms (`crates/simulator/src/render.rs:90-94`) and
+  draws only stars down to the magnitude 6.75 + 2.5 × log10(exposure × gain / 200)
+  (`crates/simulator/src/render.rs:20-23`, `crates/simulator/src/render.rs:34-41`). Every test
+  rig's catalogue is tetra3's default database, whose star table ends at magnitude 8.02
+  (42,212 stars, read from
+  `reference-solutions/cedar-solve/tetra3/data/default_database.npz`): a simulated frame
+  holds every star it can at exposure × gain 644, background 25.8. So a simulated climb finds
+  all its stars under background 32, where D1's rule (a) keeps today's step, and a field with
+  fewer than 25 stars holds at background 128 to 141 where today it climbs to the camera's
+  top and clips (plan.md § Shapes that existing tests pin).
 
 **N14: the finder alignment's frames trailed.**
 
@@ -82,9 +108,15 @@ longer draws a warning that asks for an update that does not exist.
 - Q: Where does the trail stop solving? → A: The field night: 12.5 sensor pixels solved, 50
   did not. 050's measurement with ASTAP (050 decision 3, in the 2 × 2 copy ASTAP solves): 14
   sensor pixels solved at 0.55 times the on-target time, 30 at 1.54 times, 60 failed. The
-  default's own trail at the celestial equator at 0.5474″ a pixel is 13.7 sensor pixels.
-  This spec keeps a limit of 16 sensor pixels (D2): 638 ms at M45's declination at that
-  scale, 582 ms at the equator.
+  default's own trail at the celestial equator at 0.5474″ a pixel is 7.5″, 13.7 sensor
+  pixels. This spec keeps a limit of 8.8″ of sky (D2): 16 sensor pixels at 0.547″ a pixel, so
+  any other imaging train gets the same trail against its stars' width. The limit is 641 ms
+  at M45's declination and 585 ms at the celestial equator, longer at every other
+  declination, on any train.
+- Q: Does the default need to change? → A: No. 500 ms is under 585 ms, the limit at the
+  celestial equator, so it is under the limit at every declination and on every train; the
+  field night's 2 s came from the plan's ask, which D2 (c) would have shortened to 641 ms and
+  said so.
 
 **N12 follow-on: the imaging solver's log was deleted.**
 
@@ -109,8 +141,12 @@ longer draws a warning that asks for an update that does not exist.
   moving; call it again." The reply (`crates/finder/src/api.rs:1516-1520`) is
   `{"stopped":true}` when the scope node answered or there is no scope link, and
   `{"stopped":true,"acknowledged":false}` otherwise: `acknowledged` appears only when false
-  (017 decision 1 and FR-004, chosen so five pinned assertions would not change). On the field
-  night a caller whose retry rule read `acknowledged` found no such field in any reply.
+  (017 decision 1 and FR-004, chosen so five pinned assertions would not change).
+- Q: What was the gap on the field night? → A: The field night's plan said "a reply with
+  `acknowledged: false` means call it again", which today's reply already serves: an
+  unanswered stop says `acknowledged: false`. The gap is that neither description says what
+  a reply without the field means, so a caller reading every reply for `acknowledged` found
+  none and could not tell an answered stop from a reply it did not understand.
 
 **R5: the motor firmware warning.**
 
@@ -140,70 +176,100 @@ Five decisions, each with the seat's recommendation first. Everything else above
 seat's reading or a clear case it decided.
 
 1. **D1: what washed out means, and what automatic control does about it** (US1; FR-001 to
-   FR-004). (a) **A frame whose median sample is 192 or more of 255 is washed out; automatic
+   FR-005). (a) **One rule on each frame's background (the median of its samples), keeping
+   nothing between frames: at 192 or more of 255 the frame is washed out and automatic
    control halves the gain (the exposure once the gain is fixed or at its least) whatever the
-   star count, and does not raise that control above the halved value for 10 minutes; a value
-   the console fixed, an observer's override or the finder camera's focus aid's hold, is never
-   moved.** (b) The same halving with no 10-minute ceiling. (c) A gentler step: the gain
-   times 0.8 a frame, with the same ceiling. **Recommendation: (a).** On the field night's
-   numbers the halving goes from the white frame at gain 100 to gain 50, the value that solved
-   58 to 69 stars, in one frame. Without the ceiling (b), a sparse field where the stars stay
-   under 25 at any gain climbs straight back: from gain 50 with 5 stars today's step is (30/5)
-   to the power 0.7, 3.5 times, so the gain returns to 100 and the next frame is white again,
-   every other frame. (c) takes four frames to get from 100 to 50. The ceiling's 10 minutes
-   let a darkening sky earn more gain later at the cost of at most one white frame each time.
-   Overrides stay as they are: "auto never changes an override" (013 FR-015's second
+   star count; under 192 it takes today's step, except that it raises a control only while
+   the background is under 128, and by at most 1.1 times a frame once the background is over
+   32. No ceiling, no clock, nothing a restart forgets; `Controller::next` is unchanged and
+   the rule wraps its step.** (b) Halving with a ceiling at the value that washed out: for 10
+   minutes automatic control holds that control under 0.9 of it, and a later washed-out frame
+   taken at or under half the ceiling (a passing light) halves to leave the white without
+   lowering the ceiling. (c) The draft's rule: halving, the halved value a ceiling for 10
+   minutes, and each washed-out frame halving and setting the ceiling again. **Recommendation:
+   (a).** It is the simpler rule, and no light can blind the finder camera with it: a lamp,
+   headlights or a slew past a lit tree costs a few frames, never minutes. On the field night's
+   numbers (Clarifications) it holds Saturn's sparse field at gain 80 to 89, around the focus
+   aid's 80 that solved there, where (c) would have held gain 50, and it climbs back from the
+   white frame in 4 to 6 frames. Its costs: a climb over background 32 is slower (1.1 times a
+   frame), and on a camera whose gain is as steep as the field night's, one white frame can
+   follow a frame at or under 32 before the next frame halves it. (b) also cannot blind, but
+   keeps a clock and state over time and holds a darkening sky under its ceiling for 10
+   minutes. (c) can blind the finder camera for 10 minutes: a light lasting N frames leaves
+   the gain at 1/2 to the power N for 10 minutes after the last of them, and one lamp frame on
+   Saturn's field at gain 80 would hold it at 40, under the stars that field needs: no finder
+   solves, so no GoTo correction, no alignment pairs and no finder input to Track. In every
+   option overrides stay as they are: "auto never changes an override" (013 FR-015's second
    sentence, kept).
-2. **D2: how the finder alignment keeps its stars round** (US4; FR-014 to FR-017). (a)
-   **Keep 500 ms as the default, shortened to the trail limit when that is shorter: the
-   exposure in which the sky moves 16 sensor pixels at the imaging scale and the declination
-   of the finder camera's latest live solve, with Track off. An asked exposure longer than
-   the limit starts as asked, and `align` carries `trail_px` and a `warning` naming the
-   limit.** (b) Refuse an asked exposure over the limit (400, with the limit in the words).
-   (c) Take the limit in place of a longer ask, with the same warning. (d) Run the alignment
-   with Track holding. **Recommendation: (a).** The default already worked on the field night
-   (it is 500 ms since 050; the 2 s came from the plan's ask), so the gap is a long ask taken
-   without a word. (b) and (c) refuse or rewrite a request a caller made on purpose, and each
-   breaks the meaning of `stop_aborts_a_long_exposure_before_it_finishes`
+2. **D2: how the finder alignment keeps its stars round** (US4; FR-014 to FR-017). The
+   trail limit is the exposure in which the sky drifts the limit's arcseconds with Track off
+   at the declination of the finder camera's latest live solve; the default stays 500 ms,
+   under the limit at every declination (Clarifications). (a) Warn only: an asked exposure
+   longer than the limit starts as asked, and `align` carries the trail and a `warning`. (b)
+   Refuse an asked exposure over the limit (400, with the limit in the words). (c) **Shorten
+   an asked exposure over the limit to the limit and say so: `align` carries `asked_ms` and a
+   `warning` such as `asked 2000 ms, used 641 ms: in 2000 ms the stars trail about 27.4″ with
+   Track off, over the 8.8″ an alignment frame may trail`.** (d) Run the alignment with Track
+   holding. **Recommendation: (c).** A frame trailed as far as the field night's 2 s frames
+   (50 sensor pixels) does not solve, so taking such an ask as asked has no use: on the field
+   night it gave 12 trailed frames in a row, which (c) would have prevented and (a) would only
+   have named to a caller who read the reply. (c)
+   keeps the meaning of `stop_aborts_a_long_exposure_before_it_finishes`
    (`crates/finder/tests/console/imaging_align_stop.rs:74-93`), whose 60 s exposure is how it
-   proves that Stop aborts rather than waits. (d) is unsafe while the observer turns the
-   finder camera's ring screws: Track would read the finder camera's moving view as a push and
-   follow it (038), which is why 050 refuses Track on, and 074 changes how Track applies a
-   measured aim point. The limit's 16 pixels: (a') 16, (b') 30 (050's slowest solve).
-   **Recommendation: (a')**, a margin under 050's 30 that still clears the default's own 13.7
-   at the equator.
+   proves that Stop aborts rather than waits, with owner approval 3's healthy setup (the
+   simulator pointed at the celestial pole, where a 60 s frame trails about 2.3″). (a) is the
+   alternative: no test edit, but the frames still trail. (b) refuses a request where (c)
+   serves it. (d) is unsafe while the observer turns the finder camera's ring screws: Track
+   would read the finder camera's moving view as a push and follow it (038), which is why 050
+   refuses Track on, and 074 changes how Track applies a measured aim point. The limit: (a')
+   8.8″ of sky, 16 sensor pixels at 0.547″ a pixel; (b') 16.4″, 30 sensor pixels there (050's
+   slowest solve). **Recommendation: (a')**, a margin under 050's 30 pixels that still clears
+   the default's own 7.5″ at the equator.
 3. **D3: where the imaging solver's log is kept, for how long, and how it is reached** (US2;
-   FR-006 to FR-010). (a) **Beside the frame, as `frames/<UTC date>/<id>.solve.log`, for every
-   solve that ends without a solve after ASTAP ran: ASTAP's standard output, error output and
-   `.ini`. A later solve of that frame that solves removes it; the console never removes one
-   otherwise, also not where it removes the frame. The solve's view and sidecar name it as
-   `log`; MCP `solve_imaging_frame`'s failure adds its path and its last 50 lines.** (b) As
-   (a), plus a route that serves the latest log and a link on the Imaging page (a page story).
-   (c) The last 20 logs in a folder of their own. **Recommendation: (a).** It answers the field
-   night's need where it arose (an MCP client with no shell), needs no route or page, and the
-   logs are a few kilobytes each; the finder alignment, which deletes its earlier frames, keeps
-   their logs, which record why its frames did not solve.
+   FR-006 to FR-010). (a) **Beside the frame, as `frames/<UTC date>/<id>.solve.log`: each
+   ASTAP solve of a frame first removes that frame's log, and writes one only when it ends
+   without a solve after ASTAP started: ASTAP's standard output, error output and `.ini`. The
+   console removes a log nowhere else, also not where it removes the frame, so logs stay
+   until a later solve of that frame or until removed by hand; each is a few kilobytes (a
+   142-sub stack that all failed would leave under 1 MB). The solve's view and sidecar name it
+   as `log`; MCP `solve_imaging_frame`'s failure adds its path and the whole log up to 8 KB
+   (its head when longer, saying it was cut).** (b) As (a), plus a route that serves the
+   latest log and a link on the Imaging page (a page story). (c) The last 20 logs in a folder
+   of their own. **Recommendation: (a).** It answers the field night's need where it arose (an
+   MCP client with no shell), needs no route or page, and the logs are small; the finder
+   alignment, which deletes its earlier frames, keeps their logs, which record why its frames
+   did not solve. Removing the log first means a solve that fails before ASTAP starts (the
+   frame unreadable, the work folder unwritable) never reports an earlier run's log as its
+   own.
 4. **D4: Stop's reply always carries `acknowledged`** (US3; FR-011 to FR-013). (a) **Yes:
    `{"stopped":true,"acknowledged":true}` when the scope node answered or there is no scope
    link, `{"stopped":true,"acknowledged":false}` otherwise (unchanged), from `POST /api/stop`,
    MCP `stop` and `stop_all`; the descriptions say what both values mean.** (b) Keep the reply
-   and reword the descriptions to say an answered stop has no `acknowledged` key.
-   **Recommendation: (a).** A field a caller can read every time is the rule the field night's
-   plan needed. Test impact: owner approval 1, 15 places in 7 test files pin today's reply; (b)
-   changes none. This reverses 017 decision 1, which was chosen to spare those pins.
+   and say in the descriptions and the docs that a reply without `acknowledged` means the
+   scope node answered, or that there is no scope link. **Recommendation: (a).** Both close
+   the field night's gap, which was the descriptions' silence on an absent field
+   (Clarifications), not the reply. (a) gives a field an agent can read on every reply, the
+   same way every time, with no rule about a missing key; it costs owner approval 1 (15
+   mechanical places in 7 test files) and reverses 017 decision 1, which was chosen to spare
+   those pins. (b) costs nothing: no test edit, 017's decision kept, and every caller that
+   reads the descriptions is served; it asks each client to read an absent key as true.
 5. **D5: the firmware note** (US5; FR-018 to FR-020). (a) **Firmware 2.09 draws no warning
-   and one note, journalled as `mount info: motor firmware 2.09 is the newest for the Skyliner
-   GoTo Dobsonian board: no update is needed`; every other firmware keeps today's words.** (b)
-   Every 2.x firmware draws the note. (c) Drop the 3.39 warning for every firmware.
-   **Recommendation: (a).** 2.09 is the one version the research found to be a board's newest;
-   other 2.x boards are unknown, and the warning's basis is weak but not disproved for them.
+   and one note, journalled as `mount info: motor firmware 2.09 is the newest firmware
+   Sky-Watcher lists for Skyliner GoTo Dobsonian boards`; every other firmware keeps today's
+   words.** (b) Every 2.x firmware draws the note. (c) Drop the 3.39 warning for every
+   firmware. **Recommendation: (a).** 2.09 is the one version the research found to be the
+   newest Sky-Watcher lists for a board; other 2.x boards are unknown, and the warning's basis
+   is weak but not disproved for them. The note states a fact about Sky-Watcher's list, not a
+   claim about the board that reports 2.09.
 
-The Sol-only list (plan.md § Builders) is the owner's call too.
+The Sol-only list (plan.md § Builders) is the owner's call too, and so is the one exception
+plan.md § Builders names to the rule that an Ergo story does not build beside one that writes
+the same files.
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves the decisions above and the following. One approval
-edits existing tests, keeping every check's meaning. No golden, recorded fixture,
+Flipping this spec to `ready` approves the decisions above and the following. Three approvals
+edit existing tests, keeping every check's meaning. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes, no crate is added and no proto changes. No MCP tool changes its
 arguments; the descriptions of `stop` and `stop_all` change (US3). Line cites are at
@@ -227,13 +293,30 @@ arguments; the descriptions of `stop` and `stop_all` change (US3). Line cites ar
    `crates/finder/tests/motion/stop/retry.rs:65` (`exact_stop`) and
    `crates/finder/tests/motion/stop/retry.rs:193`
    (`no_scope_link_keeps_the_exact_reply_without_advancing_time`): serde_json writes an
-   object's keys in sorted order in this workspace (`Cargo.lock`'s serde_json has no
-   `indexmap`), as the unanswered reply's bytes `{"acknowledged":false,"stopped":true}` show
-   today. In the MCP call log's text, from `{\"stopped\":true}` to
-   `{\"acknowledged\":true,\"stopped\":true}`: `crates/finder/tests/mcp/motion.rs:504`,
-   `crates/finder/tests/mcp/pairing.rs:147` and `crates/finder/tests/mcp/pairing.rs:181`.
-   Every other check in those tests is kept, and each test keeps its name: "the exact
-   acknowledged body" and "the exact reply" are now the explicit ones. Why: D4.
+   object's keys in sorted order in this workspace, since `Cargo.lock`'s serde_json depends
+   on no `indexmap` (its `preserve_order` feature is off). In the MCP call log's text, from
+   `{\"stopped\":true}` to `{\"acknowledged\":true,\"stopped\":true}`:
+   `crates/finder/tests/mcp/motion.rs:504`, `crates/finder/tests/mcp/pairing.rs:147` and
+   `crates/finder/tests/mcp/pairing.rs:181`. Every other check in those tests is kept, and
+   each test keeps its name: "the exact acknowledged body" and "the exact reply" are now the
+   explicit ones. Why: D4 (a); with D4 (b) this approval falls away.
+2. **The nudge tests' solve gets the log key** (US2, D3): `crates/finder/src/nudge.rs:405-432`,
+   the test module's helper `solve`, builds `SolveView` as a struct literal, which must name
+   every field inside its own crate (`#[non_exhaustive]` does not help there), so it gains
+   the one line `log: None,` after `file: None,`. It only compiles again: every solve it
+   builds is as before, and no assertion changes. Why: US2 adds `SolveView::log` (FR-008).
+3. **The alignment's stop test points at the celestial pole** (US4, D2 (c)):
+   `crates/finder/tests/console/imaging_align_stop.rs:74-93`
+   (`stop_aborts_a_long_exposure_before_it_finishes`) gains one line before `ready`,
+   `rig.sim.push_to(40.0, 0.0);`: the rig's site is at latitude 40° (`Site::default()`), so
+   altitude 40° at azimuth 0° is the celestial pole of the rig's date, declination 89.855° in
+   the catalogue's frame (the simulator precesses, `crates/simulator/src/sky.rs:52-89`), where
+   the trail limit is 8.8 / (15.041 × cos 89.855°) s, about 231 s, over the test's 60 s ask.
+   A 60 s exposure there trails under 8.8″, so it is a healthy setup: the test keeps its 60 s
+   exposure, its 5 s bound and every check, and still proves that Stop aborts a long exposure
+   rather than waits. Without the line, D2 (c) would shorten the ask to 603 ms (the
+   rig's declination is about 14.25°) and the 5 s bound could no longer tell an abort from a
+   wait. Why: D2 (c); with D2 (a) this approval falls away.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -244,13 +327,12 @@ Every scenario shares these definitions.
 - **The controller** (US1): `scope_node::exposure::Controller::new(&info, 1000.0)` where
   `info` is the camera description with exposure 1 to 1000 ms and gain 1 to 100
   (`CameraInfo { exposure_min_ms: 1.0, exposure_max_ms: 1000.0, gain_min: 1.0, gain_max:
-  100.0, ..CameraInfo::default() }`), beside fresh ceilings `scope_node::exposure::Ceilings::default()`
-  (US1's), asked as `ceilings.next(&controller, reading, &settings)` with a `Reading` of the
-  frame's exposure in ms, its gain, its star count, its background (0 to 255) and its end in
-  seconds on the node's clock (`at_s`), which answers the next frame's exposure and gain.
-  **Automatic** is `Settings::default()`; **a fixed gain G** is `Settings { gain: Some(G),
-  ..Settings::default() }`, and a fixed exposure likewise. A later call in a scenario uses the
-  same ceilings as the earlier ones.
+  100.0, ..CameraInfo::default() }`), asked as `controller.next_guarded(&reading, &settings)`
+  (US1's) with a `Reading` of the frame's exposure in ms, its gain, its star count and its
+  background (0 to 255), which answers the next frame's exposure and gain. A frame "taken at"
+  an exposure and gain is a `Reading` of them. **Automatic** is `Settings::default()`; **a
+  fixed gain G** is `Settings { gain: Some(G), ..Settings::default() }`, and a fixed exposure
+  likewise. **Today's step** is the answer of `Controller::next`, which is unchanged.
 - **The node rig** (US1): `NodeService::with_controls` with a frame interval of 1 s
   (`NodeControls::set_frame_interval`) over **the fake finder camera**, written in the test:
   it implements `scope_node::Camera` with the controller's `info`, keeps the exposure and gain
@@ -270,14 +352,18 @@ Every scenario shares these definitions.
   with `SolveHint::whole_sky()`. **The failed reply**: `code` 1, `reply.ini` the lines
   `PLTSOLVD=F` and `CMDLINE=astap_cli -f frame.fits`, and `reply.stdout` the lines `6 stars,
   4 quads selected` and `No solution found!`. **The solved reply**: `code` 0 and worked
-  answer B (`crates/finder/tests/console/imaging_astap.rs:44-59`) as `reply.ini`. The adapter
-  runs in real time, as `imaging_astap.rs` runs it.
+  answer B (`crates/finder/tests/console/imaging_astap.rs:44-59`) as `reply.ini`. **The
+  missing program** is an adapter built the same way with `program` set to
+  `<scratch>/no-such-program`, a path where no file is. The adapter runs in real time, as
+  `imaging_astap.rs` runs it.
 - **The solve rig** (US2): the console of `crates/finder/tests/console/imaging_solve.rs:51-128`,
   built in the test with an imaging folder in a scratch folder and **the logging solver**,
   written in the test: its first solve writes the text `6 stars, 4 quads selected` beside the
   frame, at the frame's path with `.fits` replaced by `.solve.log`, and answers
   `SolveError::NotSolved` with the detail `No solution found!`; every later solve answers
-  worked answer B (`crates/finder/tests/console/imaging_solve.rs:597-610`). **The silent
+  worked answer B (`crates/finder/tests/console/imaging_solve.rs:597-610`). **The long
+  logging solver** does the same but writes the line `6 stars, 4 quads selected` and then
+  the line `0123456789abcdef0123456789abcdef` 400 times (13,226 bytes in all). **The silent
   solver** answers `SolveError::NotSolved` with that detail and writes nothing. **A saved
   frame** is `POST /api/imaging/frame` read until `frame.state` is `saved`; its first one is
   `frames/2026-01-16/000001.fits`, as in that rig. Reads are of `GET /api/imaging`; MCP tools
@@ -288,28 +374,28 @@ Every scenario shares these definitions.
   (`rig.gate.set(Mode::Pass)`) or none (`Mode::HoldAll`); **a console with no scope link** is
   `crate::support::stop::app(crate::support::stop::state())`. Stop is `POST /api/stop` with no
   body; MCP calls go through `crate::support::stop::rpc` to the same app.
-- **The alignment rig** (US4): `super::imaging_align::rig((700.0, 420.0), Setup { focal_mm:
-  Some(F), ..Setup::default() })` and `super::imaging_align::ready`
+- **The alignment rig** (US4): `super::imaging_align::rig((700.0, 420.0), Setup::default())`
+  (focal length 1800 mm) and `super::imaging_align::ready`
   (`crates/finder/tests/console/imaging_align.rs:48-110`,
-  `crates/finder/tests/console/imaging_align.rs:132-144`): the simulator's imaging camera with
-  19.12 µm pixels, so **the scale** at a focal length F mm is 206264.806 × 0.01912 / F
-  arcseconds a sensor pixel (2.19099 at 1800, 0.197189 at 20000). **The declination** is the
-  session's `pointing.dec_deg` read from `GET /api/session` just before the start. Starts are
-  `POST /api/imaging/align`.
+  `crates/finder/tests/console/imaging_align.rs:132-144`); **at the pole** it is the same
+  rig with `rig.sim.push_to(40.0, 0.0)` before `ready` (the rig's site is at latitude 40°).
+  **The declination** is the session's `pointing.dec_deg` read from `GET /api/session` just
+  before the start, and **the limit** at a declination δ is 8.8 / (15.041 × cos δ) × 1000 ms.
+  Starts are `POST /api/imaging/align`.
 - **The emulator** (US5): `SkyWatcher::connect` over the Sky-Watcher emulator with
   `EmulatorConfig { firmware: [major, minor, board], ..Default::default() }`, as
   `crates/scope-node/tests/skywatcher.rs:27-34` connects it, in paused time.
-- **Oracles.** The field night's numbers and the spec's literal values (192, 600 s, 16 px,
-  15.041″ a second, 50 lines); the stub's own replies and the logging solver's own text;
-  arithmetic on the rig's optics; the emulator's firmware; README text. No expected value
-  comes from the code under test. Nothing in this spec draws on the page, so no scenario
-  needs night mode.
+- **Oracles.** The field night's numbers and the spec's literal values (192, 128, 32, 1.1,
+  8.8″, 15.041″ a second, 8192 bytes); the stub's own replies and the logging solvers' own
+  text; arithmetic on the declination; the emulator's firmware; README and docs text. No
+  expected value comes from the code under test. Nothing in this spec draws on the page, so
+  no scenario needs night mode.
 
 ### User Story 1 - The finder camera's automatic gain backs off a washed-out frame (Priority: P1)
 
 As the observer, I want automatic control to turn the finder camera's gain down when the
-frame goes white, and not to drive it straight back up, so the console keeps solving without
-my overrides.
+frame goes white, and to climb back slowly on a bright sky, so the console keeps solving
+without my overrides.
 
 **Why this priority**: N4 and N7: a white finder camera frame stopped every solve until the
 observer fixed the gain by hand, and the overrides then stayed set all night.
@@ -319,33 +405,49 @@ run` (`--test auto_washout`).
 
 **Acceptance Scenarios**:
 
-1. **Given** the controller, automatic, at 1000 ms and gain 100, **When** `next` reads 0
-   stars and background 255 at 0 s, **Then** it answers 1000 ms and gain 50.
-2. **Given** the controller after US1-S1's call, **When** `next` reads 1000 ms, gain 50, 0
-   stars and background 7 at 1 s, at 300 s and at 599 s, then the same at 600 s, **Then** the
-   first three answers are each 1000 ms and gain 50, and the answer at 600 s is 1000 ms and
-   gain 100.
-3. **Given** the controller, automatic, at 1000 ms and gain 25, **When** `next` reads 0 stars
-   at 0 s with background 191, and on fresh ceilings the same with background 192, **Then** the
-   first answer is 1000 ms and gain 100 and the second 1000 ms and gain 12.5.
-4. **Given** the controller with a fixed gain 100 and the exposure automatic, **When** `next`
-   reads 1000 ms, 0 stars and background 255 at 0 s, then 500 ms, 0 stars and background 7
-   at 10 s, **Then** the first answer is 500 ms and gain 100 and the second 500 ms and gain
-   100.
+1. **Given** the controller, automatic, **When** `next_guarded` reads a frame taken at 1000
+   ms and gain 100 with 0 stars and background 255, **Then** it answers 1000 ms and gain 50.
+2. **Given** the controller, automatic, **When** `next_guarded` reads a frame taken at 1000
+   ms and gain 50 with 0 stars and background 41 (the field night's median at gain 50),
+   **Then** it answers 1000 ms and a gain within 1e-9 of 55, while `Controller::next` for
+   that frame answers gain 100.
+3. **Given** the controller, automatic, **When** `next_guarded` reads frames taken at 1000 ms
+   and gain 25 with 0 stars and backgrounds 32, 33, 127, 128, 191 and 192, **Then** every
+   answer's exposure is 1000 ms and their gains are 100, within 1e-9 of 27.5, within 1e-9 of
+   27.5, 25, 25 and 12.5, in that order.
+4. **Given** the controller with a fixed gain 100 and the exposure automatic, **When**
+   `next_guarded` reads a frame taken at 1000 ms and gain 100 with 0 stars and background
+   255, **Then** it answers 500 ms and gain 100.
 5. **Given** the controller with a fixed exposure 1000 ms and a fixed gain 100, **When**
-   `next` reads 1000 ms, gain 100, 0 stars and background 255 at 0 s, **Then** it answers
-   1000 ms and gain 100.
-6. **Given** the controller, automatic, at 1000 ms and gain 1 (the camera's least), **When**
-   `next` reads 0 stars and background 255 at 0 s, **Then** it answers 500 ms and gain 1.
-7. **Given** the controller, automatic, at 1000 ms and gain 50, **When** `next` reads 60
-   stars and background 100 at 0 s, **Then** it answers 1000 ms and a gain within 1e-9 of 50
-   × 0.5 to the power 0.7 (today's step for 60 stars).
-8. **Given** the node rig with the fake finder camera's samples 255, 255 and then 7, **When**
-   a committed test reads four star frames, **Then** their exposures and gains are 1000 ms
-   and 100, 1000 ms and 50, 1000 ms and 25, and 1000 ms and 25, and none has a centroid.
-9. **Given** `crates/scope-node/README.md`, **When** a committed test reads it, **Then** it
-   holds the texts `A frame whose median sample is 192 or more is washed out` and `does not
-   raise it above that for 10 minutes`.
+   `next_guarded` reads frames taken at 1000 ms and gain 50 with 0 stars and backgrounds 41,
+   150 and 255, **Then** each answer is 1000 ms and gain 100.
+6. **Given** the controller, automatic, **When** `next_guarded` reads a frame taken at 1000
+   ms and gain 1 (the camera's least) with 0 stars and background 255, **Then** it answers
+   500 ms and gain 1.
+7. **Given** the controller, automatic, **When** `next_guarded` reads a frame taken at 1000
+   ms and gain 40 with 30 stars and background 200, **Then** it answers 1000 ms and gain 20.
+8. **Given** the controller, automatic, **When** `next_guarded` reads frames taken at 1000 ms
+   and gain 50 with 60 stars and backgrounds 100 and 150, **Then** each answer is 1000 ms and
+   a gain within 1e-9 of 50 × 0.5 to the power 0.7.
+9. **Given** three 64 × 48 frames of 3072 samples, **When** a committed test calls
+   `scope_node::exposure::background` on the one whose first 1844 samples are 10 and the rest
+   255, the one whose first 1536 are 10 and the rest 255, and the one whose first 1535 are 10
+   and the rest 255, **Then** the answers are 10, 10 and 255.
+10. **Given** the node rig with the fake finder camera's samples 255, 255 and then 41,
+    **When** a committed test reads four star frames, **Then** their exposures and gains are
+    1000 ms and 100, 1000 ms and 50, 1000 ms and 25, and 1000 ms and a gain within 1e-9 of
+    27.5, and none has a centroid.
+11. **Given** a frame taken at 1000 ms and gain 100 with 0 stars and background 255, **When** a
+    committed test calls `scope_node::exposure::washed_line` with it and the answers (1000,
+    50) and (1000, 100), and with a frame taken at 1000 ms and gain 1 with background 255 and
+    the answer (500, 1), and with a frame taken at 1000 ms and gain 100 with background 191
+    and the answer (1000, 100), **Then** the lines are `finder camera washed out: gain 100 ->
+    50`, none, `finder camera washed out: exposure 1000 ms -> 500 ms` and none, in that order.
+12. **Given** `crates/scope-node/README.md`, **When** a committed test reads it, **Then** it
+    holds the texts `A frame whose median sample is 192 or more is washed out`, `raises
+    neither control while the median is 128 or more`, `by at most 1.1 times a frame while the
+    median is over 32`, `finder camera washed out: gain 100 -> 50` and `which counts saturated
+    pixels`.
 
 ---
 
@@ -377,25 +479,35 @@ nextest run` (`--test console imaging_solve_log`).
 3. **Given** the stub adapter after US2-S1's solve, with the solved reply in place of the
    failed one, **When** a committed test solves `frame.fits` again, **Then** the answer is an
    imaging solve and `frame.solve.log` no longer exists.
-4. **Given** the solve rig with the logging solver and a saved frame, **When** a committed
+4. **Given** the stub adapter after US2-S1's solve, and the missing program, **When** a
+   committed test solves `frame.fits` with the missing program, **Then** the answer is
+   `SolveError::Failed` with words starting `the imaging solver could not be started`, and
+   `frame.solve.log` no longer exists.
+5. **Given** the solve rig with the logging solver and a saved frame, **When** a committed
    test posts `POST /api/imaging/solve` and reads until `solve.state` is `failed`, **Then**
    `solve.log` is `frames/2026-01-16/000001.solve.log`, the file at that path under the
    imaging folder holds `6 stars, 4 quads selected`, and the sidecar
    `frames/2026-01-16/000001.solve.json` holds the key `log` with that same path.
-5. **Given** the solve rig after US2-S4, **When** a committed test takes a second saved
+6. **Given** the solve rig after US2-S5, **When** a committed test takes a second saved
    frame and solves it, reading until `solve.state` is `solved`, **Then** that `solve` has no
    key `log` and its sidecar has no key `log`.
-6. **Given** the solve rig with the logging solver and a saved frame, **When** a committed
+7. **Given** the solve rig with the logging solver and a saved frame, **When** a committed
    test calls the MCP tool `solve_imaging_frame` with no arguments, **Then** the result has
    `isError` true and its text holds, in this order, `the imaging solver found no solution`,
    `the imaging solver's log: frames/2026-01-16/000001.solve.log` and `6 stars, 4 quads
-   selected`.
-7. **Given** the solve rig with the silent solver and a saved frame, **When** a committed test
+   selected`, and does not hold `cut at`.
+8. **Given** the solve rig with the long logging solver and a saved frame, **When** a
+   committed test calls `solve_imaging_frame` with no arguments, **Then** the result has
+   `isError` true, its text holds, in this order, `the imaging solver's log:
+   frames/2026-01-16/000001.solve.log`, `6 stars, 4 quads selected` and `the imaging solver's
+   log is cut at 8192 bytes`, and the text is at most 8,600 bytes long.
+9. **Given** the solve rig with the silent solver and a saved frame, **When** a committed test
    solves it by the route, then calls `solve_imaging_frame` on a second saved frame, **Then**
    the route's failed `solve` has no key `log`, and the MCP result has `isError` true with the
    text exactly `the imaging solver found no solution`.
-8. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it holds
-   the texts `<id>.solve.log`, `never removes a solve log` and `the imaging solver's log:`.
+10. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it holds
+    the texts `<id>.solve.log`, `until a later solve of that frame or until removed by hand`,
+    `the imaging solver's log:` and `cut at 8192 bytes`.
 
 ---
 
@@ -432,44 +544,45 @@ run` (`--test motion stop::reply`); and the edits of owner approval 1.
 
 ---
 
-### User Story 4 - The finder alignment keeps stars round, and says when an ask will trail (Priority: P2)
+### User Story 4 - The finder alignment shortens an ask that would trail, and says so (Priority: P2)
 
-As the observer, I want the finder alignment to expose short enough for round stars at my
-imaging scale with Track off, and to tell me when an exposure I ask for will trail them, so
-its frames solve.
+As the observer, I want the finder alignment never to expose longer than keeps its stars
+round with Track off, and to tell me when it shortened the exposure I asked for, so its
+frames solve.
 
 **Why this priority**: N14: 2 s frames trailed about 50 px and 12 in a row did not solve,
 with nothing saying why.
 
 **Independent Test**: `crates/finder/tests/console/imaging_align_trail.rs`, new, under `cargo
-nextest run` (`--test console imaging_align_trail`).
+nextest run` (`--test console imaging_align_trail`); and the edit of owner approval 3.
 
 **Acceptance Scenarios**:
 
-1. **Given** the field night's imaging scale, 0.5474″ a sensor pixel, and M45's declination
-   24.195°, **When** a committed test calls `finder::imaging::align::trail_px(2000.0, 0.5474,
-   24.195)` and `finder::imaging::align::trail_limit_ms(0.5474, 24.195)`, and the limit at
-   declination 0, **Then** they answer 50.1 within 0.1 px, 638.4 within 0.1 ms and 582.3
-   within 0.1 ms.
-2. **Given** the alignment rig at 1800 mm, **When** a committed test starts the alignment
-   with `{}`, **Then** the answer is 200, `align.exposure_ms` is 500 and `align` has neither
-   the key `trail_px` nor the key `warning`.
-3. **Given** the alignment rig at 20000 mm, **When** a committed test starts the alignment
-   with `{}`, **Then** `align.exposure_ms` is a number under 500 that differs by at most 1
-   from the whole part of 16 × 0.197189 / (15.041 × cos(declination)) × 1000, and
-   `align` has no key `warning`.
-4. **Given** the alignment rig at 1800 mm, **When** a committed test starts the alignment
+1. **Given** the field night's M45 declination, 24.195°, **When** a committed test calls
+   `finder::imaging::align::trail_arcsec(2000.0, 24.195)`,
+   `finder::imaging::align::trail_limit_ms(24.195)`, `trail_limit_ms(0.0)` and
+   `trail_limit_ms(90.0)`, **Then** they answer 27.44 within 0.01, 641.4 within 0.1, 585.1
+   within 0.1, and a number over 1e9.
+2. **Given** the alignment rig, **When** a committed test starts the alignment with `{}`,
+   **Then** the answer is 200, `align.exposure_ms` is 500 and `align` has neither the key
+   `asked_ms` nor the key `warning`.
+3. **Given** the alignment rig, **When** a committed test starts the alignment with
+   `{"exposure_ms": 2000}`, **Then** the answer is 200, `align.state` is `running`,
+   `align.exposure_ms` is a whole number within 1 of 8.8 / (15.041 × cos δ) × 1000, where δ is
+   the session's `pointing.dec_deg` read just before the start, `align.asked_ms` is 2000, and
+   `align.warning` is exactly `asked 2000 ms, used <M> ms: in 2000 ms the stars trail about
+   <T>″ with Track off, over the 8.8″ an alignment frame may trail`, with `<M>` that same
+   `align.exposure_ms` and `<T>` a number with one decimal within 0.1 of 15.041 × cos δ × 2.
+4. **Given** the alignment rig, **When** a committed test starts the alignment with
+   `{"exposure_ms": 550}` and reads `GET /api/imaging` until `align.frames` is at least 1,
+   **Then** the start's `align.exposure_ms` is 550, and neither the start's `align` nor the
+   read's has the key `asked_ms` or the key `warning`.
+5. **Given** the alignment rig at the pole, **When** a committed test starts the alignment
    with `{"exposure_ms": 60000}`, **Then** the answer is 200, `align.state` is `running`,
-   `align.exposure_ms` is 60000, `align.trail_px` is within 1 of 15.041 × cos(declination) ×
-   60 / 2.19099, and `align.warning` is `exposure_ms 60000 trails the stars about <trail_px>
-   px with Track off: <N> ms or less keeps them under 16 px`, with `<trail_px>` that same
-   value and `<N>` within 1 of 16 × 2.19099 / (15.041 × cos(declination)) × 1000.
-5. **Given** the alignment rig at 1800 mm, **When** a committed test starts the alignment
-   with `{"exposure_ms": 1000}` and reads `GET /api/imaging` until `align.frames` is at least
-   1, **Then** neither the start's `align` nor the read's has the key `trail_px` or the key
+   `align.exposure_ms` is 60000, and `align` has neither the key `asked_ms` nor the key
    `warning`.
 6. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it holds
-   the texts `16 sensor pixels`, `trail_px` and `keeps them under 16 px`.
+   the texts `8.8″ of sky`, `asked_ms` and `shortens a longer ask to the limit`.
 
 ---
 
@@ -487,9 +600,9 @@ run` (`--test firmware_note`).
 
 1. **Given** the emulator with firmware `[2, 9, 0x99]`, **When** a committed test connects,
    **Then** the report's firmware reads `2.09 (board 0x99)`, its warnings are empty, its notes
-   are exactly `motor firmware 2.09 is the newest for the Skyliner GoTo Dobsonian board: no
-   update is needed`, and its journal lines are exactly `mount info: motor firmware 2.09 is the
-   newest for the Skyliner GoTo Dobsonian board: no update is needed`.
+   are exactly `motor firmware 2.09 is the newest firmware Sky-Watcher lists for Skyliner GoTo
+   Dobsonian boards`, and its journal lines are exactly `mount info: motor firmware 2.09 is
+   the newest firmware Sky-Watcher lists for Skyliner GoTo Dobsonian boards`.
 2. **Given** the emulator with firmware `[3, 38, 0x90]`, **When** a committed test connects,
    **Then** the warnings are exactly `motor firmware below 3.39: smooth variable-rate tracking
    may not work`, the notes are empty, and the journal lines are exactly `mount warning: motor
@@ -498,9 +611,11 @@ run` (`--test firmware_note`).
    **Then** the warnings are exactly the 3.39 warning of US5-S2 and the notes are empty.
 4. **Given** the emulator with its default firmware `[3, 40, 0x90]`, **When** a committed test
    connects, **Then** the warnings, the notes and the journal lines are all empty.
-5. **Given** `crates/scope-node/README.md`, **When** a committed test reads it, **Then** it
-   holds the texts `mount info: <text>` and `mount info: motor firmware 2.09 is the newest for
-   the Skyliner GoTo Dobsonian board: no update is needed`.
+5. **Given** `crates/scope-node/README.md` and `docs/hardware.md`, **When** a committed test
+   reads them, **Then** the README holds the texts `mount info: <text>` and `mount info: motor
+   firmware 2.09 is the newest firmware Sky-Watcher lists for Skyliner GoTo Dobsonian boards`,
+   and `docs/hardware.md` holds `2.09 is the newest firmware Sky-Watcher lists for Skyliner
+   GoTo Dobsonian boards`.
 
 ---
 
@@ -508,28 +623,41 @@ run` (`--test firmware_note`).
 
 - **A frame both white and starry.** The washed-out rule reads the median, not the stars: a
   frame whose median sample is 192 or more halves the gain even with 30 stars in it.
-- **A brief bright frame** (a passing light, a lamp) halves the gain once and holds the
-  ceiling for 10 minutes; at gain 50 the field night's sky still solved 58 to 69 stars.
-- **The observer clears an override while a ceiling holds.** The ceiling stays until its 10
-  minutes end; automatic control starts from the value the node last used, held under
-  the ceiling.
-- **A node restart** forgets every ceiling (they live with the frame loop).
+- **A brief bright frame** (a lamp while the observer turns the finder camera's ring screws,
+  headlights, a slew past a lit tree) halves the gain once. The next dark frame climbs back:
+  at today's step while its background is 32 or less, at most 1.1 times a frame above that,
+  and not at all from 128. On the field night's camera a lamp frame at gain 80 halves to 40,
+  whose dark frame takes today's step to 100, one white frame, halved to 50, then 4 to 6
+  frames back to 73 to 89 (Clarifications). Nothing is held afterwards.
+- **The observer clears an override.** Automatic control starts from the value the node last
+  used, as today, and that frame's background decides the next step.
+- **The rule keeps no state.** Each answer depends on that frame alone, so a node restart
+  changes nothing.
+- **A sky at 128 or more with few stars.** Automatic control raises nothing and holds there,
+  where today it climbs to the camera's top; a sky at 192 or more at the camera's least gain
+  and exposure stays white, which no rule can help.
 - **The finder camera's focus aid** holds its values fixed, so a white frame during the aid
   changes nothing until the aid ends (D1).
+- **The white frame of 052.** A frame with more than 24576 saturated pixels (the Moon in the
+  field) has its saturated stars set aside whole (`crates/scope-node/README.md:214-215`);
+  that rule counts saturated pixels and can leave the median dark, so it is not washed out.
 - **The finder alignment without an imaging scale or a live solve.** It is refused as today
-  (no field height; no live solve for 30 s); with a scale and a live solve the limit is always
-  known.
-- **A declination near a pole.** The drift falls with the cosine, so the limit grows past
-  500 ms and the default stays 500 ms.
+  (no field height; no live solve for 30 s); with a live solve the declination, and so the
+  limit, is always known.
+- **A declination near a pole.** The drift falls with the cosine, so the limit grows and a
+  long ask runs as asked; at the pole of the rig's date (declination 89.855°) the limit is
+  about 231 s.
+- **An ask outside the camera's range** is refused as today, before the limit is applied.
 - **A solve that fails before ASTAP starts** (the frame unreadable, the work folder
-  unwritable) keeps no log: there is no output.
+  unwritable, the program missing) removes the frame's earlier log and keeps none: there is
+  no output.
 - **A solver that keeps no log** (the simulated solver, a test's solver) leaves `log` out, and
   the MCP failure is the error words alone, as today.
-- **A failed solve of a frame that already has a log** writes the new log over it.
+- **A failed solve of a frame that already has a log** removes it first and writes its own.
 - **Stop with the scope node answering late.** Unchanged: `acknowledged` false after the 2 s
   round (017).
 - **Firmware 2.09 on a board that is not a Skyliner GoTo Dobsonian.** It gets the note too:
-  the note names the board 2.09 is the newest for; it makes no claim about this board.
+  the note states what Sky-Watcher lists, not that this board needs no update.
 
 ## Requirements *(mandatory)*
 
@@ -543,36 +671,46 @@ run` (`--test firmware_note`).
   least, and otherwise halve the exposure when the exposure is automatic and above the
   camera's least, never below the least, whatever the star count. This changes 013 FR-015,
   where gain and exposure follow the star count alone.
-- **FR-003**: The value a control was halved to SHALL be its ceiling: for 600 s of the node's
-  clock after the washed-out frame's end (`end_s`), automatic control SHALL NOT raise that
-  control above it. A later washed-out frame sets the ceiling again and starts its 600 s
-  again; after 600 s the ceiling lifts. Ceilings live as long as the node's frame loop.
-- **FR-004**: A frame that is not washed out SHALL be controlled as 013 FR-015 controls it
-  today (the 25 to 40 band, exposure before gain, the step (30/n) to the power 0.7 held to a
-  quarter to four times; `Controller::next` unchanged), held under any ceiling in force. An
-  exposure or gain the console has fixed, an observer's override or the finder camera's focus
-  aid's hold, SHALL never be moved, washed out or not (013 FR-015, kept).
-- **FR-005**: The scope node's README SHALL say so in its auto-exposure section, with the
-  texts of US1-S9.
-- **FR-006**: When an imaging solve by the ASTAP adapter ends without a solve after the program
-  was started (not solved, too few stars, no database, timed out, or failed with an exit code
-  or an unreadable answer), the adapter SHALL keep the program's standard output, its error
-  output and its `.ini`, in that order, each under its own line `standard output:`, `error
-  output:` and `frame.ini:`, written as `(none)` when the file is missing or empty, as one text
-  file beside the frame: the frame's path with `.fits` replaced by `.solve.log`. A later
-  failure of that frame writes over it. The work folder is still removed (032 decision 18).
-- **FR-007**: A solve of that frame that solves SHALL remove a `.solve.log` beside it.
+- **FR-003**: After a frame that is not washed out, automatic control SHALL answer today's
+  step (013 FR-015: the 25 to 40 band, exposure before gain, the step (30/n) to the power 0.7
+  held to a quarter to four times; `Controller::next` unchanged), except that a control the
+  step would raise SHALL stay where it is while the background is 128 or more, and SHALL rise
+  by at most 1.1 times while the background is over 32 and under 128. A control the step
+  lowers SHALL be lowered as the step says, whatever the background. The rule SHALL keep
+  nothing between frames: each answer depends on that frame's reading and the settings alone.
+- **FR-004**: An exposure or gain the console has fixed, an observer's override or the finder
+  camera's focus aid's hold, SHALL never be moved, washed out or not, whatever exposure and
+  gain the frame was taken at (013 FR-015, kept).
+- **FR-005**: When a washed-out frame moves a control, the scope node SHALL journal the line
+  `scope_node::exposure::washed_line` gives: `finder camera washed out: gain <before> ->
+  <after>`, or `finder camera washed out: exposure <before> ms -> <after> ms` when the
+  exposure moved, each value rounded to a tenth; a frame that moves nothing journals nothing.
+  The scope node's README SHALL say all of US1 in its auto-exposure section, name how washed
+  out differs from 052's white frame, and hold the texts of US1-S12.
+- **FR-006**: Each solve of a frame by the ASTAP adapter SHALL first remove the `.solve.log`
+  beside the frame (the frame's path with `.fits` replaced by `.solve.log`). When the solve
+  ends without a solve after the program was started (not solved, too few stars, no database,
+  timed out, or failed with an exit code or an unreadable answer), the adapter SHALL write
+  there the program's standard output, its error output and its `.ini`, in that order, each
+  under its own line `standard output:`, `error output:` and `frame.ini:`, written as
+  `(none)` when the file is missing or empty. A solve that solves, or fails before the program
+  started, writes none. The work folder is still removed (032 decision 18).
+- **FR-007**: The console SHALL remove a solve log nowhere but as FR-006 says, also not where
+  it removes the frame (the finder alignment's earlier frames, an imaging run's subs): a log
+  stays until a later solve of that frame or until removed by hand.
 - **FR-008**: A failed solve's view (`solve` in the imaging view) and its solve sidecar SHALL
   carry `log`, the log's path relative to the imaging folder, when a log lies beside the frame
   once the solve has ended; a solved solve, or a failed one with no log beside its frame,
   SHALL carry no `log`. This adds a key to 032 FR-011's sidecar.
 - **FR-009**: MCP `solve_imaging_frame`'s failure SHALL answer the solve's error words, then,
-  when the solve carries `log`, a line `the imaging solver's log: <log>` and the log's last 50
-  lines; without `log` it answers the error words alone, as today.
-- **FR-010**: The console SHALL never remove a solve log but as FR-007 says, also not where it
-  removes the frame (the finder alignment's earlier frames, an imaging run's subs). The
-  README SHALL say where the log is kept, for how long and how it is reached, with the texts
-  of US2-S8.
+  when the solve carries `log`, a line `the imaging solver's log: <log>` and the log's text:
+  the whole log when it is 8192 bytes or less, else its first 8192 bytes cut back to the last
+  line end within them, then the line `the imaging solver's log is cut at 8192 bytes`.
+  Without `log`, or with a log that cannot be read, it answers the error words alone, as
+  today.
+- **FR-010**: The README SHALL say where the log is kept, for how long (until a later solve of
+  that frame or until removed by hand, a few kilobytes each) and how it is reached, with the
+  texts of US2-S10.
 - **FR-011**: `POST /api/stop` and the MCP tools `stop` and `stop_all` SHALL always answer
   `acknowledged`: `{"stopped":true,"acknowledged":true}` when an attempt was answered OK or
   the console has no scope link, and `{"stopped":true,"acknowledged":false}` otherwise, as
@@ -584,39 +722,42 @@ run` (`--test firmware_note`).
   again.
 - **FR-013**: The README's `POST /api/stop` row SHALL give both replies, with the texts of
   US3-S6.
-- **FR-014**: `finder::imaging::align` SHALL give `trail_px(exposure_ms, arcsec_per_px,
-  dec_deg)`, 15.041″ a second times the cosine of the declination times the exposure in
-  seconds, over the scale; and `trail_limit_ms(arcsec_per_px, dec_deg)`, the exposure in ms at
-  which that trail is 16 sensor pixels.
-- **FR-015**: The finder alignment's exposure when the request names none SHALL be 500 ms, or
-  the trail limit in whole milliseconds rounded down when that is shorter, at the imaging
-  scale (`Relation::scale_arcsec_per_px`) and the declination of the finder camera's latest
-  live solve; without a scale it stays 500 ms. This changes 050 FR-005's `ALIGN_EXPOSURE_MS`.
-- **FR-016**: An asked `exposure_ms` longer than the trail limit SHALL start as asked, and the
-  run's `align` SHALL carry `trail_px`, the trail at the asked exposure rounded to a whole
-  pixel, and `warning`, `exposure_ms <asked> trails the stars about <trail_px> px with Track
-  off: <limit> ms or less keeps them under 16 px`, for as long as that run's view stands. An
-  exposure within the limit SHALL carry neither key. Every refusal, the lease, the settings put
-  back and the Track-off rule of 050 stay as they are.
+- **FR-014**: `finder::imaging::align` SHALL give `trail_arcsec(exposure_ms, dec_deg)`, 15.041″
+  a second times the cosine of the declination times the exposure in seconds, and
+  `trail_limit_ms(dec_deg)`, the exposure in ms at which that trail is 8.8″ of sky (16 sensor
+  pixels at 0.547″ a pixel, where it was measured), the same on every imaging train.
+- **FR-015**: The finder alignment's exposure when the request names none SHALL stay 500 ms
+  (050 FR-005's `ALIGN_EXPOSURE_MS`), with neither `asked_ms` nor `warning`: it is under the
+  limit at every declination, 585 ms at the celestial equator.
+- **FR-016**: An asked `exposure_ms` longer than the trail limit at the declination of the
+  finder camera's latest live solve SHALL be shortened to the limit in whole milliseconds
+  rounded down, and the run's `align` SHALL carry `exposure_ms` the exposure used, `asked_ms`
+  the one asked, and `warning`, `asked <asked> ms, used <used> ms: in <asked> ms the stars
+  trail about <trail>″ with Track off, over the 8.8″ an alignment frame may trail`, the trail
+  to one decimal, for as long as that run's view stands. An ask within the limit SHALL run as
+  asked with neither key. The camera's range is checked first, as today, and every refusal,
+  the lease, the settings put back and the Track-off rule of 050 stay as they are. This
+  changes 050's "an asked exposure runs as asked".
 - **FR-017**: The README's finder alignment section SHALL say so, with the texts of US4-S6.
 - **FR-018**: For motor firmware 2.09 the board report SHALL carry no warning and the one note
-  `motor firmware 2.09 is the newest for the Skyliner GoTo Dobsonian board: no update is
-  needed`; every other firmware SHALL keep today's warnings (below 3.39 the 3.39 warning) and
+  `motor firmware 2.09 is the newest firmware Sky-Watcher lists for Skyliner GoTo Dobsonian
+  boards`; every other firmware SHALL keep today's warnings (below 3.39 the 3.39 warning) and
   carry no note. This narrows 014's "accept motor firmware below 3.39, with a warning".
 - **FR-019**: The board report SHALL give its journal lines, `mount warning: <text>` for each
   warning and then `mount info: <text>` for each note, and the scope node SHALL journal
   exactly those lines at each connect, where it journals the warnings today.
-- **FR-020**: The scope node's README SHALL name the note's line, with the texts of US5-S5.
+- **FR-020**: The scope node's README and `docs/hardware.md` SHALL name the note, with the
+  texts of US5-S5.
 
 ### Key Entities
 
 - **Background**: the median of a finder camera frame's 8-bit samples (FR-001).
-- **Ceiling**: the most automatic control may raise one control to, for 600 s after a
-  washed-out frame (FR-003).
+- **Washed out**: a frame whose background is 192 or more (FR-002); not 052's white frame,
+  which counts saturated pixels.
 - **Solve log**: `<id>.solve.log` beside an imaging frame, the imaging solver's own output for
   a solve that did not solve (FR-006).
 - **Trail limit**: the finder alignment's longest exposure that keeps the sky's drift with
-  Track off under 16 sensor pixels (FR-014).
+  Track off under 8.8″ (FR-014).
 - **Note**: a board report's line of information, journalled as `mount info:` (FR-018).
 
 ## Success Criteria *(mandatory)*
@@ -624,13 +765,14 @@ run` (`--test firmware_note`).
 ### Measurable Outcomes
 
 - **SC-001**: A white finder camera frame under automatic control is followed by a frame at
-  half the gain, and the gain does not climb back above it for 10 minutes (US1-S1, US1-S2,
-  US1-S8).
-- **SC-002**: Every failed ASTAP solve leaves its log beside the frame, named in the view, the
-  sidecar and the MCP failure (US2-S1, US2-S4, US2-S6).
+  half the gain, and the gain climbs back at most 1.1 times a frame over background 32 and
+  not at all from 128, with no state kept between frames (US1-S1 to US1-S3, US1-S10).
+- **SC-002**: Every failed ASTAP solve after the program started leaves its own log beside the
+  frame, named in the view, the sidecar and the MCP failure, and no solve reports an earlier
+  run's log (US2-S1, US2-S4, US2-S5, US2-S7).
 - **SC-003**: Every Stop reply carries `acknowledged` (US3-S1 to US3-S4).
-- **SC-004**: The finder alignment's default never trails more than 16 sensor pixels, and a
-  longer ask is named with its trail and the limit (US4-S2 to US4-S4).
+- **SC-004**: No finder alignment frame trails more than 8.8″ with Track off, and a shortened
+  ask is named with what was asked, what was used and why (US4-S2 to US4-S5).
 - **SC-005**: A 2.09 board's connect journals no warning (US5-S1).
 
 ## Assumptions
@@ -638,6 +780,10 @@ run` (`--test firmware_note`).
 - The finder camera's samples are 8-bit as the node reads them (`crates/scope-node/src/camera.rs:15-25`);
   a camera whose sky sits near full at its least gain and exposure stays white, which the
   rule cannot help.
+- The rule's levels (192, 128, 32) and step (1.1) were checked against one finder camera's
+  numbers on one night (Clarifications). On a camera with a gentler gain a 1.1 step brightens
+  the frame less, so a climb over 32 takes more frames, and today's step from 32 or under is
+  less likely to reach a white frame.
 - ASTAP writes its words to its standard output (the field night's rerun printed `6 stars, 4
   quads selected` and `Warning, increase downsampling!!` on its console); whichever stream it
   uses, the log keeps both and the `.ini`.
@@ -709,4 +855,7 @@ Builders: US4 and US5 carry `persona: ergo-implementer` and build on Ergo; US1, 
 build on Sol. The Sol-only list (US1) is the owner's call (plan.md § Builders); US2 and US3
 are either, placed on Sol so that no wave readies more than two Ergo stories, since all five
 are ready at the start. Ready stories start in this file's order, so US1 takes the Sol lease
-first, then US2, then US3.
+first, then US2, then US3. US4 and US5 on Ergo build beside Sol stories on shared files (the
+README pairs above and `crates/finder/tests/console/main.rs`), an exception to the rule that
+an Ergo story does not build beside one that writes the same files; plan.md § Builders names
+it for the owner's OK.
