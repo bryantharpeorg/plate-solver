@@ -562,6 +562,8 @@ axis. Inside it no correction is made, but the rate Track adds to each axis stil
 learns from every pointing while the subs do not steer, 0.6/60 of its error, held to
 5 % of the sidereal rate. The multiple is the session's `dead_zone`, 3 unless set by
 `PUT /api/session` or MCP's `set_session` (1 to 10); a restart restores 3.
+While a backlash measurement runs, Track uses the measurement's own 10″ settled band
+as its dead zone.
 
 Track on while Track follows a push by hand or the telescope is still moving by
 hand sends the telescope back: the tracker ends, the push clears, both axes are

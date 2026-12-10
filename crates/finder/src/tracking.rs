@@ -141,7 +141,8 @@ pub struct State {
     pub tracking_offset: [f64; 2],
     /// Finder camera noise from successive pointings in the last 60 seconds.
     pub noise_arcsec: Option<f64>,
-    /// Larger of the noise multiple and two counts of the coarser axis.
+    /// Larger of the noise multiple and two counts of the coarser axis,
+    /// or 10″ while a backlash measurement runs.
     pub dead_zone_arcsec: f64,
     /// Whether the session may check live pointings for a push: true while
     /// tracking with no axis's backlash being measured; false otherwise,
@@ -319,8 +320,12 @@ impl Tracker {
         *self.shared.dead_zone.lock().unwrap() = multiple;
         let mut control = self.shared.control.lock().unwrap();
         if control.state.dead_zone_arcsec > 0.0 {
-            control.state.dead_zone_arcsec = (multiple * control.state.noise_arcsec.unwrap_or(0.0))
-                .max(dead_zone_floor_arcsec(control.counts));
+            control.state.dead_zone_arcsec = if control.measurement.iter().any(Option::is_some) {
+                SETTLE_BAND_ARCSEC
+            } else {
+                (multiple * control.state.noise_arcsec.unwrap_or(0.0))
+                    .max(dead_zone_floor_arcsec(control.counts))
+            };
         }
     }
 
@@ -851,8 +856,14 @@ impl Shared {
             } else {
                 None
             };
-            let dead_zone = (*self.dead_zone.lock().unwrap() * noise.unwrap_or(0.0))
-                .max(dead_zone_floor_arcsec(control.counts));
+            // FR-011, owner's refinement of FR-008: while a backlash measurement
+            // runs, its own 10″ settled band is also Track's dead zone.
+            let dead_zone = if control.measurement.iter().any(Option::is_some) {
+                SETTLE_BAND_ARCSEC
+            } else {
+                (*self.dead_zone.lock().unwrap() * noise.unwrap_or(0.0))
+                    .max(dead_zone_floor_arcsec(control.counts))
+            };
             control.state.noise_arcsec = noise;
             control.state.dead_zone_arcsec = dead_zone;
             if control.state.state == "tracking"
