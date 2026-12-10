@@ -1370,7 +1370,12 @@ pub(crate) async fn goto_target(state: &AppState) -> Result<(), ApiError> {
 }
 
 pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
-    track(state, false).await
+    track(state, false, false).await
+}
+
+/// The imaging run's repoint leaves startup recovery running in the background.
+pub(crate) async fn repoint_tracking(state: &AppState) -> Result<(), ApiError> {
+    track(state, false, true).await
 }
 
 /// Hold the latest live pointing, refusing an active imaging run before Track's guards.
@@ -1385,11 +1390,11 @@ pub(crate) async fn start_tracking_here(state: &AppState) -> Result<(), ApiError
             "an imaging run is already running",
         ));
     }
-    track(state, true).await
+    track(state, true, false).await
 }
 
 /// The shared Track entry point for a selected target or a live pointing's place.
-async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
+async fn track(state: &AppState, here: bool, repoint: bool) -> Result<(), ApiError> {
     let link = state
         .link
         .clone()
@@ -1398,11 +1403,18 @@ async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
         .goto
         .clone()
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
-    state
-        .session
-        .start_tracking(state.clock.clone(), link, goto, here)
-        .await
-        .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
+    let result = if repoint {
+        state
+            .session
+            .repoint_tracking(state.clock.clone(), link, goto)
+            .await
+    } else {
+        state
+            .session
+            .start_tracking(state.clock.clone(), link, goto, here)
+            .await
+    };
+    result.map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
 }
 
 async fn second_sync(

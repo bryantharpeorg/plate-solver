@@ -310,7 +310,7 @@ impl MountSteps for ConsoleMount {
                 By::Mcp => "start_imaging_run",
             };
             let asked = api::start_motion(&self.state, by.as_str(), tool, || {
-                api::start_tracking(&self.state)
+                api::repoint_tracking(&self.state)
             })
             .await;
             self.memory.lock().unwrap().repointing = false;

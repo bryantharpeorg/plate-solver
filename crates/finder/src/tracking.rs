@@ -419,9 +419,9 @@ impl Tracker {
     }
 
     /// Load the tracking flank for a console hold, then correct one fresh solve
-    /// and wait for settling. Return within 30 s even without fresh solves.
+    /// and optionally wait for settling. Recovery ends within 30 s even without solves.
     /// The low-level rate loop can also be used without the console's live solves.
-    pub(crate) async fn recover_hold(&self) {
+    pub(crate) async fn recover_hold(&self, wait: bool) {
         {
             let mut control = self.shared.control.lock().unwrap();
             if control.state.state != "tracking" {
@@ -430,23 +430,31 @@ impl Tracker {
             control.recovery = Some(Recovery::Load);
             self.shared.mark(&mut control);
         }
-        let recovered = async {
-            loop {
-                {
-                    let control = self.shared.control.lock().unwrap();
-                    if control.steady || control.state.state != "tracking" {
-                        return;
+        let shared = self.shared.clone();
+        let recover = async move {
+            let recovered = async {
+                loop {
+                    {
+                        let control = shared.control.lock().unwrap();
+                        if control.steady || control.state.state != "tracking" {
+                            return;
+                        }
                     }
+                    sleep(TICK).await;
                 }
-                sleep(TICK).await;
+            };
+            if timeout(STARTUP_RECOVERY_WITHIN, recovered).await.is_err() {
+                let mut control = shared.control.lock().unwrap();
+                // A solve arriving after the bound feeds the normal capped loop;
+                // it must not start a long-delayed recovery excursion.
+                control.recovery = None;
+                shared.mark(&mut control);
             }
         };
-        if timeout(STARTUP_RECOVERY_WITHIN, recovered).await.is_err() {
-            let mut control = self.shared.control.lock().unwrap();
-            // A solve arriving after the bound feeds the normal capped loop;
-            // it must not start a long-delayed recovery excursion.
-            control.recovery = None;
-            self.shared.mark(&mut control);
+        if wait {
+            recover.await;
+        } else {
+            tokio::spawn(recover);
         }
     }
 
@@ -828,6 +836,10 @@ impl Shared {
                 north_arcsec,
             ));
             self.mark(&mut control);
+            // Recovery withholds proportional steering, but this fresh solve
+            // still observes the backlash on the original measurement terms.
+            drop(control);
+            self.settle(time, east_arcsec, north_arcsec);
             return;
         }
         if matches!(control.recovery, Some(Recovery::First)) {
@@ -840,6 +852,8 @@ impl Shared {
                     north_arcsec,
                 ));
                 self.mark(&mut control);
+                drop(control);
+                self.settle(time, east_arcsec, north_arcsec);
                 return;
             }
         }
