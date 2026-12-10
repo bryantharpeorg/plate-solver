@@ -151,8 +151,14 @@ test("a solved frame centres M42, and a tap on its picture centres the tapped po
   // Track's settle: a frame begun at once after Track turns on is refused as moved.
   await page.waitForTimeout(12_000);
 
+  // Earlier browser tests leave 200 ms imaging exposures, which can fall
+  // between finder solves and take no aim reading. Span several live frames
+  // so this solve measures the tapped aim before we assert its refusal.
+  const settings = await request.put("/api/imaging/settings", { data: { exposure_ms: 2000 } });
+  expect(settings.ok(), await settings.text()).toBe(true);
   const centre = region(page, "Centre");
   const first = await takeAndSolve(page);
+  expect((await session(request)).aim?.source).toBe("measured");
   await page
     .getByRole("list", { name: "Image tools", exact: true })
     .getByRole("button", { name: "Centre", exact: true, expanded: false })
