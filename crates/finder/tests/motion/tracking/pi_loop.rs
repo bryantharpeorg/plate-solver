@@ -523,7 +523,7 @@ async fn pi_rotates_equatorial_error_into_axes_and_uses_the_measured_interval() 
             .find(|(t, a, _)| *t >= since && *a == axis)
             .unwrap();
         let correction = rate * 3600.0 - rig.feed_forward(*t)[i];
-        assert!((correction - (-0.6 * axis_error[i] / 2.0 + offset[i])).abs() <= 0.002);
+        assert!((correction - (-0.1 * axis_error[i] + offset[i])).abs() <= 0.002);
     }
     rig.tracker.stop("stopped").await;
 }

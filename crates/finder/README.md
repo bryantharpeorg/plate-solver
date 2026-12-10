@@ -565,6 +565,10 @@ learns from every pointing while the subs do not steer, 0.6/60 of its error, hel
 While a backlash measurement runs, Track uses the measurement's own 10″ settled band
 as its dead zone.
 
+Outside the dead zone Track takes the error out as a rate, a tenth of the error each second, held until the next pointing and at most 6 s,
+so no pointing moves the telescope by more than 0.6 of its error, at no more than
+10″/s on the sky plus the rate it learned, and never as a pulse; a followed push keeps the rate it learned.
+
 Track on while Track follows a push by hand or the telescope is still moving by
 hand sends the telescope back: the tracker ends, the push clears, both axes are
 waited to rest, and the request starts a GoTo to the target and tracks it. With

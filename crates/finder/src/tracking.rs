@@ -38,6 +38,10 @@ const RESTART_WITHIN: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const PROPORTIONAL_GAIN: f64 = 0.6;
+/// Take out a tenth of the pointing error each second as a rate.
+const TRIM_SHARE_PER_S: f64 = 0.1;
+/// Hold the rate at most 6 s, so a pointing moves at most 0.6 of its error.
+const TRIM_HOLD_S: f64 = 6.0;
 /// The fastest the finder camera's proportional correction may move the
 /// telescope on the sky once Track has held its place, in arcseconds per second.
 const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;
@@ -889,7 +893,7 @@ impl Shared {
             let interval = elapsed.filter(|dt| *dt > 0.0).unwrap_or(1.0);
             *previous_pointing = Some(time);
             *proportional = [0.0; 2];
-            *proportional_until = time + interval;
+            *proportional_until = time + interval.min(TRIM_HOLD_S);
             held.step = [0.0; 2];
             let target = state.target.as_ref().unwrap();
             let axis_error = self.axis_error(target, time, east_arcsec, north_arcsec);
@@ -905,11 +909,11 @@ impl Shared {
                     if *lapsed && *steady {
                         held.step[i] = -PROPORTIONAL_GAIN * axis_error[i];
                     } else {
-                        proportional[i] = -PROPORTIONAL_GAIN * axis_error[i] / interval;
+                        proportional[i] = -TRIM_SHARE_PER_S * axis_error[i];
                     }
                 }
-                // The owner's rule: first catch the hold with 015's unchanged
-                // correction, after a start, restart or followed push. Once a
+                // The owner's rule: first catch the hold with the ordinary
+                // trim, after a start, restart or followed push. Once a
                 // pointing is inside its dead zone with the push check's steadiness
                 // condition (tracking, no backlash measurement or step, quiet period
                 // over) AND control.steady (040's steady enough for an exposure), cap
@@ -2196,6 +2200,7 @@ fn restartable(reason: &str) -> bool {
 /// previous pointing, the error samples and their noise, the subs' claim, the pending
 /// and held steps, a lapse and a push by hand. Errors measured at the old place, or steps held for it,
 /// would steer back toward it by up to 30 arcseconds a gap (036 FR-011).
+/// Keep the tracking offset learned before a followed push.
 fn forget(control: &mut Control, now: f64) {
     control.proportional = [0.0; 2];
     control.previous_pointing = None;
