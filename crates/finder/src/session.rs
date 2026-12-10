@@ -1511,7 +1511,7 @@ impl Session {
             tracker
                 .start_with_resets(target, self.mount_resets())
                 .await?;
-            tracker.recover_hold();
+            tracker.recover_hold().await;
             Ok::<(), String>(())
         }
         .await;
@@ -1724,7 +1724,8 @@ impl Session {
                 } else if now - since >= PUSH_SETTLE_S
                     && tracker.follow(pointing.ra_deg, pointing.dec_deg).is_ok()
                 {
-                    tracker.recover_hold();
+                    // The motors kept tracking during the hand push, so the
+                    // gears already bear on the tracking flank. Reuse it.
                     self.edit_push(generation, |run| {
                         run.push = Push::Following {
                             ra_deg: pointing.ra_deg,

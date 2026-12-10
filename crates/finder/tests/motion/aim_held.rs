@@ -415,3 +415,70 @@ async fn restart_recovery_stays_starting_until_steady_and_does_not_read_a_push()
         assert!(tracker.steady(), "restart recovery never became steady");
     }
 }
+
+/// A centred, stopped mount with its real, unpreloaded simulator gears.
+async fn ready_to_track() -> crate::support::goto::Rig {
+    let rig = crate::support::goto::Rig::new(crate::support::goto::START, 50.0, 120.0, true).await;
+    let (ra, dec) = m42();
+    rig.sim.point_eyepiece_at(ra, dec);
+    rig.sync().await;
+    for _ in 0..10 {
+        if distance(place(&rig.view().await["pointing"]), m42()) < 60.0 {
+            return rig;
+        }
+        rig.tick().await;
+    }
+    panic!("no centred live solve: {}", rig.view().await);
+}
+
+// Operator decision: Track on (including Here, shared with MCP) waits for
+// its guarded startup recovery and a fresh solve, then permits a subs claim.
+#[tokio::test(start_paused = true)]
+async fn track_on_answers_after_startup_recovery() {
+    for here in [false, true] {
+        let rig = ready_to_track().await;
+        let began = rig.now();
+        let (status, answer) = super::nudge::write(
+            &rig.app,
+            "POST",
+            "/api/track",
+            json!({"on": true, "here": here}),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(answer["track"]["state"], "tracking", "{answer}");
+        assert!(answer.get("goto").is_none(), "{answer}");
+        let tracker = rig.state.session().tracker().unwrap();
+        assert!(tracker.steady(), "answered before recovery: {answer}");
+        assert!(rig.now() - began <= 30.1, "startup exceeded its 30 s bound");
+        tracker.gap().await;
+        assert!(tracker.steered_by_subs(), "startup prevented a subs claim");
+    }
+}
+
+// Operator decision: no fresh solve must not hang Track on. The injected
+// clock bounds its wait at 30 s, within one 100 ms polling interval.
+#[tokio::test(start_paused = true)]
+async fn track_on_without_fresh_frames_answers_at_the_recovery_bound() {
+    let rig = ready_to_track().await;
+    rig.controls.stop_frames();
+    // Drain the frame already exposed before stopping the camera.
+    for _ in 0..10 {
+        rig.tick().await;
+    }
+    let began = rig.now();
+    let (status, answer) = tokio::time::timeout(
+        std::time::Duration::from_secs_f64(30.1),
+        super::nudge::write(&rig.app, "POST", "/api/track", json!({"on": true})),
+    )
+    .await
+    .expect("Track on hung without a fresh solve");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["track"]["state"], "tracking", "{answer}");
+    let elapsed = rig.now() - began;
+    assert!((30.0..=30.1).contains(&elapsed), "waited {elapsed} s");
+    assert_ne!(
+        rig.state.session().tracker().unwrap().pause(),
+        Some("starting")
+    );
+}

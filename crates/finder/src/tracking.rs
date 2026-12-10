@@ -34,6 +34,8 @@ const CALL_LIMIT: Duration = SECOND;
 const RIDE_OUT: Duration = Duration::from_secs(3);
 /// Maximum time after a mount or scope-link ending in which Track may restart.
 const RESTART_WITHIN: Duration = Duration::from_secs(10);
+/// Bound the console's startup recovery, including its wait for fresh solves.
+const STARTUP_RECOVERY_WITHIN: Duration = Duration::from_secs(30);
 /// Tube settling after first rates, a take-up or a keyhole pass.
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
@@ -416,12 +418,34 @@ impl Tracker {
         self.shared.pointing(east_arcsec, north_arcsec);
     }
 
-    /// Load the tracking flank for a console hold, then correct one fresh solve.
+    /// Load the tracking flank for a console hold, then correct one fresh solve
+    /// and wait for settling. Return within 30 s even without fresh solves.
     /// The low-level rate loop can also be used without the console's live solves.
-    pub(crate) fn recover_hold(&self) {
-        let mut control = self.shared.control.lock().unwrap();
-        if control.state.state == "tracking" {
+    pub(crate) async fn recover_hold(&self) {
+        {
+            let mut control = self.shared.control.lock().unwrap();
+            if control.state.state != "tracking" {
+                return;
+            }
             control.recovery = Some(Recovery::Load);
+            self.shared.mark(&mut control);
+        }
+        let recovered = async {
+            loop {
+                {
+                    let control = self.shared.control.lock().unwrap();
+                    if control.steady || control.state.state != "tracking" {
+                        return;
+                    }
+                }
+                sleep(TICK).await;
+            }
+        };
+        if timeout(STARTUP_RECOVERY_WITHIN, recovered).await.is_err() {
+            let mut control = self.shared.control.lock().unwrap();
+            // A solve arriving after the bound feeds the normal capped loop;
+            // it must not start a long-delayed recovery excursion.
+            control.recovery = None;
             self.shared.mark(&mut control);
         }
     }

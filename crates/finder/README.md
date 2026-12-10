@@ -539,6 +539,12 @@ armed request and retains its reason. Track off stops tracking and both axes,
 leaving the telescope where it is. `POST /api/stop` also ends tracking as `stopped`
 and clears arming, so the next rate update cannot restart the axes.
 
+A Track-on request that starts tracking at once, including Here and the MCP
+track tool, waits for the guarded startup step, its settling and a fresh finder
+camera solve on the loaded gears. This wait is bounded at 30 s: the request
+answers even if no fresh solve arrives. A followed push reuses the gears'
+loaded flank without another loading excursion.
+
 While Track is tracking, a live pointing more than 5′ from the place Track holds is
 a push by hand: it is not corrected, and the pointing model's next sync is marked
 as a slip. Once the pointings have stayed within 1′ of one another for 5 s, Track
