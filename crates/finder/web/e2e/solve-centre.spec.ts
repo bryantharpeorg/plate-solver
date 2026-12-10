@@ -157,11 +157,20 @@ test("a solved frame centres M42, and a tap on its picture centres the tapped po
     .getByRole("list", { name: "Image tools", exact: true })
     .getByRole("button", { name: "Centre", exact: true, expanded: false })
     .click();
+  const refused = page.waitForResponse(isCentreResponse);
+  await centre.getByRole("button", { name: "Centre M42" }).click();
+  const refusal = await refused;
+  expect(refusal.status()).toBe(409);
+  expect(await refusal.json()).toEqual({
+    error: `the aim point moved after imaging frame ${first}: take another and solve it`,
+  });
+  const newer = await takeAndSolve(page);
+  expect(newer).toBeGreaterThan(first);
   const answered = page.waitForResponse(isCentreResponse);
   await centre.getByRole("button", { name: "Centre M42" }).click();
   const answer = await answered;
   expect(answer.status()).toBe(200);
-  expect(await answer.json()).toMatchObject({ frame_id: first, moved: "track" });
+  expect(await answer.json()).toMatchObject({ frame_id: newer, moved: "track" });
   await expect(centre.getByRole("status")).toHaveText(
     "Centred M42 · Track holds it. Take another imaging frame to check.",
     { timeout: 20_000 },
