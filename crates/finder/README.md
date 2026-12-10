@@ -453,7 +453,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/solve` | Multipart: an `image` file or a `sample` name, and optionally `fov`, `fov_max_error`, `distortion`, `bin`, `sigma`, `stars`, `timeout_ms` (the `solve_image` flags). Answers a `SolveReport`. |
 | `GET /api/similar?id=M42&lat=&lon=&time=` | Objects like `id`, best first. With `lat`/`lon` (degrees, east positive) and optional Unix `time`, each has its altitude and whether it is up. |
 | `GET /api/session` | One shared observing session: `{site, min_alt_deg, target, pointing, time}`. |
-| `PUT /api/session` | JSON partial edit: `{site?, min_alt_deg?, target?}`. Answers the updated observing session. |
+| `PUT /api/session` | JSON partial edit: `{site?, min_alt_deg?, dead_zone?, target?}` (`dead_zone`: 1 to 10, run-only). Answers the updated observing session. |
 | `POST /api/track` | JSON `{"on":true}` or `{"on":false}`, with optional boolean `here` (default false); other fields are refused. `{"on":true,"here":true}` holds the J2000 place of the finder camera's latest live solve at once, whatever the selected target, with no GoTo; its Track `target` is a place (`id` `here`, `code` and `kind` `Place`, `"family":"star"`). It first refuses an active imaging run or a running GoTo, then applies the same mount, sync, site, Sun and pointability guards and refuses no live solve (including an uploaded frame) or one more than 5 console seconds old. A refusal changes nothing. With `on` false, `here` changes nothing. Answers 200 with the session; on refusal, 409 with a JSON `error`. Track on without `here` true while it follows a push by hand sends the telescope back to the target. Same-origin writes only. |
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
@@ -541,7 +541,7 @@ and clears arming, so the next rate update cannot restart the axes.
 
 Track's finder camera corrections keep their ordinary gain until, after Track
 starts, restarts, or follows a new place after a push, a pointing within the
-10″ deadband is taken while Track is steady enough for an exposure, tracking
+dead zone is taken while Track is steady enough for an exposure, tracking
 with no backlash measurement or step in progress and the quiet period over.
 From that first held pointing, the proportional correction is capped at 10″/s
 on the sky, including after a measured aim point changes.
@@ -554,6 +554,16 @@ A pointing put back within 5′ ends the moving state and is corrected as before
 The check is armed only by a pointing within 5′ of the target, so a keyhole exit
 or a moved aim point is not read as a push, and it does not run while a backlash
 is being measured.
+
+Track corrects from the finder camera's live pointings outside a dead zone: three times
+the finder camera's frame-to-frame noise over the last minute, read from the median
+distance between successive pointings, never under two counts of the mount's coarser
+axis. Inside it no correction is made, but the rate Track adds to each axis still
+learns from every pointing while the subs do not steer, 0.6/60 of its error, held to
+5 % of the sidereal rate. The multiple is the session's `dead_zone`, 3 unless set by
+`PUT /api/session` or MCP's `set_session` (1 to 10); a restart restores 3.
+While a backlash measurement runs, Track uses the measurement's own 10″ settled band
+as its dead zone.
 
 Track on while Track follows a push by hand or the telescope is still moving by
 hand sends the telescope back: the tracker ends, the push clears, both axes are

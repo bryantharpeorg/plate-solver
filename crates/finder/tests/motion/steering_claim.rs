@@ -673,7 +673,7 @@ fn axis_error(time: f64, e: [f64; 2]) -> [f64; 2] {
 
 // S10: the held 015 proportional step uses its 0.6 gain, capped to 30 arcsec
 // on the sky per axis. Oracle: independent transforms, length tolerance 3%.
-// A newest pointing under the 10 arcsec PI deadband clears the held step exactly.
+// A newest pointing under the 1.6 arcsec PI dead zone clears the held step exactly.
 #[tokio::test(start_paused = true)]
 async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
     let rig = Rig::new(0.0).await;
@@ -699,7 +699,7 @@ async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
     rig.lapse(6.0).await;
     rig.tracker.pointing(30.0, 0.0);
     rig.wait(2.0).await;
-    rig.tracker.pointing(3.0, 4.0);
+    rig.tracker.pointing(0.3, 0.4);
     rig.wait(1.0).await;
     assert_eq!(rig.tracker.gap().await, Stepped::default());
     rig.tracker.stop("stopped").await;
@@ -711,7 +711,20 @@ async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
 #[tokio::test(start_paused = true)]
 async fn lapsed_noisy_finder_pointings_step_in_gaps_and_never_change_exposure_rates() {
     let rig = Arc::new(Rig::new(0.01).await);
-    let pointings = noisy_pointings(rig.clone());
+    // A camera with 1″ noise sees the true drift of the 1% fast mount grow
+    // beyond its measured dead zone after the claim lapses.
+    let pointings = tokio::spawn({
+        let rig = rig.clone();
+        async move {
+            let mut noise = Noise(42);
+            loop {
+                let e = rig.truth_error();
+                let n = noise.pair().map(|n| n / 15.0);
+                rig.tracker.pointing(e[0] + n[0], e[1] + n[1]);
+                rig.wait(2.0).await;
+            }
+        }
+    });
     rig.lapse(6.0).await;
     let offset_at_lapse = rig.tracker.state().tracking_offset;
     let mut previous_answer = None;
