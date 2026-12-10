@@ -472,3 +472,124 @@ async fn dropping_console_cancels_tracking_without_retaining_the_session() {
     assert!(!mount.state(Axis::Azimuth).await.moving);
     assert!(!mount.state(Axis::Altitude).await.moving);
 }
+
+/// Track on M42 with no live frames and no pointing errors in the last minute.
+async fn readout_rig() -> Rig {
+    let rig = accepted().await;
+    rig.controls.stop_frames();
+    for _ in 0..610 {
+        rig.tick().await;
+    }
+    let tracker = rig.state.session().tracker().unwrap();
+    assert!(
+        tracker.state().samples.is_empty(),
+        "readout rig must start with an empty sample window"
+    );
+    rig
+}
+
+/// Hand the tracker pointings one second apart, as the readout's arithmetic
+/// defines its errors.
+async fn second_apart(rig: &Rig, pointings: &[(f64, f64)]) {
+    let tracker = rig.state.session().tracker().unwrap();
+    for &(east, north) in pointings {
+        tracker.pointing(east, north);
+        for _ in 0..10 {
+            rig.tick().await;
+        }
+    }
+}
+
+// US6-S1: the mean's length and the RMS about it, computed here from the five
+// handed-over errors (12,-9), (14,-9), (10,-9), (12,-7), (12,-11).
+#[tokio::test(start_paused = true)]
+async fn readout_separates_distance_from_scatter() {
+    let rig = readout_rig().await;
+    second_apart(
+        &rig,
+        &[
+            (12.0, -9.0),
+            (14.0, -9.0),
+            (10.0, -9.0),
+            (12.0, -7.0),
+            (12.0, -11.0),
+        ],
+    )
+    .await;
+    let body = rig.view().await;
+    let readout = &body["track"]["readout"];
+    for (key, expected) in [
+        ("distance_arcsec", 15.0),
+        ("scatter_arcsec", 3.2_f64.sqrt()),
+        ("rms_arcsec", 228.2_f64.sqrt()),
+    ] {
+        let actual = readout[key].as_f64().unwrap();
+        assert!(
+            (actual - expected).abs() <= 1e-9,
+            "{key}: {actual} vs {expected}"
+        );
+    }
+    track(&rig, false).await;
+}
+
+// US6-S2: the readout's tracking offset is the tracker's own extra rate on
+// each axis, and its dead zone is the one the tracker is using.
+#[tokio::test(start_paused = true)]
+async fn readout_copies_the_tracker_offset_and_dead_zone() {
+    let rig = readout_rig().await;
+    second_apart(
+        &rig,
+        &[
+            (12.0, -9.0),
+            (14.0, -9.0),
+            (10.0, -9.0),
+            (12.0, -7.0),
+            (12.0, -11.0),
+        ],
+    )
+    .await;
+    let tracker = rig.state.session().tracker().unwrap();
+    let state = tracker.state();
+    let body = rig.view().await;
+    let readout = &body["track"]["readout"];
+    let offset = readout["tracking_offset"].as_array().unwrap();
+    assert_eq!(offset.len(), 2);
+    for (axis, actual) in offset.iter().enumerate() {
+        let actual = actual.as_f64().unwrap();
+        assert!(
+            (actual - state.tracking_offset[axis]).abs() <= 1e-12,
+            "axis {axis}: {actual} vs {}",
+            state.tracking_offset[axis]
+        );
+    }
+    assert_eq!(
+        readout["dead_zone_arcsec"].as_f64().unwrap(),
+        state.dead_zone_arcsec
+    );
+    track(&rig, false).await;
+}
+
+// US6-S3: one pointing measures no noise, and the dead zone falls back to two
+// counts of the mount's coarser axis (the simulator's 1,620,000 counts).
+#[tokio::test(start_paused = true)]
+async fn readout_one_pointing_has_no_noise_and_the_two_count_dead_zone() {
+    let rig = readout_rig().await;
+    second_apart(&rig, &[(12.0, -9.0)]).await;
+    let body = rig.view().await;
+    let readout = &body["track"]["readout"];
+    assert!(readout.get("noise_arcsec").is_none(), "{readout}");
+    let dead_zone = readout["dead_zone_arcsec"].as_f64().unwrap();
+    assert!((dead_zone - 1.6).abs() <= 1e-9, "{dead_zone}");
+    track(&rig, false).await;
+}
+
+// US6-S4: the README and the API's module paragraph name the new readout keys.
+#[test]
+fn readout_keys_are_named_in_the_readme_and_api() {
+    let readme = include_str!("../../../README.md");
+    let api = include_str!("../../../src/api.rs");
+    for text in ["distance_arcsec", "scatter_arcsec", "tracking_offset"] {
+        assert!(readme.contains(text), "README missing {text}");
+        assert!(api.contains(text), "api.rs missing {text}");
+    }
+}
