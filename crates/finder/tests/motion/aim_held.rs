@@ -507,7 +507,16 @@ async fn proportional_cap_begins_only_after_holding_and_resets_on_follow_and_sta
         Session::default(),
     )
     .await;
+    // Push-check readiness alone still permits initial settling. A zero
+    // error then must not activate the cap for the later catch-up.
+    assert!(rig.tracker.state().checks_push);
+    assert!(!rig.tracker.steady());
+    rig.tracker.pointing(0.0, 0.0);
     tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(rig.tracker.steady());
+    rig.tracker.pointing(100.0, 100.0);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    sample(&rig, false).await;
     for turn in 0..3 {
         if turn == 1 {
             let (ra, dec) = rig.tracker.target().unwrap();

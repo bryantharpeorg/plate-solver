@@ -150,7 +150,7 @@ struct Control {
     state: State,
     previous_pointing: Option<f64>,
     proportional: [f64; 2],
-    /// A pointing has been inside 015's deadband with the push check allowed.
+    /// A pointing has been inside 015's deadband while steady with the push check allowed.
     /// Starts and restarts rebuild Control; a followed push clears it below.
     has_held: bool,
     proportional_until: f64,
@@ -778,6 +778,7 @@ impl Shared {
             return;
         }
         if control.state.state == "tracking"
+            && control.steady
             && control.measurement.iter().all(Option::is_none)
             && control.stepping.is_none()
             && time >= control.quiet_until
@@ -824,7 +825,8 @@ impl Shared {
                 // correction, after a start, restart or followed push. Once a
                 // pointing is inside its deadband with the push check's steadiness
                 // condition (tracking, no backlash measurement or step, quiet period
-                // over), cap every later correction, including a newly measured aim.
+                // over) AND control.steady (040's steady enough for an exposure), cap
+                // every later correction, including a newly measured aim.
                 // The lapsed step stays unchanged.
                 if *has_held {
                     let (_, elevation) = self.axis_frame(target, time);

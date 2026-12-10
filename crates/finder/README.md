@@ -541,10 +541,10 @@ and clears arming, so the next rate update cannot restart the axes.
 
 Track's finder camera corrections keep their ordinary gain until, after Track
 starts, restarts, or follows a new place after a push, a pointing within the
-10″ deadband is taken while tracking with no backlash measurement or step in
-progress and the quiet period over. From that first held pointing, the
-proportional correction is capped at 10″/s on the sky, including after a
-measured aim point changes.
+10″ deadband is taken while Track is steady enough for an exposure, tracking
+with no backlash measurement or step in progress and the quiet period over.
+From that first held pointing, the proportional correction is capped at 10″/s
+on the sky, including after a measured aim point changes.
 
 While Track is tracking, a live pointing more than 5′ from the place Track holds is
 a push by hand: it is not corrected, and the pointing model's next sync is marked
