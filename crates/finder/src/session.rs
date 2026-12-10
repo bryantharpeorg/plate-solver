@@ -1455,7 +1455,7 @@ impl Session {
         };
         if !armed {
             return self
-                .begin_tracking(generation, clock, link, wait_for_recovery)
+                .begin_tracking(generation, clock, link, Some(wait_for_recovery))
                 .await;
         }
         let session = Arc::downgrade(self);
@@ -1477,7 +1477,7 @@ impl Session {
                 }
                 if let Some(progress) = goto.progress() {
                     if progress.state == "done" {
-                        let _ = session.begin_tracking(generation, clock, link, true).await;
+                        let _ = session.begin_tracking(generation, clock, link, None).await;
                         return;
                     }
                     if matches!(progress.state, "failed" | "halted") {
@@ -1497,7 +1497,7 @@ impl Session {
         generation: u64,
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
-        wait_for_recovery: bool,
+        recovery: Option<bool>,
     ) -> Result<(), String> {
         let result = async {
             // Re-check a here run's own place after braking the old tracker:
@@ -1537,7 +1537,11 @@ impl Session {
             tracker
                 .start_with_resets(target, self.mount_resets())
                 .await?;
-            tracker.recover_hold(wait_for_recovery).await;
+            // The GoTo's guarded approach already loaded the gears. Another
+            // loading step would pull its accepted landing away from the target.
+            if let Some(wait) = recovery {
+                tracker.recover_hold(wait).await;
+            }
             Ok::<(), String>(())
         }
         .await;

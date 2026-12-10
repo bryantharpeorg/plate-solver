@@ -482,3 +482,27 @@ async fn track_on_without_fresh_frames_answers_at_the_recovery_bound() {
         Some("starting")
     );
 }
+
+// The GoTo's guarded approach already loads the gears: startup must not make
+// another loading excursion. Oracle: simulator truth within the existing 60″
+// hold bound, every 100 ms for 5 s from the first tracking read.
+#[tokio::test(start_paused = true)]
+async fn goto_landing_starts_tracking_without_another_loading_excursion() {
+    let rig = Rig::new(17.0).await;
+    let (x, y) = rig.sim.optics().eyepiece_px;
+    rig.state
+        .session()
+        .set_aim(Some(Aim { x, y }), rig.now())
+        .unwrap();
+    let answer = rig.call("POST", "/api/track", json!({"on": true})).await;
+    assert_eq!(answer["track"]["state"], "armed", "{answer}");
+    rig.wait("/api/session", |view| view["track"]["state"] == "tracking")
+        .await;
+    for i in 0..=50 {
+        let off = distance(true_eyepiece(&rig), m42());
+        assert!(off <= 60.0, "{off} arcsec from M42 after startup");
+        if i < 50 {
+            rig.sleep(0.1).await;
+        }
+    }
+}

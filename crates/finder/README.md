@@ -547,6 +547,8 @@ loaded flank without another loading excursion. The imaging run's internal
 repoint starts this recovery in the background, after its usual wait of up to
 5 s for a live solve. Recovery solves still feed the backlash measurement;
 proportional correction waits for recovery to finish.
+A GoTo has already loaded the gears on its guarded approach, so Track starts
+from that landing without another loading step.
 
 While Track is tracking, a live pointing more than 5′ from the place Track holds is
 a push by hand: it is not corrected, and the pointing model's next sync is marked
