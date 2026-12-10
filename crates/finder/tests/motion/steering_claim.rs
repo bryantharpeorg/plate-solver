@@ -711,7 +711,20 @@ async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
 #[tokio::test(start_paused = true)]
 async fn lapsed_noisy_finder_pointings_step_in_gaps_and_never_change_exposure_rates() {
     let rig = Arc::new(Rig::new(0.01).await);
-    let pointings = noisy_pointings(rig.clone());
+    // A camera with 1″ noise sees the true drift of the 1% fast mount grow
+    // beyond its measured dead zone after the claim lapses.
+    let pointings = tokio::spawn({
+        let rig = rig.clone();
+        async move {
+            let mut noise = Noise(42);
+            loop {
+                let e = rig.truth_error();
+                let n = noise.pair().map(|n| n / 15.0);
+                rig.tracker.pointing(e[0] + n[0], e[1] + n[1]);
+                rig.wait(2.0).await;
+            }
+        }
+    });
     rig.lapse(6.0).await;
     let offset_at_lapse = rig.tracker.state().tracking_offset;
     let mut previous_answer = None;

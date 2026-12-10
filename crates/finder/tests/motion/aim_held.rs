@@ -514,8 +514,13 @@ async fn proportional_cap_begins_only_after_holding_and_resets_on_follow_and_sta
     rig.tracker.pointing(0.0, 0.0);
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(rig.tracker.steady());
-    rig.tracker.pointing(100.0, 100.0);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    // Quiet pointings around the large error measure camera noise rather than
+    // treating the jump from zero as representative frame-to-frame noise.
+    for n in 0..7 {
+        rig.tracker
+            .pointing(100.0 + if n % 2 == 0 { 0.2 } else { -0.2 }, 100.0);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
     sample(&rig, false).await;
     for turn in 0..3 {
         if turn == 1 {
@@ -527,8 +532,11 @@ async fn proportional_cap_begins_only_after_holding_and_resets_on_follow_and_sta
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         // Neither a large first pointing nor a second one has held the place.
-        rig.tracker.pointing(100.0, 100.0);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        for n in 0..7 {
+            rig.tracker
+                .pointing(100.0 + if n % 2 == 0 { 0.2 } else { -0.2 }, 100.0);
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
         sample(&rig, false).await;
         rig.tracker.pointing(0.0, 0.0);
         tokio::time::sleep(Duration::from_secs(2)).await;

@@ -175,7 +175,7 @@ async fn lapsed_subs_allow_the_first_reversal_measurement_to_close() {
         }
         notes
     };
-    let (_, notes) = tokio::join!(rig.follow(transit + 600.0, 60.0), asker);
+    let (_, notes) = tokio::join!(rig.follow(transit + 600.0, 61.0), asker);
     let play = rig.body().await["backlash"]["alt_deg"].as_f64().unwrap();
     assert!((play - 0.3).abs() * 3600.0 <= 30.0, "measured {play}");
     assert!(notes.iter().any(|r| !r.steady));
