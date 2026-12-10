@@ -519,3 +519,162 @@ async fn pi_rotates_equatorial_error_into_axes_and_uses_the_measured_interval() 
     }
     rig.tracker.stop("stopped").await;
 }
+
+// 074 US2 windows exclude the ticks at both pointing instants: t + 0.01 through
+// t + 1.99 s. Corrections are the node's received rates minus this rig's own
+// simulator/model feed-forward, in axis arcseconds per second.
+async fn correction_window(rig: &Rig) -> Vec<(usize, f64)> {
+    let since = rig.now() + 0.01;
+    tokio::time::sleep(Duration::from_secs_f64(1.99)).await;
+    let until = rig.now();
+    let corrections = {
+        let rates = rig.rates.lock().unwrap();
+        let mut corrections = Vec::new();
+        for (i, axis) in AXES.into_iter().enumerate() {
+            let received: Vec<_> = rates
+                .iter()
+                .filter(|(t, a, _)| *t >= since && *t <= until && *a == axis)
+                .collect();
+            assert!(!received.is_empty(), "no rate for {axis:?} in the window");
+            corrections.extend(
+                received
+                    .into_iter()
+                    .map(|(t, _, rate)| (i, rate * 3600.0 - rig.feed_forward(*t)[i])),
+            );
+        }
+        corrections
+    };
+    tokio::time::sleep(Duration::from_secs_f64(0.01)).await;
+    corrections
+}
+
+// S1 oracle: twenty successive distances of 2″ give 2 / (2 sqrt(ln 2));
+// default multiple 3. Numerical tolerance 1e-6″, corrections at most 0.05″/s.
+#[tokio::test(start_paused = true)]
+async fn alternating_one_arcsecond_measures_noise_without_proportional_corrections() {
+    let rig = Rig::new(0.0).await;
+    for n in 0..21 {
+        rig.tracker
+            .pointing(if n % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+        let corrections = correction_window(&rig).await;
+        if n > 0 {
+            assert!(
+                corrections.iter().all(|(_, rate)| rate.abs() <= 0.05),
+                "{corrections:?}"
+            );
+        }
+    }
+    let state = rig.tracker.state();
+    assert!((state.noise_arcsec.unwrap() - 1.2011224).abs() <= 1e-6);
+    assert!((state.dead_zone_arcsec - 3.6033672).abs() <= 1e-6);
+    rig.tracker.stop("stopped").await;
+}
+
+// S2 oracle: 0.4 / (2 sqrt(ln 2)), bounded below by two simulator counts:
+// 2 * 1,296,000 / 1,620,000 = 1.6″ (tolerance 1e-9″).
+#[tokio::test(start_paused = true)]
+async fn small_noise_keeps_the_two_count_floor() {
+    let rig = Rig::new(0.0).await;
+    for n in 0..21 {
+        rig.tracker
+            .pointing(if n % 2 == 0 { 0.2 } else { -0.2 }, 0.0);
+        rig.seconds(2).await;
+    }
+    let state = rig.tracker.state();
+    assert!((state.noise_arcsec.unwrap() - 0.2402245).abs() <= 1e-6);
+    assert!((state.dead_zone_arcsec - 1.6).abs() <= 1e-9);
+    rig.tracker.stop("stopped").await;
+}
+
+// S3 oracle: independently differentiate the simulator's horizon transform
+// for (1, 0) east/north, then accumulate -0.6/60 nine times. Geometric versus
+// apparent elevation permits 0.002″/s, also for each received correction.
+#[tokio::test(start_paused = true)]
+async fn rate_learns_from_every_measured_interval_inside_the_dead_zone() {
+    let rig = Rig::new(0.0).await;
+    for n in 0..10 {
+        rig.tracker.pointing(1.0, 0.0);
+        let offset = rig.tracker.state().tracking_offset;
+        let corrections = correction_window(&rig).await;
+        if n > 0 {
+            for (i, rate) in corrections {
+                assert!(
+                    (rate - offset[i]).abs() <= 0.002,
+                    "axis {i}: {rate} vs {offset:?}"
+                );
+            }
+        }
+    }
+    let target = targets::find("M42").unwrap();
+    let displaced = UnitVector::from_radec(
+        (target.ra_deg + 1.0 / 3600.0 / target.dec_deg.to_radians().cos()).to_radians(),
+        target.dec_deg.to_radians(),
+    );
+    let site = simulator::Site::default();
+    let reference = simulator::sky::horizontal(target.vector(), site, rig.now());
+    let measured = simulator::sky::horizontal(displaced, site, rig.now());
+    let axis_error = [
+        ((measured.1 - reference.1 + 180.0).rem_euclid(360.0) - 180.0) * 3600.0,
+        (measured.0 - reference.0) * 3600.0,
+    ];
+    for (i, axis_error) in axis_error.into_iter().enumerate() {
+        assert!(
+            (rig.tracker.state().tracking_offset[i] - (-0.6 / 60.0 * 9.0 * axis_error)).abs()
+                <= 0.002
+        );
+    }
+    rig.tracker.stop("stopped").await;
+}
+
+// S4: after the 2″ pair median, 2.5″ is inside and 4″ outside the 3.6″
+// dead zone. Compare the window's azimuth corrections with the offset read
+// immediately after that pointing: <=0.05 inside, at least one >0.1″/s outside.
+#[tokio::test(start_paused = true)]
+async fn measured_dead_zone_separates_proportional_correction_from_learning() {
+    let rig = Rig::new(0.0).await;
+    for n in 0..21 {
+        rig.tracker
+            .pointing(if n % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+        rig.seconds(2).await;
+    }
+    assert!((rig.tracker.state().dead_zone_arcsec - 3.6033672).abs() <= 1e-6);
+    rig.tracker.pointing(2.5, 0.0);
+    let offset = rig.tracker.state().tracking_offset[0];
+    let inside = correction_window(&rig).await;
+    assert!(inside
+        .iter()
+        .filter(|(i, _)| *i == 0)
+        .all(|(_, rate)| (rate - offset).abs() <= 0.05));
+    rig.tracker.pointing(4.0, 0.0);
+    let offset = rig.tracker.state().tracking_offset[0];
+    let outside = correction_window(&rig).await;
+    assert!(outside
+        .iter()
+        .any(|(i, rate)| *i == 0 && (rate - offset).abs() > 0.1));
+    rig.tracker.stop("stopped").await;
+}
+
+// S5: 12 s gaps supply no eligible pairs. A follow forgets the measured
+// 2 s pairs too; both read no noise and the 1.6″ floor within 1e-9″.
+#[tokio::test(start_paused = true)]
+async fn long_gaps_and_follow_leave_no_noise_pairs() {
+    let rig = Rig::new(0.0).await;
+    for n in 0..8 {
+        rig.tracker
+            .pointing(if n % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+        rig.seconds(12).await;
+    }
+    assert_eq!(rig.tracker.state().noise_arcsec, None);
+    assert!((rig.tracker.state().dead_zone_arcsec - 1.6).abs() <= 1e-9);
+    for n in 0..21 {
+        rig.tracker
+            .pointing(if n % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+        rig.seconds(2).await;
+    }
+    assert!(rig.tracker.state().noise_arcsec.is_some());
+    let target = targets::find("M42").unwrap();
+    rig.tracker.follow(target.ra_deg, target.dec_deg).unwrap();
+    assert_eq!(rig.tracker.state().noise_arcsec, None);
+    assert!((rig.tracker.state().dead_zone_arcsec - 1.6).abs() <= 1e-9);
+    rig.tracker.stop("stopped").await;
+}

@@ -10,6 +10,7 @@ mod centre;
 mod centre_aim;
 mod centre_run;
 mod centre_tap;
+mod dead_zone;
 mod goto;
 mod imaging_align_track;
 mod imaging_focus_altitude;

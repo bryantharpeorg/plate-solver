@@ -2165,3 +2165,14 @@ fn commanded(rate: f64, direction: f64, extra: f64) -> f64 {
         requested
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // US2-S6 oracle: two counts of the coarser axis, 2 * 1,296,000 / 1,620,000.
+    #[test]
+    fn dead_zone_floor_uses_the_coarser_axis_in_either_order() {
+        for counts in [[1_620_000, 3_240_000], [3_240_000, 1_620_000]] {
+            assert!((super::dead_zone_floor_arcsec(counts) - 1.6).abs() <= 1e-12);
+        }
+    }
+}
