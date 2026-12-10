@@ -686,3 +686,163 @@ async fn long_gaps_and_follow_leave_no_noise_pairs() {
     assert!((rig.tracker.state().dead_zone_arcsec - 1.6).abs() <= 1e-9);
     rig.tracker.stop("stopped").await;
 }
+
+// 074 US3: axis error comes from the simulator's horizon transform, independent
+// of Track's rotation. As in pi_rotates above, geometric/apparent secants allow
+// 0.002″/s when testing the small-error rate law.
+fn trim_axis_error(rig: &Rig, east: f64, north: f64) -> [f64; 2] {
+    let target = targets::find("M42").unwrap();
+    let displaced = UnitVector::from_radec(
+        (target.ra_deg + east / 3600.0 / target.dec_deg.to_radians().cos()).to_radians(),
+        (target.dec_deg + north / 3600.0).to_radians(),
+    );
+    let site = simulator::Site::default();
+    let reference = simulator::sky::horizontal(target.vector(), site, rig.now());
+    let measured = simulator::sky::horizontal(displaced, site, rig.now());
+    [
+        ((measured.1 - reference.1 + 180.0).rem_euclid(360.0) - 180.0) * 3600.0,
+        (measured.0 - reference.0) * 3600.0,
+    ]
+}
+
+// Every correction is a pair of received axis rates minus the rig's independent
+// feed-forward, in ″/s. Require both axes and at least one tick in the window.
+fn trim_corrections(rig: &Rig, since: f64, until: f64) -> Vec<(f64, [f64; 2])> {
+    let rates = rig.rates.lock().unwrap();
+    let axes = AXES.map(|axis| {
+        rates
+            .iter()
+            .filter(|(t, a, _)| *t >= since && *t <= until && *a == axis)
+            .collect::<Vec<_>>()
+    });
+    assert!(!axes[0].is_empty(), "no rates in the correction window");
+    assert_eq!(axes[0].len(), axes[1].len(), "both axes must receive rates");
+    axes[0]
+        .iter()
+        .zip(&axes[1])
+        .map(|(az, alt)| {
+            assert!((az.0 - alt.0).abs() < 0.001, "axis ticks must pair");
+            let base = rig.feed_forward(az.0);
+            (az.0, [az.2 * 3600.0 - base[0], alt.2 * 3600.0 - base[1]])
+        })
+        .collect()
+}
+
+fn trim_on_sky(time: f64, axes: [f64; 2]) -> [f64; 2] {
+    let elevation = apparent(targets::find("M42").unwrap(), time).0.to_radians();
+    [axes[0] * elevation.cos(), axes[1]]
+}
+
+// US3-S1: the window is t + 0.01 through t + 1.99 s (correction_window).
+// Every axis correction is -0.1 times the independent axis error plus the
+// offset read immediately after the pointing, within 0.002″/s.
+#[tokio::test(start_paused = true)]
+async fn trim_removes_a_tenth_of_the_error_each_second() {
+    let rig = Rig::new(0.0).await;
+    rig.tracker.pointing(0.0, 0.0);
+    rig.seconds(2).await;
+    let axis_error = trim_axis_error(&rig, 12.0, -16.0);
+    rig.tracker.pointing(12.0, -16.0);
+    let offset = rig.tracker.state().tracking_offset;
+    for (i, correction) in correction_window(&rig).await {
+        let expected = -0.1 * axis_error[i] + offset[i];
+        assert!(
+            (correction - expected).abs() <= 0.002,
+            "axis {i}: {correction} vs {expected}″/s"
+        );
+    }
+    rig.tracker.stop("stopped").await;
+}
+
+// US3-S2: after initial settling, one zero pointing holds the place. In the
+// t + 0.01 to t + 1.99 s window after (600, 0), every proportional vector
+// (correction less offset) is 10.0″/s on the sky within 0.01 and opposes error.
+#[tokio::test(start_paused = true)]
+async fn trim_caps_the_whole_sky_vector_against_the_error() {
+    let rig = Rig::new(0.0).await;
+    rig.seconds(3).await;
+    assert!(rig.tracker.steady());
+    rig.tracker.pointing(0.0, 0.0);
+    rig.seconds(2).await;
+    let axis_error = trim_axis_error(&rig, 600.0, 0.0);
+    let at = rig.now();
+    rig.tracker.pointing(600.0, 0.0);
+    let offset = rig.tracker.state().tracking_offset;
+    correction_window(&rig).await;
+    let error = trim_on_sky(at, axis_error);
+    for (_, correction) in trim_corrections(&rig, at + 0.01, at + 1.99) {
+        let sky = trim_on_sky(at, [correction[0] - offset[0], correction[1] - offset[1]]);
+        assert!((sky[0].hypot(sky[1]) - 10.0).abs() <= 0.01, "{sky:?}");
+        assert!(
+            sky[0] * error[0] + sky[1] * error[1] < 0.0,
+            "{sky:?} vs {error:?}"
+        );
+    }
+    rig.tracker.stop("stopped").await;
+}
+
+// Simulator truth, read each second, with the existing independent seed-42
+// Gaussian noise handed over at the requested cadence, for the whole run.
+async fn trim_noisy_run(cadence: usize, seconds: usize) -> (Rig, Vec<f64>) {
+    let rig = Rig::new(0.01).await;
+    let mut noise = Noise(42);
+    let mut errors = Vec::new();
+    for n in 0..seconds {
+        if n % cadence == 0 {
+            let truth = rig.truth_error();
+            let noise = noise.pair();
+            rig.tracker
+                .pointing(truth[0] + noise[0], truth[1] + noise[1]);
+        }
+        rig.seconds(1).await;
+        errors.push(rig.true_error_arcsec());
+    }
+    (rig, errors)
+}
+
+// US3-S3: 600 s, 1 % fast, solved every 2 s. The simulator's last eight
+// minutes of true errors have RMS <=20″. Every recorded correction, including
+// its learned offset, is <=11.1″/s on the sky (10 plus the two 5 % axis limits).
+#[tokio::test(start_paused = true)]
+async fn trim_holds_a_fast_mount_with_bounded_rates_at_two_second_cadence() {
+    let (rig, errors) = trim_noisy_run(2, 600).await;
+    let error = rms(errors[120..].iter().copied());
+    assert!(error <= 20.0, "last eight minutes RMS {error}″");
+    for (time, correction) in trim_corrections(&rig, START, rig.now()) {
+        let sky = trim_on_sky(time, correction);
+        assert!(sky[0].hypot(sky[1]) <= 11.1, "{sky:?}″/s at {time}");
+    }
+    rig.tracker.stop("stopped").await;
+}
+
+// US3-S4: an 8 s interval must not hold a proportional rate beyond 6 s.
+// In the window t + 6.01 through t + 7.99 s, every correction equals the
+// offset read just after (12, -16), within 0.002″/s on each axis.
+#[tokio::test(start_paused = true)]
+async fn trim_expires_after_six_seconds_without_another_pointing() {
+    let rig = Rig::new(0.0).await;
+    rig.tracker.pointing(0.0, 0.0);
+    rig.seconds(8).await;
+    rig.tracker.pointing(12.0, -16.0);
+    let offset = rig.tracker.state().tracking_offset;
+    rig.seconds(6).await;
+    for (i, correction) in correction_window(&rig).await {
+        assert!(
+            (correction - offset[i]).abs() <= 0.002,
+            "axis {i}: {correction} vs {}″/s",
+            offset[i]
+        );
+    }
+    rig.tracker.stop("stopped").await;
+}
+
+// US3-S5: same independent noisy truth, 1 % fast for 1200 s, solved every
+// 30 s. The true error's last ten minutes have RMS <=20″.
+#[tokio::test(start_paused = true)]
+async fn trim_holds_a_fast_mount_with_thirty_seconds_between_pointings() {
+    let (rig, errors) = trim_noisy_run(30, 1200).await;
+    let error = rms(errors[600..].iter().copied());
+    assert!(error <= 20.0, "last ten minutes RMS {error}″");
+    assert!(rig.rates.lock().unwrap().len() >= 2400);
+    rig.tracker.stop("stopped").await;
+}
