@@ -673,7 +673,7 @@ fn axis_error(time: f64, e: [f64; 2]) -> [f64; 2] {
 
 // S10: the held 015 proportional step uses its 0.6 gain, capped to 30 arcsec
 // on the sky per axis. Oracle: independent transforms, length tolerance 3%.
-// A newest pointing under the 10 arcsec PI deadband clears the held step exactly.
+// A newest pointing under the 1.6 arcsec PI dead zone clears the held step exactly.
 #[tokio::test(start_paused = true)]
 async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
     let rig = Rig::new(0.0).await;
@@ -699,7 +699,7 @@ async fn held_finder_step_is_capped_and_cleared_by_a_pointing_in_deadband() {
     rig.lapse(6.0).await;
     rig.tracker.pointing(30.0, 0.0);
     rig.wait(2.0).await;
-    rig.tracker.pointing(3.0, 4.0);
+    rig.tracker.pointing(0.3, 0.4);
     rig.wait(1.0).await;
     assert_eq!(rig.tracker.gap().await, Stepped::default());
     rig.tracker.stop("stopped").await;

@@ -31,7 +31,7 @@ async fn both_tools_refuse_a_rotation_and_change_nothing() {
     );
     assert_refusal(
         &tool(&app, "set_session", arguments).await,
-        "set_session changes only site, min_alt_deg and target",
+        "set_session changes only site, min_alt_deg, dead_zone and target",
     );
     assert_eq!(session(&app).await, before);
 }

@@ -42,7 +42,20 @@ const PROPORTIONAL_GAIN: f64 = 0.6;
 /// telescope on the sky once Track has held its place, in arcseconds per second.
 const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;
 const INTEGRAL_TIME_S: f64 = 60.0;
-const DEADBAND_ARCSEC: f64 = 10.0;
+/// The backlash measurement's settled band, in axis arcseconds.
+const SETTLE_BAND_ARCSEC: f64 = 10.0;
+/// Default multiple of the finder camera's frame-to-frame noise.
+pub const DEAD_ZONE: f64 = 3.0;
+/// Minimum number of successive pointing pairs needed to measure noise.
+const NOISE_PAIRS: usize = 5;
+/// Longest interval between successive pointings used for noise, in seconds.
+const NOISE_GAP_S: f64 = 10.0;
+
+/// Two counts of the mount's coarser axis, in arcseconds.
+pub(crate) fn dead_zone_floor_arcsec(counts: [u32; 2]) -> f64 {
+    2.0 * 1_296_000.0 / f64::from(counts[0].min(counts[1]))
+}
+
 const FORECAST_S: f64 = 30.0 * 60.0;
 const TAKEUP_RATE: f64 = 0.5;
 const KEYHOLE_ALT: f64 = 88.0;
@@ -126,6 +139,10 @@ pub struct State {
     pub samples: Vec<PointingError>,
     /// Additional azimuth and altitude rates, arcseconds per second.
     pub tracking_offset: [f64; 2],
+    /// Finder camera noise from successive pointings in the last 60 seconds.
+    pub noise_arcsec: Option<f64>,
+    /// Larger of the noise multiple and two counts of the coarser axis.
+    pub dead_zone_arcsec: f64,
     /// Whether the session may check live pointings for a push: true while
     /// tracking with no axis's backlash being measured; false otherwise,
     /// `off` and the keyhole included.
@@ -140,6 +157,8 @@ impl Default for State {
             target: None,
             samples: Vec::new(),
             tracking_offset: [0.0; 2],
+            noise_arcsec: None,
+            dead_zone_arcsec: 0.0,
             checks_push: false,
         }
     }
@@ -150,7 +169,7 @@ struct Control {
     state: State,
     previous_pointing: Option<f64>,
     proportional: [f64; 2],
-    /// A pointing has been inside 015's deadband while steady with the push check allowed.
+    /// A pointing has been inside the dead zone while steady with the push check allowed.
     /// Starts and restarts rebuild Control; a followed push clears it below.
     has_held: bool,
     proportional_until: f64,
@@ -228,6 +247,7 @@ struct Shared {
     model: Mutex<Arc<Model>>,
     site: Site,
     min_alt_deg: Mutex<f64>,
+    dead_zone: Mutex<f64>,
     wind: Mutex<Wind>,
     control: Mutex<Control>,
     cancel: watch::Sender<u64>,
@@ -270,6 +290,7 @@ impl Tracker {
                 model: Mutex::new(Arc::new(model)),
                 site,
                 min_alt_deg: Mutex::new(min_alt_deg),
+                dead_zone: Mutex::new(DEAD_ZONE),
                 wind: Mutex::new(wind),
                 control: Mutex::new(Control::default()),
                 cancel: watch::channel(0).0,
@@ -291,6 +312,22 @@ impl Tracker {
     /// A running target below the new limit ends as `too_low` on the next tick.
     pub fn set_min_alt_deg(&self, deg: f64) {
         *self.shared.min_alt_deg.lock().unwrap() = deg;
+    }
+
+    /// Set the session's checked multiple of the finder camera's measured noise.
+    pub fn set_dead_zone(&self, multiple: f64) {
+        *self.shared.dead_zone.lock().unwrap() = multiple;
+        let mut control = self.shared.control.lock().unwrap();
+        if control.state.dead_zone_arcsec > 0.0 {
+            control.state.dead_zone_arcsec = (multiple * control.state.noise_arcsec.unwrap_or(0.0))
+                .max(dead_zone_floor_arcsec(control.counts));
+        }
+    }
+
+    /// Forget noise samples measured before the aim point in force changed.
+    pub fn aim_moved(&self) {
+        let mut control = self.shared.control.lock().unwrap();
+        clear_noise(&mut control);
     }
 
     /// Begin sending rates immediately, then once per second. A running tracker
@@ -781,16 +818,50 @@ impl Shared {
             }
             return;
         }
-        if control.state.state == "tracking"
-            && control.steady
-            && control.measurement.iter().all(Option::is_none)
-            && control.stepping.is_none()
-            && time >= control.quiet_until
-            && east_arcsec.hypot(north_arcsec) < DEADBAND_ARCSEC
-        {
-            control.has_held = true;
-        }
+        let state = &mut control.state;
+        state.samples.retain(|s| time - s.time <= 60.0);
+        state.samples.push(PointingError {
+            time,
+            east_arcsec,
+            north_arcsec,
+        });
         if control.subs.is_none() {
+            let mut distances: Vec<_> = control
+                .state
+                .samples
+                .windows(2)
+                .filter(|pair| {
+                    let dt = pair[1].time - pair[0].time;
+                    dt > 0.0 && dt <= NOISE_GAP_S
+                })
+                .map(|pair| {
+                    (pair[1].east_arcsec - pair[0].east_arcsec)
+                        .hypot(pair[1].north_arcsec - pair[0].north_arcsec)
+                })
+                .collect();
+            let noise = if distances.len() >= NOISE_PAIRS {
+                distances.sort_unstable_by(f64::total_cmp);
+                let middle = distances.len() / 2;
+                let median = if distances.len().is_multiple_of(2) {
+                    (distances[middle - 1] + distances[middle]) / 2.0
+                } else {
+                    distances[middle]
+                };
+                Some(median / (2.0 * 2f64.ln().sqrt()))
+            } else {
+                None
+            };
+            let dead_zone = (*self.dead_zone.lock().unwrap() * noise.unwrap_or(0.0))
+                .max(dead_zone_floor_arcsec(control.counts));
+            control.state.noise_arcsec = noise;
+            control.state.dead_zone_arcsec = dead_zone;
+            if control.state.state == "tracking"
+                && control.steady
+                && control.measurement.iter().all(Option::is_none)
+                && east_arcsec.hypot(north_arcsec) < dead_zone
+            {
+                control.has_held = true;
+            }
             let Control {
                 state,
                 previous_pointing,
@@ -802,32 +873,33 @@ impl Shared {
                 held,
                 ..
             } = &mut *control;
-            // Preserve 015's timing and PI when no stack holds the tracker.
+            // Learn from every measured interval while the subs do not steer.
             let elapsed = previous_pointing.map(|previous| time - previous);
             let interval = elapsed.filter(|dt| *dt > 0.0).unwrap_or(1.0);
             *previous_pointing = Some(time);
             *proportional = [0.0; 2];
             *proportional_until = time + interval;
             held.step = [0.0; 2];
-            if east_arcsec.hypot(north_arcsec) >= DEADBAND_ARCSEC {
-                let target = state.target.as_ref().unwrap();
-                let axis_error = self.axis_error(target, time, east_arcsec, north_arcsec);
+            let target = state.target.as_ref().unwrap();
+            let axis_error = self.axis_error(target, time, east_arcsec, north_arcsec);
+            if !(*lapsed && *steady) && elapsed.is_some_and(|dt| dt > 0.0) {
+                for i in 0..2 {
+                    state.tracking_offset[i] = (state.tracking_offset[i]
+                        - PROPORTIONAL_GAIN * axis_error[i] / INTEGRAL_TIME_S)
+                        .clamp(-OFFSET_LIMIT, OFFSET_LIMIT);
+                }
+            }
+            if east_arcsec.hypot(north_arcsec) >= dead_zone {
                 for i in 0..2 {
                     if *lapsed && *steady {
                         held.step[i] = -PROPORTIONAL_GAIN * axis_error[i];
                     } else {
                         proportional[i] = -PROPORTIONAL_GAIN * axis_error[i] / interval;
-                        if elapsed.is_some_and(|dt| dt > 0.0) {
-                            // Ki = Kp / Ti, integrated over the solve interval.
-                            state.tracking_offset[i] = (state.tracking_offset[i]
-                                + proportional[i] * interval / INTEGRAL_TIME_S)
-                                .clamp(-OFFSET_LIMIT, OFFSET_LIMIT);
-                        }
                     }
                 }
                 // The owner's rule: first catch the hold with 015's unchanged
                 // correction, after a start, restart or followed push. Once a
-                // pointing is inside its deadband with the push check's steadiness
+                // pointing is inside its dead zone with the push check's steadiness
                 // condition (tracking, no backlash measurement or step, quiet period
                 // over) AND control.steady (040's steady enough for an exposure), cap
                 // every later correction, including a newly measured aim.
@@ -844,13 +916,6 @@ impl Shared {
                 }
             }
         }
-        let state = &mut control.state;
-        state.samples.retain(|s| time - s.time <= 60.0);
-        state.samples.push(PointingError {
-            time,
-            east_arcsec,
-            north_arcsec,
-        });
         drop(control);
         self.settle(time, east_arcsec, north_arcsec);
     }
@@ -1307,8 +1372,8 @@ impl Shared {
                 let Some(m) = &mut control.measurement[i] else {
                     continue;
                 };
-                m.saw_error |= errors[i].abs() >= DEADBAND_ARCSEC;
-                if m.saw_error && errors[i].abs() < DEADBAND_ARCSEC {
+                m.saw_error |= errors[i].abs() >= SETTLE_BAND_ARCSEC;
+                if m.saw_error && errors[i].abs() < SETTLE_BAND_ARCSEC {
                     let since = *m.settled_since.get_or_insert(time);
                     if time - since >= 10.0 {
                         // Encoder drive minus the inverse model's feed-forward
@@ -2117,19 +2182,30 @@ fn restartable(reason: &str) -> bool {
 }
 
 /// Forget the correction's memory for the place now held: the proportional term, the
-/// previous pointing, the error samples, the subs' claim, the pending and held steps, a
-/// lapse and a push by hand. Errors measured at the old place, or steps held for it,
+/// previous pointing, the error samples and their noise, the subs' claim, the pending
+/// and held steps, a lapse and a push by hand. Errors measured at the old place, or steps held for it,
 /// would steer back toward it by up to 30 arcseconds a gap (036 FR-011).
 fn forget(control: &mut Control, now: f64) {
     control.proportional = [0.0; 2];
     control.previous_pointing = None;
-    control.state.samples.clear();
+    clear_noise(control);
     control.subs = None;
     control.pending = None;
     control.lapsed = false;
     control.held = Held::default();
     control.fresh_after = now;
     control.pushed = false;
+}
+
+/// Drop the pointing pairs and their measurement without changing the learned rate.
+fn clear_noise(control: &mut Control) {
+    control.state.samples.clear();
+    control.state.noise_arcsec = None;
+    control.state.dead_zone_arcsec = if control.counts.contains(&0) {
+        0.0
+    } else {
+        dead_zone_floor_arcsec(control.counts)
+    };
 }
 
 /// Whether Track can take a nudge now (055): tracking, with no backlash measured, and no

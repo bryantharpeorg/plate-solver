@@ -375,16 +375,24 @@ async fn one_percent_fast_mount_drifts_open_loop_and_holds_with_finder_correctio
 }
 
 #[tokio::test(start_paused = true)]
-async fn sub_ten_arcsecond_errors_leave_rates_at_feed_forward_and_offset_zero() {
+async fn errors_inside_the_dead_zone_move_no_proportional_term() {
     let rig = Rig::new(0.0).await;
     for _ in 0..60 {
         let [east, north] = rig.truth_error();
-        assert!(east.hypot(north) < 10.0);
+        assert!(east.hypot(north) < 1.6);
         rig.tracker.pointing(east, north);
-        rig.seconds(2).await;
-        assert_eq!(rig.tracker.state().tracking_offset, [0.0; 2]);
+        let corrections = correction_window(&rig).await;
+        assert!(rig
+            .tracker
+            .state()
+            .tracking_offset
+            .iter()
+            .all(|rate| rate.abs() <= 0.05));
+        assert!(
+            corrections.iter().all(|(_, rate)| rate.abs() <= 0.05),
+            "{corrections:?}"
+        );
     }
-    rig.assert_rates(START, [0.0; 2]);
     rig.tracker.stop("stopped").await;
 }
 
@@ -422,7 +430,7 @@ async fn held_integral_applies_in_deadband_is_clamped_and_clears_on_stop_and_res
         held,
         "duplicate instants do not integrate twice"
     );
-    rig.tracker.pointing(3.0, 4.0);
+    rig.tracker.pointing(0.3, 0.4);
     rig.tracker.pointing(f64::NAN, 0.0);
     let since = rig.now() + 0.01;
     rig.seconds(4).await;

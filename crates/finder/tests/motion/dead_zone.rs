@@ -47,11 +47,11 @@ async fn route_multiple_reaches_running_and_later_trackers() {
     let answer = rig
         .call("PUT", "/api/session", json!({"dead_zone":2}))
         .await;
-    assert_eq!(answer["dead_zone"], 2);
+    assert_eq!(answer["dead_zone"].as_f64(), Some(2.0));
     alternating_pointings(&rig).await;
-    rig.call("POST", "/api/track", json!({"on":false})).await;
     rig.sim.start_frames();
     rig.sleep(2.0).await;
+    rig.call("POST", "/api/track", json!({"on":false})).await;
     rig.track_on().await;
     rig.sim.stop_frames();
     rig.sleep(61.0).await;
@@ -89,7 +89,36 @@ async fn multiple_range_is_atomic_through_mcp_and_routes() {
     assert!(rig.get("/api/session").await.get("dead_zone").is_none());
     let result = set_session(&rig, json!({"dead_zone":4})).await;
     assert_ne!(result["isError"], true, "{result}");
-    assert_eq!(result["structuredContent"]["dead_zone"], 4);
+    assert_eq!(result["structuredContent"]["dead_zone"].as_f64(), Some(4.0));
+
+    // Range endpoints are accepted; explicitly returning to 3 removes the key.
+    for multiple in [1.0, 10.0, 3.0] {
+        let answer = rig
+            .call("PUT", "/api/session", json!({"dead_zone":multiple}))
+            .await;
+        if multiple == 3.0 {
+            assert!(answer.get("dead_zone").is_none());
+        } else {
+            assert_eq!(answer["dead_zone"].as_f64(), Some(multiple));
+        }
+    }
+
+    // The multiple is run-only: neither the state file nor a loaded session
+    // carries it, even though a non-default edit is visible before reload.
+    let scratch = crate::support::Scratch::new("dead-zone");
+    let path = scratch.0.join("session.json");
+    let session = finder::session::Session::with_state_file(&path).unwrap();
+    let view = session
+        .edit(
+            serde_json::from_value(json!({"dead_zone":4})).unwrap(),
+            rig.now(),
+        )
+        .unwrap();
+    assert_eq!(view.dead_zone, Some(4.0));
+    let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(stored.get("dead_zone").is_none());
+    let loaded = finder::session::Session::with_state_file(&path).unwrap();
+    assert_eq!(loaded.snapshot(rig.now()).dead_zone, None);
 }
 
 // Own haversine, independent of the tracker's tangent-plane calculations.

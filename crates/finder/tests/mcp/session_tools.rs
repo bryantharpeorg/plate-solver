@@ -203,7 +203,7 @@ async fn session_tool_cannot_change_node_credentials_or_other_excluded_fields() 
         edit["target"] = json!("M42");
         assert_refusal(
             &tool(&app, "set_session", edit).await,
-            "set_session changes only site, min_alt_deg and target",
+            "set_session changes only site, min_alt_deg, dead_zone and target",
         );
         assert_eq!(session(&app).await, before);
     }

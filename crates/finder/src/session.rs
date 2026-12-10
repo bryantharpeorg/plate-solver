@@ -21,7 +21,7 @@ use crate::pushto::{self, Guidance};
 use crate::setup;
 use crate::sky::{self, Frame, Observer};
 use crate::targets::{self, Target};
-use crate::tracking::Tracker;
+use crate::tracking::{self, Tracker};
 
 /// Cloneable console journal, independent of the MCP call log.
 #[derive(Clone)]
@@ -575,6 +575,9 @@ pub struct SessionEdit {
     /// A replacement minimum altitude within 0–80°; null is invalid.
     #[serde(default, deserialize_with = "present_number")]
     pub min_alt_deg: Option<f64>,
+    /// Run-only finder camera noise multiple, from 1 to 10; null is invalid.
+    #[serde(default, deserialize_with = "present_number")]
+    pub dead_zone: Option<f64>,
     /// A catalog id, or explicit null to clear the target.
     #[serde(default, deserialize_with = "present_nullable")]
     pub target: Option<Option<String>>,
@@ -828,6 +831,9 @@ pub struct SessionView {
     pub site: Option<Site>,
     /// The minimum altitude in degrees.
     pub min_alt_deg: f64,
+    /// Run-only finder camera noise multiple, absent at its default of 3.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dead_zone: Option<f64>,
     /// The resolved canonical catalog object, if selected; a planet where it
     /// stands at this read's time (060).
     pub target: Option<Target>,
@@ -877,6 +883,8 @@ struct Values {
     mount_positions: Option<([i32; 2], f64)>,
     site: Option<Site>,
     min_alt_deg: f64,
+    /// Run-only noise multiple: never written to session.json.
+    dead_zone: f64,
     target: Option<&'static Target>,
     pointing: Option<Pointing>,
     node: Option<NodeSettings>,
@@ -926,6 +934,7 @@ impl Default for Values {
             mount_positions: None,
             site: None,
             min_alt_deg: 15.0,
+            dead_zone: tracking::DEAD_ZONE,
             target: None,
             pointing: None,
             node: None,
@@ -964,6 +973,13 @@ impl Values {
         next.aim_changed_at = Some(time);
         next.held_aim = None;
         next
+    }
+
+    /// An applied aim change starts a new history for the camera's noise.
+    fn aim_moved(&self) {
+        if let Some(tracker) = self.track.as_ref().and_then(|run| run.tracker.as_ref()) {
+            tracker.aim_moved();
+        }
     }
 
     fn counted(&self) -> Option<CountedPointing> {
@@ -1005,6 +1021,7 @@ impl Values {
             }),
             site: self.site,
             min_alt_deg: self.min_alt_deg,
+            dead_zone: (self.dead_zone != tracking::DEAD_ZONE).then_some(self.dead_zone),
             target: self.target.map(|target| target.at(time)),
             pointing: self.pointing.clone().map(|pointing| LatestPointing {
                 up_deg: self.site.and_then(|site| {
@@ -1364,6 +1381,7 @@ impl Session {
                     write_state(path, &next).map_err(|error| error.to_string())?;
                 }
                 *values = next;
+                values.aim_moved();
             }
         }
         let old = self.tracker();
@@ -1503,6 +1521,7 @@ impl Session {
                 if values.track_generation != generation {
                     return Err("stopped".into());
                 }
+                tracker.set_dead_zone(values.dead_zone);
                 let track = values.track.as_mut().unwrap();
                 track.armed = false;
                 track.tracker = Some(tracker.clone());
@@ -2117,6 +2136,7 @@ impl Session {
             };
             if written {
                 *values = next;
+                values.aim_moved();
             }
         }
         let aim_from_relation = values.aim_from_relation;
@@ -2165,6 +2185,7 @@ impl Session {
                                 };
                                 if written {
                                     *values = next;
+                                    values.aim_moved();
                                 }
                             }
                         }
@@ -2315,6 +2336,7 @@ impl Session {
         if let Some(run) = &mut values.track {
             run.check_armed = false;
         }
+        values.aim_moved();
         Ok(values.view(time))
     }
 
@@ -2348,6 +2370,7 @@ impl Session {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
         *values = next;
+        values.aim_moved();
         Ok(values.view(time))
     }
 
@@ -2390,6 +2413,7 @@ impl Session {
     /// the target ends tracking as `too_low` on the tracker's next check (FR-007).
     pub fn edit(&self, edit: SessionEdit, time: f64) -> Result<SessionView, SessionError> {
         let min_alt_deg = edit.min_alt_deg;
+        let dead_zone = edit.dead_zone;
         let sets_site = matches!(edit.site, Some(Some(_)));
         let mut values = self.values.lock().expect("observing session");
         let mut next = values.edited(edit)?;
@@ -2410,6 +2434,12 @@ impl Session {
             values.track.as_ref().and_then(|t| t.tracker.as_ref()),
         ) {
             tracker.set_min_alt_deg(min);
+        }
+        if let (Some(multiple), Some(tracker)) = (
+            dead_zone,
+            values.track.as_ref().and_then(|t| t.tracker.as_ref()),
+        ) {
+            tracker.set_dead_zone(multiple);
         }
         Ok(values.view(time))
     }
@@ -2493,6 +2523,13 @@ impl Values {
         if let Some(min) = edit.min_alt_deg {
             check_range("min_alt_deg", min, 0.0, 80.0)?;
         }
+        if let Some(multiple) = edit.dead_zone {
+            if !(1.0..=10.0).contains(&multiple) {
+                return Err(SessionError::Invalid(
+                    "dead_zone must be a number from 1 to 10".into(),
+                ));
+            }
+        }
         if let Some(Some(rotation)) = edit.chart_rotation_deg {
             if !rotation.is_finite() {
                 return Err(SessionError::Invalid(
@@ -2519,6 +2556,9 @@ impl Values {
         }
         if let Some(min) = edit.min_alt_deg {
             next.min_alt_deg = min;
+        }
+        if let Some(multiple) = edit.dead_zone {
+            next.dead_zone = multiple;
         }
         if let Some(target) = target {
             next.target = target;
@@ -2698,6 +2738,7 @@ fn read_state(path: &Path) -> io::Result<Values> {
             imaging_camera: Some(stored.imaging_camera),
             site: Some(stored.site),
             min_alt_deg: Some(stored.min_alt_deg),
+            dead_zone: None,
             target: Some(stored.target),
             chart_rotation_deg: Some(stored.chart_rotation_deg),
             node: stored.node.map(|node| {

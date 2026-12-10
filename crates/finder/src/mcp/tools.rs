@@ -175,6 +175,7 @@ struct ImagingRoiArguments {
 struct SessionArguments {
     site: Option<SiteArguments>,
     min_alt_deg: Option<f64>,
+    dead_zone: Option<f64>,
     target: Option<String>,
 }
 
@@ -916,6 +917,7 @@ impl Console {
                 imaging_camera,
                 site,
                 min_alt_deg,
+                dead_zone,
                 target: _,
                 node,
                 camera_settings,
@@ -924,6 +926,7 @@ impl Console {
             if imaging_camera.is_some()
                 || site.is_some()
                 || min_alt_deg.is_some()
+                || dead_zone.is_some()
                 || node.is_some()
                 || camera_settings.is_some()
                 || chart_rotation_deg.is_some()
@@ -940,7 +943,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Change only the observing session's site, minimum altitude and target. The site cannot change while a mount is connected.",
+    #[tool(description = "Change only the observing session's site, minimum altitude, target and the finder camera's dead zone (dead_zone, 1 to 10 times its noise, 3 unless set). The site cannot change while a mount is connected.",
         input_schema = rmcp::handler::server::common::schema_for_input::<SessionArguments>().expect("session schema"),
         output_schema = object_schema())]
     async fn set_session(&self, arguments: JsonObject) -> CallToolResult {
@@ -954,6 +957,7 @@ impl Console {
                 imaging_camera,
                 site,
                 min_alt_deg: _,
+                dead_zone: _,
                 target: _,
                 node,
                 camera_settings,
@@ -964,7 +968,9 @@ impl Console {
                 || camera_settings.is_some()
                 || chart_rotation_deg.is_some()
             {
-                return Err("set_session changes only site, min_alt_deg and target".to_owned());
+                return Err(
+                    "set_session changes only site, min_alt_deg, dead_zone and target".to_owned(),
+                );
             }
             if site.is_some()
                 && api::session_response(&self.state)
