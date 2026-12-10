@@ -363,3 +363,55 @@ fn relation_mark_survives_reload_and_is_cleared_by_a_tap_or_reset() {
     session.edit(Default::default(), 105.0).unwrap();
     assert!(stored().get("aim_from_relation").is_none());
 }
+
+// Operator-approved restart recovery: its gear-loading and fresh-solve steps
+// are still starting, with no false push. The unchanged 073 oracle is the
+// simulator's true place within 60″ of M42 from 30 s after resuming.
+#[tokio::test(start_paused = true)]
+async fn restart_recovery_stays_starting_until_steady_and_does_not_read_a_push() {
+    for heartbeat_loss in [true, false] {
+        let rig = crate::support::faults::Rig::tracking_m42().await;
+        let began = rig.now();
+        if heartbeat_loss {
+            rig.controls.set_unresponsive(true);
+        } else {
+            rig.mount.set_answering(false);
+        }
+        loop {
+            let view = rig.view().await;
+            if view["track"]["state"] == "restarting" {
+                break;
+            }
+            assert!(rig.now() - began <= 6.0, "{view}");
+            rig.tick().await;
+        }
+        while rig.now() - began < if heartbeat_loss { 2.0 } else { 6.0 } {
+            rig.tick().await;
+        }
+        rig.controls.set_unresponsive(false);
+        rig.mount.set_answering(true);
+        loop {
+            let view = rig.view().await;
+            if view["track"]["state"] == "tracking" {
+                break;
+            }
+            assert!(rig.now() - began <= 15.0, "{view}");
+            rig.tick().await;
+        }
+        let tracker = rig.state.session().tracker().unwrap();
+        for i in 0..=350 {
+            let view = rig.view().await;
+            assert_eq!(view["track"]["state"], "tracking", "{view}");
+            assert!(view["track"].get("push").is_none(), "{view}");
+            if !tracker.steady() {
+                assert_eq!(tracker.pause(), Some("starting"), "{view}");
+            }
+            if i >= 300 {
+                let off = distance(rig.true_place(), m42());
+                assert!(off <= 60.0, "{off} arcsec from M42 after recovery");
+            }
+            rig.tick().await;
+        }
+        assert!(tracker.steady(), "restart recovery never became steady");
+    }
+}

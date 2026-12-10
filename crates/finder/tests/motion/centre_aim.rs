@@ -105,6 +105,7 @@ async fn an_expired_centring_does_not_take_the_aim_but_the_next_one_does() {
     assert_eq!(rig.get("/api/session").await["aim"], before["aim"]);
 
     rig.solve().await;
+    rig.solve().await;
     rig.call("POST", CENTRE, json!({})).await;
     let after = rig.rests().await;
     assert_eq!(after["aim"]["source"], "measured");
