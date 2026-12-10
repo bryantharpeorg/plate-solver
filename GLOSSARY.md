@@ -307,7 +307,7 @@ One press of a nudge arrow: the telescope moves one step on the sky, fine 30″ 
 _Avoid_: jog, slew, manual move
 
 **Centring from an imaging solve**:
-Bringing a place, the session's target or a point tapped on the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds.
+Bringing a place, the session's target or a point tapped on the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds. Once the relation has measured the aim point, a centring leaves it as it is.
 _Avoid_: recentre (the imaging run's Track off and on to a new aim point), slew to solve, plate-solve sync
 
 **Purpose label**:

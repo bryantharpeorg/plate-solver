@@ -38,6 +38,9 @@ const RESTART_WITHIN: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_secs(2);
 const AXES: [Axis; 2] = [Axis::Azimuth, Axis::Altitude];
 const PROPORTIONAL_GAIN: f64 = 0.6;
+/// The fastest the finder camera's proportional correction may move the
+/// telescope on the sky once Track has held its place, in arcseconds per second.
+const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;
 const INTEGRAL_TIME_S: f64 = 60.0;
 const DEADBAND_ARCSEC: f64 = 10.0;
 const FORECAST_S: f64 = 30.0 * 60.0;
@@ -147,6 +150,9 @@ struct Control {
     state: State,
     previous_pointing: Option<f64>,
     proportional: [f64; 2],
+    /// A pointing has been inside 015's deadband while steady with the push check allowed.
+    /// Starts and restarts rebuild Control; a followed push clears it below.
+    has_held: bool,
     proportional_until: f64,
     measurement: [Option<Measurement>; 2],
     encoder_residual_deg: [f64; 2],
@@ -418,6 +424,7 @@ impl Tracker {
         };
         target.hold(ra_deg, dec_deg, self.shared.clock.now());
         control.followed = true;
+        control.has_held = false;
         forget(&mut control, self.shared.clock.now());
         self.shared.mark(&mut control);
         Ok(())
@@ -774,12 +781,22 @@ impl Shared {
             }
             return;
         }
+        if control.state.state == "tracking"
+            && control.steady
+            && control.measurement.iter().all(Option::is_none)
+            && control.stepping.is_none()
+            && time >= control.quiet_until
+            && east_arcsec.hypot(north_arcsec) < DEADBAND_ARCSEC
+        {
+            control.has_held = true;
+        }
         if control.subs.is_none() {
             let Control {
                 state,
                 previous_pointing,
                 proportional,
                 proportional_until,
+                has_held,
                 lapsed,
                 steady,
                 held,
@@ -805,6 +822,23 @@ impl Shared {
                             state.tracking_offset[i] = (state.tracking_offset[i]
                                 + proportional[i] * interval / INTEGRAL_TIME_S)
                                 .clamp(-OFFSET_LIMIT, OFFSET_LIMIT);
+                        }
+                    }
+                }
+                // The owner's rule: first catch the hold with 015's unchanged
+                // correction, after a start, restart or followed push. Once a
+                // pointing is inside its deadband with the push check's steadiness
+                // condition (tracking, no backlash measurement or step, quiet period
+                // over) AND control.steady (040's steady enough for an exposure), cap
+                // every later correction, including a newly measured aim.
+                // The lapsed step stays unchanged.
+                if *has_held {
+                    let (_, elevation) = self.axis_frame(target, time);
+                    let speed = (proportional[0] * elevation.cos()).hypot(proportional[1]);
+                    if speed > CORRECTION_LIMIT_ARCSEC_PER_S {
+                        let scale = CORRECTION_LIMIT_ARCSEC_PER_S / speed;
+                        for rate in proportional {
+                            *rate *= scale;
                         }
                     }
                 }

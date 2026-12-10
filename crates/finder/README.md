@@ -539,6 +539,13 @@ armed request and retains its reason. Track off stops tracking and both axes,
 leaving the telescope where it is. `POST /api/stop` also ends tracking as `stopped`
 and clears arming, so the next rate update cannot restart the axes.
 
+Track's finder camera corrections keep their ordinary gain until, after Track
+starts, restarts, or follows a new place after a push, a pointing within the
+10″ deadband is taken while Track is steady enough for an exposure, tracking
+with no backlash measurement or step in progress and the quiet period over.
+From that first held pointing, the proportional correction is capped at 10″/s
+on the sky, including after a measured aim point changes.
+
 While Track is tracking, a live pointing more than 5′ from the place Track holds is
 a push by hand: it is not corrected, and the pointing model's next sync is marked
 as a slip. Once the pointings have stayed within 1′ of one another for 5 s, Track
@@ -1042,11 +1049,16 @@ must have been steady since that frame began, or it is refused with
 `the telescope moved after imaging frame N: take another and solve it`. Track
 knows of its own settling and steps, and of a push only while the finder camera
 solves. A centring is never a sync. The finder camera's first solve within a
-minute after it takes the aim point from the place centred, so Track holds the
-target where the centring put it, and a later GoTo lands there too. An imaging
-run centres the same way when a solve measures no new aim point. Without the
-finder camera's solves Track holds the place on the mount's rates alone and may
-drift: take another frame and centre again, or let a stack's steering hold it.
+minute after it takes the aim point from the place centred while the relation
+has measured no aim point, so Track holds the target where the centring put it,
+and a later GoTo lands there too; once the relation has measured one, the
+centring leaves it as it is, and Track corrects a step that fell short at the
+measured centre. A centring is refused with `the aim point moved after imaging
+frame N: take another and solve it` when the aim point changed after that frame
+began. An imaging run centres the same way when a solve measures no new aim
+point. Without the finder camera's solves Track holds the place on the mount's
+rates alone and may drift: take another frame and centre again, or let a stack's
+steering hold it.
 
 ## Recording a night
 
@@ -1380,9 +1392,15 @@ it: a tap or a reset is obeyed, and replaced at the next aim reading. An aim
 reading made in a finder frame of another size drops everything held, since
 its pixels mean something else.
 
-While Track is on, a newly measured aim point is held back instead of applied,
-shown as `relation.held`, and applied at the first live solve after Track is
-off, so the tracker never chases it; a restart forgets a held one.
+A measured aim point within 5′ of the one in force is in force from the next
+live solve, Track on or off; with Track on, Track then brings the target to it
+gradually, at no more than 10″/s on the sky, and a push by hand is read as before.
+One farther away waits while Track is on, shown as `relation.held`, until the
+first live solve after Track is off or a Track on that starts Track again, the
+page's Recenter; a restart forgets a held one. If the mount faults while Track
+is still bringing the target to a newly measured aim point, or an aim point is
+measured while Track restarts, the restart can take that move for a push and
+hold where the telescope points; the page's Recenter brings the target back.
 
 Once the session's aim point is the measured one and a kept scale sizes the
 solve's field, a hint from a live pointing is narrowed to the sensor's diagonal
@@ -2385,10 +2403,10 @@ folder. The old run cannot be resumed; keep its files and start a new one.
    record; if the run pauses, turn the focuser and press `Check focus again`.
 8. At centring, write down each try's offset and tolerance, how many tries it
    took, and whether the telescope stayed still between the first imaging
-   solve and the first re-centre's Track off: a newly measured aim point waits
-   until Track is off. Open the last imaging frame the run solved and write
-   down whether its corner stars are trailed, since the run's own imaging
-   frames are not capped as subs are.
+   solve and the first re-centre's Track off: a newly measured aim point more
+   than 5′ from the one in force waits until Track is off. Open the last imaging
+   frame the run solved and write down whether its corner stars are trailed,
+   since the run's own imaging frames are not capped as subs are.
 9. While stacking, write down the subs stacked and dropped by reason after
    5 minutes, and whether the run was ever paused by the tracker.
 10. Let the run end at its 20 subs; check that Track is still on and the folder

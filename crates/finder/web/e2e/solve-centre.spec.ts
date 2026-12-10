@@ -146,13 +146,33 @@ test("a solved frame centres M42, and a tap on its picture centres the tapped po
   page,
   request,
 }) => {
+  // Calibrate through a whole-sensor solve with Track off, so this test
+  // starts with its own aim rather than one left by an earlier browser test.
+  // Two seconds spans several live finder frames for the relation's reading.
+  const settings = await request.put("/api/imaging/settings", { data: { exposure_ms: 2000 } });
+  expect(settings.ok(), await settings.text()).toBe(true);
+  await takeAndSolve(page);
+  expect((await session(request)).aim, "Track-off imaging solve did not calibrate the aim point").toBeDefined();
+  await post(request, "/api/model/reset", { what: "night" });
+  await expect.poll(async () => (await session(request)).model?.syncs).toBeGreaterThan(0);
   await post(request, "/api/track", { on: true });
   await expect.poll(async () => (await session(request)).track?.state, { timeout: 120_000 }).toBe("tracking");
   // Track's settle: a frame begun at once after Track turns on is refused as moved.
   await page.waitForTimeout(12_000);
 
   const centre = region(page, "Centre");
-  const first = await takeAndSolve(page);
+  // A frame that changes the aim cannot also centre. Use the latest of at
+  // most three solves, stopping once a solve leaves the aim exactly unchanged.
+  const first = await (async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = (await session(request)).aim;
+      const frame = await takeAndSolve(page);
+      const after = (await session(request)).aim;
+      if (before && after && before.x === after.x && before.y === after.y && before.source === after.source)
+        return frame;
+    }
+    throw new Error("Aim point did not settle within three imaging solves before Centre M42");
+  })();
   await page
     .getByRole("list", { name: "Image tools", exact: true })
     .getByRole("button", { name: "Centre", exact: true, expanded: false })
