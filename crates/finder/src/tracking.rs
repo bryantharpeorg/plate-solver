@@ -150,7 +150,7 @@ struct Control {
     state: State,
     previous_pointing: Option<f64>,
     proportional: [f64; 2],
-    /// A pointing has been inside 015's deadband since this hold began.
+    /// A pointing has been inside 015's deadband with the push check allowed.
     /// Starts and restarts rebuild Control; a followed push clears it below.
     has_held: bool,
     proportional_until: f64,
@@ -777,7 +777,12 @@ impl Shared {
             }
             return;
         }
-        if east_arcsec.hypot(north_arcsec) < DEADBAND_ARCSEC {
+        if control.state.state == "tracking"
+            && control.measurement.iter().all(Option::is_none)
+            && control.stepping.is_none()
+            && time >= control.quiet_until
+            && east_arcsec.hypot(north_arcsec) < DEADBAND_ARCSEC
+        {
             control.has_held = true;
         }
         if control.subs.is_none() {
@@ -817,8 +822,10 @@ impl Shared {
                 }
                 // The owner's rule: first catch the hold with 015's unchanged
                 // correction, after a start, restart or followed push. Once a
-                // pointing is inside its deadband, cap every later correction,
-                // including a newly measured aim. The lapsed step stays unchanged.
+                // pointing is inside its deadband with the push check's steadiness
+                // condition (tracking, no backlash measurement or step, quiet period
+                // over), cap every later correction, including a newly measured aim.
+                // The lapsed step stays unchanged.
                 if *has_held {
                     let (_, elevation) = self.axis_frame(target, time);
                     let speed = (proportional[0] * elevation.cos()).hypot(proportional[1]);
