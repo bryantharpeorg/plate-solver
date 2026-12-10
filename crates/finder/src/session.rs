@@ -1508,7 +1508,11 @@ impl Session {
                 track.tracker = Some(tracker.clone());
                 track.target.clone()
             };
-            tracker.start_with_resets(target, self.mount_resets()).await
+            tracker
+                .start_with_resets(target, self.mount_resets())
+                .await?;
+            tracker.recover_hold();
+            Ok::<(), String>(())
         }
         .await;
         if let Err(reason) = &result {
@@ -1720,6 +1724,7 @@ impl Session {
                 } else if now - since >= PUSH_SETTLE_S
                     && tracker.follow(pointing.ra_deg, pointing.dec_deg).is_ok()
                 {
+                    tracker.recover_hold();
                     self.edit_push(generation, |run| {
                         run.push = Push::Following {
                             ra_deg: pointing.ra_deg,
@@ -2290,9 +2295,10 @@ impl Session {
         }
     }
 
-    /// Persist the aim for subsequent solves, or reset it. A tap or a reset
-    /// clears both measured marks and drops a held aim point, without changing
-    /// a push or disarming its check (032 FR-022, 074 FR-001).
+    /// Persist the aim for subsequent solves, or reset it. A changed aim point
+    /// disarms the push check until a pointing within the threshold is handed
+    /// over again. A tap or a reset clears both measured marks and drops a held
+    /// aim point (032 FR-022, FR-036).
     pub fn set_aim(&self, aim: Option<Aim>, time: f64) -> Result<SessionView, SessionError> {
         if let Some(aim) = aim {
             aim.validate()?;
@@ -2311,6 +2317,9 @@ impl Session {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
         *values = next;
+        if let Some(run) = &mut values.track {
+            run.check_armed = false;
+        }
         Ok(values.view(time))
     }
 

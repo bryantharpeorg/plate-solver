@@ -147,6 +147,7 @@ impl Default for State {
 
 /// Recovery loads the tracking flank, then corrects its fresh solved landing.
 enum Recovery {
+    Load,
     First,
     Last,
 }
@@ -197,7 +198,7 @@ struct Control {
     /// The place a nudge moved Track's hold from, while its step is to be made or being
     /// made (055).
     stepping: Option<Target>,
-    /// After a restart's first recovery step loads the gears, use one fresh
+    /// After a new hold's first recovery step loads the gears, use one fresh
     /// solve to remove the unmeasured play's displacement on that flank.
     recovery: Option<Recovery>,
     /// Until this console time, no live pointing feeds the loop and no push is checked:
@@ -413,6 +414,16 @@ impl Tracker {
     /// every five seconds. Both solved frames and simulator pointings use this path.
     pub fn pointing(&self, east_arcsec: f64, north_arcsec: f64) {
         self.shared.pointing(east_arcsec, north_arcsec);
+    }
+
+    /// Load the tracking flank for a console hold, then correct one fresh solve.
+    /// The low-level rate loop can also be used without the console's live solves.
+    pub(crate) fn recover_hold(&self) {
+        let mut control = self.shared.control.lock().unwrap();
+        if control.state.state == "tracking" {
+            control.recovery = Some(Recovery::Load);
+            self.shared.mark(&mut control);
+        }
     }
 
     /// Hold this J2000 place in place of the target from the rate loop's next
@@ -783,6 +794,16 @@ impl Shared {
                     north_arcsec,
                 });
             }
+            return;
+        }
+        if matches!(control.recovery, Some(Recovery::Load)) {
+            control.recovery = Some(Recovery::First);
+            control.stepping = Some(moved(
+                &control.state.target.as_ref().unwrap().at(time),
+                east_arcsec,
+                north_arcsec,
+            ));
+            self.mark(&mut control);
             return;
         }
         if matches!(control.recovery, Some(Recovery::First)) {
