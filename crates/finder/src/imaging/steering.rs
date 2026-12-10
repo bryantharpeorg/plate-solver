@@ -108,6 +108,11 @@ pub trait Steered: Send + Sync {
     fn longest_exposure_ahead_s(&self, _turn_rad: f64) -> Option<f64> {
         None
     }
+    /// The shortest limit over this stack's span in seconds. Unless a tracker
+    /// says otherwise, use its hour-ahead limit.
+    fn longest_exposure_over_s(&self, turn_rad: f64, _span_s: f64) -> Option<f64> {
+        self.longest_exposure_ahead_s(turn_rad)
+    }
     /// Whether it is steady enough to expose.
     fn steady(&self) -> bool {
         true
@@ -267,6 +272,7 @@ struct State {
     pause: Option<&'static str>,
     paused: Option<PausedView>,
     session: Option<Weak<Session>>,
+    span_s: Option<f64>,
     dropped_not_steady: u64,
 }
 
@@ -362,6 +368,11 @@ impl Steering {
 
     pub(crate) fn set_session(&self, session: Option<Weak<Session>>) {
         self.state.lock().expect("steering state").session = session;
+    }
+
+    /// Judge the first exposure over this span, or the hour ahead for no count.
+    pub fn set_span(&self, span_s: Option<f64>) {
+        self.state.lock().expect("steering state").span_s = span_s;
     }
 
     /// Public fault words while this stack waits for Track.
@@ -502,15 +513,19 @@ impl Steering {
                     continue;
                 }
             }
-            let (held, set_point, smear_px) = {
+            let (held, set_point, smear_px, span_s) = {
                 let state = self.state.lock().expect("steering state");
-                (state.held, state.set_point, state.smear_px)
+                (state.held, state.set_point, state.smear_px, state.span_s)
             };
             let decided = held.unwrap_or_else(|| {
-                let ahead = tracker
-                    .as_ref()
-                    .and_then(|t| t.longest_exposure_ahead_s(turn_for(&ask, set_point, smear_px)));
-                decide(&ask, ahead)
+                let limit = tracker.as_ref().and_then(|t| {
+                    let turn = turn_for(&ask, set_point, smear_px);
+                    match span_s {
+                        Some(span) => t.longest_exposure_over_s(turn, span),
+                        None => t.longest_exposure_ahead_s(turn),
+                    }
+                });
+                decide(&ask, limit)
             });
             self.state
                 .lock()
@@ -688,6 +703,7 @@ impl Steering {
             state.waiting = false;
             state.pause = None;
             state.paused = None;
+            state.span_s = None;
             state.tracker.take()
         };
         if let Some(tracker) = tracker.and_then(|weak| weak.upgrade()) {

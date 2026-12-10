@@ -629,16 +629,21 @@ impl Tracker {
 
     /// The longest exposure for this turn at the target now, or no limit.
     pub fn longest_exposure_s(&self, turn_rad: f64) -> Option<f64> {
-        self.exposure_limit(turn_rad, false)
+        self.exposure_limit(turn_rad, 0.0)
     }
 
     /// The shortest limit from now through the hour ahead, sampled each minute.
     pub fn longest_exposure_ahead_s(&self, turn_rad: f64) -> Option<f64> {
-        self.exposure_limit(turn_rad, true)
+        self.longest_exposure_over_s(turn_rad, LIMIT_AHEAD_S)
     }
 
-    fn exposure_limit(&self, turn_rad: f64, ahead: bool) -> Option<f64> {
-        if !turn_rad.is_finite() || turn_rad <= 0.0 {
+    /// The shortest limit at now, each whole minute and the end of this span.
+    pub fn longest_exposure_over_s(&self, turn_rad: f64, span_s: f64) -> Option<f64> {
+        self.exposure_limit(turn_rad, span_s)
+    }
+
+    fn exposure_limit(&self, turn_rad: f64, span_s: f64) -> Option<f64> {
+        if !turn_rad.is_finite() || turn_rad <= 0.0 || !span_s.is_finite() || span_s < 0.0 {
             return None;
         }
         let target = {
@@ -649,16 +654,12 @@ impl Tracker {
             control.state.target.clone()?
         };
         let now = self.shared.clock.now();
-        let samples = if ahead {
-            (LIMIT_AHEAD_S / LIMIT_SAMPLE_S) as u32
-        } else {
-            0
-        };
+        let samples = (span_s / LIMIT_SAMPLE_S) as u32;
         let worst = (0..=samples)
-            .map(|k| {
-                let (alt, az) = self
-                    .shared
-                    .place(&target, now + f64::from(k) * LIMIT_SAMPLE_S);
+            .map(|k| f64::from(k) * LIMIT_SAMPLE_S)
+            .chain(std::iter::once(span_s))
+            .map(|offset| {
+                let (alt, az) = self.shared.place(&target, now + offset);
                 ephemeris::altaz_rates_from_alt_az(self.shared.site.lat_deg, alt, az)
                     .field_rotation_deg_per_h
                     .to_radians()
@@ -710,6 +711,9 @@ impl Steered for Tracker {
     }
     fn longest_exposure_ahead_s(&self, turn_rad: f64) -> Option<f64> {
         self.longest_exposure_ahead_s(turn_rad)
+    }
+    fn longest_exposure_over_s(&self, turn_rad: f64, span_s: f64) -> Option<f64> {
+        self.longest_exposure_over_s(turn_rad, span_s)
     }
     fn steady(&self) -> bool {
         self.steady()
