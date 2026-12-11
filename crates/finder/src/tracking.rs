@@ -877,6 +877,7 @@ impl Shared {
             {
                 control.has_held = true;
             }
+            let gentle = control.has_held && control.measurement.iter().all(Option::is_none);
             let Control {
                 state,
                 previous_pointing,
@@ -893,7 +894,12 @@ impl Shared {
             let interval = elapsed.filter(|dt| *dt > 0.0).unwrap_or(1.0);
             *previous_pointing = Some(time);
             *proportional = [0.0; 2];
-            *proportional_until = time + interval.min(TRIM_HOLD_S);
+            *proportional_until = time
+                + if gentle {
+                    interval.min(TRIM_HOLD_S)
+                } else {
+                    interval
+                };
             held.step = [0.0; 2];
             let target = state.target.as_ref().unwrap();
             let axis_error = self.axis_error(target, time, east_arcsec, north_arcsec);
@@ -908,12 +914,14 @@ impl Shared {
                 for i in 0..2 {
                     if *lapsed && *steady {
                         held.step[i] = -PROPORTIONAL_GAIN * axis_error[i];
-                    } else {
+                    } else if gentle {
                         proportional[i] = -TRIM_SHARE_PER_S * axis_error[i];
+                    } else {
+                        proportional[i] = -PROPORTIONAL_GAIN * axis_error[i] / interval;
                     }
                 }
-                // The owner's rule: first catch the hold with the ordinary
-                // trim, after a start, restart or followed push. Once a
+                // The owner's rule: first catch the hold with 015's unchanged
+                // correction, after a start, restart or followed push. Once a
                 // pointing is inside its dead zone with the push check's steadiness
                 // condition (tracking, no backlash measurement or step, quiet period
                 // over) AND control.steady (040's steady enough for an exposure), cap

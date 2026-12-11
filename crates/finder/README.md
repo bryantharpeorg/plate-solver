@@ -568,6 +568,8 @@ as its dead zone.
 Outside the dead zone Track takes the error out as a rate, a tenth of the error each second, held until the next pointing and at most 6 s,
 so no pointing moves the telescope by more than 0.6 of its error, at no more than
 10″/s on the sky plus the rate it learned, and never as a pulse; a followed push keeps the rate it learned.
+This pace applies once Track has held its place and while no backlash measurement runs;
+otherwise Track uses 0.6 of the error over the previous pointing interval, held for that interval.
 
 Track on while Track follows a push by hand or the telescope is still moving by
 hand sends the telescope back: the tracker ends, the push clears, both axes are
