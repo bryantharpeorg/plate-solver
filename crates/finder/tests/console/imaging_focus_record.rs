@@ -198,8 +198,7 @@ fn the_record_over_two_nights() {
     );
 
     // Back on the first Kept: a new night. The old night's record joins the
-    // earlier nights', and the smaller part judges, tonight's not having been
-    // passed through.
+    // earlier nights', and tonight's part judges whenever tonight has one.
     assert!(kept.note(3.60, T + 50_000.0, None, false));
     assert_eq!(
         kept.record(T + 50_001.0, None),
@@ -209,7 +208,7 @@ fn the_record_over_two_nights() {
             passed: false,
         }
     );
-    assert_eq!(kept.reference(T + 50_001.0, None), Some((3.1, Of::Earlier)));
+    assert_eq!(kept.reference(T + 50_001.0, None), Some((3.6, Of::Tonight)));
 
     // A note that passes through focus marks tonight's part, and tonight's
     // judges alone from then on.

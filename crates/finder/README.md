@@ -1502,11 +1502,12 @@ smallest settled reading, and the smallest of the earlier nights'. A night is
 and no time zone. Only a settled reading of the open focus aid sets the
 record, including the field read after following a star: a check's own reading
 sets nothing, because the smallest of many single frames is biased low, and a
-check that set the record would be judged against itself the next time. Before
-a pass through focus on the focus aid or the focus star tonight, the smaller
-of the two parts judges every reading; after that pass, tonight's part judges
-alone, because a pass through focus is the evidence that tonight's
-smallest is what tonight's sky allows. The record is kept with the scale an
+check that set the record would be judged against itself the next time.
+Tonight's part judges every reading whenever tonight has one, and the earlier
+nights' part only before tonight's first settled reading: an earlier record may
+belong to other optics, and tonight's is what tonight's sky and optics allow.
+A pass through focus on the focus aid or the focus star marks tonight's part
+passed, which the setup checklist counts. The record is kept with the scale an
 imaging solve measured, and a record made at a measured scale more than 5% from
 the one in force is another telescope's and judges nothing; a record made
 before any imaging solve carries no scale, so if the camera is moved to
@@ -1573,7 +1574,10 @@ keeping the region unchanged; a search with no suitable tile but a measurable
 whole frame also checks the whole sensor. It ends at its first settled reading
 with that reading's verdict, at its first unmeasurable frame with that frame's,
 or after nine imaging frames
-with `unmeasurable`, and notes nothing in the record.
+with `unmeasurable`, and notes nothing in the record. A focus check without
+`exposure_ms` takes its frames at the imaging camera's exposure, held between
+1 s and 10 s, so it sees the stars the subs see; the focus aid and the Focus
+button keep their own Focus frame time.
 
 All of this shows in the imaging view's `focus` object and on the Imaging
 page's Focus block, and is kept in `focus.json` in the imaging folder: the
