@@ -691,12 +691,11 @@ async fn every_start_refusal() {
     assert!(!imaging(&rig).focus_running());
 }
 
-/// US5-S3: a tile fixed by hand needs no whole-sensor frame and is kept for the
-/// next start; `find` measures the nine tiles again and keeps the first of
-/// tied tiles (oracle: the stated regions).
+/// US5-S3: a tile needs no whole-sensor frame and changes no kept region;
+/// a plain start reads the region found first (oracle: the stated regions).
 #[tokio::test(start_paused = true)]
-async fn a_tile_fixed_by_hand_and_found_again() {
-    let scratch = crate::support::Scratch::new("imaging-focus-aid-fixed");
+async fn a_tile_is_read_once_and_find_keeps_the_region() {
+    let scratch = crate::support::Scratch::new("imaging-focus-aid-once");
     let rig = focus_rig(&scratch.0.join("imaging"), stars(3.0, 12));
     let solver = rig.solver.clone().expect("the solver");
     wait_ready(&rig.app).await;
@@ -721,43 +720,23 @@ async fn a_tile_fixed_by_hand_and_found_again() {
         height: 274,
     };
 
-    // Fixed by hand: no whole-sensor call, and the region kept as `fixed`.
-    run(json!({"tile": {"col": 1, "row": 1}})).await;
-    stop().await;
-    for call in solver.calls() {
-        assert_eq!(call.roi, tile(1, 1), "{call:?}");
-    }
-    let (_, view) = get(&rig.app, "/api/imaging").await;
-    assert_eq!(view["focus"]["region"]["source"], json!("fixed"), "{view}");
-
-    // Started with nothing: the kept region, so the same calls.
-    let before = solver.calls().len();
-    run(json!({})).await;
-    stop().await;
-    let calls = solver.calls();
-    assert!(calls.len() > before, "the second start took no frames");
-    for call in &calls[before..] {
-        assert_eq!(call.roi, tile(1, 1), "{call:?}");
-    }
-
-    // `find`: nine measures of a whole-sensor frame, then whole-frame reads of
-    // the first of the nine tied tiles, kept as `found`.
-    let before = calls.len();
+    // Find first: nine measures of one whole frame, then the first tied tile.
     run(json!({"find": true})).await;
     stop().await;
     let calls = solver.calls();
+    assert!(calls.len() > 9);
     let whole = Region {
         x: 0,
         y: 0,
         width: 1236,
         height: 822,
     };
-    for call in &calls[before..before + 9] {
+    for call in &calls[..9] {
         assert_eq!(call.roi, whole, "{call:?}");
         assert_eq!(call.width, 1236);
         assert_eq!(call.height, 822);
     }
-    for call in &calls[before + 9..] {
+    for call in &calls[9..] {
         assert_eq!(call.roi, tile(0, 0), "{call:?}");
         assert_eq!(call.region, None);
     }
@@ -765,6 +744,29 @@ async fn a_tile_fixed_by_hand_and_found_again() {
     assert_eq!(view["focus"]["region"]["source"], json!("found"), "{view}");
     assert_eq!(view["focus"]["region"]["col"], json!(0));
     assert_eq!(view["focus"]["region"]["row"], json!(0));
+
+    // A tile asked for: only that tile, with the found region unchanged.
+    let before = calls.len();
+    run(json!({"tile": {"col": 1, "row": 1}})).await;
+    stop().await;
+    let calls = solver.calls();
+    assert!(calls.len() > before);
+    for call in &calls[before..] {
+        assert_eq!(call.roi, tile(1, 1), "{call:?}");
+        assert_eq!(call.region, None);
+    }
+    let (_, after) = get(&rig.app, "/api/imaging").await;
+    assert_eq!(after["focus"]["region"], view["focus"]["region"]);
+
+    // A plain start still reads the found region.
+    let before = calls.len();
+    run(json!({})).await;
+    stop().await;
+    let calls = solver.calls();
+    assert!(calls.len() > before, "the plain start took no frames");
+    for call in &calls[before..] {
+        assert_eq!(call.roi, tile(0, 0), "{call:?}");
+    }
 }
 
 /// US5-S4: while the aid runs it holds the camera's lease as `the focus aid`,

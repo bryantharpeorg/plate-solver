@@ -530,7 +530,8 @@ impl Kept {
             Some(stored) => (stored.region, stored.record),
             None => (None, None),
         };
-        self.region = region;
+        // Older files may hold a tile fixed by hand; only a found region is reused.
+        self.region = region.filter(|region| region.source != Source::Fixed);
         self.scale = record.as_ref().and_then(|record| record.arcsec_per_px);
         self.tonight = record
             .as_ref()

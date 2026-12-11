@@ -76,11 +76,20 @@ pub struct FocusAsk {
 #[serde(deny_unknown_fields)]
 pub struct PickAsk {}
 
-/// A tile fixed by hand in the body of `POST /api/imaging/focus` (FR-020).
+/// A tile read for this run only in the body of `POST /api/imaging/focus` (FR-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TileAsk {
     pub col: u32,
+    pub row: u32,
+}
+
+/// The tile asked for, read for this run only (075 FR-002).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TileView {
+    /// Column in the sensor's three by three grid, from 0 to 2.
+    pub col: u32,
+    /// Row in the sensor's three by three grid, from 0 to 2.
     pub row: u32,
 }
 
@@ -146,6 +155,9 @@ pub struct AidView {
     pub state: &'static str,
     /// Whether this run is a focus check (FR-026).
     pub check: bool,
+    /// The tile asked for, present while running and after ending (075 FR-002).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile: Option<TileView>,
     /// `rough` or `fine` while following a focus star (066 FR-010).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage: Option<&'static str>,
@@ -372,6 +384,8 @@ struct Run {
     lifecycle: &'static str,
     /// Whether this run is a focus check (FR-026).
     check: bool,
+    /// The tile asked for; its readings change nothing kept (075 FR-001).
+    tile: Option<Tile>,
     /// Console Unix seconds at the start.
     since: f64,
     exposure_ms: f64,
@@ -420,6 +434,7 @@ impl Run {
         Self {
             lifecycle: "starting",
             check,
+            tile: None,
             since,
             exposure_ms,
             aid: Aid::new(),
@@ -746,6 +761,7 @@ async fn run(imaging: Weak<Imaging>, lease: Lease, config: Config, root: PathBuf
 /// The task's five steps: remember, choose the region, set, one frame after
 /// another, end (FR-021 to FR-027).
 async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Path) -> Ended {
+    set_tile(imaging, config.tile);
     // 1. Remember the settings in force (FR-021). A camera that left `ready`
     //    after the start's checks ends the run at once: nothing is remembered,
     //    so nothing is put back.
@@ -780,7 +796,7 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         height: config.camera.height,
     };
     let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
-    // 2. Choose the region (FR-021): the tile asked for, kept as `fixed`; else
+    // 2. Choose the region (FR-021): the tile asked for, for this run only; else
     //    a search, with `find` or with nothing kept; else the kept one. A
     //    search that no tile could be measured leaves the aid on the far-out
     //    tile with the smallest size, read for the time being and kept as no
@@ -794,13 +810,7 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         .region()
         .map(|region| region.tile());
     let (mut tile, mut provisional) = match config.tile {
-        Some(tile) => {
-            keep_tile(
-                imaging,
-                KeptRegion::fixed(sensor, b0, tile, imaging.clock.now()),
-            );
-            (tile, false)
-        }
+        Some(tile) => (tile, false),
         None => match (!config.find, kept) {
             (true, Some(tile)) => (tile, false),
             _ => match search(imaging, lease, config, root, b0).await {
@@ -981,9 +991,9 @@ async fn read_frame(
     .map_err(|error| Ended::failed(error.message()))
 }
 
-/// The observer's Fine stop reads a fixed tile, or searches once for a best
-/// tile. A sparse field's whole reading is shown only; far-out tiles give no
-/// reading. A chosen tile ends at the same limits as a focus check (066 FR-017).
+/// The observer's Fine stop searches once for a best tile. A sparse field's
+/// whole reading is shown only; far-out tiles give no reading. A chosen tile
+/// ends at the same limits as a focus check (066 FR-017).
 async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Path) -> Ended {
     let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
     let sensor = Region {
@@ -992,41 +1002,27 @@ async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
         width: config.camera.width,
         height: config.camera.height,
     };
-    let fixed = imaging
-        .state
-        .lock()
-        .expect("imaging state")
-        .focus
-        .kept
-        .region()
-        .filter(|region| region.source == Source::Fixed)
-        .map(|region| region.tile());
-    let tile = match fixed {
-        Some(tile) => tile,
-        None => {
-            let found = match search(imaging, lease, config, root, b0).await {
-                Ok(found) => found,
-                Err(end) => return end,
-            };
-            if stop_asked(imaging) {
-                return Ended::stopped();
-            }
-            match found {
-                Found::Best(tile, reading) => {
-                    keep_tile(imaging, KeptRegion::found(sensor, b0, tile, &reading));
-                    tile
-                }
-                Found::Whole(reading) => {
-                    let mut held = imaging.state.lock().expect("imaging state");
-                    held.focus.run.as_mut().expect("the run").whole = Some(WholeView {
-                        px: reading.px,
-                        stars: reading.stars,
-                    });
-                    return Ended::done();
-                }
-                Found::FarOut(_) | Found::None => return Ended::done(),
-            }
+    let found = match search(imaging, lease, config, root, b0).await {
+        Ok(found) => found,
+        Err(end) => return end,
+    };
+    if stop_asked(imaging) {
+        return Ended::stopped();
+    }
+    let tile = match found {
+        Found::Best(tile, reading) => {
+            keep_tile(imaging, KeptRegion::found(sensor, b0, tile, &reading));
+            tile
         }
+        Found::Whole(reading) => {
+            let mut held = imaging.state.lock().expect("imaging state");
+            held.focus.run.as_mut().expect("the run").whole = Some(WholeView {
+                px: reading.px,
+                stars: reading.stars,
+            });
+            return Ended::done();
+        }
+        Found::FarOut(_) | Found::None => return Ended::done(),
     };
     if let Err(refusal) = set_region(lease, config.exposure_ms, sensor, b0, tile).await {
         return Ended::failed(refusal.message);
@@ -1486,6 +1482,14 @@ async fn set_region(
         .map(|_| ())
 }
 
+/// Remember the tile asked for without changing the kept focus region.
+fn set_tile(imaging: &Arc<Imaging>, tile: Option<Tile>) {
+    let mut held = imaging.state.lock().expect("imaging state");
+    if let Some(run) = held.focus.run.as_mut() {
+        run.tile = tile;
+    }
+}
+
 /// Note in the run whether its tile is one read for the time being (FR-037),
 /// which the view shows as the region while the run is not `ended`.
 fn set_provisional(imaging: &Arc<Imaging>, tile: Option<Tile>) {
@@ -1647,9 +1651,9 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
             run.reference = reference;
             run.carried = carried;
             // h. Noted with the aid's `found` of this moment — but never by a
-            //    check, which is judged against the record and changes
-            //    nothing (FR-025, FR-026).
-            if !run.check || run.field {
+            //    check or a tile asked for: both are judged and change
+            //    nothing in the record (FR-025, FR-026, 075 FR-001).
+            if run.tile.is_none() && (!run.check || run.field) {
                 held.focus.kept.note_at(m, at, measured, found, alt);
             }
         }
@@ -1839,6 +1843,10 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
         aid: held.focus.run.as_ref().map(|run| AidView {
             state: run.lifecycle,
             check: run.check,
+            tile: run.tile.map(|tile| TileView {
+                col: tile.col,
+                row: tile.row,
+            }),
             stage: run.stage,
             rough_frame: run.rough_frame.filter(|_| run.stage == Some("rough")),
             star: run

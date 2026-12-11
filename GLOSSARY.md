@@ -239,7 +239,7 @@ The median size of the stars in an imaging frame's focus region, as a half-flux 
 _Avoid_: focus score, HFD (alone), FWHM
 
 **Focus region**:
-The part of the imaging camera's frame where focus readings are taken: the tile of a full frame with the smallest reading, or a tile fixed by hand.
+The part of the imaging camera's frame where focus readings are taken: the tile of a full frame with the smallest reading. A tile asked for is read for that run only.
 _Avoid_: focus box, ROI (alone)
 
 **Focus record**:
@@ -255,7 +255,7 @@ The one star the Focus button follows in a window. Its shown size is the middle 
 _Avoid_: guide star, focus reading (for this star's size)
 
 **Field read**:
-The one search and read of the focus region that ends a focus star's run the observer stops while Fine: read a region fixed by hand as it stands, otherwise search for the sharpest tile, then judge and note its settled focus reading. On a sparse field, show the whole frame's reading and keep nothing.
+The one search and read of the focus region that ends a focus star's run the observer stops while Fine: search for the sharpest tile, then judge and note its settled focus reading. On a sparse field, show the whole frame's reading and keep nothing.
 _Avoid_: focus check (which notes nothing)
 
 **Clock offset**:

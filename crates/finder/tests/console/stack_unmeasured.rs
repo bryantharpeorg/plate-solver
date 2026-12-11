@@ -28,13 +28,8 @@ async fn ok(rig: &Rig, method: &str, path: &str, body: Value) -> Value {
 }
 
 async fn keep_focus_region(rig: &Rig) -> usize {
-    ok(
-        rig,
-        "POST",
-        "/api/imaging/focus",
-        json!({"tile":{"col":1,"row":1}}),
-    )
-    .await;
+    rig.solver.measure_script.lock().unwrap().push((5, Ok(1.0)));
+    ok(rig, "POST", "/api/imaging/focus", json!({"find":true})).await;
     let mut measured = false;
     for _ in 0..3000 {
         let view = ok(rig, "GET", "/api/imaging", Value::Null).await;
