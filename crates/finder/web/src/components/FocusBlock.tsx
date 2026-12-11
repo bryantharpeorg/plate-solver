@@ -9,6 +9,7 @@ import {
   postImagingFocusPick,
   putImagingWholeSensor,
   type FocusStar,
+  type ImagingCameraInfo,
   type ImagingFocusAid,
   type ImagingFocusSized,
   type ImagingView,
@@ -116,7 +117,111 @@ function History({ values, star = false }: { values: (number | null)[]; star?: b
   );
 }
 
-function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
+// The star's history as a line (075 FR-031): 4-unit slots, 40 units tall, the
+// smallest and largest measured sizes shown, one polyline a run of frames, a
+// short line for a lone frame and a tick at the first smallest size.
+function StarHistory({ values }: { values: (number | null)[] }) {
+  const shown = values.slice(-60);
+  const numbers = shown.filter((v): v is number => v != null);
+  const lo = numbers.length > 0 ? Math.min(...numbers) : null;
+  const hi = numbers.length > 0 ? Math.max(...numbers) : null;
+  const span = lo != null && hi != null ? Math.max(hi - lo, hi / 10) : null;
+  const x = (i: number) => 4 * i + 2;
+  const y = (v: number) => (lo != null && span != null && span > 0 ? 36 - (32 * (v - lo)) / span : 36);
+  const point = (i: number, v: number) => `${x(i)},${y(v).toFixed(1)}`;
+  const runs: { start: number; values: number[] }[] = [];
+  shown.forEach((v, i) => {
+    if (v == null) return;
+    const last = runs[runs.length - 1];
+    if (last != null && last.start + last.values.length === i) last.values.push(v);
+    else runs.push({ start: i, values: [v] });
+  });
+  const firstSmallest = lo != null ? shown.findIndex((v) => v === lo) : -1;
+  return (
+    <>
+      <svg
+        data-focus-history
+        role="img"
+        aria-label={`Sizes of the focus star over the last ${shown.length} frames`}
+        viewBox={`0 0 ${shown.length * 4} 40`}
+        width="100%"
+        height="40"
+        preserveAspectRatio="none"
+      >
+        {runs.map((run) => {
+          if (run.values.length === 1) {
+            const only = run.values[0]!;
+            return (
+              <line
+                key={run.start}
+                x1={x(run.start) - 1}
+                y1={y(only).toFixed(1)}
+                x2={x(run.start) + 1}
+                y2={y(only).toFixed(1)}
+                stroke="currentColor"
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          }
+          return (
+            <polyline
+              key={run.start}
+              points={run.values.map((v, j) => point(run.start + j, v)).join(" ")}
+              stroke="currentColor"
+              fill="none"
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        })}
+        {lo != null && firstSmallest >= 0 && (
+          <line
+            x1={x(firstSmallest)}
+            y1={y(lo) - 4}
+            x2={x(firstSmallest)}
+            y2={y(lo) + 4}
+            stroke="currentColor"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+      </svg>
+      {lo != null && hi != null && (
+        <p className="quiet">{`Smallest ${lo.toFixed(2)} px · largest ${hi.toFixed(2)} px`}</p>
+      )}
+    </>
+  );
+}
+
+// The focus star's close-up (075 FR-030): the frame's preview cropped to the
+// square of S sensor pixels centred on the measured star, shown at a whole-number
+// zoom so its pixels stay crisp. A bayer pattern's 2 × 2 cell is kept whole.
+function StarCloseUp({ star, camera }: { star: FocusStar; camera?: ImagingCameraInfo }) {
+  const cell = camera?.bayer ? 2 : 1;
+  const unit = 2 * cell;
+  const shorter = Math.min(star.window.width, star.window.height);
+  const S = star.px != null ? Math.floor(Math.min(Math.max(6 * star.px, 48), shorter) / unit) * unit : 48;
+  const side = Math.max(1, Math.floor(240 / (S / cell))) * (S / cell);
+  return (
+    <svg
+      role="img"
+      aria-label={`The focus star close up, imaging frame ${star.frame_id}`}
+      width={side}
+      height={side}
+      viewBox={`${star.x - S / 2} ${star.y - S / 2} ${S} ${S}`}
+      className="photo block border border-ink bg-photo [image-rendering:pixelated]"
+    >
+      <image
+        href={`/api/imaging/frames/${star.frame_id}/preview.jpg`}
+        x={star.window.x}
+        y={star.window.y}
+        width={star.window.width}
+        height={star.window.height}
+        preserveAspectRatio="none"
+      />
+    </svg>
+  );
+}
+
+function StarPart({ star, scale, camera }: { star: FocusStar; scale?: number; camera?: ImagingCameraInfo }) {
   const held = star.held < 5 ? `${star.held} of 5` : "5";
   return (
     <>
@@ -126,9 +231,8 @@ function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
         </p>
         {star.px != null && scale != null && <p className="quiet">{(star.px * scale).toFixed(2)}″</p>}
       </div>
-      <p role="status">
-        {`The focus star · middle of the last ${held} frames · window ${star.window.width} × ${star.window.height} px`}
-      </p>
+      {star.frame_id != null && <StarCloseUp star={star} camera={camera} />}
+      <p role="status">{`The focus star · middle of the last ${held} frames`}</p>
       {star.best_px != null && <p>{`Best so far ${star.best_px.toFixed(2)} px`}</p>}
       {star.found ? (
         <p>{PASSED}</p>
@@ -143,15 +247,7 @@ function StarPart({ star, scale }: { star: FocusStar; scale?: number }) {
       {star.lost > 0 && (
         <p>{`The focus star is lost: ${star.lost} frames without it. After 3 Focus goes back to rough focus.`}</p>
       )}
-      <p className="quiet">Measured on the frame's own samples, not the focus record's measure.</p>
-      <History values={star.history} star />
-      {star.frame_id != null && (
-        <img
-          src={`/api/imaging/frames/${star.frame_id}/preview.jpg`}
-          alt={`The focus star's window, imaging frame ${star.frame_id}`}
-          className="photo block h-auto w-full border border-ink bg-photo"
-        />
-      )}
+      <StarHistory values={star.history} />
     </>
   );
 }
@@ -212,7 +308,13 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
 
   let regionLine: string | null = null;
   const kept = focus.region;
-  if (kept != null) {
+  if (running && aid?.tile != null) {
+    const read = tileName(aid.tile.col, aid.tile.row);
+    regionLine =
+      kept != null
+        ? `Reading the ${read} tile once; the focus region stays the ${tileName(kept.col, kept.row)} tile.`
+        : `Reading the ${read} tile once.`;
+  } else if (kept != null) {
     const name = tileName(kept.col, kept.row);
     regionLine =
       kept.source === "provisional"
@@ -340,7 +442,7 @@ export function FocusBlock({ view, refresh }: { view: ImagingView; refresh: () =
         {aid?.ended_reason === "no_region" && <p className="quiet">{SPARSE}</p>}
         {running && aid.stage === "rough" && <RoughPart frame={aid.rough_frame} />}
         {running && aid.stage === "fine" && aid.star != null && (
-          <StarPart star={aid.star} scale={focus.arcsec_per_px} />
+          <StarPart star={aid.star} scale={focus.arcsec_per_px} camera={camera} />
         )}
         {running && aid.field && <p className="quiet">Reading the field: the focus region and the focus record</p>}
         {showReading && aid != null && (

@@ -361,15 +361,17 @@ describe("the focus star", () => {
     expect(size.className).toContain("sm:text-[2.75rem]");
     expect(block.getByText("4.35″")).toBeTruthy();
     expect(block.getAllByRole("status").map((p) => p.textContent)).toEqual([
-      "The focus star · middle of the last 5 frames · window 256 × 256 px",
+      "The focus star · middle of the last 5 frames",
     ]);
     expect(block.getByText("Best so far 7.85 px")).toBeTruthy();
-    expect(block.getByText("Measured on the frame's own samples, not the focus record's measure.")).toBeTruthy();
-    const bars = block.getByRole("img", { name: "Sizes of the focus star over the last 12 frames" });
-    expect(bars.querySelectorAll("rect")).toHaveLength(12);
-    expect(Array.from(bars.querySelectorAll("rect")).every((b) => b.getAttribute("fill") === "currentColor")).toBe(
-      true,
-    );
+    expect(block.queryByText(/Measured on the frame's own samples/)).toBeNull();
+    const chart = block.getByRole("img", { name: "Sizes of the focus star over the last 12 frames" });
+    const lines = Array.from(chart.querySelectorAll("polyline"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.getAttribute("points")!.trim().split(/\s+/)).toHaveLength(12);
+    expect(lines[0]!.getAttribute("stroke")).toBe("currentColor");
+    expect(lines[0]!.getAttribute("fill")).toBe("none");
+    expect(block.getByText("Smallest 7.85 px · largest 8.30 px")).toBeTruthy();
     expect(block.getByRole("button", { name: "Stop focus aid" })).toBeTruthy();
     expect(block.queryByRole("button", { name: "Focus" })).toBeNull();
     expect(block.queryByText("Focus reading")).toBeNull();
@@ -397,8 +399,12 @@ describe("the focus star", () => {
     expect(block.queryByText(/\d+\.\d{2}″/)).toBeNull();
     const chart = block.getByRole("img", { name: "Sizes of the focus star over the last 60 frames" });
     expect(chart.getAttribute("viewBox")).toBe("0 0 240 40");
-    expect(chart.querySelectorAll("rect")).toHaveLength(59);
-    expect(chart.querySelector("rect:last-child")?.getAttribute("x")).toBe("232");
+    const lines = Array.from(chart.querySelectorAll("polyline"));
+    expect(lines).toHaveLength(1);
+    const points = lines[0]!.getAttribute("points")!.trim().split(/\s+/);
+    expect(points).toHaveLength(59);
+    expect(points[58]!.split(",")[0]).toBe("234");
+    expect(chart.querySelectorAll("rect")).toHaveLength(0);
     for (const el of Array.from(focusRegion.querySelectorAll("*"))) {
       expect(el.getAttribute("style")).toBeNull();
       for (const attr of ["fill", "stroke"]) {
@@ -455,10 +461,11 @@ describe("Rough and the focus star's states", () => {
       frame: { id: 13, state: "exposing", purpose: "focus", exposure_ms: 1000, width: 256, height: 256 },
     });
     const block = within(focusRegion);
-    expect(statuses(focusRegion)).toEqual(["The focus star · middle of the last 3 of 5 frames · window 256 × 256 px"]);
-    const image = block.getByRole("img", { name: "The focus star's window, imaging frame 12" });
-    expect(image.getAttribute("src")).toBe("/api/imaging/frames/12/preview.jpg");
+    expect(statuses(focusRegion)).toEqual(["The focus star · middle of the last 3 of 5 frames"]);
+    const image = block.getByRole("img", { name: "The focus star close up, imaging frame 12" });
+    expect(image.tagName.toLowerCase()).toBe("svg");
     expect(image.classList.contains("photo")).toBe(true);
+    expect(image.querySelector("image")?.getAttribute("href")).toBe("/api/imaging/frames/12/preview.jpg");
     expect(block.queryByRole("img", { name: /imaging frame 13/ })).toBeNull();
   });
 
@@ -476,7 +483,7 @@ describe("Rough and the focus star's states", () => {
   it("US9-S2: says when the field is being read with no star", () => {
     const block = within(open(focus({ aid: aid({ state: "finding", field: true }) })));
     expect(block.getByText("Reading the field: the focus region and the focus record", { exact: true })).toBeTruthy();
-    expect(block.queryByRole("img", { name: /^The focus star's window/ })).toBeNull();
+    expect(block.queryByRole("img", { name: /^The focus star close up/ })).toBeNull();
     expect(block.queryByRole("button", { name: "Pick another star" })).toBeNull();
   });
 });
