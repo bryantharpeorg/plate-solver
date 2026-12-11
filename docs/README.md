@@ -33,6 +33,8 @@ These are the detailed references the manuals link into:
 - [`GLOSSARY.md`](../GLOSSARY.md): the project's terms, such as sync, aim point, sub, stack and
   focus record.
 - [`DESIGN.md`](../DESIGN.md): the page's visual design system, including the night-mode rules.
+- [`docs/DESIGN.md`](DESIGN.md): the style for pages made to be read, such as plans, reports
+  and explainers: Inter and JetBrains Mono, light only.
 - [`docs/adr/`](adr/): decision records. 0001: the console owns pointing and the node drives
   the axes. 0002: imaging cameras through INDI, with frames relayed and stacked on the console.
   0003: the MIT OR Apache-2.0 license, with the vendored references kept as test oracles.
