@@ -1,5 +1,5 @@
 ---
-state: ready
+state: landed
 # amended 2026-12-11 at the owner's "Go back" after the epic was killed: US3 and US4 removed, 015's pace kept (Clarifications)
 depends_on_landed: ["015-tracking", "021-chart-orientation", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "035-live-stack", "036-tracking-from-subs", "038-track-follows-a-push", "040-stack-waits-for-steady", "055-nudge-arrows-follow-the-frame", "057-imaging-solve-centres-the-target", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "067-goto-lands-where-it-measures", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so"]
 ---
@@ -188,6 +188,16 @@ offset (R4).
   (`crates/finder/src/tracking.rs:888-910`), capped by FR-003 once Track has held its place.
 - **US4 deferred** (Track's own lag at slow frames is never read as a push, 061's rule): to
   a later spec, to be re-measured under 015's pace.
+- **Approvals given while US1 and US2 built** (each keeps its check's meaning): 8, as the
+  owner's b′ of 2026-12-10, the setup of `e2e/solve-centre.spec.ts`'s US6-S5 (a calibrating
+  solve, a night reset, then up to three imaging solves until the aim settles; its 200 and
+  later assertions unchanged); 9, `steering_claim.rs` S11's finder camera noise 15″ to 1″;
+  10, `aim_held.rs`'s cap test, seven quiet pointings around each large error; 11, a
+  60″ to 61″ bound in `steering_steady.rs`, withdrawn the same day (the backlash band,
+  FR-008 and FR-011, fixed the cause instead).
+- **`state: landed`** (the seat, at the owner's "Go back"): every story left has landed,
+  and this attests it, so the roadmap does not rebuild US1, US2, US5 or US6 for the text
+  changes above.
 
 ## Owner decisions
 
