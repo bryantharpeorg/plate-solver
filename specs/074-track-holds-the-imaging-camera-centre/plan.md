@@ -4,21 +4,23 @@
 
 ## Summary
 
-Seven stories from the owner's grooming of 2026-12-05 and the field night of 2026-12-07,
-folded with cynical review round 1. US1 applies a measured aim point within 5′ of the one
-in force at once, Track on or off, and holds a farther one as 032 FR-036 does until Track
-is off or a Track on starts Track again (D1); no aim change touches a push; 057's re-take
-stays until the relation has measured an aim point; a centring refuses after the aim point
-moved; and the finder camera's proportional correction is capped at 10″/s on the sky.
-US2 replaces 015's fixed 10″ dead band with three times the finder camera's own noise,
-from the median distance between successive pointings, never under two counts (D3), lets
-the rate learn from every pointing while the subs do not steer, and makes the multiple a
-session value. US3 turns the proportional term into a rate of a tenth of the error a
-second, held at most 6 s (D4). US4 folds 061's push rule: Track's own lag at slow frames
-is never read as a push. US5 judges a counted stack's exposure over its own span and keeps
-`shortened` on its view (N17, D5). US6 adds distance, scatter, noise, dead zone and
-tracking offset to Track's readout (R4). US7 puts distance, scatter and a shortened stack
-on the page. One chain (US1 → US2 → US3 → US4), US6 after US2, and US5 and US7 beside them.
+Five stories from the owner's grooming of 2026-12-05 and the field night of 2026-12-07,
+folded with cynical review round 1, and amended on 2026-12-11, when the owner dropped D4
+and removed US3 and US4 (spec.md § Clarifications). US1 applies a measured aim point
+within 5′ of the one in force at once, Track on or off, and holds a farther one as 032
+FR-036 does until Track is off or a Track on starts Track again (D1); no aim change
+touches a push; 057's re-take stays until the relation has measured an aim point; a
+centring refuses after the aim point moved; and the finder camera's proportional
+correction is capped at 10″/s on the sky once Track has held its place. US2 replaces 015's
+fixed 10″ dead band with three times the finder camera's own noise, from the median
+distance between successive pointings, never under two counts (D3), but the backlash
+measurement's 10″ band while one runs, lets the rate learn from every pointing while the
+subs do not steer, and makes the multiple a session value. The proportional term stays
+015's. US5 judges a counted stack's exposure over its own span and keeps `shortened` on
+its view (N17, D5). US6 adds distance, scatter, noise, dead zone and tracking offset to
+Track's readout (R4). US7 puts distance, scatter and a shortened stack on the page. One
+chain (US1 → US2 → US6), and US5 and US7 beside it. All five have landed (`main`
+7a4d96cb).
 
 ## Technical Context
 
@@ -44,7 +46,7 @@ on the page. One chain (US1 → US2 → US3 → US4), US6 after US2, and US5 and
 | Principle | How this plan honours it |
 |---|---|
 | I. Agreeing with cedar is correctness | Detection and solving are untouched. Track's control and the aim point change; the solve of each frame does not. |
-| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Seven existing tests are edited by owner approvals 1 to 7, each keeping its check or changing it only as D1, D3 or D4 says; no check is dropped. 032 US4-S8 (`crates/finder/tests/motion/imaging_track.rs:134-254`) passes unchanged. |
+| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Six existing tests are edited by owner approvals 1 to 4, 6 and 7 (approval 5 withdrawn on 2026-12-11), each keeping its check or changing it only as D1 or D3 says; no check is dropped. 032 US4-S8 (`crates/finder/tests/motion/imaging_track.rs:134-254`) passes unchanged. |
 | III. Tests first, independent expectations | Oracles: the simulator's true directions, imaging truth and eyepiece pixel; the catalogue places; the PI rig's own feed-forward, axis error and median; the readout's arithmetic done in the test; the spec's literal bounds and words. |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml`, `Cargo.lock`, `unsafe`, `proto/`, `crates/math-core`, `crates/pattern-database`, `crates/database-generation`, `build.rs` or `.cargo/`. |
 | V. Proven open source first | Looked for, from local sources only: a PID or filter crate and a statistics crate in `~/.cargo/registry` (none: no `pid`, `statrs`, `adskalman`), and the loop's practice in `docs/research/2026-10-21-pointing-model-and-tracking.md` § Closed loop (Wallace 2002; PHD2's guide algorithms: "proportional gain 0.5–0.8 with a deadband, plus a slow integral", and "finder-to-tube flexure limits imaging-grade guiding"). `reference-solutions/` holds cedar only. Taken: the practice, not a crate: a dead zone sized from measured noise, as PHD2 sizes its minimum move, a slow integral, and the flexure measured by the relation every sub. A median of a few dozen numbers is a sort the tracker can do; no crate removes code. |
@@ -52,25 +54,23 @@ on the page. One chain (US1 → US2 → US3 → US4), US6 after US2, and US5 and
 ## Project Structure
 
 ```text
-crates/finder/src/session.rs                          US1 (5′ gate, Track-on applies a held aim, relation mark, aim change time), US2 (dead zone value, aim-change report), US4 (push rule), US6 (readout)
-crates/finder/src/tracking.rs                         US1 (cap), US2 (median noise, dead zone, integral, floor), US3 (trim, hold), US4 (travel, untaken play), US5 (limit over a span)
+crates/finder/src/session.rs                          US1 (5′ gate, Track-on applies a held aim, relation mark, aim change time), US2 (dead zone value, aim-change report), US6 (readout)
+crates/finder/src/tracking.rs                         US1 (cap once held), US2 (median noise, dead zone, integral, floor), US5 (limit over a span)
 crates/finder/src/centre.rs                           US1 (refusal after the aim point moved; AGE_S doc)
 crates/finder/src/imaging/run/console.rs              US1 (the repoint's comment)
 crates/finder/src/mcp/tools.rs                        US2 (set_session)
 crates/finder/src/imaging/steering.rs                 US5 (span)
 crates/finder/src/imaging/stack/service.rs            US5 (span, shortened)
 crates/finder/src/api.rs                              US6 (module paragraph)
-crates/finder/README.md                               US1 to US6
-GLOSSARY.md                                           US1 (Centring), US4 (Followed push)
+crates/finder/README.md                               US1, US2, US5, US6
+GLOSSARY.md                                           US1 (Centring)
 crates/finder/tests/motion/aim_held.rs                US1 new (ten tests); motion/main.rs its mod line
 crates/finder/tests/motion/centre_aim.rs              US1 (approvals 1, 2)
-crates/finder/tests/motion/tracking/pi_loop.rs        US2 (five tests; approvals 3, 4), US3 (four tests; approval 5)
+crates/finder/tests/motion/tracking/pi_loop.rs        US2 (five tests; approvals 3, 4)
 crates/finder/tests/motion/steering_claim.rs          US2 (approval 6)
 crates/finder/tests/mcp/session_rotation.rs           US2 (approval 7)
 crates/finder/tests/mcp/session_tools.rs              US2 (approval 7)
 crates/finder/tests/motion/dead_zone.rs               US2 new (four tests); motion/main.rs its mod line
-crates/finder/tests/motion/tracking/trim.rs           US3 new (two tests); tracking/mod.rs its mod line
-crates/finder/tests/motion/tracking/cadence.rs        US4 new (six tests and the cadence rig); tracking/mod.rs its mod line
 crates/finder/tests/motion/steering_stack.rs          US5 (four tests)
 crates/finder/tests/motion/steering_cap.rs            US5 (one test)
 crates/finder/tests/motion/tracking/routes.rs         US6 (four tests)
@@ -120,11 +120,17 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   point, the finder camera's first solve within it after a centring takes the aim point
   from the place Track holds."
 - `tracking.rs`: `const CORRECTION_LIMIT_ARCSEC_PER_S: f64 = 10.0;` (doc: the fastest the
-  finder camera's proportional correction may move the telescope on the sky). In
-  `Shared::pointing`'s finder camera's branch (`crates/finder/src/tracking.rs:791-807`),
-  once `proportional` is set (not the lapsed step), with `elevation` from
-  `self.axis_frame`, the sky vector `[proportional[0] * elevation.cos(), proportional[1]]`,
-  when longer than the limit, scales both axes by limit over length.
+  finder camera's proportional correction may move the telescope on the sky once Track has
+  held its place). In `Shared::pointing`'s finder camera's branch, `Control::has_held` is
+  set by a pointing inside the dead zone while the tracker is tracking and steady with no
+  backlash measurement, and cleared by a start and a restart (both rebuild `Control`) and
+  by `follow`; while it is set, once `proportional` is set (not the lapsed step), with
+  `elevation` from `self.axis_frame`, the sky vector `[proportional[0] * elevation.cos(),
+  proportional[1]]`, when longer than the limit, scales both axes by limit over length. As
+  built at 7a4d96cb: `crates/finder/src/tracking.rs:41-43`,
+  `crates/finder/src/tracking.rs:869-875`, `crates/finder/src/tracking.rs:918-927` and
+  `crates/finder/src/tracking.rs:469`; the README's Track section says it
+  (`crates/finder/README.md:542-547`).
 - `crates/finder/src/imaging/run/console.rs:269-271`'s comment: "A measured aim point
   more than 5′ from the one in force is still held while Track is on: the first live
   pointing with Track off applies it before Track decides whether another GoTo is
@@ -148,7 +154,7 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   a step that fell short at the measured centre. A centring is refused with `the aim
   point moved after imaging frame N: take another and solve it` when the aim point
   changed after that frame began." The field checklist's
-  `crates/finder/README.md:2383-2385`: "…: a newly measured aim point more than 5′ from
+  `crates/finder/README.md:2419-2421`: "…: a newly measured aim point more than 5′ from
   the one in force waits until Track is off."
 - `GLOSSARY.md`'s **Centring from an imaging solve** (`GLOSSARY.md:310`) keeps its words,
   which `crates/finder/tests/mcp/centre.rs:399-404` pins from the entry's start, and gains
@@ -158,8 +164,10 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
 ### The dead zone (US2)
 
 - `tracking.rs`: `DEADBAND_ARCSEC` (`crates/finder/src/tracking.rs:42`) is renamed
-  `SETTLE_BAND_ARCSEC` (doc: the backlash measurement's settled band) and used only in
-  `settle` (`crates/finder/src/tracking.rs:1272-1273`). New: `pub const DEAD_ZONE: f64 =
+  `SETTLE_BAND_ARCSEC` (doc: the backlash measurement's settled band), used in `settle`
+  (`crates/finder/src/tracking.rs:1386-1387`) and, while a measurement runs, as Track's
+  dead zone (FR-011; as built at 7a4d96cb, `crates/finder/src/tracking.rs:859-866` and
+  `Tracker::set_dead_zone`, `crates/finder/src/tracking.rs:319-329`). New: `pub const DEAD_ZONE: f64 =
   3.0` (the default multiple), `const NOISE_PAIRS: usize = 5`, `const NOISE_GAP_S: f64 =
   10.0`, and `pub(crate) fn dead_zone_floor_arcsec(counts: [u32; 2]) -> f64` (2 ×
   1,296,000 over the smaller of the two), each with its doc comment and the floor with a
@@ -179,8 +187,9 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   (the last 60 s, already kept, cleared by `forget` and `aim_moved`) and this pointing:
   the distances of successive samples with `0 < dt <= NOISE_GAP_S`, their median divided
   by `2.0 * 2f64.ln().sqrt()` when there are `NOISE_PAIRS` or more, else `None`; the dead
-  zone the larger of multiple × noise and `dead_zone_floor_arcsec(control.counts)`; both
-  written to `state`. Then `axis_error` for every pointing; the proportional term and the
+  zone the larger of multiple × noise and `dead_zone_floor_arcsec(control.counts)`, or
+  `SETTLE_BAND_ARCSEC` while a measurement runs; both written to `state`. Then
+  `axis_error` for every pointing; the proportional term and the
   lapsed step only when `east.hypot(north) >= dead_zone`; the integral,
   `-PROPORTIONAL_GAIN * axis_error[i] / INTEGRAL_TIME_S` clamped to `OFFSET_LIMIT`, for
   every pointing with `elapsed > 0`, except under `lapsed && steady`. The branch runs only
@@ -190,7 +199,7 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   `crates/finder/src/tracking.rs:810-815`).
 - `session.rs`: `SessionEdit` (`crates/finder/src/session.rs:568-590`) gains `dead_zone:
   Option<f64>` (`present_number`), checked 1 to 10 in `edited`
-  (`crates/finder/src/session.rs:2438-2480`) with `dead_zone must be a number from 1 to
+  (`crates/finder/src/session.rs:2543-2595`) with `dead_zone must be a number from 1 to
   10`; `Values::dead_zone: f64` beside `min_alt_deg` (`crates/finder/src/session.rs:879`),
   `tracking::DEAD_ZONE` by default, never written to `session.json`; the view carries
   `dead_zone` only while it is not 3. `Session::edit` hands a new one to the running
@@ -215,76 +224,9 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   axis. Inside it no correction is made, but the rate Track adds to each axis still
   learns from every pointing while the subs do not steer, 0.6/60 of its error, held to
   5 % of the sidereal rate. The multiple is the session's `dead_zone`, 3 unless set by
-  `PUT /api/session` or MCP's `set_session` (1 to 10); a restart restores 3."
-
-### The trim (US3)
-
-- `tracking.rs`: `const TRIM_SHARE_PER_S: f64 = 0.1;` and `const TRIM_HOLD_S: f64 = 6.0;`
-  (docs: a tenth of the error a second, held at most 6 s, so a pointing moves the
-  telescope by at most 0.6 of its error). Outside the dead zone, `proportional[i] =
-  -TRIM_SHARE_PER_S * axis_error[i]`, held to `time + interval.min(TRIM_HOLD_S)`, then US1's
-  cap. The lapsed step keeps `-PROPORTIONAL_GAIN * axis_error[i]`. `forget`
-  (`crates/finder/src/tracking.rs:2085-2095`) already clears the samples the noise is read
-  from; its doc says so.
-- README, after US2's paragraph: "Outside the dead zone Track takes the error out as a
-  rate, a tenth of the error each second, held until the next pointing and at most 6 s,
-  so no pointing moves the telescope by more than 0.6 of its error, at no more than
-  10″/s on the sky plus the rate it learned, and never as a pulse; a followed push keeps
-  the rate it learned."
-
-### The push check (US4, from 061)
-
-- 061's plan § Interfaces (`session.rs` and `tracking.rs`, branch `specs/061-draft`
-  13f1058d), re-read at d1b2265a: `SKY_ARCSEC_PER_S`; `TrackRun::seen`, started `None`
-  where the Track run is made and kept only with it; in `track_live_pointing`
-  (`crates/finder/src/session.rs:1527-1703`), after Step 1 and 073's `restarting` branch
-  (`crates/finder/src/session.rs:1577-1592`, which returns) and before Step 2, `play =
-  tracker.untaken_play_deg()`, `lags` from `seen`, and `seen` written only when the
-  tracker's `checks_push` is true (`crates/finder/src/tracking.rs:389-393`, never while
-  `restarting`); Step 6 gains a first arm, `Push::None | Push::Following { .. } if lags`,
-  that hands the error over scaled down to 5′ and does nothing else. `tracking.rs`:
-  `Travel { degrees, sign, sent }` with `add` and `send`; `Control::travel: [Travel; 2]`
-  (`Control`, `crates/finder/src/tracking.rs:145-194`, whose `Default` every start and
-  073's restart build from, so `travel` starts empty at both with no line of its own);
-  `Shared::sent(i, rate)` right before every `rate_axis`, each now inside 073's bounded
-  `self.call(…)` (the rate loop's, `crates/finder/src/tracking.rs:1920-1928`, and
-  `serve_gaps`' pulse and return, `crates/finder/src/tracking.rs:1430-1447`); a send that
-  fails and that 073's ride-out passes over (`continue 'turn`, at most 3 s) still counts;
-  `0.0` before `take_up`'s and the measurement's `self.stop_axis` (a method since 073,
-  `crates/finder/src/tracking.rs:1658`, `crates/finder/src/tracking.rs:1665`,
-  `crates/finder/src/tracking.rs:1862`) and before a step's `self.call(client.stop_all())`
-  (`crates/finder/src/tracking.rs:1590`); after `take_up`'s pulse, the whole play its way;
-  after a step, each axis's two legs; the keyhole resets `travel`;
-  `Tracker::untaken_play_deg() -> [Option<f64>; 2]`.
-- README, the push paragraph's first sentence (`crates/finder/README.md:542-544`) gives way
-  to these sentences, word for word (FR-018):
-  1. "While Track is tracking, a live pointing more than 5′ from the place Track holds is
-     a push by hand when its distance from that place also grew, since the last live
-     pointing the check read, by more than the larger of 15.041″ a second times the time
-     between the two, at most 5′, and the play the mount's gears took up between the
-     two, plus 1′: it is not corrected, and the pointing model's next sync is marked as a
-     slip."
-  2. "A telescope that stands still falls behind the sky no faster than that, and a
-     take-up of its gears' play moves it by no more than that play, so lesser growth, as
-     at Track's start, is Track's own lag: it is corrected, at most 5′ of it at each
-     pointing, and no push or slip is read."
-  3. "The play taken up is what Track drove each axis one way into its measured backlash
-     since Track began or the axis last reversed, and none while either axis's backlash
-     is not yet measured."
-  4. "A push by hand made while no frame solved is followed from where the telescope is
-     when a frame solves again, and Track on again, the page's Recenter, sends the
-     telescope back to the target."
-  5. "While no frame solves for 20 s or more, a push whose distance grew no more than 6′
-     is corrected as Track's own lag, and so, while the gears still take up their play,
-     is one no larger than the play they take up meanwhile."
-  6. "On the simulator, Track holds with the finder camera's frames solved up to 8 s
-     apart."
-- `GLOSSARY.md`'s **Followed push** (`GLOSSARY.md:108`), word for word (FR-019): "A push
-  by hand of more than the push threshold while Track is on, whose distance from the
-  place Track holds grew by more than a telescope standing still falls behind the sky,
-  at most 5′, and by more than the play the mount's gears took up meanwhile, after which
-  Track holds the place the telescope was left at until the observer turns Track on for
-  the target again. For a planet, that place moves on with the planet."
+  `PUT /api/session` or MCP's `set_session` (1 to 10); a restart restores 3. While a
+  backlash measurement runs, Track uses the measurement's own 10″ settled band as its dead
+  zone."
 
 ### The stack's span (US5)
 
@@ -314,7 +256,7 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   (`crates/finder/src/imaging/stack/service.rs:477-478`). `Stacker::view` sets `paused`
   only while stacking (`crates/finder/src/imaging/stack/service.rs:644-655`);
   `shortened` lives in the run's stored view, so it stays after the end.
-- README, `### The longest exposure a stack keeps to` (`crates/finder/README.md:2084-2086`):
+- README, `### The longest exposure a stack keeps to` (`crates/finder/README.md:2116-2118`):
   "A stack's subs are held to the longest exposure over the field rotation of the stack's
   own span, its count of subs times the exposure asked, or of the hour ahead for a stack
   with no count, at the steering's corner smear …"; and after the paragraph: "When the
@@ -378,30 +320,27 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   camera's frame-to-frame noise and the aim offsets from the field night's 1 Hz and minute
   logs; N18 and N17 from the minute log (spec.md § Clarifications).
 - Models, not field data (`probes/074/scratch/sim`, `probes/074/fold`, the review's
-  `probes/074/review-r1`): a variant of `tools/loopsim.py` for D3 and D4; for finding 7, a
-  2-D model of `crates/finder/tests/motion/tracking/night.rs:346-353`'s run (dec 20°
-  transiting at 70°, the mount 1 % fast, the altitude play measured and taken up before
-  the reversal, σ 3″ every 2 s) and its keyhole exit (the offset reset, a landing error
-  E0, recovery to 60″ within 30 s), each for 015, D4 (a) held at most 6 s and D4 (b) held
-  at most 3 s. Peaks through the reversal (bound 30″, worst of 8 seeds): 015 9.3″, (a)
-  8.6″, (b) 9.6″. Keyhole recovery to 60″: E0 150″ in 9.7 s (a) and 9.1 s (b), E0 300″
-  in 23.1 s and 22.5 s (015 3.6 s), the error at 30 s 34.8″ and 35.3″ (bound 60″).
-  Solved pointings 30 s apart: 0.80″ (a) and 0.83″ (b) RMS, 60 s 1.15″ and 1.16″ (015
-  6.3″, its band). A 240″ aim move with the pairs cleared, at the simulator's 0.2 s frames:
-  (a) 2.9″ at 45 s and 1.7″ at 60 s, (b) 0.5″ and 0.3″; at 1.7 s frames (a) 10.2″ at 45 s.
+  `probes/074/review-r1`): a variant of `tools/loopsim.py` for D3. The models of D4's pace
+  went with D4 on 2026-12-11 (spec.md § Clarifications).
+- Re-read at 7a4d96cb on 2026-12-11, with US1, US2, US5, US6 and US7 landed:
+  `crates/finder/src/tracking.rs` (the proportional step, `has_held`, `follow`, the
+  backlash band) and `crates/finder/README.md` § Track, for FR-003, FR-008 and FR-011 as
+  they landed; and, by content, the eight cites the landed stories had moved (the field
+  checklist, `edited`, the stack's exposure section, `paused`, the stack's `paused` key,
+  the backlash band and `pi_rotates`' axis error), now given at 7a4d96cb.
 - Not run: no build, no test. Every "passes unchanged" below rests on reading.
 
 ## Shapes that existing tests pin
 
 - **015's PI tests** (`crates/finder/tests/motion/tracking/pi_loop.rs`): the dead band
-  and the integral in it (approvals 3 and 4), the proportional law (approval 5). Read to
-  pass unchanged: `one_percent_fast_mount_drifts_open_loop_and_holds_with_finder_corrections`
-  (≤ 20″ RMS; 3″ noise gives a 9″ dead zone, the integral learns the 1 %),
+  and the integral in it (approvals 3 and 4); the proportional law stays 015's (approval 5
+  withdrawn). Read to pass unchanged:
+  `one_percent_fast_mount_drifts_open_loop_and_holds_with_finder_corrections` (≤ 20″ RMS;
+  3″ noise gives a 9″ dead zone, the integral learns the 1 %),
   `rendered_solves_and_noisy_truth_apply_corrections_and_agree_within_five_arcseconds`
-  (both feeds under one law; the review's model 2.5″),
-  `solves_at_the_five_second_cadence_hold_the_design_rate_error` (a tenth a second over
-  5 s moves half an error a pointing), and `pi_rotates_…`'s integral line (20″ at 2 s is
-  6″/s under US1's cap, so US1 and US2 leave it as it is).
+  (both feeds under one law), `solves_at_the_five_second_cadence_hold_the_design_rate_error`,
+  and `pi_rotates_…` (20″ at 2 s is 6″/s, under US1's cap, so US1 and US2 leave it as it
+  is).
 - **036's lapse tests** (`crates/finder/tests/motion/steering_claim.rs`): the lapsed step
   keeps 0.6 and its own gap pulse; the offset stays as the subs left it (FR-009's
   exception), so `crates/finder/tests/motion/steering_claim.rs:442-448` and
@@ -428,13 +367,14 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   `crates/finder/tests/mcp/session_rotation.rs`): approval 7; a fresh session's body has
   no `dead_zone` key (3).
 - **The backlash measurement** (`crates/finder/tests/motion/tracking/backlash.rs`) keeps
-  its 10″ band under its new name; the review's model of its unmeasured reversal gives
-  25.3″ against its 60″ bound.
+  its 10″ band under its new name, and that band is Track's dead zone while it runs
+  (FR-011), as 015's band was.
 - **The tracking night and keyhole tests** (`crates/finder/tests/motion/tracking/night.rs:346-396`,
-  `crates/finder/tests/motion/tracking/keyhole.rs:326-509`): the fold's model above.
+  `crates/finder/tests/motion/tracking/keyhole.rs:326-509`): under 015's pace, as on
+  `main`.
 - **038's push tests** (`crates/finder/tests/motion/tracking/push.rs`,
-  `crates/finder/tests/motion/tracking/push_back.rs`): read by 061 under its rule (28 of
-  28 there); their Recenter is a GoTo; no aim change happens in them.
+  `crates/finder/tests/motion/tracking/push_back.rs`): their Recenter is a GoTo; no aim
+  change happens in them.
 - **The page**: `Tracking error (RMS, last minute)` keeps its row; the recorded fixture
   carries none of the new keys, so `TrackControl.test.tsx`, `ObserveMoreTrack.test.tsx`
   and `e2e/tracking.spec.ts` read as today; `ImagingSolveBlock.test.tsx` is untouched.
@@ -447,8 +387,7 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
   solve** entry to start with its words today: US1's README and glossary words keep both
   (§ The aim point). `crates/finder/tests/console/imaging_run_docs.rs` wants the field
   checklist's eighteen numbered steps and `corner` in step 8: US1's checklist words keep
-  them. `crates/finder/tests/mcp/planets.rs:149-152` wants `For a planet, that place moves
-  on with the planet.`: US4's glossary sentence keeps it. The `track: {…}` line
+  them. The `track: {…}` line
   (`crates/finder/tests/motion/tracking/here_view.rs:203-205`,
   `crates/finder/tests/motion/tracking/faults.rs:183-188`, word for word on one line) is
   changed by no story, and the Track paragraph keeps `restarting` and 073's two journal
@@ -458,7 +397,7 @@ crates/finder/web/src/components/TrackHoldsCentre.test.tsx US7 new (three tests)
 - **073's tests** (`crates/finder/tests/motion/tracking/restart.rs`,
   `crates/finder/tests/motion/tracking/faults.rs`, `crates/finder/tests/motion/track_pause.rs`,
   `crates/finder/tests/motion/tracking/tracker.rs`): read to pass unchanged. Their pushes
-  are 2°, far past any lag; `crates/finder/tests/motion/track_pause.rs:90-94` sets the aim
+  are 2°; `crates/finder/tests/motion/track_pause.rs:90-94` sets the aim
   point at the true eyepiece pixel, so no reading there moves it more than 032's 1.5 px;
   the steering's `with_track` keeps every scripted steering source, the span rig's
   included, from waiting on Track. The loop's bounds there are in § Risks.
@@ -473,8 +412,8 @@ edits go:
    `restarting` branch (`crates/finder/src/tracking.rs:749-758`) keeps the pointing as
    `Control::restart_pointing` and returns before the nudge's quiet window, the keyhole and
    the finder camera's branch, so a restarting tracker corrects nothing and records no
-   sample. US1's cap, US2's noise, dead zone and integral and US3's trim go in the finder
-   camera's branch (`if control.subs.is_none()`, `crates/finder/src/tracking.rs:773-808`),
+   sample. US1's cap and US2's noise, dead zone and integral go in the finder camera's
+   branch (`if control.subs.is_none()`, `crates/finder/src/tracking.rs:773-808`),
    after that return.
 2. `tracking.rs` `State` (`crates/finder/src/tracking.rs:112-130`) and `impl Default for
    State` (`crates/finder/src/tracking.rs:131-143`): A added `ended_detail`
@@ -486,25 +425,18 @@ edits go:
 3. `tracking.rs` `Control` (`crates/finder/src/tracking.rs:145-194`): A added
    `restart_pointing` (`crates/finder/src/tracking.rs:155-156`), `trouble` and
    `trouble_since` (`crates/finder/src/tracking.rs:170-171`), which `end`
-   (`crates/finder/src/tracking.rs:859-899`) clears. US4 adds `travel: [Travel; 2]`; `end`
-   need not clear it, since a start and A's restart rebuild `Control` from
-   `..Control::default()`.
+   (`crates/finder/src/tracking.rs:859-899`) clears. US1 added `has_held` there; a start and
+   A's restart rebuild `Control` from `..Control::default()`, which clears it.
 4. `tracking.rs` mount calls: A bounds each in `Shared::call`
    (`crates/finder/src/tracking.rs:901-929`: 1 s, then `link_lost`, or `mount_error` with the
    node's words) and lets the once-a-second turn ride out up to 3 s of failed calls
    (`Shared::ride_out`, `crates/finder/src/tracking.rs:931-948`; `continue 'turn` at
    `crates/finder/src/tracking.rs:1757`, `crates/finder/src/tracking.rs:1899` and
-   `crates/finder/src/tracking.rs:1927`). US4's `self.sent(i, rate)` goes right before each
-   `self.call(…rate_axis…)` it counts (`crates/finder/src/tracking.rs:1923`,
-   `crates/finder/src/tracking.rs:1432`, `crates/finder/src/tracking.rs:1444`), and
-   `self.sent(i, 0.0)` before `self.stop_axis` (a method since A,
-   `crates/finder/src/tracking.rs:1628-1637`, called at `crates/finder/src/tracking.rs:1658`,
-   `crates/finder/src/tracking.rs:1665` and `crates/finder/src/tracking.rs:1862`) and before
-   `step`'s `self.call(client.stop_all())` (`crates/finder/src/tracking.rs:1590`).
+   `crates/finder/src/tracking.rs:1927`). No story of this spec changes them.
 5. `tracking.rs` the start's `Control` (`crates/finder/src/tracking.rs:333-347`) and A's
-   restart (`Shared::restart`, `crates/finder/src/tracking.rs:1959-2074`): US4's `travel`
-   starts at its default in both, with no line in either; US2's multiple lives in `Shared`
-   (`crates/finder/src/tracking.rs:218-229`, beside A's `journal`), which a restart keeps.
+   restart (`Shared::restart`, `crates/finder/src/tracking.rs:1959-2074`): US2's multiple
+   lives in `Shared` (`crates/finder/src/tracking.rs:218-229`, beside A's `journal`), which a
+   restart keeps.
 6. `session.rs` `begin_tracking` (`crates/finder/src/session.rs:1439`): A builds
    `Arc::new(Tracker::new(…).with_journal(…))` (`crates/finder/src/session.rs:1460-1469`).
    US2's `tracker.set_dead_zone(…)` follows the `Arc`.
@@ -512,10 +444,7 @@ edits go:
    `restarting` branch (`crates/finder/src/session.rs:1577-1592`) hands every pointing over,
    marks one more than 5′ from the place held `Following`, with no slip, and returns; the
    run's `check_armed` is cleared whenever the tracker is not tracking
-   (`crates/finder/src/session.rs:1551-1553`). US4's `play`, `lags` and `seen` go after A's
-   branch and before Step 2; `seen` is written only while `checks_push` is true
-   (`crates/finder/src/tracking.rs:389-393`), which `restarting` never is, so after a
-   restart `seen` is the last pointing before the fault.
+   (`crates/finder/src/session.rs:1551-1553`). No story of this spec changes the push check.
 8. **A's restart and an aim move within 5′ (accepted: the owner, 2026-12-09).** On
    `main`, `set_measured_aim` holds every measured aim point while Track is on, `restarting`
    included (`track_on`, `crates/finder/src/session.rs:383-397`), so no aim change happens
@@ -530,7 +459,7 @@ edits go:
    aim point` says so and that the page's Recenter brings the target back (§ The aim point
    (US1)); no code changes for it. Not taken: holding a measured aim point while the
    tracker reads `restarting` (covers a move during a restart only) and reading a
-   restart's pointing by US4's growth rule (covers one still being reached only, and
+   restart's pointing by 061's growth rule (covers one still being reached only, and
    changes 073's landed restart rule). Waiting for a pointing after the latest
    `aim_changed_at` does not help: such a pointing carries the move.
 9. `session.rs` `TrackView` (`crates/finder/src/session.rs:187-210`) and `TrackingReadout`
@@ -541,7 +470,7 @@ edits go:
    `restarting` included.
 10. `imaging/steering.rs` `before_exposure` (`crates/finder/src/imaging/steering.rs:440-552`):
     A added `set_session` (`crates/finder/src/imaging/steering.rs:363-365`), the `paused`
-    words (`crates/finder/src/imaging/steering.rs:368-382`), `wait_for_track`
+    words (`crates/finder/src/imaging/steering.rs:379-393`), `wait_for_track`
     (`crates/finder/src/imaging/steering.rs:384-408`, called at the loop's top and after the
     gap) and `with_track` (`crates/finder/src/imaging/steering.rs:411-425`), which keeps a
     scripted steering source from waiting on Track. US5's span goes in the first decision
@@ -567,16 +496,15 @@ edits go:
     centre_tap;` (`crates/finder/tests/motion/main.rs:11`).
     `crates/finder/tests/motion/tracking/mod.rs` holds A's `mod faults;` and `mod restart;`
     (`crates/finder/tests/motion/tracking/mod.rs:2`, `crates/finder/tests/motion/tracking/mod.rs:12`);
-    US4's `mod cadence;` goes after `mod backlash;`, US3's `mod trim;` after `mod tracker;`.
+    no story of this spec adds a line there.
     No story adds a file under `crates/finder/tests/support/`, whose list A extended with
     `faults.rs` (`crates/finder/tests/layout/main.rs:121-137`).
 15. README and the page: A's restart sentences sit in the Track paragraph between
     `ended_reason` and the readout sentence (`crates/finder/README.md:574-586`); US6's words
-    go into the readout sentence (`crates/finder/README.md:586-589`); US2's and US3's
-    paragraphs go after the push paragraph (`crates/finder/README.md:542-549`), whose first
-    sentence US4 replaces; A's stack `paused` key and paragraph
-    (`crates/finder/README.md:1976-1988`) lie outside US5's section
-    (`crates/finder/README.md:2082-2093`). On the page, A's restart and ending lines are in
+    go into the readout sentence (`crates/finder/README.md:586-589`); US2's paragraph goes
+    after the push paragraph (`crates/finder/README.md:542-549`); A's stack `paused` key and paragraph
+    (`crates/finder/README.md:2008-2020`) lie outside US5's section
+    (`crates/finder/README.md:2114-2126`). On the page, A's restart and ending lines are in
     `TrackControl` (`crates/finder/web/src/components/TrackControl.tsx:48-60`,
     `crates/finder/web/src/components/TrackControl.tsx:96-120`) and US7's rows in
     `TrackReadout` (`crates/finder/web/src/components/TrackControl.tsx:126-150`); A's
@@ -596,8 +524,6 @@ edits go:
    |---|---|---|---|
    | US1 | session.rs 3.2 → 7.0, tracking.rs 0.6 → 1.3, centre.rs 0.7 → 1.5, run/console.rs 0.2 → 0.4, README 1.55 → 5.0, GLOSSARY 0.4 → 0.6, aim_held.rs (ten tests) 17.5 → 18.4, mod line 0.1, centre_aim.rs 3 hunks 5.0 | 39.3 | 81 |
    | US2 | tracking.rs 4.4 → 9.7 (its unit test included), session.rs 1.6 → 3.5, tools.rs 0.6 → 1.3, README 1.0 → 3.2, pi_loop.rs five tests 7.5 → 7.9, dead_zone.rs (four tests) 8.3 → 8.7, mod line 0.1, pi_loop.rs 2 hunks 2.7, steering_claim.rs 1 hunk 0.7, session tools 2 hunks 1.4 | 39.2 | 81 |
-   | US3 | tracking.rs 0.9 → 2.0, README 0.5 → 1.6, pi_loop.rs four tests 6.5 → 6.8, trim.rs (two tests) 5.5 → 5.8, mod line 0.1, pi_loop.rs 1 hunk 0.7 | 17.0 | 35 |
-   | US4 | session.rs 2.2 → 4.8, tracking.rs 2.6 → 5.7, README 1.6 → 5.1, GLOSSARY 0.5 → 0.7, cadence.rs (rig and six tests) 15.0 → 15.8, mod line 0.1 | 32.2 | 66 |
    | US5 | steering.rs 1.2 → 2.6, tracking.rs 0.6 → 1.3, stack/service.rs 1.2 → 2.6, README 0.6 → 1.9, steering_stack.rs four tests and a tracker 9.0 → 9.5, steering_cap.rs one test 1.6 → 1.7 | 19.6 | 40 |
    | US6 | session.rs 1.3 → 2.9, api.rs 0.3 → 0.7, README 0.4 → 1.3, routes.rs four tests 6.3 → 6.6 | 11.5 | 24 |
    | US7 | TrackControl.tsx 0.6 → 0.8, StackBlock.tsx 0.4 → 0.6, api.ts 0.4 → 0.6, TrackHoldsCentre.test.tsx (three tests) 5.5 | 7.5 | 15 |
@@ -610,8 +536,8 @@ edits go:
    `crates/finder/tests/mcp/centre.rs`'s pins, are the same length within 0.1 KB. Place
    8's README sentence adds about 0.8 KB to US1 (about 81 %).
 2. **No stand-in pinned.** US1's scenarios pin the cap (10″/s), not 015's 0.6; US2's
-   pin "more than 0.1″/s" outside the dead zone, not the law US3 replaces. Approval 5 is
-   US3's only edit of an earlier law.
+   pin "more than 0.1″/s" outside the dead zone, not 015's law, which stays (approval 5
+   withdrawn).
 3. **The judge reads the words alone** (REFINEMENT-GAPS 069 US11, 070 US10). Every Then
    is literal: numbers, keys, words. No defined term stands in a Then; "the correction",
    "on the sky", "the window" and "the axis error" are the test's own helpers, defined in
@@ -626,8 +552,8 @@ edits go:
    writes `mcp/tools.rs`; the centring's refusal (FR-004) writes `centre.rs`; the
    repoint's comment (FR-006) writes `imaging/run/console.rs`.
 7. **Landed tests read from the files at d1b2265a**, not their specs (§ Shapes).
-8. **Approvals name this spec's own new files too.** US3 adds to `pi_loop.rs` beside
-   US2's new tests and changes none of them; approval 5 is a landed line.
+8. **Approvals name this spec's own new files too.** US2's new `pi_loop.rs` tests follow
+   the file's landed ones; approvals 3 and 4 are its only edits there.
 9. **A named fixture must give the expected value.** US7-S2's recorded `tracking` session
    has no `distance_arcsec` (`crates/finder/web/src/test/fixtures/session-track.json`);
    the dead zone's 1.6″ is the simulated mount's 1,620,000 counts a revolution
@@ -638,38 +564,31 @@ edits go:
     place rebuilt from 073's landed code and carried into its story's interfaces and
     tasks; place 8 accepted by the owner on 2026-12-09 (US1's README sentence).
 12. **The 1 Hz rate loop's ticks.** Every window after a pointing is from t + 0.01 s to
-    t + 1.99 s (or 6.01 s to 7.99 s), never ending on the tick at which the next pointing
+    t + 1.99 s, never ending on the tick at which the next pointing
     lands in paused time.
 
 ## Risks
 
-- **Tests to watch (finding 7).** Watch `crates/finder/tests/motion/tracking/night.rs:346-353`
-  (30″ through the reversal; model 8.6″ under (a)), `crates/finder/tests/motion/tracking/night.rs:384-396`
-  (60″ within 30 s of the keyhole exit; model 23 s from a 300″ landing),
-  `crates/finder/tests/motion/tracking/backlash.rs` (60″ while following; review model
-  25.3″), the 25″ bounds of `crates/finder/tests/motion/centre_aim.rs` and US1, US2-S9's
-  5″ at 45 s (model 2.9″ at 0.2 s frames) and 061's holds in US4 (the review's model 11″
-  to 22″ against 60″), and 073's: `crates/finder/tests/motion/tracking/restart.rs:42-62`
-  (within 60″ of the place held from 30 s after a restart, the mount stopped up to 10 s
-  before it: at most 150″, which the fold's keyhole model brings within 60″ in under
-  10 s) and `crates/finder/tests/motion/tracking/faults.rs:41-61` (within 60″ of M42 60 s
-  after a 2 s ride-out). They rest on a gentler law than 015's; a failure there mid-epic
-  is an escalation with the test's output, not a test edit.
+- **Tests to watch.** `crates/finder/tests/motion/tracking/night.rs:346-353` (30″ through
+  the reversal), `crates/finder/tests/motion/tracking/night.rs:384-396` (60″ within 30 s of
+  the keyhole exit), `crates/finder/tests/motion/tracking/backlash.rs` (60″ while
+  following), the 25″ bounds of `crates/finder/tests/motion/centre_aim.rs` and US1, US2-S9's
+  5″ at 45 s, and 073's `crates/finder/tests/motion/tracking/restart.rs:42-62` and
+  `crates/finder/tests/motion/tracking/faults.rs:41-61` (within 60″). They run under 015's
+  pace, as on `main`, where US1 and US2 landed with them passing; a failure there is an
+  escalation with the test's output, not a test edit.
 - **The relation's reading quality.** Track now follows every measured aim point within
   5′. A bad reading moves the telescope; 032's outlier window (120″, three in a row) and
   10″ step bound it, and the cap makes the move slow enough to see.
-- **Integral wind-up after a large error.** Reaching a large error at 10″/s, the integral
-  may reach its 5 % limit; at a tenth a second it settles within about 20 s of arriving
-  (7.5″ at most). Not removed: the same as 015 today above its band.
-- **A push made during a large error.** Pointings within 5′ handed over during a push add
-  to the learned rate, and a followed push keeps it (FR-013), so Track drifts back about
-  10″ until it unwinds; US3-S6 bounds it at 60″.
+- **Integral wind-up after a large error.** Once Track has held its place, a large error
+  is reached at 10″/s and the integral may reach its 5 % limit meanwhile. Not removed: the
+  same as 015 above its band.
 - **The trails at 25 s to 30 s.** The field night's ladder ran under 036 with errors of
   60″ to 160″ (the stale aim), so 036's rate trim was frozen by its large steps
   (`crates/finder/src/tracking.rs:1369-1370`) and the finder camera corrected nothing:
   part of those trails may be that, not only the sawtooth. Part 1 removes the large
   errors; the next field night's ladder (the owner's step 5) tells.
-- **Model numbers.** D3 and D4 rest on models fitted to one night; the next night's
+- **Model numbers.** D3 rests on models fitted to one night; the next night's
   ladder and sub shifts (`tools/sub_shifts.py`) are the check.
 - **Later (lens C 22).** The imaging run's repoint (Track off and on, a GoTo, when a solve
   moved the aim point, `crates/finder/src/imaging/run.rs:1291-1302`) is redundant with
@@ -684,21 +603,17 @@ Scored on the five factors (the owner, 2026-12-05):
 |---|---|---|---|---|---|---|---|
 | US1 | 81 % | the aim point under Track, the push left alone, the cap, a refusal | 2 | `tracking.rs`, README with US5 | `session.rs` (073), 057's re-take | Sol only | Sol |
 | US2 | 81 % | Track's loop law, the noise, a session value reaching the tracker | 5 | `tracking.rs`, README with US5 | `tracking.rs` (073), `mcp/tools.rs` (072) | Sol only | Sol |
-| US3 | 35 % | Track's loop law, its stability | 1 | `tracking.rs`, README with US5 and US6 | US2's | Sol only | Sol |
-| US4 | 66 % | the push check, the gears' play | 0 | `session.rs` with US6, `tracking.rs` with US5 | `session.rs` and `tracking.rs` (073) | Sol only | Sol |
-| US5 | 40 % | steering math, stack state | 0 | `tracking.rs`, README with US1 to US4 and US6 | `steering.rs` and `stack/service.rs` (073) | either | Sol (the Ergo cap) |
-| US6 | 24 % | readout arithmetic | 0 | `session.rs` with US4, README with US3 to US5 | `session.rs` and `api.rs` (073) | Ergo | Ergo |
+| US5 | 40 % | steering math, stack state | 0 | `tracking.rs`, README with US1, US2 and US6 | `steering.rs` and `stack/service.rs` (073) | either | Sol (the Ergo cap) |
+| US6 | 24 % | readout arithmetic | 0 | README with US5 | `session.rs` and `api.rs` (073) | Ergo | Ergo |
 | US7 | 15 % | page words | 0 | none | `TrackControl.tsx` and `StackBlock.tsx` (073) | Ergo | Ergo |
 
 The Sol-only list, for the owner: **US1** (the aim point Track holds, its 5′ gate and cap,
 the push left alone and the centring's refusal; edits two landed tests); **US2** (the
 loop's dead zone and integral, and a session value that reaches a running tracker; edits
-five landed tests); **US3** (the loop's proportional law and its stability at long gaps;
-edits a landed test); **US4** (the push check and the gears' play, 061's measured rule).
-Waves: wave 1 readies US1, US5 and US7 (one Ergo); wave 2 US2; wave 3 US3 and US6 (one
-Ergo); wave 4 US4. Sol builds US1, then US5 while US1 tests and queues, then US2, US3,
-US4. US7 stays in wave 1 (review finding 19): it no longer touches the held line, which
-stays, so it needs nothing of US1.
+five landed tests). Waves: wave 1 readies US1, US5 and US7 (one Ergo); wave 2 US2; wave 3
+US6 (Ergo). Sol builds US1, then US5 while US1 tests and queues, then US2. All five have
+landed (`main` 7a4d96cb). US7 stays in wave 1 (review finding 19): it no longer touches
+the held line, which stays, so it needs nothing of US1.
 
 ## Prerequisites before this spec is flipped to `ready`
 
@@ -706,8 +621,9 @@ stays, so it needs nothing of US1.
    on 2026-12-09 at d1b2265a, the cites re-read and the `depends_on_landed` entry for 073
    valid.
 2. The owner's answers to D1 to D5, the Sol-only list and approvals 1 to 7: met on
-   2026-12-08 (spec.md § Clarifications).
-3. 061 closed in the seat's notes once this spec carries its parts.
+   2026-12-08 (spec.md § Clarifications); D4 reversed and approval 5 withdrawn on
+   2026-12-11.
+3. 061: not carried here (spec.md § Clarifications, 2026-12-11).
 4. Place 8 (§ Where B and A touch the same code): met on 2026-12-09, the owner's (a),
    written into US1's README sentence.
 
@@ -715,7 +631,9 @@ stays, so it needs nothing of US1.
 
 Drafted on 2026-12-08 by the plate-solver operator seat's spec agent against `main` at
 17760f7a, folded the same day with cynical review round 1, and re-anchored on 2026-12-09
-on `main` at d1b2265a, where 073 landed; nothing built or run (§ What was read). Writes come from the task text. Shared writes name, for the first 074 story in
+on `main` at d1b2265a, where 073 landed; nothing built or run (§ What was read). Amended
+on 2026-12-11 at 7a4d96cb, where US1, US2, US5, US6 and US7 have landed: US3 and US4 were
+removed (spec.md § Clarifications). Writes come from the task text. Shared writes name, for the first 074 story in
 chain order that writes an existing file, the landed spec story that last wrote it on
 `main` (`merge_order`; every such spec is in `depends_on_landed`). Later 074 stories that
 write a file an earlier one wrote follow it by `depends_on_merged` and carry no entry.
@@ -823,12 +741,12 @@ stories:
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US3
         disposition: merge_order
-        reason: "074 depends_on_landed 073, whose US3 last changed session.rs (d1b2265a); 074's US2 and US4 write it after US1"
+        reason: "074 depends_on_landed 073, whose US3 last changed session.rs (d1b2265a); 074's US2 writes it after US1"
       - path: crates/finder/src/tracking.rs
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US2
         disposition: merge_order
-        reason: "074 depends_on_landed 073, whose US2 last changed tracking.rs (1ef6741f); 074's US2 to US4 write it after US1"
+        reason: "074 depends_on_landed 073, whose US2 last changed tracking.rs (1ef6741f); 074's US2 writes it after US1"
       - path: crates/finder/src/centre.rs
         other_spec: 060-goto-and-track-follow-a-planet
         other_story: US5
@@ -843,12 +761,12 @@ stories:
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US3
         disposition: merge_order
-        reason: "074 depends_on_landed 073, whose US3 last changed README.md (d1b2265a); US2 to US4 follow US1, US5 and US6 build beside (concurrent)"
+        reason: "074 depends_on_landed 073, whose US3 last changed README.md (d1b2265a); US2 follows US1, US5 and US6 build beside (concurrent)"
       - path: GLOSSARY.md
         other_spec: 063-console-pages-share-a-frame
         other_story: US8
         disposition: merge_order
-        reason: "074 depends_on_landed 063, whose US8 last changed GLOSSARY.md (2566c487); 074's US4 writes it after US1"
+        reason: "074 depends_on_landed 063, whose US8 last changed GLOSSARY.md (2566c487)"
       - path: crates/finder/tests/motion/main.rs
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US3
@@ -975,7 +893,7 @@ stories:
         other_spec: 027-finder-tests-by-system
         other_story: US2
         disposition: merge_order
-        reason: "074 depends_on_landed 027, whose US2 last changed pi_loop.rs (b8dceaa9); 074's US3 writes it after US2"
+        reason: "074 depends_on_landed 027, whose US2 last changed pi_loop.rs (b8dceaa9)"
       - path: crates/finder/tests/motion/steering_claim.rs
         other_spec: 036-tracking-from-subs
         other_story: US9
@@ -991,129 +909,6 @@ stories:
         other_story: US2
         disposition: merge_order
         reason: "074 depends_on_landed 027, whose US2 last changed session_tools.rs (b8dceaa9)"
-    open_questions: []
-  US3:
-    tests:
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: preserve
-        assertion: "adds a test, the file's landed tests otherwise as approval 5 says: (0, 0) then (12, -16) 2 s later: every correction in the window is -0.1 x axis error of (12, -16) plus the offset after it, within 0.002 arcsec/s"
-        decision: "spec.md:US3-S1"
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: preserve
-        assertion: "adds a test: (0, 0) then (600, 0): every correction in the window less the offset 10.0 arcsec/s long on the sky within 0.01 and against the error"
-        decision: "spec.md:US3-S2"
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: preserve
-        assertion: "adds a test: 1 % fast mount, noisy truth every 2 s for 600 s: last eight minutes RMS at most 20 arcsec; no correction on the sky longer than 11.1 arcsec/s"
-        decision: "spec.md:US3-S3"
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: preserve
-        assertion: "adds a test: (0, 0) then (12, -16) 8 s later and no other: corrections from 6.01 s to 7.99 s after it equal the offset within 0.002 arcsec/s"
-        decision: "spec.md:US3-S4"
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: preserve
-        assertion: "adds a test: 1 % fast mount, noisy truth every 30 s for 1200 s: last ten minutes RMS at most 20 arcsec"
-        decision: "spec.md:US3-S5"
-      - path: crates/finder/tests/motion/tracking/trim.rs
-        status: new
-        disposition: add
-        assertion: "push rig, a push up 1 arcmin a second for 10 s with errors under 5 arcmin handed over, a follow 5 s after, errors from the followed place for 120 s: eyepiece over 450 arcsec from M42 after the follow; within 60 arcsec of the followed place from 30 s"
-        decision: "spec.md:US3-S6"
-      - path: crates/finder/tests/motion/tracking/trim.rs
-        status: new
-        disposition: add
-        assertion: "README holds 'a tenth of the error each second', 'at most 6 s' and 'a followed push keeps the rate it learned'"
-        decision: "spec.md:US3-S7"
-      - path: crates/finder/tests/motion/tracking/pi_loop.rs
-        status: existing
-        disposition: replace
-        assertion: "pi_rotates: correction -0.1 x axis_error + offset in place of -0.6 x axis_error / 2 + offset; rotation, sign, sec(E) and the integral line kept"
-        decision: "spec.md:FR-012"
-    preserved_behavior:
-      - "the lapsed step keeps 0.6 of the error in a gap (036): steering_claim.rs passes unchanged"
-      - "038's push tests: tracking/push.rs and push_back.rs pass unchanged"
-      - "US2's new pi_loop.rs tests pass unchanged (they pin the dead zone, not the law)"
-      - "073's restart and ride-out hold within 60 arcsec: tracking/restart.rs and tracking/faults.rs pass unchanged"
-    checks:
-      development:
-        - "cargo nextest run -p finder --locked --test motion -E 'test(/^tracking::/) | test(/^steering/)'"
-      handoff: declared_gates
-      independent: declared_pipeline
-      release:
-        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
-    writes:
-      - crates/finder/src/tracking.rs
-      - crates/finder/README.md
-      - crates/finder/tests/motion/tracking/pi_loop.rs
-      - crates/finder/tests/motion/tracking/trim.rs
-      - crates/finder/tests/motion/tracking/mod.rs
-    no_write_reason: ""
-    shared_writes:
-      - path: crates/finder/tests/motion/tracking/mod.rs
-        other_spec: 073-faults-stop-safely-and-say-so
-        other_story: US2
-        disposition: merge_order
-        reason: "074 depends_on_landed 073, whose US2 last changed tracking/mod.rs (1ef6741f); 074's US4 writes it after US3"
-    open_questions: []
-  US4:
-    tests:
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "cadence rig, M66 by hand, frames 2, 4, 6, 8 s a rig each, 300 s: no track.push key, tracking at every read, from 120 s within 60 arcsec of M66, epochs unchanged"
-        decision: "spec.md:US4-S1"
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "far flank at 2, 6, 8 s and near flank at 8 s, 300 s: as US4-S1"
-        decision: "spec.md:US4-S2"
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "near flank, 6 s, Track 150 s, push_by(0, -0.1): tracking at every read; follow 5 s to 60 s after; place within 60 arcsec of the true eyepiece and 300 arcsec from M66; 20 s later epochs one more"
-        decision: "spec.md:US4-S3"
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "play-measured, near flank, 6 s: frames stopped, 10 arcmin push 1 s later, frames back 30 s after: follow within 30 s of frames, within 60 arcsec of the eyepiece read 0.2 s after the push, epochs one more 20 s later"
-        decision: "spec.md:US4-S4"
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "play-measured, far flank, 2 s and 6 s: frames stopped 15 s after Track on for 120 s: no push key, tracking, from 60 s after frames within 60 arcsec of M66, epochs unchanged"
-        decision: "spec.md:US4-S5"
-      - path: crates/finder/tests/motion/tracking/cadence.rs
-        status: new
-        disposition: add
-        assertion: "README holds plan.md's six push sentences word for word; GLOSSARY's Followed push holds plan.md's sentence word for word"
-        decision: "spec.md:US4-S6"
-    preserved_behavior:
-      - "038's threshold, arming, still stretch, follow, 10 s window and slip mark: tracking/push.rs and push_back.rs pass unchanged"
-      - "055's quiet window and refusals: motion/nudge_track.rs passes unchanged"
-      - "072's here runs: tracking/here.rs and here_view.rs pass unchanged"
-      - "the tracker's rates, take-ups, measurements and states: tracking/tracker.rs and backlash.rs pass unchanged"
-      - "073's restart, its push hold, ride-out and stack pause: tracking/restart.rs, tracking/faults.rs and motion/track_pause.rs pass unchanged"
-    checks:
-      development:
-        - "cargo nextest run -p finder --locked --test motion -E 'test(/^tracking::/) | test(/^nudge/)'"
-      handoff: declared_gates
-      independent: declared_pipeline
-      release:
-        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
-    writes:
-      - crates/finder/src/session.rs
-      - crates/finder/src/tracking.rs
-      - crates/finder/README.md
-      - GLOSSARY.md
-      - crates/finder/tests/motion/tracking/cadence.rs
-      - crates/finder/tests/motion/tracking/mod.rs
-    no_write_reason: ""
-    shared_writes: []
     open_questions: []
   US5:
     tests:
@@ -1172,20 +967,10 @@ stories:
         other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US1
         disposition: concurrent
-        reason: "US5 writes exposure_limit and the Steered impl, far from US1 to US4's loop"
+        reason: "US5 writes exposure_limit and the Steered impl, far from US1's and US2's loop"
       - path: crates/finder/src/tracking.rs
         other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US2
-        disposition: concurrent
-        reason: "as with US1"
-      - path: crates/finder/src/tracking.rs
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US3
-        disposition: concurrent
-        reason: "as with US1"
-      - path: crates/finder/src/tracking.rs
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US4
         disposition: concurrent
         reason: "as with US1"
       - path: crates/finder/README.md
@@ -1196,16 +981,6 @@ stories:
       - path: crates/finder/README.md
         other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US2
-        disposition: concurrent
-        reason: "as with US1"
-      - path: crates/finder/README.md
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US3
-        disposition: concurrent
-        reason: "as with US1"
-      - path: crates/finder/README.md
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US4
         disposition: concurrent
         reason: "as with US1"
       - path: crates/finder/src/imaging/stack/service.rs
@@ -1263,26 +1038,11 @@ stories:
       - crates/finder/tests/motion/tracking/routes.rs
     no_write_reason: ""
     shared_writes:
-      - path: crates/finder/src/session.rs
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US4
-        disposition: concurrent
-        reason: "US6 writes only TrackingReadout and the readout block; US4 the push check"
-      - path: crates/finder/README.md
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US3
-        disposition: concurrent
-        reason: "US6 writes only the readout sentence of the Track paragraph"
-      - path: crates/finder/README.md
-        other_spec: 074-track-holds-the-imaging-camera-centre
-        other_story: US4
-        disposition: concurrent
-        reason: "as with US3"
       - path: crates/finder/README.md
         other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US5
         disposition: concurrent
-        reason: "as with US3"
+        reason: "US6 writes only the readout sentence of the Track paragraph"
       - path: crates/finder/src/api.rs
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US1
