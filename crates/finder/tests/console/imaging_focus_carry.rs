@@ -94,7 +94,9 @@ fn the_record_is_carried_to_the_reading_altitude() {
 /// A second Kept on the same file reads 2.9 at 60°. A reading 43260 s on starts
 /// a night and the old night's 2.9 joins the earlier nights' with its altitude,
 /// 60°, which the file keeps as `earlier_alt_deg`, while tonight's record has no
-/// altitude. A smaller reading, 2.5 at no altitude, then takes tonight. On a
+/// altitude. Tonight's part judges whenever tonight has one (D6, FR-009): the new
+/// night's 3.2 is the reference, while the earlier part still keeps the smaller
+/// 2.9 at 60°. A smaller reading, 2.5 at no altitude, then takes tonight. On a
 /// fresh Kept, 3.0 at 74° read a night past is the earlier nights' record at 74°.
 #[test]
 fn the_altitudes_over_a_night_and_the_night_after() {
@@ -127,9 +129,10 @@ fn the_altitudes_over_a_night_and_the_night_after() {
 
     // A night later: the old night's 2.9 at 60° joins the earlier nights'.
     assert!(kept.note_at(3.2, T + 43_260.0, None, false, None));
+    // Owner approval 17: tonight's part judges whenever tonight has one.
     assert_eq!(
         kept.reference_at(T + 43_261.0, None),
-        Some((2.9, Of::Earlier, Some(60.0)))
+        Some((3.2, Of::Tonight, None))
     );
     assert_eq!(
         kept.altitudes(T + 43_261.0, None),
@@ -139,6 +142,8 @@ fn the_altitudes_over_a_night_and_the_night_after() {
         }
     );
     let file = read_file(&path);
+    // Owner approval 17: the old night's 2.9 at 60° joined the earlier part.
+    assert_eq!(file["record"]["earlier"]["px"], json!(2.9));
     assert_eq!(file["record"]["earlier_alt_deg"], json!(60.0));
     assert!(file["record"]["tonight"].get("alt_deg").is_none());
 
@@ -224,8 +229,10 @@ fn the_altitudes_by_scale_and_a_foreign_record() {
 /// FR-011, kept by 054 FR-006), and then brings its altitude with it. Night one's
 /// 2.0 at 50° joins the earlier nights' when night two begins. When night three
 /// begins, night two's 3.0 at 74° is larger than that earlier 2.0, so it joins
-/// nothing: the earlier part stays 2.0 at 50°, and tonight's 2.8 at 40° is
-/// judged against it.
+/// nothing: the earlier part stays 2.0 at 50°. Tonight's part judges whenever
+/// tonight has one (D6, FR-009): night two's 3.0 and night three's 2.8 at 40°
+/// are each the reference, while the earlier part still keeps the smaller 2.0
+/// at 50°, as the file checks show.
 #[test]
 fn a_larger_night_does_not_replace_a_smaller_earlier_record() {
     let scratch = Scratch::new("imaging-focus-carry-smaller-earlier");
@@ -235,15 +242,21 @@ fn a_larger_night_does_not_replace_a_smaller_earlier_record() {
 
     assert!(kept.note_at(2.0, T, None, false, Some(50.0)));
     assert!(kept.note_at(3.0, T + 43_260.0, None, false, Some(74.0)));
+    // Owner approval 17: tonight's part judges whenever tonight has one.
     assert_eq!(
         kept.reference_at(T + 43_261.0, None),
-        Some((2.0, Of::Earlier, Some(50.0)))
+        Some((3.0, Of::Tonight, Some(74.0)))
     );
+    // Owner approval 17: night one's 2.0 at 50° joined the earlier part.
+    let after_night_two = read_file(&path);
+    assert_eq!(after_night_two["record"]["earlier"]["px"], json!(2.0));
+    assert_eq!(after_night_two["record"]["earlier_alt_deg"], json!(50.0));
 
     assert!(kept.note_at(2.8, T + 86_520.0, None, false, Some(40.0)));
+    // Owner approval 17: tonight's part judges whenever tonight has one.
     assert_eq!(
         kept.reference_at(T + 86_521.0, None),
-        Some((2.0, Of::Earlier, Some(50.0)))
+        Some((2.8, Of::Tonight, Some(40.0)))
     );
     assert_eq!(
         kept.altitudes(T + 86_521.0, None),
