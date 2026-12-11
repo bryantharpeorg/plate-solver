@@ -103,14 +103,14 @@ DESIGN.md                                           US6 (Focus block paragraph)
   writes one).
 - `setup.rs`, the aid's evidence (`crates/finder/src/setup.rs:242-247`): the filter also
   requires `aid.tile.is_none()`.
-- README `## Focus`: the sentence at `crates/finder/README.md:1445-1448` becomes "Without
+- README `## Focus`: the sentence at `crates/finder/README.md:1489-1492` becomes "Without
   `star`, `POST /api/imaging/focus` with `find`, or with no focus region kept, takes one
   whole-sensor imaging frame, measures the nine tiles and keeps the sharpest; `tile`
   (`{col, row}`, each 0 to 2) reads that tile for this run only and changes nothing kept: no
   whole-sensor frame, no region, no record and no setup evidence, its readings judged and
   shown." The field read's "A region fixed by hand is read as it stands, without a search."
-  (`crates/finder/README.md:1420-1421`) and "unless the region was fixed by hand"
-  (`crates/finder/README.md:1543`) go.
+  (`crates/finder/README.md:1464-1465`) and "unless the region was fixed by hand"
+  (`crates/finder/README.md:1587`) go.
 - `GLOSSARY.md`: **Focus region** (`GLOSSARY.md:242`) and **Field read** (`GLOSSARY.md:258`)
   as FR-005 says.
 
@@ -122,17 +122,17 @@ DESIGN.md                                           US6 (Focus block paragraph)
   (`crates/finder/src/imaging/focus/run.rs:589`), with `ask.check` and no `ask.exposure_ms`:
   `held.settings`' `exposure_ms` (`FOCUS_EXPOSURE_MS` with no settings), clamped to the two
   bounds and then to the camera's own `exposure_ms` range; every other start as today. The
-  run's check (`crates/finder/src/imaging/run/console.rs:556-560`) is unchanged.
+  run's check (`crates/finder/src/imaging/run/console.rs:571-575`) is unchanged.
 - `focus.rs`, `Kept::reference` (`crates/finder/src/imaging/focus.rs:689-699`): tonight's part
   whenever `record` shows one, else the earlier part, else none; `passed` no longer enters
   it. `reference_at` and `altitudes` follow unchanged.
-- README `## Focus`: the sentences at `crates/finder/README.md:1461-1465` ("Before a pass
+- README `## Focus`: the sentences at `crates/finder/README.md:1505-1509` ("Before a pass
   through focus ... tonight's sky allows.") become "Tonight's part judges every reading
   whenever tonight has one, and the earlier nights' part only before tonight's first
   settled reading: an earlier record may belong to other optics, and tonight's is what
   tonight's sky and optics allow. A pass through focus on the focus aid or the focus star
   marks tonight's part passed, which the setup checklist counts." After "and notes nothing
-  in the record." (`crates/finder/README.md:1532`): "A focus check without `exposure_ms`
+  in the record." (`crates/finder/README.md:1576`): "A focus check without `exposure_ms`
   takes its frames at the imaging camera's exposure, held between 1 s and 10 s, so it sees
   the stars the subs see; the focus aid and the Focus button keep their own Focus frame
   time."
@@ -155,12 +155,18 @@ DESIGN.md                                           US6 (Focus block paragraph)
   set_aside_focus(&self), restore_focus(&self) }` beside `focus_left`
   (`crates/finder/src/imaging/focus/run.rs:1690-1697`): set aside also forgets the kept
   region.
-- `session.rs`: `Session::set_aside_aim(&self, time)`: as `set_aim(None, time)` and
-  `forget_centred`, keeping the aim's x, y, `aim_measured` and `setup.times.aim` in
+- `session.rs`: `Session::set_aside_aim(&self, time)`: as `set_aim(None, time)`
+  (`crates/finder/src/session.rs:2346-2369`, which on `main` also clears 074's
+  `aim_from_relation` and sets `aim_changed_at`) and `forget_centred`, keeping the aim's x,
+  y, both measured marks (`aim_measured` and `aim_from_relation`) and `setup.times.aim` in
   `setup.set_aside_aim`; `Session::restore_aim(&self, time)`: the stash back, with its time
-  and mark; any other change of the aim point (`set_aim`, `set_measured_aim`, the held and
-  centred applications at `crates/finder/src/session.rs:1928-1941` and
-  `crates/finder/src/session.rs:1966-1975`) drops the stash.
+  and marks, setting `aim_changed_at` and calling `aim_moved` as every aim change on `main`
+  does; any other change of the aim point drops the stash: `set_aim`;
+  `Values::with_measured_aim` (`crates/finder/src/session.rs:991-1004`), which
+  `set_measured_aim` and the held applications at the first Track-off solve
+  (`crates/finder/src/session.rs:2156-2169`) and at a Track on
+  (`crates/finder/src/session.rs:1404-1414`) use; and the centred re-take
+  (`crates/finder/src/session.rs:2194-2204`).
 - `setup.rs`: `Record` (`crates/finder/src/setup.rs:76-95`) gains `set_aside_aim:
   Option<SetAside>`; `StepEdit` (`crates/finder/src/setup.rs:779-782`) gains `stop`; `act`
   (`crates/finder/src/setup.rs:798-874`): `redo` on a kept `imaging_focus` or `line_up` first
@@ -171,12 +177,12 @@ DESIGN.md                                           US6 (Focus block paragraph)
   (`crates/finder/src/setup.rs:460-466`): an earlier part with `set_aside` gives `kept` but
   not `done`; `line_up` (`crates/finder/src/setup.rs:524-530`): with no aim point and a
   stash, `kept` from the stash's time.
-- `mcp/tools.rs`: `SetupStepArguments` (`crates/finder/src/mcp/tools.rs:325-328`) gains
-  `stop: Option<bool>`; the description (`crates/finder/src/mcp/tools.rs:1692`) adds "; redo
+- `mcp/tools.rs`: `SetupStepArguments` (`crates/finder/src/mcp/tools.rs:326-329`) gains
+  `stop: Option<bool>`; the description (`crates/finder/src/mcp/tools.rs:1698`) adds "; redo
   on a kept imaging_focus or line_up sets aside what it kept until keep, Start setup again or
   tonight's result, and answers 409 while an imaging run, the stack, the focus aid or the
   finder alignment runs unless stop true".
-- README `## Setup checklist`, after `crates/finder/README.md:742-743`: the sentence of US3-S6
+- README `## Setup checklist`, after `crates/finder/README.md:775-776`: the sentence of US3-S6
   with "...; it answers 409 while an imaging run, the stack, the focus aid or the finder
   alignment runs unless `stop` is true."
 
@@ -199,12 +205,12 @@ DESIGN.md                                           US6 (Focus block paragraph)
 - `imaging/mod.rs`: `ChecklistReads` (`crates/finder/src/imaging/mod.rs:416-421`) gains
   `focus_scales: Option<(f64, f64)>`, filled in `checklist_reads`
   (`crates/finder/src/imaging/mod.rs:471-502`).
-- `mcp/tools.rs`: `ResetSetupArguments` (`crates/finder/src/mcp/tools.rs:335-337`) gains
-  `stop`; the description (`crates/finder/src/mcp/tools.rs:1706`) adds "; what optics, I
+- `mcp/tools.rs`: `ResetSetupArguments` (`crates/finder/src/mcp/tools.rs:336-338`) gains
+  `stop`; the description (`crates/finder/src/mcp/tools.rs:1712`) adds "; what optics, I
   changed the optics, re-opens the focus and line-up steps, sets aside their kept results
   and forgets tonight's focus record and the imaging scale; with an imaging run, the stack,
   the focus aid or the finder alignment running it answers 409 unless stop true".
-- README: after `crates/finder/README.md:745-747`, US4-S8's sentence; the MCP list's
+- README: after `crates/finder/README.md:778-780`, US4-S8's sentence; the MCP list's
   `reset_setup` line (`crates/finder/README.md:249-251`) gains "; `optics` re-opens the focus
   and line-up steps and sets aside their kept results".
 
@@ -212,12 +218,16 @@ DESIGN.md                                           US6 (Focus block paragraph)
 
 - `setup.rs`: `Record` gains `aim_finder_arcsec_per_px: Option<f64>`; `SetAside` gains the
   same, carried and restored.
-- `session.rs`: beside every write of `setup.times.aim` and every aim application (the four
-  at 3e6745bc: `crates/finder/src/session.rs:2116-2141`,
-  `crates/finder/src/session.rs:2143-2163`, `crates/finder/src/session.rs:1928-1941`,
-  `crates/finder/src/session.rs:1966-1975`, and 074's fifth, a held aim applied in
-  `start_tracking`), set `setup.aim_finder_arcsec_per_px` to the live pointing's
-  `frame.arcsec_per_px()` (or the applying frame's), none with no aim.
+- `session.rs`: beside every write of `setup.times.aim` and every aim application (the five
+  at 88c61042: a tap or a reset in `set_aim`, `crates/finder/src/session.rs:2346-2369`; a
+  measured aim point applied at once in `set_measured_aim`,
+  `crates/finder/src/session.rs:2376-2403`, a held one at the first Track-off solve,
+  `crates/finder/src/session.rs:2156-2169`, and a held one at a Track on in
+  `start_tracking`, `crates/finder/src/session.rs:1404-1414`, these three through 074's
+  `Values::with_measured_aim`, `crates/finder/src/session.rs:991-1004`; and the centred
+  re-take, `crates/finder/src/session.rs:2194-2204`), set `setup.aim_finder_arcsec_per_px`
+  to the live pointing's `frame.arcsec_per_px()` (or the applying frame's), none with no
+  aim.
 - `relation.rs`: `Window::take` (`crates/finder/src/imaging/relation.rs:436-478`): after the
   frame-size drop (`crates/finder/src/imaging/relation.rs:439-449`), drop the same way when
   the newest held or set-aside reading's `finder_arcsec_per_px` differs from the new one's by
@@ -233,7 +243,7 @@ DESIGN.md                                           US6 (Focus block paragraph)
   (`crates/finder/src/setup.rs:805-823`) answers FR-027's 409 when the checklist's step is
   `not_done` with no reason-less redo.
 - README `### The measured aim point`: after "since its pixels mean something else."
-  (`crates/finder/README.md:1367-1369`), US5-S7's two sentences.
+  (`crates/finder/README.md:1405-1407`), US5-S7's two sentences.
 
 ### The focus view (US6)
 
@@ -267,17 +277,20 @@ DESIGN.md                                           US6 (Focus block paragraph)
 
 ## What was read, and what was not run
 
-Read at 3e6745bc: every cite in spec.md § Clarifications; `focus.rs` whole; `focus/run.rs`
-(`focus_start`, `steps`, `field_read`, `note`, `check_ends`, the view); `focus/aid.rs`;
-`run/console.rs`'s focus adapter; `run.rs`'s focus check loop; `setup.rs` whole; `session.rs`
-(the aim writes and applications, the stored session); `relation.rs` (`Window::take`,
-`Relation::take`, `should_apply`, `forget_readings`); `imaging/mod.rs` (`ChecklistReads`);
-`mcp/tools.rs` (`set_focus_aid`, `set_setup_step`, `reset_setup`); the README's setup, aim
-point and focus sections; GLOSSARY; DESIGN.md and design.json's Focus block;
-`FocusBlock.tsx`, `StartPage.tsx`; the tests in § Test impact; 032, 033, 062 and 066's FRs
-named in spec.md; 073 and 074's trios (read only); cynical review round 1. The field night's
-report, `C2-tiles.txt`, `state.jsonl`, the N3 screenshot, and the 11-26 and 11-29 nights'
-solve records.
+Read at 3e6745bc, and re-read at 88c61042 on 2026-12-11 wherever 073 or 074 changed a cited
+file (`session.rs`, `mcp/tools.rs`, `run.rs`, `run/console.rs`, `api.ts`, the README and
+GLOSSARY.md; every other cited file is byte for byte as at 3e6745bc): every cite in spec.md
+§ Clarifications; `focus.rs` whole; `focus/run.rs` (`focus_start`, `steps`, `field_read`,
+`note`, `check_ends`, the view); `focus/aid.rs`; `run/console.rs`'s focus adapter;
+`run.rs`'s focus check loop; `setup.rs` whole; `session.rs` (the aim writes and
+applications, the stored session); `relation.rs` (`Window::take`, `Relation::take`,
+`should_apply`, `forget_readings`); `imaging/mod.rs` (`ChecklistReads`); `mcp/tools.rs`
+(`set_focus_aid`, `set_setup_step`, `reset_setup`); the README's setup, aim point and focus
+sections; GLOSSARY; DESIGN.md and design.json's Focus block; `FocusBlock.tsx`,
+`StartPage.tsx`; the tests in § Test impact; 032, 033, 062 and 066's FRs named in spec.md;
+073's and 074's trios and landed merges (read only); cynical review round 1. The field
+night's report, `C2-tiles.txt`, `state.jsonl`, the N3 screenshot, and the 11-26 and 11-29
+nights' solve records.
 
 Not run: nothing was built, and no test was run (no probe build, the owner, 2026-12-04).
 These rest on reading alone:
@@ -359,7 +372,8 @@ covering two tests). New: `focus_tile_once.rs` (6), `imaging_focus_tonight.rs` (
 `FocusCloseUp.test.tsx` (5). Passing unchanged by reading: `imaging_focus_far_out.rs`,
 `imaging_focus_region.rs`, `imaging_focus_carry.rs`, `imaging_run_focus*.rs`,
 `setup_evidence.rs`, `setup_switch.rs`, `setup_steps.rs`, `imaging_relation.rs`,
-`imaging_align*.rs`, `mcp/imaging_focus_star.rs`, `mcp/setup_actions.rs`,
+`imaging_align*.rs`, `mcp/imaging_focus_star.rs`, `mcp/setup_actions.rs`, 074's
+`motion/aim_held.rs` and `motion/centre_aim.rs` (no kind set, one finder camera field),
 `StartSwitch.test.tsx`, `ImageFocusRow.test.tsx`, `FocusTool.test.tsx` and
 `e2e/tools-focus.spec.ts`; `setup_kept.rs` but for approval 11.
 
@@ -383,12 +397,15 @@ names is an escalation with its exact output.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D1 to D6 (spec.md § Owner decisions) and the Sol-only list
-   (§ Builders).
-2. 074 has landed and the seat has re-anchored US5's `session.rs` cites (and every shared
-   file's `merge_order`) on it; 073 has landed before it.
-3. Cynical review round 1, folded (this revision); a narrow review of the fold if the seat
-   asks for one.
+1. Met (2026-12-10): the owner answered D1 to D6, all (a) (spec.md § Owner decisions), the
+   Sol-only list, US1, US3 and US5 as drafted (§ Builders), and the sixteen approvals, as
+   written.
+2. Met (2026-12-11): 073 has landed in full and 074 is attested landed (88c61042, #583);
+   the seat re-anchored this trio on it, US5's `session.rs` cites and every shared file's
+   `merge_order` included (this revision).
+3. Met: cynical review round 1, folded; a narrow review of the fold if the seat asks for
+   one.
+4. Open: the owner's OK on this re-anchor; the seat then flips the spec.
 
 ## Outside the factory
 
@@ -413,7 +430,7 @@ after the update searches instead (FR-004).
    |---|---|---|---|
    | US1 | focus/run.rs 1.4 → 3.1, focus.rs 0.3 → 0.7, setup.rs 0.1 → 0.2, README 0.9 → 2.9, GLOSSARY 0.5 → 0.7, focus_tile_once.rs (six tests and the rig) 13.1 → 13.8, mod line 0.03, approvals 1 to 8 fourteen hunks 19.1 | 40.5 | 83 |
    | US2 | focus/run.rs 0.5 → 1.1, focus.rs 0.4 → 0.9, README 0.6 → 1.9, GLOSSARY 0.4 → 0.6, imaging_focus_tonight.rs (four tests, two rigs) 11.4 → 12.0, mod line 0.03, approvals 9 and 10 two hunks 2.7 | 19.2 | 40 |
-   | US3 | setup.rs 3.0 → 6.6, session.rs 1.2 → 2.6, focus.rs 1.4 → 3.1, focus/run.rs 0.7 → 1.5, mcp/tools.rs 0.4 → 0.9, README 0.7 → 2.2, setup_set_aside.rs (six tests and the kept rig) 12.6 → 13.2, mod line 0.03, approval 11 one hunk 1.4 | 31.5 | 65 |
+   | US3 | setup.rs 3.0 → 6.6, session.rs 1.3 → 2.9, focus.rs 1.4 → 3.1, focus/run.rs 0.7 → 1.5, mcp/tools.rs 0.4 → 0.9, README 0.7 → 2.2, setup_set_aside.rs (six tests and the kept rig) 12.6 → 13.2, mod line 0.03, approval 11 one hunk 1.4 | 31.8 | 66 |
    | US4 | setup.rs 1.5 → 3.3, focus.rs 0.7 → 1.5, focus/run.rs 0.3 → 0.7, imaging/mod.rs 0.5 → 1.1, relation.rs 0.3 → 0.7, mcp/tools.rs 0.3 → 0.7, README 0.8 → 2.6, setup_optics.rs (eight tests and the kept rig) 15.8 → 16.6, mod line 0.03, approval 12 one hunk 1.4 | 28.6 | 59 |
    | US5 | session.rs 1.2 → 2.6, relation.rs 0.6 → 1.3, setup.rs 1.4 → 3.1, README 0.6 → 1.9, setup_finder_field.rs (seven tests and the kept rig) 14.2 → 14.9, mod line 0.03 | 23.8 | 49 |
    | US6 | FocusBlock.tsx 3.6 → 5.0, StartPage.tsx 0.1 → 0.14, api.ts 0.05 → 0.07, DESIGN.md 0.5 → 0.7, design.json 0.4 → 0.56, FocusCloseUp.test.tsx (five tests) 8.35, approvals 13 to 16 six hunks 8.2 | 23.0 | 47 |
@@ -438,17 +455,17 @@ after the update searches instead (FR-004).
    US3, US4, US5), `Kept` (US1 to US4), `Window::take` (US5), `StartPage.tsx` and
    `FocusBlock.tsx` (US6).
 7. **"Passes unchanged" read from the test, not its spec** (069 US12). § Shapes cites each
-   test's own lines at 3e6745bc; approval 11 was found that way.
+   test's own lines at 88c61042; approval 11 was found that way.
 8. **Concurrent writers stay apart.** US1 and US2 (US2 on Ergo): `focus/run.rs` US1 `steps`
    (796-806), `note` (1650-1654) and the view (1838-1906), US2 the constants (35-47) and
    `focus_start` (589); `focus.rs` US1 `describe` (521-546), US2 `reference` (689-699);
-   README US1 1420-1421, 1445-1449 and 1543, US2 1461-1465 and after 1532 (eleven lines
+   README US1 1464-1465, 1489-1493 and 1587, US2 1505-1509 and after 1576 (eleven lines
    apart or more); GLOSSARY US1 242 and 258, US2 246 (three unchanged lines between);
    `imaging_focus_check.rs` US1 226 and 554-636, US2 435-446; `console/main.rs`
    `focus_tile_once` after `finder_focus_measure`, `imaging_focus_tonight` after
    `imaging_focus_star_run`. US4 (Ergo) and US5: `setup.rs` US4 375-382, 402-425, 511-514
    and 893-921, US5 76-95, 274-300, 559-569 and 805-823; `relation.rs` US4 591-595, US5
-   436-478 and 712-753; README US4 249-251 and after 747, US5 after 1369; `console/main.rs`
+   436-478 and 712-753; README US4 249-251 and after 780, US5 after 1407; `console/main.rs`
    `setup_optics` after `setup_live`, `setup_finder_field` after `setup_evidence`. Add no
    import another story also adds.
 9. **Page stories commit nothing in `dist`** (#525). US6 touches only `src`, `e2e` and the
@@ -468,7 +485,10 @@ after the update searches instead (FR-004).
   follows the new readings (spec.md § Edge Cases).
 - **The close-up's picture** is the stretched preview JPEG, cropped and drawn at a whole zoom;
   if it still reads poorly at night, the stretch is the next lever.
-- **074 not landed first**: US5's cites move; the seat re-anchors.
+- **074 landed without its US3 and US4**: Track reaches a new aim point, or after a
+  set-aside the finder camera's centre, at 015's proportional pace, capped at 10″/s only
+  once it has held its place (074 FR-003); nothing here relied on 074's gentler pace or on
+  its slow frames never read as a push.
 
 ## Builders
 
@@ -478,36 +498,38 @@ Scored on the five factors (the owner, 2026-12-05):
 |---|---|---|---|---|---|---|---|
 | US1 | 83% | the focus aid's region, record and setup filter | 8 | `focus/run.rs`, `focus.rs`, README, GLOSSARY, `imaging_focus_check.rs`, `console/main.rs` with US2 (hunks apart) | `focus/run.rs` (066) | Sol only | Sol |
 | US2 | 40% | the check's reference and exposure | 2 | the same with US1 (hunks apart) | `focus.rs` (033, 054) | either | Ergo |
-| US3 | 65% | setup state, the aim point out of use, a holder refusal | 1 | none | `setup.rs` (062, 063), `session.rs` (072, 074) | Sol only | Sol |
+| US3 | 66% | setup state, the aim point out of use, a holder refusal | 1 | none | `setup.rs` (062, 063), `session.rs` (072, 074) | Sol only | Sol |
 | US4 | 59% | a reset over kept results; setup rules | 1 | `setup.rs`, `relation.rs`, README, `console/main.rs` with US5 (hunks apart) | `setup.rs` (062) | either | Ergo |
 | US5 | 49% | the aim point Track and GoTo use; the relation's window | 0 | the same with US4 (hunks apart) | `session.rs` (072, 074) | Sol only | Sol |
 | US6 | 47% | page | 4 | none | `FocusBlock.tsx` (066), `StartPage.tsx` (063) | Ergo | Ergo |
 
-The Sol-only list, for the owner: **US1** (the largest, eight approvals across the focus aid's
-region and record; the seat's call after review finding 6); **US3** (the rule every later
-story uses: a kept aim point taken out of use and back, a refusal under a running holder);
-**US5** (the aim point Track and GoTo bring onto the target, written where 074 just changed
-it, and the relation's window). Waves: wave 1 readies US1 (Sol, declared first), US2 and US6
-(two Ergo); wave 2 US3 (Sol); wave 3 US5 (Sol) and US4 (one Ergo).
+The Sol-only list, answered by the owner on 2026-12-10 as drafted: **US1** (the largest,
+eight approvals across the focus aid's region and record; the seat's call after review
+finding 6); **US3** (the rule every later story uses: a kept aim point taken out of use and
+back, a refusal under a running holder); **US5** (the aim point Track and GoTo bring onto
+the target, written where 074's US1 changed it, and the relation's window). Waves: wave 1
+readies US1 (Sol, declared first), US2 and US6 (two Ergo); wave 2 US3 (Sol); wave 3 US5
+(Sol) and US4 (one Ergo).
 
 ## Refinement Record
 
 Drafted on 2026-12-08 by the plate-solver operator seat's spec agent against `main` at
-3e6745bc and folded the same day with cynical review round 1; nothing built or run (§ What
-was read). Writes come from the task text. Shared writes name, for the first 075 story that
-writes an existing file, the landed spec story that last wrote it on `main` (`merge_order`;
-every such spec is in `depends_on_landed`). Later stories that write a file an earlier one
-wrote follow it by `depends_on_merged` and carry no entry (US3 after US1 and US2:
-`focus.rs`, `focus/run.rs`, `setup.rs`, README, `console/main.rs`; US4 and US5 after US3:
-`setup.rs`, `session.rs`, `focus.rs`, `focus/run.rs`, `mcp/tools.rs`, README,
-`console/main.rs`). Pairs that build side by side (US1 and US2, US4 and US5) name each other
-with `disposition: concurrent`, and spec.md § Work Graph declares `concurrent_with` both
-ways. Every choice the record rests on is an owner decision or approval in spec.md, open
-until the flip.
+3e6745bc and folded the same day with cynical review round 1; re-anchored on 2026-12-11 on
+`main` at 88c61042, where 073 and 074 have landed; nothing built or run (§ What was read).
+Writes come from the task text. Shared writes name, for the first 075 story that writes an
+existing file, the landed spec story that last wrote it on `main` (`merge_order`; every such
+spec is in `depends_on_landed`). Later stories that write a file an earlier one wrote follow
+it by `depends_on_merged` and carry no entry (US3 after US1 and US2: `focus.rs`,
+`focus/run.rs`, `setup.rs`, README, `console/main.rs`; US4 and US5 after US3: `setup.rs`,
+`session.rs`, `focus.rs`, `focus/run.rs`, `mcp/tools.rs`, README, `console/main.rs`). Pairs
+that build side by side (US1 and US2, US4 and US5) name each other with
+`disposition: concurrent`, and spec.md § Work Graph declares `concurrent_with` both ways. Every choice the
+record rests on is an owner decision or approval in spec.md, answered by the owner on
+2026-12-10.
 
 ```yaml
 version: 1
-reviewed_revision: 3e6745bc7374d30220924428572afb78561f1e4f
+reviewed_revision: 88c6104295d356a929319a73913fc303dbe44867
 stories:
   US1:
     tests:
@@ -633,20 +655,20 @@ stories:
         disposition: merge_order
         reason: "075 depends_on_landed 063, whose US16 last changed setup.rs (9ef08a0e); 075's US3, US4 and US5 write it after US1"
       - path: crates/finder/README.md
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US9
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US6
         disposition: merge_order
-        reason: "075 depends_on_landed 069, whose US9 last changed README.md (a81a7261); 075's US2 writes it beside US1 (concurrent), US3 to US5 after"
+        reason: "075 depends_on_landed 074, whose US6 last changed README.md (7a4d96cb); 075's US2 writes it beside US1 (concurrent), US3 to US5 after"
       - path: GLOSSARY.md
-        other_spec: 063-console-pages-share-a-frame
-        other_story: US8
-        disposition: merge_order
-        reason: "075 depends_on_landed 063, whose US8 last changed GLOSSARY.md (2566c487); 075's US2 writes it beside US1 (concurrent)"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 072-console-tracks-here-and-serves-the-stack
+        other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US1
         disposition: merge_order
-        reason: "075 depends_on_landed 072, whose US1 last changed tests/console/main.rs (129d24b1); each later 075 story adds its own mod line"
+        reason: "075 depends_on_landed 074, whose US1 last changed GLOSSARY.md (1af209c8); 075's US2 writes it beside US1 (concurrent)"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 073-faults-stop-safely-and-say-so
+        other_story: US5
+        disposition: merge_order
+        reason: "075 depends_on_landed 073, whose US5 last changed tests/console/main.rs (36677e02); each later 075 story adds its own mod line"
       - path: crates/finder/tests/console/imaging_focus_aid.rs
         other_spec: 033-focus-reading-and-aid
         other_story: US5
@@ -748,7 +770,7 @@ stories:
         other_spec: 075-focus-knows-tonights-optics
         other_story: US1
         disposition: concurrent
-        reason: "US1 edits ## Focus at 1420-1421, 1445-1449 and 1543; US2 at 1461-1465 and after 1532"
+        reason: "US1 edits ## Focus at 1464-1465, 1489-1493 and 1587; US2 at 1505-1509 and after 1576"
       - path: GLOSSARY.md
         other_spec: 075-focus-knows-tonights-optics
         other_story: US1
@@ -817,6 +839,7 @@ stories:
         - "cargo nextest run -p finder --test console setup_"
         - "cargo nextest run -p finder --test console imaging_focus"
         - "cargo nextest run -p finder --test mcp setup_"
+        - "cargo nextest run -p finder --test motion aim_held"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -834,15 +857,15 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/session.rs
-        other_spec: 072-console-tracks-here-and-serves-the-stack
-        other_story: US3
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US6
         disposition: merge_order
-        reason: "075 depends_on_landed 072, whose US3 last changed session.rs at 3e6745bc (99aa8f92); 074 writes it before this spec builds, and the seat re-anchors on it; 075's US5 writes it after US3"
+        reason: "075 depends_on_landed 074, whose US6 last changed session.rs (7a4d96cb; its US1 wrote the aim paths US3 and US5 edit); 075's US5 writes it after US3"
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 072-console-tracks-here-and-serves-the-stack
+        other_spec: 074-track-holds-the-imaging-camera-centre
         other_story: US2
         disposition: merge_order
-        reason: "075 depends_on_landed 072, whose US2 last changed mcp/tools.rs (c6e7367c); 075's US4 writes it after US3"
+        reason: "075 depends_on_landed 074, whose US2 last changed mcp/tools.rs (0a622dae); 075's US4 writes it after US3"
       - path: crates/finder/tests/console/setup_kept.rs
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US7
@@ -986,6 +1009,7 @@ stories:
         - "cargo nextest run -p finder --test console imaging_relation"
         - "cargo nextest run -p finder --test console imaging_align"
         - "cargo nextest run -p finder --test motion centre"
+        - "cargo nextest run -p finder --test motion aim_held"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -1013,7 +1037,7 @@ stories:
         other_spec: 075-focus-knows-tonights-optics
         other_story: US4
         disposition: concurrent
-        reason: "US4 edits ## Setup checklist after 747 and the MCP list at 249-251; US5 ### The measured aim point after 1369"
+        reason: "US4 edits ## Setup checklist after 780 and the MCP list at 249-251; US5 ### The measured aim point after 1407"
       - path: crates/finder/tests/console/main.rs
         other_spec: 075-focus-knows-tonights-optics
         other_story: US4
@@ -1102,10 +1126,10 @@ stories:
         disposition: merge_order
         reason: "075 depends_on_landed 063, whose US24 last changed StartPage.tsx (16f07368)"
       - path: crates/finder/web/src/api.ts
-        other_spec: 070-image-holds-the-run-first
-        other_story: US14
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US7
         disposition: merge_order
-        reason: "075 depends_on_landed 070, whose US14 last changed api.ts (efe1f28e)"
+        reason: "075 depends_on_landed 074, whose US7 last changed api.ts (22ffaf28)"
       - path: crates/finder/web/src/components/FocusBlock.test.tsx
         other_spec: 070-image-holds-the-run-first
         other_story: US3

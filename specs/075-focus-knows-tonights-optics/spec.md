@@ -1,23 +1,25 @@
 ---
 state: draft
-depends_on_landed: ["032-imaging-solve-and-aim-point", "033-focus-reading-and-aid", "051-tools-page-focuses-either-camera", "054-focus-pause-gives-camera-back", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "074-track-holds-the-imaging-camera-centre"]
+depends_on_landed: ["032-imaging-solve-and-aim-point", "033-focus-reading-and-aid", "051-tools-page-focuses-either-camera", "054-focus-pause-gives-camera-back", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre"]
 ---
 # Drafted 2026-12-08 by the plate-solver operator seat's spec agent at the owner's ask, as
 # spec C of the seat's triage of the field night of 2026-12-07, which the owner agreed on
 # 2026-12-08 (order A, B, C, E, D, then 064), from the field night's report (N2, N3, N11,
-# N19 and the owner's repeat wish for a simple focus view). Against `main` at 3e6745bc: every
-# `path:line` here was read at 3e6745bc. Nothing was built or run: there is no probe build
-# (the owner, 2026-12-04); the field night's logs and the earlier nights' were read and
-# measured (Clarifications). 073 (spec A, flipped) and 074 (spec B, decisions answered, not
-# flipped) are not landed. This spec builds on 074's way of applying a measured aim point
-# (US5 writes the same aim paths of `session.rs`), so it lists 074 in `depends_on_landed`
-# and re-anchors on it once it lands; it builds on nothing of 073, which 074 already waits
-# for. Folded on 2026-12-08 by the same agent with the seat's decisions on cynical review
-# round 1 (0 blocker, 7 major, 13 minor, 4 C, all taken): Redo on a kept step sets aside
-# what it kept and "I changed the optics" is Redo on both steps (D2), a check judges against
-# tonight's part (D6), a tile changes nothing kept, the focus view scales its line and
-# zooms by whole preview pixels, six stories in a short chain. The owner decisions below
-# carry the seat's recommendations and are open until the flip ask.
+# N19 and the owner's repeat wish for a simple focus view). Drafted against `main` at
+# 3e6745bc and re-anchored on 2026-12-11 on `main` at 88c61042: every `path:line` here was
+# read at 88c61042. Nothing was built or run: there is no probe build (the owner,
+# 2026-12-04); the field night's logs and the earlier nights' were read and measured
+# (Clarifications). 073 (spec A) has landed in full and 074 (spec B) is attested landed
+# without its US3 and US4. This spec builds on 074's way of applying a measured aim point
+# (US5 writes the same aim paths of `session.rs`), so it lists 074 in `depends_on_landed`;
+# it lists 073, whose US5 last wrote `tests/console/main.rs`, but builds on nothing of it.
+# Folded on 2026-12-08 by the same agent with the seat's decisions on cynical review round 1
+# (0 blocker, 7 major, 13 minor, 4 C, all taken): Redo on a kept step sets aside what it
+# kept and "I changed the optics" is Redo on both steps (D2), a check judges against
+# tonight's part (D6), a tile changes nothing kept, the focus view scales its line and zooms
+# by whole preview pixels, six stories in a short chain. The owner decisions below carry the
+# seat's recommendations.
+# Answered by the owner on 2026-12-10; re-anchored on 074's landed code on 2026-12-11.
 
 # Feature Specification: Focus Knows Tonight's Optics
 
@@ -57,7 +59,7 @@ owner can use. The motor focuser (ADR-0004) and any hardware are out of scope.
     identical blocks at night, 46 to 61 px drawn from zero). The owner asked again for a view
     like the one used on two earlier nights: a live crop of the star, its size, the best so
     far and its history.
-- **The evidence at 3e6745bc** (what decides which record is compared, at what exposure,
+- **The evidence at 88c61042** (what decides which record is compared, at what exposure,
   over which region, and when a kept result counts as done):
   - The reference: tonight's part alone after a pass through focus, else the smaller of
     tonight's and the earlier nights' (`crates/finder/src/imaging/focus.rs:689-699`); a
@@ -68,7 +70,7 @@ owner can use. The motor focuser (ADR-0004) and any hardware are out of scope.
     was never passed through, so the earlier 4.60″ stayed the reference.
   - The exposure: `FOCUS_EXPOSURE_MS` 1000 (`crates/finder/src/imaging/focus/run.rs:35`)
     whenever the request names none (`crates/finder/src/imaging/focus/run.rs:589`); the
-    run's check asks with no exposure (`crates/finder/src/imaging/run/console.rs:556-560`).
+    run's check asks with no exposure (`crates/finder/src/imaging/run/console.rs:571-575`).
   - The region: a tile asked for is kept as `fixed`
     (`crates/finder/src/imaging/focus/run.rs:796-806`, `KeptRegion::fixed` at
     `crates/finder/src/imaging/focus/run.rs:800`), every later start without `find` reads
@@ -83,7 +85,7 @@ owner can use. The motor focuser (ADR-0004) and any hardware are out of scope.
     mark (`crates/finder/src/setup.rs:853-867`): the kept record stays the reference and the
     kept aim point stays in use. A kept measured aim point re-opens only at an aim reading
     more than 120″ from it (`crates/finder/src/setup.rs:274-300`); a refinement keeps the
-    aim point's first time (`crates/finder/src/session.rs:2151-2154`). Nothing compares the
+    aim point's first time (`crates/finder/src/session.rs:994-997`). Nothing compares the
     finder camera's scale with the one the aim point was set at; the aim readings carry it
     and their frame size (`crates/finder/src/imaging/relation.rs:262-267`), and only a frame
     of another size drops them (`crates/finder/src/imaging/relation.rs:439-449`).
@@ -146,30 +148,35 @@ owner can use. The motor focuser (ADR-0004) and any hardware are out of scope.
     one." Extended by FR-024 (another scale of the finder camera).
   - 066's Focus block (US9): the star's window picture and its bars become the close-up and
     the history line (FR-030, FR-031).
-- **Where this spec meets 073 and 074.** Both write some of the same files in other parts:
-  073 `crates/finder/src/session.rs` (Track's endings), the README, `crates/finder/web/src/api.ts`
-  and `crates/finder/tests/console/main.rs`; 074 `session.rs`, `crates/finder/src/mcp/tools.rs`
+- **Where this spec meets 073 and 074.** Both have landed: 073 in full, 074 without its US3
+  (dropped) and US4 (deferred) (074's Clarifications § Session 2026-12-11). They wrote some
+  of the same files in other parts: 073 `crates/finder/src/session.rs` (Track's endings and
+  restart), the README, `crates/finder/web/src/api.ts` and
+  `crates/finder/tests/console/main.rs`; 074 `session.rs`, `crates/finder/src/mcp/tools.rs`
   (`set_session`), the README, GLOSSARY.md and `api.ts`. Nothing here builds on 073. 074's
-  US1 changes how a measured aim point is applied: within 5′ at once, farther held while
-  Track is on, a Track on that starts Track applies a held one (in `start_tracking`), and
-  every change of the aim point sets `aim_changed_at` (074 FR-001, FR-002). US5 keeps the
-  finder camera's scale at exactly those five changes (a tap, a measured aim applied at once,
-  a held one applied at the first Track-off solve or at a Track on, a centring's re-take),
-  and its rule reads the aim point in force, so a held aim point at a new scale keeps
-  `line_up` open until it applies (US5-S3). 074 FR-005 keeps 032's window; FR-024 extends
-  that window's own drop rule, which 074 does not touch. **Track and the set-aside:** Redo
-  on a kept `line_up` and *I changed the optics* are not refused while Track is on, as
-  *Forget aim point* is not today: a Track that loses its aim point holds the finder
-  camera's centre instead, a step of the aim offset, which 074 reaches under its 10″/s cap
-  and 073's push hold, if a restart is under way, follows as a push rather than pulling
-  back; neither drives the mount anywhere new. Refusing would need 073's `restarting`, which
-  this spec does not depend on. Once 074 lands the seat re-anchors US5's cites (and every
-  shared file's `merge_order`) on it.
+  US1 changed how a measured aim point is applied: within 5′ at once, farther held while
+  Track is on, and a Track on that starts Track applies a held one (in `start_tracking`)
+  (074 FR-001). The three measured applications share `Values::with_measured_aim`
+  (`crates/finder/src/session.rs:991-1004`), which also sets the relation's mark (074
+  FR-002), and every change of the aim point sets `aim_changed_at`, which a centring reads
+  (074 FR-004). US5 keeps the finder camera's scale at exactly those five changes (a tap, a
+  measured aim applied at once, a held one applied at the first Track-off solve or at a
+  Track on, a centring's re-take), and its rule reads the aim point in force, so a held aim
+  point at a new scale keeps `line_up` open until it applies (US5-S3). 074 FR-005 keeps
+  032's window; FR-024 extends that window's own drop rule, which 074 does not touch.
+  **Track and the set-aside:** Redo on a kept `line_up` and *I changed the optics* are not
+  refused while Track is on, as *Forget aim point* is not today: a Track that loses its aim
+  point holds the finder camera's centre instead, a step of the aim offset, which Track
+  reaches at 015's proportional pace, capped at 10″/s once it has held its place (074
+  FR-003), and 073's push hold, if a restart is under way, follows as a push rather than
+  pulling back; neither drives the mount anywhere new. Refusing would need 073's
+  `restarting`, which this spec does not build on.
 
 ## Owner decisions
 
-Six decisions, each with the seat's recommendation first. They are open: the flip ask
-confirms them, and the trio is written to the recommendations.
+Six decisions, each with the seat's recommendation first. The owner answered all six on
+2026-12-10, each (a) as recommended; the options stay as the record, and the trio is
+written to the answers.
 
 1. **D1: what counts as "the optics changed", automatically** (US4, US5; FR-022, FR-025).
    (a) **A measured number more than 5% from the one the kept result was made with: the
@@ -178,6 +185,7 @@ confirms them, and the trio is written to the recommendations.
    observer (D2).** (b) A tighter 2%. (c) A looser 10%. **Recommendation: (a).** The
    three nights' scatter is at most 0.64% and the reducer moved the scale 61%
    (Clarifications); one tolerance for both cameras, the one the record already uses.
+   **Owner's answer (2026-12-10): (a).**
 2. **D2: Redo sets aside, and "I changed the optics"** (US3, US4; FR-012 to FR-021). (a)
    **Redo on a kept step sets aside what it kept: on `imaging_focus` the earlier nights'
    focus record (it judges nothing) and the focus region (forgotten); on `line_up` the aim
@@ -193,6 +201,7 @@ confirms them, and the trio is written to the recommendations.
    one press for a night when everything changed. A kept step in the imaging kind asks
    "Same optics as when this was kept? If not, choose I changed the optics." (FR-019), in
    `set_session_kind`'s, `setup_status`'s and Start's view of the checklist.
+   **Owner's answer (2026-12-10): (a).**
 3. **D3: the focus check's exposure** (US2; FR-008). (a) **The imaging camera's exposure in
    force when the check starts, held between 1000 ms and 10,000 ms, unless the request
    names one.** (b) The camera's exposure, unbounded. (c) A fixed 5 s. **Recommendation:
@@ -203,6 +212,7 @@ confirms them, and the trio is written to the recommendations.
    exposure's own effect is not measured. A 1 s and 5 s check pair on the next field night
    measures it (plan.md § Outside the factory). The focus aid and the Focus button keep
    their own Focus frame time.
+   **Owner's answer (2026-12-10): (a).**
 4. **D4: the focus view** (US6; FR-030 to FR-033). (a) **The focus star's part of the one
    Focus block (Tools, the Image page's Focus row and the run's focus pause all show it):
    a close-up centred on the star, its side six times the star's size held between 48
@@ -213,6 +223,7 @@ confirms them, and the trio is written to the recommendations.
    and 15 carry those words).** (b) (a) keeping the two lines. (c) (a) plus a full-screen
    view from the Focus row. **Recommendation: (a)**: one component, the Image page's
    layout (070) unchanged.
+   **Owner's answer (2026-12-10): (a).**
 5. **D5: a tile asked for** (US1; FR-001 to FR-004). (a) **A one-off reading that changes
    nothing kept: not the focus region, not noted in the focus record, not setup evidence;
    a region kept as `fixed` by an earlier console is read as none, so the next start
@@ -220,6 +231,7 @@ confirms them, and the trio is written to the recommendations.
    when the kept one is fixed (every check test that keeps a fixed region by hand would
    then search first). **Recommendation: (a)**: it reverses 033's owner decision 4 for the
    one use the field night shows; test impact in § Owner approvals 1 to 8.
+   **Owner's answer (2026-12-10): (a).**
 6. **D6: which record a check is judged against** (US2; FR-009). (a) **The newest for these
    optics: tonight's part whenever tonight has one, the earlier nights' part only with
    none.** (b) 033 FR-012 as today: tonight's alone after a pass through focus, else the
@@ -231,18 +243,22 @@ confirms them, and the trio is written to the recommendations.
    and `get_focus_reading` still show the earlier nights' part beside it; the stack's focus
    gate (068) still drops subs soft against the stack's own median; and the altitude carry
    (054) is kept.
+   **Owner's answer (2026-12-10): (a).**
 
 The Sol-only list (plan.md § Builders) is the owner's call too.
+**Owner's answer (2026-12-10): US1, US3 and US5, as drafted.**
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves the decisions above and the following. Sixteen
-approvals edit seventeen existing tests or test helpers in eleven files, each keeping its
-check's meaning or changing it only as a decision says. No golden, recorded fixture,
+Flipping this spec to `ready` approves the decisions above and the following. **Owner's
+answer (2026-12-10): all sixteen approved, as written.** Sixteen approvals edit seventeen
+existing tests or test helpers in eleven files, each keeping its check's meaning or
+changing it only as a decision says. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes, no crate or npm package is added and no proto changes. MCP:
 `set_setup_step` and `reset_setup` each gain an optional `stop` and their descriptions
-change (FR-016, FR-020); no other tool changes. Line cites are at 3e6745bc.
+change (FR-016, FR-020); no other tool changes. Line cites are at 88c61042 (no cited test
+changed since 3e6745bc).
 
 1. **A tile is read once** (US1, D5): `crates/finder/tests/console/imaging_focus_aid.rs:694-768`
    (`a_tile_fixed_by_hand_and_found_again`). From: a tile (1, 1) run keeps `fixed`, a start
@@ -785,12 +801,12 @@ size, its best so far and a history whose changes show, wherever Focus runs.
   `done` while still giving its `kept`. **Refs**: extends 062 FR-021; D2.
 - **FR-013**: `redo` on a kept `line_up` SHALL set aside the aim point: the session's aim
   point is out of use (absent from the session, its pending centring mark dropped, as
-  *Forget aim point* does), its x, y, measured mark and time are kept in `session.json`'s
-  `setup.set_aside_aim`, its aim readings are forgotten, and the step gives its `kept` from
-  them. **Refs**: extends 062 FR-021; D2.
+  *Forget aim point* does), its x, y, measured marks (032's and 074 FR-002's) and time are
+  kept in `session.json`'s `setup.set_aside_aim`, its aim readings are forgotten, and the
+  step gives its `kept` from them. **Refs**: extends 062 FR-021; D2.
 - **FR-014**: `keep` (undoing a redo, 062 FR-021) and *Start setup again* (clearing every
   redo, 062 FR-023) SHALL bring a set-aside result back: the earlier part judges again; the
-  aim point is in use again with its own time and measured mark. A new aim point (a tap, a
+  aim point is in use again with its own time and measured marks. A new aim point (a tap, a
   measured or centred one) or *Forget aim point* SHALL discard `setup.set_aside_aim`, and a
   night that joins the earlier nights' part SHALL replace a set-aside part whatever its
   size, clearing the mark.
@@ -926,8 +942,10 @@ size, its best so far and a history whose changes show, wherever Focus runs.
   (`crates/finder/src/imaging/mod.rs:47`), so the existing check tests that never set one
   run as today (plan.md § What was read).
 - The simulator's finder camera solves at 12° to 15° with the test database (10° to 30°).
-- 074 lands before this spec builds; if it does not, US5's cites stay true at 3e6745bc and
-  only the held aim point's timing (US5-S3) follows 032 FR-036 instead.
+- 074 has landed without its US3 and US4 (its Clarifications § Session 2026-12-11): a
+  measured aim point is applied as 074 FR-001 says, and Track keeps 015's proportional
+  pace, capped at 10″/s once it has held its place (074 FR-003). Nothing here relies on
+  074's US3 or US4.
 
 ## Work Graph
 
@@ -984,8 +1002,8 @@ Pairs that build side by side and share files, each in its own part (plan.md § 
 
 - **US1 and US2**: `crates/finder/src/imaging/focus/run.rs` (US1 `steps`, `note` and the
   view; US2 the constants and `focus_start`), `crates/finder/src/imaging/focus.rs` (US1
-  `describe`; US2 `reference`), `crates/finder/README.md` (US1 lines 1420-1421, 1445-1449
-  and 1543; US2 lines 1461-1465 and after 1532), `GLOSSARY.md` (US1 lines 242 and 258; US2
+  `describe`; US2 `reference`), `crates/finder/README.md` (US1 lines 1464-1465, 1489-1493
+  and 1587; US2 lines 1505-1509 and after 1576), `GLOSSARY.md` (US1 lines 242 and 258; US2
   line 246), `crates/finder/tests/console/imaging_focus_check.rs` (US1 lines 226 and
   554-636; US2 lines 435-446) and `crates/finder/tests/console/main.rs` (`focus_tile_once`
   after `finder_focus_measure`; `imaging_focus_tonight` after `imaging_focus_star_run`).
@@ -1001,7 +1019,8 @@ US6 writes only page and design files. No story writes `crates/finder/web/dist` 
 Every story is under 85% of the 64 KiB line (plan.md § Plan traps 1), the largest US1.
 
 Builders: US2, US4 and US6 carry `persona: ergo-implementer` and build on Ergo; US1, US3
-and US5 on Sol. The Sol-only list (US1, US3, US5) is the owner's call (plan.md § Builders).
+and US5 on Sol. The Sol-only list (US1, US3, US5) is the owner's, answered on 2026-12-10
+(plan.md § Builders).
 Wave 1 readies US1 (Sol, declared first), US2 and US6 (two Ergo); wave 2 US3; wave 3 US5
 (Sol) and US4 (one Ergo). An Ergo story builds beside a Sol story sharing files only where
 plan.md § Plan traps 8 shows their hunks never meet.

@@ -5,10 +5,13 @@ description: "Task list for 075-focus-knows-tonights-optics: Focus Knows Tonight
 # Tasks: Focus Knows Tonight's Optics
 
 **Prerequisites** (plan.md § Prerequisites):
-- every spec in `depends_on_landed` has landed on `main`: open (074, and 073 before it);
-- the owner decisions D1 to D6 in spec.md are answered, and the Sol-only list: open (the flip
-  ask);
-- cynical review round 1, folded: met (this revision);
+- every spec in `depends_on_landed` has landed on `main`: met (073 in full, then 074 attested
+  landed at 88c61042, #583; the trio re-anchored on it on 2026-12-11);
+- the owner decisions D1 to D6 in spec.md are answered, and the Sol-only list: met (the
+  owner, 2026-12-10: D1 to D6 (a); Sol-only US1, US3 and US5; the sixteen approvals as
+  written);
+- cynical review round 1, folded: met (2026-12-08);
+- the owner's OK on the re-anchor of 2026-12-11: open (the seat flips the spec after it);
 - no operator-staged file is needed: met (every file, fixture and setting a test uses is
   written in the test).
 
