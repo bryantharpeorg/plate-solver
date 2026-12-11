@@ -223,7 +223,7 @@ fn write_focus_file(rig_root: &Path, record: Option<&str>) {
              \"camera\":{{\"model\":\"simulated imaging camera\",\"serial\":\"SIM-0001\",\
              \"width\":1236,\"height\":822,\"pixel_um\":19.12}},\
              \"region\":{{\"col\":1,\"row\":1,\"x\":412,\"y\":274,\"width\":412,\"height\":274,\
-             \"source\":\"fixed\",\"at\":1768528000.0}}{record}}}"
+             \"source\":\"found\",\"at\":1768528000.0}}{record}}}"
         ),
     )
     .unwrap();
@@ -560,6 +560,7 @@ async fn a_check_on_far_out_tiles_reads_one_tile_for_the_time_being() {
 #[tokio::test(start_paused = true)]
 async fn the_focuser_turned_through_focus_and_back() {
     let scratch = crate::support::Scratch::new("imaging-focus-check-pass");
+    write_focus_file(&scratch.0.join("imaging"), None);
     let rig = noise_rig(&scratch.0.join("imaging"));
     wait_ready(&rig.app).await;
 
@@ -585,7 +586,7 @@ async fn the_focuser_turned_through_focus_and_back() {
         .expect("the tile measures");
     assert!(measure.stars >= 8, "{} stars", measure.stars);
 
-    let (status, view) = post_focus(&rig.app, json!({"tile": {"col": 1, "row": 1}})).await;
+    let (status, view) = post_focus(&rig.app, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let mut readings = 0;
     let steps = [3.0, 2.0, 1.0, 0.0, -1.0, -2.0, -1.0, 0.0];

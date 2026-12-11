@@ -737,13 +737,9 @@ async fn focus_region_is_retained_and_mapped_for_binning_and_roi() {
         ),
     ] {
         let rig = stand_in_rig(name, ScriptedSolver::new(), None).await;
-        let (status, answer) = support::request(
-            &rig.app,
-            "POST",
-            "/api/imaging/focus",
-            json!({"tile":{"col":1,"row":1}}),
-        )
-        .await;
+        rig.solver.measure_script.lock().unwrap().push((5, Ok(1.0)));
+        let (status, answer) =
+            support::request(&rig.app, "POST", "/api/imaging/focus", json!({"find":true})).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
         wait_get(&rig.app, |v| {
             v["focus"]["aid"]["readings"].as_u64().unwrap_or(0) >= 1
@@ -752,6 +748,7 @@ async fn focus_region_is_retained_and_mapped_for_binning_and_roi() {
         let (status, answer) =
             support::request(&rig.app, "DELETE", "/api/imaging/focus", Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
+        let before = rig.solver.measures().len();
         let view = get(&rig.app, "/api/imaging").await;
         for (key, n) in [("x", 20), ("y", 16), ("width", 20), ("height", 16)] {
             assert_eq!(view["focus"]["region"][key], n);
@@ -769,6 +766,7 @@ async fn focus_region_is_retained_and_mapped_for_binning_and_roi() {
             .solver
             .measures()
             .into_iter()
+            .skip(before)
             .filter(|(w, _)| *w == width)
             .collect();
         assert!(measures.len() >= 3, "{measures:?}");

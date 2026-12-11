@@ -672,21 +672,15 @@ async fn field_read_of_a_sparse_field_shows_the_whole_without_keeping_a_record()
     assert!(!scratch.0.join("focus.json").exists());
 }
 
-/// US5-S4: a hand-fixed region survives the star run and its field read.
-/// Oracle: the prior tile (1, 1), verdict against H(6), and H(3) within 2%.
+/// US5-S4: the field read searches again and keeps a found region.
+/// Oracle: the prior found tile (0, 0), verdict against H(6), and H(3) within 2%.
 #[tokio::test(start_paused = true)]
-async fn field_read_keeps_the_hand_fixed_tile_and_judges_against_the_old_record() {
-    let scratch = Scratch::new("focus-star-field-fixed");
+async fn field_read_searches_keeps_a_found_region_and_judges_against_the_old_record() {
+    let scratch = Scratch::new("focus-star-field-found");
     let rig = star_rig(&scratch.0);
     rig.sim.set_focus_error(6.0);
     wait_until(&rig.app, |v| v["state"] == "ready").await;
-    let (status, _) = support::request(
-        &rig.app,
-        "POST",
-        FOCUS,
-        json!({"tile": {"col": 1, "row": 1}}),
-    )
-    .await;
+    let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({"find": true})).await;
     assert_eq!(status, StatusCode::OK);
     let before = wait_until(&rig.app, |v| v["focus"]["record"]["tonight"].is_object()).await;
     assert_record(&before, 6.0);
@@ -694,16 +688,25 @@ async fn field_read_keeps_the_hand_fixed_tile_and_judges_against_the_old_record(
     assert_eq!(status, StatusCode::OK);
     rig.sim.set_focus_error(3.0);
     following(&rig).await;
-    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    let app = rig.app.clone();
+    let stopping =
+        tokio::spawn(async move { support::request(&app, "DELETE", FOCUS, json!(null)).await });
+    let field = wait_until(&rig.app, |v| {
+        v["focus"]["aid"]["field"] == true && v["settings"]["roi"]["width"] == 1236
+    })
+    .await;
+    assert_eq!(field["focus"]["aid"]["field"], true);
+    assert_eq!(field["settings"]["roi"]["width"], 1236);
+    let (status, end) = stopping.await.unwrap();
     assert_eq!(status, StatusCode::OK);
     let aid = &end["focus"]["aid"];
     assert_eq!(aid["ended_reason"], "done");
     assert_eq!(aid["field"], true);
     assert_eq!(aid["verdict"], "good");
     assert_eq!(end["focus"]["region"], before["focus"]["region"]);
-    assert_eq!(end["focus"]["region"]["source"], "fixed");
-    assert_eq!(end["focus"]["region"]["col"], 1);
-    assert_eq!(end["focus"]["region"]["row"], 1);
+    assert_eq!(end["focus"]["region"]["source"], "found");
+    assert_eq!(end["focus"]["region"]["col"], 0);
+    assert_eq!(end["focus"]["region"]["row"], 0);
     assert_record(&end, 3.0);
 }
 
@@ -749,32 +752,25 @@ fn assert_sparse_check(view: &Value) {
 }
 
 /// US6-S1: the too-sparse tile is not counted; three whole-sensor samples
-/// settle. Oracle: SparseSolver's exact 15.6 px, and the fixed region's file
+/// settle. Oracle: SparseSolver's exact 15.6 px, and the found region's file
 /// remains byte-for-byte identical, with no record noted by the check.
 #[tokio::test(start_paused = true)]
-async fn sparse_check_reads_the_whole_sensor_and_keeps_the_fixed_region() {
-    let scratch = Scratch::new("focus-star-check-fixed");
+async fn sparse_check_reads_the_whole_sensor_and_keeps_the_kept_region() {
+    let scratch = Scratch::new("focus-star-check-kept");
+    std::fs::write(scratch.0.join("focus.json"), json!({
+        "format":"imaging-focus/1",
+        "camera":{"model":"simulated imaging camera","serial":"SIM-0001","width":1236,"height":822,"pixel_um":19.12},
+        "region":{"col":1,"row":1,"x":412,"y":274,"width":412,"height":274,"source":"found","at":1768528000.0}
+    }).to_string()).unwrap();
     let rig = star_rig_with_solver(&scratch.0, Some(Arc::new(SparseSolver)));
-    wait_until(&rig.app, |v| v["state"] == "ready").await;
-    let (status, _) = support::request(
-        &rig.app,
-        "POST",
-        FOCUS,
-        json!({"tile": {"col": 1, "row": 1}}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    wait_until(&rig.app, |v| v["focus"]["aid"]["last"]["stars"] == 3).await;
-    let (status, before) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(before["focus"]["aid"].get("whole_sensor").is_none());
+    let before = wait_until(&rig.app, |v| v["state"] == "ready").await;
     let saved = std::fs::read(scratch.0.join("focus.json")).unwrap();
 
     let (status, _) = support::request(&rig.app, "POST", FOCUS, json!({"check": true})).await;
     assert_eq!(status, StatusCode::OK);
     let end = wait_until(&rig.app, |v| v["focus"]["aid"]["state"] == "ended").await;
     assert_sparse_check(&end);
-    assert_eq!(end["focus"]["region"]["source"], "fixed");
+    assert_eq!(end["focus"]["region"]["source"], "found");
     assert_eq!(end["focus"]["region"], before["focus"]["region"]);
     assert_eq!(std::fs::read(scratch.0.join("focus.json")).unwrap(), saved);
 }

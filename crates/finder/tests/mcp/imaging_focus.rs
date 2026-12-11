@@ -154,7 +154,7 @@ fn write_focus_file(root: &Path, px: f64) {
              \"camera\":{{\"model\":\"simulated imaging camera\",\"serial\":\"SIM-0001\",\
              \"width\":1236,\"height\":822,\"pixel_um\":19.12}},\
              \"region\":{{\"col\":1,\"row\":1,\"x\":412,\"y\":274,\"width\":412,\"height\":274,\
-             \"source\":\"fixed\",\"at\":1768528000.0}},\
+             \"source\":\"found\",\"at\":1768528000.0}},\
              \"record\":{{\"tonight\":{{\"px\":{px},\"at\":1768528000.0,\"since\":1768528000.0}}}}}}"
         ),
     )

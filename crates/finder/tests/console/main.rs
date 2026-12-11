@@ -18,6 +18,7 @@ mod databases;
 mod finder_focus_aid;
 mod finder_focus_hold;
 mod finder_focus_measure;
+mod focus_tile_once;
 mod freshness;
 mod imaging;
 mod imaging_abort_silent;
