@@ -37,16 +37,18 @@ test("US9-S3: Focus follows a star within a phone's width by day and by night", 
     const focus = page.getByRole("region", { name: "Focus", exact: true });
     const start = focus.getByRole("button", { name: "Focus", exact: true });
     await expect(start).toBeVisible({ timeout: 15_000 });
+    const preview = page.waitForResponse(
+      (response) => /\/api\/imaging\/frames\/\d+\/preview\.jpg$/.test(response.url()) && response.ok(),
+      { timeout: 30_000 },
+    );
     await start.click({ timeout: 15_000 });
-    const window = focus.getByRole("img", { name: /^The focus star's window, imaging frame \d+$/ });
+    const closeUp = focus.getByRole("img", { name: /^The focus star close up, imaging frame \d+$/ });
     await Promise.all([
       expect(focus.getByRole("status")).toHaveText(/^The focus star ·/, { timeout: 30_000 }),
       expect(focus.getByText(/^\d+\.\d{2} px$/)).toBeVisible({ timeout: 30_000 }),
-      expect(window).toBeVisible({ timeout: 30_000 }),
+      expect(closeUp).toBeVisible({ timeout: 30_000 }),
     ]);
-    await expect
-      .poll(() => window.evaluate((image: HTMLImageElement) => image.naturalWidth), { timeout: 15_000 })
-      .toBeGreaterThan(0);
+    await preview;
     await page.evaluate(() => document.fonts.ready);
     const day = await page.screenshot({ fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412);

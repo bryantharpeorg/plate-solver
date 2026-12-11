@@ -390,7 +390,7 @@ function ResetActions({
     setMessage(null);
     setError(null);
     try {
-      if (what === "setup" || what === "aim_point") {
+      if (what === "setup" || what === "aim_point" || what === "optics") {
         const view = await postSetupReset(what);
         if (view) show(view);
       } else if (what === "night" || what === "fixed") {

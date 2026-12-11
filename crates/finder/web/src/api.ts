@@ -122,7 +122,7 @@ export async function postSetupStep(
 }
 
 /** A setup reset answers the view under setup, or null; a refusal throws its error. */
-export async function postSetupReset(what: "setup" | "aim_point"): Promise<SetupView | null> {
+export async function postSetupReset(what: "setup" | "aim_point" | "optics"): Promise<SetupView | null> {
   const response = await fetch("/api/setup/reset", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -823,6 +823,9 @@ export interface ImagingFocusAid {
   state: "starting" | "finding" | "running" | "ended";
   check: boolean;
   stage?: "rough" | "fine";
+  // The one-off tile this run reads, if asked for one (075 US1); the page names
+  // it in place of the kept region's line (075 US6).
+  tile?: { col: number; row: number };
   rough_frame?: number;
   star?: FocusStar;
   field?: boolean;
