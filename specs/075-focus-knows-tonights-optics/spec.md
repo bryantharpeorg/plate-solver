@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["032-imaging-solve-and-aim-point", "033-focus-reading-and-aid", "051-tools-page-focuses-either-camera", "054-focus-pause-gives-camera-back", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre"]
 ---
 # Drafted 2026-12-08 by the plate-solver operator seat's spec agent at the owner's ask, as
