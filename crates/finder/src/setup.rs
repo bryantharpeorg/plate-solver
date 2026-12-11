@@ -244,7 +244,7 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 .focus
                 .as_ref()
                 .and_then(|focus| focus.aid.as_ref())
-                .filter(|aid| aid.since >= focus_after)
+                .filter(|aid| aid.since >= focus_after && aid.tile.is_none())
             {
                 match aid.verdict {
                     Some("good" | "slightly_soft") => {

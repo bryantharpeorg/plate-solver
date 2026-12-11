@@ -1461,10 +1461,9 @@ unhelpful star.
 An observer's **Stop focus aid** while Fine waits for the field read: one
 search of the whole sensor for the sharpest tile, then that focus region read
 until settled, judged against the focus record and noted in it, as the focus
-aid notes a settled reading. A region fixed by hand is read as it stands,
-without a search. On a sparse field with no suitable tile, a measurable whole
-frame is shown with its size and star count, with no verdict, record or region
-kept; far-out tiles give no reading. The field read ends `done` and puts the
+aid notes a settled reading. On a sparse field with no suitable tile, a
+measurable whole frame is shown with its size and star count, with no verdict,
+record or region kept; far-out tiles give no reading. The field read ends `done` and puts the
 camera's settings back. A stop while Rough reads no field and ends `stopped`;
 a second stop during the field read stops it. An imaging run's focus pause
 also follows a focus star, but closing that pause reads no field and changes
@@ -1488,10 +1487,11 @@ region, the part of the sensor the console reads while focusing: the optical
 axis rarely lands in the middle of the sensor, and the stars are smallest
 where it lands. Without `star`, `POST /api/imaging/focus` with `find`, or with
 no focus region kept, takes one whole-sensor imaging frame, measures the nine tiles and keeps
-the sharpest; `tile` (`{col, row}`, each 0 to 2) fixes one by hand, which needs
-no whole-sensor frame. The region is kept in `focus.json` and reused by the
-next start. Far out of focus, where no tile can be measured, the aid reads the
-far-out tile with the smallest size for the time being and shows its rough
+the sharpest; `tile` (`{col, row}`, each 0 to 2) reads that tile for this run only
+and changes nothing kept: no whole-sensor frame, no region, no record and no setup
+evidence, its readings judged and shown. The found region is kept in `focus.json`
+and reused by the next start. Far out of focus, where no tile can be measured,
+the aid reads the far-out tile with the smallest size for the time being and shows its rough
 size, keeps no region, and looks for the sharpest tile again at its first
 settled reading; sizes above the limit are rough, so such a tile is only a
 place to read a number to turn the focuser by.
@@ -1584,7 +1584,7 @@ default focus exposure, and the cure is a longer one (`exposure_ms`, the
 page's Focus frame time) or focusing on a richer field nearby first and coming
 back. `cadence_ms` is how long one reading takes, and a forwarding limit makes
 it much longer, so clear the limit while focusing. Once focus is close, the
-field read finds the sharpest tile again unless the region was fixed by hand.
+field read finds the sharpest tile again.
 The API's `find` also searches again after a change of telescope or collimation.
 
 ## Finder alignment
