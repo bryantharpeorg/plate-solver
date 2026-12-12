@@ -20,7 +20,8 @@ depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "
 # arcseconds of sky; three owner approvals edit landed tests.
 # The owner, 2026-12-11: all five stories stay in, US1 (automatic gain) included.
 # The owner, 2026-12-12: D1 (a), D2 (c) with the limit (a'), D3 (a), D4 (a), D5 (a), the
-# Sol-only list (US1) and approvals 1 to 3, as recommended.
+# Sol-only list (US1), the Ergo-beside-Sol exception (plan.md § Builders) and approvals 1 to
+# 3, as recommended.
 
 # Feature Specification: Small Faults Need No Hand
 
@@ -273,7 +274,8 @@ seat's reading or a clear case it decided.
 
 The Sol-only list (plan.md § Builders) is the owner's call too, and so is the one exception
 plan.md § Builders names to the rule that an Ergo story does not build beside one that writes
-the same files. **Owner's answer (2026-12-12): the Sol-only list is US1, as drafted.**
+the same files. **Owner's answer (2026-12-12): the Sol-only list is US1, as drafted, and the
+exception is allowed.**
 
 ## Owner approvals
 

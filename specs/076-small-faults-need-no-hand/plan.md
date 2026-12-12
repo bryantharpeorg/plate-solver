@@ -508,7 +508,7 @@ beside one that writes the same files. Here US4 (Ergo) builds beside US2 and US3
 apart and add no import (traps 8 and 11), so a git conflict is unlikely, and an edge to keep
 them apart would serialise five independent fixes for less than it saves. The flip ask carries
 this exception; without it, US4 waits for US2 and US3 and US5 for US1 (edges with nothing
-carried).
+carried). **Owner's answer (2026-12-12): allowed.**
 
 ## Prerequisites before this spec is flipped to `ready`
 
