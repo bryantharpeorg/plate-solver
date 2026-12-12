@@ -162,6 +162,26 @@ fallback is a fixed longer exposure set in Setup, such as the 3000 ms at gain 16
 that solved on a dark night. The drawn sky treats gain as noiseless; its star counts
 are not a promise for a real camera.
 
+**Washed-out frames.** A frame whose median sample is 192 or more is washed out.
+The scope node reads the median of all 8-bit samples, the least value at or under
+which at least half lie, before passing the pixels on. Whatever the star count,
+automatic control halves gain first when it is above the camera's least; if gain
+is fixed or already at its least, it halves automatic exposure instead. Neither
+falls below the camera's least. Below 192, the usual star-count step holds the
+25 to 40 band, raises exposure before gain, and lowers gain before exposure,
+using (30 / star count) to the power 0.7, held to a quarter to four times (zero
+stars counts as one). It raises neither control while the median is 128 or more,
+and raises by at most 1.1 times a frame while the median is over 32.
+Decreases follow the usual step whatever the background. Each answer uses only
+that frame and the settings; no state is kept between frames. A value the console
+fixed, including an observer's override or the finder camera's focus aid's hold,
+is never moved, even if the frame was taken at a different value. Each halving
+is journalled, for example `finder camera washed out: gain 100 -> 50` or
+`finder camera washed out: exposure 1000 ms -> 500 ms`, with values rounded to a
+tenth; a frame that moves nothing journals nothing. This median rule differs
+from the white frame in § Bright stars, which counts saturated pixels to decide
+whether to set aside the saturated-star pass; detection itself is unchanged.
+
 **Finding the value.** On a dark night, tune on the Pi the node will observe with,
 and retune if that changes. Leave the floor unset, use the node's observing mode
 (such as `mode = "1296x972"`; `auto` takes the camera's first listed mode), and keep
