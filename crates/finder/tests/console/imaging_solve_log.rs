@@ -279,7 +279,7 @@ async fn missing_program_removes_the_failed_log() {
 struct LoggingSolver {
     simulated: imaging::simulated::SimulatedSolver,
     calls: AtomicUsize,
-    long: bool,
+    log: Vec<u8>,
 }
 
 impl ImagingSolver for LoggingSolver {
@@ -289,14 +289,7 @@ impl ImagingSolver for LoggingSolver {
     fn solve(&self, frame: SolveFrame, hint: SolveHint) -> SolveFuture<'_> {
         Box::pin(async move {
             if self.calls.fetch_add(1, Ordering::Relaxed) == 0 {
-                let text = if self.long {
-                    let text = format!("{LOG_TEXT}{}", "0123456789\n".repeat(1200));
-                    assert_eq!(text.len(), 13_226);
-                    text
-                } else {
-                    LOG_TEXT.to_owned()
-                };
-                std::fs::write(frame.path.with_extension("solve.log"), text).unwrap();
+                std::fs::write(frame.path.with_extension("solve.log"), &self.log).unwrap();
                 Err(SolveError::NotSolved { detail: None })
             } else {
                 self.simulated.solve(frame, hint).await
@@ -329,7 +322,7 @@ struct Rig {
     root: PathBuf,
 }
 
-fn rig(root: &Path, long: bool, silent: bool) -> Rig {
+fn rig(root: &Path, log: Option<Vec<u8>>) -> Rig {
     let sim = Simulator::new(
         live::DB.clone(),
         Site::default(),
@@ -337,14 +330,13 @@ fn rig(root: &Path, long: bool, silent: bool) -> Rig {
     );
     sim.connect_mount(SimMount::new(sim.clock().clone()));
     sim.push_to(50.0, 120.0);
-    let solver: Arc<dyn ImagingSolver> = if silent {
-        Arc::new(SilentSolver)
-    } else {
-        Arc::new(LoggingSolver {
+    let solver: Arc<dyn ImagingSolver> = match log {
+        Some(log) => Arc::new(LoggingSolver {
             simulated: imaging::simulated::SimulatedSolver::new(sim.clone()),
             calls: AtomicUsize::new(0),
-            long,
-        })
+            log,
+        }),
+        None => Arc::new(SilentSolver),
     };
     let node = Arc::new(
         SimNode::new(sim.clone(), "test-token", Default::default())
@@ -466,7 +458,10 @@ fn assert_in_order(text: &str, parts: &[&str]) {
 #[tokio::test(start_paused = true)]
 async fn failed_view_and_sidecar_carry_the_log() {
     let scratch = Scratch::new("solve-log-s5");
-    let rig = rig(&scratch.0.join("imaging"), false, false);
+    let rig = rig(
+        &scratch.0.join("imaging"),
+        Some(LOG_TEXT.as_bytes().to_vec()),
+    );
     failed_route(&rig).await;
 }
 
@@ -474,7 +469,10 @@ async fn failed_view_and_sidecar_carry_the_log() {
 #[tokio::test(start_paused = true)]
 async fn solved_view_and_sidecar_omit_the_log() {
     let scratch = Scratch::new("solve-log-s6");
-    let rig = rig(&scratch.0.join("imaging"), false, false);
+    let rig = rig(
+        &scratch.0.join("imaging"),
+        Some(LOG_TEXT.as_bytes().to_vec()),
+    );
     failed_route(&rig).await;
     let frame = saved_frame(&rig).await;
     assert_eq!(frame["frame"]["id"], 2);
@@ -492,7 +490,10 @@ async fn solved_view_and_sidecar_omit_the_log() {
 #[tokio::test(start_paused = true)]
 async fn mcp_failure_carries_the_short_log() {
     let scratch = Scratch::new("solve-log-s7");
-    let rig = rig(&scratch.0.join("imaging"), false, false);
+    let rig = rig(
+        &scratch.0.join("imaging"),
+        Some(LOG_TEXT.as_bytes().to_vec()),
+    );
     saved_frame(&rig).await;
     let result = mcp_solve(&rig).await;
     let text = error_text(&result);
@@ -517,7 +518,9 @@ async fn mcp_failure_carries_the_short_log() {
 #[tokio::test(start_paused = true)]
 async fn mcp_failure_cuts_a_long_log_at_a_line_end() {
     let scratch = Scratch::new("solve-log-s8");
-    let rig = rig(&scratch.0.join("imaging"), true, false);
+    let log = format!("{LOG_TEXT}{}", "0123456789\n".repeat(1200));
+    assert_eq!(log.len(), 13_226);
+    let rig = rig(&scratch.0.join("imaging"), Some(log.into_bytes()));
     saved_frame(&rig).await;
     let result = mcp_solve(&rig).await;
     let text = error_text(&result);
@@ -543,7 +546,7 @@ async fn mcp_failure_cuts_a_long_log_at_a_line_end() {
 #[tokio::test(start_paused = true)]
 async fn silent_solver_omits_the_log_and_keeps_the_exact_error() {
     let scratch = Scratch::new("solve-log-s9");
-    let rig = rig(&scratch.0.join("imaging"), false, true);
+    let rig = rig(&scratch.0.join("imaging"), None);
     saved_frame(&rig).await;
     let view = route_solve(&rig).await;
     assert_eq!(view["solve"]["state"], "failed");
@@ -565,5 +568,123 @@ fn readme_explains_the_log_and_its_lifetime() {
         "cut at 8192 bytes",
     ] {
         assert!(readme.contains(words), "README missing {words:?}");
+    }
+}
+
+/// FR-006: every post-spawn failure keeps stdout, stderr and the answer, even
+/// empty or missing, and adds a final newline to each stream when needed.
+#[tokio::test]
+async fn other_solver_failures_keep_all_three_streams() {
+    for (code, ini, reason) in [
+        ("2", Some("PLTSOLVD=F"), "too_few_stars"),
+        ("32", Some("PLTSOLVD=F"), "no_database"),
+        ("16", Some("PLTSOLVD=F"), "failed"),
+        ("7", Some("PLTSOLVD=F"), "failed"),
+        ("0", Some("PLTSOLVD=F"), "failed"),
+        ("0", Some(""), "failed"),
+        ("0", None, "failed"),
+    ] {
+        let scratch = Scratch::new("solve-log-errors");
+        let mut files = vec![("reply.stdout", "solver output")];
+        if let Some(ini) = ini {
+            files.push(("reply.ini", ini));
+        }
+        let solver = stub(&scratch.0, code, &files);
+        // The same stub with an error stream too, deliberately without a newline.
+        std::fs::write(
+            scratch.0.join("stub"),
+            STUB.replace("exit ", "printf 'solver warning' >&2\nexit "),
+        )
+        .unwrap();
+        let (frame, _) = test_frame(&scratch.0, "frame.fits", 64, 48, None);
+        let error = solver
+            .solve(frame, SolveHint::whole_sky())
+            .await
+            .unwrap_err();
+        assert_eq!(error.reason(), reason);
+        let ini = ini.filter(|text| !text.is_empty()).unwrap_or("(none)");
+        assert_eq!(std::fs::read_to_string(scratch.0.join("frame.solve.log")).unwrap(),
+            format!("standard output:\nsolver output\nerror output:\nsolver warning\nframe.ini:\n{ini}\n"));
+        assert_work_empty(&scratch.0);
+    }
+}
+
+/// FR-006: unreadable input or an unwritable work folder removes the old log
+/// before attempting to start the program, and writes no replacement.
+#[tokio::test]
+async fn early_failures_clear_the_old_log() {
+    for bad_work in [false, true] {
+        let scratch = Scratch::new("solve-log-early");
+        let mut solver = failed_stub(&scratch.0);
+        let (frame, _) = test_frame(&scratch.0, "frame.fits", 64, 48, None);
+        fail(&solver, &frame).await;
+        let prefix = if bad_work {
+            let work = scratch.0.join("not-a-folder");
+            std::fs::write(&work, "a file").unwrap();
+            solver = AstapSolver::new(AstapConfig {
+                program: scratch.0.join("stub"),
+                database_name: "d50".into(),
+                database_dir: None,
+                work_dir: work,
+            });
+            "the imaging solver's work folder could not be written"
+        } else {
+            std::fs::remove_file(&frame.path).unwrap();
+            "the imaging frame could not be read"
+        };
+        let error = solver
+            .solve(frame, SolveHint::whole_sky())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, SolveError::Failed(ref words) if words.starts_with(prefix)),
+            "{error:?}"
+        );
+        assert!(!scratch.0.join("frame.solve.log").exists());
+        assert_work_empty(&scratch.0);
+    }
+}
+
+/// FR-006: star measures neither replace a solve log nor write a new one.
+#[tokio::test]
+async fn measuring_stars_leaves_solve_logs_alone() {
+    let scratch = Scratch::new("solve-log-measure");
+    let solver = failed_stub(&scratch.0);
+    let (frame, _) = test_frame(&scratch.0, "frame.fits", 64, 48, None);
+    fail(&solver, &frame).await;
+    std::fs::write(scratch.0.join("reply.stdout"), "HFD_MEDIAN=2.5\nSTARS=6\n").unwrap();
+    let measure = solver.measure(frame.clone(), None).await.unwrap();
+    assert_eq!(measure.stars, 6);
+    assert_eq!(measure.half_flux_px, 2.5);
+    let log = frame.path.with_extension("solve.log");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), FAILED_LOG);
+    std::fs::remove_file(&log).unwrap();
+    solver.measure(frame, None).await.unwrap();
+    assert!(!log.exists());
+    assert_work_empty(&scratch.0);
+}
+
+/// FR-009: exactly 8192 bytes is whole, even without a final newline. A longer
+/// log with no line end contributes no partial line. A UTF-8 character across
+/// the boundary cannot panic or leak a partial line; an unreadable log falls
+/// back to the error words alone.
+#[tokio::test(start_paused = true)]
+async fn mcp_respects_the_byte_boundary_and_unreadable_logs() {
+    let prefix =
+        format!("the imaging solver found no solution\nthe imaging solver's log: {LOG_NAME}\n");
+    let marker = "the imaging solver's log is cut at 8192 bytes";
+    let exact = "x".repeat(8192);
+    let utf8 = format!("{LOG_TEXT}{}é\n", "x".repeat(8165));
+    for (log, expected) in [
+        (exact.as_bytes().to_vec(), format!("{prefix}{exact}")),
+        (vec![b'x'; 8193], format!("{prefix}{marker}")),
+        (utf8.into_bytes(), format!("{prefix}{LOG_TEXT}{marker}")),
+        (vec![0xff], "the imaging solver found no solution".into()),
+    ] {
+        let scratch = Scratch::new("solve-log-boundary");
+        let rig = rig(&scratch.0.join("imaging"), Some(log));
+        saved_frame(&rig).await;
+        let result = mcp_solve(&rig).await;
+        assert_eq!(error_text(&result), expected);
     }
 }

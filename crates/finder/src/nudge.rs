@@ -425,6 +425,7 @@ mod tests {
             warning: None,
             took_ms: None,
             file: None,
+            log: None,
             reason: None,
             error: None,
             detail: None,

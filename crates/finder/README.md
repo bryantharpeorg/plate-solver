@@ -142,8 +142,11 @@ page's tools below):
 - `solve_imaging_frame` takes no arguments, does what
   `POST /api/imaging/solve` does, waits until the solve ends and answers the
   imaging view with the solve; a refusal or a failed solve answers a tool error
-  with the route's or the solve's own words. On a console that takes no imaging
-  frames it answers `this console takes no imaging frames` at once.
+  with the route's or the solve's own words. When a failed solve has a readable
+  log, it adds `the imaging solver's log: <log>` and the log's text, up to 8192
+  bytes, cut at a line end and marked `the imaging solver's log is cut at 8192 bytes`
+  when longer. On a console that takes no imaging frames it answers
+  `this console takes no imaging frames` at once.
 - `get_focus_reading` takes no arguments and reads the focus reading: the
   focus region, the focus record, and the reading, best, trend and verdict of
   the focus aid or the last focus check. Without imaging, while the camera is
@@ -1335,6 +1338,15 @@ under a `.part` name and renamed over any earlier one, with `format`, `frame`,
 `solver`, `requested_at`, `hint`, `solved`, `took_ms` and the solve's numbers or
 the failure's `reason`, `error` and `detail`. The imaging frame's file is never
 touched.
+
+A failed ASTAP solve keeps the imaging solver's standard output, error output
+and `.ini` beside the imaging frame as `frames/<UTC date>/<id>.solve.log`, a few
+kilobytes each, until a later solve of that frame or until removed by hand.
+The log stays even when the console removes the imaging frame. Each solve first
+removes that frame's old log; a solved solve, or a failure before the program
+starts, leaves no new log. A failed solve's view and sidecar carry `log`, its
+path relative to the imaging folder, when the log exists. Read it there or call
+`solve_imaging_frame` through MCP to receive it after the solve's error words.
 
 The five reasons a solve fails, with the message the page shows for each:
 `not_solved`, `the imaging solver found no solution`; `too_few_stars`, `the
