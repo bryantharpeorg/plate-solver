@@ -513,9 +513,9 @@ carried).
 ## Prerequisites before this spec is flipped to `ready`
 
 1. 074 and 075 have landed on `main`, and the seat has re-anchored on them (§ Where 076
-   meets): met on 2026-12-12 at a228e0c1, but for 075's `state: landed` attestation, in a seat
-   PR: open until it merges (until then `ergane spec validate` reports 075 as dangling).
-2. The owner answers D1 to D5 (spec.md § Owner decisions) and the Sol-only list.
+   meets): met on 2026-12-12 at a228e0c1; 075's `state: landed` attestation is seat PR #592.
+2. The owner answers D1 to D5 (spec.md § Owner decisions) and the Sol-only list: met
+   (2026-12-12, as recommended; the Sol-only list is US1).
 3. Cynical review round 1, folded: met (2026-12-10, the seat's decisions on its 13 findings
    and 3 lens-C notes).
 

@@ -19,6 +19,8 @@ depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "
 # numbers; D2 now recommends shortening an ask that would trail, with the limit in
 # arcseconds of sky; three owner approvals edit landed tests.
 # The owner, 2026-12-11: all five stories stay in, US1 (automatic gain) included.
+# The owner, 2026-12-12: D1 (a), D2 (c) with the limit (a'), D3 (a), D4 (a), D5 (a), the
+# Sol-only list (US1) and approvals 1 to 3, as recommended.
 
 # Feature Specification: Small Faults Need No Hand
 
@@ -203,6 +205,7 @@ seat's reading or a clear case it decided.
    solves, so no GoTo correction, no alignment pairs and no finder input to Track. In every
    option overrides stay as they are: "auto never changes an override" (013 FR-015's second
    sentence, kept).
+   **Owner's answer (2026-12-12): (a).**
 2. **D2: how the finder alignment keeps its stars round** (US4; FR-014 to FR-017). The
    trail limit is the exposure in which the sky drifts the limit's arcseconds with Track off
    at the declination of the finder camera's latest live solve; the default stays 500 ms,
@@ -227,6 +230,7 @@ seat's reading or a clear case it decided.
    8.8″ of sky, 16 sensor pixels at 0.547″ a pixel; (b') 16.4″, 30 sensor pixels there (050's
    slowest solve). **Recommendation: (a')**, a margin under 050's 30 pixels that still clears
    the default's own 7.5″ at the equator.
+   **Owner's answer (2026-12-12): (c), with the limit (a').**
 3. **D3: where the imaging solver's log is kept, for how long, and how it is reached** (US2;
    FR-006 to FR-010). (a) **Beside the frame, as `frames/<UTC date>/<id>.solve.log`: each
    ASTAP solve of a frame first removes that frame's log, and writes one only when it ends
@@ -243,6 +247,7 @@ seat's reading or a clear case it decided.
    did not solve. Removing the log first means a solve that fails before ASTAP starts (the
    frame unreadable, the work folder unwritable) never reports an earlier run's log as its
    own.
+   **Owner's answer (2026-12-12): (a).**
 4. **D4: Stop's reply always carries `acknowledged`** (US3; FR-011 to FR-013). (a) **Yes:
    `{"stopped":true,"acknowledged":true}` when the scope node answered or there is no scope
    link, `{"stopped":true,"acknowledged":false}` otherwise (unchanged), from `POST /api/stop`,
@@ -255,6 +260,7 @@ seat's reading or a clear case it decided.
    mechanical places in 7 test files) and reverses 017 decision 1, which was chosen to spare
    those pins. (b) costs nothing: no test edit, 017's decision kept, and every caller that
    reads the descriptions is served; it asks each client to read an absent key as true.
+   **Owner's answer (2026-12-12): (a).**
 5. **D5: the firmware note** (US5; FR-018 to FR-020). (a) **Firmware 2.09 draws no warning
    and one note, journalled as `mount info: motor firmware 2.09 is the newest firmware
    Sky-Watcher lists for Skyliner GoTo Dobsonian boards`; every other firmware keeps today's
@@ -263,15 +269,17 @@ seat's reading or a clear case it decided.
    newest Sky-Watcher lists for a board; other 2.x boards are unknown, and the warning's basis
    is weak but not disproved for them. The note states a fact about Sky-Watcher's list, not a
    claim about the board that reports 2.09.
+   **Owner's answer (2026-12-12): (a).**
 
 The Sol-only list (plan.md § Builders) is the owner's call too, and so is the one exception
 plan.md § Builders names to the rule that an Ergo story does not build beside one that writes
-the same files.
+the same files. **Owner's answer (2026-12-12): the Sol-only list is US1, as drafted.**
 
 ## Owner approvals
 
 Flipping this spec to `ready` approves the decisions above and the following. Three approvals
-edit existing tests, keeping every check's meaning. No golden, recorded fixture,
+edit existing tests, keeping every check's meaning. The owner approved 1 to 3 as written on
+2026-12-12. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes, no crate is added and no proto changes. No MCP tool changes its
 arguments; the descriptions of `stop` and `stop_all` change (US3). Line cites are at

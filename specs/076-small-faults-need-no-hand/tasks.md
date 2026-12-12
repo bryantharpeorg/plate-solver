@@ -6,10 +6,9 @@ description: "Task list for 076-small-faults-need-no-hand: Small Faults Need No 
 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at a228e0c1, where the seat
-  re-anchored on 074 and 075 (2026-12-12), but for 075's `state: landed` attestation, in a
-  seat PR: open until it merges;
-- the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: open (the flip
-  ask);
+  re-anchored on 074 and 075 (2026-12-12); 075's `state: landed` attestation is seat PR #592;
+- the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: met
+  (2026-12-12, as recommended; the Sol-only list is US1);
 - cynical review round 1, folded: met (2026-12-10);
 - no operator-staged file is needed: met (every fixture, stub and test solver a test uses is
   written in the test).
