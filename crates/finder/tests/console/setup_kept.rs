@@ -443,9 +443,9 @@ async fn a_kept_focus_record_can_be_redone_and_contrary_focus_requires_a_new_rea
     );
     // Replaying the same successful aid cannot satisfy a later redo.
     tokio::time::sleep(Duration::from_secs(1)).await;
+    ok(&app, "DELETE", "/api/imaging/focus", Value::Null).await;
     let redo = act(&app, "imaging_focus", "redo").await;
     assert_eq!(step(&redo, "imaging_focus")["state"], "not_done");
-    ok(&app, "DELETE", "/api/imaging/focus", Value::Null).await;
     ok(&app, "POST", "/api/sim/focus", json!({"focus_error":3})).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     ok(&app, "POST", "/api/imaging/focus", json!({"check":true})).await;

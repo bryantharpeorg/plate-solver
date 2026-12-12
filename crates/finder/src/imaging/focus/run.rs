@@ -151,6 +151,9 @@ pub struct SizeAt {
     pub at: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alt_deg: Option<f64>,
+    /// The earlier part is kept but out of use after Redo (075 FR-012).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub set_aside: bool,
 }
 
 /// The aid's part of the focus view (FR-029): the latest run, running or ended,
@@ -1725,6 +1728,25 @@ fn check_ends(imaging: &Arc<Imaging>, settled: bool, unmeasurable: bool) -> bool
 }
 
 impl Imaging {
+    /// Set aside the earlier focus record and forget the kept region on Redo
+    /// (075 FR-012). The caller stops any imaging holder first.
+    pub fn set_aside_focus(&self) {
+        let mut held = self.state.lock().expect("imaging state");
+        held.focus.kept.region = None;
+        held.focus.kept.set_aside_earlier();
+    }
+
+    /// Restore the earlier focus record on Keep or Start setup again
+    /// (075 FR-014). The forgotten region stays forgotten.
+    pub fn restore_focus(&self) {
+        self.state
+            .lock()
+            .expect("imaging state")
+            .focus
+            .kept
+            .restore_earlier();
+    }
+
     /// The words of a put-back that failed, while the region the aid could not
     /// take back is still in force (054); 041's region refusal names it.
     pub(in crate::imaging) fn focus_left(&self) -> Option<String> {
@@ -1817,10 +1839,11 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
         .map(|scale| scale.arcsec_per_px);
     let record = held.focus.kept.record(now, measured);
     let altitudes = held.focus.kept.altitudes(now, measured);
-    let sized = |mark: Mark, alt_deg: Option<f64>| SizeAt {
+    let sized = |mark: Mark, alt_deg: Option<f64>, set_aside: bool| SizeAt {
         value: mark.px * s,
         at: mark.at,
         alt_deg,
+        set_aside,
     };
     // The region is the tile a running aid reads for the time being, shown as
     // `provisional`, in place of the kept one; without one, the kept region
@@ -1870,8 +1893,12 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
         arcsec_per_px: shown,
         region,
         record: (record.tonight.is_some() || record.earlier.is_some()).then_some(RecordOut {
-            tonight: record.tonight.map(|mark| sized(mark, altitudes.tonight)),
-            earlier: record.earlier.map(|mark| sized(mark, altitudes.earlier)),
+            tonight: record
+                .tonight
+                .map(|mark| sized(mark, altitudes.tonight, false)),
+            earlier: record
+                .earlier
+                .map(|mark| sized(mark, altitudes.earlier, held.focus.kept.earlier_set_aside())),
         }),
         aid: held.focus.run.as_ref().map(|run| AidView {
             state: run.lifecycle,

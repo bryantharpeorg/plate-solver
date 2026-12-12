@@ -773,7 +773,11 @@ nothing, and answers 409 while an imaging run, the stack, the focus aid or the
 finder alignment runs unless `stop` is true.
 
 `POST /api/setup/steps/{id}` takes `skip`, `unskip`, `keep` or `redo` for a step,
-and `push_to_only` or `with_mount` for `equipment`.
+and `push_to_only` or `with_mount` for `equipment`. It also takes an optional
+`stop` boolean beside `action`.
+`redo` on a kept `imaging_focus` or `line_up` sets aside what it kept until
+`keep`, *Start setup again* or tonight's result; it answers 409 while an imaging
+run, the stack, the focus aid or the finder alignment runs unless `stop` is true.
 
 `POST /api/setup/reset` takes `setup` (*Start setup again*: every step judged
 again, clearing nothing) or `aim_point` (*Forget aim point*: the aim point and

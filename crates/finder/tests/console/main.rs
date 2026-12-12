@@ -85,6 +85,7 @@ mod setup_evidence;
 mod setup_kept;
 mod setup_kind;
 mod setup_live;
+mod setup_set_aside;
 mod setup_solving;
 mod setup_solving_record;
 mod setup_steps;

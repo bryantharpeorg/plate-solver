@@ -326,6 +326,7 @@ struct SessionKindArguments {
 struct SetupStepArguments {
     step: String,
     action: String,
+    stop: Option<bool>,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -1695,17 +1696,22 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Act on one step of the setup checklist, as POST /api/setup/steps/{id} does: skip or unskip it; keep or redo a result kept from an earlier night; on equipment, push_to_only or with_mount. Answers the setup checklist.",
+    #[tool(description = "Act on one step of the setup checklist, as POST /api/setup/steps/{id} does: skip or unskip it; keep or redo a result kept from an earlier night; on equipment, push_to_only or with_mount; redo on a kept imaging_focus or line_up sets aside what it kept until keep, Start setup again or tonight's result, and answers 409 while an imaging run, the stack, the focus aid or the finder alignment runs unless stop true. Answers the setup checklist.",
         output_schema = object_schema())]
     async fn set_setup_step(
         &self,
         Parameters(args): Parameters<SetupStepArguments>,
     ) -> CallToolResult {
         tool_result(
-            crate::setup::act(&self.state, &args.step, &args.action)
-                .await
-                .map(|setup| json!({"setup": setup}))
-                .map_err(|error| error.message),
+            crate::setup::act(
+                &self.state,
+                &args.step,
+                &args.action,
+                args.stop.unwrap_or(false),
+            )
+            .await
+            .map(|setup| json!({"setup": setup}))
+            .map_err(|(error, _)| error.message),
         )
     }
 
