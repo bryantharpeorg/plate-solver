@@ -470,7 +470,10 @@ async fn ten_calls_share_two_slots_across_clients_and_stop_is_unlimited() {
         );
     }
     let result = tool(&second, "stop_all", json!({})).await;
-    assert_eq!(result["structuredContent"], json!({"stopped":true}));
+    assert_eq!(
+        result["structuredContent"],
+        json!({"stopped":true,"acknowledged":true})
+    );
     ticks(&rig, 10).await;
     let commands = rig.commands.lock().unwrap().clone();
     assert_eq!(

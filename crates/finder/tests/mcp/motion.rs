@@ -452,7 +452,10 @@ async fn refused_rebinding_and_remote_reads_and_moves_leave_axes_exactly_unchang
 async fn stops_are_listed_and_succeed_without_a_mount() {
     let app = app(state(), "127.0.0.1");
     for name in ["stop", "stop_all"] {
-        success(&tool(&app, name, json!({})).await, json!({"stopped":true}));
+        success(
+            &tool(&app, name, json!({})).await,
+            json!({"stopped":true,"acknowledged":true}),
+        );
     }
     let response = send(
         &app,
@@ -497,11 +500,11 @@ async fn call_log_has_exactly_two_lines_in_order_and_refusals_have_reasons() {
     );
     success(
         &tool(&client, "stop_all", json!({})).await,
-        json!({"stopped":true}),
+        json!({"stopped":true,"acknowledged":true}),
     );
     assert_eq!(
         log.text(),
-        "mcp goto_target {} -> {\"started\":true}\nmcp stop_all {} -> {\"stopped\":true}\n"
+        "mcp goto_target {} -> {\"started\":true}\nmcp stop_all {} -> {\"acknowledged\":true,\"stopped\":true}\n"
     );
     let log = Log::default();
     let client = app(state().with_call_log(log.clone()), "127.0.0.1");

@@ -48,7 +48,10 @@ async fn us1_s1_loopback_keeps_plain_answers_at_the_consoles_own_host() {
             .unwrap();
         let response = send(&app, stop).await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(json_of(response).await, json!({"stopped": true}));
+        assert_eq!(
+            json_of(response).await,
+            json!({"stopped":true,"acknowledged":true})
+        );
         assert_eq!(
             send(&app, edit("localhost:8080")).await.status(),
             StatusCode::OK
@@ -227,7 +230,10 @@ async fn us1_s5_host_check_precedes_tokens_but_stop_always_passes() {
         .unwrap();
     let response = send(&phone, stop).await;
     assert_eq!(response.status(), 200);
-    assert_eq!(json_of(response).await, json!({"stopped": true}));
+    assert_eq!(
+        json_of(response).await,
+        json!({"stopped":true,"acknowledged":true})
+    );
     for host in [Some("rebound.example:8080"), Some("rebound.example"), None] {
         error(
             send(&phone, get("/api/session", host, Some(("cookie", COOKIE)))).await,
@@ -263,7 +269,10 @@ async fn us1_s5_host_check_precedes_tokens_but_stop_always_passes() {
         .unwrap();
     let response = send(&phone, stop).await;
     assert_eq!(response.status(), 200);
-    assert_eq!(json_of(response).await, json!({"stopped": true}));
+    assert_eq!(
+        json_of(response).await,
+        json!({"stopped":true,"acknowledged":true})
+    );
     assert_eq!(
         send(&phone, get("/api/stop", None, None)).await.status(),
         405
