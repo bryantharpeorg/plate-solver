@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-12T04:14:51.723Z",
+        "reason": "Owner asked 2026-12-12: Inter is the chosen face for reading pages (docs/DESIGN.md); the console keeps Archivo"
+      }
+    ]
+  }
+}
