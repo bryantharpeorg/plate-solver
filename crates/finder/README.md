@@ -1410,6 +1410,11 @@ it: a tap or a reset is obeyed, and replaced at the next aim reading. An aim
 reading made in a finder frame of another size drops everything held, since
 its pixels mean something else.
 
+An aim reading made at a finder camera scale more than 5% from the newest one
+held drops everything held and hands its aim point to the session whatever its
+distance. `line_up` is not done while the finder camera's scale differs by more
+than 5% from the scale the aim point was set at.
+
 A measured aim point within 5′ of the one in force is in force from the next
 live solve, Track on or off; with Track on, Track then brings the target to it
 gradually, at no more than 10″/s on the sky, and a push by hand is read as before.

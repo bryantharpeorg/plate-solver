@@ -95,6 +95,9 @@ pub struct Record {
     /// The aim point Redo took out of use, until restored or replaced (075).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set_aside_aim: Option<SetAside>,
+    /// The finder camera's scale when the aim point was set (075 FR-023).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim_finder_arcsec_per_px: Option<f64>,
 }
 
 /// A kept aim point out of use after Redo, with its own marks and time (075).
@@ -114,6 +117,9 @@ pub struct SetAside {
     /// The aim point's original console Unix seconds, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<f64>,
+    /// The finder camera's scale belonging to this aim point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim_finder_arcsec_per_px: Option<f64>,
 }
 
 /// When each piece of evidence was made or first read; absent until then.
@@ -292,6 +298,21 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 }
             }
         }
+        let aim_scale = record.aim_finder_arcsec_per_px.or_else(|| {
+            relation::median(
+                imaging_reads
+                    .aim_readings
+                    .iter()
+                    .map(|reading| reading.finder_arcsec_per_px)
+                    .collect(),
+            )
+        });
+        let finder_scales = aim_scale.zip(
+            view.pointing
+                .as_ref()
+                .filter(|pointing| pointing.source == PointingSource::Live)
+                .map(|pointing| pointing.frame.arcsec_per_px()),
+        );
         if let Some(aim) = view
             .aim
             .as_ref()
@@ -299,6 +320,10 @@ pub async fn checklist(state: &AppState) -> SetupView {
         {
             for reading in &imaging_reads.aim_readings {
                 if reading.at < after
+                    || aim_scale.is_some_and(|scale| {
+                        (reading.finder_arcsec_per_px / scale - 1.0).abs()
+                            > crate::imaging::focus::SCALE_TOLERANCE
+                    })
                     || redos
                         .get(&StepId::LineUp)
                         .is_some_and(|redo| redo.at >= reading.at)
@@ -390,7 +415,7 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 night,
             ));
         }
-        steps.push(line_up(&view, &record, kind, after, night));
+        steps.push(line_up(&view, &record, kind, after, night, finder_scales));
         if kind == Kind::Imaging {
             steps.push(darks_flats(state, imaging_view.as_ref()));
         }
@@ -568,7 +593,14 @@ fn imaging_focus(
     step
 }
 
-fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f64) -> Step {
+fn line_up(
+    view: &SessionView,
+    record: &Record,
+    kind: Kind,
+    after: f64,
+    night: f64,
+    finder_scales: Option<(f64, f64)>,
+) -> Step {
     let mut step = pending(StepId::LineUp,
         "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.");
     let Some(aim) = &view.aim else {
@@ -622,6 +654,17 @@ fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f
     ) {
         step.state = "not_done";
         step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
+        step.note = None;
+        step.check = None;
+    }
+    // Scale is judged last and only in this view; it records no redo (075 FR-025).
+    if let Some((aim, live)) = finder_scales
+        .filter(|(aim, live)| (live / aim - 1.0).abs() > crate::imaging::focus::SCALE_TOLERANCE)
+    {
+        step.state = "not_done";
+        step.reason = Some(format!(
+            "The finder camera's scale changed from {aim:.1}″ to {live:.1}″ a pixel since the aim point was set"
+        ));
         step.note = None;
         step.check = None;
     }
@@ -909,27 +952,27 @@ async fn act_step(state: &AppState, id: &str, action: &str) -> Result<SetupView,
     // evidence recorded by this read, before considering keep or redo.
     if matches!(action, "keep" | "redo") {
         let setup = checklist(state).await;
-        if !setup
+        let kept = setup
             .steps
             .iter()
-            .any(|item| item.id == step && item.kept.is_some())
-        {
+            .find(|item| item.id == step && item.kept.is_some());
+        let Some(kept) = kept else {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 format!("nothing is kept for {id}"),
             ));
-        }
+        };
         if action == "keep" {
             let record = state.session().setup_record();
-            match record.redos.get(&step) {
-                None => return Ok(setup),
-                Some(redo) if redo.reason.is_some() => {
-                    return Err(ApiError::new(
-                        StatusCode::CONFLICT,
-                        format!("only tonight's result closes {id} now"),
-                    ));
-                }
-                Some(_) => {}
+            let redo = record.redos.get(&step);
+            if kept.state == "not_done" && redo.is_none_or(|redo| redo.reason.is_some()) {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    format!("only tonight's result closes {id} now"),
+                ));
+            }
+            if redo.is_none() {
+                return Ok(setup);
             }
         }
     }

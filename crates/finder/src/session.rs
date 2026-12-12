@@ -988,12 +988,22 @@ impl Default for Values {
 }
 
 impl Values {
+    fn live_finder_scale(&self) -> Option<f64> {
+        self.pointing
+            .as_ref()
+            .filter(|_| self.source == PointingSource::Live)
+            .map(|pointing| pointing.frame.arcsec_per_px())
+    }
+
     /// Apply a relation measurement without changing the push or its check.
-    fn with_measured_aim(&self, aim: Aim, time: f64) -> Self {
+    fn with_measured_aim(&self, aim: Aim, time: f64, finder_scale: Option<f64>) -> Self {
         let mut next = self.clone();
         // A refinement keeps the first measurement's night (062 FR-017).
         if next.setup.kind.is_some() && !next.aim_measured {
             next.setup.times.aim = Some(time);
+        }
+        if next.setup.kind.is_some() {
+            next.setup.aim_finder_arcsec_per_px = finder_scale;
         }
         next.aim = Some(aim);
         next.aim_measured = true;
@@ -1405,7 +1415,7 @@ impl Session {
         {
             let mut values = self.values.lock().expect("observing session");
             if let Some(aim) = values.held_aim {
-                let next = values.with_measured_aim(aim, clock.now());
+                let next = values.with_measured_aim(aim, clock.now(), values.live_finder_scale());
                 if let Some(path) = &self.state_file {
                     write_state(path, &next).map_err(|error| error.to_string())?;
                 }
@@ -2156,7 +2166,7 @@ impl Session {
         }
         if values.held_aim.is_some() && !track_on(&values) {
             let aim = values.held_aim.take().expect("held_aim just checked");
-            let next = values.with_measured_aim(aim, time);
+            let next = values.with_measured_aim(aim, time, Some(frame.arcsec_per_px()));
             let written = match &self.state_file {
                 Some(path) => write_state(path, &next)
                     .map_err(|error| eprintln!("could not persist the measured aim point: {error}"))
@@ -2197,6 +2207,10 @@ impl Session {
                                 let mut next = values.clone();
                                 if next.setup.kind.is_some() && !next.aim_measured {
                                     next.setup.times.aim = Some(time);
+                                }
+                                if next.setup.kind.is_some() {
+                                    next.setup.aim_finder_arcsec_per_px =
+                                        Some(frame.arcsec_per_px());
                                 }
                                 next.aim = Some(aim);
                                 next.aim_measured = true;
@@ -2354,6 +2368,7 @@ impl Session {
         next.aim = aim;
         if next.setup.kind.is_some() {
             next.setup.times.aim = aim.map(|_| time);
+            next.setup.aim_finder_arcsec_per_px = aim.and_then(|_| next.live_finder_scale());
         }
         next.aim_measured = false;
         next.aim_from_relation = false;
@@ -2384,6 +2399,7 @@ impl Session {
                 aim_measured: next.aim_measured,
                 aim_from_relation: next.aim_from_relation,
                 at: next.setup.times.aim,
+                aim_finder_arcsec_per_px: next.setup.aim_finder_arcsec_per_px,
             });
         }
         next.aim = None;
@@ -2392,6 +2408,7 @@ impl Session {
         next.aim_changed_at = Some(time);
         next.held_aim = None;
         next.setup.times.aim = None;
+        next.setup.aim_finder_arcsec_per_px = None;
         if let Some(run) = &mut next.track {
             run.centred = None;
             run.check_armed = false;
@@ -2421,6 +2438,7 @@ impl Session {
         next.aim_changed_at = Some(time);
         next.held_aim = None;
         next.setup.times.aim = kept.at;
+        next.setup.aim_finder_arcsec_per_px = kept.aim_finder_arcsec_per_px;
         next.setup.set_aside_aim = None;
         if let Some(run) = &mut next.track {
             run.check_armed = false;
@@ -2439,6 +2457,17 @@ impl Session {
     /// live frame; otherwise hold it until a live solve with Track off or a
     /// Track-on request that starts a tracker. No aim change touches a push.
     pub fn set_measured_aim(&self, aim: Aim, time: f64) -> Result<SessionView, SessionError> {
+        self.set_measured_aim_at_scale(aim, time, None)
+    }
+
+    /// An immediately applied single reading carries its paired finder solve's
+    /// scale (075 FR-023). Refinements and later applications use the live frame.
+    pub(crate) fn set_measured_aim_at_scale(
+        &self,
+        aim: Aim,
+        time: f64,
+        finder_scale: Option<f64>,
+    ) -> Result<SessionView, SessionError> {
         aim.validate()?;
         let mut values = self.values.lock().expect("observing session");
         let nearby = (values.source == PointingSource::Live)
@@ -2458,7 +2487,11 @@ impl Session {
             values.held_aim = Some(aim);
             return Ok(values.view(time));
         }
-        let next = values.with_measured_aim(aim, time);
+        let next = values.with_measured_aim(
+            aim,
+            time,
+            finder_scale.or_else(|| values.live_finder_scale()),
+        );
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }

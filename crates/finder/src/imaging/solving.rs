@@ -440,8 +440,8 @@ fn take_aim_reading(
         held.relation.take(outcome, frame_id, in_force)
     };
     // 4. Applied, or held back while Track is on.
-    if let Some((x, y)) = aim {
-        if let Err(error) = session.set_measured_aim(Aim { x, y }, now) {
+    if let Some((x, y, finder_scale)) = aim {
+        if let Err(error) = session.set_measured_aim_at_scale(Aim { x, y }, now, finder_scale) {
             eprintln!("could not set the measured aim point: {error}");
         }
     }
