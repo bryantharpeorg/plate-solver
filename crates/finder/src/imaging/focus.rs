@@ -776,6 +776,64 @@ impl Kept {
         }
     }
 
+    /// The record's own scale while the one in force sets the record aside
+    /// (033 FR-013, 075 FR-022), and none when it judges as it is.
+    pub fn set_aside_scale(&self, scale: Option<f64>) -> Option<f64> {
+        self.foreign(scale).then_some(self.scale).flatten()
+    }
+
+    /// The optics changed (075 FR-018): set aside the earlier part, forget
+    /// tonight's part and the kept region. With no camera described yet the
+    /// file itself is edited, since there is no state to hold it.
+    pub fn forget_tonight(&mut self) {
+        if self.camera.is_none() {
+            self.forget_tonight_in_the_file();
+            return;
+        }
+        self.earlier_set_aside = self.earlier.is_some() || self.tonight.is_some();
+        self.tonight = None;
+        self.tonight_alt = None;
+        self.region = None;
+        self.save();
+    }
+
+    /// The file's own form of `forget_tonight` (075 FR-018): the earlier part
+    /// stays, marked set aside; tonight's part and the region go; a record
+    /// with neither part left is dropped. Nothing is read before the file is.
+    fn forget_tonight_in_the_file(&self) {
+        let Ok(bytes) = std::fs::read(&self.path) else {
+            return;
+        };
+        let Ok(mut stored) = serde_json::from_slice::<Stored>(&bytes) else {
+            return;
+        };
+        if stored.format != FORMAT {
+            return;
+        }
+        stored.region = None;
+        stored.record = stored.record.and_then(|record| {
+            Some(StoredRecord {
+                arcsec_per_px: record.arcsec_per_px,
+                tonight: None,
+                earlier: Some(record.earlier?),
+                earlier_set_aside: true,
+                earlier_alt_deg: record.earlier_alt_deg,
+            })
+        });
+        let bytes = serde_json::to_vec(&stored).expect("the focus region's numbers are finite");
+        let part = self.path.with_extension("json.part");
+        let written: std::io::Result<()> = (|| {
+            if let Some(folder) = self.path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            std::fs::write(&part, bytes)?;
+            std::fs::rename(&part, &self.path)
+        })();
+        if let Err(error) = written {
+            eprintln!("focus: could not write {}: {error}", self.path.display());
+        }
+    }
+
     /// Write everything held to the file (FR-008, FR-014): the region and the
     /// record, so that a change of the one never loses the other. Whole under
     /// a `.part` name and renamed, creating the imaging folder first when it

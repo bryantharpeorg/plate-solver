@@ -594,6 +594,13 @@ impl Relation {
         self.save();
     }
 
+    /// Forget the kept imaging scale, retaining the focal length and the aim
+    /// readings (075 FR-018).
+    pub fn forget_scale(&mut self) {
+        self.scale = None;
+        self.save();
+    }
+
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
     /// is read.
     pub fn new(path: PathBuf) -> Self {
