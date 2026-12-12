@@ -1244,9 +1244,28 @@ impl Console {
                         serde_json::to_value(imaging.view()).expect("imaging view JSON"),
                     )
                 } else {
-                    CallToolResult::error(vec![ContentBlock::text(
-                        solve.error.expect("a failed solve carries its error"),
-                    )])
+                    let mut words = solve.error.expect("a failed solve carries its error");
+                    if let Some(log) = solve.log {
+                        if let Ok(mut text) =
+                            tokio::fs::read_to_string(imaging.root().join(&log)).await
+                        {
+                            const LIMIT: usize = 8192;
+                            let cut = text.len() > LIMIT;
+                            if cut {
+                                let end = text.as_bytes()[..LIMIT]
+                                    .iter()
+                                    .rposition(|&byte| byte == b'\n')
+                                    .map_or(0, |end| end + 1);
+                                text.truncate(end);
+                            }
+                            words.push_str(&format!("\nthe imaging solver's log: {log}\n"));
+                            words.push_str(&text);
+                            if cut {
+                                words.push_str("the imaging solver's log is cut at 8192 bytes");
+                            }
+                        }
+                    }
+                    CallToolResult::error(vec![ContentBlock::text(words)])
                 }
             }
         }

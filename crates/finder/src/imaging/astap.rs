@@ -118,8 +118,20 @@ impl super::solver::ImagingSolver for AstapSolver {
         Box::pin(async move {
             let n = calls.fetch_add(1, Ordering::Relaxed) + 1;
             let solved = tokio::task::spawn_blocking(move || {
-                run(&config, n, &frame, None, Kind::Solve(hint), limit)
-                    .and_then(|ran| read_solve(ran, &frame))
+                let log = frame.path.with_extension("solve.log");
+                if let Err(error) = std::fs::remove_file(&log) {
+                    if error.kind() != std::io::ErrorKind::NotFound {
+                        eprintln!("could not remove the imaging solver's log: {error}");
+                    }
+                }
+                let (ran, output) = run(&config, n, &frame, None, Kind::Solve(hint), limit);
+                let answer = ran.and_then(|ran| read_solve(ran, &frame, output.ini.as_deref()));
+                if answer.is_err() && output.spawned {
+                    if let Err(error) = std::fs::write(&log, output.log()) {
+                        eprintln!("could not save the imaging solver's log: {error}");
+                    }
+                }
+                answer
             })
             .await
             .unwrap_or_else(|_| {
@@ -142,7 +154,8 @@ impl super::solver::ImagingSolver for AstapSolver {
         Box::pin(async move {
             let n = calls.fetch_add(1, Ordering::Relaxed) + 1;
             let measured = tokio::task::spawn_blocking(move || {
-                run(&config, n, &frame, region, Kind::Measure, limit).and_then(measure_call)
+                let (ran, output) = run(&config, n, &frame, region, Kind::Measure, limit);
+                ran.and_then(|ran| measure_call(ran, &output.stdout))
             })
             .await
             .unwrap_or_else(|_| {
@@ -161,14 +174,40 @@ enum Kind {
     Measure,
 }
 
-/// One call's outcome, before it is read: how the program ended, what it wrote,
+/// One call's outcome, before it is read: how the program ended,
 /// the prepared copy it was given and how long the program took.
 struct Ran {
     exit: Option<i32>,
-    ini: Option<String>,
-    stdout: String,
     prepared: Prepared,
     took_ms: f64,
+}
+
+/// The program's three outputs, read before cleanup even after a timeout.
+struct Output {
+    spawned: bool,
+    stdout: String,
+    stderr: String,
+    ini: Option<String>,
+}
+
+impl Output {
+    fn log(&self) -> String {
+        let mut log = String::new();
+        for (header, text) in [
+            ("standard output:", self.stdout.as_str()),
+            ("error output:", self.stderr.as_str()),
+            ("frame.ini:", self.ini.as_deref().unwrap_or_default()),
+        ] {
+            log.push_str(header);
+            log.push('\n');
+            let text = if text.is_empty() { "(none)" } else { text };
+            log.push_str(text);
+            if !text.ends_with('\n') {
+                log.push('\n');
+            }
+        }
+        log
+    }
 }
 
 /// One call, on the blocking pool in real time (plan.md § The ASTAP adapter):
@@ -182,13 +221,20 @@ fn run(
     region: Option<Region>,
     kind: Kind,
     limit: Duration,
-) -> Result<Ran, SolveError> {
+) -> (Result<Ran, SolveError>, Output) {
     let folder = config
         .work_dir
         .join(format!("solve-{}-{n}", std::process::id()));
-    let answer = call(&folder, config, frame, region, kind, limit);
+    let mut spawned = false;
+    let answer = call(&folder, config, frame, region, kind, limit, &mut spawned);
+    let output = Output {
+        spawned,
+        stdout: std::fs::read_to_string(folder.join("stdout.txt")).unwrap_or_default(),
+        stderr: std::fs::read_to_string(folder.join("stderr.txt")).unwrap_or_default(),
+        ini: std::fs::read_to_string(folder.join("frame.ini")).ok(),
+    };
     let _ = std::fs::remove_dir_all(&folder);
-    answer
+    (answer, output)
 }
 
 /// One call's steps, inside the work folder.
@@ -199,6 +245,7 @@ fn call(
     region: Option<Region>,
     kind: Kind,
     limit: Duration,
+    spawned: &mut bool,
 ) -> Result<Ran, SolveError> {
     std::fs::create_dir_all(folder).map_err(|error| {
         SolveError::Failed(format!(
@@ -254,6 +301,7 @@ fn call(
         .map_err(|error| {
             SolveError::Failed(format!("the imaging solver could not be started: {error}"))
         })?;
+    *spawned = true;
     let deadline = started + limit;
     let exit = loop {
         match child.try_wait() {
@@ -272,8 +320,6 @@ fn call(
     let took_ms = started.elapsed().as_secs_f64() * 1000.0;
     Ok(Ran {
         exit,
-        ini: std::fs::read_to_string(folder.join("frame.ini")).ok(),
-        stdout: std::fs::read_to_string(&stdout).unwrap_or_default(),
         prepared,
         took_ms,
     })
@@ -282,10 +328,10 @@ fn call(
 /// The solve an ended call answers, by the exit-code table of plan.md: 0 reads
 /// the `.ini`, 1 is told apart by its `ERROR` line, 2 is too few stars, 16 an
 /// unreadable frame, 32 and 33 a missing database, and everything else failed.
-fn read_solve(ran: Ran, frame: &SolveFrame) -> Result<ImagingSolve, SolveError> {
-    let detail = || ran.ini.as_deref().and_then(read_error);
+fn read_solve(ran: Ran, frame: &SolveFrame, ini: Option<&str>) -> Result<ImagingSolve, SolveError> {
+    let detail = || ini.and_then(read_error);
     match ran.exit {
-        Some(0) => match ran.ini.as_deref() {
+        Some(0) => match ini {
             None => Err(SolveError::Failed(
                 "the imaging solver's answer could not be read: no .ini file was written"
                     .to_string(),
@@ -332,8 +378,8 @@ fn read_solve(ran: Ran, frame: &SolveFrame) -> Result<ImagingSolve, SolveError> 
 
 /// The star measure an ended call answers: the two printed lines are read
 /// whatever the exit code, the diameter in the frame's own pixels.
-fn measure_call(ran: Ran) -> Result<StarMeasure, SolveError> {
-    match read_measure(&ran.stdout) {
+fn measure_call(ran: Ran, stdout: &str) -> Result<StarMeasure, SolveError> {
+    match read_measure(stdout) {
         Ok(measure) if measure.stars > 0 && measure.half_flux_px > 0.0 => Ok(StarMeasure {
             half_flux_px: measure.half_flux_px * f64::from(ran.prepared.k),
             stars: measure.stars,

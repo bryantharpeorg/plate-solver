@@ -51,6 +51,8 @@ pub struct Ended {
     /// The solve sidecar, relative to the imaging folder; `None` when it could
     /// not be written.
     pub file: Option<String>,
+    /// The failed solve's log, relative to the imaging folder, when present.
+    pub log: Option<String>,
 }
 
 /// The latest solve as the imaging view shows it (FR-010). Every `Option` is
@@ -86,6 +88,9 @@ pub struct SolveView {
     /// `frames/<UTC date>/<id>.solve.json`, relative to the imaging folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// `frames/<UTC date>/<id>.solve.log`, relative to the imaging folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -224,7 +229,14 @@ pub async fn solve_frame(solver: &dyn ImagingSolver, clock: &dyn Clock, ask: Ask
         Err(_) => (clock.now() - ask.requested_at) * 1000.0,
     };
     let sidecar = sidecar_name(ask.file);
-    let bytes = sidecar_bytes(solver.name(), &ask, &outcome, took_ms);
+    let log =
+        (outcome.is_err() && ask.frame.path.with_extension("solve.log").is_file()).then(|| {
+            ask.file
+                .strip_suffix(".fits")
+                .map(|base| format!("{base}.solve.log"))
+                .unwrap_or_else(|| format!("{}.solve.log", ask.file))
+        });
+    let bytes = sidecar_bytes(solver.name(), &ask, &outcome, took_ms, log.as_deref());
     let root = ask.root.to_path_buf();
     let name = sidecar.clone();
     let written = tokio::task::spawn_blocking(move || write_sidecar(&root, &name, &bytes))
@@ -235,6 +247,7 @@ pub async fn solve_frame(solver: &dyn ImagingSolver, clock: &dyn Clock, ask: Ask
             outcome,
             took_ms,
             file: Some(sidecar),
+            log,
         },
         Err(error) => Ended {
             outcome: Err(SolveError::Failed(format!(
@@ -242,6 +255,7 @@ pub async fn solve_frame(solver: &dyn ImagingSolver, clock: &dyn Clock, ask: Ask
             ))),
             took_ms,
             file: None,
+            log,
         },
     }
 }
@@ -261,6 +275,7 @@ fn sidecar_bytes(
     ask: &Ask<'_>,
     outcome: &Result<ImagingSolve, SolveError>,
     took_ms: f64,
+    log: Option<&str>,
 ) -> Vec<u8> {
     let frame = Path::new(ask.file)
         .file_name()
@@ -303,6 +318,9 @@ fn sidecar_bytes(
         Err(error) => {
             sidecar.insert("reason".to_string(), serde_json::json!(error.reason()));
             sidecar.insert("error".to_string(), serde_json::json!(error.message()));
+            if let Some(log) = log {
+                sidecar.insert("log".to_string(), serde_json::json!(log));
+            }
             if let Some(detail) = error.detail() {
                 sidecar.insert("detail".to_string(), serde_json::json!(detail));
             }
@@ -600,6 +618,7 @@ impl Imaging {
                 warning: None,
                 took_ms: None,
                 file: None,
+                log: None,
                 reason: None,
                 error: None,
                 detail: None,
@@ -868,6 +887,7 @@ fn ended_view(task: &SolveTask, ended: Ended) -> SolveView {
         warning: None,
         took_ms: Some(ended.took_ms),
         file: ended.file.clone(),
+        log: ended.log,
         reason: None,
         error: None,
         detail: None,
