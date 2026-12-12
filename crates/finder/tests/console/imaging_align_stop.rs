@@ -74,6 +74,7 @@ async fn stop_restores_settings_keeps_only_the_last_frame_and_releases_the_camer
 #[tokio::test(start_paused = true)]
 async fn stop_aborts_a_long_exposure_before_it_finishes() {
     let rig = rig((700.0, 420.0), Setup::default());
+    rig.sim.push_to(40.0, 0.0);
     ready(&rig.app).await;
     start(&rig.app, json!({"exposure_ms": 60000})).await;
     wait_until(&rig.app, |v| {

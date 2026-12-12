@@ -26,6 +26,23 @@ pub const PURPOSE: &str = "align";
 /// Its exposure when the request names none: with Track off a star at the
 /// celestial equator trails about 7 px of ASTAP's prepared copy in it.
 pub const ALIGN_EXPOSURE_MS: f64 = 500.0;
+/// The sky's drift at the celestial equator with Track off, arcseconds a second.
+pub const SIDEREAL_ARCSEC_PER_S: f64 = 15.041;
+/// The longest trail an alignment frame may have, in arcseconds of sky: 16 sensor pixels at
+/// the 0.547″ a pixel it was measured on.
+pub const TRAIL_LIMIT_ARCSEC: f64 = 8.8;
+
+/// The trail a star leaves at `dec_deg` during `exposure_ms` with Track off.
+pub fn trail_arcsec(exposure_ms: f64, dec_deg: f64) -> f64 {
+    SIDEREAL_ARCSEC_PER_S * dec_deg.to_radians().cos() * exposure_ms / 1000.0
+}
+
+/// The exposure in ms at which the trail at `dec_deg` reaches
+/// `TRAIL_LIMIT_ARCSEC`: very large near a pole, where the cosine is small but
+/// not zero.
+pub fn trail_limit_ms(dec_deg: f64) -> f64 {
+    TRAIL_LIMIT_ARCSEC / (SIDEREAL_ARCSEC_PER_S * dec_deg.to_radians().cos()) * 1000.0
+}
 /// Pair with the nearest finder fix no more than this many seconds from the
 /// middle of the imaging exposure.
 pub const PAIR_S: f64 = 5.0;
@@ -126,6 +143,12 @@ pub struct AlignView {
     pub state: &'static str,
     pub since: f64,
     pub exposure_ms: f64,
+    /// The exposure asked for when it was over the trail limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_ms: Option<f64>,
+    /// Why the run uses less exposure than was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
     pub frames: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last: Option<AlignLast>,
@@ -196,7 +219,7 @@ impl Imaging {
     pub async fn align_start(self: &Arc<Self>, ask: AlignAsk) -> Result<ImagingView, Refusal> {
         let track = track_on(self);
         let exposure_ms = ask.exposure_ms.unwrap_or(ALIGN_EXPOSURE_MS);
-        let solver = {
+        let (solver, exposure_ms, asked_ms, warning) = {
             let held = self.state.lock().expect("imaging state");
             if held.state != "ready" {
                 return Err(state_refusal(&held));
@@ -246,7 +269,31 @@ impl Imaging {
                     camera.exposure_ms.min, camera.exposure_ms.max
                 )));
             }
-            solver
+            // With Track off the stars trail the more the longer the frame;
+            // shorten an ask over the 8.8″ limit at the live solve's
+            // declination so the frame still solves (FR-016).
+            let dec_deg = held
+                .relation
+                .fixes()
+                .last()
+                .expect("a live solve was checked above")
+                .frame
+                .center
+                .to_radec()
+                .1
+                .to_degrees();
+            let limit = trail_limit_ms(dec_deg).floor();
+            if exposure_ms > limit {
+                let asked = exposure_ms;
+                let used = limit;
+                let warning = format!(
+                    "asked {asked} ms, used {used} ms: in {asked} ms the stars trail about {:.1}″ with Track off, over the 8.8″ an alignment frame may trail",
+                    trail_arcsec(asked, dec_deg)
+                );
+                (solver, used, Some(asked), Some(warning))
+            } else {
+                (solver, exposure_ms, None, None)
+            }
         };
         let lease = self.lease(HOLDER)?;
         {
@@ -256,6 +303,8 @@ impl Imaging {
                     state: "running",
                     since: self.clock.now(),
                     exposure_ms,
+                    asked_ms,
+                    warning,
                     frames: 0,
                     last: None,
                     ended: None,
