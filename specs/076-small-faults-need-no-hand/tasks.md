@@ -5,8 +5,9 @@ description: "Task list for 076-small-faults-need-no-hand: Small Faults Need No 
 # Tasks: Small Faults Need No Hand
 
 **Prerequisites** (plan.md § Prerequisites):
-- every spec in `depends_on_landed` has landed on `main`: open (074 and 075 have not; the
-  seat re-anchors on them when they land);
+- every spec in `depends_on_landed` has landed on `main`: met at a228e0c1, where the seat
+  re-anchored on 074 and 075 (2026-12-12), but for 075's `state: landed` attestation, in a
+  seat PR: open until it merges;
 - the owner decisions D1 to D5 in spec.md are answered, and the Sol-only list: open (the flip
   ask);
 - cynical review round 1, folded: met (2026-12-10);
@@ -96,7 +97,7 @@ description: "Task list for 076-small-faults-need-no-hand: Small Faults Need No 
   when longer (FR-009); its description stays word for word.
 - [ ] T009 [US2] In `crates/finder/README.md`: the `solve_imaging_frame` bullet
   (`crates/finder/README.md:142-146`) names the log lines; after the ASTAP paragraph's sidecar
-  sentence (`crates/finder/README.md:1303-1306`) add where the log is kept, for how long and
+  sentence (`crates/finder/README.md:1333-1336`) add where the log is kept, for how long and
   how it is reached, with the texts of US2-S10, and that each log is a few kilobytes
   (FR-007, FR-010). Edit no other place in the README.
 
@@ -117,15 +118,15 @@ description: "Task list for 076-small-faults-need-no-hand: Small Faults Need No 
 ### Implementation
 
 - [ ] T012 [US3] In `crates/finder/src/api.rs`, answer `{"stopped": true, "acknowledged":
-  acknowledged}` (`crates/finder/src/api.rs:1516-1520`) and give both replies in the module
+  acknowledged}` (`crates/finder/src/api.rs:1521-1525`) and give both replies in the module
   paragraph (`crates/finder/src/api.rs:35-44`); in `crates/finder/src/lib.rs` the same in its
-  Stop paragraph (`crates/finder/src/lib.rs:25-34`). Nothing else in either file (074 US6 edits
-  `api.rs` elsewhere).
+  Stop paragraph (`crates/finder/src/lib.rs:25-34`). Nothing else in either file (073's and
+  074's lines in `api.rs`'s session-reads paragraph stay as they are).
 - [ ] T013 [US3] In `crates/finder/src/mcp/tools.rs`, reword the `stop` and `stop_all`
   descriptions as plan.md § Stop's reply gives them (FR-012), keeping `acknowledged: false`
   and `may still be moving`.
 - [ ] T014 [US3] In `crates/finder/README.md`'s `POST /api/stop` row
-  (`crates/finder/README.md:492`), give `{"stopped":true,"acknowledged":true}` and
+  (`crates/finder/README.md:491`), give `{"stopped":true,"acknowledged":true}` and
   `{"stopped":true,"acknowledged":false}` and drop "exactly `{"stopped":true}`" (FR-013).
 
 ## Phase 4: User Story 4 - The finder alignment shortens an ask that would trail, and says so (Priority: P2)
@@ -152,7 +153,7 @@ description: "Task list for 076-small-faults-need-no-hand: Small Faults Need No 
   are.
 - [ ] T017 [US4] In `crates/finder/README.md`, in the MCP paragraph on the alignment
   (`crates/finder/README.md:180-184`) and § Finder alignment
-  (`crates/finder/README.md:1568-1585`), say the limit and the shortened ask with the texts of
+  (`crates/finder/README.md:1613-1630`), say the limit and the shortened ask with the texts of
   US4-S6 (FR-017). Edit no other place.
 
 ## Phase 5: User Story 5 - Firmware 2.09 gets a note, not a warning (Priority: P3)

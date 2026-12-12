@@ -27,7 +27,7 @@ code:
 ## Technical Context
 
 - **Language**: Rust (axum, tonic), `crates/finder` and `crates/scope-node`. No page code.
-- **Gates** (`ergane.yaml` at 22ffaf28): `lint` = `cargo fmt --all --check`, `cargo clippy
+- **Gates** (`ergane.yaml` at a228e0c1): `lint` = `cargo fmt --all --check`, `cargo clippy
   --workspace --all-targets --all-features --locked -- -D warnings`, `RUSTDOCFLAGS="-D
   warnings" cargo doc --workspace --no-deps --all-features --locked` and `RUSTDOCFLAGS="-D
   warnings" cargo doc -p finder --no-deps`; `test` = the page's `npm ci` and build, `cargo
@@ -160,7 +160,7 @@ In `crates/finder/src/imaging/solving.rs`:
   (`crates/finder/src/imaging/run/console.rs:837`).
 
 In `crates/finder/src/mcp/tools.rs`'s `solve_imaging_frame`
-(`crates/finder/src/mcp/tools.rs:1216-1245`): a failure with `solve.log` answers the error
+(`crates/finder/src/mcp/tools.rs:1224-1253`): a failure with `solve.log` answers the error
 words, `\nthe imaging solver's log: <log>\n` and the log read from the imaging folder
 (`imaging.root`): whole when it is 8192 bytes or less, else its first 8192 bytes cut back to
 the last `\n` within them, then `the imaging solver's log is cut at 8192 bytes`; with no
@@ -169,10 +169,10 @@ pins it).
 
 ### Stop's reply (US3)
 
-`crates/finder/src/api.rs:1516-1520`: `json!({"stopped": true, "acknowledged": acknowledged})`.
+`crates/finder/src/api.rs:1521-1525`: `json!({"stopped": true, "acknowledged": acknowledged})`.
 The module paragraphs (`crates/finder/src/api.rs:35-44`, `crates/finder/src/lib.rs:25-34`), the
-two descriptions (`crates/finder/src/mcp/tools.rs:878`, `crates/finder/src/mcp/tools.rs:888`)
-and the README row (`crates/finder/README.md:492`) give both replies. The descriptions read:
+two descriptions (`crates/finder/src/mcp/tools.rs:881`, `crates/finder/src/mcp/tools.rs:891`)
+and the README row (`crates/finder/README.md:491`) give both replies. The descriptions read:
 "... A reply with acknowledged: true means the scope node answered, or that there is no scope
 link; acknowledged: false means the scope node did not answer and the mount may still be
 moving; call it again."
@@ -204,7 +204,7 @@ used. The warning's trail is `trail_arcsec(asked, dec)` printed `{:.1}`. The def
 (`ALIGN_EXPOSURE_MS`, 500) is under 585 ms, the limit at the equator, so `{}` never changes.
 `AlignView`'s one struct literal is this file's (`crates/finder/src/imaging/align.rs:255`). The
 MCP `set_finder_alignment` answers `{"align": view.align}`
-(`crates/finder/src/mcp/tools.rs:1354`), so the warning reaches an MCP caller with no change
+(`crates/finder/src/mcp/tools.rs:1362`), so the warning reaches an MCP caller with no change
 there.
 
 ### The firmware note (US5)
@@ -217,14 +217,14 @@ note `motor firmware 2.09 is the newest firmware Sky-Watcher lists for Skyliner 
 Dobsonian boards` and no warning; every other firmware below 3.39 pushes the warning as today. In
 `crates/scope-node/src/mount/skywatcher/mount_link.rs:224-226`: `for line in report.journal() {
 eprintln!("{line}"); }` in place of the warning loop; 073's stop on connect above it
-(`crates/scope-node/src/mount/skywatcher/mount_link.rs:208-216`) stays as it is.
+(`crates/scope-node/src/mount/skywatcher/mount_link.rs:211-217`) stays as it is.
 `docs/hardware.md:153`'s line on the 3.39 warning adds that 2.09 draws a note instead, with
 the text of US5-S5. `BoardReport`'s one struct literal is this file's
 (`crates/scope-node/src/mount/skywatcher/protocol.rs:487`).
 
 ## What was read and measured, and what was not run
 
-Read at 22ffaf28: every file cited. Measured: the field night's finder camera previews
+Read at a228e0c1: every file cited. Measured: the field night's finder camera previews
 (`N7-finder-white-1092.jpg`, every pixel 255; `N7-finder-gain50-1178.jpg`, 10th to 90th
 percentile 40 to 42; read with Pillow on the field folder's copies) and the star counts it
 logged at gain 80, from which spec.md's Clarifications model where D1's rule (a) settles
@@ -263,7 +263,7 @@ tested (no probe build, the owner 2026-12-04). Resting on reading only:
   (`crates/scope-node/src/synthetic.rs:57`) draws background 8 at every gain, so
   `health.rs`, `raw_frame.rs`, `mount_start.rs` and `imaging_service.rs` pass unchanged too.
 - **The simulator's automatic control** (`crates/simulator/tests/node.rs:267-288`,
-  `crates/simulator/tests/node.rs:321-330`, at most 6 frames to the 25 to 40 band): the
+  `crates/simulator/tests/node.rs:321-340`, at most 6 frames to the 25 to 40 band): the
   render's background is 8 × exposure × gain / 200 levels
   (`crates/simulator/src/render.rs:90-94`) and it draws only stars down to magnitude 6.75 +
   2.5 × log10(exposure × gain / 200) (`crates/simulator/src/render.rs:20-23`,
@@ -284,7 +284,7 @@ tested (no probe build, the owner 2026-12-04). Resting on reading only:
   field held fewer than 25 stars would now hold between gain 6.4 and 7.04 (background 128 to
   141) with all its stars, where today it climbs to 16 and the frame clips at 255. The rigs
   read here wait for a live solve (`ready`, bounded at 120 s), and the narrow-field database
-  tests fix 200 ms and gain 1 (`crates/finder/tests/console/databases/field.rs:31`), so
+  tests fix 200 ms and gain 1 (`crates/finder/tests/console/databases/field.rs:32`), so
   automatic control never runs there.
 - **The ASTAP adapter's tests** (`crates/finder/tests/console/imaging_astap.rs`): every failure
   asserts the work folder empty (`crates/finder/tests/console/imaging_astap.rs:268-271`); the
@@ -310,7 +310,10 @@ tested (no probe build, the owner 2026-12-04). Resting on reading only:
   expose about 603 ms; `start` (`crates/finder/tests/console/imaging_align.rs:158-163`) checks
   only the 200 and `running`, and neither test reads the exposure, so both pass unchanged.
   `crates/finder/tests/console/setup_switch.rs:189-193` asks 30000 ms and needs only that the
-  alignment is running when the kind switches: it runs until stopped, so it passes unchanged.
+  alignment is running when the kind switches, and 075's
+  `crates/finder/tests/console/setup_set_aside.rs:399-404` the same ask, that it holds the
+  imaging camera when a redo is asked: it runs until stopped, frame after frame, so both pass
+  unchanged.
   `crates/finder/tests/console/imaging_align_stop.rs:74-93` asks 60000 ms to prove Stop aborts
   rather than waits: owner approval 3 points it at the celestial pole, where the limit is
   about 231 s. `crates/finder/tests/console/imaging_align.rs:383`'s 1e9 is refused by the
@@ -323,35 +326,88 @@ tested (no probe build, the owner 2026-12-04). Resting on reading only:
 - **Literal lists**: the layout test pins `tests/support/`'s file list and the binaries'
   `main.rs` shape (`crates/finder/tests/layout/main.rs:102-161`); US2 and US4 add a file to
   `console/` and US3 to `motion/stop/`, none to `support/`. `crates/finder/tests/mcp/setup_tools.rs:131` pins
-  `get_overrides`' description, which no story changes.
+  `get_overrides`' description, which no story changes. In the scope node's README, 073's
+  `stops both axes on every connect` (`crates/scope-node/tests/mount_faults.rs:192-200`) is two
+  lines after US5's line, and § Bright stars' phrases
+  (`crates/scope-node/tests/saturated_readme.rs:10-36`) are in the section US1 names without
+  editing; both are kept.
 
 ## Where 076 meets 073, 074 and 075
 
-| File | 076 | 073 (landed) | 074 (building) | 075 (drafted) |
+All three have landed on `main` at a228e0c1: 073 in full; 074 without its US3 (dropped:
+Track keeps 015's pace) and its US4 (deferred to a later spec); 075 in full, its
+`state: landed` attestation in a seat PR. The files this spec writes that they wrote:
+
+| File | 076 | 073 | 074 | 075 |
 |---|---|---|---|---|
-| `crates/finder/README.md` | US2, US3, US4 | US1-US3 | US1-US6 | US1-US5 |
+| `crates/finder/README.md` | US2, US3, US4 | US1-US3 | US1, US2, US5, US6 | US1-US5 |
 | `crates/finder/src/mcp/tools.rs` | US2, US3 | | US2 | US3, US4 |
 | `crates/finder/src/api.rs` | US3 | US1, US5 | US6 | |
+| `crates/finder/src/imaging/solving.rs` | US2 | | | US5 |
 | `crates/finder/tests/console/main.rs` | US2, US4 | US5 | | US1-US5 |
 | `crates/scope-node/README.md` | US1, US5 | US4 | | |
 | `crates/scope-node/src/mount/skywatcher/mount_link.rs` | US5 | US4 | | |
 
-`depends_on_landed` names 074 and 075, so this spec builds on `main` after both; until they
-land, `ergane spec validate` reports them as dangling, as expected. The merge-order entries
-name each file's last writer at 22ffaf28; when 074 and 075 land the seat re-anchors: re-reads
-these six files, moves the cites, and renames the entries to the last 074 or 075 story. The
-places differ: 074's tools are the dead zone's (`set_steering`'s neighbours), 075's
-`set_setup_step` and `reset_setup`; this spec's are `stop`, `stop_all` and
-`solve_imaging_frame`. In `api.rs` 074 US6 adds the readout to `session_response` and the
-`track` line of the module paragraph; US3 edits `stop` and the Stop lines above it.
+074's and 075's changes to the files this spec shares are in different functions and
+paragraphs from this spec's, and so are 073's but for one block of `mount_link.rs`, as `main`
+holds them:
+
+- **`crates/finder/README.md`**: 074 wrote `PUT /api/session`'s row
+  (`crates/finder/README.md:455`), the API section's Track paragraphs after the table
+  (`crates/finder/README.md:541-565`, `crates/finder/README.md:603-610`), § Centring from an
+  imaging solve (`crates/finder/README.md:1070-1079`), § The measured aim point
+  (`crates/finder/README.md:1418-1426`), the stack's view lines
+  (`crates/finder/README.md:2129-2148`) and a field-test step
+  (`crates/finder/README.md:2433-2436`); 075 the setup checklist's two MCP bullets
+  (`crates/finder/README.md:249-250`), § Setup checklist (`crates/finder/README.md:775-784`),
+  § The measured aim point (`crates/finder/README.md:1413-1416`) and § Focus
+  (`crates/finder/README.md:1473-1600`); 073 the Track paragraphs
+  (`crates/finder/README.md:581-602`) and lines far below (`crates/finder/README.md:2021-2033`,
+  `crates/finder/README.md:2287-2316`). This spec's
+  places are the `solve_imaging_frame` bullet (`crates/finder/README.md:142-146`), the
+  alignment's MCP paragraph (`crates/finder/README.md:174-184`), the `POST /api/stop` row
+  (`crates/finder/README.md:491`, 36 rows below 074's), the ASTAP paragraph's sidecar
+  sentence (`crates/finder/README.md:1333-1336`) and § Finder alignment
+  (`crates/finder/README.md:1613-1630`, after § Focus ends at 1602).
+- **`crates/finder/src/mcp/tools.rs`**: 074 US2 added `dead_zone` to `SessionArguments`,
+  `set_target` and `set_session` (`crates/finder/src/mcp/tools.rs:175-180`,
+  `crates/finder/src/mcp/tools.rs:911-997`); 075 US3 and US4 added `stop` to
+  `SetupStepArguments`, `ResetSetupArguments`, `set_setup_step` and `reset_setup`
+  (`crates/finder/src/mcp/tools.rs:326-340`, `crates/finder/src/mcp/tools.rs:1700-1735`).
+  This spec's are the `stop` and `stop_all` descriptions (`crates/finder/src/mcp/tools.rs:881`,
+  `crates/finder/src/mcp/tools.rs:891`, above `get_session` and `set_target`) and
+  `solve_imaging_frame` (`crates/finder/src/mcp/tools.rs:1224-1253`).
+- **`crates/finder/src/api.rs`**: 073 US1 and 074 US6 wrote the module's session-reads
+  paragraph (`crates/finder/src/api.rs:46-57`), and 073 US1 and US5 `AppState`'s builders;
+  US3 edits the Stop sentences of the paragraph above it (`crates/finder/src/api.rs:35-44`)
+  and `stop` (`crates/finder/src/api.rs:1507-1526`).
+- **`crates/finder/src/imaging/solving.rs`**: 075 US5 changed `take_aim_reading` to hand the
+  finder camera's scale on with a measured aim point (`crates/finder/src/imaging/solving.rs:443-444`);
+  US2 edits `SolveView`, `solve_frame`, `sidecar_bytes`, `Ended` and `ended_view`.
+- **`crates/finder/tests/console/main.rs`**: 075 added five `mod` lines (`focus_tile_once`,
+  `imaging_focus_tonight`, `setup_finder_field`, `setup_optics`, `setup_set_aside`); US4's goes
+  after `mod imaging_align_stop;` (line 28), US2's after `mod imaging_solve;` (line 62).
+- **The scope node's README and `mount_link.rs`** (073 alone): 073 US4's stop on every connect
+  is the paragraph after US5's warnings line (`crates/scope-node/README.md:264-268`) and the
+  statement above its warning loop, in the same connect block
+  (`crates/scope-node/src/mount/skywatcher/mount_link.rs:211-217`); US5 replaces only that
+  line and that loop.
+
+The merge-order entries name each file's last writer at a228e0c1 (§ Refinement Record).
 
 Kept: 073's words and stops (the unanswered reply, the watchdog lines, the stop on every
-connect before the warnings); 074's Track (the alignment still runs only with Track off, and
-its solves reach the aim point through `note_solve` as today); 075's focus and setup rules
-(075's optics reset stops the alignment as a holder and keeps the camera settings; US4 reads
-the relation's scale whatever 075 leaves in it); 039's mount replies (US5 touches the connect
-report, not the codec); 062's setup checklist (`line_up` still runs the alignment); the
-GLOSSARY's terms ("finder camera", "imaging camera", "imaging solver", "scope node").
+connect before the warnings); 074 as landed (the alignment still runs only with Track off,
+its solves reach the measured aim point through `note_solve` as before, and nothing here
+reads Track's pace, dead zone or readout); 075's focus and setup rules (*I changed the
+optics* and a redo that sets aside answer 409 while the finder alignment holds the imaging
+camera unless `stop` is true, and then stop it,
+`crates/finder/src/setup.rs:1210-1265`; the optics reset keeps the camera settings and
+forgets the relation's imaging scale, after which a start is refused for an unknown field
+height as today unless the console has `--focal-length-mm`,
+`crates/finder/src/imaging/align.rs:218-220`; US4 reads only the latest live solve's
+declination, never the scale); 039's mount replies (US5 touches the connect report, not the
+codec); 062's setup checklist (`line_up` still runs the alignment); the GLOSSARY's terms
+("finder camera", "imaging camera", "imaging solver", "scope node").
 
 ## Plan traps
 
@@ -384,9 +440,9 @@ GLOSSARY's terms ("finder camera", "imaging camera", "imaging solver", "scope no
    (`crates/finder/tests/mcp/imaging_solve.rs:209`): change its failure text, not its
    description. `stop`'s and `stop_all`'s are read for two phrases only (`crates/finder/tests/motion/stop/retry.rs:321-322`).
 8. **README places** (concurrent stories): US2 the MCP bullet (`crates/finder/README.md:142-146`)
-   and the ASTAP paragraph after `crates/finder/README.md:1303-1306`; US3 the row at
-   `crates/finder/README.md:492`; US4 the MCP paragraph (`crates/finder/README.md:180-184`) and
-   § Finder alignment (`crates/finder/README.md:1568-1585`). In the scope node's README, US1
+   and the ASTAP paragraph after `crates/finder/README.md:1333-1336`; US3 the row at
+   `crates/finder/README.md:491`; US4 the MCP paragraph (`crates/finder/README.md:180-184`) and
+   § Finder alignment (`crates/finder/README.md:1613-1630`). In the scope node's README, US1
    after `crates/scope-node/README.md:156-163` (its sentence on 052's white frame names
    § Bright stars, `crates/scope-node/README.md:214-215`, without editing it), US5 at
    `crates/scope-node/README.md:262` and `docs/hardware.md:153`.
@@ -394,7 +450,8 @@ GLOSSARY's terms ("finder camera", "imaging camera", "imaging solver", "scope no
    alignment has two tools:`, its two bullets starting `` - `get_finder_alignment` `` and
    `` - `set_finder_alignment` `` (`crates/finder/tests/mcp/imaging_align.rs:194-208`) and the
    heading `## Finder alignment` before `## Focusing the finder camera`
-   (`crates/finder/tests/mcp/finder_focus.rs:222-225`).
+   (`crates/finder/tests/mcp/finder_focus.rs:222-225`). US5 keeps the paragraph after its line
+   (`The node stops both axes on every connect`, `crates/scope-node/tests/mount_faults.rs:192-200`).
 9. **No page.** No story writes page code or `dist`; nothing draws, so no scenario checks night
    mode.
 10. **Words.** "finder camera", "imaging camera", "imaging solver", "scope node" in every
@@ -423,8 +480,8 @@ GLOSSARY's terms ("finder camera", "imaging camera", "imaging solver", "scope no
   finder README and beside US2 on `console/main.rs`, and US5 (Ergo) beside US1 (Sol) on the
   scope node's README. The places are far apart (trap 8); a collision costs a rebuild
   (§ Builders names the exception).
-- **074 and 075 land first** and move cites in the shared files; the re-anchor catches that
-  before the flip (§ Where 076 meets).
+- **Cites move again** if another spec lands in the shared files before this one builds; the
+  seat re-reads them at the flip (§ Where 076 meets).
 
 ## Builders
 
@@ -456,16 +513,17 @@ carried).
 ## Prerequisites before this spec is flipped to `ready`
 
 1. 074 and 075 have landed on `main`, and the seat has re-anchored on them (§ Where 076
-   meets).
+   meets): met on 2026-12-12 at a228e0c1, but for 075's `state: landed` attestation, in a seat
+   PR: open until it merges (until then `ergane spec validate` reports 075 as dangling).
 2. The owner answers D1 to D5 (spec.md § Owner decisions) and the Sol-only list.
 3. Cynical review round 1, folded: met (2026-12-10, the seat's decisions on its 13 findings
    and 3 lens-C notes).
 
 ## Refinement Record
 
-Drafted on 2026-12-09 by the plate-solver operator seat's spec agent against `main` at
-22ffaf28, and cynical review round 1 folded on 2026-12-10; nothing built or run (§ What was
-read). Writes come from the task text. Each story
+Drafted on 2026-12-09 by the plate-solver operator seat's spec agent, cynical review round 1
+folded on 2026-12-10, and re-anchored on 2026-12-12 against `main` at a228e0c1, where 074 and
+075 have landed; nothing built or run (§ What was read). Writes come from the task text. Each story
 that first writes an existing file, in this file's story order, names the landed spec story
 that last wrote it on `main` (`merge_order`; every such spec is in `depends_on_landed`).
 Stories that build side by side and write one file name each earlier one with `disposition:
@@ -475,7 +533,7 @@ choice the record rests on is an owner decision or approval in spec.md, open unt
 
 ```yaml
 version: 1
-reviewed_revision: 22ffaf28
+reviewed_revision: a228e0c1
 stories:
   US1:
     tests:
@@ -665,30 +723,30 @@ stories:
         disposition: merge_order
         reason: "076 depends_on_landed 071, whose US7 last changed astap.rs (764d77d2)"
       - path: crates/finder/src/imaging/solving.rs
-        other_spec: 060-goto-and-track-follow-a-planet
-        other_story: US3
+        other_spec: 075-focus-knows-tonights-optics
+        other_story: US5
         disposition: merge_order
-        reason: "076 depends_on_landed 060, whose US3 last changed solving.rs (fc5435f5)"
+        reason: "076 depends_on_landed 075, whose US5 last changed solving.rs (a228e0c1): take_aim_reading, not the solve view"
       - path: crates/finder/src/nudge.rs
         other_spec: 058-preview-frames-save-nothing
         other_story: US2
         disposition: merge_order
         reason: "076 depends_on_landed 058, whose US2 last changed nudge.rs (a3759c2b); owner approval 2's one line in its test module"
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 072-console-tracks-here-and-serves-the-stack
-        other_story: US2
+        other_spec: 075-focus-knows-tonights-optics
+        other_story: US4
         disposition: merge_order
-        reason: "076 depends_on_landed 072, whose US2 last changed mcp/tools.rs at 22ffaf28 (c6e7367c); 074 and 075 write it before this spec builds and the seat re-anchors on them; 076's US3 writes it beside US2 (concurrent)"
+        reason: "076 depends_on_landed 075, whose US4 last changed mcp/tools.rs (b24b3b50): reset_setup, not 076's tools; 076's US3 writes it beside US2 (concurrent)"
       - path: crates/finder/README.md
-        other_spec: 073-faults-stop-safely-and-say-so
-        other_story: US3
-        disposition: merge_order
-        reason: "076 depends_on_landed 073, whose US3 last changed README.md at 22ffaf28 (d1b2265a); 074 and 075 write it before this spec builds; 076's US3 and US4 write it beside US2 (concurrent)"
-      - path: crates/finder/tests/console/main.rs
-        other_spec: 073-faults-stop-safely-and-say-so
+        other_spec: 075-focus-knows-tonights-optics
         other_story: US5
         disposition: merge_order
-        reason: "076 depends_on_landed 073, whose US5 last changed tests/console/main.rs at 22ffaf28 (36677e02); 075 writes it before this spec builds; 076's US4 adds its own mod line beside US2 (concurrent)"
+        reason: "076 depends_on_landed 075, whose US5 last changed README.md (a228e0c1): § The measured aim point, not 076's places; 076's US3 and US4 write it beside US2 (concurrent)"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 075-focus-knows-tonights-optics
+        other_story: US5
+        disposition: merge_order
+        reason: "076 depends_on_landed 075, whose US5 last changed tests/console/main.rs (a228e0c1); 076's US4 adds its own mod line beside US2 (concurrent)"
     open_questions: []
   US3:
     tests:
@@ -787,10 +845,10 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/api.rs
-        other_spec: 073-faults-stop-safely-and-say-so
-        other_story: US1
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US6
         disposition: merge_order
-        reason: "076 depends_on_landed 073, whose US1 last changed api.rs at 22ffaf28 (b05f4da2); 074's US6 writes it before this spec builds"
+        reason: "076 depends_on_landed 074, whose US6 last changed api.rs (7a4d96cb): the session-reads paragraph, not the Stop lines or stop"
       - path: crates/finder/src/lib.rs
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US11
@@ -800,12 +858,12 @@ stories:
         other_spec: 076-small-faults-need-no-hand
         other_story: US2
         disposition: concurrent
-        reason: "US2 edits solve_imaging_frame (1216-1245); US3 the stop and stop_all descriptions (878, 888); neither adds an import"
+        reason: "US2 edits solve_imaging_frame (1224-1253); US3 the stop and stop_all descriptions (881, 891); neither adds an import"
       - path: crates/finder/README.md
         other_spec: 076-small-faults-need-no-hand
         other_story: US2
         disposition: concurrent
-        reason: "US2 edits the MCP bullet at 142-146 and the ASTAP paragraph after 1306; US3 the POST /api/stop row at 492"
+        reason: "US2 edits the MCP bullet at 142-146 and the ASTAP paragraph after 1336; US3 the POST /api/stop row at 491"
       - path: crates/finder/tests/motion/stop/mod.rs
         other_spec: 027-finder-tests-by-system
         other_story: US2
@@ -887,10 +945,10 @@ stories:
     preserved_behavior:
       - "050's view at the default: imaging_align.rs:216-220's exact align object passes unchanged (500 ms, under the limit everywhere)"
       - "050's refusals, lease, settings put back and Track-off rule: imaging_align.rs, imaging_align_centre.rs, mcp/imaging_align.rs and motion/imaging_align_track.rs pass unchanged"
-      - "asks over the limit whose meaning does not need the exposure: imaging_align_aim.rs (1000 ms, now about 603 ms) and setup_switch.rs (30000 ms, running until stopped) pass unchanged"
+      - "asks over the limit whose meaning does not need the exposure: imaging_align_aim.rs (1000 ms, now about 603 ms), setup_switch.rs and setup_set_aside.rs (30000 ms, running until stopped) pass unchanged"
     checks:
       development:
-        - "cargo nextest run -p finder --test console imaging_align setup_switch"
+        - "cargo nextest run -p finder --test console imaging_align setup_switch setup_set_aside"
         - "cargo nextest run -p finder --test mcp imaging_align"
         - "cargo nextest run -p finder --test motion imaging_align_track"
       handoff: declared_gates
@@ -919,17 +977,17 @@ stories:
         other_spec: 076-small-faults-need-no-hand
         other_story: US2
         disposition: concurrent
-        reason: "US2 edits 142-146 and after 1306; US4 180-184 and 1568-1585"
+        reason: "US2 edits 142-146 and after 1336; US4 180-184 and 1613-1630"
       - path: crates/finder/README.md
         other_spec: 076-small-faults-need-no-hand
         other_story: US3
         disposition: concurrent
-        reason: "US3 edits the row at 492; US4 180-184 and 1568-1585"
+        reason: "US3 edits the row at 491; US4 180-184 and 1613-1630"
       - path: crates/finder/tests/console/main.rs
         other_spec: 076-small-faults-need-no-hand
         other_story: US2
         disposition: concurrent
-        reason: "one mod line each in sorted places far apart: imaging_align_trail after line 27, imaging_solve_log after line 60"
+        reason: "one mod line each in sorted places far apart: imaging_align_trail after line 28, imaging_solve_log after line 62"
     open_questions: []
   US5:
     tests:

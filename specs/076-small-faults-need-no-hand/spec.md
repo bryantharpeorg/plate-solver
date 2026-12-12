@@ -6,18 +6,19 @@ depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "
 # now, without the dark check"), as spec E of the seat's triage of the field night of
 # 2026-12-07, which the owner agreed on 2026-12-08 (order A, B, C, E, D, then 064), from the
 # field night's report (N4, N7, N8, N12, N14) and the tracking research's note on the motor
-# firmware (R5). Against `main` at 22ffaf28 (073 landed; 074's US7 landed and its US1 to US6
-# building; 075 drafted and answered): every `path:line` here was read at 22ffaf28. Nothing
-# was built or run: there is no probe build (the owner, 2026-12-04); the field night's
-# previews and numbers were read and measured (Clarifications). 074 and 075 write files this
-# spec writes (plan.md § Where 076 meets 073, 074 and 075), so it builds after both land and
-# the seat re-anchors on them. Deferred: the dark check (triage § E item 7, the offset-frame
+# firmware (R5). Drafted against `main` at 22ffaf28 and re-anchored on 2026-12-12 on `main`
+# at a228e0c1, where 073, 074 (without its dropped US3 and deferred US4) and 075 have
+# landed: every `path:line` here was read at a228e0c1. Nothing was built or run: there is no
+# probe build (the owner, 2026-12-04); the field night's previews and numbers were read and
+# measured (Clarifications). 074 and 075 wrote files this spec writes (plan.md § Where 076
+# meets 073, 074 and 075). Deferred: the dark check (triage § E item 7, the offset-frame
 # rule decided on the field night) waits on one offset frame from the imaging camera and
 # joins a later spec. The owner decisions below carry the seat's recommendations and are open
 # until the flip ask. Cynical review round 1 folded on 2026-12-10, with the seat's decisions:
 # D1 is now one rule that keeps no state between frames, measured on the field night's
 # numbers; D2 now recommends shortening an ask that would trail, with the limit in
 # arcseconds of sky; three owner approvals edit landed tests.
+# The owner, 2026-12-11: all five stories stay in, US1 (automatic gain) included.
 
 # Feature Specification: Small Faults Need No Hand
 
@@ -130,15 +131,15 @@ warning that asks for an update that does not exist.
   solution found!`; the diagnosis needed ASTAP run again by hand on copies of the frames
   (it found 6 to 37 stars where an earlier night's frame of the same camera gave 147).
 - Q: What does the MCP tool say? → A: `solve_imaging_frame` answers a failure with the
-  solve's error words alone (`crates/finder/src/mcp/tools.rs:1239-1241`), and a client with
+  solve's error words alone (`crates/finder/src/mcp/tools.rs:1247-1249`), and a client with
   no shell on the scope's computer cannot read the imaging folder.
 
 **N8: Stop's reply and its description.**
 
 - Q: What do they say? → A: The MCP descriptions of `stop` and `stop_all`
-  (`crates/finder/src/mcp/tools.rs:878`, `crates/finder/src/mcp/tools.rs:888`) say "A reply
+  (`crates/finder/src/mcp/tools.rs:881`, `crates/finder/src/mcp/tools.rs:891`) say "A reply
   with acknowledged: false means the scope node did not answer and the mount may still be
-  moving; call it again." The reply (`crates/finder/src/api.rs:1516-1520`) is
+  moving; call it again." The reply (`crates/finder/src/api.rs:1521-1525`) is
   `{"stopped":true}` when the scope node answered or there is no scope link, and
   `{"stopped":true,"acknowledged":false}` otherwise: `acknowledged` appears only when false
   (017 decision 1 and FR-004, chosen so five pinned assertions would not change).
@@ -167,8 +168,9 @@ warning that asks for an update that does not exist.
 
 **Out of scope.** The dark check (deferred, see the header). The keep-out arc (triage § D),
 the seat's page fixes (§ F), the hardware (§ G) and § H. Everything 073, 074 or 075 covers:
-Track's faults and restart (073), Track's aim point, dead zone and trim (074), focus records
-and the optics reset (075).
+Track's faults and restart (073), Track's measured aim point, its dead zone, its readout and
+a stack's shortened subs (074; its rate trim was dropped and its rule on slow frames deferred
+to a later spec), focus records and the optics reset (075).
 
 ## Owner decisions
 
@@ -221,7 +223,7 @@ seat's reading or a clear case it decided.
    alternative: no test edit, but the frames still trail. (b) refuses a request where (c)
    serves it. (d) is unsafe while the observer turns the finder camera's ring screws: Track
    would read the finder camera's moving view as a push and follow it (038), which is why 050
-   refuses Track on, and 074 changes how Track applies a measured aim point. The limit: (a')
+   refuses Track on, and 074 US1 changed how Track applies a measured aim point. The limit: (a')
    8.8″ of sky, 16 sensor pixels at 0.547″ a pixel; (b') 16.4″, 30 sensor pixels there (050's
    slowest solve). **Recommendation: (a')**, a margin under 050's 30 pixels that still clears
    the default's own 7.5″ at the equator.
@@ -273,7 +275,7 @@ edit existing tests, keeping every check's meaning. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes, no crate is added and no proto changes. No MCP tool changes its
 arguments; the descriptions of `stop` and `stop_all` change (US3). Line cites are at
-22ffaf28.
+a228e0c1.
 
 1. **Stop's acknowledged reply says so** (US3, D4): every place a landed test pins the
    acknowledged reply as `{"stopped":true}`, 15 places in 7 files. As JSON, from
@@ -376,7 +378,7 @@ Every scenario shares these definitions.
   body; MCP calls go through `crate::support::stop::rpc` to the same app.
 - **The alignment rig** (US4): `super::imaging_align::rig((700.0, 420.0), Setup::default())`
   (focal length 1800 mm) and `super::imaging_align::ready`
-  (`crates/finder/tests/console/imaging_align.rs:48-110`,
+  (`crates/finder/tests/console/imaging_align.rs:48-111`,
   `crates/finder/tests/console/imaging_align.rs:132-144`); **at the pole** it is the same
   rig with `rig.sim.push_to(40.0, 0.0)` before `ready` (the rig's site is at latitude 40°).
   **The declination** is the session's `pointing.dec_deg` read from `GET /api/session` just
@@ -789,8 +791,9 @@ run` (`--test firmware_note`).
   uses, the log keeps both and the `.ini`.
 - The sidereal drift of 15.041″ a second times the cosine of the declination holds for any
   mount with Track off, altazimuth or equatorial: the rule is in sky terms.
-- 074 and 075 land before this spec builds; their changes to the files it shares are in
-  different functions and paragraphs (plan.md § Where 076 meets 073, 074 and 075).
+- 074 (without its dropped US3 and deferred US4) and 075 have landed; their changes to the
+  files this spec shares are in different functions and paragraphs (plan.md § Where 076
+  meets 073, 074 and 075).
 
 ## Work Graph
 
@@ -837,14 +840,14 @@ Four pairs that build side by side write one file each, in places far apart, and
   (`crates/scope-node/README.md:156-163`), US5 the line about warnings
   (`crates/scope-node/README.md:262`), about 100 lines apart.
 - **US2 and US3**, `crates/finder/src/mcp/tools.rs` and `crates/finder/README.md`: US2
-  `solve_imaging_frame` (`crates/finder/src/mcp/tools.rs:1216-1245`) and the README's solve
-  paragraph and MCP bullet; US3 the two Stop descriptions (`crates/finder/src/mcp/tools.rs:878`,
-  `crates/finder/src/mcp/tools.rs:888`) and the `POST /api/stop` row
-  (`crates/finder/README.md:492`).
+  `solve_imaging_frame` (`crates/finder/src/mcp/tools.rs:1224-1253`) and the README's solve
+  paragraph and MCP bullet; US3 the two Stop descriptions (`crates/finder/src/mcp/tools.rs:881`,
+  `crates/finder/src/mcp/tools.rs:891`) and the `POST /api/stop` row
+  (`crates/finder/README.md:491`).
 - **US2 and US4**, `crates/finder/README.md` and `crates/finder/tests/console/main.rs`: US2's
   README places above, US4's the alignment's MCP paragraph and its own section
-  (`crates/finder/README.md:174-184`, `crates/finder/README.md:1568-1585`); one `mod` line each,
-  US4 after `imaging_align_stop` (line 27), US2 after `imaging_solve` (line 60).
+  (`crates/finder/README.md:174-184`, `crates/finder/README.md:1613-1630`); one `mod` line each,
+  US4 after `imaging_align_stop` (line 28), US2 after `imaging_solve` (line 62).
 - **US3 and US4**, `crates/finder/README.md`, in the places named above.
 
 No story adds an import another touches, and none writes `crates/finder/web/dist` (#525):
