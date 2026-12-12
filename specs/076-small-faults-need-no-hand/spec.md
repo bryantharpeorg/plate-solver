@@ -1,7 +1,9 @@
 ---
-state: ready
+state: landed
 depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "039-mount-replies-in-step", "050-tools-page-aligns-finder-camera", "056-console-opens-to-a-paired-phone", "058-preview-frames-save-nothing", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics"]
 ---
+# Landed 2026-12-12: US4 #595, US3 #596, US1 #597, US5 #598, US2 #599 (main b00b88be), each on
+# its first attempt; the first plate-solver epic judged by GLM 5.4.
 # Drafted 2026-12-09 by the plate-solver operator seat's spec agent at the owner's ask ("E
 # now, without the dark check"), as spec E of the seat's triage of the field night of
 # 2026-12-07, which the owner agreed on 2026-12-08 (order A, B, C, E, D, then 064), from the
