@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["013-live-finder", "014-goto", "017-console-stop-confirm", "027-finder-tests-by-system", "028-finder-tests-do-less", "032-imaging-solve-and-aim-point", "039-mount-replies-in-step", "050-tools-page-aligns-finder-camera", "056-console-opens-to-a-paired-phone", "058-preview-frames-save-nothing", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics"]
 ---
 # Drafted 2026-12-09 by the plate-solver operator seat's spec agent at the owner's ask ("E
