@@ -1000,6 +1000,7 @@ impl Values {
         next.aim_from_relation = true;
         next.aim_changed_at = Some(time);
         next.held_aim = None;
+        next.setup.set_aside_aim = None;
         next
     }
 
@@ -2201,6 +2202,7 @@ impl Session {
                                 next.aim_measured = true;
                                 next.aim_changed_at = Some(time);
                                 next.held_aim = None;
+                                next.setup.set_aside_aim = None;
                                 let written = match &self.state_file {
                                     Some(path) => write_state(path, &next)
                                         .map_err(|error| {
@@ -2357,6 +2359,7 @@ impl Session {
         next.aim_from_relation = false;
         next.aim_changed_at = Some(time);
         next.held_aim = None;
+        next.setup.set_aside_aim = None;
         if let Some(path) = &self.state_file {
             write_state(path, &next).map_err(SessionError::Storage)?;
         }
@@ -2364,6 +2367,68 @@ impl Session {
         if let Some(run) = &mut values.track {
             run.check_armed = false;
         }
+        values.aim_moved();
+        Ok(values.view(time))
+    }
+
+    /// Take the aim point out of use on Redo, keeping its own time and both
+    /// measured marks for Keep (075 FR-013). Drop any pending centring or held
+    /// aim point, as Forget aim point does. Repeated Redo preserves the stash.
+    pub fn set_aside_aim(&self, time: f64) -> Result<SessionView, SessionError> {
+        let mut values = self.values.lock().expect("observing session");
+        let mut next = values.clone();
+        if let Some(aim) = next.aim {
+            next.setup.set_aside_aim = Some(setup::SetAside {
+                x: aim.x,
+                y: aim.y,
+                aim_measured: next.aim_measured,
+                aim_from_relation: next.aim_from_relation,
+                at: next.setup.times.aim,
+            });
+        }
+        next.aim = None;
+        next.aim_measured = false;
+        next.aim_from_relation = false;
+        next.aim_changed_at = Some(time);
+        next.held_aim = None;
+        next.setup.times.aim = None;
+        if let Some(run) = &mut next.track {
+            run.centred = None;
+            run.check_armed = false;
+        }
+        if let Some(path) = &self.state_file {
+            write_state(path, &next).map_err(SessionError::Storage)?;
+        }
+        *values = next;
+        values.aim_moved();
+        Ok(values.view(time))
+    }
+
+    /// Restore the aim point Redo set aside, with its own time and measured
+    /// marks (075 FR-014). A new aim or Forget aim point discards the stash.
+    pub fn restore_aim(&self, time: f64) -> Result<SessionView, SessionError> {
+        let mut values = self.values.lock().expect("observing session");
+        let Some(kept) = values.setup.set_aside_aim else {
+            return Ok(values.view(time));
+        };
+        let mut next = values.clone();
+        next.aim = Some(Aim {
+            x: kept.x,
+            y: kept.y,
+        });
+        next.aim_measured = kept.aim_measured;
+        next.aim_from_relation = kept.aim_from_relation;
+        next.aim_changed_at = Some(time);
+        next.held_aim = None;
+        next.setup.times.aim = kept.at;
+        next.setup.set_aside_aim = None;
+        if let Some(run) = &mut next.track {
+            run.check_armed = false;
+        }
+        if let Some(path) = &self.state_file {
+            write_state(path, &next).map_err(SessionError::Storage)?;
+        }
+        *values = next;
         values.aim_moved();
         Ok(values.view(time))
     }

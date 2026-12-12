@@ -458,6 +458,8 @@ struct StoredRecord {
     tonight: Option<StoredNight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     earlier: Option<Mark>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    earlier_set_aside: bool,
     /// The altitude the earlier nights' record was read at, when known (054).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     earlier_alt_deg: Option<f64>,
@@ -492,6 +494,7 @@ pub struct Kept {
     tonight: Option<(f64, f64, f64, bool)>,
     /// The smaller record of the earlier nights (FR-011).
     earlier: Option<Mark>,
+    earlier_set_aside: bool,
     /// The altitude tonight's record was read at, when known (054).
     tonight_alt: Option<f64>,
     /// The altitude the earlier nights' record was read at, when known (054).
@@ -509,6 +512,7 @@ impl Kept {
             scale: None,
             tonight: None,
             earlier: None,
+            earlier_set_aside: false,
             tonight_alt: None,
             earlier_alt: None,
         }
@@ -542,6 +546,7 @@ impl Kept {
             .and_then(|record| record.tonight)
             .and_then(|night| night.alt_deg);
         self.earlier = record.as_ref().and_then(|record| record.earlier);
+        self.earlier_set_aside = record.is_some_and(|record| record.earlier_set_aside);
         // The earlier nights' altitude is kept only while that part is.
         self.earlier_alt = record
             .as_ref()
@@ -552,6 +557,31 @@ impl Kept {
     /// The focus region kept for the camera (FR-008).
     pub fn region(&self) -> Option<KeptRegion> {
         self.region
+    }
+
+    /// Keep the earlier part out of use until restored or replaced by another
+    /// night (075 FR-012, FR-014), writing the mark with the record.
+    pub fn set_aside_earlier(&mut self) {
+        if self.camera.is_none() {
+            return;
+        }
+        self.earlier_set_aside = self.earlier.is_some() || self.tonight.is_some();
+        self.save();
+    }
+
+    /// Bring the earlier part back into use after Keep or Start setup again
+    /// (075 FR-014). Tonight's part and the region are unchanged.
+    pub fn restore_earlier(&mut self) {
+        if self.earlier_set_aside {
+            self.earlier_set_aside = false;
+            self.save();
+        }
+    }
+
+    /// Whether the earlier part is kept but judges nothing after Redo
+    /// (075 FR-012). Its size and time remain available through `record`.
+    pub fn earlier_set_aside(&self) -> bool {
+        self.earlier_set_aside
     }
 
     /// Keep a region in place of the last, and write the file (FR-008). Before
@@ -597,6 +627,7 @@ impl Kept {
         if self.foreign(scale) {
             self.tonight = None;
             self.earlier = None;
+            self.earlier_set_aside = false;
             self.tonight_alt = None;
             self.earlier_alt = None;
         }
@@ -618,12 +649,14 @@ impl Kept {
             // over: its record joins the earlier nights' if it is the smaller,
             // and a new night begins.
             Some((kept_px, kept_at, since, _)) if at - since > NIGHT_S => {
-                if self.earlier.is_none_or(|earlier| kept_px < earlier.px) {
+                if self.earlier_set_aside || self.earlier.is_none_or(|earlier| kept_px < earlier.px)
+                {
                     self.earlier = Some(Mark {
                         px: kept_px,
                         at: kept_at,
                     });
                     self.earlier_alt = self.tonight_alt;
+                    self.earlier_set_aside = false;
                 }
                 self.tonight = Some((px, at, at, passed));
                 self.tonight_alt = alt_deg;
@@ -691,7 +724,10 @@ impl Kept {
         let record = self.record(now, scale);
         match record.tonight {
             Some(tonight) => Some((tonight.px, Of::Tonight)),
-            None => record.earlier.map(|earlier| (earlier.px, Of::Earlier)),
+            None if !self.earlier_set_aside => {
+                record.earlier.map(|earlier| (earlier.px, Of::Earlier))
+            }
+            None => None,
         }
     }
 
@@ -745,9 +781,9 @@ impl Kept {
     /// a `.part` name and renamed, creating the imaging folder first when it
     /// is missing.
     fn save(&self) {
-        let record = self.tonight.map(|(px, at, since, passed)| StoredRecord {
+        let record = (self.tonight.is_some() || self.earlier.is_some()).then(|| StoredRecord {
             arcsec_per_px: self.scale,
-            tonight: Some(StoredNight {
+            tonight: self.tonight.map(|(px, at, since, passed)| StoredNight {
                 px,
                 at,
                 since,
@@ -755,6 +791,7 @@ impl Kept {
                 alt_deg: self.tonight_alt,
             }),
             earlier: self.earlier,
+            earlier_set_aside: self.earlier_set_aside,
             earlier_alt_deg: self.earlier.and(self.earlier_alt),
         });
         let stored = Stored {

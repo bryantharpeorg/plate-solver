@@ -211,13 +211,17 @@ async fn keep_and_start_setup_again_restore_the_aim_and_its_time() {
     let kept = step(&before, "line_up")["kept"].clone();
     let saved = file(&scratch.0, "session.json");
     assert!(!file(&scratch.0, "imaging/relation.json")["readings"]
-        .as_array().unwrap().is_empty());
+        .as_array()
+        .unwrap()
+        .is_empty());
     for reset in [false, true] {
         let redo = act(app, "line_up", "redo").await;
         assert_eq!(step(&redo, "line_up")["state"], "not_done");
         assert_eq!(step(&redo, "line_up")["kept"], kept);
         assert!(get(app, "/api/session").await.get("aim").is_none());
-        assert!(file(&scratch.0, "imaging/relation.json").get("readings").is_none());
+        assert!(file(&scratch.0, "imaging/relation.json")
+            .get("readings")
+            .is_none());
         let stash = file(&scratch.0, "session.json")["setup"]["set_aside_aim"].clone();
         assert_eq!(stash["x"], aim["x"]);
         assert_eq!(stash["y"], aim["y"]);
@@ -240,6 +244,63 @@ async fn keep_and_start_setup_again_restore_the_aim_and_its_time() {
             assert_eq!(after[key], saved[key]);
         }
     }
+    // Both stashes survive a console restart and can still be kept.
+    act(app, "line_up", "redo").await;
+    act(app, "imaging_focus", "redo").await;
+    drop(console);
+    let restarted = console_at(&scratch.0, live::START).await;
+    ready(&restarted.app).await;
+    assert!(get(&restarted.app, "/api/session")
+        .await
+        .get("aim")
+        .is_none());
+    assert_eq!(
+        get(&restarted.app, IMAGING).await["focus"]["record"]["earlier"]["set_aside"],
+        true
+    );
+    act(&restarted.app, "line_up", "keep").await;
+    act(&restarted.app, "imaging_focus", "keep").await;
+    assert_eq!(get(&restarted.app, "/api/session").await["aim"], aim);
+    assert!(file(&scratch.0, "imaging/focus.json")["record"]
+        .get("earlier_set_aside")
+        .is_none());
+
+    // A tap and Forget aim point each discard the stash, so restore cannot
+    // resurrect it. These use the same session core as their console routes.
+    let session = restarted.state.session();
+    let now = get(&restarted.app, "/api/session").await["time"]
+        .as_f64()
+        .unwrap();
+    session.set_aside_aim(now).unwrap();
+    let tapped = finder::session::Aim { x: 710.0, y: 430.0 };
+    session.set_aim(Some(tapped), now).unwrap();
+    assert!(session.setup_record().set_aside_aim.is_none());
+    assert_eq!(session.restore_aim(now).unwrap().aim.unwrap().x, 710.0);
+    session.set_aside_aim(now).unwrap();
+    session.set_aim(None, now).unwrap();
+    assert!(session.setup_record().set_aside_aim.is_none());
+    assert!(session.restore_aim(now).unwrap().aim.is_none());
+
+    // A repeated Redo also drops a new measurement held back by Track,
+    // without overwriting the old stash with the absent aim in force.
+    session.set_aim(Some(tapped), EARLIER).unwrap();
+    ok(&restarted.app, "POST", "/api/track", json!({"on":true})).await;
+    until(&restarted.app, "/api/session", |v| {
+        v["track"]["state"] == "tracking"
+    })
+    .await;
+    act(&restarted.app, "line_up", "redo").await;
+    let stash = session.setup_record().set_aside_aim;
+    let now = get(&restarted.app, "/api/session").await["time"]
+        .as_f64()
+        .unwrap();
+    session
+        .set_measured_aim(finder::session::Aim { x: 500.0, y: 350.0 }, now)
+        .unwrap();
+    assert!(session.held_aim().is_some());
+    act(&restarted.app, "line_up", "redo").await;
+    assert!(session.held_aim().is_none());
+    assert_eq!(session.setup_record().set_aside_aim, stash);
 }
 
 /// S3: one new imaging solve replaces the stash, so Keep cannot revive it.
@@ -254,9 +315,19 @@ async fn tonights_measured_aim_replaces_what_redo_set_aside() {
     let aim = get(app, "/api/session").await["aim"].clone();
     assert!((aim["x"].as_f64().unwrap() - 700.0).hypot(aim["y"].as_f64().unwrap() - 420.0) < 1.0);
     assert_eq!(aim["source"], "measured");
-    assert!(file(&scratch.0, "session.json")["setup"].get("set_aside_aim").is_none());
-    assert!(step(&get(app, "/api/setup").await, "line_up").get("kept").is_none());
-    let (code, error) = live::request(app, "POST", "/api/setup/steps/line_up", json!({"action":"keep"})).await;
+    assert!(file(&scratch.0, "session.json")["setup"]
+        .get("set_aside_aim")
+        .is_none());
+    assert!(step(&get(app, "/api/setup").await, "line_up")
+        .get("kept")
+        .is_none());
+    let (code, error) = live::request(
+        app,
+        "POST",
+        "/api/setup/steps/line_up",
+        json!({"action":"keep"}),
+    )
+    .await;
     assert_eq!(code, 409);
     assert_eq!(error["error"], "nothing is kept for line_up");
 }
@@ -269,27 +340,143 @@ async fn redo_refuses_a_held_stack_unless_stop_is_true() {
     let console = kept_rig(&scratch.0).await;
     let app = &console.app;
     solve(app).await;
-    ok(app, "POST", "/api/imaging/stack", json!({"focus_gate":false})).await;
-    until(app, IMAGING, |v| v["stack"]["stacked"].as_u64().unwrap_or(0) >= 1).await;
+    ok(
+        app,
+        "POST",
+        "/api/imaging/stack",
+        json!({"focus_gate":false}),
+    )
+    .await;
+    until(app, IMAGING, |v| {
+        v["stack"]["stacked"].as_u64().unwrap_or(0) >= 1
+    })
+    .await;
     ok(app, "POST", "/api/sim/frames", json!({"running":false})).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
     get(app, "/api/setup").await;
     let session = fs::read(scratch.0.join("session.json")).unwrap();
     let focus = fs::read(scratch.0.join("imaging/focus.json")).unwrap();
-    for id in ["imaging_focus", "line_up"] {
-        let (code, error) = live::request(app, "POST", &format!("/api/setup/steps/{id}"), json!({"action":"redo","stop":false})).await;
+    for (id, body) in [
+        ("imaging_focus", json!({"action":"redo"})),
+        ("line_up", json!({"action":"redo","stop":false})),
+    ] {
+        let (code, error) =
+            live::request(app, "POST", &format!("/api/setup/steps/{id}"), body).await;
         assert_eq!(code, 409);
-        assert_eq!(error, json!({"error":"the stack is running: redo with stop true to stop it", "running":["the stack"]}));
+        assert_eq!(
+            error,
+            json!({"error":"the stack is running: redo with stop true to stop it", "running":["the stack"]})
+        );
         assert_eq!(fs::read(scratch.0.join("session.json")).unwrap(), session);
-        assert_eq!(fs::read(scratch.0.join("imaging/focus.json")).unwrap(), focus);
+        assert_eq!(
+            fs::read(scratch.0.join("imaging/focus.json")).unwrap(),
+            focus
+        );
         assert_eq!(get(app, IMAGING).await["stack"]["state"], "stacking");
     }
-    ok(app, "POST", "/api/setup/steps/line_up", json!({"action":"redo","stop":true})).await;
+    ok(
+        app,
+        "POST",
+        "/api/setup/steps/line_up",
+        json!({"action":"redo","stop":true}),
+    )
+    .await;
     let ended = get(app, IMAGING).await;
     assert_eq!(ended["stack"]["state"], "ended");
     assert_eq!(ended["stack"]["ended_reason"], "stopped");
     assert!(get(app, "/api/session").await.get("aim").is_none());
     assert_eq!(console.state.imaging().unwrap().holder(), None);
+    act(app, "line_up", "keep").await;
+    ok(app, "POST", "/api/sim/frames", json!({"running":true})).await;
+    // The same guard covers every holder, and MCP forwards stop too.
+    for (holder, path, body, field) in [
+        (
+            "the focus aid",
+            FOCUS,
+            json!({"exposure_ms":30000}),
+            "focus",
+        ),
+        (
+            "the finder alignment",
+            "/api/imaging/align",
+            json!({"exposure_ms":30000}),
+            "align",
+        ),
+        ("the imaging run", "/api/imaging/run", json!({}), "run"),
+    ] {
+        ready(app).await;
+        ok(app, "POST", path, body).await;
+        let session = fs::read(scratch.0.join("session.json")).unwrap();
+        let focus = fs::read(scratch.0.join("imaging/focus.json")).unwrap();
+        let (code, refused) = live::request(
+            app,
+            "POST",
+            "/api/setup/steps/line_up",
+            json!({"action":"redo"}),
+        )
+        .await;
+        assert_eq!(code, 409, "{holder}: {refused}");
+        let words = format!("{holder} is running: redo with stop true to stop it");
+        assert_eq!(refused, json!({"error":words,"running":[holder]}));
+        assert_eq!(fs::read(scratch.0.join("session.json")).unwrap(), session);
+        assert_eq!(
+            fs::read(scratch.0.join("imaging/focus.json")).unwrap(),
+            focus
+        );
+        let result = mcp::body(
+            mcp::send(
+                app,
+                mcp::call(
+                    "set_setup_step",
+                    json!({"step":"line_up","action":"redo","stop":true}),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_ne!(result["result"]["isError"], true, "{result}");
+        let ended = get(app, IMAGING).await;
+        let state = if field == "focus" {
+            &ended[field]["aid"]["state"]
+        } else {
+            &ended[field]["state"]
+        };
+        assert_eq!(state, "ended", "{holder}: {ended}");
+        assert!(get(app, "/api/session").await.get("aim").is_none());
+        act(app, "line_up", "keep").await;
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+    }
+    // A focus pause still belongs to the imaging run, even though its aid
+    // temporarily leases the imaging camera. Stop the run, not only the aid.
+    console.state.simulator().unwrap().set_focus_error(3.0);
+    ok(app, "POST", "/api/imaging/run", json!({})).await;
+    until(app, IMAGING, |v| {
+        v["run"]["state"] == "focus_pause" && v["focus"]["aid"]["state"] == "running"
+    })
+    .await;
+    let (code, refused) = live::request(
+        app,
+        "POST",
+        "/api/setup/steps/line_up",
+        json!({"action":"redo"}),
+    )
+    .await;
+    assert_eq!(code, 409);
+    assert_eq!(
+        refused,
+        json!({"error":"the imaging run is running: redo with stop true to stop it", "running":["the imaging run"]})
+    );
+    ok(
+        app,
+        "POST",
+        "/api/setup/steps/line_up",
+        json!({"action":"redo","stop":true}),
+    )
+    .await;
+    let ended = get(app, IMAGING).await;
+    assert_eq!(ended["run"]["state"], "ended");
+    assert_eq!(ended["focus"]["aid"]["state"], "ended");
+    assert!(get(app, "/api/session").await.get("aim").is_none());
 }
 
 /// S5: a set-aside 2.4 px earlier part never judges over tonight's 3.6 px,
@@ -306,13 +493,23 @@ fn the_next_night_replaces_a_set_aside_earlier_part_whatever_its_size() {
     assert_eq!(kept.reference(live::START, None), Some((3.6, Of::Tonight)));
     let record = kept.record(live::START, None);
     assert_eq!(record.earlier.unwrap().px, 2.4);
-    assert!(record.earlier_set_aside);
-    assert_eq!(file(&scratch.0, "focus.json")["record"]["earlier_set_aside"], true);
+    assert!(kept.earlier_set_aside());
+    assert_eq!(
+        file(&scratch.0, "focus.json")["record"]["earlier_set_aside"],
+        true
+    );
+    let mut loaded = Kept::new(path.clone());
+    loaded.describe(camera());
+    assert!(loaded.earlier_set_aside());
+    assert_eq!(
+        loaded.reference(live::START, None),
+        Some((3.6, Of::Tonight))
+    );
     let next = live::START + 13.0 * 3600.0;
     kept.note(3.8, next, None, false);
     let record = kept.record(next, None);
     assert_eq!(record.earlier.unwrap().px, 3.6);
-    assert!(!record.earlier_set_aside);
+    assert!(!kept.earlier_set_aside());
     assert_eq!(record.tonight.unwrap().px, 3.8);
     let mut loaded = Kept::new(path);
     loaded.describe(camera());
@@ -324,17 +521,37 @@ fn the_next_night_replaces_a_set_aside_earlier_part_whatever_its_size() {
 #[tokio::test]
 async fn the_readme_and_tool_say_redo_sets_aside_and_how_to_stop_a_holder() {
     let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
-    let setup = readme.split_once("\n## Setup checklist\n").unwrap().1.split("\n## ").next().unwrap();
+    let setup = readme
+        .split_once("\n## Setup checklist\n")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
     let words = setup.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains("`redo` on a kept `imaging_focus` or `line_up` sets aside what it kept until `keep`, *Start setup again* or tonight's result"));
     assert!(words.contains("unless `stop` is true"));
     let app = mcp::app(mcp::state(), "127.0.0.1");
-    let response = mcp::send(&app, mcp::request(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))).await;
+    let response = mcp::send(
+        &app,
+        mcp::request(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})),
+    )
+    .await;
     let body = mcp::body(response).await;
-    let tool = body["result"]["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "set_setup_step").unwrap();
+    let tool = body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "set_setup_step")
+        .unwrap();
     let description = tool["description"].as_str().unwrap();
     assert!(description.contains("redo on a kept imaging_focus or line_up sets aside what it kept"));
     assert!(description.contains("stop true"));
-    assert!(tool["inputSchema"]["properties"]["stop"].to_string().contains("boolean"));
-    assert!(!tool["inputSchema"]["required"].as_array().unwrap().contains(&json!("stop")));
+    assert!(tool["inputSchema"]["properties"]["stop"]
+        .to_string()
+        .contains("boolean"));
+    assert!(!tool["inputSchema"]["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("stop")));
 }

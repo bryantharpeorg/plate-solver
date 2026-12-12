@@ -92,6 +92,28 @@ pub struct Record {
     /// The last *Start setup again*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again_at: Option<f64>,
+    /// The aim point Redo took out of use, until restored or replaced (075).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_aside_aim: Option<SetAside>,
+}
+
+/// A kept aim point out of use after Redo, with its own marks and time (075).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetAside {
+    /// The spot in the finder camera's frame, in pixels.
+    pub x: f64,
+    /// The spot in the finder camera's frame, in pixels.
+    pub y: f64,
+    /// Whether the aim point was measured rather than tapped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aim_measured: bool,
+    /// Whether the relation, rather than centring, measured the aim point.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aim_from_relation: bool,
+    /// The aim point's original console Unix seconds, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
 }
 
 /// When each piece of evidence was made or first read; absent until then.
@@ -484,7 +506,9 @@ fn imaging_focus(
         .imaging_focus
         .is_some_and(|at| at >= focus_after)
         || passed
-        || step.kept.is_some()
+        || parts
+            .and_then(|parts| parts.earlier)
+            .is_some_and(|earlier| !earlier.set_aside)
     {
         step.state = "done";
         step.reason = None;
@@ -525,6 +549,15 @@ fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f
     let mut step = pending(StepId::LineUp,
         "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.");
     let Some(aim) = &view.aim else {
+        if let Some(kept) = record.set_aside_aim {
+            step.kept = Some(Kept {
+                what: "aim_point",
+                from: kept.at,
+            });
+            if let Some(redo) = unmet_redo(record, StepId::LineUp, night, None) {
+                step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
+            }
+        }
         return step;
     };
     let measured = aim.source == Some("measured");
@@ -780,6 +813,8 @@ async fn read(State(state): State<AppState>) -> Json<serde_json::Value> {
 #[serde(deny_unknown_fields)]
 struct StepEdit {
     action: String,
+    #[serde(default)]
+    stop: bool,
 }
 
 async fn write_step(
@@ -787,15 +822,62 @@ async fn write_step(
     _write: SessionWrite,
     Path(id): Path<String>,
     edit: Result<Json<StepEdit>, JsonRejection>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let edit = api::sim_json(edit)?;
-    Ok(Json(
-        json!({"setup": act(&state, &id, &edit.action).await?}),
-    ))
+) -> Response {
+    let edit = match api::sim_json(edit) {
+        Ok(edit) => edit,
+        Err(error) => return error.into_response(),
+    };
+    match act(&state, &id, &edit.action, edit.stop).await {
+        Ok(setup) => Json(json!({"setup": setup})).into_response(),
+        Err((error, Some(holder))) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": error.message, "running": [holder]})),
+        )
+            .into_response(),
+        Err((error, None)) => error.into_response(),
+    }
 }
 
 /// Act through the same core for the page and MCP, with the route's refusal words.
-pub(crate) async fn act(state: &AppState, id: &str, action: &str) -> Result<SetupView, ApiError> {
+pub(crate) async fn act(
+    state: &AppState,
+    id: &str,
+    action: &str,
+    stop: bool,
+) -> Result<SetupView, (ApiError, Option<&'static str>)> {
+    if action == "redo" {
+        // Refuse before checklist can persist live evidence: a refused Redo
+        // changes nothing, including session.json (075 FR-016).
+        let session = state.session();
+        let record = session.setup_record();
+        let now = state.clock.now();
+        let view = session.snapshot(now);
+        let kept = match id {
+            "imaging_focus" if record.kind == Some(Kind::Imaging) => state
+                .imaging()
+                .and_then(|imaging| imaging.view().focus)
+                .and_then(|focus| focus.record)
+                .is_some_and(|parts| parts.earlier.is_some()),
+            "line_up" if record.kind.is_some() => {
+                record.set_aside_aim.is_some()
+                    || (view.aim.is_some()
+                        && record
+                            .times
+                            .aim
+                            .is_none_or(|at| at < tonight(view.site, now)))
+            }
+            _ => false,
+        };
+        if kept {
+            stop_holder(state, stop, "redo").await?;
+        }
+    }
+    act_step(state, id, action)
+        .await
+        .map_err(|error| (error, None))
+}
+
+async fn act_step(state: &AppState, id: &str, action: &str) -> Result<SetupView, ApiError> {
     let step: StepId = serde_json::from_value(json!(id))
         .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, format!("unknown step {id:?}")))?;
     // Read the same kept results as the checklist, including any contrary
@@ -836,6 +918,32 @@ pub(crate) async fn act(state: &AppState, id: &str, action: &str) -> Result<Setu
                 format!("unknown action {action:?} for {id}"),
             ))
         }
+    }
+    match (step, action) {
+        (StepId::ImagingFocus, "redo" | "keep") => {
+            if let Some(imaging) = state.imaging() {
+                if action == "redo" {
+                    imaging.set_aside_focus();
+                } else {
+                    imaging.restore_focus();
+                }
+            }
+        }
+        (StepId::LineUp, "redo" | "keep") => {
+            let session = state.session();
+            if action == "redo" {
+                session.set_aside_aim(now)
+            } else {
+                session.restore_aim(now)
+            }
+            .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+            if action == "redo" {
+                if let Some(imaging) = state.imaging() {
+                    imaging.forget_aim_readings();
+                }
+            }
+        }
+        _ => {}
     }
     state
         .session()
@@ -894,10 +1002,15 @@ pub(crate) async fn reset(state: &AppState, what: &str) -> Result<SetupView, Api
     let now = state.clock.now();
     let session = state.session();
     match what {
-        "setup" => session.update_setup(|record| {
-            record.skips.clear();
-            record.redos.clear();
-            record.again_at = Some(now);
+        "setup" => session.restore_aim(now).and_then(|_| {
+            if let Some(imaging) = state.imaging() {
+                imaging.restore_focus();
+            }
+            session.update_setup(|record| {
+                record.skips.clear();
+                record.redos.clear();
+                record.again_at = Some(now);
+            })
         }),
         "aim_point" => {
             // Drop the pending mark first: a live pointing arriving during
@@ -955,43 +1068,7 @@ pub(crate) async fn set_kind(
 ) -> Result<SetupView, (ApiError, Option<&'static str>)> {
     let KindEdit { kind, stop } = edit;
     if state.session().setup_record().kind != Some(kind) {
-        if let Some(imaging) = state.imaging() {
-            if let Some(holder) = imaging.holder().filter(|holder| {
-                matches!(
-                    *holder,
-                    "the imaging run" | "the stack" | "the focus aid" | "the finder alignment"
-                )
-            }) {
-                if !stop {
-                    return Err((
-                        ApiError::new(
-                            StatusCode::CONFLICT,
-                            format!("{holder} is running: switch with stop true to stop it"),
-                        ),
-                        Some(holder),
-                    ));
-                }
-                match holder {
-                    "the imaging run" => {
-                        if let Some(runner) = state.imaging_runner() {
-                            runner.stop().await;
-                        }
-                    }
-                    "the stack" => {
-                        if let Some(stacker) = state.stack() {
-                            stacker.stop().await;
-                        }
-                    }
-                    "the focus aid" => {
-                        imaging.focus_stop().await;
-                    }
-                    "the finder alignment" => {
-                        imaging.align_stop().await;
-                    }
-                    _ => unreachable!("the four switch holders checked above"),
-                }
-            }
-        }
+        stop_holder(state, stop, "switch").await?;
     }
     let now = state.clock.now();
     state
@@ -1010,6 +1087,64 @@ pub(crate) async fn set_kind(
             )
         })?;
     Ok(checklist(state).await)
+}
+
+/// A change to kept imaging evidence uses the same four holder stops (075).
+async fn stop_holder(
+    state: &AppState,
+    stop: bool,
+    action: &str,
+) -> Result<(), (ApiError, Option<&'static str>)> {
+    let imaging = state.imaging();
+    // Redo includes a run's focus check, focus pause and stack. Stopping only
+    // that nested holder would leave the run able to take the camera again.
+    let holder = state
+        .imaging_runner()
+        .and_then(|runner| runner.view())
+        .filter(|run| action == "redo" && run.state != "ended")
+        .map(|_| "the imaging run")
+        .or_else(|| imaging.as_ref().and_then(|imaging| imaging.holder()))
+        .filter(|holder| {
+            matches!(
+                *holder,
+                "the imaging run" | "the stack" | "the focus aid" | "the finder alignment"
+            )
+        });
+    if let Some(holder) = holder {
+        if !stop {
+            return Err((
+                ApiError::new(
+                    StatusCode::CONFLICT,
+                    format!("{holder} is running: {action} with stop true to stop it"),
+                ),
+                Some(holder),
+            ));
+        }
+        match holder {
+            "the imaging run" => {
+                if let Some(runner) = state.imaging_runner() {
+                    runner.stop().await;
+                }
+            }
+            "the stack" => {
+                if let Some(stacker) = state.stack() {
+                    stacker.stop().await;
+                }
+            }
+            "the focus aid" => {
+                if let Some(imaging) = imaging {
+                    imaging.focus_stop().await;
+                }
+            }
+            "the finder alignment" => {
+                if let Some(imaging) = imaging {
+                    imaging.align_stop().await;
+                }
+            }
+            _ => unreachable!("the four setup holders checked above"),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
