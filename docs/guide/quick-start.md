@@ -39,29 +39,26 @@ cargo run --release -p finder
 ```
 
 The first build takes a while. Then the console prints the database it loaded, the
-number of sample frames (21) and its address. Open <http://127.0.0.1:8080>.
+number of sample frames (21) and its address. Open the Tools page,
+<http://127.0.0.1:8080/tools>. With no scope node the console has no link to it, so type the
+address.
 
-1. Press **Chart the Orion sample**, or pick another frame from the grid.
+1. Under **Testing**, press **Chart the Orion sample**, or pick another frame from **Sample
+   frames**.
 2. The page shows where the frame points:
    - the constellation;
    - large RA and Dec;
-   - the field of view, roll and scale;
-   - how many stars matched.
+   - how many stars matched, and the residual.
 3. The chart draws the frame with an RA/Dec grid, the matched catalog stars and the deep-sky
-   objects in the field. The layer chips turn each one on or off.
-4. Below the chart are **In the field**, **What to look at next** and **The same field in a sky
-   survey**. The survey view needs the internet; everything else works offline.
+   objects in the field. **Layers** turns each one on or off.
+4. Below the chart, **In the field** lists the named objects in the frame.
 
 **Open your own frame** solves a JPEG, PNG, BMP or PNM of up to 32 MB. The default database
 covers fields of 10–30°. For a narrower camera, build a database first (see
 [the solver](../solver.md#build-a-pattern-database)).
 
-**Try push-to:**
-
-1. Open **Setup** and type a site (latitude and longitude, east positive).
-2. Press **Target**, search for an object such as `M42`, and pick it.
-3. The guidance block says which way to turn and tilt the telescope from where the last frame
-   points, for example "right 2.7° · down 1.4°".
+Push-to directions, GoTo and the rest of the console need a live finder camera: the simulator
+below provides one.
 
 ## 2. The whole system, simulated
 
@@ -85,21 +82,24 @@ Track.
 
 Then:
 
-1. **Set the site.** In **Setup**, type latitude 40 and longitude −75, the simulator's sky.
+1. **Choose the kind and set the site.** On **Start**, choose **Imaging session**. Under
+   ① **Equipment & site**, type latitude 40 and longitude −75, the simulator's sky.
    Alternatively, set your own site and restart the console; the simulator reads the site when
-   it starts.
-2. **Watch it go live.** The chart now updates on its own ("Live frame N"), with a photo from
-   the finder camera below it.
-3. **Check the model.** In Setup, **Mount and pointing model** shows the mount connected and
-   one sync. Live solves become syncs automatically while the mount is still.
+   it starts. The setup checklist then takes you through every step;
+   [the console tour](../console-tour.md#start) lists them.
+2. **Watch it go live.** ③ **First solve** turns Done, and **Observe** charts each live frame,
+   with a photo from the finder camera under **More**.
+3. **Check the model.** On Start, ④ **Improve GoTo** › **Mount and pointing model** shows the
+   mount connected and one sync. Live solves become syncs automatically while the mount is
+   still.
 4. **Take a second sync.** Press **Second sync**: the telescope moves at least 90° in azimuth
    and solves again. The model now shows the base tilt.
-5. **GoTo.** Pick a target such as M42 and press **GoTo**. Watch "Slewing…", "Solving…",
+5. **GoTo.** Press **Target**, pick a target such as M42, and press **GoTo M42** on Observe. Watch "Slewing…", "Solving…",
    "Correction n" and then "On target", with the distance in arcseconds.
 6. **Track.** Turn on **Track**. The readout shows the tracking error and the field rotation.
-7. **Imaging.** Open **Imaging** in the top bar. Take an imaging frame, solve it, try the focus
-   aid, and start an imaging run. [The console tour](../console-tour.md#imaging-page) describes
-   each block.
+7. **Imaging.** Open **Image** in the page bar. Take an imaging frame, solve it (under
+   **More**), try **Focus**, and start an imaging run. [The console tour](../console-tour.md#image)
+   describes each block.
 
 **Desk-only controls.** A few API routes exist only under `--simulate`:
 
@@ -121,7 +121,7 @@ claude mcp add --transport http finder http://localhost:8080/mcp
 Then ask, for example, "what is the telescope pointing at?" or "go to M42 and start tracking".
 (M13 is below the horizon at the `--sim-start` above, and the console would refuse it.) The
 [README](../../README.md#use-it-with-an-ai-assistant) shows a whole session against the simulator.
-Every move goes through the same guards as the page. The **MCP** section in Setup shows the
+Every move goes through the same guards as the page. The **MCP** section in Settings shows the
 address to use from another device.
 
 ## Next steps

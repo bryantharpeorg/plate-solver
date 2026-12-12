@@ -18,7 +18,7 @@ protects you and what does not.
 Every move from the page or MCP passes the same guards:
 
 - **Sun guard.** Always on, with no override.
-- **Minimum altitude.** 15° by default; set it in Setup.
+- **Minimum altitude.** 15° by default; set it in Settings.
 - **Cable wind and axis range.** Moves that would wind the cables or leave the axes' range are
   refused.
 - **A sync tonight.** Needed before GoTo, Track or a direct axis move.

@@ -33,27 +33,30 @@ leaves the mount moving.
    long slews. More than about 1.7° should be shimmed. Shim before the first sync; if you shim
    later, press **Reset night's model**.
 2. **Power the mount from its 12 V supply.** Connect the imaging camera's 12 V before its USB.
-3. **Start the node, open the page, and check Setup:**
-   - the site;
-   - Scope node and camera shows **Connected**;
-   - the **Camera field** line falls inside the **Database range**, with no warning.
+3. **Start the node, open the page, and work down Start.** Choose the session kind, then:
+   - ① **Equipment & site**: the site is set, and **Open Status** shows the scope node, the
+     mount and the cameras up;
+   - in ③ **First solve**, the **Camera field** line falls inside the **Database range**, with no
+     warning.
 
 ## The finder and the model
 
 4. **First solve.** The chart goes live. If frames don't solve, raise the exposure. Short
    exposures in town solve better with the detection threshold at 6σ, and dark-site frames need
    about 3 s.
-5. **Aim point.** Centre a bright star in the eyepiece, then tap it on the live preview under
-   Setup › **Aim point**. Later an imaging solve measures this for you.
-6. **First sync.** It is automatic: with the mount still, a live solve becomes a sync. Setup ›
-   **Mount and pointing model** shows "1 sync".
+5. **Aim point.** In a Visual session, centre a bright star in the eyepiece, then tap it on the
+   live photo under Start › ⑥ **Line up**. In an Imaging session an imaging solve and the
+   finder alignment measure it for you.
+6. **First sync.** It is automatic: with the mount still, a live solve becomes a sync, and
+   ③ **First solve** turns Done. Start › ④ **Improve GoTo** › **Mount and pointing model** shows
+   "1 sync".
 
 ## The mount
 
 7. **Stop on a moving axis, first.** Start a slow move on one axis, from MCP's `move_axis` or a
    short GoTo, and press **Stop**. The axis must stop at once.
-8. **Second sync.** Press **Second sync**. The telescope turns at least 90° in azimuth and solves
-   again, and the model shows the base tilt.
+8. **Second sync.** In ④ **Improve GoTo**, press **Second sync**. The telescope turns at least
+   90° in azimuth and solves again, and the model shows the base tilt.
 9. **A short GoTo** of a few degrees. Note where it lands: earlier 1° moves landed 1–2′ short,
    from backlash or a scale error.
 10. **Two long slews** to opposite sides of the sky. Watch the cables.
@@ -92,11 +95,11 @@ step: [Field checklist: the first imaging run](../../crates/finder/README.md#fie
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| Setup says the node is Disconnected | The node is down or unreachable, or the token is wrong | Check `journalctl -u scope-node`, the address and the token. |
-| Frames come in but never solve | The exposure is too short, or the field is outside the database | Lengthen the exposure, check Setup's Camera field against the Database range, lower σ to 6. |
+| Settings says the node is Disconnected | The node is down or unreachable, or the token is wrong | Check `journalctl -u scope-node`, the address and the token. |
+| Frames come in but never solve | The exposure is too short, or the field is outside the database | Lengthen the exposure, lower σ to 6, and compare the Camera field with the Database range on Start, in ③ First solve. |
 | The mount stops by itself mid-move | The link dropped for a second, and the watchdog stopped it | Improve the Wi-Fi. The stop is by design. |
 | The page says "The mount did not confirm Stop" | The node didn't answer within two seconds | Press Stop again. If the mount keeps moving, switch off its power. |
 | GoTo refuses | A guard: Sun, altitude, no sync yet, cable wind | The refusal text names the guard. |
-| The Imaging link is missing | No scope node is paired | Pair the node in Setup. |
+| The Image page is missing | No scope node is paired, or the session kind is Visual | Pair the node in Settings, and choose Imaging session on Start. |
 | The imaging camera isn't found | It was plugged in after the INDI driver started | Restart `indiserver`, or add the plug-in udev rule ([scope node manual](scope-node.md#4-run-it-as-a-service)). |
 | The Pi reboots or the card fails | Power | Use a better 5 V supply, and connect the camera's 12 V before its USB. |

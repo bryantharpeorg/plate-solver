@@ -105,7 +105,7 @@ The console serves Streamable HTTP MCP at `/mcp` on the same port as the page.
 On the Surface, clients in WSL and Windows can use `http://localhost:8080/mcp`.
 The default `--listen 127.0.0.1:8080` is reachable only from this machine. MCP
 reaches the LAN only with `--listen 0.0.0.0:8080`; a phone then uses
-`http://<surface-LAN-IP>:8080/mcp`. Setup's MCP section lists the URLs the console
+`http://<surface-LAN-IP>:8080/mcp`. Settings' MCP section lists the URLs the console
 serves, its allowed host names, and whether MCP is off or local only.
 
 `--no-mcp` turns the endpoint off. `/mcp` accepts IP literals, `localhost`, and
@@ -271,7 +271,7 @@ The setup checklist has ten tools:
 
 ### MCP under WSL2: portproxy or mirrored mode
 
-Under WSL2's default NAT networking, the WSL address listed in Setup is not the
+Under WSL2's default NAT networking, the WSL address listed in Settings is not the
 Surface's LAN address and the phone cannot reach it directly. Run the console
 with `--listen 0.0.0.0:8080`, then choose either Windows portproxy or WSL mirrored
 networking. Both carry the page and `/mcp` on the same port and preserve `Host`.
@@ -440,7 +440,7 @@ way and does not change the database in use.
 range; or `solved`, it solved a field that lies in no database's range), and lists every
 database in `databases`; `db_min_fov_deg` and `db_max_fov_deg` are the range of the one
 in use. A solve report names in `database` the database that solved the frame, or the
-last one tried. Setup and the home page's last line show them, and MCP's `get_session`
+last one tried. Start's First solve step and the last line of Tools › Testing show them, and MCP's `get_session`
 and `solve_frame` answer the same. With one `--db` the console works as before.
 
 The simulator of `--simulate` and the drawn sky of `--mount-sky` take their stars from the
@@ -757,7 +757,7 @@ hand that Track follows moves on with the planet from the place followed. An
 imaging run centres each frame on the place when it was taken. The finder camera
 still solves on the stars around the planet, which is one more bright point to the
 solve; where a planet's field has too few stars to solve, raise the finder
-camera's gain on Setup, then its exposure up to 4 s.
+camera's gain in Settings, then its exposure up to 4 s.
 
 A live stack registers its subs on the stars, so a planet smears across it by its
 own motion: at the imaging camera's 0.55″ a pixel, Saturn up to 36 pixels an hour,
@@ -1616,7 +1616,7 @@ The API's `find` also searches again after a change of telescope or collimation.
 
 ## Finder alignment
 
-The Tools page, opened from Setup's `Tools` link while a scope node is paired,
+The Tools page, opened from the `Tools` link on Start or Settings while a scope node is paired,
 holds utilities used once a setup. Its first is the finder alignment: while the
 observer turns the finder camera's ring screws, it shows where the imaging
 camera's centre lies from the finder camera's centre, as the finder camera sees
