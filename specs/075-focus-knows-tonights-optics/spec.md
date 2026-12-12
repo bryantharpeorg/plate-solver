@@ -1,7 +1,10 @@
 ---
-state: ready
+state: landed
 depends_on_landed: ["032-imaging-solve-and-aim-point", "033-focus-reading-and-aid", "051-tools-page-focuses-either-camera", "054-focus-pause-gives-camera-back", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "066-one-focus-button-follows-a-star", "068-stack-keeps-solved-subs-and-cores", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre"]
 ---
+# Landed 2026-12-11/12: US6 #585, US1 #586, US2 #587, US3 #589, US4 #590, US5 #591 (main
+# a228e0c1). Owner approval 17 was added at US2's question and FR-023's reading for US5-S2
+# was recorded at US5's question (Clarifications, Session 2026-12-11).
 # Drafted 2026-12-08 by the plate-solver operator seat's spec agent at the owner's ask, as
 # spec C of the seat's triage of the field night of 2026-12-07, which the owner agreed on
 # 2026-12-08 (order A, B, C, E, D, then 064), from the field night's report (N2, N3, N11,
@@ -171,6 +174,21 @@ owner can use. The motor focuser (ADR-0004) and any hardware are out of scope.
   FR-003), and 073's push hold, if a restart is under way, follows as a push rather than
   pulling back; neither drives the mount anywhere new. Refusing would need 073's
   `restarting`, which this spec does not build on.
+
+### Session 2026-12-11 (the build)
+
+- **US2's carry tests (owner approval 17).** D6 changes two existing tests the plan had read
+  as unaffected: `crates/finder/tests/console/imaging_focus_carry.rs` reads the reference the
+  night after with both parts kept, where tonight's part now judges. The owner approved the
+  edit at US2's question with one addition: at each switched point the earlier part's stored
+  value is asserted too, so each test still proves the carry it is named for (§ Owner
+  approvals 17).
+- **FR-023 and US5-S2.** US5's builder read FR-023's "the latest live solve's scale" as
+  conflicting with S2's exact equality with the reading's scale. The seat's reading, which
+  changes neither text: on S2's path an imaging solve's own reading sets the aim point, so
+  "the applying live solve's own" scale is the finder scale that reading was paired with; it
+  is the one stored, carried by `crates/finder/src/imaging/solving.rs`. Every other path
+  stores the live pointing's scale, as the plan says.
 
 ## Owner decisions
 
@@ -349,6 +367,16 @@ changed since 3e6745bc).
     `page.waitForResponse` for `/api/imaging/frames/\d+/preview.jpg` that is `ok()`,
     registered before Focus is pressed and awaited before the day screenshot; the day and
     night screenshots and their counts kept.
+17. **The carry tests read tonight's part** (US2, D6; the owner, 2026-12-11, at US2's
+    question): `crates/finder/tests/console/imaging_focus_carry.rs`.
+    `the_altitudes_over_a_night_and_the_night_after`: From: the night after,
+    `Some((2.9, Of::Earlier, Some(60.0)))`. To: `Some((3.2, Of::Tonight, None))`, plus
+    `file["record"]["earlier"]["px"]` equal to 2.9 beside the kept `earlier_alt_deg` 60.0
+    check. `a_larger_night_does_not_replace_a_smaller_earlier_record`: From: `Some((2.0,
+    Of::Earlier, Some(50.0)))` at night two and night three. To: `Some((3.0, Of::Tonight,
+    Some(74.0)))` at night two, followed by the file's `earlier.px` 2.0 and `earlier_alt_deg`
+    50.0, and `Some((2.8, Of::Tonight, Some(40.0)))` at night three; the two doc comments say
+    tonight's part judges. Every other assertion kept.
 
 ## User Scenarios & Testing *(mandatory)*
 
