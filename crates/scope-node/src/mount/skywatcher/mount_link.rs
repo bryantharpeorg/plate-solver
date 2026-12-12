@@ -221,8 +221,8 @@ async fn attempt<S: BaudStream + 'static>(inner: &Inner<S>) -> Result<(), String
                 report.firmware, report.baud,
                 axis_report(report.axes[0]), axis_report(report.axes[1]),
             );
-            for warning in &report.warnings {
-                eprintln!("mount warning: {warning}");
+            for line in report.journal() {
+                eprintln!("{line}");
             }
             let mut snapshot = inner.snapshot.lock().unwrap();
             if snapshot.stop_board.is_some() {
