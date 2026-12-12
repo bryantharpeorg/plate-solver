@@ -335,8 +335,9 @@ These rest on reading alone:
 - **The check description.** `crates/finder/tests/mcp/imaging_focus.rs:244-246` pins
   `set_focus_aid`'s description; this spec leaves it as it is.
 - **The reference elsewhere.** `crates/finder/tests/console/imaging_focus_carry.rs:108-246`
-  reads the reference only with one part in force, or the night past, so D6 changes none
-  of its answers; `crates/finder/tests/console/imaging_focus_check.rs:448-459` (tonight's
+  reads the reference the night after with both parts kept in two tests, where D6 changes
+  the answer to tonight's part (corrected at the build: owner approval 17; this line first
+  said D6 changed none of its answers); `crates/finder/tests/console/imaging_focus_check.rs:448-459` (tonight's
   part passed) keeps `tonight`.
 - **The focus region tests that write `fixed` themselves**
   (`crates/finder/tests/console/imaging_focus_region.rs:556-595`,
@@ -734,7 +735,7 @@ stories:
         decision: "spec.md:FR-009"
     preserved_behavior:
       - "a check on a camera left at the console's 1000 ms takes 1000 ms frames as today; the focus aid and the focus star keep 1000 ms unless asked"
-      - "the altitude carry (054) and the scale rule (033 FR-013) are unchanged: imaging_focus_carry.rs passes unchanged"
+      - "the altitude carry (054) and the scale rule (033 FR-013) are unchanged: imaging_focus_carry.rs passes with approval 17's edits only"
       - "a pass through focus still marks tonight's part passed and ticks imaging_focus (062 FR-016)"
     checks:
       development:
