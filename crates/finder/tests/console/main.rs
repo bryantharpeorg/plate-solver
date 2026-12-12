@@ -60,6 +60,7 @@ mod imaging_run_steps;
 mod imaging_run_words;
 mod imaging_smoothing;
 mod imaging_solve;
+mod imaging_solve_log;
 mod link;
 mod live;
 mod model_docs;
