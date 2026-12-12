@@ -99,6 +99,18 @@ pub struct BoardReport {
     pub firmware: Firmware,
     pub axes: [Parameters; 2],
     pub warnings: Vec<String>,
+    pub notes: Vec<String>,
+}
+impl BoardReport {
+    /// The journal lines: `mount warning: <text>` for each warning, then
+    /// `mount info: <text>` for each note (FR-019).
+    pub fn journal(&self) -> Vec<String> {
+        self.warnings
+            .iter()
+            .map(|warning| format!("mount warning: {warning}"))
+            .chain(self.notes.iter().map(|note| format!("mount info: {note}")))
+            .collect()
+    }
 }
 #[derive(Debug)]
 pub struct ProbeReport {
@@ -462,7 +474,16 @@ impl<S: BaudStream> SkyWatcher<S> {
             }
         }
         let mut warnings = Vec::new();
-        if (firmware.major, firmware.minor) < (3, 39) {
+        let mut notes = Vec::new();
+        if (firmware.major, firmware.minor) == (2, 9) {
+            notes.push(
+                concat!(
+                    "motor firmware 2.09 is the newest firmware Sky-Watcher lists ",
+                    "for Skyliner GoTo Dobsonian boards"
+                )
+                .into(),
+            );
+        } else if (firmware.major, firmware.minor) < (3, 39) {
             warnings.push(
                 "motor firmware below 3.39: smooth variable-rate tracking may not work".into(),
             );
@@ -489,6 +510,7 @@ impl<S: BaudStream> SkyWatcher<S> {
                 firmware,
                 axes,
                 warnings,
+                notes,
             },
         })
     }

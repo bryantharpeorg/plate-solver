@@ -259,7 +259,10 @@ mount connected: 3.40 (board 0x90) at 9600 baud; azimuth 1620000 counts/rev, tim
 
 An axis without auxiliary-encoder support reads `no auxiliary encoders, no :W`.
 `:W sent` means the connect sequence disabled that axis's auxiliary encoders.
-Any existing firmware warnings follow as `mount warning: <text>`.
+Any existing firmware warnings follow as `mount warning: <text>`, then any notes as
+`mount info: <text>`. Firmware 2.09 instead journals
+`mount info: motor firmware 2.09 is the newest firmware Sky-Watcher lists for Skyliner GoTo Dobsonian boards`
+and no warning.
 
 The node stops both axes on every connect, the first after start included, before
 it offers the board to any other call: `:K` on both axes, then `:L` on any that did

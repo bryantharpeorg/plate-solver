@@ -151,6 +151,8 @@ These are reasoned from the code, not tested.
   - It reads each axis's counts per revolution, timer and high-speed ratio from the board, so nothing
     is fixed to the 400P.
   - It warns about firmware older than 3.39, whose slow rates may not be smooth.
+    Firmware 2.09 draws a note instead:
+    2.09 is the newest firmware Sky-Watcher lists for Skyliner GoTo Dobsonian boards.
 - **Not supported:**
   - equatorial mounts, because the pointing model is alt-az;
   - the mount's own Wi-Fi, because the node opens serial devices only;
