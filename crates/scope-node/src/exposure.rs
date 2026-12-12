@@ -1,6 +1,45 @@
 //! Automatic exposure and gain control.
 use crate::{CameraInfo, Settings};
 
+/// 192 of 255: a frame whose background is this or more is washed out.
+pub const WASHED_OUT: u8 = 192;
+/// 128 of 255: at this background or more, automatic control raises nothing.
+pub const BRIGHT: u8 = 128;
+/// 32 of 255: over this background, a raise is at most `SLOW_STEP` a frame.
+pub const DIM: u8 = 32;
+/// The most one frame may raise a control by while the background is over `DIM`.
+pub const SLOW_STEP: f64 = 1.1;
+
+/// The median of the samples: the least value at or under which at least half lie.
+/// An empty slice has background zero.
+pub fn background(pixels: &[u8]) -> u8 {
+    let mut histogram = [0_usize; 256];
+    for &pixel in pixels {
+        histogram[usize::from(pixel)] += 1;
+    }
+    let halfway = pixels.len().div_ceil(2);
+    let mut count = 0;
+    for (value, samples) in histogram.into_iter().enumerate() {
+        count += samples;
+        if count >= halfway {
+            return value as u8;
+        }
+    }
+    0
+}
+
+/// One frame as automatic control reads it.
+pub struct Reading {
+    /// The exposure the frame was taken at, in milliseconds.
+    pub exposure_ms: f64,
+    /// The gain the frame was taken at.
+    pub gain: f64,
+    /// The number of stars detected in the frame.
+    pub stars: usize,
+    /// The median of the frame's 8-bit samples.
+    pub background: u8,
+}
+
 pub struct Controller {
     exposure_min: f64,
     exposure_max: f64,
@@ -39,6 +78,58 @@ impl Controller {
             e = (e * step).clamp(self.exposure_min, self.exposure_max);
         }
         (e, g)
+    }
+
+    /// Today's step, guarded by the frame's background (FR-002 to FR-004).
+    pub fn next_guarded(&self, reading: &Reading, settings: &Settings) -> (f64, f64) {
+        let e0 = settings.exposure_ms.unwrap_or(reading.exposure_ms);
+        let g0 = settings.gain.unwrap_or(reading.gain);
+        if reading.background >= WASHED_OUT {
+            if settings.gain.is_none() && g0 > self.gain_min {
+                return (e0, (g0 / 2.0).max(self.gain_min));
+            }
+            if settings.exposure_ms.is_none() && e0 > self.exposure_min {
+                return ((e0 / 2.0).max(self.exposure_min), g0);
+            }
+            return (e0, g0);
+        }
+
+        let (e1, g1) = self.next(reading.exposure_ms, reading.gain, reading.stars, settings);
+        let guard = |start: f64, next: f64| {
+            if next <= start {
+                next
+            } else if reading.background >= BRIGHT {
+                start
+            } else if reading.background > DIM {
+                next.min(start * SLOW_STEP)
+            } else {
+                next
+            }
+        };
+        (guard(e0, e1), guard(g0, g1))
+    }
+}
+
+/// The journal line for a washed-out frame that moved a control (FR-005), else `None`.
+pub fn washed_line(reading: &Reading, answer: (f64, f64)) -> Option<String> {
+    if reading.background < WASHED_OUT {
+        return None;
+    }
+    let tenth = |value: f64| (value * 10.0).round() / 10.0;
+    if answer.1 < reading.gain {
+        Some(format!(
+            "finder camera washed out: gain {} -> {}",
+            tenth(reading.gain),
+            tenth(answer.1)
+        ))
+    } else if answer.0 < reading.exposure_ms {
+        Some(format!(
+            "finder camera washed out: exposure {} ms -> {} ms",
+            tenth(reading.exposure_ms),
+            tenth(answer.0)
+        ))
+    } else {
+        None
     }
 }
 

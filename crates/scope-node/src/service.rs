@@ -4,7 +4,7 @@ use crate::{
     capture::CaptureLoop,
     clock::NodeClock,
     detect::DetectSettings,
-    exposure::Controller,
+    exposure::{self, Controller, Reading},
     health::{HealthService, Host},
     imaging::{service::ImagingHost, ImagingCamera},
     mount::{
@@ -328,12 +328,17 @@ async fn run<C: Camera>(mut capture: CaptureLoop<C>, mut settings: Settings, sha
             &shared.info,
             (interval.as_secs_f64() * 1000.0).max(mode_limit),
         );
-        actual = Some(controller.next(
-            frame.exposure_ms,
-            frame.gain,
-            captured.centroids.len(),
-            &settings,
-        ));
+        let reading = Reading {
+            exposure_ms: frame.exposure_ms,
+            gain: frame.gain,
+            stars: captured.centroids.len(),
+            background: exposure::background(&frame.pixels),
+        };
+        let answer = controller.next_guarded(&reading, &settings);
+        if let Some(line) = exposure::washed_line(&reading, answer) {
+            eprintln!("{line}");
+        }
+        actual = Some(answer);
         if !shared.controls.state.borrow().unresponsive {
             let _ = shared.frames.send(proto::StarFrame {
                 id: captured.id,

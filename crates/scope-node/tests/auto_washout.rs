@@ -57,7 +57,12 @@ fn s2_field_night_background_slows_the_climb_and_keeps_the_old_step() {
     let frame = reading(50.0, 0, 41);
     close_gain(c.next_guarded(&frame, &Settings::default()), 1000.0, 55.0);
     assert_eq!(
-        c.next(frame.exposure_ms, frame.gain, frame.stars, &Settings::default()),
+        c.next(
+            frame.exposure_ms,
+            frame.gain,
+            frame.stars,
+            &Settings::default()
+        ),
         (1000.0, 100.0)
     );
 }
