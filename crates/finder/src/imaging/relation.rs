@@ -727,13 +727,14 @@ impl Relation {
     /// to FR-027). `in_force` is the aim point in force of now, from
     /// `solving::aim_in_force`; while one is held it is the held one. It
     /// answers the aim point to hand to `Session::set_measured_aim`, when
-    /// there is one to hand over.
+    /// there is one to hand over, with its finder scale when a single
+    /// reading supplies it. A refinement uses the session's live scale.
     pub fn take(
         &mut self,
         outcome: Outcome,
         frame_id: u64,
         in_force: Option<crate::session::AimView>,
-    ) -> Option<(f64, f64)> {
+    ) -> Option<(f64, f64, Option<f64>)> {
         // An aim point that is not a measured one is replaced at the next
         // reading: the window is cleared first, and its readings with them
         // (FR-023, FR-027).
@@ -764,7 +765,13 @@ impl Relation {
                     }),
                 };
                 self.save();
-                return answer;
+                return answer.map(|(x, y)| {
+                    (
+                        x,
+                        y,
+                        (self.window.len() == 1).then_some(reading.finder_arcsec_per_px),
+                    )
+                });
             }
             Outcome::NoLivePointing => LastOutcome::NoLivePointing,
             Outcome::Moving => LastOutcome::Moving,
