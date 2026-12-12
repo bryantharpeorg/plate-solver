@@ -81,6 +81,7 @@ async fn kind_is_shared_and_survives_a_restart_without_changing_the_session() {
         json!([
             {"what": "setup", "name": "Start setup again", "clears": "Re-opens every step. Clears nothing."},
             {"what": "aim_point", "name": "Forget aim point", "clears": "Clears the aim point and its aim readings."},
+            {"what": "optics", "name": "I changed the optics", "clears": "Re-opens the focus and line-up steps, sets aside their kept results, and forgets tonight's focus record and the imaging scale."},
             {"what": "night", "name": "Reset night's model", "clears": "Clears tonight's syncs, zero points and base tilt."},
             {"what": "fixed", "name": "Reset fixed terms", "clears": "Clears the mount's fixed terms and backlash."}
         ])

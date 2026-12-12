@@ -417,6 +417,9 @@ type LastSolve = ((f64, f64), Option<String>);
 pub(crate) struct ChecklistReads {
     pub(crate) focus_left: Option<String>,
     pub(crate) focus_passed: bool,
+    /// The record's scale and the one in force while FR-013 sets the record
+    /// aside (075 FR-022).
+    pub(crate) focus_scales: Option<(f64, f64)>,
     pub(crate) aim_readings: Vec<relation::AimReading>,
 }
 
@@ -466,6 +469,16 @@ impl Imaging {
             .forget_readings();
     }
 
+    /// Forget the relation's kept imaging scale in memory and on disk
+    /// (075 FR-018).
+    pub fn forget_scale(&self) {
+        self.state
+            .lock()
+            .expect("imaging state")
+            .relation
+            .forget_scale();
+    }
+
     /// Read the focus record and aim readings as saved, without exposing private
     /// parts or holding an imaging guard while reading the files.
     pub(crate) fn checklist_reads(&self) -> ChecklistReads {
@@ -497,6 +510,7 @@ impl Imaging {
         ChecklistReads {
             focus_left,
             focus_passed: kept.record(self.clock.now(), scale).passed,
+            focus_scales: kept.set_aside_scale(scale).zip(scale),
             aim_readings,
         }
     }

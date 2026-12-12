@@ -336,6 +336,7 @@ struct SetupStepArguments {
 )]
 struct ResetSetupArguments {
     what: String,
+    stop: Option<bool>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -1715,7 +1716,7 @@ impl Console {
         )
     }
 
-    #[tool(description = "Reset by name, as POST /api/setup/reset does: what setup, Start setup again, re-opens every step and clears nothing; what aim_point, Forget aim point, clears the aim point and its aim readings. Answers the setup checklist.",
+    #[tool(description = "Reset by name, as POST /api/setup/reset does: what setup, Start setup again, re-opens every step and clears nothing; what aim_point, Forget aim point, clears the aim point and its aim readings; what optics, I changed the optics, re-opens the focus and line-up steps, sets aside their kept results and forgets tonight's focus record and the imaging scale; with an imaging run, the stack, the focus aid or the finder alignment running it answers 409 unless stop true. Answers the setup checklist.",
         input_schema = rmcp::handler::server::common::schema_for_input::<ResetSetupArguments>().expect("setup reset schema"),
         output_schema = object_schema())]
     async fn reset_setup(&self, arguments: JsonObject) -> CallToolResult {
@@ -1724,9 +1725,9 @@ impl Console {
                 Value::Object(arguments).to_string().as_bytes(),
             ))
             .map_err(|error| error.message)?;
-            let setup = crate::setup::reset(&self.state, &ask.what)
+            let setup = crate::setup::reset(&self.state, &ask.what, ask.stop)
                 .await
-                .map_err(|error| error.message)?;
+                .map_err(|(error, _)| error.message)?;
             Ok(json!({"setup": setup}))
         }
         .await;

@@ -400,6 +400,16 @@ pub async fn checklist(state: &AppState) -> SetupView {
             if step.state != "done" && record.skips.get(&step.id).is_some_and(|at| *at >= after) {
                 step.state = "skipped";
             }
+            // 075 FR-019: a kept imaging result asks whether it still belongs
+            // to tonight's optics. The visual kind keeps its eyepiece check.
+            if kind == Kind::Imaging
+                && step.state == "done"
+                && step.kept.is_some()
+                && matches!(step.id, StepId::ImagingFocus | StepId::LineUp)
+            {
+                step.check =
+                    Some("Same optics as when this was kept? If not, choose I changed the optics.");
+            }
         }
     }
     let next = steps
@@ -431,6 +441,11 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 what: "aim_point",
                 name: "Forget aim point",
                 clears: "Clears the aim point and its aim readings.",
+            },
+            Reset {
+                what: "optics",
+                name: "I changed the optics",
+                clears: "Re-opens the focus and line-up steps, sets aside their kept results, and forgets tonight's focus record and the imaging scale.",
             },
             Reset {
                 what: "night",
@@ -536,6 +551,14 @@ fn imaging_focus(
         step.state = "not_done";
         step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
     }
+    // 075 FR-022: a record made at another scale judges nothing here. It
+    // records nothing: the first note at the new scale replaces the record.
+    if let Some((record_scale, in_force)) = reads.focus_scales {
+        step.state = "not_done";
+        step.reason = Some(format!(
+            "The imaging scale changed from {record_scale:.2}″ to {in_force:.2}″ a pixel since the focus record was made"
+        ));
+    }
     if let Some(words) = &reads.focus_left {
         step.state = "not_done";
         step.reason = Some(format!(
@@ -554,9 +577,11 @@ fn line_up(view: &SessionView, record: &Record, kind: Kind, after: f64, night: f
                 what: "aim_point",
                 from: kept.at,
             });
-            if let Some(redo) = unmet_redo(record, StepId::LineUp, night, None) {
-                step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
-            }
+        }
+        // The optics reset re-opens line_up even with no aim to set aside
+        // (075 FR-018), so its reason is read without one too.
+        if let Some(redo) = unmet_redo(record, StepId::LineUp, night, None) {
+            step.reason = redo.reason.clone().or_else(|| step.unavailable.clone());
         }
         return step;
     };
@@ -985,23 +1010,77 @@ async fn act_step(state: &AppState, id: &str, action: &str) -> Result<SetupView,
 #[serde(deny_unknown_fields)]
 pub(crate) struct ResetAsk {
     pub(crate) what: String,
+    #[serde(default)]
+    pub(crate) stop: bool,
 }
 
 async fn write_reset(
     State(state): State<AppState>,
     _write: SessionWrite,
     ask: Result<Json<ResetAsk>, JsonRejection>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    Ok(Json(
-        json!({"setup": reset(&state, &api::sim_json(ask)?.what).await?}),
-    ))
+) -> Response {
+    let ask = match api::sim_json(ask) {
+        Ok(ask) => ask,
+        Err(error) => return error.into_response(),
+    };
+    match reset(&state, &ask.what, ask.stop).await {
+        Ok(setup) => Json(json!({"setup": setup})).into_response(),
+        Err((error, Some(holder))) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": error.message, "running": [holder]})),
+        )
+            .into_response(),
+        Err((error, None)) => error.into_response(),
+    }
 }
 
 /// Reset by name through the same core for the page and MCP.
-pub(crate) async fn reset(state: &AppState, what: &str) -> Result<SetupView, ApiError> {
+pub(crate) async fn reset(
+    state: &AppState,
+    what: &str,
+    stop: bool,
+) -> Result<SetupView, (ApiError, Option<&'static str>)> {
     let now = state.clock.now();
     let session = state.session();
-    match what {
+    if !matches!(what, "setup" | "aim_point" | "optics") {
+        return Err((
+            ApiError::new(StatusCode::BAD_REQUEST, format!("unknown reset {what:?}")),
+            None,
+        ));
+    }
+    let storage_error = |error: crate::session::SessionError| {
+        (
+            ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+            None,
+        )
+    };
+    if what == "optics" {
+        // 075 FR-018: both steps re-open with one reason, their kept results
+        // are set aside, and tonight's focus part and the imaging scale go.
+        // The holder is stopped only with `stop`.
+        stop_holder(state, stop, "reset").await?;
+        session.set_aside_aim(now).map_err(storage_error)?;
+        if let Some(imaging) = state.imaging() {
+            imaging.forget_aim_readings();
+            imaging.set_aside_optics();
+            imaging.forget_scale();
+        }
+        session
+            .update_setup(|record| {
+                for step in [StepId::ImagingFocus, StepId::LineUp] {
+                    record.redos.insert(
+                        step,
+                        Redo {
+                            at: now,
+                            reason: Some("The optics changed".into()),
+                        },
+                    );
+                }
+            })
+            .map_err(storage_error)?;
+        return Ok(checklist(state).await);
+    }
+    let result = match what {
         "setup" => session.restore_aim(now).and_then(|_| {
             if let Some(imaging) = state.imaging() {
                 imaging.restore_focus();
@@ -1022,14 +1101,9 @@ pub(crate) async fn reset(state: &AppState, what: &str) -> Result<SetupView, Api
                 }
             })
         }
-        _ => {
-            return Err(ApiError::new(
-                StatusCode::BAD_REQUEST,
-                format!("unknown reset {what:?}"),
-            ));
-        }
-    }
-    .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        _ => unreachable!("validated above"),
+    };
+    result.map_err(storage_error)?;
     Ok(checklist(state).await)
 }
 
@@ -1101,7 +1175,7 @@ async fn stop_holder(
     let holder = state
         .imaging_runner()
         .and_then(|runner| runner.view())
-        .filter(|run| action == "redo" && run.state != "ended")
+        .filter(|run| matches!(action, "redo" | "reset") && run.state != "ended")
         .map(|_| "the imaging run")
         .or_else(|| imaging.as_ref().and_then(|imaging| imaging.holder()))
         .filter(|holder| {

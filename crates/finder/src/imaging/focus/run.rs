@@ -1736,6 +1736,18 @@ impl Imaging {
         held.focus.kept.set_aside_earlier();
     }
 
+    /// The optics changed (075 FR-018): set aside the earlier focus record,
+    /// forget tonight's part and the kept region, and with no imaging camera
+    /// described yet edit `focus.json` itself.
+    pub fn set_aside_optics(&self) {
+        self.state
+            .lock()
+            .expect("imaging state")
+            .focus
+            .kept
+            .forget_tonight();
+    }
+
     /// Restore the earlier focus record on Keep or Start setup again
     /// (075 FR-014). The forgotten region stays forgotten.
     pub fn restore_focus(&self) {

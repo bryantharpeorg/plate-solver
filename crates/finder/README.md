@@ -246,9 +246,8 @@ The setup checklist has ten tools:
 - `set_setup_step` takes `step` and `action` (`skip`, `unskip`, `keep`, `redo`,
   or on `equipment`, `push_to_only` and `with_mount`), as
   `POST /api/setup/steps/{id}` does, and answers the checklist.
-- `reset_setup` takes `what`: `setup` re-opens the steps and clears nothing;
-  `aim_point` forgets the aim point and its aim readings. It answers the
-  checklist, as `POST /api/setup/reset` does.
+- `reset_setup` takes `what`: `setup` re-opens the steps and clears nothing; `aim_point` forgets the aim point and its aim readings; `optics` re-opens the focus and line-up steps and sets aside their kept results.
+  It answers the checklist, as `POST /api/setup/reset` does.
 - `set_override` takes `setting` (`finder_camera.exposure_ms`,
   `finder_camera.gain` or `finder_camera.sigma`) and `value` (a number, or
   `"auto"` for exposure or gain), and answers the observing session, as
@@ -782,6 +781,7 @@ run, the stack, the focus aid or the finder alignment runs unless `stop` is true
 `POST /api/setup/reset` takes `setup` (*Start setup again*: every step judged
 again, clearing nothing) or `aim_point` (*Forget aim point*: the aim point and
 its aim readings).
+`POST /api/setup/reset` also takes `optics` (*I changed the optics*: a redo of the focus and line-up steps that sets aside their kept results, and forgets tonight's focus record and the imaging scale).
 
 `GET /api/overrides` lists the finder camera's exposure, gain and σ with their
 recommended values, which of them are overrides, and what the focus aid holds.
