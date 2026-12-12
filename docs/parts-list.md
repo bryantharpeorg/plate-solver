@@ -58,7 +58,7 @@ laptop beside it.
 3. **Fit the foot.** Bolt the dovetail foot through the box floor, with wide washers, and slide it
    into the finder shoe.
    - You don't need adjusting screws. The console's aim point does the alignment in software:
-     centre a star in the eyepiece, then tap it on the live photo (Setup, **Aim point**).
+     centre a star in the eyepiece, then tap it on the live photo (Start, ⑥ **Line up**).
 4. **Connect the mount.** Run the SynScan USB adapter from the Pi to the motor box's hand-control
    jack. The mount keeps its own 12 V supply.
 5. **Focus on stars.** At night, focus the lens on stars and lock its ring.

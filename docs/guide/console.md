@@ -77,21 +77,22 @@ whose range holds the solved field, so one console serves either finder; the cra
 reference's [several databases](../../crates/finder/README.md#several-databases) section says
 how it chooses. Every database is held in memory.
 [The solver](../solver.md#build-a-pattern-database) explains catalogs and options. After
-pairing, Setup's **Camera field** and **Database range** lines warn you if the live field is
-near or outside the database's range.
+pairing, the **Camera field** and **Database range** lines on Start, in ③ First solve, warn you
+if the live field is near or outside the database's range.
 
 ## Pair a scope node
 
 Install the node first: [scope node manual](scope-node.md). Then, in the console:
 
-1. Open **Setup**.
-2. Under **Site**, type the latitude and longitude (east positive). A browser shares its location
-   only over HTTPS or localhost, so on a phone over plain HTTP, type the site.
-3. Under **Minimum altitude**, keep 15° or set your own horizon.
-4. Under **Scope node and camera**, enter the node's address (`IP:50051`), its token, and a
+1. Open **Settings** from the top bar.
+2. Under **Minimum altitude**, keep 15° or set your own horizon.
+3. Under **Scope node and camera**, enter the node's address (`IP:50051`), its token, and a
    fixed exposure and gain. Press **Save scope node and camera**.
-5. The section turns **Connected** and shows the star count of each frame. The chart on the main
-   page goes live.
+4. The section turns **Connected** and shows the star count of each frame.
+5. Open **Start**, choose the session kind, and under ① **Equipment & site** type the latitude
+   and longitude (east positive). A browser shares its location only over HTTPS or localhost,
+   so on a phone over plain HTTP, type the site. The setup checklist takes you on from there;
+   [the console tour](../console-tour.md#start) lists its steps.
 
 The link sends a heartbeat every 250 ms. If the console goes quiet for a second, the node stops
 the mount. The node's imaging camera uses a second connection to the same node.
@@ -171,12 +172,12 @@ the stack needs more.
 | `calibration/` | `index.json`, `darks/` (with bad-pixel maps) and `flats/` |
 | `focus.json`, `relation.json` | The focus record, and the measured relation between the finder and imaging cameras |
 
-Finder recordings (Setup › Recording) go to `recordings/<UTC>/` in the state folder.
+Finder recordings (Settings › Recording) go to `recordings/<UTC>/` in the state folder.
 
 ## Connect an AI assistant
 
 The console serves MCP (Streamable HTTP) at `/mcp` on the same port as the page. It is
-stateless, and on the console's own machine it takes no token. Setup's **MCP** section shows the
+stateless, and on the console's own machine it takes no token. Settings' **MCP** section shows the
 address to copy.
 
 ```sh

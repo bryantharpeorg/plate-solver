@@ -167,7 +167,7 @@ Some things to know about the settings:
 
 - **Exposure, gain and detection are start values only.** When the console pairs, it sends
   its own camera settings and they replace these. Set the night's exposure and gain in the
-  console's **Setup › Scope node and camera**.
+  console's **Settings › Scope node and camera**.
 - **`mode = "auto"` takes the camera's first listed mode.** On an OV5647 that is 640 × 480:
   nearly the full field, but at a quarter of the resolution. Name `1296x972` instead, the mode
   every field night has used.
@@ -254,7 +254,7 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
 ## 5. Check each part, in this order
 
 1. **The link.** With `adapter = "simulated"`, pair the console (step 6). The console's
-   **Setup › Scope node and camera** should show Connected. The chart goes live with the
+   **Settings › Scope node and camera** should show Connected. The chart goes live with the
    detected stars and "No match": the node's simulated stars are random and never solve.
 2. **The finder camera.**
    - Set `adapter = "rpicam"` and `mode = "1296x972"` (or your camera's mode), restart, and
@@ -296,7 +296,7 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
 
 ## 6. Pair the console
 
-In the console, open **Setup › Scope node and camera**:
+In the console, open **Settings › Scope node and camera**:
 
 1. Enter the node's address as `IP:50051`.
 2. Enter the token.
