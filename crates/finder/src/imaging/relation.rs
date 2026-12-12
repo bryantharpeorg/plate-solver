@@ -392,6 +392,8 @@ pub fn read_aim(
 pub enum Taken {
     /// Held: the medians may have moved.
     Measured,
+    /// Held at a new finder camera scale: apply it whatever its distance.
+    ScaleChanged,
     /// An outlier: set aside, moving nothing.
     SetAside,
     /// The third outlier in a row: it and the two before it now are what is
@@ -427,7 +429,9 @@ impl Window {
 
     /// Take one aim reading (FR-024, FR-025). A reading made in a finder
     /// frame of another size than the newest one held or set aside drops
-    /// everything first, since its pixels mean something else; then, with
+    /// everything first, since its pixels mean something else. A scale more
+    /// than 5% from the newest one's also drops everything and reports
+    /// `ScaleChanged`, bypassing the session's 10″ step (075); then, with
     /// three or more held, a reading more than 120″ on the sky from the
     /// median aim point, more than 1° from the median imaging angle or of the
     /// other mirror sense is set aside, and the third set aside in a row
@@ -447,6 +451,17 @@ impl Window {
         {
             self.readings.clear();
             self.aside.clear();
+        }
+        let scale_changed = self
+            .aside
+            .last()
+            .or(self.readings.last())
+            .is_some_and(|newest| {
+                (reading.finder_arcsec_per_px / newest.finder_arcsec_per_px - 1.0).abs()
+                    > crate::imaging::focus::SCALE_TOLERANCE
+            });
+        if scale_changed {
+            self.clear();
         }
         // The outlier test needs three held (FR-025).
         let outlier = self.readings.len() >= REPLACE_AFTER
@@ -475,7 +490,11 @@ impl Window {
         if self.readings.len() > WINDOW {
             self.readings.remove(0);
         }
-        Taken::Measured
+        if scale_changed {
+            Taken::ScaleChanged
+        } else {
+            Taken::Measured
+        }
     }
 
     /// How many aim readings are held.
@@ -536,7 +555,7 @@ impl Window {
 
 /// The median of the values: the middle one, or the mean of the middle two
 /// (FR-024).
-fn median(mut values: Vec<f64>) -> Option<f64> {
+pub(crate) fn median(mut values: Vec<f64>) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
@@ -728,15 +747,17 @@ impl Relation {
                 self.last = Some(Last {
                     frame_id,
                     outcome: match taken {
-                        Taken::Measured => LastOutcome::Measured,
+                        Taken::Measured | Taken::ScaleChanged => LastOutcome::Measured,
                         Taken::SetAside => LastOutcome::SetAside,
                         Taken::Replaced => LastOutcome::Replaced,
                     },
                 });
-                // The medians move the session's aim point only past the
-                // 10″ step (FR-026), and a reading set aside moves nothing.
+                // At one scale the medians move the session's aim point only
+                // past the 10″ step (FR-026); a new scale bypasses that step.
+                // A reading set aside moves nothing.
                 let answer = match taken {
                     Taken::SetAside => None,
+                    Taken::ScaleChanged => self.window.aim(),
                     Taken::Measured | Taken::Replaced => self.window.aim().and_then(|median| {
                         should_apply(in_force, median, reading.finder_arcsec_per_px)
                             .then_some(median)

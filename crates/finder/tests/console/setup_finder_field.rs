@@ -195,6 +195,8 @@ async fn changed_scale_reopens_without_changing_the_aim_or_recording_a_redo() {
 /// the first new-scale reading, without turning it into contrary 120″ evidence.
 #[tokio::test(start_paused = true)]
 async fn first_new_scale_reading_replaces_the_window_whatever_its_distance() {
+    let mut applied_scales = Vec::new();
+    let mut reading_scales = Vec::new();
     for x in [750.0, 700.0] {
         let scratch = Scratch::new("finder-field-replace");
         let (console, _) = kept_rig(&scratch.0, 15.0, x, false).await;
@@ -209,15 +211,15 @@ async fn first_new_scale_reading_replaces_the_window_whatever_its_distance() {
         assert_eq!(readings[0]["frame_id"], solved["solve"]["frame_id"]);
         assert!(stored.get("set_aside").is_none());
         aim_is(&get(app, "/api/session").await, x);
-        assert_eq!(
-            file(&scratch.0, "session.json")["setup"]["aim_finder_arcsec_per_px"],
-            readings[0]["finder_arcsec_per_px"]
-        );
+        applied_scales
+            .push(file(&scratch.0, "session.json")["setup"]["aim_finder_arcsec_per_px"].clone());
+        reading_scales.push(readings[0]["finder_arcsec_per_px"].clone());
         let setup = get(app, "/api/setup").await;
         assert_eq!(line_up(&setup)["state"], "done");
         assert_eq!(line_up(&setup)["reason"], Value::Null);
         no_redo(&scratch.0);
     }
+    assert_eq!(applied_scales, reading_scales);
 }
 
 /// S3 / FR-023,029: Track holds a distant reading and its new scale until
@@ -229,9 +231,11 @@ async fn track_holds_the_new_scale_aim_until_a_new_live_pointing_with_track_off(
     let app = &console.app;
     ok(app, "POST", "/api/track", json!({"on":true})).await;
     until(app, "/api/session", |v| v["track"]["state"] == "tracking").await;
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    until(app, "/api/imaging", |v| v["steering"]["steady"] == true).await;
+    // Let the 10 s fitting reach clear the GoTo that started Track.
+    tokio::time::sleep(Duration::from_secs(11)).await;
     let solved = solve(app).await;
-    assert_eq!(solved["relation"]["held"], true);
+    assert_eq!(solved["relation"]["held"], true, "{solved}");
     let held = get(app, "/api/session").await;
     assert_eq!(held["aim"], aim);
     let setup = get(app, "/api/setup").await;
@@ -272,6 +276,9 @@ async fn tap(console: &Console) {
     loop {
         let report = live::event(&mut events).await;
         if let Some(id) = report.preview_seq {
+            if id != report.frame_id {
+                continue;
+            }
             let star = report.report.detected[0];
             ok(
                 &console.app,
@@ -304,6 +311,9 @@ async fn tapping_at_each_scale_records_it_and_forgetting_the_aim_removes_it() {
     until(app, "/api/session", |v| {
         v["pointing"]["source"] == "live"
             && v["pointing"]["seq"].as_u64() > before["pointing"]["seq"].as_u64()
+            && v["pointing"]["frame"]["camera"]["fov"]
+                .as_f64()
+                .is_some_and(|fov| (fov.to_degrees() - 15.0).abs() < 0.01)
     })
     .await;
     let setup = get(app, "/api/setup").await;
