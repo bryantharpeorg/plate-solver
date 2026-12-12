@@ -181,7 +181,9 @@ The Tools page's finder alignment has two tools:
   it starts or stops the finder alignment as `POST` and `DELETE /api/imaging/align`
   do and answers `{"align": ...}`, or the route's refusal as a tool error. It moves
   nothing: the observer turns the ring screws, with Track off, and an MCP client
-  says which way.
+  says which way. With Track off a long ask trails the stars, so it shortens a
+  longer ask to the limit of 8.8″ of sky, and `asked_ms` and `warning` say what was
+  asked and what is used.
 
 On a console that takes no imaging frames both answer `this console takes no
 imaging frames` at once, before reading their arguments.
@@ -1615,7 +1617,15 @@ It holds the imaging camera's lease as `the finder alignment`, remembers the
 exposure, the region of interest and the save setting, and takes one
 whole-sensor imaging frame after another at 500 ms or `exposure_ms`, under the
 purpose label `align`, without a node copy; the binning stays as it is, and
-2 × 2 sends a quarter of the bytes. Each frame's file and solve sidecar go once
+2 × 2 sends a quarter of the bytes. With Track off the sky drifts 15.041″ a
+second at the celestial equator, the more slowly the nearer the pole, so an
+alignment frame may trail at most 8.8″ of sky (16 sensor pixels at 0.547″ a
+pixel). It shortens a longer ask to the limit in whole milliseconds rounded
+down, and for as long as that run's view stands its `align` carries `asked_ms`,
+the exposure asked, and `warning`, `asked <asked> ms, used <used> ms: in <asked>
+ms the stars trail about <trail>″ with Track off, over the 8.8″ an alignment
+frame may trail`, the trail to one decimal. An ask within the limit, and the
+500 ms default, run as asked with neither key. Each frame's file and solve sidecar go once
 the next frame is saved, but for the last, and not while a solve from the
 Imaging page reads it. Each frame is paired with the finder camera's live solve
 nearest the middle of its exposure, no more than 5 s from it; with none, its
