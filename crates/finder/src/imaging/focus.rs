@@ -682,19 +682,15 @@ impl Kept {
         }
     }
 
-    /// What a reading is judged against at `now` (FR-012): tonight's record
-    /// alone while its night began at most 12 hours ago and it is marked as
-    /// passed; otherwise the smaller of tonight's record — while its night
-    /// began at most 12 hours ago — and the earlier nights'; and none when
-    /// there is neither.
+    /// What a reading is judged against at `now` (FR-009): tonight's part
+    /// while its night began at most 12 hours ago, whether or not it is marked
+    /// as passed; the earlier nights' part only without tonight's; and none
+    /// with neither. A pass through focus still marks tonight's part
+    /// (062 FR-016) and no longer changes the reference.
     pub fn reference(&self, now: f64, scale: Option<f64>) -> Option<(f64, Of)> {
         let record = self.record(now, scale);
         match record.tonight {
-            Some(tonight) if record.passed => Some((tonight.px, Of::Tonight)),
-            Some(tonight) => match record.earlier {
-                Some(earlier) if earlier.px < tonight.px => Some((earlier.px, Of::Earlier)),
-                _ => Some((tonight.px, Of::Tonight)),
-            },
+            Some(tonight) => Some((tonight.px, Of::Tonight)),
             None => record.earlier.map(|earlier| (earlier.px, Of::Earlier)),
         }
     }

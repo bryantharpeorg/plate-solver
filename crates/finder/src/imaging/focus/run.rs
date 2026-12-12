@@ -33,6 +33,14 @@ pub const PURPOSE: &str = "focus";
 pub const HOLDER: &str = "the focus aid";
 /// The focus exposure when the request names none (FR-021).
 pub const FOCUS_EXPOSURE_MS: f64 = 1000.0;
+/// The shortest exposure a focus check's frames take at when its request
+/// names none (FR-008): the imaging camera's exposure in force, held between
+/// this and [`CHECK_EXPOSURE_MAX_MS`].
+pub const CHECK_EXPOSURE_MIN_MS: f64 = 1000.0;
+/// The longest exposure a focus check's frames take at when its request names
+/// none (FR-008). The focus aid and the focus star keep
+/// [`FOCUS_EXPOSURE_MS`] unless the request names one.
+pub const CHECK_EXPOSURE_MAX_MS: f64 = 10_000.0;
 /// Whole-sensor Rough frames use this binning when the camera offers it (066).
 pub const ROUGH_BINNING: u32 = 2;
 /// Consecutive lost window frames before returning to Rough (066 FR-012).
@@ -528,6 +536,7 @@ impl Imaging {
         // fields: `Imaging::solver`, `holder` and the view take the lock
         // themselves and are not called while it is held.
         let tile;
+        let exposure_ms;
         let (solver, camera) = {
             let held = self.state.lock().expect("imaging state");
             // 1. The camera's state, with 031's words (FR-020).
@@ -588,6 +597,30 @@ impl Imaging {
                     )));
                 }
             }
+            // A check's exposure (FR-008): with none asked for, the imaging
+            // camera's in force, held to the check's bounds and then to the
+            // camera's own range. Every other start keeps FR-021's exposure.
+            exposure_ms = match ask.exposure_ms {
+                Some(exposure_ms) => exposure_ms,
+                None if ask.check => held
+                    .settings
+                    .as_ref()
+                    .map_or(FOCUS_EXPOSURE_MS, |settings| settings.exposure_ms)
+                    .clamp(CHECK_EXPOSURE_MIN_MS, CHECK_EXPOSURE_MAX_MS)
+                    .clamp(
+                        held.camera
+                            .as_ref()
+                            .expect("a ready camera")
+                            .exposure_ms
+                            .min,
+                        held.camera
+                            .as_ref()
+                            .expect("a ready camera")
+                            .exposure_ms
+                            .max,
+                    ),
+                None => FOCUS_EXPOSURE_MS,
+            };
             (solver, held.camera.clone().expect("a described camera"))
         };
         // 8. The lease, asked for last so a refused start never held the
@@ -601,7 +634,7 @@ impl Imaging {
             for_run: ask.for_run,
             find: ask.find,
             tile,
-            exposure_ms: ask.exposure_ms.unwrap_or(FOCUS_EXPOSURE_MS),
+            exposure_ms,
         };
         {
             let mut held = self.state.lock().expect("imaging state");

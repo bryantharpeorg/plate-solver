@@ -432,18 +432,18 @@ async fn a_check_s_verdicts_against_every_shape_of_the_record() {
     );
     assert_eq!(rig.imaging.holder(), None);
 
-    // Tonight's part not passed through: the smaller part judges, and 2.4
-    // sensor pixels are 5.258377″.
+    // Tonight's part judges whenever tonight has one, whether or not it has
+    // been passed through: 3.2 sensor pixels are 7.011170″, at 1.000.
     let two_parts = "{\"tonight\":{\"px\":3.2,\"at\":1768528000.0,\"since\":1768528000.0},\
                      \"earlier\":{\"px\":2.4,\"at\":1768400000.0}}";
     let (_, view) = run_check(&folder(4), Some(two_parts), readings()).await;
     let aid = &view["focus"]["aid"];
-    assert_eq!(aid["reference"]["of"], json!("earlier"), "{aid}");
+    assert_eq!(aid["reference"]["of"], json!("tonight"), "{aid}");
     assert!(
-        (aid["reference"]["value"].as_f64().unwrap() - 5.258377).abs() < 1e-5,
+        (aid["reference"]["value"].as_f64().unwrap() - 7.011170).abs() < 1e-5,
         "{aid}"
     );
-    assert_eq!(aid["verdict"], json!("clearly_out"), "{aid}");
+    assert_eq!(aid["verdict"], json!("good"), "{aid}");
 
     // Tonight's part marked passed: tonight's alone judges, at 1.000.
     let passed = "{\"tonight\":{\"px\":3.2,\"at\":1768528000.0,\"since\":1768528000.0,\
