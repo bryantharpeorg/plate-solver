@@ -878,7 +878,7 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Stop all telescope motion, including GoTo and tracking, in every state. A reply with acknowledged: false means the scope node did not answer and the mount may still be moving; call it again.",
+    #[tool(description = "Stop all telescope motion, including GoTo and tracking, in every state. A reply with acknowledged: true means the scope node answered, or that there is no scope link; acknowledged: false means the scope node did not answer and the mount may still be moving; call it again.",
         output_schema = object_schema())]
     async fn stop(
         &self,
@@ -888,7 +888,7 @@ impl Console {
         self.stop_result("stop", arguments, context).await
     }
 
-    #[tool(description = "Stop both axes and end any console GoTo or tracking in every state. A reply with acknowledged: false means the scope node did not answer and the mount may still be moving; call it again.",
+    #[tool(description = "Stop both axes and end any console GoTo or tracking in every state. A reply with acknowledged: true means the scope node answered, or that there is no scope link; acknowledged: false means the scope node did not answer and the mount may still be moving; call it again.",
         output_schema = object_schema())]
     async fn stop_all(
         &self,
