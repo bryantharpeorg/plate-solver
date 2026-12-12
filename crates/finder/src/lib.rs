@@ -26,9 +26,9 @@
 //!   ends tracking and cancels a GoTo concurrently, without taking the motion lock.
 //!   Sends `StopAll` at once, with 200 ms per attempt and 50 ms between attempts
 //!   in a bounded 2 s round. Its own task survives the request going away.
-//!   The reply waits for that round: exactly `{"stopped":true}` when the scope
-//!   node answers OK or there is no scope link; otherwise
-//!   `{"stopped":true,"acknowledged":false}` means the node did not answer and
+//!   The reply waits for that round: `{"stopped":true,"acknowledged":true}` when
+//!   the scope node answers OK or there is no scope link; otherwise
+//!   `{"stopped":true,"acknowledged":false}` means the scope node did not answer and
 //!   the mount may still be moving. Call Stop again. MCP `stop` and `stop_all`
 //!   return the same reply. Session reads retain `goto` progress and its final
 //!   error in arcseconds or halt reason.

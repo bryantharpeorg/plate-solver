@@ -62,7 +62,7 @@ async fn exact_stop(rig: &Rig) {
     assert_eq!(reply.status(), 200);
     assert_eq!(
         to_bytes(reply.into_body(), usize::MAX).await.unwrap(),
-        r#"{"stopped":true}"#
+        r#"{"acknowledged":true,"stopped":true}"#
     );
 }
 
@@ -190,7 +190,7 @@ async fn no_scope_link_keeps_the_exact_reply_without_advancing_time() {
     assert_eq!(reply.status(), 200);
     assert_eq!(
         to_bytes(reply.into_body(), usize::MAX).await.unwrap(),
-        r#"{"stopped":true}"#
+        r#"{"acknowledged":true,"stopped":true}"#
     );
     assert_eq!(Instant::now(), from);
 }
@@ -376,7 +376,10 @@ async fn stop_answers_while_goto_holds_the_motion_lock_waiting_on_state() {
         .await
         .unwrap();
     assert_eq!(reply.status(), 200);
-    assert_eq!(body(reply).await, json!({"stopped":true}));
+    assert_eq!(
+        body(reply).await,
+        json!({"stopped":true,"acknowledged":true})
+    );
     assert!(from.elapsed() <= Duration::from_millis(100));
     assert!(!goto.is_finished(), "Stop must answer before the held GoTo");
     assert_eq!(rig.gate.log().len(), 1);

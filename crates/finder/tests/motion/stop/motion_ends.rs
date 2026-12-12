@@ -124,7 +124,10 @@ async fn release_and_rest(rig: &Rig) {
     rig.gate.set(Mode::Pass);
     let reply = send(&rig.app, stop()).await;
     assert_eq!(reply.status(), 200);
-    assert_eq!(body(reply).await, json!({"stopped":true}));
+    assert_eq!(
+        body(reply).await,
+        json!({"stopped":true,"acknowledged":true})
+    );
     at_rest(rig).await;
 }
 
@@ -333,7 +336,7 @@ async fn track_stop_starts_promptly_and_retries_to_the_exact_acknowledged_body()
     assert_eq!(reply.status(), 200);
     assert_eq!(
         to_bytes(reply.into_body(), usize::MAX).await.unwrap(),
-        r#"{"stopped":true}"#
+        r#"{"acknowledged":true,"stopped":true}"#
     );
     let log = rig.gate.log();
     assert!(log[before] - from <= 0.1);

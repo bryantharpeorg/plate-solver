@@ -305,7 +305,7 @@ async fn mcp_stop_ends_running_track_and_no_rate_restarts_it() {
     let stopped = rig.now();
     assert_eq!(
         success(&tool(&rig.app, "stop", json!({})).await),
-        &json!({"stopped":true})
+        &json!({"stopped":true,"acknowledged":true})
     );
     stop_within(&rig, stopped);
     let view = session(&rig.app).await;

@@ -37,9 +37,10 @@
 //! It sends `StopAll` immediately, allowing 200 ms per attempt and pausing 50 ms
 //! between attempts in a bounded 2 s round. The round runs in its own task so
 //! dropping the request cannot cancel it. Stop always answers 200 after the round:
-//! exactly `{"stopped":true}` when the scope node answers OK or there is no scope
-//! link, otherwise `{"stopped":true,"acknowledged":false}`. An unacknowledged stop
-//! means the node did not answer and the mount may still be moving; call it again.
+//! `{"stopped":true,"acknowledged":true}` when the scope node answers OK or there
+//! is no scope link, otherwise `{"stopped":true,"acknowledged":false}`. An
+//! unacknowledged stop means the scope node did not answer and the mount may still
+//! be moving; call it again.
 //! MCP `stop` and `stop_all` return the same reply, including stops carried out
 //! before the MCP door's checks.
 //!
@@ -1518,11 +1519,7 @@ pub(crate) async fn stop(state: &AppState) -> serde_json::Value {
             (None, None) => true,
         }
     });
-    if acknowledged {
-        serde_json::json!({"stopped": true})
-    } else {
-        serde_json::json!({"stopped": true, "acknowledged": false})
-    }
+    serde_json::json!({"stopped": true, "acknowledged": acknowledged})
 }
 
 async fn put_session(

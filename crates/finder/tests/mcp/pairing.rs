@@ -144,7 +144,10 @@ async fn us3_s2_stop_runs_before_refusal_and_wrong_tokens_share_the_route_limit(
     let log = Log::default();
     let phone = app(gated(clock()).with_call_log(log.clone()), PHONE);
     refusal(send(&phone, call("stop", json!({}))).await, 401, MISSING).await;
-    assert_eq!(log.text(), "mcp stop {} -> {\"stopped\":true}\n");
+    assert_eq!(
+        log.text(),
+        "mcp stop {} -> {\"acknowledged\":true,\"stopped\":true}\n"
+    );
     for _ in 0..10 {
         refusal(
             send(
@@ -178,6 +181,9 @@ async fn us3_s2_stop_runs_before_refusal_and_wrong_tokens_share_the_route_limit(
     .await;
     assert_eq!(response.status(), 429);
     assert_eq!(body(response).await, json!({"error":LIMITED}));
-    assert_eq!(log.text(), "mcp stop {} -> {\"stopped\":true}\n");
+    assert_eq!(
+        log.text(),
+        "mcp stop {} -> {\"acknowledged\":true,\"stopped\":true}\n"
+    );
     assert!(!log.text().to_lowercase().contains(TOKEN));
 }
