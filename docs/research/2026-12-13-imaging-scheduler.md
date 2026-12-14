@@ -17,7 +17,6 @@ Research notes gathered on 2026-12-13 for a feature not yet specified. The owner
 - **Trees.** At the driveway site, trees hide targets well above the minimum altitude, and a plan that knows only altitude will keep sending the telescope into them (§ 2, § 7). The owner left trees out of this round: the plan's first site has none at a height that matters (§ 9).
 - **Alerts.** A page served over plain HTTP on the home network cannot alert a phone. A self-hosted ntfy server on the Pi can reach an Android phone with no internet, and is worth a one-night trial (§ 4, § 6).
 - **The end of the night is a safety step.** A tube left where it stops can have the Sun cross its line of sight later that day, and after sunrise no move is allowed. So the night must end with a move made before sunrise (§ 7).
-- **Four points are still open** for the owner, from the second review: a run that waits for Track, a failed target, the 5-minute stretch and the start of the night (§ 9).
 - **Prove one long run first.** No run has yet lasted an hour in the field (§ 2). One unattended two-hour run is the cheapest proof the plan needs.
 
 ## 1. What the console has today
@@ -222,7 +221,7 @@ These options are for the owner to choose among (§ 9). None is drafted.
 
 **Which item runs next: one rule.** Of the items that are up now (above the minimum altitude, and above the horizon if there is one), have share left, and can run at least a minimum stretch (5 min, the owner's choice in § 9) before they set and before the plan's end, start the one that sets soonest; when none can, wait. This is § 3's sets first plus the minimum-time check that Target Scheduler, INDIGO and CCDciel all make (§ 5). It gave every target its share in every typed order (§ 3). Ties go to the typed order. Before the start, the page shows the night's expected timeline, made by running the same rule over the ephemeris, so an over-full list shows which targets will fall short. List order, where the typed order is the priority, is the alternative.
 
-Two gaps in that rule, found by the second review and open for the owner (§ 9):
+Two gaps in that rule, found by the second review; the owner agreed both fixes (§ 9):
 - **A failed item comes straight back.** A target whose run failed is still up, still has its share and still sets soonest, so the rule picks it again at once. Two tries of one bad target would trip the breaker below alone, while every other target waits. The fix: an item whose run saved no stack is held back until every other eligible item has had a turn. SGP and INDIGO both separate a failed target from the next pick [66][28].
 - **Five minutes is no longer than a start.** A run's lead-in took 20 to 155 s (§ 2), and a focus pause adds a 5-minute wait. A target started with 5 minutes left stacks for about 3 minutes at best, and for nothing if its focus check pauses. That run ends `too_low` with no stack, and counts toward the breaker. The fixes: count the stretch as stacking time, after an allowance for the lead-in; and never count a `too_low` ending as a failure.
 
@@ -253,7 +252,7 @@ A motor focuser (designed, not built) would remove the pause later through the s
 
 **The end of the night.**
 - At the plan's end, astronomical dawn by default as in most schedulers (§ 5), stop the current run, which saves its stack. Then turn Track off.
-- **The start of the night** has no decision yet. § 3 assumed the end of astronomical twilight; the Sun guard allows moves from sunset.
+- **The start of the night** is the observer's press of start (the owner's answer, § 9). The plan adds no twilight wait at the start; the Sun guard still refuses moves until sunset. § 3 assumed a start at the end of astronomical twilight.
 - **Then move the tube, before sunrise, to where the Sun cannot be that day, and stop.** A tube left in place points at a fixed declination: sin δ = sin φ sin h + cos φ cos h cos A, for latitude φ, altitude h and azimuth A from north (inferred). If that declination lies within a few degrees of the Sun's, the Sun crosses the open tube's line of sight during the day. A reflector focuses it inside the tube, onto the secondary, the camera or the shroud. From sunrise on the Sun guard refuses every move (§ 1), so the console could do nothing about it. This is not hypothetical: a June plan that ends on M27, at +22.7°, against a Sun at +23.4°; or a July plan that ends on M45. Today's run has the same hazard, since it leaves Track on until sunrise (§ 1).
 - Due north at the minimum altitude is clear at every latitude here: pointing due north at altitude h gives δ = 90° − (φ − h), which at 30° to 45° N and the default 15° is 60° to 75°, at least 36° from the Sun's furthest north of +23.44° (inferred). A move below the minimum altitude would be refused (`crates/finder/src/goto.rs:238-243`). The zenith, δ = φ, is only 6.6° clear at 30° N in June. How much clearance an open truss tube needs is not established (§ 8).
 - A rest stated as a direction on the sky, such as "due north at the minimum altitude", stays mount-neutral; an equatorial mount's usual park at the pole is the same idea. The move needs a sync and passes GoTo's guards like any other.
@@ -300,11 +299,11 @@ Also agreed:
 - a second cynical review pass of this note runs before a spec is drafted;
 - this note is committed.
 
-**Second review, 2026-12-13.** It found no blocker, 3 major and 17 minor points, all folded into this note. Two refine agreed answers without changing them: the rest position is due north at the minimum altitude, since a move below it would be refused; and a plan passes a time limit with every start. Four points are new questions for the owner, each with a recommendation (§ 7):
-- **A run that waits for Track.** *Recommended: call the observer at once; after 10 minutes still paused with Track off, stop the run, saving its stack, and count it as failed.*
-- **A failed target.** *Recommended: hold it back until every other eligible target has had a turn.*
-- **The 5-minute stretch.** *Recommended: count it as stacking time after a 4-minute allowance for the start, and never count a `too_low` ending as a failure.*
-- **The start of the night.** *Recommended: the end of astronomical twilight, the mirror of the dawn stop.*
+**Second review, 2026-12-13.** It found no blocker, 3 major and 17 minor points, all folded into this note. Two refine agreed answers without changing them: the rest position is due north at the minimum altitude, since a move below it would be refused; and a plan passes a time limit with every start. Four points were new questions, and the owner answered them the same day (§ 7):
+- **A run that waits for Track** (agreed): call the observer at once; after 10 minutes still paused with Track off, stop the run, saving its stack, and count it as failed.
+- **A failed target** (agreed): hold it back until every other eligible target has had a turn.
+- **The 5-minute stretch** (agreed): count it as stacking time after a 4-minute allowance for the start, and never count a `too_low` ending as a failure.
+- **The start of the night** (the owner's own answer, not the recommendation): the plan starts imaging when the observer presses start. It needs a rule for when to stop and rest the telescope, and none for when to begin.
 
 1. **Prove a long run first.** On the next field night, run one target for two hours or more and watch it from indoors on the page. Time a deliberate `kill -9` of the scope node during a slow move on the bench, with `StartLimitIntervalSec=0` set. *Recommended: yes, both, before a plan spec is flipped.* A plan multiplies whatever one run does over an hour, and no run has lasted an hour yet. Watch for dew on the finder on the long run.
 2. **Where the plan runs.** *Recommended: in the console (§ 7 (a)).* A script over MCP is the cheaper first step if a trial night is wanted before a spec.
