@@ -8,7 +8,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 - every spec in `depends_on_landed` has landed on `main`: met at 69b55289;
 - the owner's three checks (a 2 h unattended run, the bench `kill -9`, the ntfy trial): not met;
 - the owner decisions D1 to D7 and owner approval 1 in spec.md are answered: met (2026-12-14);
-- cynical review rounds 1 and 2, folded: met (2026-12-14);
+- cynical review rounds 1 and 2, folded: met (2026-12-14); a narrow third at flip time (G2): not
+  met;
 - the research note (PR #602) has merged: met (64bd141d);
 - no operator-staged file is needed: met (every script, rig and altitude function a test uses is
   written in the test or in the story's own source).
@@ -226,8 +227,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 
 ## Execution Order
 
-US1 (Sol) and US2 (Ergo) start at once. US3 (Sol) follows US1. US5 (Ergo) follows US2 and US3;
-US4 (Sol) follows US3 and builds beside US5 and US6. US6 (Ergo) follows US5. US7 (Sol) follows
+US1 (Sol) and US2 (Ergo) start at once. US3 (Sol) follows US1. US5 (Sol) follows US2 and US3;
+US4 (Ergo) follows US3 and builds beside US5 and US6. US6 (Ergo) follows US5. US7 (Sol) follows
 US4 and US6. Within a story: its tests first, then its implementation, then the README and docs.
 The only file stories building side by side share is `crates/finder/README.md` (US4 and US6), in
 the places plan.md § Plan traps 7 gives.

@@ -212,6 +212,8 @@ plan's view for 078 to send.
   tried again each minute before it counts as a refusal. So there is no resume route or tool.
 - Q: Is "up" 1° above the minimum altitude (D5, F3)? → A: "This is fine."
 - D1, D3, D4 (with the exception), D7, approval 1 and E1 to E3: as recommended.
+- After round 2 (G1, G2): US5 builds on Sol and US4 on Ergo; a narrow third review runs at flip
+  time, on the two blocker fixes and US3's size.
 
 ## Owner decisions
 
@@ -252,7 +254,8 @@ All answered on 2026-12-14. Each keeps the recommendation it was asked with, the
    across a restart, GoTo's cable wind). US4 is either, placed on Sol; US2, US5 and US6 on Ergo.
    One exception for the owner's OK: US6 (Ergo) builds beside US4 (Sol) and both write
    `crates/finder/README.md`, in places plan.md § Plan traps 7 keeps apart.
-   **Owner's answer (2026-12-14): as recommended, the exception allowed.**
+   **Owner's answer (2026-12-14): as recommended, the exception allowed.** After round 2 the owner
+   moved US5 to Sol and US4 to Ergo (G1, 2026-12-14): US5 holds the Stop split and the guard.
 5. **D5: "up" is 1° above the minimum altitude.** (US1, US2, US5; FR-003, FR-011.) (a) **The plan
    treats a target as up, and rests the telescope, at the minimum altitude plus 1°, the lowest
    altitude every GoTo reaches (Clarifications).** (b) The minimum altitude itself, and GoTo's
@@ -1153,12 +1156,12 @@ US4:
   consumes: {US3: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
   implements: [FR-023, FR-024, FR-025, FR-026, FR-027]
   concurrent_with: [US6]
+  persona: ergo-implementer
 US5:
   depends_on: []
   depends_on_merged: [US2, US3]
   consumes: {US2: [crates/finder/src/goto.rs::GoTo], US3: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/console.rs]}
   implements: [FR-028, FR-029, FR-030, FR-031]
-  persona: ergo-implementer
 US6:
   depends_on: []
   depends_on_merged: [US5]
@@ -1192,7 +1195,7 @@ No other pair shares a file: US2 writes only `crates/finder/src/goto.rs` and its
 it without writing `plan.rs`, which US4 writes beside it (plan.md § Plan traps 8). No story
 writes `crates/finder/web` or its `dist` (#525): nothing draws on the page.
 
-Builders: US2, US5 and US6 carry `persona: ergo-implementer`; US1, US3, US4 and US7 build on
-Sol. The Sol-only list (US1, US3, US7) is the owner's call (D4, plan.md § Builders). No wave
-readies more than two Ergo stories: US2 starts beside US1 (Sol), and US5 and US6 never build at
-once (US6 waits on US5).
+Builders: US2, US4 and US6 carry `persona: ergo-implementer`; US1, US3, US5 and US7 build on
+Sol (the owner's D4 and G1, plan.md § Builders). No wave readies more than two Ergo stories: US2
+starts beside US1 (Sol); US4 starts beside US5 (Sol), and US6 follows US5, so US4 and US6 can
+build at once (two Ergo, the cap) on the README places trap 7 keeps apart.

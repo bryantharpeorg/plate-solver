@@ -531,7 +531,7 @@ built, run or probed.
   subs (Clarifications).
 - **A planet's spans** come from 60 s samples of its moving place; a planet moves too slowly for
   that to matter.
-- **Ergo beside Sol on the README** (US6 beside US4): the places are far apart (trap 7);
+- **Two Ergo stories on the README at once** (US6 beside US4): the places are far apart (trap 7);
   a collision costs a rebuild.
 - **Two stories at the size line** (trap 1): a factory diff over 64 KiB draws a warning, not a
   refusal; log it in the refinement-gaps file if it fails on size.
@@ -547,17 +547,17 @@ Scored on the five factors (the owner, 2026-12-05):
 | US1 | 92 % | the rule every decision rests on; sky arithmetic | 0 | none | no | Sol only | Sol |
 | US2 | 59 % | a GoTo move under the existing guards; the cable wind record | 0 | none | `goto.rs` (069, 067) | either | Ergo |
 | US3 | 111 % | the plan's loop and its safe ending | 0 | none | no | Sol only | Sol |
-| US4 | 91 % | timers on run states, the breaker, the words | 0 | README with US6 | no | either | Sol |
-| US5 | 91 % | the console's parts, the guard, Stop's call, the run's own stops | 0 | none | `api.rs` (076, 073), `run.rs` (073), `run/console.rs` (074) | either | Ergo |
+| US4 | 91 % | timers on run states, the breaker, the words | 0 | README with US6 | no | either | Ergo (G1) |
+| US5 | 91 % | the console's parts, the guard, Stop's call, the run's own stops | 0 | none | `api.rs` (076, 073), `run.rs` (073), `run/console.rs` (074) | Sol only (G1) | Sol |
 | US6 | 68 % | MCP words over the routes; README rows | 0 | README with US4 | `tools.rs` (076) | Ergo | Ergo |
 | US7 | 83 % | state across a restart, carrying on by itself | 0 | none | no | Sol only | Sol |
 
-The Sol-only list, for the owner (D4): **US1, US3, US7.** US4 is either, placed on Sol so that
-the wave of US4 and US5 readies one Ergo story; US2 starts beside US1 (Sol). Ready stories start in
+The Sol-only list: **US1, US3, US7** (the owner's D4) and **US5** (the owner's G1, after round 2:
+it holds the Stop split and the guard). US4 builds on Ergo; the wave of US4 and US5 readies one
+Ergo story, and US6 (Ergo) may then build beside US4 (two Ergo, the cap). US2 starts beside US1
+(Sol). Ready stories start in
 spec.md's order. The exception the owner allowed (D4): US6 (Ergo) builds beside US4 (Sol) and both
-write `crates/finder/README.md`, in places trap 7 keeps apart. Round 2 asked whether US5, which
-now holds the Stop split and the guard, should build on Sol with US4 on Ergo instead (a follow-up
-for the owner; the graph keeps D4's answer until then).
+write `crates/finder/README.md`, in places trap 7 keeps apart; after G1 both are Ergo stories.
 
 ## Prerequisites before this spec is flipped to `ready`
 
@@ -568,7 +568,9 @@ for the owner; the graph keeps D4's answer until then).
 2. The owner answers D1 to D7 and owner approval 1: met (2026-12-14; D2 the owner's own answer,
    D6 replaced by F2).
 3. Cynical review round 1, folded: met (2026-12-14, R1 to R34; R8 checked and set aside).
-   Round 2 (the owner's E1), folded: met (2026-12-14, R1 to R32; R26 put to the owner).
+   Round 2 (the owner's E1), folded: met (2026-12-14, R1 to R32; R26 answered as G1).
+5. A narrow third review at flip time, on the two round-2 blocker fixes and US3's size (the
+   owner's G2). Not met.
 4. PR #602 (the research note) has merged, so the spec's citations of it resolve on `main`: met
    (64bd141d, re-anchored).
 
