@@ -336,10 +336,10 @@ Decision 8 is the amendment the page asked for, answered in 079's doc.
    the plan's.** **Recommendation: (a).** The page then runs no rule of its own, and nothing holds
    the camera when the next target starts. **Owner's answer (2026-12-14, in 079's doc): (a),
    with D4 and D9 as the owner's own notes read above (Clarifications).** The narrow review of
-   the rest choice the owner asked for (079's doc E3) raised three more, drafted here to their
-   recommendations and open in 079's doc: a line under the cleared choice on the page (D10, 079
-   only), each new night starting resting (D11, FR-038), and the rest choice staying in US4 on
-   Ergo with the sizes of plan.md § Plan traps 1 (D12).
+   the rest choice the owner asked for (079's doc E3) raised three more, which the owner agreed
+   as recommended the same evening: a line under the cleared choice on the page (D10, 079 only),
+   each new night starting resting (D11, FR-038), and the rest choice staying in US4 on Ergo with
+   the sizes of plan.md § Plan traps 1 (D12).
 
 ## Owner approvals
 

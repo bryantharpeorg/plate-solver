@@ -12,7 +12,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
   met;
 - the research note (PR #602) has merged: met (64bd141d);
 - the page's amendment (spec.md § Owner decisions 8, 079's doc), folded: met (2026-12-14); one
-  narrow review of the rest choice across it and spec 079, before either merges: not met;
+  narrow review of the rest choice across it and spec 079, before either merges: met (2026-12-14,
+  folded, with D10 to D12 agreed);
 - no operator-staged file is needed: met (every script, rig and altitude function a test uses is
   written in the test or in the story's own source).
 

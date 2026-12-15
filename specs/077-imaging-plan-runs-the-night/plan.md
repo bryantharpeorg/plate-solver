@@ -525,7 +525,7 @@ built, run or probed.
 
    The page's amendment (decision 8) and its review add about 3.6 KB to US3, 7.6 KB to US4,
    7.5 KB to US5 and 7.6 KB to US7; the rest choice went to US4, which owns the end words, and
-   not to US3. Whether it stays there (Ergo) is the owner's call (079's doc).
+   not to US3. It stays there, on Ergo (the owner, 079's doc D12).
    US3, re-counted after round 2, sits over the line: it holds the plan's whole core (the trait,
    the loop, the ending rule, the end steps, Stop's mark, the view), which no seam splits without a
    stand-in a later story must replace. A factory diff to 1.34 times (033 US5 passed at 86.6 KB)
@@ -659,8 +659,8 @@ write `crates/finder/README.md`, in places trap 7 keeps apart; after G1 both are
 6. The page's amendment (decision 8), agreed in 079's doc on 2026-12-14, folded: met. One narrow
    review of the rest choice across this amendment and spec 079, before either merges (the
    owner, 079's doc E3): run and folded (2026-12-14; 2 blockers, 5 major, 12 minor; the
-   disposition is in the review folder). Three owner questions it raised (079's doc D10 to D12)
-   are drafted to their recommendations: not yet answered.
+   disposition is in the review folder). The three owner questions it raised (079's doc D10 to
+   D12) were agreed as recommended on 2026-12-14: met.
 4. PR #602 (the research note) has merged, so the spec's citations of it resolve on `main`: met
    (64bd141d, re-anchored).
 
