@@ -120,8 +120,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 ### Tests first
 
 - [ ] T011 [US4] Create `crates/finder/tests/console/imaging_plan_failing.rs` with one test for
-  each of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7, US4-S8, US4-S9, US4-S10, US4-S11
-  and US4-S12 on the plan
+  each of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7, US4-S8, US4-S9, US4-S10,
+  US4-S11, US4-S12 and US4-S13 on the plan
   rig, and add `mod imaging_plan_failing;` to `crates/finder/tests/console/main.rs`. US4-S9 reads
   `crates/finder/README.md`. Before T012 they fail: no focus pause is answered, no pause is made
   and no ending has its words.
@@ -133,9 +133,11 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 - [ ] T013 [US4] In `crates/finder/src/imaging/plan.rs`, add the focus pause's go anyway, the
   wait for Track, the breaker (FR-025 to FR-027), every ending's words and the `rest_failed`
   alert (FR-023, with the words after `Plan::stop(false)`), and the `focus_pause`, `waiting_for_track` and `plan_paused` alerts with their
-  words. Add `rest_at_end` (true for a new plan, kept by `set`), `Plan::set_rest_at_end` and the
-  one condition on the rest move in the end steps, read as they begin, with the words of FR-023
-  for end steps without the rest (FR-038; plan.md § Plan traps 17). Change no US3 behaviour for a
+  words. Add `rest_at_end` (true for a new plan, kept by `set` on a `ready` plan, true again for a
+  list set on an `ended` one), `Plan::set_rest_at_end` with its two refusals, and the one
+  condition on the rest move in the end steps, decided as they begin and kept with the ending,
+  with the words of FR-023 for end steps without the rest and the rest's direction, north or
+  south (FR-038; plan.md § Plan traps 17). Change no US3 behaviour for a
   plan with no pause, fewer than two failures in a row and `rest_at_end` true, and keep FR-020's
   words.
 - [ ] T014 [US4] At the end of `crates/finder/README.md`, after § Field checklist: the first
@@ -149,7 +151,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 ### Tests first
 
 - [ ] T015 [US5] Create `crates/finder/tests/motion/imaging_plan.rs` with one test for each of
-  US5-S1, US5-S2, US5-S3, US5-S4, US5-S5, US5-S6, US5-S7, US5-S8, US5-S9 and US5-S10 on the
+  US5-S1, US5-S2, US5-S3, US5-S4, US5-S5, US5-S6, US5-S7, US5-S8, US5-S9, US5-S10 and US5-S11 on
+  the
   console rig of spec.md § User Scenarios (the GoTo rig's state with `with_imaging` on a scratch
   folder, `with_imaging_run_steps` from a run `Script`, and `with_imaging_plan`, built in this
   file: plan.md § Plan traps 15), and add `mod imaging_plan;` to
@@ -159,7 +162,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 ### Implementation
 
 - [ ] T016 [US5] Fill `crates/finder/src/imaging/plan/console.rs` with `steps(state)` and the
-  parts of plan.md § The console's parts (FR-028).
+  parts of plan.md § The console's parts (FR-028), `busy` naming the imaging camera's holder, and
+  `camera_hold`, the closure of § The camera's hold.
 - [ ] T017 [US5] In `crates/finder/src/imaging/run.rs`, add `By::Plan` (`plan`); in
   `crates/finder/src/imaging/run/console.rs`, its tool word `imaging_plan`, and make the run's own
   two stops (`crates/finder/src/imaging/run/console.rs:318-320`,
@@ -179,8 +183,9 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 - [ ] T021 [US5] In `crates/finder/src/imaging/mod.rs`, `Imaging::hold_for_plan` and its one
   check at the top of `Imaging::lease` and of `take_as` with no grant (FR-039; plan.md § The
   console's parts, the camera's hold; trap 18); in `crates/finder/src/api.rs`,
-  `AppState::with_imaging_plan` calls it with `Plan::active` when the console has an imaging
-  camera. No route, tool or service changes.
+  `AppState::with_imaging_plan` calls it with `console::camera_hold` over a `Weak<Plan>` when the
+  console has an imaging camera. The imaging run's holder always passes, and the focus aid's and
+  the stack's while the runner's run has not ended. No route, tool or service changes.
 ## Phase 6: User Story 6 - MCP clients can set, start, read and stop the plan (Priority: P2)
 
 ### Tests first
@@ -197,7 +202,9 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 - [ ] T023 [US6] In `crates/finder/src/mcp/tools.rs`, add `set_imaging_plan`, `get_imaging_plan`,
   `start_imaging_plan` and `stop_imaging_plan` (a required boolean `rest`, its description telling
   the client to ask the observer whether to rest the telescope), each answering `{"plan": ...}`
-  (`set_imaging_plan` with an empty list `{"plan": null}`), with
+  (`set_imaging_plan` with an empty list `{"plan": null}`), the descriptions of FR-033
+  (`set_stacking` off ends a running plan too; `stop_imaging_plan` sends `rest` false when the
+  observer chose no rest), with
   `start_imaging_plan`'s own checklist check and the rate limit on the two moving tools (FR-033;
   plan.md § MCP).
 - [ ] T024 [US6] In `crates/finder/README.md` § MCP clients, before `### MCP under WSL2`, add the
@@ -214,8 +221,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 ### Tests first
 
 - [ ] T025 [US7] Create `crates/finder/tests/motion/imaging_plan_restart.rs` with one test for
-  each of US7-S1, US7-S2, US7-S3, US7-S4, US7-S5, US7-S6, US7-S7, US7-S8, US7-S9, US7-S10 and
-  US7-S11, and add `mod
+  each of US7-S1, US7-S2, US7-S3, US7-S4, US7-S5, US7-S6, US7-S7, US7-S8, US7-S9, US7-S10,
+  US7-S11 and US7-S12, and add `mod
   imaging_plan_restart;` to `crates/finder/tests/motion/main.rs`. US7-S1 to US7-S7 use the plan
   rig with `Plan::with_file`; US7-S8 builds the console rig in this file, twice on one scratch
   state folder. Before T026 they fail: there is no plan file.
@@ -227,13 +234,15 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
   writes (with `current` at least once a minute and the 45° wind rule), the restart (the
   interrupted run counted, the `restarted` alert, 60 s, then the rule, with refused starts tried
   again for 300 s; a saved `paused` keeps its pause; at or after the saved sunrise, `ended` with
-  reason `interrupted` and nothing asked), the saved `resting`, `rest_at_end` in the file, the
-  file removed when the plan is cleared, and `PlanSteps::wind` and `restore_wind` with defaults
+  reason `interrupted` and nothing asked), the saved `resting` with the rest it decided,
+  `rest_at_end` in the file and written when it changes, the file removed when the plan is
+  cleared, and `PlanSteps::wind` and `restore_wind` with defaults
   (FR-034, FR-035). In `crates/finder/src/imaging/plan/script.rs`, `set_wind` and the recorded
   `restore_wind` call; in `crates/finder/src/imaging/plan/console.rs`, `wind` and `restore_wind`
   over `GoTo::wind` and `GoTo::restore_wind`.
 - [ ] T027 [US7] `AppState::with_imaging_plan_file(path)` in `crates/finder/src/api.rs` beside the
-  unchanged `with_imaging_plan()`; `crates/finder/src/main.rs` passes
+  unchanged `with_imaging_plan()`, both through one private builder that also gives the imaging
+  camera its hold (FR-039); `crates/finder/src/main.rs` passes
   `state_dir.join("imaging-plan.json")`.
 - [ ] T028 [US7] Append to `crates/finder/README.md`, after § An imaging plan's last paragraph, a
   paragraph holding `After a console restart the plan carries on by itself` (FR-037). In
@@ -241,6 +250,7 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
   decision with `An imaging plan carries on with no page connected` and its consequence; in the
   safety page also add `A running imaging plan moves the telescope by itself` with what moves
   (the rest unless the plan is set not to rest) and that Stop ends the plan with nothing moved,
+  and `A plan set not to rest leaves the tube where it points at dawn` with the words to cap it,
   keeping every sentence
   `crates/finder/tests/console/pairing_docs.rs:120-128` pins; change `50 tools`
   and `50 MCP tools` to `54 tools` and `54 MCP tools` (`docs/architecture.md:81`,

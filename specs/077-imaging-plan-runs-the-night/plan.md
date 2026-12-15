@@ -258,7 +258,8 @@ impl Plan {
     /// The run in progress is in `paused_by_tracker` and the parts say Track is off.
     pub fn waiting_for_track(&self) -> bool;
     pub fn view(&self) -> Option<PlanView>;
-    /// US4 (FR-038): the observer's rest choice; `no imaging plan is set` with none.
+    /// US4 (FR-038): the observer's rest choice; `no imaging plan is set` with none, `the imaging
+    /// plan is ending or has ended` while `resting` or `ended`.
     pub fn set_rest_at_end(&self, on: bool) -> Result<PlanView, Refusal>;
 }
 ```
@@ -281,8 +282,9 @@ the plan's. The loop ticks every `POLL`, in this order:
 
 Ending (any reason but `stopped`): state `resting`; `stop_run` if a run is in progress and has
 not ended, then wait until it has (30 s at most); `track_off`; `rest(lowest_alt_deg,
-rest_az_deg)` (US4: only when `rest_at_end` was true as the end steps began, or the plan's own
-stop asked `rest` true); `cooler_off`; then state `ended` with `ended`, the `plan_ended` alert, and the
+rest_az_deg)` (US4: only when the rest decided as the end steps began is true: the plan's own
+stop's `rest`, else `rest_at_end`; the decision is kept with the ending, so a restart in
+`resting` makes the same one); `cooler_off`; then state `ended` with `ended`, the `plan_ended` alert, and the
 `rest_failed` alert after it when the rest failed (US4's words). US3's messages are the
 reasons' bare sentences of FR-020 for `stopped` and a short sentence naming the reason otherwise;
 US4 gives every reason its words (FR-023). A Stop while `resting` keeps the reason, skips every
@@ -354,7 +356,10 @@ order.
 - `lowest_alt_deg`: the session's minimum altitude plus `goto::REACH_MARGIN_DEG`; `spans`:
   `rule::target_spans` at that level with `targets::find` and the session's site.
 - `busy`: `an imaging run is running: stop it first` while the runner's run has not ended;
-  `the mount is moving: stop it first` while GoTo is busy or a direct axis move runs.
+  `the mount is moving: stop it first` while GoTo is busy or a direct axis move runs; `the
+  imaging camera is held by <holder>` while `Imaging::holder()` names one
+  (`crates/finder/src/imaging/mod.rs:878-885`), so a start with the focus aid, darks or flats,
+  a stack or the finder alignment open is refused with nothing moved (FR-014).
 - `start`: `api::edit_session_unguarded` with the target (the plan's own change), then
   `api::start_motion(state, "plan", "imaging_plan", ...)` around `Runner::start(request,
   By::Plan)`; the run's id from the view it answers.
@@ -377,18 +382,27 @@ guard as the plan's; its tool word there is `imaging_plan`. The run's own stops
 (`crates/finder/src/imaging/run/console.rs:318-320`, `crates/finder/src/imaging/run/console.rs:326-330`)
 call `api::halt`, so a plan's `stop_run` during a slew is never read as the observer's Stop.
 
-The camera's hold (FR-039): `Imaging` gains `hold_for_plan(active: Arc<dyn Fn() -> bool + Send +
-Sync>)`, which `AppState::with_imaging_plan` calls with `Plan::active` when the console has both.
+The camera's hold (FR-039): `Imaging` gains `hold_for_plan(refuses: Arc<dyn Fn(Option<&str>) ->
+bool + Send + Sync>)`, called with a holder's name, or `None` for a frame under no lease.
 `Imaging::lease` (`crates/finder/src/imaging/mod.rs:862-876`) asks it first, before the lease's
-own check, and refuses any holder but `run::console::HOLDER` with `Refusal::conflict("an imaging
-plan is running: stop it first")`; `take_as` (`crates/finder/src/imaging/mod.rs:835-855`) asks
-it first when it has no grant, for frames and previews alike. `Lease::take` and `Lease::set`
-(the run's frames and settings) and `Imaging::set` are not asked. One check, in the two doors
-every taker passes: the focus aid, darks and flats, the stack and the finder alignment all take
-`lease` (`crates/finder/src/imaging/focus/run.rs:631`,
-`crates/finder/src/imaging/calibration/service.rs:398`,
+own check, and refuses with `Refusal::conflict("an imaging plan is running: stop it first")`
+when it answers true; `take_as` (`crates/finder/src/imaging/mod.rs:835-855`) asks it first with
+`None` when it has no grant, for frames and previews alike. `Lease::take` and `Lease::set` and
+`Imaging::set` are not asked. `AppState::with_imaging_plan` builds the closure in
+`plan/console.rs` (`console::camera_hold`) over a `Weak<Plan>` (a strong one would make a cycle
+through `AppState`; a failed upgrade answers false) and the runner: true while the plan is
+`active()`, unless the holder is `run::console::HOLDER`, or is `focus::run::HOLDER` or
+`stack::service::HOLDER` while the runner's run has not ended, as `busy` reads it. Those two are
+the run's own hand-offs: a run releases its lease before its focus check and before stacking
+(`crates/finder/src/imaging/run.rs:1239-1243`, `crates/finder/src/imaging/run.rs:1344-1346`),
+and its focus check and stack take leases under those names (`crates/finder/src/imaging/run/console.rs:568-575`,
+`crates/finder/src/imaging/run/console.rs:670-677`). One check, in the two doors every taker
+passes: the focus aid, darks and flats, the stack and the finder alignment all take `lease`
+(`crates/finder/src/imaging/focus/run.rs:631`, `crates/finder/src/imaging/calibration/service.rs:398`,
 `crates/finder/src/imaging/stack/service.rs:466`, `crates/finder/src/imaging/align.rs:298`), and
-every client's single frame takes `take_as` with no grant.
+every client's single frame takes `take_as` with no grant. During a run the names cannot tell
+the run's focus aid from a client's: the page hides its tools then, and the gap is a run's own,
+as it is today.
 
 The guard (D1): at the top of `api::motion_refusal` (`crates/finder/src/api.rs:1081-1086`):
 `by != "plan"`, the plan `active()`, and not (the tool is `track` from the page or `set_tracking`
@@ -427,14 +441,17 @@ steps `imaging_focus`, `line_up` and `darks_flats` not done become `{"started":f
 unless `anyway`. `set_imaging_plan` and `start_imaging_plan` take the moving tools' rate limit and
 log. `get_imaging_plan`'s and `start_imaging_plan`'s descriptions say that while a plan runs
 `stop_imaging_run` ends it and rests the telescope if the plan is set to rest at its end
-(`rest_at_end`), and `stop` ends it with nothing moved. `set_imaging_plan` with an empty list
+(`rest_at_end`), as `set_stacking` off does, and `stop` ends it with nothing moved;
+`stop_imaging_plan`'s adds that with `rest_at_end` false the observer chose no rest, so the
+client sends `rest` false unless the observer asks. `set_imaging_plan` with an empty list
 answers `{"plan": null}`. No tool sets the rest choice (decision 8).
 
 ### The plan file (US7): `crates/finder/src/imaging/plan/store.rs`
 
 `imaging-plan.json` (`format` `imaging-plan/1`): the items with progress and spans, `state`,
-`rest_at_end`,
-`night` (`end` and `sunrise`), `turn`, `alerts`, `ended` (the reason, the stop's `rest`, and the
+`rest_at_end` (written whenever it changes),
+`night` (`end` and `sunrise`), `turn`, `alerts`, `ended` (the reason, the rest decided as the end
+steps began, for every reason, and the
 end steps done, set on entering `resting`), the pause (its time P and the failures in a row), `by`,
 `current` (the run in progress: its item, `stacking_since`, stacking so far and stacked
 subs), and `wind` (the parts' JSON, or null), written with a temporary file and a rename at every
@@ -448,7 +465,8 @@ after that wait a refused start is tried again a minute later; a saved `paused` 
 count; a saved `resting` makes only the end steps not yet done, with the saved reason and `rest`. The console's parts answer `wind` with
 `serde_json::to_value(goto.wind())` and `restore_wind` with `GoTo::restore_wind`.
 A plan cleared by an empty list removes its file, so a restart finds none.
-`AppState::with_imaging_plan_file(path)` builds the plan with its file; `with_imaging_plan()`
+`AppState::with_imaging_plan_file(path)` builds the plan with its file through the same private
+builder as `with_imaging_plan()`, the camera's hold included (FR-039); `with_imaging_plan()`
 stays as it is. `main.rs` passes `state_dir.join("imaging-plan.json")`. There is no resume route
 or tool: the plan never waits for a press (F2).
 
@@ -500,13 +518,14 @@ built, run or probed.
    | US1 | 17 new × 1.05 + 0.1 × 2.2 = 18.1 | glossary 0.8 × 3.2 = 2.6 | 22 × 1.05 = 23.1 + 0.65 | 44.5 KB | 92 % |
    | US2 | 7 × 2.2 = 15.4 | 0 | 12 × 1.05 = 12.6 + 0.65 | 28.7 KB | 59 % |
    | US3 | 20.9 × 1.2 + 7 × 1.05 = 32.4 | 0 | 23.5 × 1.05 = 24.7 + 0.65 | 57.7 KB | 119 % |
-   | US4 | 8.2 × 1.6 + 2.5 × 2.2 = 18.6 | 5.7 × 1.4 = 8.0 | 21 × 1.05 = 22.1 + 0.65 | 49.3 KB | 101 % |
-   | US5 | 9 × 1.05 + 9.4 × 2.2 = 30.1 | 0 | 17 × 1.05 = 17.9 + 0.65 | 48.6 KB | 100 % |
-   | US6 | 7.1 × 2.2 = 15.6 | 1.9 × 1.4 + 2.5 × 1.6 = 6.7 | 10.2 × 1.05 = 10.7 + 0.65 | 33.6 KB | 69 % |
-   | US7 | 4.3 × 1.05 + 6.1 × 2.2 = 17.9 | 1.4 × 1.4 + 1.3 × 1.39 = 3.8 | 21.5 × 1.05 = 22.6 + 0.65 | 44.9 KB | 92 % |
+   | US4 | 8.6 × 1.6 + 2.5 × 2.2 = 19.3 | 5.7 × 1.4 = 8.0 | 22.5 × 1.05 = 23.6 + 0.65 | 51.6 KB | 106 % |
+   | US5 | 9.6 × 1.05 + 9.6 × 2.2 = 31.2 | 0 | 19 × 1.05 = 20.0 + 0.65 | 51.9 KB | 107 % |
+   | US6 | 7.4 × 2.2 = 16.3 | 1.9 × 1.4 + 2.5 × 1.6 = 6.7 | 10.2 × 1.05 = 10.7 + 0.65 | 34.3 KB | 71 % |
+   | US7 | 4.6 × 1.05 + 6.7 × 2.2 = 19.6 | 1.4 × 1.4 + 1.5 × 1.39 = 4.1 | 22.5 × 1.05 = 23.6 + 0.65 | 48.0 KB | 99 % |
 
-   The page's amendment (decision 8) adds about 3.6 KB to US3, 5.3 KB to US4, 4.2 KB to US5 and
-   4.5 KB to US7; the rest choice went to US4, which owns the end words, and not to US3.
+   The page's amendment (decision 8) and its review add about 3.6 KB to US3, 7.6 KB to US4,
+   7.5 KB to US5 and 7.6 KB to US7; the rest choice went to US4, which owns the end words, and
+   not to US3. Whether it stays there (Ergo) is the owner's call (079's doc).
    US3, re-counted after round 2, sits over the line: it holds the plan's whole core (the trait,
    the loop, the ending rule, the end steps, Stop's mark, the view), which no seam splits without a
    stand-in a later story must replace. A factory diff to 1.34 times (033 US5 passed at 86.6 KB)
@@ -563,16 +582,21 @@ built, run or probed.
 16. **`waiting_for_track` lives in US3.** US5's guard reads it and builds beside US4, so it must
     exist before both: US3 defines it from `run()` and `track_on()`; US4 only adds the alert and
     the 10-minute timer that use it.
-17. **The rest choice is read once** (decision 8). The end steps read `rest_at_end` as they
-    begin; a change while `resting` changes the view, not the steps under way. `Plan::stop(rest)`
+17. **The rest choice is read once** (decision 8). The end steps decide the rest as they begin
+    (the plan's own stop's `rest`, else `rest_at_end`) and keep the decision with the ending, so a
+    restart in `resting` makes the same one; `set_rest_at_end` is refused while `resting` or
+    `ended`. A list set on an `ended` plan starts with the choice true again. `Plan::stop(rest)`
     follows its own `rest`: the page asks it only when `rest_at_end` is true (079), MCP always.
     US3 builds the end steps with the rest always made; US4 adds the field and the one condition,
     and no US3 scenario reads `rest_at_end`, so nothing US3 pins changes.
 18. **The camera's hold is one check in two doors** (FR-039). `Imaging::lease` and `take_as` with
     no grant ask the plan first, before every other check, so a test sees the plan's words
-    whatever state the camera is in; the imaging run's holder passes, and frames under its lease
-    never reach `take_as` without a grant. No route, tool or service gets a check of its own. The
-    probe is a closure over `Plan::active`, so `imaging` does not depend on `plan`'s types.
+    whatever state the camera is in. The imaging run's holder always passes, and the run's own
+    hand-offs (`the focus aid`, `the stack`) pass while its run has not ended: hold back those
+    two and every real run fails its focus check and its stack, which no scripted test would show
+    (cynical review of the rest choice, R1). No route, tool or service gets a check of its own.
+    The probe is a closure over a `Weak<Plan>`, so `imaging` does not depend on `plan`'s types
+    and no cycle forms.
 19. **The live stacking is the view's.** The run in progress's stacking is added when the view is
     built and never to the item: the item's own `stacked_s` grows by the run's stacking when the
     run ends (FR-016), so a read after the end counts it once (US3-S17).
@@ -590,7 +614,7 @@ built, run or probed.
   that to matter.
 - **Two Ergo stories on the README at once** (US6 beside US4): the places are far apart (trap 7);
   a collision costs a rebuild.
-- **Three stories at or over the size line** (trap 1: US3 119 %, US4 101 %, US5 100 %): a factory
+- **Stories over the size line** (trap 1: US3 119 %, US4 106 %, US5 107 %, US7 99 %): a factory
   diff over 64 KiB draws a warning, not a refusal (128 KiB is); log it in the refinement-gaps file
   if it fails on size.
 - **A plan set not to rest leaves the tube where it pointed** at dawn, Track off. That is the
@@ -608,10 +632,10 @@ Scored on the five factors (the owner, 2026-12-05):
 | US1 | 92 % | the rule every decision rests on; sky arithmetic | 0 | none | no | Sol only | Sol |
 | US2 | 59 % | a GoTo move under the existing guards; the cable wind record | 0 | none | `goto.rs` (069, 067) | either | Ergo |
 | US3 | 119 % | the plan's loop and its safe ending | 0 | none | no | Sol only | Sol |
-| US4 | 101 % | timers on run states, the breaker, the words, the rest choice | 0 | README with US6 | no | either | Ergo (G1) |
-| US5 | 100 % | the console's parts, the guard, Stop's call, the run's own stops, the camera's hold | 0 | none | `api.rs` (076, 073), `run.rs` (073), `run/console.rs` (074), `imaging/mod.rs` (075) | Sol only (G1) | Sol |
-| US6 | 69 % | MCP words over the routes; README rows | 0 | README with US4 | `tools.rs` (076) | Ergo | Ergo |
-| US7 | 92 % | state across a restart, carrying on by itself; the rest choice's route | 0 | none | no | Sol only | Sol |
+| US4 | 106 % | timers on run states, the breaker, the words, the rest choice | 0 | README with US6 | no | either | Ergo (G1) |
+| US5 | 107 % | the console's parts, the guard, Stop's call, the run's own stops, the camera's hold | 0 | none | `api.rs` (076, 073), `run.rs` (073), `run/console.rs` (074), `imaging/mod.rs` (075) | Sol only (G1) | Sol |
+| US6 | 71 % | MCP words over the routes; README rows | 0 | README with US4 | `tools.rs` (076) | Ergo | Ergo |
+| US7 | 99 % | state across a restart, carrying on by itself; the rest choice's route | 0 | none | no | Sol only | Sol |
 
 The Sol-only list: **US1, US3, US7** (the owner's D4) and **US5** (the owner's G1, after round 2:
 it holds the Stop split and the guard). US4 builds on Ergo; the wave of US4 and US5 readies one
@@ -634,7 +658,9 @@ write `crates/finder/README.md`, in places trap 7 keeps apart; after G1 both are
    owner's G2). Not met.
 6. The page's amendment (decision 8), agreed in 079's doc on 2026-12-14, folded: met. One narrow
    review of the rest choice across this amendment and spec 079, before either merges (the
-   owner, 079's doc E3): not met.
+   owner, 079's doc E3): run and folded (2026-12-14; 2 blockers, 5 major, 12 minor; the
+   disposition is in the review folder). Three owner questions it raised (079's doc D10 to D12)
+   are drafted to their recommendations: not yet answered.
 4. PR #602 (the research note) has merged, so the spec's citations of it resolve on `main`: met
    (64bd141d, re-anchored).
 
@@ -1039,6 +1065,11 @@ stories:
         disposition: add
         assertion: "the calls after the start are stop_run, track_off, rest 16 0 and cooler_off, and ended.rested is true: the stop's own rest decides."
         decision: "spec.md:US4-S12"
+      - path: crates/finder/tests/console/imaging_plan_failing.rs
+        status: new
+        disposition: add
+        assertion: "the first is refused 409 with the imaging plan is ending or has ended, and the set answers a view whose state is ready and whose rest_at_end is true: a list set on an ended plan starts resting again."
+        decision: "spec.md:US4-S13"
     preserved_behavior:
       - "imaging_plan_run:: and imaging_plan_rule:: pass unchanged: a plan with no pause, fewer than two failures in a row and rest_at_end true behaves as US3 built it, and FR-020's words stay"
       - "the README's sections before ## An imaging plan unchanged: every test that reads the README passes unchanged"
@@ -1078,7 +1109,7 @@ stories:
       - path: crates/finder/tests/motion/imaging_plan.rs
         status: new
         disposition: add
-        assertion: "it answers 200 with a view whose state is ready, whose items are named M42 and M45, whose night.end is within 120 s of 1,768,560,246, whose expected holds at least one run, whose disk.free_bytes is a number over 0, whose rest ..."
+        assertion: "it answers 200 with a view whose state is ready, whose items are named M42 and M45, whose night.end is within 120 s of 1,768,560,246, whose expected holds at least one run, whose disk.free_bytes is a number over 0 and whose ..."
         decision: "spec.md:US5-S2"
       - path: crates/finder/tests/motion/imaging_plan.rs
         status: new
@@ -1120,6 +1151,11 @@ stories:
         disposition: add
         assertion: "each lease is refused with status 409 and the words an imaging plan is running: stop it first, and each route answers 409 with the JSON error an imaging plan is running: stop it first; a lease for the imaging run is granted ..."
         decision: "spec.md:US5-S10"
+      - path: crates/finder/tests/motion/imaging_plan.rs
+        status: new
+        disposition: add
+        assertion: "it answers 409 with the JSON error the imaging camera is held by the focus aid, GET /api/imaging/plan's state is still ready, and the simulated mount's axes stay within 0.1° of where they were for 60 s."
+        decision: "spec.md:US5-S11"
     preserved_behavior:
       - "with no plan built, api::stop, api::halt, motion_refusal and edit_session answer as before, and the run's own stops do what api::stop did: every motion, stop, session and mcp test passes unchanged"
       - "the run's By::Page and By::Mcp keep their words and tool words"
@@ -1297,7 +1333,7 @@ stories:
       - path: crates/finder/tests/motion/imaging_plan_restart.rs
         status: new
         disposition: add
-        assertion: "its GoTo's wind travel is 300° within 0.01°; and with the plan file's wind.night changed by 86,400 s before the second rig is built, it is not restored."
+        assertion: "its GoTo's wind travel is 300° within 0.01°; and with the plan file's wind.night changed by 86,400 s before the second rig is built, it is not restored; and while the plan runs on the second rig, POST /api/imaging/frame ..."
         decision: "spec.md:US7-S8"
       - path: crates/finder/tests/motion/imaging_plan_restart.rs
         status: new
@@ -1314,6 +1350,11 @@ stories:
         disposition: add
         assertion: "the file holds rest_at_end false and the second plan's view has rest_at_end false; and after plan.set is given no items on the second rig, the file is gone."
         decision: "spec.md:US7-S11"
+      - path: crates/finder/tests/motion/imaging_plan_restart.rs
+        status: new
+        disposition: add
+        assertion: "the calls are track_off and cooler_off, with no rest, and ended.rested is false."
+        decision: "spec.md:US7-S12"
     preserved_behavior:
       - "a plan with no file behaves as US3 to US6 built it: imaging_plan_run::, imaging_plan_failing::, motion imaging_plan:: and mcp imaging_plan:: pass unchanged"
       - "the six safety-page sentences of pairing_docs.rs:120-128 stay"
