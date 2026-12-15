@@ -7,9 +7,9 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: not met (077 is a draft); this trio is
   re-anchored on 077 as landed before its flip;
-- the owner decisions and owner approval 1 in spec.md are answered: met (2026-12-14);
-- cynical review round 1, folded: met (2026-12-14); a narrow round on the rest choice across this
-  spec and 077's amendment: not met;
+- the owner decisions and owner approval 1 in spec.md are answered: not met (D10 to D12 open);
+- cynical review round 1, folded: met (2026-12-14); the narrow round on the rest choice across
+  this spec and 077's amendment, folded: met (2026-12-14);
 - no operator-staged file is needed: met (every fixture, rig and helper is written by a story).
 
 **Rules for every story:**
@@ -109,7 +109,8 @@ as it says.
 
 - [ ] T013 [US2] Replace the body of `crates/finder/web/src/components/PlanNight.tsx` with the
   night ahead, the dawn line, the short lines, the disk line, the night's refusal, the checkbox
-  `Rest the telescope when the plan ends`, Start imaging plan with the group `Not done on Start`,
+  `Rest the telescope when the plan ends` with its line while cleared, Start imaging plan with the
+  group `Not done on Start`,
   and Plan this list again for an ended plan (plan.md § The night ahead, trap 16; FR-010 to
   FR-014). Write no other component of the block.
 - [ ] T014 [US2] In `crates/finder/web/src/components/StartPage.tsx`, export `stepNames`
@@ -152,13 +153,14 @@ pass, US1's tests unchanged.
 
 - [ ] T018 [US3] Replace the body of `crates/finder/web/src/components/PlanProgress.tsx` with the
   state line, the table `Progress`, `Alerts` (leaving out what the state line says), the checkbox
-  `Rest the telescope when the plan ends`, and Stop imaging plan with its group `Stop the imaging
-  plan` only while `rest_at_end` is true (plan.md § Following the plan, trap 16; FR-015 to FR-018,
+  `Rest the telescope when the plan ends` with its line while cleared, and Stop imaging plan with
+  its group `Stop the imaging plan` only while `rest_at_end` is true, the choice and the stop
+  disabled while either's request is out (plan.md § Following the plan, trap 16; FR-015 to FR-018,
   FR-021). Write no other component of the block.
 - [ ] T019 [US3] In `crates/finder/web/src/components/ImagingPage.tsx`, apply plan.md § Image,
   US3's part: `planOn` and `asRun` (leave the existing `busy` as it is), the third picture place's
   `!asRun` (plan.md § Plan traps 5), the Focus and Calibration rows and Nudge only while no plan is
-  active, More's Stack still on `activeRun`, and `plan={planOn}` on the run block; and the block
+  active, More's Stack on `activeRun && !planOn`, and `plan={planOn}` on the run block; and the block
   right after `{asRun && stackPicture}` and before the run block while a plan is active, US1's
   place becoming `!planOn && !activeRun` (plan.md § Image, trap 6; FR-019, L2 (c)).
 - [ ] T020 [US3] In `crates/finder/web/src/components/ImagingRunBlock.tsx`, add the `plan` prop:

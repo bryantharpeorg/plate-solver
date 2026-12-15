@@ -105,7 +105,7 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
   the other two absent), `expected_s` and `short`, and its `stacked_s` and `stacked_subs` include
   the run in progress; `expected` is a list of runs `{item, start, stacking_from, end, until}`.
   The owner's D4 and D5 answers add to it: a `PUT` of `{"items":[]}` clears a plan that is not
-  active and answers `null` (077 FR-009 takes 1 to 20 items today); and the view carries
+  active and answers `null`; and the view carries
   `rest_at_end` (true for a new plan, kept when the list is set again), set by `PUT
   /api/imaging/plan/rest_at_end` with `{"rest_at_end": true|false}` while a plan is set, active or
   not, the end steps making the rest move only when it is true.
@@ -128,9 +128,11 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
   holds it (`crates/finder/src/imaging/mod.rs:862-868`); 077 ends the plan on a refused start,
   with the rest move (077 FR-019). While a plan waits, which can be hours, the Focus aid, darks
   and flats, and a stack would each hold the camera. So while a plan is active Image also hides
-  the Focus and Calibration rows, and shows Stack in More only while a run is active (as today,
-  `crates/finder/web/src/components/ImagingPage.tsx:411`). 077's guard covers motion only;
-  § Owner decisions D7 asks whether it should also refuse those takers for every client.
+  the Focus and Calibration rows and More's Stack: during a plan's run, More's Stack would offer
+  `Stop stacking`, which ends the run `stopped` and so the whole plan, as the observer's act
+  (`crates/finder/src/imaging/run.rs:96`, 077 FR-016). 077's amendment refuses those takers for
+  every client while a plan is active (§ Owner decisions D7, 077 FR-039), but the run's own focus
+  check and stack.
 - Q: Which runs are the plan's? → A: Those whose `by` is `plan` (077 plan.md § Plan traps 9). The
   page's types know `page` and `mcp` (`crates/finder/web/src/api.ts:579`,
   `crates/finder/web/src/api.ts:1100`); this spec adds `plan`, and the run's block says `Started
@@ -167,8 +169,10 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 
 ## Owner decisions
 
-All answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079 decisions". Each keeps
-the recommendation it was asked with, then the answer.
+Answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079 decisions", but D10 to D12,
+which the narrow review of the rest choice raised that evening (the owner's E3) and which are
+open; this draft is written to their recommendations. Each keeps the recommendation it was asked
+with, then the answer.
 
 1. **L1: where does the plan live on Image when no plan has started?** (US1; FR-003.) (a) **One
    closed row, `Imaging plan`, right after the Imaging run block (and a retained run's picture),
@@ -245,6 +249,24 @@ the recommendation it was asked with, then the answer.
    `crates/finder/src/imaging/routes.rs:44-46`). Until then the current target's live stack stays
    the page's big picture, and `Progress` has no picture column.** **Owner's answer
    (2026-12-14): agree.**
+10. **D10: does the page warn when the rest is cleared?** (US2, US3; FR-014, FR-018.) (a) **Yes,
+    one line under the cleared box, before Start and while the plan runs: `At the plan's end the
+    telescope stays where it points, with Track off: cap the tube before sunrise.`** (b) No line;
+    the ending's own words say to cap the tube, at the end. **Recommendation: (a).** The tube left
+    where it points at dawn is the hazard the rest exists for (077's research note, its one
+    blocker); the plan sets the last target late, often in the east, and 078's alert to the phone
+    is not built. One quiet line, only while cleared, is the least that says so at the moment of
+    choice. **Open.**
+11. **D11: does each new night start resting?** (077 FR-038; this page shows it.) (a) **Yes: the
+    choice is kept while a list is edited before Start, and comes back checked when a list is set
+    on an ended plan (`Plan this list again`).** (b) The choice is kept across nights until
+    changed. **Recommendation: (a).** A box cleared for one night does not silently carry into the
+    next, and an MCP client, which sees no box, starts a plan that rests. **Open.**
+12. **D12: which 077 story builds the rest choice?** (077 plan.md § Builders.) (a) **US4, on Ergo
+    as the owner placed it (G1): it owns the ending's words; the choice adds one condition to the
+    end steps, pinned by four scenarios. US4 is then 106 % of the size line, US5 107 % and US3
+    119 % (a warning over 64 KiB, the refusal at 128 KiB).** (b) Move it to US7 (Sol), which takes
+    its route and file: US7 near 112 %, US4 back to 91 %. **Recommendation: (a).** **Open.**
 
 ## Owner approvals
 
@@ -315,7 +337,8 @@ Every scenario shares these definitions.
     `plan`.
   - **US2's** (`crates/finder/web/src/test/planNightViews.ts`). **PLAN_FULL** is PLAN_READY with
     `free_bytes` 12000000000; **PLAN_NO_FREE** with `free_bytes` null; **PLAN_NO_NEED** with
-    `need_bytes` null; **PLAN_OVER** with `"night":null,"expected":[]`, `need_bytes` null and
+    `need_bytes` null; **PLAN_OVER** with `"night":null,"expected":[]`, each item's `expected_s` 0
+    and `short` false (077 FR-017 for a refused night), `need_bytes` null and
     `"message":"the night is over: astronomical dawn has passed"`. **PLAN_ENDED** is PLAN_READY
     with `"state":"ended"`, `"expected":[]`, `"ended":{"reason":"plan_stopped","at":T+5000,
     "message":"The imaging plan was stopped. Track is off; the telescope was not moved. Cap the
@@ -532,7 +555,8 @@ e2e`.
    plan` and no list `The night ahead`; pressing `Plan this list again` sends exactly one `PUT
    /api/imaging/plan` with the body
    `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"M42","until_set":true,"keep_subs":false},{"target":"NGC 752","subs":200,"keep_subs":true}]}`;
-   and with PLAN_RUNNING the region holds neither button.
+   and with PLAN_RUNNING the region holds neither button; and with PLAN_ENDED it holds no checkbox
+  `Rest the telescope when the plan ends`.
 10. **Given** the simulate console set in the browser at 390 by 844 answered PLAN_FULL, **When** a
     committed test presses `Imaging plan`, waits for the list `The night ahead`, screenshots the
     whole page by day, turns the switch `Night mode: red and black` on and screenshots it again,
@@ -545,14 +569,17 @@ e2e`.
     `### Imaging run — built`, and the texts `one closed row after Imaging run`, `the
     table Targets`, `The night ahead`, `Rest the telescope when the plan ends`, `Start imaging
     plan`, `Plan this list again`, `Not done on Start`, `the table Progress`, `Stop imaging plan`,
-    `Still rest the telescope?` and `Started by the imaging plan`; its section `### Imaging page —
+    `Still rest the telescope?`, `cap the tube before sunrise` and `Started by the imaging plan`;
+    its section `### Imaging page —
     built` holds the texts `Imaging run, Imaging plan, Imaging frame` and `before the Imaging run
     block`; and the design file's components hold one entry named `Imaging plan`.
 12. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test reads
     the region, **Then** it holds a checkbox `Rest the telescope when the plan ends`, checked,
     before the button `Start imaging plan` in the document; pressing it sends exactly one `PUT
-    /api/imaging/plan/rest_at_end` with the body `{"rest_at_end":false}`; and with PLAN_READY whose
-    `rest_at_end` is false, the checkbox is not checked and pressing it sends the body
+    /api/imaging/plan/rest_at_end` with the body `{"rest_at_end":false}`; the region holds no text
+    `cap the tube before sunrise`; and with PLAN_READY whose `rest_at_end` is false, the checkbox
+    is not checked, the region holds the text `At the plan's end the telescope stays where it
+    points, with Track off: cap the tube before sunrise.`, and pressing it sends the body
     `{"rest_at_end":true}`.
 
 ---
@@ -634,8 +661,9 @@ run e2e`.
    region `More` holds no region `Nudge`, no region `Stack` and no button `Start stacking`.
 10. **Given** the plan rig with PLAN_RUNNING and the view V_PLAN_STACKING, **When** a committed
     test waits for the region `Imaging run`, **Then** it holds the text `Started by the imaging
-    plan` and no button `Stop imaging run`; and with V_PLAN_PAUSED as the view, it holds the
-    buttons `Check focus again` and `Go anyway` and no button `Stop imaging run`.
+    plan` and no button `Stop imaging run`; after pressing `More`, the region `More` holds no
+    region `Stack` and no button `Stop stacking`; and with V_PLAN_PAUSED as the view, it holds
+    the buttons `Check focus again` and `Go anyway` and no button `Stop imaging run`.
 11. **Given** the plan rig with PLAN_DONE and the view READY, **When** a committed test waits for
     the region `Imaging plan`, **Then** the button `Start imaging run` and the region `Imaging
     frame` are shown.
@@ -655,8 +683,11 @@ run e2e`.
 14. **Given** the plan rig with PLAN_RUNNING, **When** a committed test waits for the region
     `Imaging plan`, **Then** it holds a checkbox `Rest the telescope when the plan ends`, checked,
     before the button `Stop imaging plan` in the document; pressing it sends exactly one `PUT
-    /api/imaging/plan/rest_at_end` with the body `{"rest_at_end":false}`; and with PLAN_RESTING,
-    and with PLAN_DONE, the region holds no checkbox `Rest the telescope when the plan ends`.
+    /api/imaging/plan/rest_at_end` with the body `{"rest_at_end":false}`, and while that `PUT`'s
+    answer is held (`options.held`) the checkbox and `Stop imaging plan` are disabled; with
+    PLAN_RUNNING whose `rest_at_end` is false, the region holds the text `At the plan's end the
+    telescope stays where it points, with Track off: cap the tube before sunrise.`; and with
+    PLAN_RESTING the region holds no checkbox `Rest the telescope when the plan ends`.
 
 ### Edge Cases
 
@@ -762,8 +793,9 @@ run e2e`.
   an alert and no list `The night ahead`.
 - **FR-014**: While the plan is `ready`, the region SHALL offer the checkbox `Rest the telescope
   when the plan ends`, checked when the view's `rest_at_end` is true, whose press sends
-  `putImagingPlanRestAtEnd` with the other value and shows its answer (D5); and after it `Start
-  imaging plan`. Pressed, it
+  `putImagingPlanRestAtEnd` with the other value and shows its answer (D5), with the line `At the
+  plan's end the telescope stays where it points, with Track off: cap the tube before sunrise.`
+  under it while it is cleared (D10); and after it `Start imaging plan`. Pressed, it
   reads `GET /api/setup`; when the answer has a `kind` and any of the steps `imaging_focus`,
   `line_up` and `darks_flats` is `not_done`, it shows the group `Not done on Start` (`Not done on
   Start: <names>. Start the imaging plan anyway? Its runs will not ask again.`, the names as
@@ -793,8 +825,10 @@ run e2e`.
   alert's `message`, leaving out every alert whose message is part of the state line's text; the
   list is absent when it would be empty.
 - **FR-018**: While the plan is `waiting`, `running` or `paused`, the region SHALL offer the
-  checkbox `Rest the telescope when the plan ends`, as FR-014 offers it, and after it `Stop
-  imaging plan` (D5). With `rest_at_end` true, the stop shows the group `Stop the imaging plan`:
+  checkbox `Rest the telescope when the plan ends` with its line while cleared, as FR-014 offers
+  them, and after it `Stop imaging plan` (D5); the checkbox and the stop are disabled while
+  either's request is out, so a stop never reads a choice still being changed. With `rest_at_end`
+  true, the stop shows the group `Stop the imaging plan`:
   `Still rest the telescope? It moves due <north|south> to <alt_deg>° and the cooler turns off.`
   (north for `rest.az_deg` 0, south for 180), with `Stop and rest the telescope` (`rest` true),
   `Stop and leave it where it is` (`rest` false) and `Not now`; with it false, the stop sends
@@ -802,7 +836,8 @@ run e2e`.
 - **FR-019**: While a plan is active, Image SHALL lay itself out as during an active run (070: no
   Imaging frame, Preview frames or Stack, no Centre row), with the plan's block right after the
   stack's picture and before the Imaging run block (L2 (c)); hide the Focus and Calibration rows
-  and More's Nudge, and show More's Stack only while a run is active; its Imaging run block SHALL
+  and More's Nudge and Stack (a stack stopped there would end the plan, 077 FR-016); its Imaging
+  run block SHALL
   show no start form, no `Stop imaging run` and no `Track is still on` note, keeping the focus
   pause's buttons (D5), and with no run it draws nothing but the alert for an unfinished run.
 - **FR-020**: The Imaging run block SHALL say `Started by the imaging plan` for a run whose `by`

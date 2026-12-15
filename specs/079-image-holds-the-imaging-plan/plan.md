@@ -260,8 +260,9 @@ Imaging frame and Preview frames (`crates/finder/web/src/components/ImagingPage.
 `view.run == null && !asRun && stackPicture` (`crates/finder/web/src/components/ImagingPage.tsx:272`,
 plan trap 5). `showFocus` (`crates/finder/web/src/components/ImagingPage.tsx:73`) and the
 Calibration row's condition (`crates/finder/web/src/components/ImagingPage.tsx:301`) also need
-`!planOn`, and the effect that closes a hidden row closes Calibration too. More's Stack stays on
-`activeRun` (`crates/finder/web/src/components/ImagingPage.tsx:411`). Nudge becomes `session &&
+`!planOn`, and the effect that closes a hidden row closes Calibration too. More's Stack becomes
+`activeRun && !planOn` (`crates/finder/web/src/components/ImagingPage.tsx:411`): its `Stop
+stacking` would end a plan's run `stopped`, and so the plan (077 FR-016). Nudge becomes `session &&
 !planOn && <NudgeBlock …/>` (`crates/finder/web/src/components/ImagingPage.tsx:406`), and the run
 block gets `plan={planOn}` (`crates/finder/web/src/components/ImagingPage.tsx:185`).
 
@@ -284,7 +285,9 @@ night ahead">`, one `<li>` per expected run: `<At t={start} />–<At t={end} /> 
 the dawn line, the short lines (FR-011) and the disk line (FR-012, `toFixed(1)` of bytes ÷ 1e9);
 without `night`, `plan.message` as an alert; then the checkbox `Rest the telescope when the plan
 ends` (the run block's `Keep every sub` markup, checked by `plan.rest_at_end`; a press sends
-`putImagingPlanRestAtEnd(!plan.rest_at_end)`, its answer to `show`); then `Start imaging plan`.
+`putImagingPlanRestAtEnd(!plan.rest_at_end)`, its answer to `show`), and while it is cleared the
+line `At the plan's end the telescope stays where it points, with Track off: cap the tube before
+sunrise.` as a plain paragraph under it (D10); then `Start imaging plan`.
 The press reads
 `getSetup()` (`crates/finder/web/src/api.ts:66-77`); with a `kind` and any of `imaging_focus`,
 `line_up`, `darks_flats` `not_done`, the group (`role="group"`, `aria-label="Not done on Start"`)
@@ -301,7 +304,9 @@ The state line (FR-015) as `role="status"`, or `role="alert"` for `paused` and f
 cell, its Status cell `font-semibold`), its Target cell the name and, on a line under it,
 `shareWords`); the list `Alerts` (`<ol aria-label="Alerts">`, newest first, each `<li>` an
 `At` and the message), leaving out each alert whose message the state line's text includes
-(FR-017); while `waiting`, `running` or `paused`, the rest choice as US2 draws it (trap 16), then
+(FR-017); while `waiting`, `running` or `paused`, the rest choice and its line as US2 draws them
+(trap 16), sharing one `pending` with the stop so both are disabled while either request is out,
+then
 `Stop imaging plan`: with `plan.rest_at_end` its group (`role="group"`, `aria-label="Stop the
 imaging plan"`, FR-018), the direction `north` for `rest.az_deg` 0 and `south` for 180, the
 altitude as `rest.alt_deg` prints; without it, `postImagingPlanStop(false)` at once. No resume
@@ -381,9 +386,9 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
 
    | Story | Code | Docs | Tests | Raw | % of the line |
    |---|---|---|---|---|---|
-   | US1 | api 4.1 × 1.2 = 4.9; reader 1.2 + words 1.3 + block 9.3 + two empty 0.5 = 12.3 × 1.05 = 12.9; Image 0.5 + run block 0.05 = 0.55 × 2.2 = 1.2 | 0 | rig 1.5 + fixtures 3 + block tests 15.9 + words 0.6 + e2e 3.8 = 24.8 × 1.05 = 26; two test edits 0.4 × 2.2 = 0.9 | 45.9 KB | 98 % |
-   | US2 | night 6.8 × 1.2 = 8.2; StartPage 0.1 × 2.2 = 0.2 | DESIGN 2.5 × 1.4 + 0.4 × 1.6 = 4.1; design.json 1.5 × 1.2 = 1.8 | fixtures 1.8 + tests 12.2 + e2e 2 = 16 × 1.05 = 16.8 | 31.1 KB | 66 % |
-   | US3 | progress 7.6 × 1.2 = 9.1; Image 2 × 2.2 = 4.4; run block 1.2 × 2.2 = 2.6 | 0 | fixtures 3.5 + tests 16.4 + e2e 2.5 = 22.4 × 1.05 = 23.5 | 39.6 KB | 84 % |
+   | US1 | api 4.1 × 1.2 = 4.9; reader 1.2 + words 1.3 + block 9.3 + two empty 0.5 = 12.3 × 1.05 = 12.9; Image 0.5 + run block 0.05 = 0.55 × 2.2 = 1.2 | 0 | rig 1.5 + fixtures 3 + block tests 15.9 + words 0.6 + e2e 3.8 = 24.8 × 1.05 = 26; two test edits 0.4 × 2.2 = 0.9 | 45.9 KB | 95 % |
+   | US2 | night 7 × 1.2 = 8.4; StartPage 0.1 × 2.2 = 0.2 | DESIGN 2.6 × 1.4 + 0.4 × 1.6 = 4.3; design.json 1.5 × 1.2 = 1.8 | fixtures 1.8 + tests 12.6 + e2e 2 = 16.4 × 1.05 = 17.2 | 31.9 KB | 66 % |
+   | US3 | progress 8 × 1.2 = 9.6; Image 2.1 × 2.2 = 4.6; run block 1.2 × 2.2 = 2.6 | 0 | fixtures 3.5 + tests 17.4 + e2e 2.5 = 23.4 × 1.05 = 24.6 | 41.4 KB | 85 % |
 
    US1 is the largest: it holds what both later stories consume, and the owner's answers of
    2026-12-14 (tables, an emptied list, the rest choice's call) brought it to the line. Do not grow
@@ -451,7 +456,9 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
     same words, markup and call, each in its own file. A shared component would sit in US1, which
     is at the line (trap 1). The choice moves nothing, so 077 serves its route while a plan runs
     (D3's amendment), and the page offers it then. Stop asks only when `rest_at_end` is true:
-    never ask about a rest the owner has turned off (D5).
+    never ask about a rest the owner has turned off (D5). While it is cleared, both draw the same
+    one line under it (D10); in `PlanProgress` the choice and the stop share one `pending`, so a
+    stop never reads a choice whose change is still out.
 17. **No picture per target** (D8). `Progress` has no picture column: the live stack stays the
     page's big picture. A finished target's picture needs a console route, a later spec's.
 
@@ -462,13 +469,14 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
   number for the target being imaged.
 - **Reads cost the console a computed night.** 077 computes the expected night at each read; the
   page reads every 5 s while nothing runs, every second while a plan runs.
-- **US1 at the line** (trap 1, 98 %). A factory diff over 64 KiB draws a warning, not a refusal;
+- **US1 near the line** (trap 1, 95 %). A factory diff over 64 KiB draws a warning, not a refusal;
   log it in the refinement-gaps file if it fails on size.
 - **The rest choice is 077's to add.** `rest_at_end`, its route and the empty list are D3's
   amendment, drafted after this spec; if 077 lands them under other names, the re-anchor renames
   them here (trap 13).
-- **Other clients can still take the imaging camera** between runs until D7's guard is in 077
-  (the Tools page's focus aid, MCP); this page hides its own tools either way.
+- **The run's own hand-offs.** 077's camera hold lets the focus aid and the stack through while a
+  plan's run is in progress, since the run takes them under those names; a client's focus aid in
+  that gap is not told apart, so this page hides its tools while a plan is active either way.
 - **Cites move** if another spec lands in `ImagingPage.tsx`, `ImagingRunBlock.tsx`, `api.ts` or
   `StartPage.tsx` first (078 may add a settings section); re-read them at the re-anchor.
 
@@ -478,9 +486,9 @@ Scored on the five factors (the owner, 2026-12-05):
 
 | Story | Size | Run/Track state, math, safety or server logic | Existing tests edited | Shared with stories beside it | Reworks a recent spec's code | Tier | Builder |
 |---|---|---|---|---|---|---|---|
-| US1 | 98 % | none; the contract types and the reader every later story uses | 2 (owner approval 1) | none (alone in its wave) | `ImagingPage.tsx` (070), lightly | either; on the chain | Sol (D6) |
+| US1 | 95 % | none; the contract types and the reader every later story uses | 2 (owner approval 1) | none (alone in its wave) | `ImagingPage.tsx` (070), lightly | either; on the chain | Sol (D6) |
 | US2 | 66 % | the start's setup question; the rest choice | 0 | none | `StartPage.tsx` (075), one word | Ergo | Ergo |
-| US3 | 84 % | what Image hides while a plan runs and where the block sits; the stop and the rest choice | 0 | none | `ImagingPage.tsx`, `ImagingRunBlock.tsx` (070) | either | Sol (D6) |
+| US3 | 85 % | what Image hides while a plan runs and where the block sits; the stop and the rest choice | 0 | none | `ImagingPage.tsx`, `ImagingRunBlock.tsx` (070) | either | Sol (D6) |
 
 US1 builds alone on Sol; then US3 on Sol and US2 on Ergo build at once (one Sol lease, one Ergo
 build). The Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14).
@@ -490,13 +498,15 @@ build). The Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14)
 1. Spec 077 has landed on `main`, with D3's amendment (its view keys, D4's empty list and D5's
    `rest_at_end` with its route) and D7's, both agreed by the owner on 2026-12-14, and this trio
    is re-anchored on it: every cite re-read, the fixtures and types checked against 077's code and
-   tests (trap 13). Not met (077 is a draft; the amendment is not drafted yet).
-2. The owner answers every decision and approval in spec.md: met (2026-12-14, the reading of his
-   D4 and D5 notes included).
+   tests (trap 13). Not met (077 is a draft; the amendment is PR #605, not merged).
+2. The owner answers every decision and approval in spec.md: not met (D10 to D12 open; the rest
+   answered on 2026-12-14, the reading of his D4 and D5 notes included).
 3. Cynical review round 1 (Lenses B and C), folded: met (2026-12-14; 2 blockers, 6 major, 27
-   minor, every one folded). A narrow round on the rest choice, across this spec and 077's
-   amendment, runs before either merges (the owner, decisions doc E3): not met. A narrow round
-   at the re-anchor follows.
+   minor, every one folded). The narrow round on the rest choice across this spec and 077's
+   amendment (the owner, decisions doc E3), folded: met (2026-12-14; 2 blockers, 5 major, 12
+   minor across both; in this spec More's Stack hidden while a plan runs, the line under a
+   cleared choice, the choice and the stop disabled together, stale words). A narrow round at the
+   re-anchor follows.
 4. No operator-staged file is needed: met (every fixture and helper is written by a story).
 
 ## Refinement Record
@@ -729,7 +739,7 @@ stories:
       - path: crates/finder/web/src/components/PlanNight.test.tsx
         status: new
         disposition: add
-        assertion: "it holds a checkbox Rest the telescope when the plan ends, checked, before the button Start imaging plan in the document; pressing it sends exactly one PUT /api/imaging/plan/rest_at_end with the body {'rest_at_end':false}; and ..."
+        assertion: "it holds a checkbox Rest the telescope when the plan ends, checked, before the button Start imaging plan in the document; pressing it sends exactly one PUT /api/imaging/plan/rest_at_end with the body {'rest_at_end':false}; the ..."
         decision: "spec.md:US2-S12"
     preserved_behavior:
       - "US1's tests pass unchanged: PlanNight draws only while the plan is ready or ended"
@@ -819,7 +829,7 @@ stories:
       - path: crates/finder/web/src/components/PlanProgress.test.tsx
         status: new
         disposition: add
-        assertion: "it holds the text Started by the imaging plan and no button Stop imaging run; and with V_PLAN_PAUSED as the view, it holds the buttons Check focus again and Go anyway and no button Stop imaging run."
+        assertion: "it holds the text Started by the imaging plan and no button Stop imaging run; after pressing More, the region More holds no region Stack and no button Stop stacking; and with V_PLAN_PAUSED as the view, it holds the buttons ..."
         decision: "spec.md:US3-S10"
       - path: crates/finder/web/src/components/PlanProgress.test.tsx
         status: new
@@ -839,7 +849,7 @@ stories:
       - path: crates/finder/web/src/components/PlanProgress.test.tsx
         status: new
         disposition: add
-        assertion: "it holds a checkbox Rest the telescope when the plan ends, checked, before the button Stop imaging plan in the document; pressing it sends exactly one PUT /api/imaging/plan/rest_at_end with the body {'rest_at_end':false}; and ..."
+        assertion: "it holds a checkbox Rest the telescope when the plan ends, checked, before the button Stop imaging plan in the document; pressing it sends exactly one PUT /api/imaging/plan/rest_at_end with the body {'rest_at_end':false}, and ..."
         decision: "spec.md:US3-S14"
     preserved_behavior:
       - "with no plan active, Image is laid out as 070 built it and the block stays after the run block: every 070 test passes unchanged"
