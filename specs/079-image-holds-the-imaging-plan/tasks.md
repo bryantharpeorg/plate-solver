@@ -7,7 +7,7 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: not met (077 is a draft); this trio is
   re-anchored on 077 as landed before its flip;
-- the owner decisions and owner approval 1 in spec.md are answered: not met (D10 to D12 open);
+- the owner decisions and owner approval 1 in spec.md are answered: met (2026-12-14);
 - cynical review round 1, folded: met (2026-12-14); the narrow round on the rest choice across
   this spec and 077's amendment, folded: met (2026-12-14);
 - no operator-staged file is needed: met (every fixture, rig and helper is written by a story).

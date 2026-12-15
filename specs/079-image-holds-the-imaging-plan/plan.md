@@ -499,8 +499,8 @@ build). The Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14)
    `rest_at_end` with its route) and D7's, both agreed by the owner on 2026-12-14, and this trio
    is re-anchored on it: every cite re-read, the fixtures and types checked against 077's code and
    tests (trap 13). Not met (077 is a draft; the amendment is PR #605, not merged).
-2. The owner answers every decision and approval in spec.md: not met (D10 to D12 open; the rest
-   answered on 2026-12-14, the reading of his D4 and D5 notes included).
+2. The owner answers every decision and approval in spec.md: met (2026-12-14, the reading of his
+   D4 and D5 notes and D10 to D12 included).
 3. Cynical review round 1 (Lenses B and C), folded: met (2026-12-14; 2 blockers, 6 major, 27
    minor, every one folded). The narrow round on the rest choice across this spec and 077's
    amendment (the owner, decisions doc E3), folded: met (2026-12-14; 2 blockers, 5 major, 12

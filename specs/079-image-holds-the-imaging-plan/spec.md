@@ -169,10 +169,9 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 
 ## Owner decisions
 
-Answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079 decisions", but D10 to D12,
-which the narrow review of the rest choice raised that evening (the owner's E3) and which are
-open; this draft is written to their recommendations. Each keeps the recommendation it was asked
-with, then the answer.
+All answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079 decisions", D10 to D12
+(raised that evening by the narrow review of the rest choice, the owner's E3) included. Each
+keeps the recommendation it was asked with, then the answer.
 
 1. **L1: where does the plan live on Image when no plan has started?** (US1; FR-003.) (a) **One
    closed row, `Imaging plan`, right after the Imaging run block (and a retained run's picture),
@@ -256,17 +255,19 @@ with, then the answer.
     where it points at dawn is the hazard the rest exists for (077's research note, its one
     blocker); the plan sets the last target late, often in the east, and 078's alert to the phone
     is not built. One quiet line, only while cleared, is the least that says so at the moment of
-    choice. **Open.**
+    choice. **Owner's answer (2026-12-14): (a).**
 11. **D11: does each new night start resting?** (077 FR-038; this page shows it.) (a) **Yes: the
     choice is kept while a list is edited before Start, and comes back checked when a list is set
     on an ended plan (`Plan this list again`).** (b) The choice is kept across nights until
     changed. **Recommendation: (a).** A box cleared for one night does not silently carry into the
-    next, and an MCP client, which sees no box, starts a plan that rests. **Open.**
+    next, and an MCP client, which sees no box, starts a plan that rests. **Owner's answer
+    (2026-12-14): (a).**
 12. **D12: which 077 story builds the rest choice?** (077 plan.md § Builders.) (a) **US4, on Ergo
     as the owner placed it (G1): it owns the ending's words; the choice adds one condition to the
     end steps, pinned by four scenarios. US4 is then 106 % of the size line, US5 107 % and US3
     119 % (a warning over 64 KiB, the refusal at 128 KiB).** (b) Move it to US7 (Sol), which takes
-    its route and file: US7 near 112 %, US4 back to 91 %. **Recommendation: (a).** **Open.**
+    its route and file: US7 near 112 %, US4 back to 91 %. **Recommendation: (a).** **Owner's
+    answer (2026-12-14): (a).**
 
 ## Owner approvals
 
