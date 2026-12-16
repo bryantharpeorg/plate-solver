@@ -10,9 +10,9 @@ want to get into having to maintain all of that extra code if siril can do it as
 second in which Siril 1.4, a separate program, does every pixel step of a finish behind a picture
 engine port. The second design had one review with a fresh context (one blocker, nine majors,
 twenty-seven minors), all folded. The owner answered ten decisions on 2026-12-15 (Owner decisions
-D1 to D10) and, that evening, the first of eight more that the second design raised (N1); the
-other seven (N2 to N8) are put to him here with a recommendation each and are open until he
-answers.
+D1 to D10) and, that evening, the first three of eight more that the second design raised (N1
+to N3); the other five (N4 to N8) are put to him here with a recommendation each and are open
+until he answers.
 
 Drafted against `main` at 0a57d1cd; every `path:line` here was read there. This drafting built
 nothing and ran no test: there is no probe build (the owner, 2026-12-04). Siril was run by other
@@ -29,7 +29,7 @@ edits. Three files it writes are also written by draft 077 (`GLOSSARY.md`,
 
 One cynical review of this trio (three readers: the design and the code, the judge and the
 builder, the graph and the sizes) was folded on 2026-12-15. Before any flip: the owner's answers
-to N2 to N8 and to owner approval 8's margin; the captures recorded in run 2 (copied into
+to N4 to N8 and to owner approval 8's margin; the captures recorded in run 2 (copied into
 `fixtures/finished-picture/siril/` on this branch) landed on `main`; the adopt-first note with
 its refuter (plan.md § Prerequisites).
 -->
@@ -150,8 +150,8 @@ every saved sub (081), the page (083) and everything after are later specs.
 
 ## Owner decisions
 
-D1 to D10 and N1 were answered on 2026-12-15 and are recorded as agreed, with the owner's words
-where he gave them. N2 to N8 are new: each is **proposed, awaiting the owner**, with the
+D1 to D10 and N1 to N3 were answered on 2026-12-15 and are recorded as agreed, with the owner's
+words where he gave them. N4 to N8 are each **proposed, awaiting the owner**, with the
 recommendation this trio is drafted to.
 
 1. **D1: what does 080 hold?** (a) **The finish from each run's saved stack; restacking every
@@ -192,7 +192,8 @@ recommendation this trio is drafted to.
     engine prints the share; our own count on the JPEG stays as a second, gross reading.** (b) Our
     count on the JPEG only. (c) The engine also saves a lossless copy for us to count.
     **Recommendation: (a).** Its cost: the printed share is the measured area's; for a picked box
-    only the gross JPEG count sees the box itself. **Proposed, awaiting the owner.**
+    only the gross JPEG count sees the box itself. **Owner's answer (2026-12-15, on the
+    decisions page): (a), agreed.**
 13. **N3: a field with no sky.** (US3, US6.) (a) **Warn on the picture's line (`little sky`,
     `fall-off deep`); the rule keeps the fall-off step; the guide's playbook compares the step on
     and off.** (b) The rule turns the step off when the fall-off is deep, by one more engine call.
@@ -200,7 +201,8 @@ recommendation this trio is drafted to.
     Run 2 ran the step off on a measured area that holds only the object's core: both finishes
     passed every hard check and neither was plainly better, so (b) is not earned. On a field with
     sky the step off usually fails a hard check (three of five stacks), so the guide says the
-    pick is for a field the object fills. **Proposed, awaiting the owner.**
+    pick is for a field the object fills. **Owner's answer (2026-12-15, on the decisions page):
+    (a), agreed.**
 14. **N4: one piece of arithmetic of ours stays: the cover map and the rule's box.** (US4.)
     (a) **Keep it.** (b) Drop it: the box is the whole stack less a fixed margin.
     **Recommendation: (a).** The engine cannot know where the console laid each sub. Its cost:

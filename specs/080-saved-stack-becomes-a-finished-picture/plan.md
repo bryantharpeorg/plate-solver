@@ -1734,10 +1734,11 @@ on a live child process. The cap on stories side by side is N7 (two: nine waves)
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers N2 to N8 (spec.md § Owner decisions; N1 was answered on 2026-12-15: "Yes,
-   good enough") and owner approval 8's margin. Not met. The stories are drafted to each
-   recommendation; an answer that departs from one re-drafts the stories it names before the
-   flip: N2 US3 and US6; N3 US3, US6 and US13; N4 US4 and US10; N5 US3, and US7 and US10, which
+1. The owner answers N4 to N8 (spec.md § Owner decisions; N1 was answered on 2026-12-15: "Yes,
+   good enough"; N2 and N3 were agreed on the decisions page the same day, each at (a), the
+   recommendation the stories were drafted to) and owner approval 8's margin. Not met. The stories
+   are drafted to each recommendation; an answer that departs from one re-drafts the stories it
+   names before the flip: N4 US4 and US10; N5 US3, and US7 and US10, which
    call its checks; N6 US4 and US12; N7 no story's text (spec.md § Work Graph and tasks.md §
    Execution Order only); N8 the flag, warning and glossary words in US1, US3, US12 and US13;
    approval 8 US12 (and US13, which comes after it). Until then the spec stays `state: draft`,
@@ -1823,7 +1824,7 @@ this spec. Later stories of this spec that write a file an earlier one wrote fol
 one file, so no entry is `concurrent`. Every choice the record rests on is an owner decision or
 approval in spec.md, open until the flip. The record carries no `open_questions` (the validator
 refuses any, and this draft's checks must run before the owner answers); the open ones, by the
-stories drafted to their recommendation, are N2 (US3, US6), N3 (US3, US6, US13), N4 (US4, US10), N5
+stories drafted to their recommendation, are N4 (US4, US10), N5
 (US3, US7, US10), N6 (US4, US12), N8 (US1, US3, US12, US13) and owner approval 8's margin (US12); N7
 touches no story's text. § Prerequisites, item 1, holds the flip until each is answered.
 

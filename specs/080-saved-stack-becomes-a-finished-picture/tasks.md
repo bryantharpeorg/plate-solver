@@ -6,7 +6,7 @@ description: "Task list for 080-saved-stack-becomes-a-finished-picture: A Run's 
 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at 0a57d1cd;
-- the owner's answers to N2 to N8 in spec.md (N1 is answered): not met;
+- the owner's answers to N4 to N8 in spec.md (N1 to N3 are answered): not met;
 - run 2 (the spec's own script run on Siril 1.4.5 before the flip), and this trio folded to what
   it showed: met on 2026-12-15 (what it did not run: plan.md § Prerequisites, item 2);
 - one cynical review of this trio, folded: met on 2026-12-15 (no blocker, 5 majors, 25 minors);
