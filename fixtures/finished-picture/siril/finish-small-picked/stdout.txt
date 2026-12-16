@@ -1,0 +1,213 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: # finished-picture recipe r1
+log: Running command: requires
+log: OK! This script is compatible with this version of Siril.
+log: Running command: set32bits
+log: 32-bit per channel in processed images mode is active
+log: Running command: setext
+log: Running command: load
+log: Normalizing input data to our float range [0, 1]
+log: Reading FITS: file stack.fits, 3 layer(s), 384x256 pixels, 32 bits
+log: Running command: mirrorx
+log: Mirroring image to convert to bottom-up data
+log: Horizontal mirror: processing...
+log: Running command: crop
+log: Running command: save
+log: Saving FITS: file c.fit, 3 layer(s), 368x240 pixels, 32 bits
+log: Running command: split
+log: RGB channel extraction: processing...
+log: Saving FITS: file c_r.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Saving FITS: file c_g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Saving FITS: file c_b.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file c_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file c_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file c_b, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE covered
+log: Running command: stat
+log: B&W layer: Mean: 65535.0, Median: 65535.0, Sigma: 0.0, Min: 65535.0, Max: 65535.0, bgnoise: 0.0
+log: Running command: pm
+log: Reading FITS: file c_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file c_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file c_b, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE clipped
+log: Running command: stat
+log: B&W layer: Mean: 65610.7, Median: 65535.5, Sigma: 2225.8, Min: 65535.0, Max: 131070.0, bgnoise: 0.0
+log: Running command: load
+log: Reading FITS: file c.fit, 3 layer(s), 368x240 pixels, 32 bits
+log: Running command: subsky
+log: Background extraction from red channel.
+log: Background extraction from green channel.
+log: Background extraction from blue channel.
+log: Background with polynomial interpolation computed.
+log: Running command: split
+log: RGB channel extraction: processing...
+log: Saving FITS: file n_r.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Saving FITS: file n_g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Saving FITS: file n_b.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file n_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file n_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file n_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file l.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file l, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file a1.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file l, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file a1, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE sky
+log: Running command: stat
+log: B&W layer: Mean: 1674.8, Median: 1673.9, Sigma: 11.9, Min: 0.0, Max: 1701.5, bgnoise: 2.4, avgDev: 9.9, MAD: 8.9, sqrt(BWMV): 12.3
+log: Running command: save
+log: Saving FITS: file a2.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file a2, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE zero_skip
+log: Running command: stat
+log: B&W layer: Mean: 131070.0, Median: 131070.0, Sigma: 0.0, Min: 0.0, Max: 131070.0, bgnoise: 0.0
+log: Running command: pm
+log: Reading FITS: file n_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file a2, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE sky_share
+log: Running command: stat
+log: B&W layer: Mean: 63764.5, Median: 65535.0, Sigma: 7408.0, Min: 32767.5, Max: 65535.0, bgnoise: 23170.1
+log: Running command: pm
+log: Reading FITS: file a2, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file n_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file n_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file n_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: stat
+log: B&W layer: Mean: 1668.5, Median: 1668.6, Sigma: 12.4, Min: 0.0, Max: 1700.5, bgnoise: 3.7, avgDev: 10.1, MAD: 8.8, sqrt(BWMV): 12.7
+log: Running command: save
+log: Saving FITS: file zs.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file l, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file zs, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE black
+log: Running command: stat
+log: B&W layer: Mean: 1620.1, Median: 1620.1, Sigma: -nan, Min: 1620.1, Max: 1620.1, bgnoise: 0.0
+log: Running command: save
+log: Saving FITS: file kb.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file a2, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file kb, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE sky_height
+log: Running command: stat
+log: B&W layer: Mean: 55.2, Median: 55.2, Sigma: -nan, Min: 55.2, Max: 55.2, bgnoise: 0.0
+log: Running command: save
+log: Saving FITS: file s0.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file s0, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE strength
+log: Running command: stat
+log: B&W layer: Mean: 26214000.0, Median: 26214000.0, Sigma: 0.0, Min: 26214000.0, Max: 26214000.0, bgnoise: 0.0
+log: Running command: save
+log: Saving FITS: file ks.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file n_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file kb, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file v_r.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file n_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file kb, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file v_g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file n_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file kb, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file v_b.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file v_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file v_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file v_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file i.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file v_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file i, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file w_r.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file v_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file i, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file w_g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file v_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file i, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file w_b.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file ks, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file s0, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file s.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file s, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE midtone
+log: Running command: stat
+log: B&W layer: Mean: 20906.1, Median: 20906.1, Sigma: 0.0, Min: 20906.1, Max: 20906.1, bgnoise: 0.0
+log: Running command: save
+log: Saving FITS: file mt.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file i, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file mt, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file ks, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file w_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file w_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file w_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file h.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file w_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file h, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file o_r.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file w_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file h, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file o_g.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file w_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file h, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: save
+log: Saving FITS: file o_b.fit, 1 layer(s), 368x240 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file o_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file o_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file o_b, 1 layer(s), 368x240 pixels, 32 bits
+log: # FIGURE zero_colour
+log: Running command: stat
+log: B&W layer: Mean: 65555.0, Median: 65535.5, Sigma: 1145.7, Min: 65535.0, Max: 131070.0, bgnoise: 0.0
+log: Running command: rgbcomp
+log: Reading FITS: file o_r, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file o_g, 1 layer(s), 368x240 pixels, 32 bits
+log: Reading FITS: file o_b, 1 layer(s), 368x240 pixels, 32 bits
+log: Saving FITS: file fin.fit, 3 layer(s), 368x240 pixels, 32 bits
+log: Successful RGB composition with metadata accumulate option disabled.
+log: Running command: load
+log: Reading FITS: file fin.fit, 3 layer(s), 368x240 pixels, 32 bits
+log: Running command: savejpg
+log: Saving JPG: file area.jpg, quality=92%, 3 layer(s), 368x240 pixels
+log: Running command: load
+log: Reading FITS: file fin.fit, 3 layer(s), 368x240 pixels, 32 bits
+log: Running command: crop
+log: Running command: savejpg
+log: Saving JPG: file picture.jpg, quality=95%, 3 layer(s), 192x128 pixels
+log: Running command: savejpg
+log: Saving JPG: file small.jpg, quality=92%, 3 layer(s), 192x128 pixels
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Script execution finished successfully.
