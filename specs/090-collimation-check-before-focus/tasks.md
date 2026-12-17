@@ -1,0 +1,149 @@
+---
+description: "Task list for 090-collimation-check-before-focus: A Collimation Check Before Focus"
+---
+
+# Tasks: A Collimation Check Before Focus
+
+**Prerequisites** (plan.md § Prerequisites):
+- every spec in `depends_on_landed` has landed on `main`: met at 0a57d1cd;
+- the owner decisions D1 to D8 in spec.md are answered, with the Sol-only list and the
+  Ergo-beside-Sol exception: open;
+- cynical review round 1, folded: open;
+- no operator-staged file is needed: met (every frame a test reads is drawn by the test or the
+  simulator).
+
+**Rules for every story:**
+- Edit no existing test. If any existing test fails, stop and escalate with its exact output.
+  Never edit a golden, fixture, `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`,
+  `ergane.yaml` or `.specify/`.
+- Write only the files your story's tasks name; they are its `writes` in plan.md § Refinement
+  Record. No crate is added; `Cargo.toml`, `Cargo.lock` and `proto/` are never edited; no landed
+  MCP tool's arguments or description change; nothing under `crates/finder/web/dist` is committed
+  (#525); no file is added to `crates/finder/tests/support/`.
+- Copy the words of spec.md's scenarios, FRs and plan.md § MCP exactly. Say "finder camera",
+  "imaging camera", "scope node" and "main mirror", never "finder" or "the Pi" alone; no word,
+  page line or tool answer asks for a secondary mirror adjustment.
+- Every new public item has its doc comment (`cargo doc -D warnings`).
+- No test downloads anything, reads a file outside the repository or writes outside its scratch
+  folder. No committed text names a host, network, place, observer or machine timing.
+
+## Phase 1: User Story 1 - The simulator draws a reflector's defocused stars and turns its knobs (Priority: P1)
+
+- [ ] T001 [US1] Create `crates/simulator/tests/reflector.rs` with one test for each of US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6 and US1-S7 (the panics as `#[should_panic]` tests). Before T002 they fail: `simulator::reflector`
+  does not exist.
+- [ ] T002 [US1] Create `crates/simulator/src/reflector.rs`: `Reflector`, `PUPIL_GRID`, `Spread`,
+  `spread`, `coma_px` (plan.md § The simulator's reflector; FR-001, FR-002); export the module
+  in `crates/simulator/src/lib.rs`.
+- [ ] T003 [US1] In `crates/simulator/src/optics.rs` keep the reflector beside the imaging bench
+  and add `reflector`, `set_reflector` (FR-001's asserts) and `turn_knob` (FR-004).
+- [ ] T004 [US1] In `crates/simulator/src/imaging.rs` read the reflector into the `Shot` at the
+  exposure's start; with one, move each chief ray by twice the axis point (FR-003) and draw each
+  star by `spread` through the mosaic's colour; without one, leave the Gaussian path exactly as
+  it is (FR-005).
+
+## Phase 2: User Story 2 - One defocused star measured (Priority: P1)
+
+- [ ] T005 [US2] Create `crates/finder/tests/console/collimation_donut.rs` with the pupil
+  generator (spec.md § User Scenarios; its own 256 × 256 trace, never `simulator::reflector`) and
+  one test for each of US2-S1, US2-S2, US2-S3, US2-S4, US2-S5, US2-S6 and US2-S7; add `mod collimation_donut;` after `mod
+  calibration_library;` in `crates/finder/tests/console/main.rs`. Before T006 they fail.
+- [ ] T006 [US2] In `crates/finder/src/imaging/focus/star.rs` add `Plane::at` and
+  `Plane::saturated_at` and make `level` `pub(crate)` (FR-009); nothing else in the file changes.
+- [ ] T007 [US2] Create `crates/finder/src/imaging/collimation.rs` with `Donut`, `Unmeasured`, the
+  constants and `measure_donut` (FR-006 to FR-008, plan.md § One ring and traps 3 and 4); add
+  `pub mod collimation;` after `pub mod calibration;` in `crates/finder/src/imaging/mod.rs`.
+
+## Phase 3: User Story 3 - The axis point read from a frame, and its verdict (Priority: P1)
+
+- [ ] T008 [US3] Create `crates/finder/tests/console/collimation_reading.rs` with the six-star field
+  (stars placed through the frame truth's tangent plane) and one test for each of US3-S1, US3-S2, US3-S3, US3-S4, US3-S5, US3-S6, US3-S7, US3-S8 and US3-S9; add `mod collimation_reading;` after `mod collimation_donut;`. Before T009 they fail.
+- [ ] T009 [US3] Create `crates/finder/src/imaging/collimation/reading.rs` (`Optics`, `Reading`,
+  `NoReading`, `read_frame`, `judge`, `words`, the constants; FR-010 to FR-013, plan.md § The
+  reading and the verdict) and add `pub mod reading;` to `crates/finder/src/imaging/collimation.rs`.
+
+## Phase 4: User Story 4 - One press checks collimation (Priority: P1)
+
+- [ ] T010 [US4] Create `crates/finder/tests/console/imaging_collimation.rs` on the collimation rig
+  with one test for each of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7, US4-S8 and US4-S9; add `mod imaging_collimation;` after `mod
+  imaging_checks;`. Before T011 they fail.
+- [ ] T011 [US4] Create `crates/finder/src/imaging/collimation/check.rs` (the holder, the start's
+  refusals, the run, the view, `collimation_start`, `collimation_stop`, `collimation_running`,
+  `collimation_ended`; FR-014 to FR-019) and add `pub mod check;` to
+  `crates/finder/src/imaging/collimation.rs`; in `crates/finder/src/imaging/mod.rs` hold its state
+  in `Held`, add `collimation` to `ImagingView` (`None` in `off()`) and abort its task with the
+  others.
+- [ ] T012 [US4] In `crates/finder/src/imaging/routes.rs` add `POST` and `DELETE
+  /api/imaging/collimation`, read as the focus routes are; in `crates/finder/src/api.rs` add
+  `with_reflector(aperture_mm, knobs)` beside `with_focal_length_mm`.
+- [ ] T013 [US4] In `crates/finder/src/setup.rs`'s `stop_holder` add `the collimation check` to
+  the holders and its stop arm (FR-020); nothing else in the file changes.
+- [ ] T014 [US4] In `crates/finder/README.md` add `## Collimation` after line 1615 (before `##
+  Finder alignment`) with the texts of US4-S9 and the two route rows after line 477; in
+  `GLOSSARY.md` add **Collimation check** (avoid: star test; collimation alone, which is also a
+  pointing model's fixed term) and **Axis point** (avoid: optical centre, sweet spot), and `the
+  collimation check` to the Lease's holders.
+
+## Phase 5: User Story 5 - Adjust: a live loop that learns the knobs (Priority: P1)
+
+- [ ] T015 [US5] Create `crates/finder/tests/console/imaging_collimation_aid.rs` on the collimation
+  rig with one test for each of US5-S1, US5-S2, US5-S3, US5-S4, US5-S5, US5-S6, US5-S7, US5-S8, US5-S9, US5-S10 and US5-S11; add `mod imaging_collimation_aid;` after `mod
+  imaging_collimation;`. Before T016 they fail.
+- [ ] T016 [US5] Create `crates/finder/src/imaging/collimation/aid.rs` (`Loop`, `plan`,
+  `turns_words`, the constants; FR-021 to FR-026) and add `pub mod aid;` to
+  `crates/finder/src/imaging/collimation.rs`; in `check.rs` run the aid when `aid` is true, keep
+  the lines and `changed_at` in `Imaging` (`crates/finder/src/imaging/mod.rs`), and add
+  `forget_knob_lines`.
+- [ ] T017 [US5] In `crates/finder/src/imaging/routes.rs` add `POST
+  /api/imaging/collimation/knob` (FR-023).
+- [ ] T018 [US5] In `crates/finder/src/setup.rs` insert the two redo marks from `changed_at`
+  (FR-027) where the focus aid's verdict is read, and call `forget_knob_lines` in the optics reset
+  (FR-028).
+- [ ] T019 [US5] In `crates/finder/README.md` add the aid's paragraphs at the end of `##
+  Collimation` (US5-S11's texts) and the knob route's row after US4's rows; in `GLOSSARY.md` add
+  **Collimation aid** and **Knob line**.
+
+## Phase 6: User Story 6 - MCP tools and the simulator's knobs on the console (Priority: P2)
+
+- [ ] T020 [US6] Create `crates/finder/tests/mcp/imaging_collimation.rs` (US6-S1, US6-S2, US6-S3, US6-S4, US6-S5, US6-S6 and
+  US6-S8) with `mod imaging_collimation;` after `mod imaging_align;` in
+  `crates/finder/tests/mcp/main.rs`, and `crates/finder/tests/cli/collimation_flags.rs` (US6-S7)
+  with `mod collimation_flags;` after `mod backlash;` in `crates/finder/tests/cli/main.rs`.
+  Before T021 they fail.
+- [ ] T021 [US6] In `crates/finder/src/mcp/tools.rs` add `get_collimation`,
+  `set_collimation_check` and `name_collimation_knob` with plan.md § MCP's descriptions and the
+  watch link (FR-029, FR-030).
+- [ ] T022 [US6] In `crates/finder/src/main.rs` add `--aperture-mm` and `--mirror-knobs` (FR-031)
+  and pass them to `with_reflector`, and with `--simulate` to the simulator's reflector; in
+  `crates/finder/src/api.rs` add `GET` and `POST /api/sim/collimation` with the simulate routes
+  (FR-032).
+- [ ] T023 [US6] In `crates/finder/README.md` add the three tools' paragraph after line 192 and the
+  simulator route's row after line 827 (US6-S8).
+
+## Phase 7: User Story 7 - The page shows the check before Focus (Priority: P1)
+
+- [ ] T024 [US7] Create `crates/finder/web/src/components/CollimationBlock.test.tsx` (US7-S1, US7-S2, US7-S3, US7-S4, US7-S5 and US7-S6, fixtures in the file) and `crates/finder/web/e2e/collimation.spec.ts` (US7-S7); in
+  `crates/finder/web/playwright.config.ts` add a `collimation` project for that spec on its own
+  console (port 8101, `--simulate --sim-start 2026-01-16T02:00:00Z --aperture-mm 406
+  --mirror-knobs 12,4,8`) after its own kind setup, leaving the other projects and servers as
+  they are. Before T025 they fail.
+- [ ] T025 [US7] Create `crates/finder/web/src/components/CollimationBlock.tsx` (FR-034, FR-035);
+  add the types and calls to `crates/finder/web/src/api.ts`; render the block in
+  `StartPage.tsx`'s imaging focus step before `FocusTool` and as the `Collimation` row before
+  `Focus` in `ImagingPage.tsx`, with `collimationState` in `ImageRows.tsx` (FR-033).
+- [ ] T026 [US7] In `crates/finder/README.md` add one paragraph on the page at the end of `##
+  Collimation`.
+
+## Phase 8: User Story 8 - The live stack watches collimation in focus (Priority: P3)
+
+- [ ] T027 [US8] Create `crates/finder/tests/console/stack_coma.rs` (US8-S1, US8-S2, US8-S3 and US8-S4); add `mod
+  stack_coma;` after `mod stack_colour;`. Before T028 they fail.
+- [ ] T028 [US8] Create `crates/finder/src/imaging/stack/coma.rs` (`axis_from`, `NoAxis`; FR-036)
+  with `pub mod coma;` in `crates/finder/src/imaging/stack.rs`; in
+  `crates/finder/src/imaging/stack/service.rs` note the axis point on every 10th stacked sub off
+  the executor and add `axis` to `StackView`, changing no sub's fate (FR-037).
+- [ ] T029 [US8] In `crates/finder/README.md` add one bullet after line 2041 with US8-S4's texts.
+
+## Dependencies
+
+US1 and US2 start at once; US3 after both; US8 after US1; US4 after US3; US5 and US6 after US4;
+US7 after US5 and US6 (spec.md § Work Graph).
