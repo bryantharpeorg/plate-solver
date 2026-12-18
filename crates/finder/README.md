@@ -269,6 +269,30 @@ The setup checklist has ten tools:
   base tilt, as `POST /api/model/second-sync` does, answering `{"started":true}`.
   It is rate-limited and logged. Each acting tool refuses with its route's words.
 
+The imaging plan has tools of its own:
+
+- `set_imaging_plan` takes `items`, as `PUT /api/imaging/plan` does, and answers
+  `{"plan": ...}`; an empty list clears the plan and answers `{"plan": null}`. It
+  is rate-limited and logged.
+- `get_imaging_plan` takes no arguments and reads `{"plan": ...}`, or null before
+  any plan, as `GET /api/imaging/plan` does. While a plan runs, `stop_imaging_run`
+  ends it and rests the telescope if the plan is set to rest at its end
+  (`rest_at_end`), as does `set_stacking` off, and `stop` ends it with nothing
+  moved.
+- `start_imaging_plan` starts the plan as `POST /api/imaging/plan/start` does,
+  with an optional `anyway`; with a session kind set and a setup step it needs
+  not done, it first answers `started` false with warnings and starts nothing,
+  and call it again with `anyway` true to go on. It is rate-limited and logged.
+  While a plan runs, `stop_imaging_run` ends it and rests the telescope if the
+  plan is set to rest at its end (`rest_at_end`), as does `set_stacking` off, and
+  `stop` ends it with nothing moved.
+- `stop_imaging_plan` takes `rest` and stops the plan as
+  `POST /api/imaging/plan/stop` does: ask the observer whether to rest the telescope
+  before calling, and when the plan's `rest_at_end` is false the observer chose
+  no rest, so send `rest` false unless the observer asks for the rest. It is
+  logged and never rate-limited. While a plan runs,
+  `stop_imaging_run` ends a running plan, which then rests the telescope if it is set to, while `stop` ends it with nothing moved.
+
 ### MCP under WSL2: portproxy or mirrored mode
 
 Under WSL2's default NAT networking, the WSL address listed in Settings is not the
@@ -490,6 +514,10 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/imaging/run` | JSON with optional `subs` (1 to 100000), `duration_s` (1 to 43200, default 7200) and `keep_subs` (default true). Start an imaging run on the session's target: GoTo, tracking, a first imaging frame, a focus check, centring on the imaging camera's sensor and stacking. Answers 200 with the imaging view, whose `run` says where it has got to; 400 or 409 with a JSON `error`. Same-origin writes only. |
 | `DELETE /api/imaging/run` | No body. End the imaging run as `stopped` and save its stack; answers 200 with the imaging view once it has ended. It stops the mount only while the run still slews: `POST /api/stop` stops it at any time, and ends the run too. Same-origin writes only. |
 | `POST /api/imaging/run/continue` | JSON `{"anyway":false}` or `{"anyway":true}`. From a focus pause, check focus again, or go on unchecked; 409 with a JSON `error` when no run is paused. Same-origin writes only. |
+| `GET /api/imaging/plan` | The imaging plan's view, or `null` before any plan: its state, `by`, items with their progress, the current run, the rest, the next run, the night, the expected runs, `disk` with `need_bytes` and `free_bytes` (free space on the imaging folder) and the alerts; 409 with `this console runs no imaging plan` when the console has no plan. |
+| `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id or planet's name with one of `duration_s`, `until_set` or `subs` and optional `keep_subs`; an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
+| `POST /api/imaging/plan/start` | JSON `{}`; any key answers 400 with `unknown key <key>`. Start the plan on the session's targets; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
+| `POST /api/imaging/plan/stop` | JSON `{"rest":true|false}`, required, else 400 `rest must be true or false`. Stop the plan; with `rest` true it also rests the telescope, and with `rest` false nothing more moves. Answers 200 with the view at once. Same-origin writes only. |
 | `POST /api/imaging/centre` | JSON `{}`, or `{"frame_id":N,"x":X,"y":Y}` with X and Y a pixel of imaging frame N. Bring the session's target, or that pixel's place, to the sensor's centre from the latest imaging solve, with Track on; answers 200 with `frame_id`, `offset_arcsec` (how far that place was from the sky at the sensor's centre) and `moved` (`track`), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `POST /api/goto` | No body. Start a GoTo to the session's target; 200 when started, 409 with a JSON `error` naming a refused move. Same-origin writes only. |
 | `POST /api/mount/nudge` | JSON `{"direction":D,"step":S,"view":V}`: D is `up`, `right`, `down` or `left`, S `fine` (30″) or `coarse` (4′), V `mount`, `finder_camera` or `imaging_camera`. Move the telescope one step on the sky that way in that view; answers 200 with `up_arcsec` and `right_arcsec` (the step in the mount's view) and `moved` (`axes`, or `track` while Track is on), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
@@ -2409,8 +2437,7 @@ imaging frame; when it is a sub it ends the stack and the run as `stopped`.
 
 `run.json` is in the stack's folder, `runs/<stack id>/` under the console's
 imaging folder, or in `runs/<run id>/` when the run ends before stacking.
-It records `format` (`imaging-run/1`), `finder` (version), `id`, `by` (`page`
-or `mcp`), `target`, `started_at`, `started_utc`, `settings`, `state`,
+It records `format` (`imaging-run/1`), `finder` (version), `id`, `by` (`page`, `mcp` or `plan`), `target`, `started_at`, `started_utc`, `settings`, `state`,
 `events` (each state's `at` and `state`), `subs` (stacked and dropped by
 reason), and, when present, `focus`, `centring`, `warnings` and `ended`.
 The ending holds `reason`, `at`, `message`, `saved` and `track_on`. The
