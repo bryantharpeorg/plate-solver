@@ -78,7 +78,7 @@ flowchart LR
 - the page;
 - a JSON API;
 - live reports as server-sent events (`/api/live`);
-- an MCP endpoint (`/mcp`) with 50 tools.
+- an MCP endpoint (`/mcp`) with 54 tools.
 
 For imaging solves it calls ASTAP's `astap_cli` as a separate program.
 
@@ -267,13 +267,14 @@ shown to do and the limits.
   previews cross the Wi-Fi.
 - **A Wi-Fi drop no longer stops the mount.** The heartbeat now runs over localhost. Track and a
   run carry on under the console's own guards while the page goes dark until the link comes
-  back. How to treat this is still an open decision.
+  back. An imaging plan carries on with no page connected: the console keeps it in its state
+  folder with GoTo's cable wind and resumes it after a restart.
 
 **What stays:**
 
 - The same two binaries and the same scope-link protocol.
 - INDI for the cameras and ASTAP for imaging solves.
-- The page, the API and all 50 MCP tools.
+- The page, the API and all 54 MCP tools.
 - ADR-0001's ownership split: the console owns pointing, the node drives the axes. Only where
   they run changes.
 

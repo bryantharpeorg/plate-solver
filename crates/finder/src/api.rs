@@ -481,10 +481,25 @@ impl AppState {
 
     /// Give the console its imaging plan after its imaging runner is built.
     /// Without an imaging runner this changes nothing.
-    pub fn with_imaging_plan(mut self) -> Self {
+    pub fn with_imaging_plan(self) -> Self {
+        self.with_imaging_plan_at(None)
+    }
+
+    /// As `with_imaging_plan`, keeping the plan in `imaging-plan.json` at `path`
+    /// so a console started again on the same state folder carries it on.
+    pub fn with_imaging_plan_file(self, path: impl AsRef<std::path::Path>) -> Self {
+        self.with_imaging_plan_at(Some(path.as_ref()))
+    }
+
+    fn with_imaging_plan_at(mut self, path: Option<&std::path::Path>) -> Self {
         if let Some(runner) = &self.imaging_runner {
             let steps = crate::imaging::plan::console::steps(&self);
-            let plan = crate::imaging::plan::Plan::new(steps, self.clock.clone());
+            let plan = match path {
+                Some(path) => {
+                    crate::imaging::plan::Plan::with_file(steps, self.clock.clone(), path)
+                }
+                None => crate::imaging::plan::Plan::new(steps, self.clock.clone()),
+            };
             if let Some(imaging) = &self.imaging {
                 imaging.hold_for_plan(crate::imaging::plan::console::camera_hold(
                     Arc::downgrade(&plan),

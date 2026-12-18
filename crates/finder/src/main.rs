@@ -281,7 +281,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => state,
     }
     .with_imaging_run()
-    .with_imaging_plan();
+    .with_imaging_plan_file(state_dir.join("imaging-plan.json"));
 
     let listener = tokio::net::TcpListener::bind(args.listen).await?;
     let bound_addr = listener.local_addr()?;
