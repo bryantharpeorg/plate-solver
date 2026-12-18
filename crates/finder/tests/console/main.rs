@@ -45,6 +45,7 @@ mod imaging_focus_tonight;
 mod imaging_frames;
 mod imaging_hints;
 mod imaging_lease;
+mod imaging_plan_failing;
 mod imaging_plan_rule;
 mod imaging_plan_run;
 mod imaging_plan_stops;

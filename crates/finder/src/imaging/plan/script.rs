@@ -25,6 +25,15 @@ pub enum Scripted {
         lead_s: f64,
     },
     Refused(String),
+    /// `focus_pause` from `after_s`, its `pause_ends_at` 900 s on; stacking
+    /// from `go_anyway` until `stop_run`.
+    FocusPause {
+        after_s: f64,
+    },
+    /// Stacking from 120 s, `paused_by_tracker` from `after_s` until `stop_run`.
+    TrackerPause {
+        after_s: f64,
+    },
 }
 
 struct ActiveRun {
@@ -32,10 +41,18 @@ struct ActiveRun {
     started_at: f64,
     script: Scripted,
     ended: Option<RunEnd>,
+    /// When a focus pause was answered with go anyway.
+    resumed: Option<f64>,
 }
 
 impl ActiveRun {
     fn report(&self, now: f64) -> RunReport {
+        if let Scripted::FocusPause { after_s } = &self.script {
+            return self.focus_report(now, *after_s);
+        }
+        if let Scripted::TrackerPause { after_s } = &self.script {
+            return self.tracker_report(now, *after_s);
+        }
         let (lead_s, limit) = match &self.script {
             Scripted::Ends {
                 lead_s,
@@ -53,6 +70,7 @@ impl ActiveRun {
             ),
             Scripted::Stacks { lead_s } => (*lead_s, None),
             Scripted::Refused(_) => unreachable!("a refused start creates no run"),
+            Scripted::FocusPause { .. } | Scripted::TrackerPause { .. } => unreachable!(),
         };
         let ended = self
             .ended
@@ -89,6 +107,69 @@ impl ActiveRun {
             stacked,
             pause_ends_at: None,
             ended,
+        }
+    }
+
+    /// `focus_pause` from `after_s`, its `pause_ends_at` 15 minutes on; stacking
+    /// from go anyway until stopped.
+    fn focus_report(&self, now: f64, after_s: f64) -> RunReport {
+        let pause_at = self.started_at + after_s;
+        let ended = self.ended.clone().filter(|end| now >= end.at);
+        let through = ended.as_ref().map_or(now, |end| end.at);
+        let stacking_since = self.resumed.filter(|since| through >= *since);
+        let seconds = stacking_since.map_or(0.0, |since| (through - since).max(0.0));
+        let state = if ended.is_some() {
+            "ended"
+        } else if now < pause_at {
+            "slewing"
+        } else if self.resumed.is_none() {
+            "focus_pause"
+        } else {
+            "stacking"
+        };
+        RunReport {
+            id: self.id.clone(),
+            state: state.into(),
+            stacking_since,
+            stacked: (seconds / 10.0).floor() as u64,
+            pause_ends_at: (state == "focus_pause").then_some(pause_at + 900.0),
+            ended,
+        }
+    }
+
+    /// Stacking from 120 s, `paused_by_tracker` from `after_s` until stopped.
+    fn tracker_report(&self, now: f64, after_s: f64) -> RunReport {
+        let stack_from = self.started_at + 120.0;
+        let pause_at = self.started_at + after_s;
+        let ended = self.ended.clone().filter(|end| now >= end.at);
+        let through = ended.as_ref().map_or(now, |end| end.at);
+        let stacking_since = (through >= stack_from).then_some(stack_from);
+        let seconds = (through.min(pause_at) - stack_from).max(0.0);
+        let state = if ended.is_some() {
+            "ended"
+        } else if now < stack_from {
+            "slewing"
+        } else if now < pause_at {
+            "stacking"
+        } else {
+            "paused_by_tracker"
+        };
+        RunReport {
+            id: self.id.clone(),
+            state: state.into(),
+            stacking_since,
+            stacked: (seconds / 10.0).floor() as u64,
+            pause_ends_at: None,
+            ended,
+        }
+    }
+
+    fn resume(&mut self, now: f64) {
+        if matches!(self.script, Scripted::FocusPause { .. })
+            && self.resumed.is_none()
+            && self.report(now).state == "focus_pause"
+        {
+            self.resumed = Some(now);
         }
     }
 
@@ -289,6 +370,7 @@ impl PlanSteps for Script {
                 started_at: self.clock.now(),
                 script,
                 ended: None,
+                resumed: None,
             });
             inner.track = true;
             Ok(id)
@@ -317,6 +399,10 @@ impl PlanSteps for Script {
 
     fn go_anyway(&self) -> Result<(), String> {
         self.called("go_anyway");
+        let now = self.clock.now();
+        if let Some(run) = &mut self.inner.lock().unwrap().current {
+            run.resume(now);
+        }
         Ok(())
     }
 
