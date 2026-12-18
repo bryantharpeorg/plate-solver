@@ -158,6 +158,15 @@ seat's reading or a clear case it decided (plan.md § Decided here). Synthetic n
 `plan.md § What was read and measured`: 8 rings of 150 px a frame at binning 2, 7.5 px seeing,
 3×10⁵ electrons a ring, 20 frames or seeds a case, unless named.
 
+**The owner answered on 2026-12-17** (the decisions doc): the recommendation (a) on D1 to D8,
+the Sol-only list as listed, and the fold's two calls (the agreement test judged only near the
+centre; the end-to-end test asserts the check's words and frame, not a verdict). US1, US6, US7
+and US8 build on DeepSeek V4.1 Flash 1214 (`persona: deepseek-implementer`) in place of Ergo,
+and may build beside the Sol stories on the shared files (plan.md § Builders). D5's 2 s
+frames stand until the donut test before the flip measures 1 s and 0.5 s frames as well; if
+1 s reads as well as 2 s, D5 shortens to 1 s before the flip (plan.md § Outside the factory,
+item 5). The flip waits for that test.
+
 1. **D1: the method and its place** (US2 to US5, US7). Each: where, how a ring is read, and what
    it costs. (a) **Each ring measured two ways, rim against light centroid and rim against
    shadow (scaled), counting only where they agree within 1.3% of its diameter, judged on the
@@ -252,7 +261,8 @@ seat's reading or a clear case it decided (plan.md § Decided here). Synthetic n
    and the console test binary, can be dropped at the flip without touching them, and gives
    the first field night its in-focus point (D3).
 
-**The Sol-only list** (plan.md § Builders): US3, US4, US5 and US9.
+**The Sol-only list** (plan.md § Builders): US3, US4, US5 and US9 (the owner agreed on
+2026-12-17).
 
 ## Owner approvals
 
@@ -1159,7 +1169,7 @@ US1:
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002, FR-003, FR-004, FR-005]
-  persona: ergo-implementer
+  persona: deepseek-implementer
 US2:
   depends_on: []
   consumes: {}
@@ -1189,20 +1199,20 @@ US6:
   consumes: {US4: [crates/finder/src/imaging/collimation/check.rs]}
   implements: [FR-029, FR-030, FR-031, FR-032]
   concurrent_with: [US8, US9]
-  persona: ergo-implementer
+  persona: deepseek-implementer
 US7:
   depends_on: []
   depends_on_merged: [US5, US6]
   consumes: {US5: [crates/finder/src/imaging/collimation/aid.rs], US6: [crates/finder/src/api.rs]}
   implements: [FR-033, FR-034, FR-035]
-  persona: ergo-implementer
+  persona: deepseek-implementer
 US8:
   depends_on: []
   depends_on_merged: [US1]
   consumes: {US1: [crates/simulator/src/reflector.rs::Reflector]}
   implements: [FR-036, FR-037]
   concurrent_with: [US2, US3, US4, US5, US6, US9, US10]
-  persona: ergo-implementer
+  persona: deepseek-implementer
 US9:
   depends_on: []
   depends_on_merged: [US5]
@@ -1243,8 +1253,9 @@ and 8):
   `crates/finder/README.md:827`; US8 after `crates/finder/README.md:2041`; US9 `## Collimation`
   after `crates/finder/README.md:1615` and its route rows after `crates/finder/README.md:477`.
 
-Builders: US1, US6, US7 and US8 carry `persona: ergo-implementer`; US2 to US5, US9 and US10
-build on Sol. The Sol-only list (US3, US4, US5, US9) is the owner's call (plan.md § Builders).
-No wave readies more than two Ergo stories: US1 alone at the start, US8 once US1 lands, US6
+Builders: US1, US6, US7 and US8 carry `persona: deepseek-implementer` (DeepSeek V4.1 Flash
+1214, the owner's pick of 2026-12-17 in place of Ergo); US2 to US5, US9 and US10 build on Sol.
+The Sol-only list (US3, US4, US5, US9) is the owner's, agreed 2026-12-17 (plan.md § Builders).
+No wave readies more than two DeepSeek stories: US1 alone at the start, US8 once US1 lands, US6
 beside US8 at most, US7 last.
 Ready stories start in this file's order; US2 (the chain's head) takes the Sol lease at once.

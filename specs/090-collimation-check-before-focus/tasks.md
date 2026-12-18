@@ -7,7 +7,9 @@ description: "Task list for 090-collimation-check-before-focus: A Collimation Ch
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at 0a57d1cd;
 - the owner decisions D1 to D8 in spec.md are answered, with the Sol-only list and the
-  Ergo-beside-Sol exception: open;
+  DeepSeek-beside-Sol exception: met (2026-12-17);
+- the donut test before the flip passes (plan.md § Outside the factory, item 5): open;
+- the `deepseek-implementer` persona resolves for this repository's epics: open;
 - cynical review round 1, folded: met (2026-12-17);
 - no operator-staged file is needed: met (every frame a test reads is drawn by the test or the
   simulator).

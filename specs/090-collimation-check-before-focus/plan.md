@@ -608,9 +608,10 @@ re-anchors on the earlier:
   check's words and the frame, not a verdict (US7-S7); verdicts are asserted on the six-star
   field (US3 to US5) and in Vitest (US7-S4).
 - **US4 at 87% and US5 at 78% of the line.**
-- **Ergo beside Sol on shared files**: US8 (Ergo) beside US2-US5, US9 and US10 on
-  `tests/console/main.rs`, US6 and US8 (Ergo) beside US9 on the README, at places far apart
-  (traps 7 and 8); an exception to the 12-05 routing rule, for the owner's OK (§ Builders).
+- **DeepSeek beside Sol on shared files**: US8 (DeepSeek) beside US2-US5, US9 and US10 on
+  `tests/console/main.rs`, US6 and US8 (DeepSeek) beside US9 on the README, at places far apart
+  (traps 7 and 8); an exception to the 12-05 routing rule, allowed by the owner on 2026-12-17
+  (§ Builders). A clash costs a Sol rebuild.
 
 ## Builders
 
@@ -618,26 +619,30 @@ Scored on the five factors (the owner, 2026-12-05):
 
 | Story | Size | Run/Track state, math, safety or server logic | Existing tests edited | Shared with stories beside it | Reworks a recent spec's code | Tier | Builder |
 |---|---|---|---|---|---|---|---|
-| US1 | 65 % | a raytrace in the simulator only | 0 | none | no (`imaging.rs` from 054) | Ergo | Ergo |
+| US1 | 65 % | a raytrace in the simulator only | 0 | none | no (`imaging.rs` from 054) | Ergo | DeepSeek |
 | US2 | 74 % | the measure's math, its refusals | 0 | console/main.rs with US8 | two readers on 066's `Plane` | either | Sol (the chain's head) |
 | US3 | 75 % | the fit, the agreement and the verdict | 0 | console/main.rs with US8 | no | Sol only | Sol |
 | US4 | 87 % | a lease procedure, Track and run refusals, routes | 0 | console/main.rs with US8 | mod.rs (075), calibration (034) | Sol only | Sol |
 | US5 | 78 % | the loop's state and change rule | 0 | console/main.rs with US8 | no | Sol only | Sol |
-| US6 | 64 % | MCP wrappers, flags, a simulator route | 0 | README with US8 and US9 | tools.rs (076) | Ergo | Ergo |
-| US7 | 65 % | the page | 0 | none | StartPage, api.ts (075), ImagingPage (070) | Ergo | Ergo |
-| US8 | 40 % | a fit and a read-only hook in the stack's sub loop | 0 | README, console/main.rs with US2-US6, US9, US10 | stack/service.rs (074) | either | Ergo |
+| US6 | 64 % | MCP wrappers, flags, a simulator route | 0 | README with US8 and US9 | tools.rs (076) | Ergo | DeepSeek |
+| US7 | 65 % | the page | 0 | none | StartPage, api.ts (075), ImagingPage (070) | Ergo | DeepSeek |
+| US8 | 40 % | a fit and a read-only hook in the stack's sub loop | 0 | README, console/main.rs with US2-US6, US9, US10 | stack/service.rs (074) | either | DeepSeek |
 | US9 | 60 % | the setup holder and the checklist's redo marks | 0 | README with US6 and US8; console/main.rs with US8 and US10 | setup.rs (075's redo rules) | Sol only | Sol |
 | US10 | 40 % | the plan's math and the step check | 0 | console/main.rs with US8 and US9 | no | either | Sol |
 
-The Sol-only list, for the owner: **US3** (the reading's fit, the agreement and the verdict
+The owner moved the Ergo tier to DeepSeek V4.1 Flash 1214 (`persona: deepseek-implementer`)
+on 2026-12-17; the tiers keep their names.
+
+The Sol-only list, agreed by the owner on 2026-12-17: **US3** (the reading's fit, the agreement and the verdict
 every answer rests on), **US4** (a new holder of the imaging camera's lease and its Track and
 run refusals), **US5** (the loop's state and the change rule), **US9** (the setup holder and
 the checklist's redo marks). US2 and US10 are either and build on Sol (US2 heads the chain;
-US10 edits US5's loop). At most two Ergo stories are ready at once: US1 at the start; US8 after
+US10 edits US5's loop). At most two DeepSeek stories are ready at once: US1 at the start; US8 after
 US1; US6 after US4 (US8, at 40%, is likely done by then); US7 last.
 
-**An exception for the owner's OK**: US8 (Ergo) may build beside US2 to US5, US9 and US10 (Sol)
-on `crates/finder/tests/console/main.rs` and beside US9 on the README, and US6 (Ergo) beside US9
+**An exception, allowed by the owner on 2026-12-17**: US8 (DeepSeek) may build beside US2 to
+US5, US9 and US10 (Sol) on `crates/finder/tests/console/main.rs` and beside US9 on the README,
+and US6 (DeepSeek) beside US9
 on the README, in places far apart (traps 7 and 8). Without it, US8 waits for US10 and US6 for
 US9 (edges that carry nothing).
 
@@ -656,12 +661,22 @@ US9 (edges that carry nothing).
    record that night.
 4. The last 5 collimation frames stay in the imaging folder (FR-019): copy them off after each
    check that night, for the model's next re-anchor.
+5. **Before the flip, the 10-minute donut test** (the owner, 2026-12-17), with no code: bare
+   400P, after the laser and before focus, Track on. Ten saved single frames at 2 s with rings
+   about 150 px across, then ten at 1 s and ten at 0.5 s; optionally a 1/8 turn of one named
+   knob and ten more. The seat measures them with this spec's model (no build). It passes with
+   at least 3 usable rings a frame, the two readings agreeing near the centre, a point that
+   repeats within about 0.3 mm, and a point within about 0.5-1 mm of the night's in-focus
+   point. A fail is folded before the flip; D5 shortens to 1 s if 1 s reads as well as 2 s.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D1 to D8 and the Sol-only list, and the Ergo-beside-Sol exception.
+1. The owner answers D1 to D8, the Sol-only list and the exception: answered 2026-12-17.
 2. Cynical review round 1, folded (this fold, 2026-12-17).
 3. If 077, 079 or 080 lands first, the seat re-anchors the shared files (§ Where 090 meets).
+4. The donut test before the flip passes (§ Outside the factory, item 5), and D5 is settled
+   from it.
+5. The `deepseek-implementer` persona resolves for this repository's epics.
 
 ## Refinement Record
 
@@ -672,7 +687,7 @@ existing file, in this file's story order, names the landed spec story that last
 `main` (`merge_order`; every such spec is in `depends_on_landed`). Stories that build side by
 side and write one file name each earlier one with `disposition: concurrent`, matching spec.md
 § Work Graph's `concurrent_with`. Every choice the record rests on is an owner decision in
-spec.md, open until the flip.
+spec.md, answered on 2026-12-17.
 
 ```yaml
 version: 1
