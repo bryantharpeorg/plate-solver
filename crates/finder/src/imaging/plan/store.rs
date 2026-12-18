@@ -1,0 +1,392 @@
+//! Versioned, atomic checkpoints of an imaging plan. Progress here excludes the
+//! current run; recovery transfers that snapshot to its item exactly once.
+
+use std::{
+    fs::{self, OpenOptions},
+    io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{
+    Alert, Ended, Item, NextView, NightView, PlanItem, PlanSteps, RestOutcome, Share, State,
+};
+
+const FORMAT: &str = "imaging-plan/1";
+const CHECKPOINT_S: f64 = 60.0;
+
+/// End-step decisions and acknowledgements are saved before the next step.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Ending {
+    pub reason: String,
+    pub at: f64,
+    pub message: String,
+    pub rested: bool,
+    pub rest: bool,
+    pub track_off: bool,
+    pub rest_done: bool,
+    pub cooler_off: bool,
+    #[serde(default)]
+    pub outcome: Option<RestOutcome>,
+    #[serde(default)]
+    pub cooler_failure: Option<String>,
+}
+
+impl Ending {
+    pub fn new(reason: &str, message: String, rest: bool, at: f64) -> Self {
+        Self {
+            reason: reason.into(),
+            at,
+            message,
+            rest,
+            rested: false,
+            track_off: false,
+            rest_done: false,
+            cooler_off: false,
+            outcome: None,
+            cooler_failure: None,
+        }
+    }
+
+    fn ended(&self) -> Ended {
+        Ended {
+            reason: self.reason.clone(),
+            at: self.at,
+            message: self.message.clone(),
+            rested: self.rested,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SavedItem {
+    target: String,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    until_set: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subs: Option<u32>,
+    keep_subs: bool,
+    spans: Vec<(f64, f64)>,
+    stacked_s: f64,
+    stacked_subs: u64,
+    runs: u64,
+    failures: u64,
+    last_start: Option<u64>,
+    failed_at: Option<u64>,
+}
+
+impl SavedItem {
+    fn capture(item: &Item) -> Self {
+        let view = item.view();
+        Self {
+            target: view.target,
+            name: view.name,
+            duration_s: view.duration_s,
+            until_set: view.until_set,
+            subs: view.subs,
+            keep_subs: view.keep_subs,
+            spans: item.progress.spans.clone(),
+            stacked_s: view.stacked_s,
+            stacked_subs: view.stacked_subs,
+            runs: view.runs,
+            failures: view.failures,
+            last_start: item.progress.last_start,
+            failed_at: item.progress.failed_at,
+        }
+    }
+
+    fn restore(self) -> io::Result<Item> {
+        let share = match (self.duration_s, self.until_set, self.subs) {
+            (Some(s), None, None) if (300.0..=43_200.0).contains(&s) => Share::Time(s),
+            (None, Some(true), None) => Share::UntilSet,
+            (None, None, Some(n)) if (1..=100_000).contains(&n) => Share::Subs(n),
+            _ => return Err(invalid("invalid imaging plan share")),
+        };
+        let mut item = Item::new(PlanItem {
+            target: self.target,
+            name: self.name,
+            share,
+            keep_subs: self.keep_subs,
+        });
+        item.progress.spans = self.spans;
+        item.progress.stacked_s = self.stacked_s;
+        item.progress.stacked_subs = self.stacked_subs;
+        item.progress.last_start = self.last_start;
+        item.progress.failed_at = self.failed_at;
+        item.runs = self.runs;
+        item.failures = self.failures;
+        Ok(item)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Current {
+    item: usize,
+    stacking_since: Option<f64>,
+    stacked_s: f64,
+    stacked_subs: u64,
+    #[serde(default)]
+    run: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Record {
+    format: String,
+    state: String,
+    items: Vec<SavedItem>,
+    rest_at_end: bool,
+    stop_marked: bool,
+    stop_rest: Option<bool>,
+    night: Option<NightView>,
+    turn: u64,
+    alerts: Vec<Alert>,
+    ended: Option<Ending>,
+    paused_at: Option<f64>,
+    fail_streak: u64,
+    retry: u32,
+    by: Option<String>,
+    next: Option<NextView>,
+    message: String,
+    current: Option<Current>,
+    pub wind: Option<Value>,
+}
+
+impl Record {
+    fn capture(state: &State, steps: &dyn PlanSteps, now: f64) -> Self {
+        let current = state.current.as_ref().map(|current| {
+            let report = steps.run().filter(|report| report.id == current.run);
+            let since = report
+                .as_ref()
+                .and_then(|r| r.stacking_since)
+                .or(current.stacking_since);
+            let through = report
+                .as_ref()
+                .and_then(|r| r.ended.as_ref())
+                .map_or(now, |end| end.at);
+            Current {
+                item: current.item,
+                stacking_since: since,
+                stacked_s: since.map_or(0.0, |since| (through - since).max(0.0)),
+                stacked_subs: report.map_or(0, |r| r.stacked),
+                run: current.run.clone(),
+            }
+        });
+        let mut ended = state.ending.clone();
+        if let (Some(saved), Some(end)) = (&mut ended, &state.ended) {
+            saved.at = end.at;
+            saved.message = end.message.clone();
+            saved.rested = end.rested;
+        }
+        Self {
+            format: FORMAT.into(),
+            state: state.state.into(),
+            items: state.items.iter().map(SavedItem::capture).collect(),
+            rest_at_end: state.rest_at_end,
+            stop_marked: state.stop_marked,
+            stop_rest: state.stop_rest,
+            night: state.night.map(NightView::from),
+            turn: state.turn,
+            alerts: state.alerts.clone(),
+            ended,
+            paused_at: state.paused_at,
+            fail_streak: state.fail_streak,
+            retry: state.retry,
+            by: state.by.map(str::to_string),
+            next: state.next,
+            message: state.message.clone(),
+            current,
+            wind: steps.wind(),
+        }
+    }
+
+    pub fn restore(self) -> io::Result<State> {
+        if self.format != FORMAT {
+            return Err(invalid("unknown imaging plan format"));
+        }
+        let status = match self.state.as_str() {
+            "ready" => "ready",
+            "waiting" => "waiting",
+            "running" => "running",
+            "paused" => "paused",
+            "resting" => "resting",
+            "ended" => "ended",
+            _ => return Err(invalid("unknown imaging plan state")),
+        };
+        let mut state = State::new(Vec::new());
+        state.state = status;
+        state.items = self
+            .items
+            .into_iter()
+            .map(SavedItem::restore)
+            .collect::<io::Result<_>>()?;
+        state.rest_at_end = self.rest_at_end;
+        state.stop_marked = self.stop_marked;
+        state.stop_rest = self.stop_rest;
+        state.night = self.night.map(|night| super::rule::Night {
+            end: night.end,
+            sunrise: night.sunrise,
+        });
+        state.turn = self.turn;
+        state.alerts = self.alerts;
+        state.ending = self.ended;
+        state.paused_at = self.paused_at;
+        state.fail_streak = self.fail_streak;
+        state.retry = self.retry;
+        state.by = match self.by.as_deref() {
+            Some("page") => Some("page"),
+            Some("mcp") => Some("mcp"),
+            Some("plan") => Some("plan"),
+            None => None,
+            _ => return Err(invalid("unknown imaging plan caller")),
+        };
+        state.next = self.next;
+        state.message = self.message;
+        if state.items.is_empty()
+            || (state.active() && state.night.is_none())
+            || (matches!(status, "resting" | "ended") && state.ending.is_none())
+        {
+            return Err(invalid("incomplete imaging plan record"));
+        }
+        if status == "ended" {
+            state.ended = state.ending.as_ref().map(Ending::ended);
+        }
+        // An interrupted run counts once, without judging its missing ending.
+        if state.active() {
+            if let Some(current) = self.current {
+                let item = state
+                    .items
+                    .get_mut(current.item)
+                    .ok_or_else(|| invalid("invalid current imaging plan item"))?;
+                item.progress.stacked_s += current.stacked_s;
+                item.progress.stacked_subs += current.stacked_subs;
+                item.progress.failed_at = None;
+                item.runs += 1;
+            }
+        }
+        Ok(state)
+    }
+}
+
+struct Checkpoint {
+    signature: Vec<u8>,
+    wind: Option<Value>,
+    at: f64,
+}
+
+pub(super) struct Store {
+    path: PathBuf,
+    last: Mutex<Option<Checkpoint>>,
+}
+
+impl Store {
+    pub fn new(path: &Path) -> Self {
+        Self {
+            path: path.into(),
+            last: Mutex::new(None),
+        }
+    }
+
+    pub fn load(&self) -> io::Result<Option<Record>> {
+        match fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(io::Error::other),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Called under the plan's state lock, including the synchronous Stop mark.
+    pub fn checkpoint(&self, state: Option<&State>, steps: &dyn PlanSteps, now: f64) {
+        if let Err(error) = self.write(state, steps, now) {
+            eprintln!(
+                "could not save imaging plan {}: {error}",
+                self.path.display()
+            );
+        }
+    }
+
+    fn write(&self, state: Option<&State>, steps: &dyn PlanSteps, now: f64) -> io::Result<()> {
+        let mut last = self.last.lock().unwrap();
+        let Some(state) = state else {
+            match fs::remove_file(&self.path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+            *last = None;
+            return Ok(());
+        };
+        let record = Record::capture(state, steps, now);
+        // Live progress does not itself force a write every second. A new run,
+        // stacking beginning, and every other state change still do.
+        let mut stable = record.clone();
+        stable.wind = None;
+        if let Some(current) = &mut stable.current {
+            current.stacked_s = 0.0;
+            current.stacked_subs = 0;
+        }
+        let signature = serde_json::to_vec(&stable).map_err(io::Error::other)?;
+        if last.as_ref().is_some_and(|last| {
+            last.signature == signature
+                && !wind_changed(&last.wind, &record.wind)
+                && (record.current.is_none() || now - last.at < CHECKPOINT_S)
+        }) {
+            return Ok(());
+        }
+        self.atomic_write(&record)?;
+        *last = Some(Checkpoint {
+            signature,
+            wind: record.wind,
+            at: now,
+        });
+        Ok(())
+    }
+
+    fn atomic_write(&self, record: &Record) -> io::Result<()> {
+        if let Some(parent) = self
+            .path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent)?;
+        }
+        let temporary = self.path.with_added_extension("tmp");
+        match fs::remove_file(&temporary) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(&temporary)?;
+        serde_json::to_writer(&file, record).map_err(io::Error::other)?;
+        file.sync_all()?;
+        fs::rename(temporary, &self.path)
+    }
+}
+
+fn wind_changed(before: &Option<Value>, after: &Option<Value>) -> bool {
+    match (
+        before.as_ref().and_then(|v| v["travel_deg"].as_f64()),
+        after.as_ref().and_then(|v| v["travel_deg"].as_f64()),
+    ) {
+        (Some(a), Some(b)) => (b - a).abs() >= 45.0,
+        _ => before != after,
+    }
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}

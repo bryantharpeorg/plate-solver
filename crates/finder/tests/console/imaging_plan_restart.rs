@@ -152,7 +152,7 @@ async fn scenario_01_running_plan_writes_its_share_rest_choice_and_opaque_wind()
     assert_eq!(saved["format"], "imaging-plan/1");
     assert_eq!(saved["state"], "running");
     assert_eq!(saved["items"][0]["target"], "M42");
-    assert_eq!(saved["items"][0]["duration_s"], 3600);
+    assert_eq!(saved["items"][0]["duration_s"], 3600.0);
     assert_eq!(saved["rest_at_end"], true);
     assert_eq!(saved["wind"], json!({"travel_deg":120.0}));
     assert!(!file.0.with_added_extension("tmp").exists());
@@ -383,4 +383,98 @@ async fn paused_restart_preserves_the_original_retry_marks_and_failure_streak() 
     assert_eq!(file.read()["fail_streak"], 3);
     rig.until(T + 2302.0).await;
     near(starts(&rig.script)[1], T + 2300.0, 2.0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn wind_threshold_includes_exactly_45_degrees_and_opaque_changes() {
+    let file = Scratch::new();
+    let rig = Rig::new(&file.0);
+    rig.start().await;
+    rig.script
+        .set_wind(json!({"travel_deg":75.0,"last_az_deg":22.0,"night":T+34000.0}));
+    rig.until(T + 2.0).await;
+    assert_eq!(
+        file.read()["wind"],
+        json!({"travel_deg":75.0,"last_az_deg":22.0,"night":T+34000.0})
+    );
+    rig.script.set_wind(json!({"turns":2}));
+    rig.until(T + 4.0).await;
+    assert_eq!(file.read()["wind"], json!({"turns":2}));
+    rig.script.set_wind(json!({"turns":3}));
+    rig.until(T + 6.0).await;
+    assert_eq!(file.read()["wind"], json!({"turns":3}));
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_acknowledged_end_step_is_skipped_after_restart() {
+    for (track_off, rest_done, cooler_off, calls) in [
+        (true, false, false, vec!["rest 16 0", "cooler_off"]),
+        (true, true, false, vec!["cooler_off"]),
+        (true, true, true, vec![]),
+    ] {
+        let file = Scratch::new();
+        let mut saved = resting("night_end", true, track_off);
+        saved["ended"]["rest_done"] = json!(rest_done);
+        saved["ended"]["rested"] = json!(rest_done);
+        saved["ended"]["cooler_off"] = json!(cooler_off);
+        file.write(&saved);
+        let rig = Rig::load(&file.0, T + 1320.0);
+        rig.until(T + 1322.0).await;
+        assert_eq!(rig.script.calls(), calls);
+        assert_eq!(rig.view()["ended"]["reason"], "night_end");
+        assert_eq!(rig.view()["ended"]["rested"], true);
+        let saved = file.read();
+        assert_eq!(saved["ended"]["track_off"], true);
+        assert_eq!(saved["ended"]["rest_done"], true);
+        assert_eq!(saved["ended"]["cooler_off"], true);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_written_run_recovers_progress_without_counting_downtime() {
+    let file = Scratch::new();
+    let rig = Rig::new(&file.0);
+    rig.start().await;
+    rig.until(T + 1322.0).await;
+    let saved = file.read();
+    let seconds = saved["current"]["stacked_s"].as_f64().unwrap();
+    let subs = saved["current"]["stacked_subs"].as_u64().unwrap();
+    near(seconds, 1202.0, 60.0);
+    drop(rig);
+    let rig = Rig::load(&file.0, T + 2000.0);
+    assert_eq!(rig.view()["items"][0]["stacked_s"], seconds);
+    assert_eq!(rig.view()["items"][0]["stacked_subs"], subs);
+    assert_eq!(rig.view()["items"][0]["runs"], 1);
+    assert_eq!(rig.view()["items"][0]["failures"], 0);
+    // Another crash during the restart wait cannot account for the run twice.
+    drop(rig);
+    let rig = Rig::load(&file.0, T + 2001.0);
+    assert_eq!(rig.view()["items"][0]["stacked_s"], seconds);
+    assert_eq!(rig.view()["items"][0]["runs"], 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn waiting_recovery_keeps_saved_spans_and_sunrise_is_an_inclusive_limit() {
+    let file = Scratch::new();
+    let mut saved = running();
+    saved["state"] = json!("waiting");
+    saved["current"] = Value::Null;
+    saved["wind"] = Value::Null;
+    saved["items"][0]["spans"] = json!([[T + 2000.0, T + 5000.0]]);
+    file.write(&saved);
+    let rig = Rig::load(&file.0, T + 1320.0);
+    rig.script.refuse_night("use the saved night");
+    rig.script.set_spans("M42", &[]);
+    rig.script.push(Scripted::Stacks { lead_s: 0.0 });
+    rig.until(T + 1999.0).await;
+    assert!(rig.script.calls().is_empty());
+    rig.until(T + 2002.0).await;
+    near(starts(&rig.script)[0], T + 2000.0, 2.0);
+    drop(rig);
+    file.write(&running());
+    let rig = Rig::load(&file.0, T + 34000.0);
+    assert_eq!(rig.view()["ended"]["reason"], "interrupted");
+    last_alert(&rig.view(), TOO_LATE);
+    rig.until(T + 34600.0).await;
+    assert!(rig.script.calls().is_empty());
 }
