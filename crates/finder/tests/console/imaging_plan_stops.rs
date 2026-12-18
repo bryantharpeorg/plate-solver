@@ -4,7 +4,7 @@
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex, Weak,
     },
     time::Duration,
 };
@@ -30,6 +30,34 @@ const STOP_WORDS: &str =
 struct Parts {
     script: Arc<Script>,
     tracker_paused: AtomicBool,
+    plan: Mutex<Weak<Plan>>,
+    delay: Mutex<Option<(&'static str, f64)>>,
+    stop_on_count: AtomicBool,
+    stop_in_rest: AtomicBool,
+    unknown_disk: AtomicBool,
+}
+
+impl Parts {
+    async fn delay(&self, step: &str) {
+        let seconds = self
+            .delay
+            .lock()
+            .unwrap()
+            .filter(|(at, _)| *at == step)
+            .map_or(0.0, |(_, seconds)| seconds);
+        if seconds > 0.0 {
+            tokio::time::sleep(Duration::from_secs_f64(seconds)).await;
+        }
+    }
+
+    fn stop(&self) {
+        self.plan
+            .lock()
+            .unwrap()
+            .upgrade()
+            .unwrap()
+            .observer_stopped();
+    }
 }
 
 impl PlanSteps for Parts {
@@ -57,7 +85,10 @@ impl PlanSteps for Parts {
         })
     }
     fn stop_run(&self) -> StepFuture<'_, ()> {
-        self.script.stop_run()
+        Box::pin(async {
+            self.script.stop_run().await;
+            self.delay("stop_run").await;
+        })
     }
     fn go_anyway(&self) -> Result<(), String> {
         self.script.go_anyway()
@@ -66,22 +97,52 @@ impl PlanSteps for Parts {
         self.script.track_on()
     }
     fn track_off(&self) -> StepFuture<'_, ()> {
-        self.script.track_off()
+        Box::pin(async {
+            self.script.track_off().await;
+            self.delay("track_off").await;
+        })
     }
     fn stop_count(&self) -> u64 {
-        self.script.stop_count()
+        let count = self.script.stop_count();
+        if self.stop_on_count.swap(false, Ordering::SeqCst) {
+            self.stop();
+        }
+        count
     }
     fn rest(&self, since: u64, alt: f64, az: f64) -> StepFuture<'_, Result<(), String>> {
-        self.script.rest(since, alt, az)
+        Box::pin(async move {
+            // Model the rest's generation guard refusing a Stop after the plan's
+            // check, before any mount command is sent.
+            if self.stop_in_rest.swap(false, Ordering::SeqCst) {
+                self.stop();
+                return Err("the observer stopped it".into());
+            }
+            let answer = self.script.rest(since, alt, az).await;
+            self.delay("rest").await;
+            answer
+        })
     }
     fn rest_az_deg(&self) -> f64 {
         self.script.rest_az_deg()
     }
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
-        self.script.cooler_off()
+        Box::pin(async {
+            let answer = self.script.cooler_off().await;
+            self.delay("cooler_off").await;
+            answer
+        })
     }
     fn disk(&self) -> Disk {
-        self.script.disk()
+        if self.unknown_disk.load(Ordering::SeqCst) {
+            Disk {
+                exposure_s: None,
+                sub_bytes: None,
+                stack_bytes: None,
+                free_bytes: None,
+            }
+        } else {
+            self.script.disk()
+        }
     }
 }
 
@@ -99,8 +160,14 @@ impl Rig {
         let parts = Arc::new(Parts {
             script: script.clone(),
             tracker_paused: AtomicBool::new(false),
+            plan: Mutex::new(Weak::new()),
+            delay: Mutex::new(None),
+            stop_on_count: AtomicBool::new(false),
+            stop_in_rest: AtomicBool::new(false),
+            unknown_disk: AtomicBool::new(false),
         });
         let plan = Plan::new(parts.clone(), clock.clone());
+        *parts.plan.lock().unwrap() = Arc::downgrade(&plan);
         plan.set(plan::validate(&json!({"items": items})).unwrap())
             .unwrap();
         Self {
@@ -175,7 +242,10 @@ async fn scenario_01_console_stop_waits_for_save_and_a_new_start_clears_it() {
     assert_eq!(rig.plan.start(By::Mcp).await.unwrap().state, "running");
     rig.until(136.0).await;
     assert_eq!(rig.view()["state"], "running");
-    assert_eq!(rig.script.calls()[2], "start M45 duration_s=1800 keep_subs=true");
+    assert_eq!(
+        rig.script.calls()[2],
+        "start M45 duration_s=1800 keep_subs=true"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -245,7 +315,10 @@ async fn scenario_04_waiting_for_track_requires_the_current_paused_run_and_track
     assert!(!rig.plan.waiting_for_track());
     rig.start_stacking().await;
     rig.script.set_track(false);
-    assert!(!rig.plan.waiting_for_track(), "stacking is not a tracker pause");
+    assert!(
+        !rig.plan.waiting_for_track(),
+        "stacking is not a tracker pause"
+    );
     rig.parts.tracker_paused.store(true, Ordering::SeqCst);
     assert!(rig.plan.waiting_for_track());
     rig.script.set_track(true);
@@ -269,7 +342,10 @@ async fn scenario_05_console_stop_during_save_skips_track_off_and_rest() {
     rig.until(145.0).await;
     assert_eq!(&rig.script.calls()[1..], ["stop_run", "cooler_off"]);
     let view = rig.ended("plan_stopped", false);
-    assert!(view["ended"]["message"].as_str().unwrap().ends_with("Cap the tube before sunrise."));
+    assert!(view["ended"]["message"]
+        .as_str()
+        .unwrap()
+        .ends_with("Cap the tube before sunrise."));
     let calls = rig.script.timed_calls();
     assert!(calls[2].0 - calls[1].0 >= 20.0);
 }
@@ -295,7 +371,8 @@ async fn scenario_06_view_exposes_expected_shares_runs_and_disk_space() {
     assert!(view["disk"]["need_bytes"].is_number());
     assert_eq!(view["disk"]["free_bytes"], 1_000_000_000_000_u64);
 
-    rig.script.refuse_night("the night is over: astronomical dawn has passed");
+    rig.script
+        .refuse_night("the night is over: astronomical dawn has passed");
     let refused = rig.view();
     assert!(refused["night"].is_null());
     assert_eq!(refused["expected"], json!([]));
@@ -355,4 +432,107 @@ async fn scenario_08_console_stop_during_a_delayed_start_handles_success_and_ref
         let view = rig.ended("stopped", false);
         assert_eq!(view["ended"]["message"], STOP_WORDS);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn console_stop_ends_a_wait_without_starting_or_moving_anything() {
+    let rig = Rig::one();
+    rig.script.set_spans("M45", &[(T + 1800.0, T + 9000.0)]);
+    assert_eq!(rig.plan.start(By::Page).await.unwrap().state, "waiting");
+    rig.until(100.0).await;
+    rig.plan.observer_stopped();
+    rig.until(102.0).await;
+    assert_eq!(rig.script.calls(), ["cooler_off"]);
+    assert_eq!(rig.ended("stopped", false)["ended"]["message"], STOP_WORDS);
+}
+
+#[tokio::test(start_paused = true)]
+async fn console_stop_waits_no_more_than_thirty_seconds_for_an_unfinished_run() {
+    let rig = Rig::one();
+    rig.start_stacking().await;
+    rig.plan.observer_stopped();
+    rig.until(151.0).await;
+    assert_eq!(rig.script.calls().len(), 1);
+    rig.until(154.0).await;
+    assert_eq!(&rig.script.calls()[1..], ["cooler_off"]);
+    near(&rig.ended("stopped", false)["ended"]["at"], T + 152.0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn console_stop_during_each_awaited_end_step_keeps_the_reason_and_skips_the_rest() {
+    for step in ["track_off", "rest", "cooler_off"] {
+        let rig = Rig::one();
+        rig.start_stacking().await;
+        *rig.parts.delay.lock().unwrap() = Some((step, 10.0));
+        rig.plan.stop(true);
+        rig.until(127.0).await;
+        assert_eq!(
+            rig.script.calls().last().unwrap(),
+            step.replace("rest", "rest 16 0").as_str()
+        );
+        rig.plan.observer_stopped();
+        rig.until(135.0).await;
+        let expected = if step == "track_off" {
+            vec!["stop_run", "track_off", "cooler_off"]
+        } else {
+            vec!["stop_run", "track_off", "rest 16 0", "cooler_off"]
+        };
+        assert_eq!(&rig.script.calls()[1..], expected);
+        let view = rig.ended("plan_stopped", false);
+        assert!(view["ended"]["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("Cap the tube before sunrise."));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn console_stop_on_either_side_of_the_rest_check_moves_nothing() {
+    for during_count in [true, false] {
+        let rig = Rig::one();
+        rig.start_stacking().await;
+        rig.parts
+            .stop_on_count
+            .store(during_count, Ordering::SeqCst);
+        rig.parts
+            .stop_in_rest
+            .store(!during_count, Ordering::SeqCst);
+        rig.plan.stop(true);
+        rig.until(125.0).await;
+        assert_eq!(
+            &rig.script.calls()[1..],
+            ["stop_run", "track_off", "cooler_off"]
+        );
+        rig.ended("plan_stopped", false);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_start_still_turns_track_off_when_stop_run_does_not_answer() {
+    let rig = Rig::one();
+    rig.script.set_start_delay(5.0);
+    rig.script.set_save_delay(60.0);
+    *rig.parts.delay.lock().unwrap() = Some(("stop_run", 60.0));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(2.0).await;
+    rig.plan.observer_stopped();
+    rig.until(34.0).await;
+    assert_eq!(&rig.script.calls()[1..], ["stop_run"]);
+    rig.until(37.0).await;
+    assert_eq!(
+        &rig.script.calls()[1..],
+        ["stop_run", "track_off", "cooler_off"]
+    );
+    rig.ended("stopped", false);
+}
+
+#[tokio::test(start_paused = true)]
+async fn expected_view_preserves_unknown_disk_values() {
+    let rig = Rig::one();
+    rig.parts.unknown_disk.store(true, Ordering::SeqCst);
+    let view = rig.view();
+    assert!(view["disk"]["need_bytes"].is_null());
+    assert!(view["disk"]["free_bytes"].is_null());
+    near(&view["items"][0]["expected_s"], 1800.0);
 }

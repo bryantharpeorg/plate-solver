@@ -4,6 +4,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
@@ -56,6 +57,7 @@ impl ActiveRun {
         let ended = self
             .ended
             .clone()
+            .filter(|end| now >= end.at)
             .or_else(|| limit.filter(|end| now >= end.at));
         let through = ended.as_ref().map_or(now, |end| end.at);
         let since = self.started_at + lead_s;
@@ -110,6 +112,8 @@ struct Inner {
     next_run: u64,
     track: bool,
     rest_failure: Option<String>,
+    save_delay_s: f64,
+    start_delay_s: f64,
     calls: Vec<(f64, String)>,
 }
 
@@ -135,6 +139,8 @@ impl Script {
                 next_run: 1,
                 track: true,
                 rest_failure: None,
+                save_delay_s: 0.0,
+                start_delay_s: 0.0,
                 calls: Vec::new(),
             }),
         })
@@ -178,6 +184,18 @@ impl Script {
 
     pub fn fail_rest(&self, words: &str) {
         self.inner.lock().unwrap().rest_failure = Some(words.into());
+    }
+
+    /// A stop asks at once; its run reports ended after this save delay.
+    pub fn set_save_delay(&self, seconds: f64) {
+        assert!(seconds.is_finite() && seconds >= 0.0);
+        self.inner.lock().unwrap().save_delay_s = seconds;
+    }
+
+    /// Delay the next start's answer, whether it succeeds or refuses.
+    pub fn set_start_delay(&self, seconds: f64) {
+        assert!(seconds.is_finite() && seconds >= 0.0);
+        self.inner.lock().unwrap().start_delay_s = seconds;
     }
 
     pub fn calls(&self) -> Vec<String> {
@@ -235,26 +253,37 @@ impl PlanSteps for Script {
     fn start(&self, target: &str, request: RunRequest) -> StepFuture<'_, Result<String, String>> {
         let target = target.to_string();
         Box::pin(async move {
-            let mut inner = self.inner.lock().unwrap();
-            let subs = request
-                .subs
-                .map(|subs| format!(" subs={subs}"))
-                .unwrap_or_default();
-            inner.calls.push((
-                self.clock.now(),
-                format!(
-                    "start {target} duration_s={}{} keep_subs={}",
-                    request.duration_s.unwrap_or(rule::LONGEST_S),
-                    subs,
-                    request.keep_subs.unwrap_or(true)
-                ),
-            ));
-            let id = format!("run-{}", inner.next_run);
-            inner.next_run += 1;
-            let script = inner.runs.pop_front().ok_or("no scripted run")?;
+            let (id, script, delay) = {
+                let mut inner = self.inner.lock().unwrap();
+                let subs = request
+                    .subs
+                    .map(|subs| format!(" subs={subs}"))
+                    .unwrap_or_default();
+                inner.calls.push((
+                    self.clock.now(),
+                    format!(
+                        "start {target} duration_s={}{} keep_subs={}",
+                        request.duration_s.unwrap_or(rule::LONGEST_S),
+                        subs,
+                        request.keep_subs.unwrap_or(true)
+                    ),
+                ));
+                let id = format!("run-{}", inner.next_run);
+                inner.next_run += 1;
+                (
+                    id,
+                    inner.runs.pop_front(),
+                    std::mem::take(&mut inner.start_delay_s),
+                )
+            };
+            if delay > 0.0 {
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
+            let script = script.ok_or("no scripted run")?;
             if let Scripted::Refused(words) = script {
                 return Err(words);
             }
+            let mut inner = self.inner.lock().unwrap();
             inner.current = Some(ActiveRun {
                 id: id.clone(),
                 started_at: self.clock.now(),
@@ -278,7 +307,11 @@ impl PlanSteps for Script {
     fn stop_run(&self) -> StepFuture<'_, ()> {
         Box::pin(async move {
             self.called("stop_run");
-            self.end_run("stopped", true);
+            let mut inner = self.inner.lock().unwrap();
+            let at = self.clock.now() + inner.save_delay_s;
+            if let Some(run) = &mut inner.current {
+                run.end(at, "stopped", true);
+            }
         })
     }
 
