@@ -45,6 +45,7 @@ mod imaging_focus_tonight;
 mod imaging_frames;
 mod imaging_hints;
 mod imaging_lease;
+mod imaging_plan_rule;
 mod imaging_preview;
 mod imaging_preview_crop;
 mod imaging_preview_frames;

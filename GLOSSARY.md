@@ -128,6 +128,14 @@ _Avoid_: lock position, guide position, aim point (that is a spot in the finder 
 The console's whole procedure from a chosen target to a saved stack: GoTo, tracking, the focus check, centring the target on the imaging camera's sensor, and stacking subs until it is stopped.
 _Avoid_: session (that is the observing session), sequence, capture, job
 
+**Imaging plan**:
+An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest.
+_Avoid_: night plan, schedule, sequence, queue
+
+**Rest**:
+The direction where an imaging plan leaves the telescope at its end, toward the visible pole, with Track off, before sunrise.
+_Avoid_: park
+
 ### Equipment
 
 **Finder console**:

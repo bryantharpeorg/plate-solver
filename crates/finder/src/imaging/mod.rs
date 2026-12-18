@@ -8,6 +8,7 @@ pub mod calibration;
 pub mod fits;
 pub mod focus;
 pub mod frames;
+pub mod plan;
 pub mod preview;
 pub mod relation;
 pub mod routes;
