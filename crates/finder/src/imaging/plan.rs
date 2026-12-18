@@ -22,6 +22,8 @@ use crate::{session::Clock, targets};
 
 /// How often the plan reads its run and asks the rule.
 pub const POLL: Duration = Duration::from_secs(1);
+const STOP_MESSAGE: &str =
+    "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
@@ -181,6 +183,8 @@ pub struct ItemView {
     pub runs: u64,
     pub failures: u64,
     pub done: bool,
+    pub expected_s: f64,
+    pub short: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -235,6 +239,34 @@ pub struct Ended {
     pub rested: bool,
 }
 
+/// One projected run, including a run already in progress.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ExpectedRunView {
+    pub item: usize,
+    pub start: f64,
+    pub stacking_from: f64,
+    pub end: f64,
+    pub until: &'static str,
+}
+
+impl From<rule::ExpectedRun> for ExpectedRunView {
+    fn from(run: rule::ExpectedRun) -> Self {
+        Self {
+            item: run.item,
+            start: run.start,
+            stacking_from: run.stacking_from,
+            end: run.end,
+            until: run.until,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DiskView {
+    pub need_bytes: Option<u64>,
+    pub free_bytes: Option<u64>,
+}
+
 /// Progress of the one plan, including its last ending until it is started again.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlanView {
@@ -245,6 +277,8 @@ pub struct PlanView {
     pub rest: RestView,
     pub next: Option<NextView>,
     pub night: Option<NightView>,
+    pub expected: Vec<ExpectedRunView>,
+    pub disk: DiskView,
     pub alerts: Vec<Alert>,
     pub message: String,
     pub ended: Option<Ended>,
@@ -294,6 +328,8 @@ impl Item {
             runs: self.runs,
             failures: self.failures,
             done: rule::done(&self.progress),
+            expected_s: 0.0,
+            short: false,
         }
     }
 }
@@ -309,6 +345,8 @@ struct State {
     alerts: Vec<Alert>,
     message: String,
     ended: Option<Ended>,
+    stop_marked: bool,
+    stop_rest: Option<bool>,
 }
 
 impl State {
@@ -324,6 +362,8 @@ impl State {
             alerts: Vec::new(),
             message: "Imaging plan ready.".into(),
             ended: None,
+            stop_marked: false,
+            stop_rest: None,
         }
     }
 
@@ -482,6 +522,43 @@ impl Plan {
             .is_some_and(State::active)
     }
 
+    /// The plan's own stop: answer immediately while the task saves the run.
+    /// Repeated stops during an ending keep the original rest decision.
+    pub fn stop(&self, rest: bool) -> Option<PlanView> {
+        let mut inner = self.inner.lock().unwrap();
+        let state = inner.as_mut()?;
+        if matches!(state.state, "waiting" | "running" | "paused") {
+            state.stop_rest = Some(rest);
+            state.state = "resting";
+            state.next = None;
+        }
+        Some(self.make_view(state))
+    }
+
+    /// Mark the console's Stop until this plan ends. Starting again resets it.
+    /// The console itself halts the mount and the current run.
+    pub fn observer_stopped(&self) {
+        if let Some(state) = self.inner.lock().unwrap().as_mut() {
+            if state.active() {
+                state.stop_marked = true;
+            }
+        }
+    }
+
+    /// Only the current run's tracker pause permits the observer to turn Track on.
+    pub fn waiting_for_track(&self) -> bool {
+        let inner = self.inner.lock().unwrap();
+        let Some(current) = inner.as_ref().and_then(|state| state.current.as_ref()) else {
+            return false;
+        };
+        self.steps.run().is_some_and(|report| {
+            report.id == current.run
+                && report.ended.is_none()
+                && report.state == "paused_by_tracker"
+                && !self.steps.track_on()
+        })
+    }
+
     pub fn view(&self) -> Option<PlanView> {
         self.inner
             .lock()
@@ -491,29 +568,172 @@ impl Plan {
     }
 
     fn make_view(&self, state: &State) -> PlanView {
+        let now = self.clock.now();
         let (night, message) = if state.state == "ready" {
-            match self.steps.night(self.clock.now()) {
+            match self.steps.night(now) {
                 Ok(night) => (Some(night), state.message.clone()),
                 Err(words) => (None, words),
             }
         } else {
             (state.night, state.message.clone())
         };
+        let disk = self.steps.disk();
+        let mut progress: Vec<_> = state
+            .items
+            .iter()
+            .map(|item| item.progress.clone())
+            .collect();
+        if state.state == "ready" {
+            if let Some(night) = night {
+                for (item, progress) in state.items.iter().zip(&mut progress) {
+                    progress.spans = self.steps.spans(&item.request.target, now, night.end);
+                }
+            }
+        }
+        let mut current = state.current.clone();
+        let report = current
+            .as_ref()
+            .and_then(|current| self.steps.run().filter(|report| report.id == current.run));
+        if let (Some(current), Some(report)) = (&mut current, &report) {
+            current.stacking_since = report.stacking_since;
+            let item = &mut progress[current.item];
+            if let Some(since) = report.stacking_since {
+                let through = report.ended.as_ref().map_or(now, |end| end.at);
+                item.stacked_s += (through - since).max(0.0);
+            }
+            item.stacked_subs += report.stacked;
+        }
+        let mut items: Vec<_> = state.items.iter().map(Item::view).collect();
+        for (item, progress) in items.iter_mut().zip(&progress) {
+            item.stacked_s = progress.stacked_s;
+            item.stacked_subs = progress.stacked_subs;
+            item.done = rule::done(progress);
+        }
+        // Without an exposure, a sub-count share cannot be projected as spent:
+        // its run reaches set or dawn instead. Time shares remain computable.
+        let exposure_s = disk.exposure_s.filter(|s| s.is_finite() && *s > 0.0);
+        let exposure = exposure_s.unwrap_or(f64::MAX);
+        let expected = match night {
+            Some(night) => Self::expected(
+                &mut progress,
+                current.as_ref(),
+                report.as_ref(),
+                now,
+                night.end,
+                exposure,
+            ),
+            None => rule::Expected {
+                runs: Vec::new(),
+                stacked_s: vec![0.0; items.len()],
+                short: vec![false; items.len()],
+            },
+        };
+        for (index, item) in items.iter_mut().enumerate() {
+            item.expected_s = expected.stacked_s[index];
+            item.short = expected.short[index];
+        }
+        let need_bytes =
+            exposure_s
+                .zip(disk.sub_bytes)
+                .zip(disk.stack_bytes)
+                .map(|((exposure, sub), stack)| {
+                    rule::disk_need(&expected, &progress, exposure, sub, stack)
+                });
         PlanView {
             state: state.state,
             by: state.by,
-            items: state.items.iter().map(Item::view).collect(),
-            current: state.current.clone(),
+            items,
+            current,
             rest: RestView {
                 alt_deg: self.steps.lowest_alt_deg(),
                 az_deg: self.steps.rest_az_deg(),
             },
             next: state.next,
             night: night.map(NightView::from),
+            expected: expected
+                .runs
+                .into_iter()
+                .map(ExpectedRunView::from)
+                .collect(),
+            disk: DiskView {
+                need_bytes,
+                free_bytes: disk.free_bytes,
+            },
             alerts: state.alerts.clone(),
             message,
             ended: state.ended.clone(),
         }
+    }
+
+    /// Project the current run without adding another allowance, then ask the
+    /// same rule for the rest of the night. Only these copies gain progress.
+    fn expected(
+        items: &mut [rule::Item],
+        current: Option<&CurrentView>,
+        report: Option<&RunReport>,
+        now: f64,
+        night_end: f64,
+        exposure: f64,
+    ) -> rule::Expected {
+        let running = current
+            .zip(report)
+            .filter(|(_, report)| report.ended.is_none());
+        let mut first = None;
+        let mut from = now;
+        if let Some((current, report)) = running {
+            let item = &mut items[current.item];
+            let set = item
+                .spans
+                .iter()
+                .filter(|&&(a, b)| a <= current.started_at && current.started_at < b)
+                .map(|&(_, b)| b)
+                .min_by(f64::total_cmp)
+                .unwrap_or(now);
+            let stacking_from = report
+                .stacking_since
+                .unwrap_or((current.started_at + rule::ALLOWANCE_S).max(now));
+            let remaining = match item.share {
+                Share::Time(seconds) => (seconds - item.stacked_s).max(0.0),
+                Share::Subs(subs) => {
+                    let left = u64::from(subs).saturating_sub(item.stacked_subs);
+                    if left == 0 {
+                        0.0
+                    } else {
+                        left as f64 * exposure
+                    }
+                }
+                Share::UntilSet => f64::INFINITY,
+            };
+            let share_end = stacking_from.max(now) + remaining;
+            let end = share_end.min(set).min(night_end);
+            let until = if share_end <= set && share_end <= night_end {
+                "share"
+            } else if set <= night_end {
+                "set"
+            } else {
+                "dawn"
+            };
+            let seconds = (end - stacking_from.max(now)).max(0.0);
+            item.stacked_s += seconds;
+            item.stacked_subs = match (item.share, until) {
+                (Share::Subs(subs), "share") => u64::from(subs),
+                _ => item.stacked_subs + (seconds / exposure).floor() as u64,
+            };
+            item.failed_at = None;
+            first = Some(rule::ExpectedRun {
+                item: current.item,
+                start: current.started_at,
+                stacking_from,
+                end,
+                until,
+            });
+            from = end.max(now);
+        }
+        let mut expected = rule::expected(items, from, night_end, exposure);
+        if let Some(first) = first {
+            expected.runs.insert(0, first);
+        }
+        expected
     }
 }
 
@@ -524,6 +744,36 @@ struct PlanTask {
 }
 
 impl PlanTask {
+    fn stopped(&self) -> bool {
+        self.inner.lock().unwrap().as_ref().unwrap().stop_marked
+    }
+
+    async fn finish_requested(&self, late_start: bool) -> bool {
+        let request = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            if state.stop_marked {
+                Some(("stopped", STOP_MESSAGE, false))
+            } else {
+                state
+                    .stop_rest
+                    .map(|rest| ("plan_stopped", "The imaging plan was stopped.", rest))
+            }
+        };
+        if let Some((reason, message, rest)) = request {
+            self.finish(
+                reason,
+                message.into(),
+                rest,
+                late_start && reason == "stopped",
+            )
+            .await;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Read only the run whose id the plan's start answered. Returns true for an
     /// observer ending, after counting its progress just as for every other run.
     fn read_run(&self, asked: bool) -> bool {
@@ -557,6 +807,9 @@ impl PlanTask {
 
     async fn run(self) {
         loop {
+            if self.finish_requested(false).await {
+                return;
+            }
             let now = self.clock.now();
             let night_end = self
                 .inner
@@ -571,13 +824,24 @@ impl PlanTask {
                 self.finish(
                     "night_end",
                     "The imaging plan reached the night's end.".into(),
+                    true,
+                    false,
                 )
                 .await;
                 return;
             }
-            if self.read_run(false) {
-                self.finish("observer", "The observer ended the imaging run.".into())
-                    .await;
+            let observer = self.read_run(false);
+            if self.finish_requested(false).await {
+                return;
+            }
+            if observer {
+                self.finish(
+                    "observer",
+                    "The observer ended the imaging run.".into(),
+                    true,
+                    false,
+                )
+                .await;
                 return;
             }
             if !self.has_current() {
@@ -609,10 +873,24 @@ impl PlanTask {
                                         stacking_since: None,
                                         started_at: now,
                                     });
+                                // A start can read its own Stop generation after
+                                // the console's Stop. Halt that newly started run
+                                // and Track even though the mark is already set.
+                                if self.finish_requested(true).await {
+                                    return;
+                                }
                             }
                             Err(words) => {
-                                self.finish("refused", format!("Imaging run refused: {words}"))
-                                    .await;
+                                if self.finish_requested(false).await {
+                                    return;
+                                }
+                                self.finish(
+                                    "refused",
+                                    format!("Imaging run refused: {words}"),
+                                    true,
+                                    false,
+                                )
+                                .await;
                                 return;
                             }
                         }
@@ -621,7 +899,7 @@ impl PlanTask {
                         self.inner.lock().unwrap().as_mut().unwrap().waiting(at);
                     }
                     rule::Next::End => {
-                        self.finish("done", "The imaging plan is done.".into())
+                        self.finish("done", "The imaging plan is done.".into(), true, false)
                             .await;
                         return;
                     }
@@ -631,7 +909,7 @@ impl PlanTask {
         }
     }
 
-    async fn finish(&self, reason: &str, message: String) {
+    async fn finish(&self, reason: &str, message: String, rest: bool, late_start: bool) {
         {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
@@ -640,11 +918,20 @@ impl PlanTask {
             state.message = message.clone();
         }
         self.read_run(true);
-        if self.has_current() {
-            // Bound the stop call as well as the wait: a real stop can itself
-            // wait for the stack to save. Track off follows the save or timeout.
-            let _ = time::timeout(Duration::from_secs(30), async {
-                self.steps.stop_run().await;
+        if late_start || self.has_current() {
+            // Bound the stop call and save together. A console Stop already
+            // stopped an established run; only a start answering after the Stop
+            // needs an additional stop_run and Track off.
+            let deadline = time::Instant::now() + Duration::from_secs(30);
+            if late_start || !self.stopped() {
+                let _ = time::timeout_at(deadline, self.steps.stop_run()).await;
+            }
+            if late_start {
+                // The save timeout must never swallow this stop: Track can
+                // have started after the observer's original Stop.
+                self.steps.track_off().await;
+            }
+            let _ = time::timeout_at(deadline, async {
                 loop {
                     self.read_run(true);
                     if !self.has_current() {
@@ -656,18 +943,50 @@ impl PlanTask {
             .await;
             self.read_run(true);
         }
-        self.steps.track_off().await;
+        if !self.stopped() {
+            self.steps.track_off().await;
+        }
+        // Read the generation BEFORE the mark: a Stop between this check and
+        // rest is then refused by rest_since, including while it awaits axes.
         let since = self.steps.stop_count();
-        let rested = self
-            .steps
-            .rest(since, self.steps.lowest_alt_deg(), self.steps.rest_az_deg())
-            .await
-            .is_ok();
-        let _ = self.steps.cooler_off().await;
+        let rested = if rest && !self.stopped() {
+            self.steps
+                .rest(since, self.steps.lowest_alt_deg(), self.steps.rest_az_deg())
+                .await
+                .is_ok()
+                && !self.stopped()
+        } else {
+            false
+        };
+        let cooler_asked = rest || self.stopped();
+        if cooler_asked {
+            let _ = self.steps.cooler_off().await;
+        }
+        if !self.record_end(reason, &message, rested, cooler_asked) {
+            // A Stop can arrive between a no-rest ending's cooler check and
+            // committing `ended`. The state lock makes that final mark count.
+            let _ = self.steps.cooler_off().await;
+            self.record_end(reason, &message, rested, true);
+        }
+    }
+
+    /// Commit the ending under the same lock that marks Stop. False asks the
+    /// caller to turn the cooler off before releasing the plan's active state.
+    fn record_end(&self, reason: &str, message: &str, rested: bool, cooler_asked: bool) -> bool {
         let at = self.clock.now();
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut().unwrap();
+        if state.stop_marked && !cooler_asked {
+            return false;
+        }
+        let rested = rested && !state.stop_marked;
+        let message = if state.stop_marked && reason != "stopped" {
+            format!("{message} Cap the tube before sunrise.")
+        } else {
+            message.into()
+        };
         state.state = "ended";
+        state.message = message.clone();
         state.current = None;
         state.ended = Some(Ended {
             reason: reason.into(),
@@ -680,5 +999,6 @@ impl PlanTask {
             at,
             message,
         });
+        true
     }
 }
