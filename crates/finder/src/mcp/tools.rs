@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use crate::api;
 use crate::imaging::calibration::service::{CalibrationView, DarksRequest, FlatsRequest};
+use crate::imaging::plan;
 use crate::imaging::routes::SteeringEdit;
 use crate::imaging::run::{By, RunRequest};
 use crate::imaging::stack::{display, service::StartRequest};
@@ -61,6 +62,44 @@ struct GotoArguments {
 #[serde(deny_unknown_fields)]
 struct ImagingRunContinueArguments {
     anyway: bool,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+struct SetImagingPlanArguments {
+    /// The plan's targets, each with its share.
+    items: Vec<PlanItemArguments>,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+struct PlanItemArguments {
+    /// A catalog id or a planet's name.
+    target: String,
+    duration_s: Option<f64>,
+    until_set: Option<bool>,
+    subs: Option<u32>,
+    keep_subs: Option<bool>,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(
+    dead_code,
+    reason = "schema only; the route's words parse the arguments"
+)]
+struct StartImagingPlanArguments {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    anyway: bool,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(
+    dead_code,
+    reason = "schema only; the route's words parse the arguments"
+)]
+struct StopImagingPlanArguments {
+    /// Whether to rest the telescope; ask the observer first.
+    rest: bool,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -524,6 +563,36 @@ impl Console {
             .steps
             .into_iter()
             .filter(|step| step.state == "not_done" && needed.contains(&step.id))
+            .map(|step| {
+                json!({"step": step.id, "words": step.reason, "unavailable": step.unavailable})
+            })
+            .collect();
+        (!warnings.is_empty()).then(|| json!({"started": false, "warnings": warnings}))
+    }
+
+    /// The plan start's own checklist check (FR-033): after the plan's own
+    /// refusals, the steps it needs are asked once. Read eligibility; never
+    /// start to discover it.
+    async fn plan_setup_warning(&self, anyway: bool) -> Option<Value> {
+        if anyway || self.state.session().setup_record().kind.is_none() {
+            return None;
+        }
+        let plan = self.state.imaging_plan()?;
+        if plan.view().is_none() || plan.active() {
+            return None;
+        }
+        let steps = crate::imaging::plan::console::steps(&self.state);
+        if steps.busy().is_some() || steps.night(self.state.clock.now()).is_err() {
+            return None;
+        }
+        use crate::setup::StepId::{DarksFlats, ImagingFocus, LineUp};
+        let warnings: Vec<_> = crate::setup::checklist(&self.state)
+            .await
+            .steps
+            .into_iter()
+            .filter(|step| {
+                step.state == "not_done" && matches!(step.id, ImagingFocus | LineUp | DarksFlats)
+            })
             .map(|step| {
                 json!({"step": step.id, "words": step.reason, "unavailable": step.unavailable})
             })
@@ -1655,6 +1724,110 @@ impl Console {
     async fn get_imaging_run(&self) -> CallToolResult {
         let run = self.state.imaging_runner().and_then(|runner| runner.view());
         field_result("run", serde_json::to_value(run).expect("imaging run JSON"))
+    }
+
+    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id or a planet's name with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<SetImagingPlanArguments>().expect("imaging plan set schema"),
+        output_schema = object_schema())]
+    async fn set_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
+        let result: Result<Value, String> = async {
+            self.state.limit_move()?;
+            let items = plan::validate(&Value::Object(arguments.clone()))?;
+            let plan = self
+                .state
+                .imaging_plan()
+                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
+            let view = plan.set(items).map_err(|refusal| refusal.message)?;
+            Ok(json!({"plan": view}))
+        }
+        .await;
+        self.log_start("set_imaging_plan", &Value::Object(arguments), &result);
+        match result {
+            Ok(value) => field_result("plan", value["plan"].clone()),
+            Err(reason) => CallToolResult::error(vec![ContentBlock::text(reason)]),
+        }
+    }
+
+    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<StartImagingPlanArguments>().expect("imaging plan start schema"),
+        output_schema = object_schema())]
+    async fn start_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
+        let result: Result<Value, String> = async {
+            self.state.limit_move()?;
+            let anyway = anyway(&arguments)?;
+            let mut route_body = arguments.clone();
+            route_body.remove("anyway");
+            if let Some(key) = route_body.keys().next() {
+                return Err(format!("unknown key {key}"));
+            }
+            let plan = self
+                .state
+                .imaging_plan()
+                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
+            if let Some(warning) = self.plan_setup_warning(anyway).await {
+                return Ok(warning);
+            }
+            let view = plan
+                .start(By::Mcp)
+                .await
+                .map_err(|refusal| refusal.message)?;
+            Ok(json!({"plan": view}))
+        }
+        .await;
+        self.log_start("start_imaging_plan", &Value::Object(arguments), &result);
+        match result {
+            Ok(value) => match value.get("plan") {
+                Some(plan) => field_result("plan", plan.clone()),
+                None => CallToolResult::structured(value),
+            },
+            Err(reason) => CallToolResult::error(vec![ContentBlock::text(reason)]),
+        }
+    }
+
+    #[tool(description = "Stop the imaging plan, as POST /api/imaging/plan/stop does: rest must be true or false, and must be given; ask the observer whether to rest the telescope before calling. When the plan's rest_at_end is false the observer chose no rest, so send rest false unless the observer asks for the rest. Answers the plan's view at once. It is logged and never rate-limited. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<StopImagingPlanArguments>().expect("imaging plan stop schema"),
+        output_schema = object_schema())]
+    async fn stop_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
+        let result: Result<Value, String> = (|| {
+            let rest = arguments
+                .get("rest")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| "rest must be true or false".to_owned())?;
+            if let Some(key) = arguments.keys().find(|key| *key != "rest") {
+                return Err(format!("unknown key {key}"));
+            }
+            let plan = self
+                .state
+                .imaging_plan()
+                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
+            Ok(json!({"plan": plan.stop(rest)}))
+        })();
+        self.state.log_call(
+            "stop_imaging_plan",
+            &Value::Object(arguments),
+            result.as_ref().map_err(String::as_str),
+        );
+        match result {
+            Ok(value) => field_result("plan", value["plan"].clone()),
+            Err(reason) => CallToolResult::error(vec![ContentBlock::text(reason)]),
+        }
+    }
+
+    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn get_imaging_plan(&self) -> CallToolResult {
+        let result = self
+            .state
+            .imaging_plan()
+            .ok_or_else(|| "this console runs no imaging plan".to_owned())
+            .map(|plan| plan.view());
+        match result {
+            Ok(view) => field_result(
+                "plan",
+                serde_json::to_value(view).expect("imaging plan JSON"),
+            ),
+            Err(reason) => CallToolResult::error(vec![ContentBlock::text(reason)]),
+        }
     }
 
     #[tool(description = "Read the setup checklist, as GET /api/setup does: the session kind, its steps in order, each with its state (done, not_done or skipped), reason, what is unavailable without it and any result kept from an earlier night, the next step, the counts and the named resets. With no kind set it lists no steps and needs_kind is true.",

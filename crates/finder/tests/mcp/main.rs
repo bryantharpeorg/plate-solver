@@ -17,6 +17,7 @@ mod imaging;
 mod imaging_align;
 mod imaging_focus;
 mod imaging_focus_star;
+mod imaging_plan;
 mod imaging_preview_frames;
 mod imaging_run;
 mod imaging_solve;
