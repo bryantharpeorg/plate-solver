@@ -409,3 +409,155 @@ fn scenario_20_glossary_defines_imaging_plan_and_rest_in_place() {
         .lines()
         .any(|line| line.starts_with("_Avoid_:") && line.contains("park")));
 }
+
+#[test]
+fn spans_sample_the_bounds_and_never_miss_a_300_second_span() {
+    // Record samples of an always-down function: no bisection is needed.
+    let samples = std::cell::RefCell::new(Vec::new());
+    assert!(rule::spans(
+        |time| {
+            samples.borrow_mut().push(time);
+            0.0
+        },
+        7.0,
+        192.0,
+        15.0
+    )
+    .is_empty());
+    assert_eq!(*samples.borrow(), vec![7.0, 67.0, 127.0, 187.0, 192.0]);
+    // Each possible integral phase relative to the 60 s sample spacing.
+    for rise in 1..=60 {
+        let rise = f64::from(rise);
+        let spans = rule::spans(|time| 165.0 - (time - rise - 150.0).abs(), 0.0, 600.0, 15.0);
+        assert_eq!(spans.len(), 1);
+        near(spans[0].0, rise, 1.0);
+        near(spans[0].1, rise + 300.0, 1.0);
+    }
+    assert_eq!(rule::spans(|_| 15.0, 7.0, 192.0, 15.0), vec![(7.0, 192.0)]);
+}
+
+#[test]
+fn expected_sub_shares_use_the_exposure_and_spend_exactly_the_sub_count() {
+    let mut sub_item = item(Share::Subs(200), T, T + 5000.0);
+    sub_item.stacked_subs = 50;
+    sub_item.stacked_s = 500.0;
+    let expected = rule::expected(&[sub_item], T, T + 36_000.0, 10.0);
+    assert_eq!(expected.runs.len(), 1);
+    assert_eq!(expected.runs[0].end, T + 1740.0); // 240 + 150 × 10
+    assert_eq!(expected.runs[0].until, "share");
+    assert_eq!(expected.stacked_s, vec![2000.0]);
+    assert_eq!(expected.short, vec![false]);
+
+    // Unix timestamps round 0.3 s slightly down; that must not leave one sub
+    // behind and create another run with another 240 s allowance.
+    let expected = rule::expected(&[item(Share::Subs(3), T, T + 5000.0)], T, T + 36_000.0, 0.1);
+    assert_eq!(expected.runs.len(), 1);
+    near(expected.runs[0].end, T + 240.3, 0.000_001);
+    assert_eq!(expected.short, vec![false]);
+}
+
+#[test]
+fn expected_waits_and_names_share_set_and_dawn_in_tie_order() {
+    for (share, set, night_end, until) in [
+        (Share::Time(3600.0), T + 5640.0, T + 5640.0, "share"),
+        (Share::UntilSet, T + 5640.0, T + 5640.0, "set"),
+        (Share::UntilSet, T + 6000.0, T + 5640.0, "dawn"),
+    ] {
+        let expected = rule::expected(&[item(share, T + 1800.0, set)], T, night_end, 10.0);
+        assert_eq!(expected.runs.len(), 1);
+        let run = &expected.runs[0];
+        assert_eq!(
+            (run.start, run.stacking_from, run.end, run.until),
+            (T + 1800.0, T + 2040.0, T + 5640.0, until)
+        );
+        assert_eq!(expected.stacked_s, vec![3600.0]);
+        assert_eq!(expected.short, vec![false]);
+    }
+    let expected = rule::expected(
+        &[item(Share::UntilSet, T + 6000.0, T + 7000.0)],
+        T,
+        T + 5000.0,
+        10.0,
+    );
+    assert!(expected.runs.is_empty());
+    assert_eq!(expected.stacked_s, vec![0.0]);
+    assert_eq!(expected.short, vec![true]);
+}
+
+#[test]
+fn disk_rounds_each_run_up_and_keeps_only_the_largest_temporary_run() {
+    let mut items = vec![
+        item(Share::UntilSet, T, T + 541.0),
+        item(Share::UntilSet, T + 600.0, T + 1151.0),
+    ];
+    items[0].spans.push((T + 1200.0, T + 1761.0));
+    items[1].keep_subs = false;
+    let expected = rule::expected(&items, T, T + 2000.0, 10.0);
+    assert_eq!(expected.runs.len(), 3);
+    // Run stacking is 301, 311, 321 seconds: 31, 32, 33 subs rounded up.
+    // Three stacks, 31 + 33 kept subs, and 32 temporary subs.
+    assert_eq!(rule::disk_need(&expected, &items, 10.0, 100, 1000), 12_600);
+    items[0].keep_subs = false;
+    assert_eq!(rule::disk_need(&expected, &items, 10.0, 100, 1000), 6300);
+    let empty = rule::expected(&[], T, T + 2000.0, 10.0);
+    assert_eq!(rule::disk_need(&empty, &[], 10.0, 100, 1000), 0);
+}
+
+#[test]
+fn validation_keeps_typed_aliases_and_planets_and_rejects_wrong_value_kinds() {
+    let items = plan::validate(&json!({"items":[
+        {"target":"ngc1976","duration_s":300},
+        {"target":"jupiter","until_set":true},
+        {"target":"M42","duration_s":43200},
+        {"target":"M45","subs":100000}
+    ]}))
+    .unwrap();
+    assert_eq!((&*items[0].target, &*items[0].name), ("ngc1976", "M42"));
+    assert_eq!((&*items[1].target, &*items[1].name), ("jupiter", "Jupiter"));
+    assert_eq!(
+        plan::validate(&json!({"items":vec![json!({"target":"M42","subs":1}); 20]}))
+            .unwrap()
+            .len(),
+        20
+    );
+    for body in [
+        Value::Null,
+        json!([]),
+        json!({"items":null}),
+        json!({"items":{}}),
+    ] {
+        refused(body, "items must be a list of at most 20 targets");
+    }
+    refused(
+        json!({"items":[{}]}),
+        "target must be a catalog id or a planet's name",
+    );
+    for value in [Value::Null, json!(true), json!("300")] {
+        refused(
+            json!({"items":[{"target":"M42","duration_s":value}]}),
+            "duration_s must be from 300 to 43200",
+        );
+    }
+    for value in [
+        Value::Null,
+        json!(-1),
+        json!(1.5),
+        json!(100001),
+        json!("2"),
+    ] {
+        refused(
+            json!({"items":[{"target":"M42","subs":value}]}),
+            "subs must be from 1 to 100000",
+        );
+    }
+    for value in [Value::Null, json!(1), json!("true")] {
+        refused(
+            json!({"items":[{"target":"M42","until_set":value}]}),
+            "until_set must be true",
+        );
+    }
+    refused(
+        json!({"items":[{"target":"M42","subs":1,"keep_subs":"true"}]}),
+        "keep_subs must be a boolean",
+    );
+}
