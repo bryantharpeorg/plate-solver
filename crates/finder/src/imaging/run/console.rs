@@ -308,6 +308,7 @@ impl MountSteps for ConsoleMount {
             let tool = match by {
                 By::Page => "imaging_run",
                 By::Mcp => "start_imaging_run",
+                By::Plan => "imaging_plan",
             };
             let asked = api::start_motion(&self.state, by.as_str(), tool, || {
                 api::start_tracking(&self.state)
@@ -316,7 +317,7 @@ impl MountSteps for ConsoleMount {
             self.memory.lock().unwrap().repointing = false;
             // Stop wins even when Track itself refused because that Stop raced its start.
             if self.stopped() {
-                api::stop(&self.state).await;
+                api::halt(&self.state).await;
                 return Err(Failure::Stopped);
             }
             asked.map_err(|error| Failure::Mount(error.message))
@@ -325,7 +326,7 @@ impl MountSteps for ConsoleMount {
 
     fn stop(&self) -> StepFuture<'_, ()> {
         Box::pin(async move {
-            api::stop(&self.state).await;
+            api::halt(&self.state).await;
         })
     }
 

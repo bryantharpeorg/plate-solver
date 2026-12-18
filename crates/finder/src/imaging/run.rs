@@ -74,6 +74,7 @@ pub type StepFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub enum By {
     Page,
     Mcp,
+    Plan,
 }
 
 impl By {
@@ -81,6 +82,7 @@ impl By {
         match self {
             Self::Page => "page",
             Self::Mcp => "mcp",
+            Self::Plan => "plan",
         }
     }
 }

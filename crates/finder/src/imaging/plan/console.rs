@@ -1,1 +1,243 @@
 //! The console's parts for the imaging plan (US5).
+
+use std::sync::Arc;
+
+use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
+use crate::{
+    api,
+    goto::REACH_MARGIN_DEG,
+    imaging::{run, SettingsEdit},
+    session::SessionEdit,
+    targets, AppState,
+};
+
+/// Build before keeping the plan in AppState, so its parts retain no plan.
+pub fn steps(state: &AppState) -> Arc<dyn PlanSteps> {
+    Arc::new(ConsoleSteps {
+        state: state.clone(),
+    })
+}
+
+struct ConsoleSteps {
+    state: AppState,
+}
+
+impl PlanSteps for ConsoleSteps {
+    fn night(&self, now: f64) -> Result<rule::Night, String> {
+        let site = self
+            .state
+            .session()
+            .snapshot(now)
+            .site
+            .ok_or("a site is needed")?;
+        rule::night(site.lat_deg, site.lon_deg, now)
+    }
+
+    fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
+        let session = self.state.session().snapshot(self.state.clock.now());
+        match (targets::find(target), session.site) {
+            (Some(target), Some(site)) => rule::target_spans(
+                target,
+                site,
+                session.min_alt_deg + REACH_MARGIN_DEG,
+                from,
+                to,
+            ),
+            _ => Vec::new(),
+        }
+    }
+
+    fn lowest_alt_deg(&self) -> f64 {
+        self.state
+            .session()
+            .snapshot(self.state.clock.now())
+            .min_alt_deg
+            + REACH_MARGIN_DEG
+    }
+
+    fn busy(&self) -> Option<String> {
+        if self
+            .state
+            .imaging_runner()
+            .and_then(|runner| runner.view())
+            .is_some_and(|run| run.ended.is_none())
+        {
+            return Some("an imaging run is running: stop it first".into());
+        }
+        let goto_running = self
+            .state
+            .goto()
+            .and_then(|goto| goto.progress())
+            .is_some_and(|goto| matches!(goto.state, "slewing" | "solving" | "correcting"));
+        let direct_running = self
+            .state
+            .axis_move
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|motion| motion.state == "moving");
+        let second_sync_running = self
+            .state
+            .second_sync
+            .lock()
+            .unwrap()
+            .watch
+            .as_ref()
+            .is_some_and(|watch| !watch.is_finished());
+        if goto_running || direct_running || second_sync_running {
+            return Some("the mount is moving: stop it first".into());
+        }
+        self.state
+            .imaging()
+            .and_then(|imaging| imaging.holder())
+            .map(|holder| format!("the imaging camera is held by {holder}"))
+    }
+
+    fn start(&self, target: &str, request: RunRequest) -> StepFuture<'_, Result<String, String>> {
+        let target = target.to_owned();
+        Box::pin(async move {
+            api::edit_session_unguarded(
+                &self.state,
+                SessionEdit {
+                    target: Some(Some(target)),
+                    ..SessionEdit::default()
+                },
+            )
+            .map_err(|error| error.message)?;
+            let runner = self
+                .state
+                .imaging_runner()
+                .ok_or("this console runs no imaging runs")?;
+            let mut id = None;
+            api::start_motion(&self.state, "plan", "imaging_plan", || async {
+                let view = runner
+                    .start(request, run::By::Plan)
+                    .await
+                    .map_err(|refusal| api::ApiError::new(refusal.status, refusal.message))?;
+                id = Some(view.id);
+                Ok(())
+            })
+            .await
+            .map_err(|error| error.message)?;
+            Ok(id.expect("a successful run start answers its id"))
+        })
+    }
+
+    fn run(&self) -> Option<RunReport> {
+        let view = self.state.imaging_runner()?.view()?;
+        Some(RunReport {
+            id: view.id,
+            state: view.state.into(),
+            stacking_since: view.stacking_since,
+            stacked: view.subs.stacked,
+            pause_ends_at: view.pause_ends_at,
+            ended: view.ended.map(|ended| RunEnd {
+                reason: ended.reason.into(),
+                at: ended.at,
+                saved: ended.saved,
+            }),
+        })
+    }
+
+    fn stop_run(&self) -> StepFuture<'_, ()> {
+        Box::pin(async move {
+            if let Some(runner) = self.state.imaging_runner() {
+                runner.stop().await;
+            }
+        })
+    }
+
+    fn go_anyway(&self) -> Result<(), String> {
+        self.state
+            .imaging_runner()
+            .ok_or("this console runs no imaging runs")?
+            .resume(true)
+            .map(|_| ())
+            .map_err(|refusal| refusal.message)
+    }
+
+    fn track_on(&self) -> bool {
+        self.state
+            .session()
+            .snapshot(self.state.clock.now())
+            .track
+            .is_some_and(|track| track.state != "off")
+    }
+
+    fn track_off(&self) -> StepFuture<'_, ()> {
+        Box::pin(async move {
+            api::halt(&self.state).await;
+        })
+    }
+
+    fn stop_count(&self) -> u64 {
+        self.state.goto().map_or(0, |goto| goto.stop_count())
+    }
+
+    fn rest(&self, since: u64, alt_deg: f64, az_deg: f64) -> StepFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            self.state
+                .goto()
+                .ok_or("no mount is connected")?
+                .rest_since(since, alt_deg, az_deg)
+                .await
+        })
+    }
+
+    fn rest_az_deg(&self) -> f64 {
+        if self
+            .state
+            .session()
+            .snapshot(self.state.clock.now())
+            .site
+            .is_some_and(|site| site.lat_deg < 0.0)
+        {
+            180.0
+        } else {
+            0.0
+        }
+    }
+
+    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            let Some(imaging) = self.state.imaging() else {
+                return Ok(());
+            };
+            let view = imaging.view();
+            if view.camera.is_some_and(|camera| camera.cooler)
+                && view.settings.is_some_and(|settings| settings.cooler_on)
+            {
+                imaging
+                    .set(SettingsEdit {
+                        cooler_on: Some(false),
+                        ..SettingsEdit::default()
+                    })
+                    .await
+                    .map_err(|refusal| refusal.message)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn disk(&self) -> Disk {
+        let imaging = self.state.imaging();
+        let view = imaging.as_ref().map(|imaging| imaging.view());
+        let settings = view.as_ref().and_then(|view| view.settings.as_ref());
+        let sensor = view
+            .as_ref()
+            .and_then(|view| view.camera.as_ref())
+            .zip(settings);
+        Disk {
+            exposure_s: settings.map(|settings| settings.exposure_ms / 1000.0),
+            sub_bytes: sensor.map(|(camera, settings)| {
+                rule::sub_bytes(camera.width, camera.height, settings.binning)
+            }),
+            stack_bytes: sensor.map(|(camera, settings)| {
+                run::console::reserve_bytes(camera.width, camera.height, settings.binning)
+            }),
+            free_bytes: imaging
+                .and_then(|imaging| rustix::fs::statvfs(imaging.root()).ok())
+                .map(|space| space.f_bavail.saturating_mul(space.f_frsize)),
+        }
+    }
+}

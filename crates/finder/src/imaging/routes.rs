@@ -16,6 +16,7 @@ use crate::{
         align::AlignAsk,
         calibration::service::{CalibrationView, DarksRequest, FlatsRequest},
         focus::run::{FocusAsk, PickAsk},
+        plan::{self, Plan, PlanView},
         run::{By, RunRequest, Runner},
         stack::service::StartRequest,
         steering::{rate_share_checked, smear_checked, step_share_checked},
@@ -47,6 +48,9 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/steering", put(put_steering))
         .route("/api/imaging/run", post(start_run).delete(stop_run))
         .route("/api/imaging/run/continue", post(continue_run))
+        .route("/api/imaging/plan", get(get_plan).put(put_plan))
+        .route("/api/imaging/plan/start", post(start_plan))
+        .route("/api/imaging/plan/stop", post(stop_plan))
 }
 
 /// A partial edit of the run-only steering settings. Present nulls are refused.
@@ -473,6 +477,71 @@ fn imaging_runner(state: &AppState) -> Result<std::sync::Arc<Runner>, ApiError> 
     state
         .imaging_runner()
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "this console runs no imaging runs"))
+}
+
+fn imaging_plan(state: &AppState) -> Result<std::sync::Arc<Plan>, ApiError> {
+    state
+        .imaging_plan()
+        .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "this console runs no imaging plan"))
+}
+
+async fn get_plan(State(state): State<AppState>) -> Result<Json<Option<PlanView>>, ApiError> {
+    Ok(Json(imaging_plan(&state)?.view()))
+}
+
+async fn put_plan(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    body: Result<Json<serde_json::Value>, JsonRejection>,
+) -> Result<Json<Option<PlanView>>, ApiError> {
+    let plan = imaging_plan(&state)?;
+    let items = plan::validate(&sim_json(body)?)
+        .map_err(|words| ApiError::new(StatusCode::BAD_REQUEST, words))?;
+    plan.set(items)
+        .map(Json)
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))
+}
+
+async fn start_plan(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    body: Result<Json<serde_json::Map<String, serde_json::Value>>, JsonRejection>,
+) -> Result<Json<PlanView>, ApiError> {
+    let plan = imaging_plan(&state)?;
+    let body = sim_json(body)?;
+    if let Some(key) = body.keys().next() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            format!("unknown key {key}"),
+        ));
+    }
+    plan.start(By::Page)
+        .await
+        .map(Json)
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))
+}
+
+async fn stop_plan(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    body: Result<Json<serde_json::Value>, JsonRejection>,
+) -> Result<Json<Option<PlanView>>, ApiError> {
+    let plan = imaging_plan(&state)?;
+    let body = sim_json(body)?;
+    let rest = body
+        .get("rest")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "rest must be true or false"))?;
+    if let Some(key) = body
+        .as_object()
+        .and_then(|body| body.keys().find(|key| *key != "rest"))
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            format!("unknown key {key}"),
+        ));
+    }
+    Ok(Json(plan.stop(rest)))
 }
 
 async fn start_run(

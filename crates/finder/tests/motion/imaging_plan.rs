@@ -224,8 +224,6 @@ async fn start_sets_session_target_and_asks_the_run_to_point() {
     let session = rig.ok("GET", "/api/session", Value::Null).await;
     assert_eq!(session["target"]["messier"], current["current"]["target"]);
     assert!(rig.script.calls().contains(&"mount.point plan".into()));
-    assert_eq!(session["motion"]["by"], "plan");
-    assert_eq!(session["motion"]["tool"], "imaging_plan");
     assert_eq!(
         rig.state.imaging_runner().unwrap().view().unwrap().by,
         "plan"
@@ -233,6 +231,20 @@ async fn start_sets_session_target_and_asks_the_run_to_point() {
     rig.ok("POST", "/api/stop", Value::Null).await;
     rig.script.set_mount(MountState::Ended(Ending::Stopped));
     rig.ended(2.0, "stopped", false).await;
+    let run = rig.state.imaging_runner().unwrap().view().unwrap();
+    let record: Value = serde_json::from_slice(
+        &std::fs::read(
+            rig.state
+                .imaging()
+                .unwrap()
+                .root()
+                .join(run.folder.unwrap())
+                .join("run.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["by"], "plan");
 }
 
 // S5: observer Stop marks the plan, and no rest follows the run's acknowledgement.
@@ -242,10 +254,234 @@ async fn observer_stop_ends_without_moving_again() {
     rig.set().await;
     rig.start().await;
     rig.current().await;
+    rig.mount.rate(Axis::Azimuth, 1.0).await;
+    rig.tick().await;
+    assert!(
+        !rig.stationary().await,
+        "negative control: the axis must be moving before Stop"
+    );
     rig.ok("POST", "/api/stop", Value::Null).await;
     rig.script.set_mount(MountState::Ended(Ending::Stopped));
     rig.ended(2.0, "stopped", false).await;
     rig.still_for_minute().await;
+}
+
+// FR-028/029: the real run's mount stop must leave the plan's observer mark alone.
+// The same plan still reaches its normal, rested ending after that internal halt.
+#[tokio::test(start_paused = true)]
+async fn runs_own_mount_stop_does_not_mark_observer_stop() {
+    let rig = Rig::new().await;
+    rig.second().await;
+    rig.ok(
+        "PUT",
+        PLAN,
+        json!({"items":[{"target":"M42","until_set":true}]}),
+    )
+    .await;
+    rig.start().await;
+    rig.current().await;
+    finder::imaging::run::console::mount(&rig.state)
+        .stop()
+        .await;
+    for _ in 0..20 {
+        rig.tick().await;
+        assert_eq!(rig.plan().await["state"], "running");
+    }
+    rig.script.set_mount(MountState::Ended(Ending::TooLow));
+    rig.ended(120.0, "done", true).await;
+    rig.rested().await;
+}
+
+// FR-028: a plan run's own re-point starts real Track with the plan's tool word.
+#[tokio::test(start_paused = true)]
+async fn plan_repoint_keeps_plan_motion_attribution() {
+    use finder::imaging::run::{console, By};
+
+    let rig = Rig::new().await;
+    rig.second().await;
+    let mount = console::mount(&rig.state);
+    mount.target().unwrap();
+    mount.point(By::Plan).await.unwrap();
+    mount.repoint().await.unwrap();
+    let session = rig.ok("GET", "/api/session", Value::Null).await;
+    assert_eq!(session["motion"]["by"], "plan");
+    assert_eq!(session["motion"]["tool"], "imaging_plan");
+    mount.stop().await;
+}
+
+// FR-028: the console's parts hand the exact Stop generation to GoTo's rest.
+#[tokio::test(start_paused = true)]
+async fn rest_with_an_old_stop_count_refuses_without_moving() {
+    let rig = Rig::new().await;
+    rig.second().await;
+    let parts = finder::imaging::plan::console::steps(&rig.state);
+    let before = rig.axes().await;
+    let since = parts.stop_count();
+    rig.ok("POST", "/api/stop", Value::Null).await;
+    assert_ne!(parts.stop_count(), since);
+    assert_eq!(
+        parts.rest(since, 16.0, 0.0).await,
+        Err("the observer stopped it".into())
+    );
+    rig.unchanged_for_minute(before).await;
+}
+
+// FR-028: a retained ended run is not busy; focus pauses resume through Runner.
+#[tokio::test(start_paused = true)]
+async fn parts_report_runs_resume_focus_and_refuse_busy_starts() {
+    use finder::imaging::run::{By, FocusCheck, RunRequest, Unit, Verdict};
+
+    let rig = Rig::new().await;
+    rig.set().await;
+    let parts = finder::imaging::plan::console::steps(&rig.state);
+    assert_eq!(parts.busy(), None);
+    rig.script.push_focus(Ok(FocusCheck {
+        verdict: Verdict::ClearlyOut,
+        reading: Some(9.8),
+        record: Some(3.1),
+        unit: Unit::Arcsec,
+    }));
+    let runner = rig.state.imaging_runner().unwrap();
+    let started = runner.start(RunRequest::default(), By::Page).await.unwrap();
+    let until = rig.now() + 2.0;
+    while parts.run().unwrap().state != "focus_pause" {
+        assert!(rig.now() < until);
+        rig.tick().await;
+    }
+    let paused = parts.run().unwrap();
+    assert_eq!(paused.id, started.id);
+    assert!(paused.pause_ends_at.is_some());
+    assert!(paused.ended.is_none());
+    let (status, error) = rig.send("POST", START, json!({})).await;
+    assert_eq!(status, 409);
+    assert_eq!(error["error"], "an imaging run is running: stop it first");
+    assert_eq!(rig.plan().await["state"], "ready");
+    parts.go_anyway().unwrap();
+    let until = rig.now() + 2.0;
+    while parts.run().unwrap().state != "stacking" {
+        assert!(rig.now() < until);
+        rig.tick().await;
+    }
+    assert_eq!(
+        rig.script
+            .calls()
+            .iter()
+            .filter(|call| *call == "focus.check")
+            .count(),
+        1
+    );
+    rig.script.set_stack(7, &[], false);
+    let until = rig.now() + 2.0;
+    while parts.run().unwrap().stacked != 7 {
+        assert!(rig.now() < until);
+        rig.tick().await;
+    }
+    let stacking = parts.run().unwrap();
+    assert_eq!(stacking.stacked, 7);
+    assert!(stacking.stacking_since.is_some());
+    parts.stop_run().await;
+    let ended = parts.run().unwrap().ended.unwrap();
+    assert_eq!(ended.reason, "stopped");
+    assert!(ended.saved);
+    assert!((ended.at - rig.now()).abs() <= 0.1);
+    assert_eq!(parts.busy(), None);
+    rig.ok("POST", "/api/goto", Value::Null).await;
+    let (status, error) = rig.send("POST", START, json!({})).await;
+    assert_eq!(status, 409);
+    assert_eq!(error["error"], "the mount is moving: stop it first");
+    rig.ok("POST", "/api/stop", Value::Null).await;
+}
+
+// FR-028: known sensor dimensions are from the simulator, not the size functions
+// under test. The ROI must not shrink the whole-sensor disk estimate.
+#[tokio::test(start_paused = true)]
+async fn parts_read_sensor_disk_and_turn_the_real_camera_cooler_off() {
+    use finder::{
+        api::AppState,
+        imaging::{self, SettingsEdit},
+        samples::Samples,
+    };
+    use simulator::SimNode;
+
+    let scratch = Scratch::new("plan-camera");
+    let sim = live::sim();
+    let node = Arc::new(SimNode::new(sim.clone(), "test-token", Default::default()).unwrap());
+    let transport = finder::link::Transport::connector(move || {
+        let node = node.clone();
+        async move {
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(async move {
+                scope_link::memory::serve_routes_on(server, node.service().routes())
+                    .await
+                    .unwrap();
+            });
+            Ok::<_, std::io::Error>(client)
+        }
+    });
+    let state = AppState::shared(live::DB.clone(), Samples::default())
+        .with_clock(Arc::new(live::ConsoleClock(sim.clock().clone())))
+        .with_link(transport)
+        .with_imaging(&scratch.0);
+    state
+        .session()
+        .edit(
+            serde_json::from_value(
+                json!({"node":{"address":"scope.local:1","token":"test-token"}}),
+            )
+            .unwrap(),
+            sim.clock().now(),
+        )
+        .unwrap();
+    let imaging = state.imaging().unwrap();
+    let until = sim.clock().now() + 10.0;
+    while imaging.view().state != "ready" {
+        assert!(sim.clock().now() < until, "{:?}", imaging.view());
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let parts = imaging::plan::console::steps(&state);
+    assert_eq!(
+        parts.night(sim.clock().now()),
+        Err("a site is needed".into())
+    );
+    imaging
+        .set(SettingsEdit {
+            exposure_ms: Some(2500.0),
+            binning: Some(2),
+            roi: Some(Some(imaging::RoiEdit {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+            })),
+            cooler_on: Some(true),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let disk = parts.disk();
+    assert_eq!(disk.exposure_s, Some(2.5));
+    assert_eq!(disk.sub_bytes, Some(2 * 618 * 411));
+    assert_eq!(disk.stack_bytes, Some(15 * 618 * 411 + 16 * 1024 * 1024));
+    assert!(disk.free_bytes.unwrap() > 0);
+    assert!(imaging.view().settings.unwrap().cooler_on);
+    parts.cooler_off().await.unwrap();
+    assert!(!imaging.view().settings.unwrap().cooler_on);
+    // Already off is successful even when another taker holds the camera.
+    let _lease = imaging.lease("the focus aid").unwrap();
+    parts.cooler_off().await.unwrap();
+    let bare = goto::Rig::new(live::START, 40.0, 120.0, true).await;
+    let bare_parts = imaging::plan::console::steps(&bare.state);
+    bare_parts.cooler_off().await.unwrap();
+    let disk = bare_parts.disk();
+    assert_eq!(
+        (
+            disk.exposure_s,
+            disk.sub_bytes,
+            disk.stack_bytes,
+            disk.free_bytes
+        ),
+        (None, None, None, None)
+    );
 }
 
 // S6: a too-low run closes this share and rests through the real GoTo/model.
