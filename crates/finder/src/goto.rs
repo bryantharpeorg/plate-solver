@@ -10,7 +10,7 @@ use crate::{
     targets::Target,
 };
 use scope_link::proto::{self, Axis};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -21,6 +21,8 @@ use tokio::{
 };
 
 const APPROACH: f64 = 0.5;
+/// Twice GoTo's approach: the height above the minimum altitude every GoTo reaches.
+pub const REACH_MARGIN_DEG: f64 = 2.0 * APPROACH;
 const ACCELERATION: f64 = 3.0;
 /// The second sync's altitude band, degrees (053): searched first.
 const SECOND_SYNC_BAND: [f64; 2] = [30.0, 60.0];
@@ -138,6 +140,22 @@ impl Wind {
         }
         self.last = Some(az);
     }
+}
+
+/// The cable wind as a record: degrees turned tonight, the last observed
+/// azimuth and the night it belongs to.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct WindRecord {
+    pub travel_deg: f64,
+    pub last_az_deg: Option<f64>,
+    pub night: Option<f64>,
+}
+
+/// What a start request moves the telescope to.
+enum Request {
+    Target(Box<Target>),
+    SecondSync,
+    Rest(f64, f64),
 }
 
 /// Sun centre's geometric (altitude, azimuth), degrees, at supplied Unix UT.
@@ -844,7 +862,10 @@ impl GoTo {
             return None;
         }
         match self.target() {
-            Ok(target) => self.check_request(Some(&target)).await.err(),
+            Ok(target) => self
+                .check_request(&Request::Target(Box::new(target)))
+                .await
+                .err(),
             Err(reason) => Some(reason),
         }
     }
@@ -854,23 +875,122 @@ impl GoTo {
             .target
             .ok_or_else(|| "no target is selected".into())
     }
+    /// The console's Stop count: `GoTo::stop` advances it.
+    pub fn stop_count(&self) -> u64 {
+        *self.cancel.borrow()
+    }
+    /// The cable wind kept for the night.
+    pub fn wind(&self) -> WindRecord {
+        let state = self.state.lock().unwrap();
+        WindRecord {
+            travel_deg: state.wind.travel,
+            last_az_deg: state.wind.last,
+            night: state.night,
+        }
+    }
+    /// Restore a saved cable wind for the pointing model's own night.
+    pub fn restore_wind(&self, record: WindRecord) {
+        if record.night != self.session.model(self.clock.now()).expires_at {
+            return;
+        }
+        let mut state = self.state.lock().unwrap();
+        state.night = record.night;
+        state.wind = Wind {
+            last: record.last_az_deg,
+            travel: record.travel_deg,
+        };
+    }
     /// Start toward the session's canonical target, refusing before any movement.
     pub async fn start(self: &Arc<Self>) -> Result<(), String> {
         self.start_target(self.target()?).await
     }
     /// Plan a supplied celestial direction through the same mandatory guards.
     pub async fn start_target(self: &Arc<Self>, target: Target) -> Result<(), String> {
-        self.start_request(Some(target)).await
+        self.start_request(Request::Target(Box::new(target)), None)
+            .await
     }
     /// Slew to a second-sync spot, settle and solve once, with no corrections.
     /// The observing session's selected target is left intact.
     pub async fn second_sync(self: &Arc<Self>) -> Result<(), String> {
-        self.start_request(None).await
+        self.start_request(Request::SecondSync, None).await
     }
-    async fn start_request(self: &Arc<Self>, target: Option<Target>) -> Result<(), String> {
+    /// Move to a direction on the sky and stop there, under every GoTo guard,
+    /// with no frame waited for and no correction.
+    pub async fn rest(self: &Arc<Self>, alt_deg: f64, az_deg: f64) -> Result<(), String> {
+        let since = self.stop_count();
+        self.rest_since(since, alt_deg, az_deg).await
+    }
+    /// `rest` from a Stop count read earlier: a Stop since then moves nothing.
+    pub async fn rest_since(
+        self: &Arc<Self>,
+        since: u64,
+        alt_deg: f64,
+        az_deg: f64,
+    ) -> Result<(), String> {
+        let mut cancel = self.cancel.subscribe();
+        if *cancel.borrow() != since {
+            return Err("the observer stopped it".into());
+        }
+        let mut client = self.link.mount().ok_or("no mount is connected")?;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            if *cancel.borrow() != since {
+                return Err("the observer stopped it".into());
+            }
+            let mut still = true;
+            for axis in AXES {
+                let reading = client
+                    .axis_state(axis)
+                    .await
+                    .map_err(|_| "mount did not answer")?;
+                still &= !reading.moving;
+            }
+            if *cancel.borrow() != since {
+                return Err("the observer stopped it".into());
+            }
+            if (still && !self.state.lock().unwrap().busy)
+                || tokio::time::Instant::now() >= deadline
+            {
+                break;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(TICK) => {},
+                _ = cancel.changed() => {},
+            }
+        }
+        self.start_request(Request::Rest(alt_deg, az_deg), Some(since))
+            .await?;
+        loop {
+            {
+                let state = self.state.lock().unwrap();
+                if !state.busy || state.generation != since {
+                    let Some(progress) = state.progress.as_ref() else {
+                        return Err("the GoTo failed".into());
+                    };
+                    return if progress.state == "done" {
+                        Ok(())
+                    } else {
+                        Err(progress
+                            .reason
+                            .clone()
+                            .unwrap_or_else(|| "the GoTo failed".into()))
+                    };
+                }
+            }
+            tokio::time::sleep(TICK).await;
+        }
+    }
+    async fn start_request(
+        self: &Arc<Self>,
+        request: Request,
+        since: Option<u64>,
+    ) -> Result<(), String> {
         let _gate = self.start_gate.lock().await;
-        let generation = *self.cancel.borrow();
-        let (client, plan) = self.check_request(target.as_ref()).await?;
+        let generation = since.unwrap_or_else(|| *self.cancel.borrow());
+        if *self.cancel.borrow() != generation {
+            return Err("the observer stopped it".into());
+        }
+        let (client, plan) = self.check_request(&request).await?;
         let resets = self.session.mount_resets();
         if *self.cancel.borrow() != generation {
             return Err("the observer stopped it".into());
@@ -881,7 +1001,10 @@ impl GoTo {
             state.generation = generation;
             state.frame = None;
             state.parts = None;
-            state.target_id = target.as_ref().map(|target| target.id.clone());
+            state.target_id = match &request {
+                Request::Target(target) => Some(target.id.clone()),
+                _ => None,
+            };
             state.destination = None;
             state.progress = Some(Progress {
                 state: "slewing",
@@ -898,13 +1021,13 @@ impl GoTo {
         }
         let owner = self.clone();
         tokio::spawn(async move {
-            owner.run(target, client, plan, generation, resets).await;
+            owner.run(request, client, plan, generation, resets).await;
         });
         Ok(())
     }
     // Shared by session reads and motion requests: every refusal and path guard
     // stays in prepare/Planner, with the same bounded wait for mount telemetry.
-    async fn check_request(&self, target: Option<&Target>) -> Result<(MountClient, Plan), String> {
+    async fn check_request(&self, request: &Request) -> Result<(MountClient, Plan), String> {
         if self.state.lock().unwrap().busy {
             return Err("a GoTo is already running".into());
         }
@@ -914,7 +1037,7 @@ impl GoTo {
         }
         let plan = tokio::time::timeout(
             Duration::from_secs(1),
-            self.prepare(target, &mut client, false),
+            self.prepare(request, &mut client, false),
         )
         .await
         .map_err(|_| "mount did not answer")??;
@@ -922,15 +1045,20 @@ impl GoTo {
     }
     async fn prepare(
         &self,
-        target: Option<&Target>,
+        request: &Request,
         client: &mut MountClient,
         anchor: bool,
     ) -> Result<(Plan, [proto::AxisInfo; 2]), String> {
-        self.prepare_with(target, client, anchor, false, |planner| match target {
-            Some(target) => planner.plan_at(target, |estimate, legs| {
+        let target = match request {
+            Request::Target(target) => Some(target.as_ref()),
+            _ => None,
+        };
+        self.prepare_with(target, client, anchor, false, |planner| match request {
+            Request::Target(target) => planner.plan_at(target, |estimate, legs| {
                 self.measuring(planner.start + estimate, legs)
             }),
-            None => planner.second_sync(),
+            Request::SecondSync => planner.second_sync(),
+            Request::Rest(alt, az) => planner.plan_place(|_| (*alt, *az)),
         })
         .await
     }
@@ -1172,7 +1300,7 @@ impl GoTo {
     }
     async fn run(
         self: Arc<Self>,
-        target: Option<Target>,
+        request: Request,
         client: MountClient,
         plan: Plan,
         generation: u64,
@@ -1182,7 +1310,7 @@ impl GoTo {
         let result = tokio::select! {
             biased;
             reason = self.guard(generation) => Err((true, reason)),
-            result = self.motion(target.as_ref(), &mut movement, plan, generation, resets) => result.map_err(|reason| (reason == WATCHDOG_HALT, reason)),
+            result = self.motion(&request, &mut movement, plan, generation, resets) => result.map_err(|reason| (reason == WATCHDOG_HALT, reason)),
         };
         if let Err((halted, reason)) = result {
             let progress = self.progress().unwrap();
@@ -1205,7 +1333,7 @@ impl GoTo {
     }
     async fn motion(
         &self,
-        target: Option<&Target>,
+        request: &Request,
         client: &mut MountClient,
         mut plan: Plan,
         generation: u64,
@@ -1282,6 +1410,10 @@ impl GoTo {
             self.state.lock().unwrap().lag_per_leg = ((self.clock.now() - sent - plan.duration)
                 / plan.waypoints.len().max(1) as f64)
                 .max(0.0);
+            if matches!(request, Request::Rest(..)) {
+                self.update(generation, "done", correction, error, None);
+                return Ok(());
+            }
             self.update(generation, "solving", correction, error, None);
             tokio::time::sleep(SETTLE).await;
             let settled = self.clock.now();
@@ -1331,7 +1463,7 @@ impl GoTo {
                         }
                         taken = sync;
                         self.state.lock().unwrap().frame = Some((report.frame_id, report.time));
-                        if let Some(target) = target {
+                        if let Request::Target(target) = request {
                             let aim = plan.arrival;
                             // The telescope rests from the move's end to the frame, so its
                             // place at the moment the move aimed for is the solve's with
@@ -1368,10 +1500,12 @@ impl GoTo {
                 eprintln!("GoTo move {correction}: not checked, no sync where it started");
             }
             carried = taken;
-            if target.is_none() && self.session.model(self.clock.now()).base_tilt.is_none() {
+            if matches!(request, Request::SecondSync)
+                && self.session.model(self.clock.now()).base_tilt.is_none()
+            {
                 return Err("taken as a slip: no base tilt fitted".into());
             }
-            if target.is_none() || error.is_some_and(|e| e < 60.0) {
+            if matches!(request, Request::SecondSync) || error.is_some_and(|e| e < 60.0) {
                 self.update(generation, "done", correction, error, None);
                 return Ok(());
             }
@@ -1382,7 +1516,7 @@ impl GoTo {
             self.update(generation, "correcting", correction, error, None);
             // Retain the numbered correction long enough for session readers.
             tokio::time::sleep(Duration::from_millis(100)).await;
-            plan = self.prepare(target, client, true).await?.0;
+            plan = self.prepare(request, client, true).await?.0;
             // A correction planned through old zero points must never be sent.
             let state = client
                 .axis_state(Axis::Azimuth)
