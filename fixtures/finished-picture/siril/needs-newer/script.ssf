@@ -1,0 +1,13 @@
+requires 1.6.0
+set32bits
+setext fit
+set debayer.use_bayer_header=true
+cd "WORK/lights"
+link light "-out=WORK/work"
+cd "WORK/work"
+calibrate light "-dark=WORK/darks/dark-5s.fits" -cc=dark -cfa -equalize_cfa -debayer
+register pp_light -2pass
+seqapplyreg pp_light -framing=current
+stack r_pp_light rej w 3 3 -norm=addscale -weight=wfwhm -32b "-out=WORK/result/stack"
+load "WORK/result/stack"
+stat

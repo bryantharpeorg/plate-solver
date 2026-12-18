@@ -1,0 +1,41 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: Running command: requires
+log: OK! This script is compatible with this version of Siril.
+log: Running command: set32bits
+log: 32-bit per channel in processed images mode is active
+log: Running command: setext
+log: Running command: cd
+log: Setting CWD (Current Working Directory) to 'WORK/final'
+log: Running command: load
+log: Reading FITS: file M42-5s-baseline-linear.fit, 3 layer(s), 4944x3284 pixels, 32 bits
+log: Running command: crop
+log: Running command: save
+log: Saving FITS: file c.fit, 3 layer(s), 4736x2964 pixels, 32 bits
+log: Running command: split
+log: RGB channel extraction: processing...
+log: Saving FITS: file c_r.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Saving FITS: file c_g.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Saving FITS: file c_b.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Running command: subsky
+log: Background extraction from red channel.
+log: Background extraction from green channel.
+log: Background extraction from blue channel.
+log: Background with polynomial interpolation computed.
+log: Running command: split
+log: RGB channel extraction: processing...
+log: Saving FITS: file s_r.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Saving FITS: file s_g.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Saving FITS: file s_b.fit, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file c_g, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Reading FITS: file s_g, 1 layer(s), 4736x2964 pixels, 32 bits
+log: Running command: pm
+log: Reading FITS: file c_g, 1 layer(s), 4736x2964 pixels, 32 bits
+log: r1_fl4t05_flat.[any_allowed_extension] not found.
+log: Error in line 12 ('pm'): invalid input image.
+log: Exiting batch processing.
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Script execution failed.
