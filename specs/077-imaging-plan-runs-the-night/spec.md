@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["014-goto", "015-tracking", "016-mcp", "027-finder-tests-by-system", "028-finder-tests-do-less", "037-imaging-run", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "047-console-uses-the-database-that-fits", "056-console-opens-to-a-paired-phone", "060-goto-and-track-follow-a-planet", "062-console-keeps-a-setup-checklist", "067-goto-lands-where-it-measures", "069-observe-shows-one-target-first", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "076-small-faults-need-no-hand"]
 ---
 <!--
@@ -36,8 +36,12 @@ Review round 3, at flip time (1 blocker, 6 major, 8 minor), and the owner's answ
 the rest reads GoTo's Stop count before it waits, a start answered after Stop is stopped, Stop's
 mark is saved, the cooler waits for the run's save; the four stories over the size line split at
 the review's seams (US3 and US8, US4 and US9, US5 and US10, US7 and US11); the second builder is
-DeepSeek V4.1 Flash 1214; the fix specs for the 2026-12-15 field night's N10 and N14 gate the
-flip, and the bench `kill -9` no longer does. Nothing was built or run.
+DeepSeek V4.1 Flash 1214; the bench `kill -9` no longer gates the flip. The owner first made
+the fix specs for the 2026-12-15 field night's N10 and N14 a flip gate, then the same evening
+moved them to a field rule (decision 11): 077 flips first, and no plan runs while nobody is at
+the scope until both fixes have landed and the `kill -9` has passed. Flipped to `ready` on
+2026-12-17 at the owner's word, on `main` at 1ccfea40, which changed no code since 64bd141d.
+Nothing was built or run.
 -->
 # Feature Specification: An Imaging Plan Runs the Night
 
@@ -289,6 +293,10 @@ plan's view for 078 to send.
   and N14 (Track's wobble after due south) land first. 077's rules do not change for them: a run
   that ends `pushed_away` stays the observer's act (FR-016), and the plan reads run endings, not
   tracking error (decision 11).
+- Q: (the same evening, revised) Must those fix specs land before the flip? → A: No (the owner,
+  "Flip 077"): 077 builds first and the fix specs follow, re-anchored on its code. Until both
+  have landed and the bench `kill -9` has passed, no imaging plan runs while nobody is at the
+  scope (plan.md § Outside the factory). 077's rules still do not change for them.
 - Q: Does the bench `kill -9` still gate the flip? → A: No (the owner, decision 12). The 2-hour
   run is met (2026-12-15: M42, 2 h 20 min, 1,194 of 1,194 subs); the `kill -9` test runs first
   thing at the next field session, before any plan runs while nobody is at the scope, as a safety
@@ -398,7 +406,10 @@ for, answered in 079's doc.
     and told the owner.** Sol: US1, US3, US8, US5, US10 and US7.
 11. **G5: do the field night's N10 and N14 gate the flip?** (Review r3 T11, T12.) (a) **Yes: fix
     specs for both land before 077 flips; 077's rules do not change for them.** (b) No.
-    **Recommendation: (a).** **Owner's answer (2026-12-17): (a)** (plan.md § Prerequisites 7).
+    **Recommendation: (a).** **Owner's answer (2026-12-17): (a), revised the same evening to (b)
+    with a field rule:** 077 flips first; no plan runs while nobody is at the scope until the
+    N10 and N14 fix specs have landed and the bench `kill -9` has passed (plan.md § Outside the
+    factory).
 12. **G6: does the bench `kill -9` gate the flip?** (Research note § 9, decision 1.) **Owner's
     answer (2026-12-17): no.** It runs first thing at the next field session and before any plan
     runs while nobody is at the scope, a safety check (plan.md § Outside the factory).
@@ -1527,8 +1538,8 @@ run` (`--test motion imaging_plan_kept::`).
 - Of the research note § 9 decision 1's three checks, the unattended run of 2 h or more is met
   (2026-12-15); the bench `kill -9` runs at the next field session, before any plan runs while
   nobody is at the scope, and no longer gates the flip; the ntfy trial gates 078 only (the owner,
-  2026-12-17). The fix specs for the 2026-12-15 field night's N10 and N14 land before the flip
-  (decision 11).
+  2026-12-17). The fix specs for the 2026-12-15 field night's N10 and N14 land after this spec
+  and before any plan runs while nobody is at the scope (decision 11, revised).
 - The console's clock is right after a reboot: the field kit keeps its clock through a power cut
   (plan.md § Outside the factory). Every guard, GoTo's Sun guard among them, shares that clock.
 - The imaging run, Track, GoTo and the setup checklist behave as their specs landed them; the
