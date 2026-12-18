@@ -51,6 +51,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/plan", get(get_plan).put(put_plan))
         .route("/api/imaging/plan/start", post(start_plan))
         .route("/api/imaging/plan/stop", post(stop_plan))
+        .route("/api/imaging/plan/rest_at_end", put(put_rest_at_end))
 }
 
 /// A partial edit of the run-only steering settings. Present nulls are refused.
@@ -542,6 +543,24 @@ async fn stop_plan(
         ));
     }
     Ok(Json(plan.stop(rest)))
+}
+
+async fn put_rest_at_end(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    body: Result<Json<serde_json::Value>, JsonRejection>,
+) -> Result<Json<PlanView>, ApiError> {
+    let plan = imaging_plan(&state)?;
+    let body = sim_json(body)?;
+    let on = body
+        .get("rest_at_end")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| {
+            ApiError::new(StatusCode::BAD_REQUEST, "rest_at_end must be true or false")
+        })?;
+    plan.set_rest_at_end(on)
+        .map(Json)
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))
 }
 
 async fn start_run(

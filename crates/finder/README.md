@@ -518,6 +518,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id or planet's name with one of `duration_s`, `until_set` or `subs` and optional `keep_subs`; an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
 | `POST /api/imaging/plan/start` | JSON `{}`; any key answers 400 with `unknown key <key>`. Start the plan on the session's targets; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
 | `POST /api/imaging/plan/stop` | JSON `{"rest":true|false}`, required, else 400 `rest must be true or false`. Stop the plan; with `rest` true it also rests the telescope, and with `rest` false nothing more moves. Answers 200 with the view at once. Same-origin writes only. |
+| `PUT /api/imaging/plan/rest_at_end` | JSON `{"rest_at_end":true|false}`, required, else 400 `rest_at_end must be true or false`. Set whether the plan rests the telescope at its end; answers 200 with the view, 409 `no imaging plan is set` with no plan or `the imaging plan is ending or has ended` while the plan ends, and 409 `this console runs no imaging plan` on a console built without a plan. Same-origin writes only. |
 | `POST /api/imaging/centre` | JSON `{}`, or `{"frame_id":N,"x":X,"y":Y}` with X and Y a pixel of imaging frame N. Bring the session's target, or that pixel's place, to the sensor's centre from the latest imaging solve, with Track on; answers 200 with `frame_id`, `offset_arcsec` (how far that place was from the sky at the sensor's centre) and `moved` (`track`), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `POST /api/goto` | No body. Start a GoTo to the session's target; 200 when started, 409 with a JSON `error` naming a refused move. Same-origin writes only. |
 | `POST /api/mount/nudge` | JSON `{"direction":D,"step":S,"view":V}`: D is `up`, `right`, `down` or `left`, S `fine` (30″) or `coarse` (4′), V `mount`, `finder_camera` or `imaging_camera`. Move the telescope one step on the sky that way in that view; answers 200 with `up_arcsec` and `right_arcsec` (the step in the mount's view) and `moved` (`axes`, or `track` while Track is on), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
@@ -2596,3 +2597,10 @@ that shortens subs makes more of them, so the estimate is low near the
 zenith on an alt-az mount. The copy a scope node keeps is not counted. The
 need is an estimate and reserves no room; a full disk still ends runs
 `save_failed`, which counts as failed.
+
+The console keeps the plan in `imaging-plan.json` in its state folder, with GoTo's cable wind.
+After a console restart the plan carries on by itself: before its night's sunrise it resumes
+where it left off, counting the interrupted run's time and waiting 60 s before its first new
+run; after sunrise it comes up ended, reason `interrupted`, and moves nothing. A plan cleared
+with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest
+choice while a plan is set, and is refused while the plan is ending or has ended.

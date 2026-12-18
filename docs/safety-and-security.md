@@ -50,8 +50,18 @@ move carries on. So:
   mount confirmed the stop.
 
 On the [Pi 5 rig](hardware.md#raspberry-pi-5-rig), the console runs on the same
-Pi as the node, so a Wi-Fi drop no longer stops the mount: Track and an imaging run carry on
-under the console's own guards. How to handle that case is still an open design decision.
+Pi as the node, so a Wi-Fi drop no longer stops the mount: Track and an imaging plan carry on
+under the console's own guards. An imaging plan carries on with no page connected: the console
+keeps it in its state folder with GoTo's cable wind and resumes it after a restart.
+
+A running imaging plan moves the telescope by itself: a GoTo for each run, and the rest at
+dawn or after any ending but Stop (a push by hand included) unless the plan is set not to
+rest. Stop ends the plan with nothing moved, and the carry-on after a console restart needs
+no one at the console.
+
+A plan set not to rest leaves the tube where it points at dawn: Track and the cooler go off
+and nothing moves, and the ending says `The plan was set not to rest the telescope: Track and
+the cooler are off, and the telescope was not moved. Cap the tube before sunrise.`
 
 ## Network exposure
 

@@ -2,10 +2,12 @@
 
 use std::sync::{Arc, Weak};
 
+use serde_json::Value;
+
 use super::{rule, Disk, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::{
     api,
-    goto::REACH_MARGIN_DEG,
+    goto::{WindRecord, REACH_MARGIN_DEG},
     imaging::{focus, run, stack, PlanHold, SettingsEdit},
     session::SessionEdit,
     targets, AppState,
@@ -255,6 +257,21 @@ impl PlanSteps for ConsoleSteps {
             free_bytes: imaging
                 .and_then(|imaging| rustix::fs::statvfs(imaging.root()).ok())
                 .map(|space| space.f_bavail.saturating_mul(space.f_frsize)),
+        }
+    }
+
+    fn wind(&self) -> Option<Value> {
+        self.state
+            .goto()
+            .and_then(|goto| serde_json::to_value(goto.wind()).ok())
+    }
+
+    fn restore_wind(&self, wind: Value) {
+        let Ok(record) = serde_json::from_value::<WindRecord>(wind) else {
+            return;
+        };
+        if let Some(goto) = self.state.goto() {
+            goto.restore_wind(record);
         }
     }
 }
