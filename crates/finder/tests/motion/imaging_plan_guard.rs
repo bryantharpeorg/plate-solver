@@ -218,14 +218,14 @@ async fn camera_is_reserved_while_waiting_and_allows_the_runs_handoffs() {
         "a set of darks or flats",
         "the finder alignment",
     ] {
-        let error = imaging.lease(holder).err().expect("plan must refuse lease");
+        let error = imaging.lease(holder).expect_err("plan must refuse lease");
         assert_eq!(error.status, 409, "{holder}");
         assert_eq!(error.message, WORDS, "{holder}");
     }
     // The run's lease is allowed even during the wait. Its presence must not
     // replace the plan's words with an ordinary held-camera refusal.
     let run_lease = imaging.lease("the imaging run").unwrap();
-    let error = imaging.lease("the stack").err().unwrap();
+    let error = imaging.lease("the stack").unwrap_err();
     assert_eq!(error.message, WORDS);
     for path in ["/api/imaging/frame", "/api/imaging/preview"] {
         let response = mcp::send(&rig.app, Request::post(path).body(Body::empty()).unwrap()).await;
@@ -243,8 +243,7 @@ async fn camera_is_reserved_while_waiting_and_allows_the_runs_handoffs() {
     }
     let error = imaging
         .lease("a set of darks or flats")
-        .err()
-        .expect("only the run and its handoffs may lease the camera");
+        .expect_err("only the run and its handoffs may lease the camera");
     assert_eq!(error.status, 409);
     assert_eq!(error.message, WORDS);
     rig.stop().await;

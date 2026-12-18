@@ -1,12 +1,12 @@
 //! The console's parts for the imaging plan (US5).
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
-use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
+use super::{rule, Disk, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::{
     api,
     goto::REACH_MARGIN_DEG,
-    imaging::{run, SettingsEdit},
+    imaging::{focus, run, stack, PlanHold, SettingsEdit},
     session::SessionEdit,
     targets, AppState,
 };
@@ -15,6 +15,23 @@ use crate::{
 pub fn steps(state: &AppState) -> Arc<dyn PlanSteps> {
     Arc::new(ConsoleSteps {
         state: state.clone(),
+    })
+}
+
+/// The plan's camera reservation. Both references are weak: the plan's parts
+/// and the runner's camera parts may themselves own this imaging state.
+pub fn camera_hold(plan: Weak<Plan>, runner: Weak<run::Runner>) -> PlanHold {
+    Arc::new(move |holder| {
+        if !plan.upgrade().is_some_and(|plan| plan.active()) || holder == Some(run::console::HOLDER)
+        {
+            return false;
+        }
+        let handoff = matches!(holder, Some(focus::run::HOLDER | stack::service::HOLDER));
+        !(handoff
+            && runner
+                .upgrade()
+                .and_then(|runner| runner.view())
+                .is_some_and(|run| run.ended.is_none()))
     })
 }
 
