@@ -2481,3 +2481,91 @@ folder. The old run cannot be resumed; keep its files and start a new one.
     Track is still on, and write down the ending, Track state and saved files.
 18. Copy the five `run.json` files and this filled-in list into the night's
     field note, with the paths of the saved stacks.
+
+## An imaging plan
+
+An imaging plan is a list of up to 20 imaging targets for one night, each
+with a share and `keep_subs`, that starts one imaging run at a time and
+ends the night with the telescope rested. A share is `duration_s` (300 to
+43,200 seconds), `until_set` (true) or `subs` (1 to 100,000), exactly one
+per item. Set the list and start it; from then the plan asks one rule what
+to do.
+
+The rule: a target is up when its altitude is at or above the lowest
+altitude, the session's minimum altitude plus GoTo's reach margin of 1°.
+A target can run when a span of it still to come lets a start stack at
+least 5 minutes (300 s) once a 4-minute allowance (240 s) before stacking
+is counted, and its share is not spent. When several can run, it starts the one that sets soonest, ties taken in
+the order typed.
+A target whose run failed waits until every other target that can run has had a turn.
+When none can run, the plan waits for the next rise at which one can, or
+ends when none comes before the night's end. A `too_low` ending closes
+the span that run was in at the ending's time, so the target runs again
+only from a later rise.
+
+A run's stacking time and stacked subs count toward its share however the
+run was stopped. A run that saved no stack and did not end `too_low`
+counts failed. A run that ends `stopped`, `target_changed` or
+`pushed_away` without the plan asking is the observer's act: the plan ends
+with reason `observer`, saying which ending it saw. A start the parts
+refuse ends the plan with reason `refused` and the refusal's words. A run
+that ends `too_low` closes its span and counts neither failed nor toward
+the breaker. A run that ends too low never counts as failed.
+
+Nobody at the telescope: when the run enters `focus_pause`, the plan adds
+a `focus_pause` alert and answers the pause itself: it waits 5 minutes, then goes on anyway.
+When Track ends and the run waits for Track, the plan adds a
+`waiting_for_track` alert; a run still paused with Track off after 10 minutes is stopped, saving its stack, and counts failed.
+When two runs in a row save no stack, the plan turns Track off and pauses
+with a `plan_paused` alert, trying again every 15 minutes for up to 90 minutes.
+A retry that saves a stack ends the pause; when the 90 minutes pass
+without one, the plan ends with reason `failing` and the words `No run
+saved a stack for 90 minutes: the imaging plan ended.`
+
+At astronomical dawn the plan stops the run in progress (saving its
+stack), turns Track off, moves the telescope to its rest and turns the
+cooler off. The rest goes toward the visible pole, 1° above the minimum altitude:
+due north at a site at or north of the equator, due south south of it.
+GoTo makes no correction on a rest, so a rest is as true as the pointing
+model; with one sync and no base tilt fitted it can land a degree or two
+off. A second sync makes the rest land where it aims. A rest that fails
+says `The rest move failed: <words>. Cap the tube before sunrise.` and
+adds a `rest_failed` alert. The rest lies over 35° from the Sun's path
+either way and needs no second sync.
+
+The rest choice: the plan carries `rest_at_end`, true for a new plan and
+kept when its list is set again on a ready plan; a list set on an ended
+plan starts with it true again, so each night starts resting. With it
+false the end steps skip the rest move: they stop the run, turn Track off
+and turn the cooler off.
+A plan set not to rest ends its night with Track and the cooler off and the telescope where it is,
+and the ending says to cap the tube. The plan's own stop follows its own
+`rest`, whatever `rest_at_end` says.
+
+The stops and the ending's words:
+Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with nothing moved.
+The console's Stop halts the mount at once, waits for the run in progress
+to finish saving (30 s at most), turns the cooler off and ends the plan
+with `Stop: the imaging plan ended and moved nothing. Cap the tube before
+sunrise.` The plan's own stop saves the run's stack and turns Track off;
+with `rest` true it rests the telescope and turns the cooler off, and
+with `rest` false it leaves the cooler as it was. Every ending adds a
+`plan_ended` alert carrying its message; the message begins with the
+ending's own sentence and, after the end steps, says where the telescope
+is: rested due north or south at the lowest altitude with the cooler off,
+or the rest's failure and the words to cap the tube. A plan that ends
+`done` starts
+`Every target has had its share, or none can run again tonight: the imaging plan ended.`
+A plan set not to rest ends with
+`The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise.`
+
+The disk need is an estimate from the expected night: each expected run's
+subs at the imaging camera's exposure setting, each the size of the whole
+sensor's 16-bit pixels at the binning, counted for items that keep their
+subs, plus each run's stacked files (the run's reserve, 15 bytes per binned
+pixel plus 16 MiB, about 260 MB for the worked camera's 4944 × 3284 full
+frame), plus the largest run's subs among items that keep none. A tracker
+that shortens subs makes more of them, so the estimate is low near the
+zenith on an alt-az mount. The copy a scope node keeps is not counted. The
+need is an estimate and reserves no room; a full disk still ends runs
+`save_failed`, which counts as failed.

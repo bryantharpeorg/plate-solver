@@ -193,6 +193,7 @@ struct Inner {
     next_run: u64,
     track: bool,
     rest_failure: Option<String>,
+    cooler_failure: Option<String>,
     save_delay_s: f64,
     start_delay_s: f64,
     calls: Vec<(f64, String)>,
@@ -220,6 +221,7 @@ impl Script {
                 next_run: 1,
                 track: true,
                 rest_failure: None,
+                cooler_failure: None,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
                 calls: Vec::new(),
@@ -265,6 +267,10 @@ impl Script {
 
     pub fn fail_rest(&self, words: &str) {
         self.inner.lock().unwrap().rest_failure = Some(words.into());
+    }
+
+    pub fn fail_cooler(&self, words: &str) {
+        self.inner.lock().unwrap().cooler_failure = Some(words.into());
     }
 
     /// A stop asks at once; its run reports ended after this save delay.
@@ -438,7 +444,10 @@ impl PlanSteps for Script {
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.called("cooler_off");
-            Ok(())
+            match self.inner.lock().unwrap().cooler_failure.clone() {
+                Some(words) => Err(words),
+                None => Ok(()),
+            }
         })
     }
 
