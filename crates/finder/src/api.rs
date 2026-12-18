@@ -482,9 +482,16 @@ impl AppState {
     /// Give the console its imaging plan after its imaging runner is built.
     /// Without an imaging runner this changes nothing.
     pub fn with_imaging_plan(mut self) -> Self {
-        if self.imaging_runner.is_some() {
+        if let Some(runner) = &self.imaging_runner {
             let steps = crate::imaging::plan::console::steps(&self);
-            self.imaging_plan = Some(crate::imaging::plan::Plan::new(steps, self.clock.clone()));
+            let plan = crate::imaging::plan::Plan::new(steps, self.clock.clone());
+            if let Some(imaging) = &self.imaging {
+                imaging.hold_for_plan(crate::imaging::plan::console::camera_hold(
+                    Arc::downgrade(&plan),
+                    Arc::downgrade(runner),
+                ));
+            }
+            self.imaging_plan = Some(plan);
         }
         self
     }
@@ -1100,6 +1107,17 @@ pub(crate) fn motion_refusal(
     by: &'static str,
     tool: &'static str,
 ) -> Option<ApiError> {
+    if by != "plan" {
+        if let Some(plan) = state.imaging_plan() {
+            let track = matches!((by, tool), ("page", "track") | ("mcp", "set_tracking"));
+            if plan.active() && !(track && plan.waiting_for_track()) {
+                return Some(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "an imaging plan is running: stop it first",
+                ));
+            }
+        }
+    }
     if by == "mcp"
         && matches!(tool, "goto_target" | "goto_axis_position" | "move_axis")
         && state
@@ -1566,6 +1584,20 @@ pub(crate) fn session_edit_error(error: JsonRejection) -> ApiError {
 }
 
 pub(crate) fn edit_session(state: &AppState, edit: SessionEdit) -> Result<SessionView, ApiError> {
+    if let Some(target) = &edit.target {
+        if state.imaging_plan().is_some_and(|plan| plan.active()) {
+            let current = state.session.snapshot(state.clock.now()).target;
+            let next = target.as_deref().and_then(crate::targets::find);
+            if current.as_ref().map(|target| target.id.as_str())
+                != next.map(|target| target.id.as_str())
+            {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "an imaging plan is running: stop it first",
+                ));
+            }
+        }
+    }
     edit_session_unguarded(state, edit)
 }
 

@@ -424,6 +424,9 @@ pub(crate) struct ChecklistReads {
     pub(crate) aim_readings: Vec<relation::AimReading>,
 }
 
+/// Whether an imaging plan refuses a holder, or a frame taken without a lease.
+pub type PlanHold = Arc<dyn Fn(Option<&str>) -> bool + Send + Sync>;
+
 /// The paired node's imaging camera as the console holds it: the task that
 /// follows the link and the state it keeps. Dropping the `Imaging` ends the task.
 pub struct Imaging {
@@ -443,6 +446,7 @@ pub struct Imaging {
     stack: OnceLock<Weak<stack::service::Stacker>>,
     /// Weak because a runner's parts may own this imaging state (037).
     run: OnceLock<Weak<run::Runner>>,
+    plan_hold: Mutex<Option<PlanHold>>,
     steering: Arc<steering::Steering>,
 }
 
@@ -540,6 +544,7 @@ impl Imaging {
             calibration: OnceLock::new(),
             stack: OnceLock::new(),
             run: OnceLock::new(),
+            plan_hold: Mutex::new(None),
         })
     }
 
@@ -566,6 +571,23 @@ impl Imaging {
     /// Let every view carry the run (037). The first call wins.
     pub(crate) fn attach_run(&self, runner: &Arc<run::Runner>) {
         let _ = self.run.set(Arc::downgrade(runner));
+    }
+
+    /// Reserve the camera while a plan is active. The probe is asked before
+    /// every lease and every frame without a lease, outside the imaging lock.
+    /// Settings and frames taken through a lease keep their existing checks.
+    pub fn hold_for_plan(&self, refuses: PlanHold) {
+        *self.plan_hold.lock().expect("imaging plan hold") = Some(refuses);
+    }
+
+    fn check_plan_hold(&self, holder: Option<&str>) -> Result<(), Refusal> {
+        let refuses = self.plan_hold.lock().expect("imaging plan hold").clone();
+        if refuses.is_some_and(|refuses| refuses(holder)) {
+            return Err(Refusal::conflict(
+                "an imaging plan is running: stop it first",
+            ));
+        }
+        Ok(())
     }
 
     /// `GET /api/imaging`, and `imaging` in the session. Outside `ready` the view
@@ -839,6 +861,9 @@ impl Imaging {
         purpose: &str,
         keep: bool,
     ) -> Result<ImagingView, Refusal> {
+        if grant.is_none() {
+            self.check_plan_hold(None)?;
+        }
         let task = frames::take(self, purpose, keep, |held| {
             held_by(held, grant)?;
             Ok(grant.and_then(|grant| {
@@ -857,10 +882,11 @@ impl Imaging {
 
     /// Take the imaging camera for `holder`, a name that reads well after
     /// "held by" (`"the focus aid"`, `"the stack"`), for one taker at a time
-    /// (FR-028). It never waits and looks at nothing but the lease: while
-    /// another taker holds the camera it answers a `Refusal` of 409 with
+    /// (FR-028). It never waits. After the plan's hold, while another taker
+    /// holds the camera it answers a `Refusal` of 409 with
     /// `the imaging camera is held by` and that holder's name.
     pub fn lease(self: &Arc<Self>, holder: &'static str) -> Result<Lease, Refusal> {
+        self.check_plan_hold(Some(holder))?;
         let mut held = self.state.lock().expect("imaging state");
         if let Some((_, who)) = held.lease {
             return Err(Refusal::conflict(format!(
