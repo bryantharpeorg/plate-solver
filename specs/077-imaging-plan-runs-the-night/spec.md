@@ -31,6 +31,13 @@ request key and carries each target's expected stacking, its short mark and its 
 run in progress counted; an empty list clears a plan; the plan carries `rest_at_end`, the
 observer's choice to rest the telescope at its end, with a route to change it while it runs; and
 the plan keeps the imaging camera while it runs. Nothing was built or run.
+Review round 3, at flip time (1 blocker, 6 major, 8 minor), and the owner's answers of
+2026-12-17 folded the same evening on `main` at 0a57d1cd, which changed no code since 64bd141d:
+the rest reads GoTo's Stop count before it waits, a start answered after Stop is stopped, Stop's
+mark is saved, the cooler waits for the run's save; the four stories over the size line split at
+the review's seams (US3 and US8, US4 and US9, US5 and US10, US7 and US11); the second builder is
+DeepSeek V4.1 Flash 1214; the fix specs for the 2026-12-15 field night's N10 and N14 gate the
+flip, and the bench `kill -9` no longer does. Nothing was built or run.
 -->
 # Feature Specification: An Imaging Plan Runs the Night
 
@@ -261,15 +268,52 @@ plan's view for 078 to send.
   already held when Start is pressed refuses the start, with the holder's words and nothing
   moved (FR-014). 078 tells a rested ending from one that left the tube by `ended.rested`, not
   by the alert's kind.
-- After round 2 (G1, G2): US5 builds on Sol and US4 on Ergo; a narrow third review runs at flip
-  time, on the two blocker fixes and US3's size.
+- After round 2 (G1, G2): US5 builds on Sol and US4 on the second builder; a narrow third review
+  runs at flip time, on the two blocker fixes and US3's size.
+
+### Session 2026-12-17 (review round 3 at flip time, and the owner's answers)
+
+- Q: Are the stories over the size line split (review r3 T9)? → A: All four, at the review's
+  seams (the owner, decision 9). The first halves keep their numbers, so earlier cites of US3,
+  US4, US5 and US7 still name the core; the second halves are new numbers: US8 (the console's
+  Stop, the plan's own stop and the night ahead), US9 (the words and the rest choice), US10 (the
+  plan owns the mount and the imaging camera) and US11 (the console keeps its plan, the rest
+  choice's route, the docs). No half holds a stand-in its other half replaces, and the halves of
+  a pair build one after the other. Scenarios are numbered afresh within each story.
+- Q: Who builds the stories that are not Sol's? → A: DeepSeek V4.1 Flash 1214 (`persona:
+  deepseek-implementer`, as spec 090 uses): US4, US9 and US11 (the owner), and US2 and US6 (the
+  seat applied the same answer and told the owner). Sol builds US1, US3, US8, US5, US10 and US7.
+  At most two DeepSeek stories are ready in one wave (decision 10).
+- Q: Do the 2026-12-15 field night's N10 and N14 gate the flip (review r3 T11, T12)? → A: Yes (the
+  owner): the fix specs for N10 (a run's own centring read as a push ends the run `pushed_away`)
+  and N14 (Track's wobble after due south) land first. 077's rules do not change for them: a run
+  that ends `pushed_away` stays the observer's act (FR-016), and the plan reads run endings, not
+  tracking error (decision 11).
+- Q: Does the bench `kill -9` still gate the flip? → A: No (the owner, decision 12). The 2-hour
+  run is met (2026-12-15: M42, 2 h 20 min, 1,194 of 1,194 subs); the `kill -9` test runs first
+  thing at the next field session, before any plan runs while nobody is at the scope, as a safety
+  check; `StartLimitIntervalSec=0` is already set; the ntfy trial gates 078 only. The narrow third
+  review (G2) ran on 2026-12-17 and is folded here.
+- Q: What did round 3 change in the rules (the seat, as plain consequences of round 2's R1 and
+  R2)? → A: The rest reads GoTo's Stop count when it is called, before its wait, and the plan reads
+  its parts' count before it checks the mark, so a Stop during the rest's wait, or as the rest is
+  asked, moves nothing (T1, FR-011, FR-020). A start that answers after the mark is followed by
+  the run's stop and Track off, which move nothing, then the cooler off (T2). The mark is written
+  to the plan file at once, and a marked file comes up ended (T3). After the mark the plan waits
+  for the run to end, 30 s at most, before the cooler off, which the run's hold on the camera
+  would refuse (T4). A mark counts from the plan's start until it ends (T5). The plan's own stop
+  of a plan that is not active asks nothing (T6). The restart after sunrise says to cap the tube,
+  and the restart between dawn and sunrise has its scenario (T7). The console's clock after a
+  power cut (T8) is a field-kit check (plan.md § Outside the factory), not a rule: refusing to
+  resume unless the clock is synchronised was not taken, since every guard shares that clock.
 
 ## Owner decisions
 
-All answered on 2026-12-14. Each keeps the recommendation it was asked with, then the answer.
-Decision 8 is the amendment the page asked for, answered in 079's doc.
+Decisions 1 to 8 were answered on 2026-12-14, 9 to 12 on 2026-12-17. Each keeps the
+recommendation it was asked with, then the answer. Decision 8 is the amendment the page asked
+for, answered in 079's doc.
 
-1. **D1: does the plan own the mount while it runs?** (US5; FR-030.) (a) **While a plan runs, the
+1. **D1: does the plan own the mount while it runs?** (US10; FR-030.) (a) **While a plan runs, the
    page and MCP clients cannot start an imaging run, a GoTo, Track, a nudge, a centring, a second
    sync or a direct axis move, and cannot change the session's target: each is refused with `an
    imaging plan is running: stop it first`. Open: Stop, the plan's own stop, a stop of the current
@@ -279,7 +323,7 @@ Decision 8 is the amendment the page asked for, answered in 079's doc.
    **Recommendation: (a).** One rule, no race between the plan's next start and a press on the
    page. Its cost: no nudge to improve framing mid-plan; stop the plan first.
    **Owner's answer (2026-12-14): (a).**
-2. **D2: what does the plan's own stop do?** (US3, US5; FR-022.) (a) **It ends the night now, as
+2. **D2: what does the plan's own stop do?** (US8, US5; FR-042.) (a) **It ends the night now, as
    at dawn: it stops the run (saving its stack), turns Track off, makes the rest move and turns
    the cooler off. Only the console's Stop (the top bar, `POST /api/stop`, MCP `stop` and
    `stop_all`, or Track turned off) ends the plan with nothing moved.** (b) Like the console's
@@ -301,11 +345,14 @@ Decision 8 is the amendment the page asked for, answered in 079's doc.
    **Owner's answer (2026-12-14): (a), with owner approval 1.**
 4. **D4: which stories build on Sol only?** (plan.md § Builders.) Recommended: **US1** (the rule
    every decision rests on), **US3** (the plan's loop and its safe ending) and **US7** (state
-   across a restart, GoTo's cable wind). US4 is either, placed on Sol; US2, US5 and US6 on Ergo.
-   One exception for the owner's OK: US6 (Ergo) builds beside US4 (Sol) and both write
+   across a restart, GoTo's cable wind). US4 is either, placed on Sol; US2, US5 and US6 on the
+   second builder. One exception for the owner's OK: US6 builds beside US4 and both write
    `crates/finder/README.md`, in places plan.md § Plan traps 7 keeps apart.
    **Owner's answer (2026-12-14): as recommended, the exception allowed.** After round 2 the owner
-   moved US5 to Sol and US4 to Ergo (G1, 2026-12-14): US5 holds the Stop split and the guard.
+   moved US5 to Sol and US4 to the second builder (G1, 2026-12-14): US5 holds the Stop split and
+   the guard. After the split (decision 9) the Sol-only list is US1, US3, US8, US5, US10 and US7,
+   the second builder is DeepSeek (decision 10), and the README exception passes to US9 beside
+   US6.
 5. **D5: "up" is 1° above the minimum altitude.** (US1, US2, US5; FR-003, FR-011.) (a) **The plan
    treats a target as up, and rests the telescope, at the minimum altitude plus 1°, the lowest
    altitude every GoTo reaches (Clarifications).** (b) The minimum altitude itself, and GoTo's
@@ -322,14 +369,14 @@ Decision 8 is the amendment the page asked for, answered in 079's doc.
    imaging; the rest is not imaging.
    **Owner's answer (2026-12-14): replaced by F2: the plan recovers from a restart by itself,
    with an alert, counting the interrupted run's time; so it is never left waiting for a press.**
-7. **D7: does the console's Stop turn the cooler off?** (US3; FR-020.) (a) **Yes: after the
+7. **D7: does the console's Stop turn the cooler off?** (US8; FR-020.) (a) **Yes: after the
    console's Stop the plan moves nothing, but turns the cooler off (no move; skipped when the
    cooler is off or there is none).** (b) No: after Stop the plan asks nothing at all.
    **Recommendation: (a).** Turning a cooler off moves nothing, and a cooler left on all day wastes
    power on a camera nobody is using.
    **Owner's answer (2026-12-14): (a).**
-8. **The page's amendment** (079 decisions D3, D4, D7 and D9; US1, US3 to US7; FR-009, FR-014,
-   FR-017, FR-022, FR-038 to FR-040). **(a) The view carries what the page shows (each share by
+8. **The page's amendment** (079 decisions D3, D4, D7 and D9; US1, US3 to US11; FR-009, FR-014,
+   FR-017, FR-022, FR-038 to FR-042). **(a) The view carries what the page shows (each share by
    its request key, `expected_s`, `short`, the stacking with the run in progress counted); an
    empty list clears the plan; the plan carries `rest_at_end`, the observer's choice to rest the
    telescope at its end, changed by its own route; and while a plan runs the imaging camera is
@@ -338,8 +385,23 @@ Decision 8 is the amendment the page asked for, answered in 079's doc.
    with D4 and D9 as the owner's own notes read above (Clarifications).** The narrow review of
    the rest choice the owner asked for (079's doc E3) raised three more, which the owner agreed
    as recommended the same evening: a line under the cleared choice on the page (D10, 079 only),
-   each new night starting resting (D11, FR-038), and the rest choice staying in US4 on Ergo with
-   the sizes of plan.md § Plan traps 1 (D12).
+   each new night starting resting (D11, FR-038), and the rest choice staying in US4 on the second
+   builder with the sizes of plan.md § Plan traps 1 (D12); after decision 9 it is US9's, on
+   DeepSeek.
+9. **G3: split the stories over the size line?** (plan.md § Plan traps 1; review r3 T9.) (a) **All
+   four (US3, US4, US5 and US7) at the review's seams, each first half keeping its number and the
+   second halves numbered US8 to US11.** (b) Only US3 and US7. **Recommendation: (a).** Each seam
+   is clean and the 64 KiB line is the standing size rule. **Owner's answer (2026-12-17): (a).**
+10. **G4: who builds the stories that are not Sol's?** (plan.md § Builders.) (a) **DeepSeek V4.1
+    Flash 1214 (`persona: deepseek-implementer`): US4, US9 and US11, and US2 and US6 likewise.**
+    **Owner's answer (2026-12-17): (a) for US4, US9 and US11; the seat applied it to US2 and US6
+    and told the owner.** Sol: US1, US3, US8, US5, US10 and US7.
+11. **G5: do the field night's N10 and N14 gate the flip?** (Review r3 T11, T12.) (a) **Yes: fix
+    specs for both land before 077 flips; 077's rules do not change for them.** (b) No.
+    **Recommendation: (a).** **Owner's answer (2026-12-17): (a)** (plan.md § Prerequisites 7).
+12. **G6: does the bench `kill -9` gate the flip?** (Research note § 9, decision 1.) **Owner's
+    answer (2026-12-17): no.** It runs first thing at the next field session and before any plan
+    runs while nobody is at the scope, a safety check (plan.md § Outside the factory).
 
 ## Owner approvals
 
@@ -367,7 +429,7 @@ Every scenario shares these definitions.
   (plan.md § The rule). An **item** there is a share and its spans: a time share of N seconds, an
   until-set share, or a sub-count share; a **span** is a pair (rise, set) of console times when
   the item is up.
-- **The plan script** (US3, US4, US7) is `finder::imaging::plan::script::Script`, the plan's
+- **The plan script** (US3, US4, US7 to US9) is `finder::imaging::plan::script::Script`, the plan's
   parts scripted as `finder::imaging::run::script::Script` scripts the run's: it answers the
   night, each target's spans and each start from queues the test fills, and records every call as
   a line of text (plan.md § The plan script). **The plan rig** is `Plan::new(script.steps(),
@@ -376,10 +438,10 @@ Every scenario shares these definitions.
   otherwise: its night ends at T + 30,000 and sunrise is at T + 34,000; the lowest altitude is
   16°; and each target named is a time share of 3,600 s that keeps its subs, with the one span
   (T − 3,600, T + 50,000).
-- **The GoTo rig** (US2, US5, US7) is `crate::support::goto::Rig::new(T, alt, az, true)`
+- **The GoTo rig** (US2, US5, US10, US11) is `crate::support::goto::Rig::new(T, alt, az, true)`
   (`crates/finder/tests/support/goto.rs:113-183`): a simulated mount and finder camera on the
   site, in paused time; `rig.sync()` waits for the night's first sync. **The console rig** (US5,
-  US6, US7) is the GoTo rig's `AppState` given an imaging folder in a scratch folder
+  US6, US10, US11) is the GoTo rig's `AppState` given an imaging folder in a scratch folder
   (`with_imaging`), the run's parts from a `finder::imaging::run::script::Script`
   (`with_imaging_run_steps`) and the console's imaging plan (`with_imaging_plan`, US5), with a
   router built on it; it is written in each test file that uses it.
@@ -548,19 +610,25 @@ have the Sun cross it after sunrise, when the Sun guard forbids every move.
    **Then** the second reading's `travel_deg` is 300 within 0.01; and when instead a copy with
    `travel_deg` 300 and its `night` changed by 86,400 s is given, the second reading's travel is
    the first reading's.
+10. **Given** the GoTo rig after a sync with a GoTo to `M42` under way, **When** a committed test
+    calls `rest(16.0, 0.0)` (it waits while GoTo is busy) and sends `POST /api/stop` 1 s later,
+    **Then** the rest answers `Err("the observer stopped it")` and the simulated telescope's true
+    altitude never comes within 5° of 16° in the next 60 s; and once both axes are still,
+    `rest_since(n, 16.0, 0.0)` with `n` read from `stop_count()` before a further `POST /api/stop`
+    answers `Err("the observer stopped it")` and neither axis moves in the next 10 s.
 
 ---
 
 ### User Story 3 - The plan runs its targets and ends the night safely (Priority: P1)
 
-As the observer, I want to press start once and have the console run my targets one after
-another by the rule, wait while none is up, and at dawn stop, rest the telescope and turn the
-cooler off; and if I press Stop, to have it move nothing.
+As the observer, I want to press start once and have the console run my targets one after another by
+the rule, wait while none is up, and at dawn stop, rest the telescope and turn the cooler off.
 
-**Why this priority**: this is the feature; every other story serves it.
+**Why this priority**: this is the feature; every other story serves it. The stops and the night
+ahead are US8's (decision 9).
 
-**Independent Test**: `crates/finder/tests/console/imaging_plan_run.rs`, new, under `cargo
-nextest run` (`--test console imaging_plan_run::`).
+**Independent Test**: `crates/finder/tests/console/imaging_plan_run.rs`, new, under `cargo nextest
+run` (`--test console imaging_plan_run::`).
 
 **Acceptance Scenarios**:
 
@@ -596,70 +664,40 @@ nextest run` (`--test console imaging_plan_run::`).
    imaging camera is not ready`, **When** the plan is started at T, **Then** `ended.reason` is
    `refused`, `ended.message` holds `the imaging camera is not ready`, and the calls after the
    start are `track_off`, `rest 16 0` and `cooler_off`.
-7. **Given** the plan rig running a scripted run that stacks until stopped, **When**
-   `plan.observer_stopped()` is called and the run then ends `stopped`, **Then** `ended.reason`
-   is `stopped`, the only call that follows is `cooler_off`, `ended.rested` is false, and
-   `ended.message` holds `Cap the tube before sunrise.`
-8. **Given** the plan rig running a scripted run, **When** the run ends `pushed_away`, **Then**
+7. **Given** the plan rig running a scripted run, **When** the run ends `pushed_away`, **Then**
    `ended.reason` is `observer` and the calls end `track_off`, `rest 16 0`, `cooler_off`; and
    the same holds when the run ends `stopped` with no call of `plan.observer_stopped()`.
-9. **Given** the plan rig running a scripted run that stacks until stopped, **When**
-   `plan.stop(true)` is called, **Then** it answers at once with a view whose state is
-   `resting`, and within 120 s the calls after the start are `stop_run`, `track_off`, `rest 16 0` and `cooler_off`, `ended.reason` is
-   `plan_stopped` and `ended.rested` is true; and with `plan.stop(false)` instead, the calls after
-   the start are `stop_run` and `track_off` alone and `ended.rested` is false.
-10. **Given** the plan rig whose rest is scripted to fail with the words `Sun is up`, **When** a
-    plan of `M42` reaches its end, **Then** `ended.rested` is false and `cooler_off` is still
-    called after the failed rest; and with the rest made, `ended.rested` is true.
-11. **Given** the plan rig, **When** `plan.start` is called with no items set, while a plan runs,
-    while the script answers busy with `an imaging run is running: stop it first`, and with a
-    script whose night refuses with `the night is over: astronomical dawn has passed`, **Then**
-    each is refused with 409 and the words, in order, `no imaging plan is set`, `an imaging plan
-    is running: stop it first`, `an imaging run is running: stop it first` and `the night is
-    over: astronomical dawn has passed`, and no `start` call is made; and `plan.set` while a plan
-    runs is refused 409 with `an imaging plan is running: stop it first`.
-12. **Given** the plan rig before a start, **When** `plan.set` is given `M42` and `M45` with the
-    spans of scenario 1, **Then** the view's state is `ready`, its `expected` holds two runs, the
-    first for `M45`, and its `night.end` is T + 30,000 and `night.sunrise` T + 34,000; and while
-    the first run stacks, its `expected` starts with that run and holds a run for `M42` after it.
-13. **Given** a plan of `M42` that has ended `done`, **When** `plan.start` is called again,
-    **Then** it starts, and `M42`'s `stacked_s`, `runs` and `failures` read 0 before the first
-    run ends.
-14. **Given** the plan rig running a scripted run that has entered `paused_by_tracker` with the
-    script's Track off, **When** `plan.waiting_for_track()` is read, **Then** it is true; and with
-    the script's Track on it is false.
-15. **Given** the plan rig running a scripted run that stacks until stopped and takes 20 s to end
-    after `stop_run` (the script's save delay), **When** `plan.stop(true)` is called and
-    `plan.observer_stopped()` 5 s later, while the run still saves, **Then** the calls after the
-    start are `stop_run` and `cooler_off` alone, with no `track_off` and no `rest`; `ended.reason`
-    is `plan_stopped`, `ended.rested` is false, and `ended.message` holds `Cap the tube before
-    sunrise.`
-16. **Given** the plan rig before a start, **When** `plan.set` is given `M42` a time share of
+8. **Given** the plan rig whose rest is scripted to fail with the words `Sun is up`, **When** a
+   plan of `M42` reaches its end, **Then** `ended.rested` is false and `cooler_off` is still
+   called after the failed rest; and with the rest made, `ended.rested` is true.
+9. **Given** the plan rig, **When** `plan.start` is called with no items set, while a plan runs,
+   while the script answers busy with `an imaging run is running: stop it first`, and with a
+   script whose night refuses with `the night is over: astronomical dawn has passed`, **Then**
+   each is refused with 409 and the words, in order, `no imaging plan is set`, `an imaging plan
+   is running: stop it first`, `an imaging run is running: stop it first` and `the night is
+   over: astronomical dawn has passed`, and no `start` call is made; and `plan.set` while a plan
+   runs is refused 409 with `an imaging plan is running: stop it first`.
+10. **Given** a plan of `M42` that has ended `done`, **When** `plan.start` is called again, **Then**
+    it starts, and `M42`'s `stacked_s`, `runs` and `failures` read 0 at once after the start.
+11. **Given** the plan rig before a start, **When** `plan.set` is given `M42` a time share of
     3,600 s, `M45` an until-set share and `NGC 752` a sub-count share of 200 subs, **Then** the
     view's items hold, in order, `duration_s` 3600 and no key `until_set` or `subs`; `until_set`
-    true and no key `duration_s` or `subs`; and `subs` 200 and no key `duration_s` or `until_set`;
-    each item holds `expected_s`, a number, and `short`, true or false; and every run in
-    `expected` holds the keys `item`, `start`, `stacking_from`, `end` and `until`.
-17. **Given** the plan rig with `M45`, a time share of 1,800 s, and a scripted run that stacks from
-    120 s after its start until stopped (one sub per 10 s), **When** the plan is started at T and
-    its view is read at T + 1,000, **Then** `M45`'s `stacked_s` is within 2 of 880 and its
-    `stacked_subs` is 88, the run in progress counted; and after `end_run("duration_limit",
-    true)` at T + 1,000, `M45`'s `stacked_s` is still within 2 of 880 and its `runs` is 1.
-18. **Given** the plan rig with `M42` set and not started, **When** `plan.set` is given no items,
+    true and no key `duration_s` or `subs`; and `subs` 200 and no key `duration_s` or `until_set`.
+12. **Given** the plan rig with `M42` set and not started, **When** `plan.set` is given no items,
     **Then** it answers no view, `plan.view()` is none and `plan.start` is refused with `no
     imaging plan is set`; and given no items while a plan runs, it is refused 409 with `an imaging
     plan is running: stop it first` and the plan runs on.
 
 ---
 
-### User Story 4 - Nobody at the telescope, and what the plan says (Priority: P2)
+### User Story 4 - Nobody at the telescope (Priority: P2)
 
-As the observer indoors, I want the plan to answer a focus pause and a run left waiting for
-Track by itself, to stop wasting the night on runs that fail, and to say in plain words what it
-did, so the night goes on or ends safely without me.
+As the observer indoors, I want the plan to answer a focus pause and a run left waiting for Track by
+itself, and to stop wasting the night on runs that fail, so the night goes on or ends safely without
+me.
 
-**Why this priority**: the owner's answers C1, C2 and F1; without them one cloud or one fault
-holds the night for hours with nobody told.
+**Why this priority**: the owner's answers C1, C2 and F1; without them one cloud or one fault holds
+the night for hours with nobody told. The words and the rest choice are US9's (decision 9).
 
 **Independent Test**: `crates/finder/tests/console/imaging_plan_failing.rs`, new, under `cargo
 nextest run` (`--test console imaging_plan_failing::`).
@@ -693,67 +731,19 @@ nextest run` (`--test console imaging_plan_failing::`).
 6. **Given** the plan rig with a first scripted run ending `subs_failing` with nothing stacked
    and a second ending `too_low` with nothing stacked, **When** both have ended, **Then** no
    `track_off` call has been made and the state is not `paused`.
-7. **Given** the plan rig whose rest is scripted to fail with the words `Sun is up`, **When** a
-   plan of `M42` ends `done`, **Then** `ended.message` holds `The rest move failed: Sun is up.
-   Cap the tube before sunrise.`, and the view's `alerts` hold, in order, a `plan_ended` alert
-   and a `rest_failed` alert, each with `at` and `message`.
-8. **Given** the plan rig, **When** a plan of `M42` ends `done` with its rest made, **Then**
-   `ended.message` holds `Every target has had its share, or none can run again tonight` and `The
-   telescope rests due north at 16°, with the cooler off.`, and `alerts` holds one `plan_ended`
-   alert; when the script's cooler is set to fail with `no cooler answer`, it holds `the cooler
-   could not be turned off: no cooler answer`; and a plan stopped with `plan.stop(false)` ends
-   with a message holding `The imaging plan was stopped. Track is off; the telescope was not
-   moved. Cap the tube before sunrise.`
-9. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it holds,
-   after the heading `## An imaging plan` (the last section, after `### Field checklist: the first
-   imaging run`), the texts `starts one imaging run at a time`, `it starts the one that sets
-   soonest`, `A target whose run failed waits until every other target that can run has had a
-   turn`, `At astronomical dawn`, `toward the visible pole, 1° above the minimum altitude`,
-   `Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with
-   nothing moved`, `A second sync makes the rest land where it aims`, `waits 5 minutes, then goes on
-   anyway`, `still paused with Track off after 10 minutes`, `two runs in a row`, `every 15 minutes
-   for up to 90 minutes`, `A run that ends too low never counts as failed`, `The copy a scope
-   node keeps is not counted` and `A plan set not to rest ends its night with Track and the cooler
-   off and the telescope where it is`.
-10. **Given** the plan rig with `M42` (a time share of 3,600 s, span (T − 3,600, T + 20,000)), a
-    scripted run stacking from 120 s after its start for 3,600 s and ending `duration_limit` with
-    a saved stack, and `plan.set_rest_at_end(false)` called before the start, **When** the plan
-    ends `done`, **Then** the script's calls are, in order, `start M42 duration_s=3600
-    keep_subs=true`, `track_off` and `cooler_off`; `ended.rested` is false; `ended.message` holds
-    `The plan was set not to rest the telescope: Track and the cooler are off, and the telescope
-    was not moved. Cap the tube before sunrise.`; and `alerts` holds one `plan_ended` alert and no
-    `rest_failed` alert; and with `M42` an until-set share whose scripted run stacks until
-    stopped, the choice off, at T + 30,000 within 2 s (the night's end) the calls after the start
-    are `stop_run`, `track_off` and `cooler_off` and `ended.reason` is `night_end`.
-11. **Given** the plan rig, **When** `plan.set_rest_at_end(false)` is called before any list is
-    set, **Then** it is refused 409 with `no imaging plan is set`; with `M42` set, the view's
-    `rest_at_end` is true, `set_rest_at_end(false)` answers a view whose `rest_at_end` is false,
-    and a second `plan.set` of `M42` and `M45` keeps it false; and with that plan started, a
-    scripted run stacking until stopped, `set_rest_at_end(true)` answers a view whose
-    `rest_at_end` is true, and at T + 30,000 within 2 s the calls after the start are `stop_run`,
-    `track_off`, `rest 16 0` and `cooler_off`.
-12. **Given** the plan rig with `M42` set, `set_rest_at_end(false)` and a scripted run stacking
-    until stopped, **When** the plan is started at T and `plan.stop(true)` is called, **Then** the
-    calls after the start are `stop_run`, `track_off`, `rest 16 0` and `cooler_off`, and
-    `ended.rested` is true: the stop's own `rest` decides.
-13. **Given** the plan rig with `M42` set, `plan.set_rest_at_end(false)` called, and the plan
-    started at T and ended by `plan.stop(false)`, **When** `plan.set_rest_at_end(true)` is called
-    and then `plan.set` is given `M42` again, **Then** the first is refused 409 with `the imaging
-    plan is ending or has ended`, and the set answers a view whose `state` is `ready` and whose
-    `rest_at_end` is true: a list set on an ended plan starts resting again.
 
 ---
 
-### User Story 5 - The console runs the plan from its routes, and owns the mount meanwhile (Priority: P1)
+### User Story 5 - The console runs the plan from its routes (Priority: P1)
 
-As the observer, I want to set, start and stop the plan from the console's API with its runs
-started on the real session, with my own Stop always ending it with nothing moved, and with the
-page and MCP clients kept from moving the telescope while it runs.
+As the observer, I want to set, start and stop the plan from the console's API with its runs started
+on the real session, with my own Stop always ending it with nothing moved.
 
-**Why this priority**: until the console's parts exist, the plan runs only against a script.
+**Why this priority**: until the console's parts exist, the plan runs only against a script. The
+plan's hold on the mount and the imaging camera is US10's (decision 9).
 
-**Independent Test**: `crates/finder/tests/motion/imaging_plan.rs`, new, under `cargo nextest
-run` (`--test motion imaging_plan::`).
+**Independent Test**: `crates/finder/tests/motion/imaging_plan.rs`, new, under `cargo nextest run`
+(`--test motion imaging_plan::`).
 
 **Acceptance Scenarios**:
 
@@ -772,54 +762,34 @@ run` (`--test motion imaging_plan::`).
    dawn), **Then** the view's first expected run starts at a time where `finder::sky::alt_az` of
    `M3`'s place at the site gives under 16° at that time less 2 s and 16° or more at that time
    plus 2 s.
-4. **Given** the console rig with the plan of scenario 2 set, **When** `POST
-   /api/imaging/plan/start` is sent with `{}`, **Then** it answers 200 with a `state` of
-   `running` or `waiting`, and within 2 s the session's target (`GET /api/session`) is the target
-   the plan's `current` names and the run's script has been asked to point.
-5. **Given** the console rig with the plan started, **When** `POST /api/goto`, `POST /api/track`
-   with `{"on":true}`, `POST /api/imaging/run` with `{}`, `PUT /api/session` with
-   `{"target":"M1"}`, and MCP `set_target` and `set_session` with `{"target":"M1"}` are each
-   sent, **Then** each answers 409 (a tool error over MCP) with the words `an imaging plan is
-   running: stop it first`, and the session's target is unchanged.
-6. **Given** the console rig with the plan started and the run's script holding the run in
-   `paused_by_tracker` (its mount part `MountState::Paused`) with the session's Track off,
-   **When** `POST /api/track` is sent with `{"on":true}`, **Then** it does not answer with the
-   words `an imaging plan is running: stop it first`.
-7. **Given** the console rig with the plan started, **When** `POST /api/stop` is sent and the
+4. **Given** the console rig with the plan of US5-S2 set, **When** `POST /api/imaging/plan/start` is
+   sent with `{}`, **Then** it answers 200 with a `state` of `running` or `waiting`, and within 2 s
+   the session's target (`GET /api/session`) is the target the plan's `current` names and the run's
+   script has been asked to point.
+5. **Given** the console rig with the plan started, **When** `POST /api/stop` is sent and the
    run's script then ends the run (its mount part `MountState::Ended(Ending::Stopped)`), **Then**
    the plan's `ended.reason` is `stopped` within 2 s, `ended.rested` is false, and the simulated
    mount's axes, once still, stay within 0.1° of where they stopped for 60 s.
-8. **Given** the console rig after `rig.sync()` and `rig.second()` at altitude 40° and azimuth
+6. **Given** the console rig after `rig.sync()` and `rig.second()` at altitude 40° and azimuth
    120°, with a plan of `M42`
    as an until-set share started, **When** the run's script ends the run `too_low` (its mount
    part set to `MountState::Ended(Ending::TooLow)`), **Then** within 120 s the plan's
    `ended.reason` is `done`, `ended.rested` is true, both axes of the simulated mount are still,
    and the simulated telescope's true altitude is within 0.5° of 16° and its azimuth within 1° of
    0° (or 360°).
-9. **Given** the console rig after `rig.sync()` and `rig.second()`, with a plan started, **When**
+7. **Given** the console rig after `rig.sync()` and `rig.second()`, with a plan started, **When**
    `POST /api/imaging/plan/stop` is sent
    with `{"rest":true}`, **Then** it answers 200, and within 120 s `ended.reason` is
    `plan_stopped`, `ended.rested` is true and the simulated telescope's true altitude is within
    0.5° of 16°; with `{"rest":false}` instead, `ended.rested` is false and the simulated mount's
    axes, once still, stay within 0.1° of where they stopped for 60 s; and with `{}` it answers
    400 with the JSON `error` `rest must be true or false`.
-10. **Given** the console rig after `rig.sync()` with a plan of `M3` (a time share of 3,600 s; `M3`
-    is under 16° at T) started, so the plan is `waiting` with no run, **When** a committed test
-    asks the rig's imaging camera (`AppState::imaging`) for a lease for each of `the focus aid`,
-    `the stack`, `a set of darks or flats` and `the finder alignment`, and sends `POST
-    /api/imaging/frame` and `POST /api/imaging/preview` with no body, **Then** each lease is
-    refused with status 409 and the words `an imaging plan is running: stop it first`, and each
-    route answers 409 with the JSON `error` `an imaging plan is running: stop it first`; a lease
-    for `the imaging run` is granted and dropped; with the plan of US5-S4 started instead and its
-    run's script stacking (a run in progress), leases for `the focus aid` and `the stack` are each
-    granted and dropped while one for `a set of darks or flats` is refused with those words; and
-    once `POST /api/imaging/plan/stop` with `{"rest":false}` has ended the plan, a lease for `the
-    stack` is granted.
-11. **Given** the console rig after `rig.sync()` with the plan of US5-S2 set and a lease for `the
-    focus aid` held on the rig's imaging camera, **When** `POST /api/imaging/plan/start` is sent
-    with `{}`, **Then** it answers 409 with the JSON `error` `the imaging camera is held by the
-    focus aid`, `GET /api/imaging/plan`'s `state` is still `ready`, and the simulated mount's axes
-    stay within 0.1° of where they were for 60 s.
+8. **Given** the console rig after `rig.sync()` with the plan of US5-S2 set and a lease for `the
+   focus aid` held on the rig's imaging camera, **When** `POST /api/imaging/plan/start` is sent
+   with `{}`, **Then** it answers 409 with the JSON `error` `the imaging camera is held by the
+   focus aid`, `GET /api/imaging/plan`'s `state` is still `ready`, and the simulated mount's axes
+   stay within 0.1° of where they were for 60 s.
+
 ---
 
 ### User Story 6 - MCP clients can set, start, read and stop the plan (Priority: P2)
@@ -874,11 +844,12 @@ As the observer indoors, I want a console that restarts mid-night to pick the pl
 with its progress, the time the interrupted run had stacked, and GoTo's cable wind kept, and an
 alert telling me it happened.
 
-**Why this priority**: the owner's answers C4, F1 and F2. Today a restart loses everything but
-the subs (`crates/finder/README.md:2429-2433`) and every whole turn of cable wind.
+**Why this priority**: the owner's answers C4, F1 and F2. Today a restart loses everything but the
+subs (`crates/finder/README.md:2429-2433`) and every whole turn of cable wind. The console's own
+file, the rest choice's route and the docs are US11's (decision 9).
 
-**Independent Test**: `crates/finder/tests/motion/imaging_plan_restart.rs`, new, under `cargo
-nextest run` (`--test motion imaging_plan_restart::`).
+**Independent Test**: `crates/finder/tests/console/imaging_plan_restart.rs`, new, under `cargo
+nextest run` (`--test console imaging_plan_restart::`).
 
 **Acceptance Scenarios**:
 
@@ -908,19 +879,215 @@ nextest run` (`--test motion imaging_plan_restart::`).
    plan rig is built on it, **Then** the calls are `track_off`, `rest 16 0` and `cooler_off`, no
    `start` call is made, and `ended.reason` is `plan_stopped`.
 7. **Given** a file whose plan was `ready`, and one whose plan had ended, **When** a plan rig is
-   built on each, **Then** each comes back in that state with no `restarted` alert and no call;
-   and given a file whose plan was running with a saved sunrise of T + 34,000, when a plan rig is
-   built on it with its clock at T + 40,000, **Then** its state is `ended` with reason
-   `interrupted`, its `alerts` end with a `restarted` alert holding `the plan was not resumed and
-   nothing moved`, and its script records no call for 600 s.
-8. **Given** the console rig on a scratch state folder (`Rig::with_session` with
+   built on each, **Then** each comes back in that state with no `restarted` alert and no call; and
+   given a file whose plan was running with a saved sunrise of T + 34,000, when a plan rig is built
+   on it with its clock at T + 40,000, **Then** its state is `ended` with reason `interrupted`, its
+   `alerts` end with a `restarted` alert holding `the plan was not resumed and nothing moved. Cap
+   the tube.`, and its script records no call for 600 s; and given that file with no `wind`, its
+   saved night ending at T + 30,000, built with its clock at T + 31,000 (after dawn, before
+   sunrise), **Then** after 60 s its calls are `track_off`, `rest 16 0` and `cooler_off`, and
+   `ended.reason` is `night_end`.
+8. **Given** the plan rig given a file, with `M42` set and `plan.set_rest_at_end(false)` called,
+   **When** a committed test reads the file and builds a second plan rig on it, **Then** the
+   file holds `rest_at_end` false and the second plan's view has `rest_at_end` false; and after
+   `plan.set` is given no items on the second rig, the file is gone.
+9. **Given** a file whose plan was `resting` with reason `night_end`, its rest decided false as
+   its end steps began (the plan set not to rest) and `track_off` not yet done, **When** a plan
+   rig is built on it, **Then** the calls are `track_off` and `cooler_off`, with no `rest`, and
+   `ended.rested` is false.
+10. **Given** a file whose plan was `resting` with reason `night_end`, its rest decided true,
+    `track_off` done and the console's Stop marked, **When** a plan rig is built on it, **Then** the
+    only call is `cooler_off` and `ended.rested` is false; given a file whose plan was running `M42`
+    with the console's Stop marked, the only call is `cooler_off`, no `start` call is made in 120 s
+    and `ended.reason` is `stopped`; and on a plan rig given a file and running `M42` with a
+    scripted run that stacks until stopped, the file holds `stop_marked` true within 2 s of
+    `plan.observer_stopped()`.
+
+---
+
+### User Story 8 - The console's Stop, the plan's own stop and the night ahead (Priority: P1)
+
+As the observer, I want my Stop to end the plan with nothing moved whenever I press it, the plan's
+own stop to ask whether to rest the telescope, and the plan's view to show the night it expects and
+the target being imaged as it stacks.
+
+**Why this priority**: a Stop the plan misses moves the tube with someone at it (round 2 R1, round 3
+T1 to T6); and the page (079) reads the expected night and the live stacking from the view. Split
+from US3 (decision 9).
+
+**Independent Test**: `crates/finder/tests/console/imaging_plan_stops.rs`, new, under `cargo nextest
+run` (`--test console imaging_plan_stops::`).
+
+**Acceptance Scenarios**:
+
+1. **Given** the plan rig running a scripted run that stacks until stopped, **When**
+   `plan.observer_stopped()` is called and the script ends the run (`end_run("stopped", true)`) 10 s
+   later, **Then** `ended.reason` is `stopped`, the only call that follows the mark is `cooler_off`,
+   made 10 s or more after the mark (once the run has ended), `ended.rested` is false, and
+   `ended.message` holds `Cap the tube before sunrise.`; and with a second scripted run queued,
+   `plan.start` then starts the plan again: its view's state is `running` and a second `start` call
+   is made.
+2. **Given** the plan rig running a scripted run that stacks until stopped, **When**
+   `plan.stop(true)` is called, **Then** it answers at once with a view whose state is `resting`,
+   and within 120 s the calls after the start are `stop_run`, `track_off`, `rest 16 0` and
+   `cooler_off`, `ended.reason` is `plan_stopped` and `ended.rested` is true; and with
+   `plan.stop(false)` instead, the calls after the start are `stop_run` and `track_off` alone and
+   `ended.rested` is false; and `plan.stop(true)` called on that plan once it has ended answers its
+   view with the same `ended`, and no call follows.
+3. **Given** the plan rig before a start, **When** `plan.set` is given `M42` and `M45` with the
+   spans of US3-S1, **Then** the view's state is `ready`, its `expected` holds two runs, the first
+   for `M45`, and its `night.end` is T + 30,000 and `night.sunrise` T + 34,000; and while the first
+   run stacks, its `expected` starts with that run and holds a run for `M42` after it.
+4. **Given** the plan rig running a scripted run that has entered `paused_by_tracker` with the
+   script's Track off, **When** `plan.waiting_for_track()` is read, **Then** it is true; and with
+   the script's Track on it is false.
+5. **Given** the plan rig running a scripted run that stacks until stopped and takes 20 s to end
+   after `stop_run` (the script's save delay), **When** `plan.stop(true)` is called and
+   `plan.observer_stopped()` 5 s later, while the run still saves, **Then** the calls after the
+   start are `stop_run` and `cooler_off` alone, with no `track_off` and no `rest`; `ended.reason`
+   is `plan_stopped`, `ended.rested` is false, and `ended.message` holds `Cap the tube before
+   sunrise.`
+6. **Given** the plan rig before a start, **When** `plan.set` is given `M42` a time share of 3,600 s
+   and `M45` an until-set share, **Then** each item of the view holds `expected_s`, a number, and
+   `short`, true or false; every run in `expected` holds the keys `item`, `start`, `stacking_from`,
+   `end` and `until`; and its `disk` holds `need_bytes`, a number, and `free_bytes`
+   1,000,000,000,000 (the script's).
+7. **Given** the plan rig with `M45`, a time share of 1,800 s, and a scripted run that stacks from
+   120 s after its start until stopped (one sub per 10 s), **When** the plan is started at T and
+   its view is read at T + 1,000, **Then** `M45`'s `stacked_s` is within 2 of 880 and its
+   `stacked_subs` is 88, the run in progress counted; and after `end_run("duration_limit",
+   true)` at T + 1,000, `M45`'s `stacked_s` is still within 2 of 880 and its `runs` is 1.
+8. **Given** the plan rig whose first start is scripted to answer its run 5 s after it is asked
+   (`set_start_delay(5.0)`), **When** the plan is started at T and `plan.observer_stopped()` is
+   called at T + 2, **Then** the calls after the start are `stop_run`, `track_off` and `cooler_off`,
+   with no `rest`, and `ended.reason` is `stopped`; and with that start refused instead (`the scope
+   node is not connected`), the only call after the start is `cooler_off` and `ended.reason` is
+   `stopped`.
+
+---
+
+### User Story 9 - What the plan says, and the rest choice (Priority: P2)
+
+As the observer, I want every ending to say in plain words what the plan did and where the telescope
+is, and to choose whether the plan rests the telescope at its end.
+
+**Why this priority**: the owner's answer D4 and decision 8: the ending's words are the alert 078
+sends. Split from US4 (decision 9).
+
+**Independent Test**: `crates/finder/tests/console/imaging_plan_words.rs`, new, under `cargo nextest
+run` (`--test console imaging_plan_words::`).
+
+**Acceptance Scenarios**:
+
+1. **Given** the plan rig whose rest is scripted to fail with the words `Sun is up`, **When** a
+   plan of `M42` ends `done`, **Then** `ended.message` holds `The rest move failed: Sun is up.
+   Cap the tube before sunrise.`, and the view's `alerts` hold, in order, a `plan_ended` alert
+   and a `rest_failed` alert, each with `at` and `message`.
+2. **Given** the plan rig, **When** a plan of `M42` ends `done` with its rest made, **Then**
+   `ended.message` holds `Every target has had its share, or none can run again tonight` and `The
+   telescope rests due north at 16°, with the cooler off.`, and `alerts` holds one `plan_ended`
+   alert; when the script's cooler is set to fail with `no cooler answer`, it holds `the cooler
+   could not be turned off: no cooler answer`; and a plan stopped with `plan.stop(false)` ends
+   with a message holding `The imaging plan was stopped. Track is off; the telescope was not
+   moved. Cap the tube before sunrise.`
+3. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** it holds,
+   after the heading `## An imaging plan` (the last section, after `### Field checklist: the first
+   imaging run`), the texts `starts one imaging run at a time`, `it starts the one that sets
+   soonest`, `A target whose run failed waits until every other target that can run has had a
+   turn`, `At astronomical dawn`, `toward the visible pole, 1° above the minimum altitude`,
+   `Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with
+   nothing moved`, `A second sync makes the rest land where it aims`, `waits 5 minutes, then goes on
+   anyway`, `still paused with Track off after 10 minutes`, `two runs in a row`, `every 15 minutes
+   for up to 90 minutes`, `A run that ends too low never counts as failed`, `The copy a scope
+   node keeps is not counted` and `A plan set not to rest ends its night with Track and the cooler
+   off and the telescope where it is`.
+4. **Given** the plan rig with `M42` (a time share of 3,600 s, span (T − 3,600, T + 20,000)), a
+   scripted run stacking from 120 s after its start for 3,600 s and ending `duration_limit` with
+   a saved stack, and `plan.set_rest_at_end(false)` called before the start, **When** the plan
+   ends `done`, **Then** the script's calls are, in order, `start M42 duration_s=3600
+   keep_subs=true`, `track_off` and `cooler_off`; `ended.rested` is false; `ended.message` holds
+   `The plan was set not to rest the telescope: Track and the cooler are off, and the telescope
+   was not moved. Cap the tube before sunrise.`; and `alerts` holds one `plan_ended` alert and no
+   `rest_failed` alert; and with `M42` an until-set share whose scripted run stacks until
+   stopped, the choice off, at T + 30,000 within 2 s (the night's end) the calls after the start
+   are `stop_run`, `track_off` and `cooler_off` and `ended.reason` is `night_end`.
+5. **Given** the plan rig, **When** `plan.set_rest_at_end(false)` is called before any list is
+   set, **Then** it is refused 409 with `no imaging plan is set`; with `M42` set, the view's
+   `rest_at_end` is true, `set_rest_at_end(false)` answers a view whose `rest_at_end` is false,
+   and a second `plan.set` of `M42` and `M45` keeps it false; and with that plan started, a
+   scripted run stacking until stopped, `set_rest_at_end(true)` answers a view whose
+   `rest_at_end` is true, and at T + 30,000 within 2 s the calls after the start are `stop_run`,
+   `track_off`, `rest 16 0` and `cooler_off`.
+6. **Given** the plan rig with `M42` set, `set_rest_at_end(false)` and a scripted run stacking
+   until stopped, **When** the plan is started at T and `plan.stop(true)` is called, **Then** the
+   calls after the start are `stop_run`, `track_off`, `rest 16 0` and `cooler_off`, and
+   `ended.rested` is true: the stop's own `rest` decides.
+7. **Given** the plan rig with `M42` set, `plan.set_rest_at_end(false)` called, and the plan
+   started at T and ended by `plan.stop(false)`, **When** `plan.set_rest_at_end(true)` is called
+   and then `plan.set` is given `M42` again, **Then** the first is refused 409 with `the imaging
+   plan is ending or has ended`, and the set answers a view whose `state` is `ready` and whose
+   `rest_at_end` is true: a list set on an ended plan starts resting again.
+
+---
+
+### User Story 10 - The plan owns the mount and the imaging camera while it runs (Priority: P1)
+
+As the observer, I want the page and MCP clients kept from moving the telescope or taking the
+imaging camera while a plan runs, but for Track when a run waits for it.
+
+**Why this priority**: D1 and decision 8: a press on the page would race the plan's next start, and
+a taker holding the camera when the next target starts ends the night. Split from US5 (decision 9).
+
+**Independent Test**: `crates/finder/tests/motion/imaging_plan_guard.rs`, new, under `cargo nextest
+run` (`--test motion imaging_plan_guard::`).
+
+**Acceptance Scenarios**:
+
+1. **Given** the console rig with the plan started, **When** `POST /api/goto`, `POST /api/track`
+   with `{"on":true}`, `POST /api/imaging/run` with `{}`, `PUT /api/session` with
+   `{"target":"M1"}`, and MCP `set_target` and `set_session` with `{"target":"M1"}` are each
+   sent, **Then** each answers 409 (a tool error over MCP) with the words `an imaging plan is
+   running: stop it first`, and the session's target is unchanged.
+2. **Given** the console rig with the plan started and the run's script holding the run in
+   `paused_by_tracker` (its mount part `MountState::Paused`) with the session's Track off,
+   **When** `POST /api/track` is sent with `{"on":true}`, **Then** it does not answer with the
+   words `an imaging plan is running: stop it first`.
+3. **Given** the console rig after `rig.sync()` with a plan of `M3` (a time share of 3,600 s; `M3`
+   is under 16° at T) started, so the plan is `waiting` with no run, **When** a committed test
+   asks the rig's imaging camera (`AppState::imaging`) for a lease for each of `the focus aid`,
+   `the stack`, `a set of darks or flats` and `the finder alignment`, and sends `POST
+   /api/imaging/frame` and `POST /api/imaging/preview` with no body, **Then** each lease is
+   refused with status 409 and the words `an imaging plan is running: stop it first`, and each
+   route answers 409 with the JSON `error` `an imaging plan is running: stop it first`; a lease
+   for `the imaging run` is granted and dropped; with the plan of US5-S4 started instead and its
+   run's script stacking (a run in progress), leases for `the focus aid` and `the stack` are each
+   granted and dropped while one for `a set of darks or flats` is refused with those words; and
+   once `POST /api/imaging/plan/stop` with `{"rest":false}` has ended the plan, a lease for `the
+   stack` is granted.
+
+---
+
+### User Story 11 - The console keeps its plan, the rest choice's route and the docs (Priority: P2)
+
+As the observer, I want the console to keep its plan in its state folder with GoTo's cable wind, to
+change the rest choice from its API, and the README and docs to say what a running plan does.
+
+**Why this priority**: without its file a console restart loses the plan (C4); the page (079)
+changes the rest choice by its route. Split from US7 (decision 9).
+
+**Independent Test**: `crates/finder/tests/motion/imaging_plan_kept.rs`, new, under `cargo nextest
+run` (`--test motion imaging_plan_kept::`).
+
+**Acceptance Scenarios**:
+
+1. **Given** the console rig on a scratch state folder (`Rig::with_session` with
    `Session::with_state_file`) after a sync, with GoTo's wind set through `GoTo::restore_wind` to
    300° of travel for the model's own night and a plan running, **When** a second console rig is
    built on the same state folder, **Then** its GoTo's wind travel is 300° within 0.01°; and with
    the plan file's `wind.night` changed by 86,400 s before the second rig is built, it is not
    restored; and while the plan runs on the second rig, `POST /api/imaging/frame` answers 409
    with the JSON `error` `an imaging plan is running: stop it first`.
-9. **Given** `crates/finder/README.md`, `docs/architecture.md` and `docs/safety-and-security.md`,
+2. **Given** `crates/finder/README.md`, `docs/architecture.md` and `docs/safety-and-security.md`,
    **When** a committed test reads them, **Then** the README holds the text `After a console
    restart the plan carries on by itself` and the row `| \`PUT /api/imaging/plan/rest_at_end\` |`;
    `docs/architecture.md` holds `54 tools` and no longer
@@ -929,21 +1096,13 @@ nextest run` (`--test motion imaging_plan_restart::`).
    `docs/safety-and-security.md` holds `A running imaging plan moves the telescope by itself`, `A
    plan set not to rest leaves the tube where it points at dawn` and still holds the six sentences
    `crates/finder/tests/console/pairing_docs.rs:120-128` pins.
-10. **Given** the console rig after `rig.sync()` with the plan of US5-S2 set, **When** `PUT
-    /api/imaging/plan/rest_at_end` is sent with `{"rest_at_end":false}`, **Then** it answers 200
-    with a view whose `rest_at_end` is false, and `GET /api/imaging/plan` then answers the same;
-    with the plan started, `{"rest_at_end":true}` answers 200 with a view whose `rest_at_end` is
-    true and whose `state` is `running` or `waiting`; `{}` and `{"rest_at_end":"no"}` each answer
-    400 with the JSON `error` `rest_at_end must be true or false`; and on a console rig with no
-    plan set it answers 409 with `no imaging plan is set`.
-11. **Given** the plan rig given a file, with `M42` set and `plan.set_rest_at_end(false)` called,
-    **When** a committed test reads the file and builds a second plan rig on it, **Then** the
-    file holds `rest_at_end` false and the second plan's view has `rest_at_end` false; and after
-    `plan.set` is given no items on the second rig, the file is gone.
-12. **Given** a file whose plan was `resting` with reason `night_end`, its rest decided false as
-    its end steps began (the plan set not to rest) and `track_off` not yet done, **When** a plan
-    rig is built on it, **Then** the calls are `track_off` and `cooler_off`, with no `rest`, and
-    `ended.rested` is false.
+3. **Given** the console rig after `rig.sync()` with the plan of US5-S2 set, **When** `PUT
+   /api/imaging/plan/rest_at_end` is sent with `{"rest_at_end":false}`, **Then** it answers 200
+   with a view whose `rest_at_end` is false, and `GET /api/imaging/plan` then answers the same;
+   with the plan started, `{"rest_at_end":true}` answers 200 with a view whose `rest_at_end` is
+   true and whose `state` is `running` or `waiting`; `{}` and `{"rest_at_end":"no"}` each answer
+   400 with the JSON `error` `rest_at_end must be true or false`; and on a console rig with no
+   plan set it answers 409 with `no imaging plan is set`.
 
 ### Edge Cases
 
@@ -965,7 +1124,14 @@ nextest run` (`--test motion imaging_plan_restart::`).
 - **A rest move that the cable wind or a guard refuses**: the rest fails; the alert says to cap
   the tube.
 - **The console's Stop during the end steps**: it halts a rest under way and skips one not yet
-  begun; the plan ends with its reason, `rested` false and the words to cap the tube.
+  begun; a rest asked as Stop comes answers `the observer stopped it` with nothing moved; the plan
+  ends with its reason, `rested` false and the words to cap the tube.
+- **The console's Stop while a start is answering**: a start refused after it ends the plan
+  `stopped`; a run that starts anyway is stopped with Track, and the plan ends `stopped`.
+- **A restart after the console's Stop, before the plan had ended**: the file holds the mark, so
+  the plan comes up ended and asks only the cooler off.
+- **The rest at dawn with targets left**: it comes at astronomical dawn, well before sunrise, when
+  the observer may be walking out to cover the tube; press Stop before touching it (FR-037).
 - **A restart after dawn and before sunrise**: the plan carries on, finds the night over and makes
   the end steps before sunrise.
 - **A restart after sunrise, or on a later night**: the plan comes up `ended`, reason
@@ -1041,13 +1207,18 @@ nextest run` (`--test motion imaging_plan_restart::`).
 
 **The rest move and the cable wind (US2)**
 
-- **FR-011**: `GoTo::rest(alt_deg, az_deg)` SHALL wait up to 15 s for both axes to report still
-  and for GoTo to be idle (no move of its own under way), then move the telescope to that altitude and azimuth through the planner GoTo uses for a fixed
-  place (every guard of a GoTo: a mount, a site, a sync tonight, the Sun down, the minimum
-  altitude at arrival and on the approach, a safe path and the cable wind), wait for no frame and
-  make no correction, and answer `Ok` when both axes have stopped at the destination, or the
-  refusal's or the failure's words. `goto::REACH_MARGIN_DEG` SHALL be twice GoTo's approach,
-  1.0°: the height above the minimum altitude every GoTo reaches.
+- **FR-011**: `GoTo::rest(alt_deg, az_deg)` SHALL read GoTo's Stop count when it is called, before
+  any wait, then wait up to 15 s for both axes to report still and for GoTo to be idle (no move of
+  its own under way), then move the telescope to that altitude and azimuth through the planner GoTo
+  uses for a fixed place (every guard of a GoTo: a mount, a site, a sync tonight, the Sun down, the
+  minimum altitude at arrival and on the approach, a safe path and the cable wind), wait for no
+  frame and make no correction, and answer `Ok` when both axes have stopped at the destination, or
+  the refusal's or the failure's words; when a Stop has come since that read (during its wait, or
+  before its move starts), it SHALL answer `Err("the observer stopped it")` with nothing moved.
+  `GoTo::stop_count()` SHALL answer that count, which the console's Stop advances, and
+  `GoTo::rest_since(count, alt_deg, az_deg)` SHALL rest as `rest` does from a count read earlier.
+  `goto::REACH_MARGIN_DEG` SHALL be twice GoTo's approach, 1.0°: the height above the minimum
+  altitude every GoTo reaches.
 - **FR-012**: The rest's progress SHALL use GoTo's own words: `slewing`, then `done`, `failed` or
   `halted`, with `correction` 0 and no target id. The console's Stop SHALL halt a rest as it
   halts a GoTo.
@@ -1083,65 +1254,63 @@ nextest run` (`--test motion imaging_plan_restart::`).
 - **FR-017**: The plan's view SHALL hold its `state` (`ready`, `waiting`, `running`, `paused`,
   `resting`, `ended`), its items (`target`, `name`, the share under the key the request used,
   `duration_s`, `until_set` or `subs`, the other two absent, `keep_subs`, `stacked_s` and
-  `stacked_subs` with the run in progress counted (its stacking since `stacking_since` and its
-  stacked subs at the read), `runs` (the runs that have ended, one a restart interrupted
-  included), `failures`, `done`, and from `rule::expected` its `expected_s` and `short`, 0 and
-  false when the night is refused),
-  `current` while a run is in progress (`item`, `target`, `run`, the run's id, and
-  `stacking_since`), `rest` (`alt_deg`, `az_deg`), `rest_at_end` (FR-038, from US4), `next`
-  while it waits, `night` (`end`, `sunrise`), `expected` (FR-007 from now, with a run in progress
-  projected first to its share, its span's set or dawn, each run `{item, start, stacking_from,
-  end, until}`), `disk` (`need_bytes`, `free_bytes`, either null when unknown), `alerts`, a
-  `message`, and `ended` once over (`reason`, `at`, `message`, `rested`).
+  `stacked_subs` (what its runs have stacked, FR-016), `runs` (the runs that have ended, one a
+  restart interrupted included), `failures` and `done`), `current` while a run is in progress
+  (`item`, `target`, `run`, the run's id, and `stacking_since`), `rest` (`alt_deg`, `az_deg`),
+  `next` while it waits, `night` (`end`, `sunrise`; null, with the refusal's words in `message`,
+  when the night is refused), `alerts`, a `message`, and `ended` once over (`reason`, `at`,
+  `message`, `rested`). FR-041 (US8) adds the night ahead and the run in progress's stacking, and
+  FR-038 (US9) `rest_at_end`.
 - **FR-018**: Each alert SHALL be `{kind, at, message}`, appended, never removed; the kinds are
-  `plan_ended` (US3), `rest_failed`, `focus_pause`, `waiting_for_track`, `plan_paused` (US4) and
-  `restarted` (US7). Sending them is 078's.
+  `plan_ended` (US3), `focus_pause`, `waiting_for_track`, `plan_paused` (US4), `rest_failed` (US9)
+  and `restarted` (US7). Sending them is 078's.
 - **FR-019**: A start the parts refuse SHALL end the plan with reason `refused` and the refusal's
   words in its message.
-- **FR-020**: `Plan::observer_stopped()` SHALL mark the console's Stop: the run it ends, or the
-  wait or pause it finds, SHALL end the plan with reason `stopped`, nothing asked of the mount,
-  the cooler turned off (D7), `rested` false, and the message `Stop: the imaging plan ended and
-  moved nothing. Cap the tube before sunrise.` Once it is marked, nothing the plan does afterwards
-  moves the mount: a start refused, or a run ended, after the mark ends the plan `stopped`; during
-  the end steps, the reason already set stays, the steps not yet begun but the cooler off are
-  skipped, a rest under way is halted by the Stop itself, `rested` is false, and the message ends
-  `Cap the tube before sunrise.`
-- **FR-021**: At the night's end the plan SHALL stop the run in progress (saving its stack) and
-  end with reason `night_end`. `Plan::waiting_for_track()` SHALL say whether the run in progress
-  is in `paused_by_tracker` with Track off.
-- **FR-022**: Every ending but `stopped`, and `plan_stopped` with `rest` false, SHALL be followed
-  by the end steps, in order: stop the
-  run if one is in progress and wait until it has ended (at most 30 s), Track off, the rest move
-  to the parts' rest direction (toward the visible pole at the lowest altitude) unless the plan's
-  `rest_at_end` is false when the end steps begin (FR-038), and the cooler off; the cooler off
-  SHALL be asked
-  whether the rest succeeded or not. The plan's own stop (`Plan::stop(rest)`) SHALL end it with
-  reason `plan_stopped`: it stops the run (saving its stack) and turns Track off, and with `rest`
-  true makes the rest move and turns the cooler off, with `rest` false nothing more, leaving the
-  cooler as it is for imaging by hand (D2). `Plan::stop` SHALL set the state `resting` before it
-  answers, and the view it answers says so; `Plan::start`'s view is `running` or `waiting`. Every
-  ending SHALL add a `plan_ended` alert.
+- **FR-021**: At the night's end the plan SHALL stop the run in progress (saving its stack) and end
+  with reason `night_end`.
+- **FR-022**: Every ending SHALL be followed by the end steps, but as FR-020 says for the console's
+  Stop and FR-042 for the plan's own stop without the rest, in order: stop the run if one is in
+  progress and wait until it has ended (at most 30 s), Track off, the rest move to the parts' rest
+  direction (toward the visible pole at the lowest altitude) unless the plan's `rest_at_end` is
+  false when the end steps begin (FR-038), and the cooler off; the cooler off SHALL be asked whether
+  the rest succeeded or not. `Plan::start`'s view is `running` or `waiting`. Every ending SHALL add
+  a `plan_ended` alert.
 
-**Nobody at the telescope, and the words (US4)**
+**The console's Stop, the plan's own stop and the night ahead (US8)**
 
-- **FR-023**: Each ending's message SHALL begin with its sentence: `night_end` `Astronomical dawn:
-  the imaging plan ended.`; `done` `Every target has had its share, or none can run again tonight:
-  the imaging plan ended.`; `failing` `No run saved a stack for 90 minutes: the imaging plan
-  ended.`; `refused` `The next imaging run was refused: <words>. The imaging plan ended.`;
-  `observer` `The imaging run ended <reason>, which the imaging plan did not ask for: the imaging
-  plan ended.`; `plan_stopped` `The imaging plan was stopped.`; `stopped` as FR-020; `interrupted`
-  as FR-035. Then, after
-  the end steps: `The telescope rests due <north|south> at <altitude>°, with the cooler off.`, or
-  `The telescope rests due <north|south> at <altitude>°; the cooler could not be turned off:
-  <words>.` (north for a rest azimuth of 0, south for 180), or `The
-  rest move failed: <words>. Cap the tube before sunrise.` with a `rest_failed` alert of that
-  sentence (and `The cooler could not be turned off: <words>.` when that failed too); after
-  `Plan::stop(false)`, `Track is off; the telescope was not moved. Cap the tube before sunrise.`;
-  and after end steps without the rest because `rest_at_end` is false, `The plan was set not to
-  rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube
-  before sunrise.` (with `The cooler could not be turned off: <words>.` when that failed). When
-  the rest fails, the `rest_failed` alert follows the `plan_ended` alert.
-- **FR-024**: README SHALL end with § An imaging plan, saying what US4-S9 holds.
+- **FR-020**: `Plan::observer_stopped()` SHALL mark the console's Stop. A mark SHALL count from
+  `Plan::start`'s call until the plan has ended: `Plan::start` SHALL clear an earlier one. The run
+  the Stop ends, or the wait or pause it finds, SHALL end the plan with reason `stopped`: nothing
+  asked of the mount, the cooler turned off (D7) once the run in progress has ended (the plan waits
+  for that, 30 s at most, as the run holds the imaging camera while it saves), `rested` false, and
+  the message `Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.` Once it
+  is marked, nothing the plan does afterwards moves the mount, the plan checking the mark after
+  every await of its loop and of the end steps: a start refused after the mark ends the plan
+  `stopped` with only the cooler off asked; a start that answers `Ok` after the mark SHALL be
+  followed by `stop_run` and `track_off` (stops, which move nothing), the wait for that run to end
+  and the cooler off, the plan ending `stopped`; during the end steps, the reason already set stays,
+  the steps not yet begun but the cooler off are skipped, a rest under way is halted by the Stop
+  itself, a rest asked as the Stop comes answers `Err("the observer stopped it")` with nothing moved
+  (the plan reads its parts' Stop count before it checks the mark and hands it to the rest, FR-011),
+  `rested` is false, and the message ends `Cap the tube before sunrise.`
+- **FR-041**: The plan's view SHALL also hold the night ahead, from `rule::expected` run from now:
+  `expected` (each run `{item, start, stacking_from, end, until}`, a run in progress projected first
+  to its share, its span's set or dawn; empty when the night is refused), each item's `expected_s`
+  and `short` (0 and false when the night is refused), and `disk` (`need_bytes` from
+  `rule::disk_need`, `free_bytes`, either null when unknown); and each item's `stacked_s` and
+  `stacked_subs` SHALL count the run in progress, its stacking since `stacking_since` and its
+  stacked subs at the read, in the view only (the item's own count grows when the run ends, FR-016).
+- **FR-042**: The plan's own stop, `Plan::stop(rest)`, SHALL end a `waiting`, `running` or `paused`
+  plan with reason `plan_stopped`: it stops the run (saving its stack) and turns Track off, and with
+  `rest` true makes the rest move and turns the cooler off, with `rest` false nothing more, leaving
+  the cooler as it is for imaging by hand (D2). It SHALL set the state `resting` before it answers,
+  and the view it answers says so. On a plan that is not `waiting`, `running`, `paused` or
+  `resting`, `Plan::stop` SHALL answer the view and ask nothing of the parts.
+- **FR-043**: `Plan::waiting_for_track()` SHALL say whether the run in progress is in
+  `paused_by_tracker` with Track off.
+
+**Nobody at the telescope (US4)**
+
 - **FR-025**: When the run in progress enters `focus_pause`, the plan SHALL add a `focus_pause`
   alert at once (`Focus needs you on <name>: going on anyway in 5 minutes.`) and answer the pause
   with go anyway 300 s after the pause began.
@@ -1150,15 +1319,35 @@ nextest run` (`--test motion imaging_plan_restart::`).
   Track on within 10 minutes, or the plan moves on.`); when it has been so for 600 s without a
   break, the plan SHALL stop the run (saving its stack) and count it failed whatever it saved,
   toward the breaker too.
-- **FR-027**: After two failed runs in a row (a `too_low` ending with no stack neither failing
-  nor breaking the count; a run that saves a stack and is not stopped by FR-026 resetting it),
-  the plan SHALL turn Track off, enter state `paused` and add a `plan_paused` alert (`Two runs in
-  a row saved no stack: Track is off, and the plan tries again every 15 minutes for up to 90
-  minutes.`). Paused at time P, it SHALL start the run the rule picks at P + 900·k for k = 1 to
-  6, and turn Track off again after each retry that saves no stack (a mark at which nothing can
-  run counts as such a retry); a run that saves a stack SHALL end the pause; when the retry started at P + 5,400 has ended
-  without a stack, or P + 5,400 has passed with no retry able to start, the plan SHALL end with
-  reason `failing`.
+- **FR-027**: After two failed runs in a row (a `too_low` ending with no stack neither failing nor
+  breaking the count; a run that saves a stack and is not stopped by FR-026 resetting it), the plan
+  SHALL turn Track off, enter state `paused` and add a `plan_paused` alert (`Two runs in a row saved
+  no stack: Track is off, and the plan tries again every 15 minutes for up to 90 minutes.`). Paused
+  at time P, it SHALL start the run the rule picks at P + 900·k for k = 1 to 6, and turn Track off
+  again after each retry that saves no stack (a mark at which nothing can run counts as such a
+  retry); a run that saves a stack SHALL end the pause; when the retry started at P + 5,400 has
+  ended without a stack, or P + 5,400 has passed with no retry able to start, the plan SHALL end
+  with reason `failing`, its message beginning `No run saved a stack for 90 minutes: the imaging
+  plan ended.`
+
+**What the plan says, and the rest choice (US9)**
+
+- **FR-023**: Each ending's message SHALL begin with its sentence: `night_end` `Astronomical dawn:
+  the imaging plan ended.`; `done` `Every target has had its share, or none can run again tonight:
+  the imaging plan ended.`; `failing` as FR-027; `refused` `The next imaging run was refused:
+  <words>. The imaging plan ended.`; `observer` `The imaging run ended <reason>, which the imaging
+  plan did not ask for: the imaging plan ended.`; `plan_stopped` `The imaging plan was stopped.`;
+  `stopped` as FR-020; `interrupted` as FR-035. Then, after the end steps: `The telescope rests due
+  <north|south> at <altitude>°, with the cooler off.`, or `The telescope rests due <north|south> at
+  <altitude>°; the cooler could not be turned off: <words>.` (north for a rest azimuth of 0, south
+  for 180), or `The rest move failed: <words>. Cap the tube before sunrise.` with a `rest_failed`
+  alert of that sentence (and `The cooler could not be turned off: <words>.` when that failed too);
+  after `Plan::stop(false)`, `Track is off; the telescope was not moved. Cap the tube before
+  sunrise.`; and after end steps without the rest because `rest_at_end` is false, `The plan was set
+  not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the
+  tube before sunrise.` (with `The cooler could not be turned off: <words>.` when that failed). When
+  the rest fails, the `rest_failed` alert follows the `plan_ended` alert.
+- **FR-024**: README SHALL end with § An imaging plan, saying what US9-S3 holds.
 - **FR-038**: The plan SHALL carry `rest_at_end`, true for a new plan and kept by `Plan::set` on
   a `ready` plan; a list set on an `ended` plan SHALL start with it true again, so each night
   starts resting. `Plan::set_rest_at_end(on)` SHALL change it while the plan is `ready`,
@@ -1170,30 +1359,24 @@ nextest run` (`--test motion imaging_plan_restart::`).
 
 **The console (US5)**
 
-- **FR-028**: The console's parts SHALL set the session's target with `api::edit_session`'s
-  unguarded inner function, start the run with `Runner::start(request, By::Plan)` inside
-  `api::start_motion` as the plan's own start, stop it with `Runner::stop`, answer a focus pause
-  with `Runner::resume(true)`, turn Track off with `api::halt`, rest with `GoTo::rest`, turn the
-  cooler off with `cooler_on` false (Ok at once when the camera has no cooler or it is off),
-  answer busy while a run is not ended, GoTo or a direct move is under way, or another taker
-  holds the imaging camera (`Imaging::holder`, `the imaging camera is held by <holder>`), compute
-  the night
-  and spans with the rule from the session's site and its minimum altitude plus
-  `goto::REACH_MARGIN_DEG`, answer the rest's azimuth as 0° at a site at or north of the equator
-  and 180° south of it, and read free space on the imaging folder (D3). `with_imaging_plan`
-  without an imaging runner SHALL change nothing, as `with_imaging_run_steps` does.
+- **FR-028**: The console's parts SHALL set the session's target with `api::edit_session_unguarded`,
+  which holds `api::edit_session`'s body and which `api::edit_session` calls (the guard is
+  FR-030's), start the run with `Runner::start(request, By::Plan)` inside `api::start_motion` as the
+  plan's own start, stop it with `Runner::stop`, answer a focus pause with `Runner::resume(true)`,
+  turn Track off with `api::halt`, answer the Stop count with `GoTo::stop_count` and rest with
+  `GoTo::rest_since` from the count the plan read, turn the cooler off with `cooler_on` false (Ok at
+  once when the camera has no cooler or it is off), answer busy while a run is not ended, GoTo or a
+  direct move is under way, or another taker holds the imaging camera (`Imaging::holder`, `the
+  imaging camera is held by <holder>`), compute the night and spans with the rule from the session's
+  site and its minimum altitude plus `goto::REACH_MARGIN_DEG`, answer the rest's azimuth as 0° at a
+  site at or north of the equator and 180° south of it, and read free space on the imaging folder
+  (D3). `with_imaging_plan` without an imaging runner SHALL change nothing, as
+  `with_imaging_run_steps` does.
 - **FR-029**: `api::stop`'s body SHALL become `api::halt`. `api::stop` SHALL call
   `Plan::observer_stopped()` and then `api::halt`; the observer's routes and tools (`POST
   /api/stop`, `POST /api/track` off, MCP `stop`, `stop_all` and `set_tracking` off) keep calling
   `api::stop`; the run's own stops (`crates/finder/src/imaging/run/console.rs:318-320`,
   `crates/finder/src/imaging/run/console.rs:326-330`) SHALL call `api::halt`.
-- **FR-030**: While a plan is `waiting`, `running`, `paused` or `resting`, `api::motion_refusal`
-  SHALL refuse every start that is not the plan's own with 409 and `an imaging plan is running:
-  stop it first`, but a Track on (the page's `track`, or MCP `set_tracking` on) while
-  `Plan::waiting_for_track()` is true (Track here is refused during a run by its own check,
-  `crates/finder/src/api.rs:1383-1395`); and `api::edit_session` SHALL
-  refuse an edit that changes the target with the same words, for every caller but the plan's
-  parts (D1).
 - **FR-031**: The console SHALL serve `GET /api/imaging/plan` (the view, or `null`), `PUT
   /api/imaging/plan` (FR-009's body; the view, or `null` for an empty list; 400 with the
   validation's words; 409 while one runs), `POST /api/imaging/plan/start` (`{}`; the view at
@@ -1202,8 +1385,16 @@ nextest run` (`--test motion imaging_plan_restart::`).
   false`; the plan's own stop; the view at once), as same-origin writes; the start's body is `{}`
   and any key is refused with `unknown key <key>`; a console built without a plan
   answers 409 `this console runs no imaging plan` on all four.
-- **FR-032**: README § API SHALL hold the four routes, the guard's words and free space, and its
-  run record's `by` SHALL name `plan` (US6 writes it, after US5's routes).
+
+**The plan owns the mount and the imaging camera (US10)**
+
+- **FR-030**: While a plan is `waiting`, `running`, `paused` or `resting`, `api::motion_refusal`
+  SHALL refuse every start that is not the plan's own with 409 and `an imaging plan is running:
+  stop it first`, but a Track on (the page's `track`, or MCP `set_tracking` on) while
+  `Plan::waiting_for_track()` is true (Track here is refused during a run by its own check,
+  `crates/finder/src/api.rs:1383-1395`); and `api::edit_session` SHALL
+  refuse an edit that changes the target with the same words, for every caller but the plan's
+  parts (D1).
 - **FR-039**: While a plan is `waiting`, `running`, `paused` or `resting`, `Imaging::lease` SHALL
   refuse every holder but the imaging run's (`crates/finder/src/imaging/run/console.rs:39`), and,
   while the plan's own run is in progress, the two holders that run hands the camera to, `the
@@ -1213,8 +1404,10 @@ nextest run` (`--test motion imaging_plan_restart::`).
   other check. Frames under a lease and the camera's settings stay open (079 D7). With no plan
   built, both answer as today.
 
-**MCP (US6)**
+**MCP and the README's routes (US6)**
 
+- **FR-032**: README § API SHALL hold the four routes, the guard's words and free space, and its
+  run record's `by` SHALL name `plan` (US6 writes it, after US5's routes).
 - **FR-033**: The console SHALL offer `set_imaging_plan`, `get_imaging_plan`, `start_imaging_plan`
   (optional boolean `anyway`) and `stop_imaging_plan` (required boolean `rest`, its description
   telling the client to ask the observer whether to rest the telescope), each answering `{"plan": <its route's
@@ -1233,27 +1426,37 @@ nextest run` (`--test motion imaging_plan_restart::`).
 
 **The restart (US7)**
 
-- **FR-034**: A plan given a file SHALL write it (`format` `imaging-plan/1`) at every change of
-  its state, items, alerts, rest choice or ending, the ending holding the rest decided as the end
-  steps began; at least once a minute while a run is in progress, with that
-  run's `stacking_since`, stacking so far and stacked subs as `current`; and whenever its parts'
-  wind has moved 45° or more since the last write (read every poll), keeping the wind as its parts
-  give it. The file SHALL hold `rest_at_end`, and a plan cleared by an empty list SHALL remove its
-  file.
-- **FR-035**: A plan started with a file whose plan was `waiting`, `running`, `paused` or
-  `resting`, while the console's time is before the file's saved sunrise, SHALL keep the file's
-  night (never asking `rule::night` again), add the interrupted run's stacking so far and stacked
-  subs to its item (one run, not failed), hand the saved wind to its parts, and add a `restarted`
-  alert (`The console restarted while the imaging plan ran; it carries on.`). A `resting` plan
-  SHALL then make only the end steps not yet done, with its saved reason and the rest decided
-  when they began (for every reason, not only the plan's own stop). Any other
-  SHALL wait 60 s and carry on with the rule (F1, F2), a `paused` plan keeping its pause time and
-  its failures in a row, so that its next retry falls on the next P + 900·k; a start refused less
-  than 300 s after that wait SHALL be tried again 60 s later instead of ending the plan, and a
-  refusal after that ends it as FR-019 says. At or after the saved sunrise, the plan SHALL come up
-  `ended` with reason `interrupted`, ask nothing of its parts, and add a `restarted` alert (`The
-  console restarted after the imaging plan's night; the plan was not resumed and nothing moved.`).
-  A file whose plan was `ready` or `ended` SHALL come up as it was.
+- **FR-034**: A plan given a file SHALL write it (`format` `imaging-plan/1`) at every change of its
+  state, items, alerts, rest choice or ending, and at once when the console's Stop is marked
+  (FR-020, the file's `stop_marked`), the ending holding the rest decided as the end steps began; at
+  least once a minute while a run is in progress, with that run's `stacking_since`, stacking so far
+  and stacked subs as `current`; and whenever its parts' wind has moved 45° or more since the last
+  write (read every poll), keeping the wind as its parts give it. The file SHALL hold `rest_at_end`,
+  and a plan cleared by an empty list SHALL remove its file.
+- **FR-035**: A plan started with a file whose plan was `waiting`, `running`, `paused` or `resting`,
+  while the console's time is before the file's saved sunrise, SHALL keep the file's night (never
+  asking `rule::night` again) and add the interrupted run's stacking so far and stacked subs to its
+  item (one run, not failed). When the file holds the console's Stop mark, the plan SHALL then come
+  up `ended` with reason `stopped` (or, while `resting`, its saved reason), asking only the cooler
+  off, with `rested` false. Otherwise it SHALL hand the saved wind, when the file has one, to its
+  parts and add a `restarted` alert (`The console restarted while the imaging plan ran; it carries
+  on.`); a `resting` plan SHALL then make only the end steps not yet done, with its saved reason and
+  the rest decided when they began (for every reason, not only the plan's own stop). Any other SHALL
+  wait 60 s and carry on with the rule (F1, F2), a `paused` plan keeping its pause time and its
+  failures in a row, so that its next retry falls on the next P + 900·k; a start refused less than
+  300 s after that wait SHALL be tried again 60 s later instead of ending the plan, and a refusal
+  after that ends it as FR-019 says. At or after the saved sunrise, the plan SHALL come up `ended`
+  with reason `interrupted`, ask nothing of its parts, and add a `restarted` alert (`The console
+  restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the
+  tube.`). A file whose plan was `ready` or `ended` SHALL come up as it was.
+
+**The console keeps its plan, the rest choice's route and the docs (US11)**
+
+- **FR-044**: The console SHALL keep its imaging plan in `imaging-plan.json` in its state folder
+  (`AppState::with_imaging_plan_file`, the imaging camera's hold included, FR-039), its parts
+  answering the wind with `GoTo::wind` and restoring it with `GoTo::restore_wind`, so that a console
+  started again on the same state folder carries the plan on with GoTo's cable wind (FR-035,
+  FR-036).
 - **FR-037**: README § An imaging plan SHALL say that after a console restart the plan carries on
   by itself. `docs/architecture.md` SHALL say 54 tools, and it and `docs/safety-and-security.md`
   SHALL settle the open decision with `An imaging plan carries on with no page connected`, and the
@@ -1301,26 +1504,33 @@ nextest run` (`--test motion imaging_plan_restart::`).
   (US1-S8 to US1-S15).
 - **SC-002**: Every plan that ends for any reason but the console's Stop and the plan's own stop
   without the rest asks for Track off, the rest move and the cooler off, in that order (US3-S1,
-  S2, S6, S8, S9, US4-S5), and without the rest move when it is set not to rest (US4-S10); after
-  the console's Stop it asks for the cooler off alone, even while the end steps are under way
-  (US3-S7, S15, US5-S7).
-- **SC-008**: While a plan runs, nothing but its runs takes the imaging camera (US5-S10).
+  S2, S6, S7, US8-S2, US4-S5), and without the rest move when it is set not to rest (US9-S4);
+  after the console's Stop it asks for the cooler off alone, once the run has ended, or for the
+  stops of a run that started as Stop came and then the cooler off, even while the end steps are
+  under way (US8-S1, S5, S8, US5-S5); and a Stop during the rest's wait moves nothing (US2-S10).
+- **SC-008**: While a plan runs, nothing but its runs takes the imaging camera (US10-S3).
 - **SC-003**: With the base tilt fitted, the rest move brings the simulated telescope within 0.5°
   of its altitude and 1° of due north, also straight after a stopped GoTo (US2-S1, US2-S7,
-  US5-S8).
+  US5-S6).
 - **SC-004**: A focus pause is answered after 5 minutes and a run left waiting for Track is
   stopped after 10, each with an alert (US4-S1 to S3).
 - **SC-005**: Two failed runs in a row pause the plan with Track off, retries come every
   15 minutes, and the night ends after 90 minutes without a stack (US4-S4, S5).
 - **SC-006**: While a plan runs, nothing but the plan moves the telescope from the page or MCP,
-  but Track for a run that waits for it (US5-S5, S6).
+  but Track for a run that waits for it (US10-S1, S2).
 - **SC-007**: After a console restart the plan carries on by itself within about a minute, with an
-  alert, counting the time the interrupted run had stacked (US7-S4, S5).
+  alert, counting the time the interrupted run had stacked (US7-S4, S5); a plan the console's
+  Stop had marked moves nothing after it (US7-S10).
 
 ## Assumptions
 
-- The three checks of the research note § 9 decision 1 come before the flip and are the owner's.
-  They do not change this spec unless they show a run cannot last an hour; then the owner decides.
+- Of the research note § 9 decision 1's three checks, the unattended run of 2 h or more is met
+  (2026-12-15); the bench `kill -9` runs at the next field session, before any plan runs while
+  nobody is at the scope, and no longer gates the flip; the ntfy trial gates 078 only (the owner,
+  2026-12-17). The fix specs for the 2026-12-15 field night's N10 and N14 land before the flip
+  (decision 11).
+- The console's clock is right after a reboot: the field kit keeps its clock through a power cut
+  (plan.md § Outside the factory). Every guard, GoTo's Sun guard among them, shares that clock.
 - The imaging run, Track, GoTo and the setup checklist behave as their specs landed them; the
   plan adds to the run only `By::Plan` and the run's own stops calling `api::halt`.
 - One console runs one plan. A second console on the same scope node is out of scope, as it is
@@ -1345,58 +1555,89 @@ US2:
   depends_on: []
   consumes: {}
   implements: [FR-011, FR-012, FR-036]
-  persona: ergo-implementer
+  persona: deepseek-implementer
 US3:
   depends_on: []
   depends_on_merged: [US1]
-  consumes: {US1: [crates/finder/src/imaging/plan/rule.rs::next, crates/finder/src/imaging/plan/rule.rs::expected, crates/finder/src/imaging/plan.rs::validate]}
-  implements: [FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021, FR-022]
+  consumes: {US1: [crates/finder/src/imaging/plan/rule.rs::next, crates/finder/src/imaging/plan.rs::PlanItem]}
+  implements: [FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-021, FR-022]
 US4:
   depends_on: []
-  depends_on_merged: [US3]
-  consumes: {US3: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
-  implements: [FR-023, FR-024, FR-025, FR-026, FR-027, FR-038]
-  concurrent_with: [US6]
-  persona: ergo-implementer
+  depends_on_merged: [US8]
+  consumes: {US8: [crates/finder/src/imaging/plan.rs::waiting_for_track]}
+  implements: [FR-025, FR-026, FR-027]
+  persona: deepseek-implementer
 US5:
   depends_on: []
-  depends_on_merged: [US2, US3]
-  consumes: {US2: [crates/finder/src/goto.rs::GoTo], US3: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/console.rs]}
-  implements: [FR-028, FR-029, FR-030, FR-031, FR-039]
+  depends_on_merged: [US2, US8]
+  consumes: {US2: [crates/finder/src/goto.rs::GoTo], US8: [crates/finder/src/imaging/plan.rs::Plan]}
+  implements: [FR-028, FR-029, FR-031]
 US6:
   depends_on: []
   depends_on_merged: [US5]
   consumes: {US5: [crates/finder/src/api.rs::AppState, crates/finder/src/imaging/routes.rs]}
   implements: [FR-032, FR-033]
-  concurrent_with: [US4]
-  persona: ergo-implementer
+  concurrent_with: [US9]
+  persona: deepseek-implementer
 US7:
   depends_on: []
-  depends_on_merged: [US4, US6]
-  consumes: {US4: [crates/finder/src/imaging/plan.rs], US6: [crates/finder/src/mcp/tools.rs]}
-  implements: [FR-034, FR-035, FR-037, FR-040]
+  depends_on_merged: [US9]
+  consumes: {US9: [crates/finder/src/imaging/plan.rs::Plan]}
+  implements: [FR-034, FR-035]
+US8:
+  depends_on: []
+  depends_on_merged: [US3]
+  consumes: {US3: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
+  implements: [FR-020, FR-041, FR-042, FR-043]
+US9:
+  depends_on: []
+  depends_on_merged: [US4]
+  consumes: {US4: [crates/finder/src/imaging/plan.rs, crates/finder/src/imaging/plan/script.rs::Scripted]}
+  implements: [FR-023, FR-024, FR-038]
+  concurrent_with: [US6]
+  persona: deepseek-implementer
+US10:
+  depends_on: []
+  depends_on_merged: [US5]
+  consumes: {US5: [crates/finder/src/api.rs::AppState, crates/finder/src/imaging/plan/console.rs]}
+  implements: [FR-030, FR-039]
+US11:
+  depends_on: []
+  depends_on_merged: [US6, US7, US10]
+  consumes: {US6: [crates/finder/src/mcp/tools.rs], US7: [crates/finder/src/imaging/plan.rs::Plan], US10: [crates/finder/src/api.rs::AppState]}
+  implements: [FR-037, FR-040, FR-044]
+  persona: deepseek-implementer
 ```
 
-Seven stories, width 2, longest chain 5 (US1 → US3 → US5 → US6 → US7). US2 builds beside US1
-and US3; US4 beside US5 and US6. The graph opts in to Ergane 272 (D-086): every edge carries the
-code it names in `consumes`.
+Eleven stories, width 3, longest chain 7 (US1 → US3 → US8 → US4 → US9 → US7 → US11). US2 builds
+beside US1, US3 and US8; US5 beside US4; US9, US10 and US6 can build at once, and US7 beside US10
+and US6. The graph opts in to Ergane 272 (D-086): every edge carries the code it names in
+`consumes`.
+
+The four stories over the size line split at the review's seams (decision 9), each first half
+keeping its number: US3 then US8, US4 then US9, US5 then US10, US7 then US11. The halves of a pair
+build one after the other (`depends_on_merged`), so a file both write is written in turn, and no
+half holds a stand-in its other half replaces (plan.md § Plan traps 22).
 
 Pairs that build side by side and write one file declare `concurrent_with` both ways; plan.md §
 Refinement Record gives the later story's write `disposition: concurrent`:
 
-- **US4 and US6**, `crates/finder/README.md`: US4 writes § An imaging plan at the end of the
+- **US9 and US6**, `crates/finder/README.md`: US9 writes § An imaging plan at the end of the
   file; US6 adds its tool list in § MCP clients before `### MCP under WSL2`
   (`crates/finder/README.md:272`), four rows to § API after `crates/finder/README.md:492` and the
-  word `plan` at `crates/finder/README.md:2412`, at least 70 lines from US4's place (plan.md §
+  word `plan` at `crates/finder/README.md:2412`, at least 70 lines from US9's place (plan.md §
   Plan traps 7).
 
 No other pair shares a file: US2 writes only `crates/finder/src/goto.rs` and its own test
-(`motion/goto/mod.rs`); US4 writes no file US5 writes, and none US6 writes but the README. US3 creates
-`crates/finder/src/imaging/plan/console.rs` holding only its module comment, so that US5 fills
-it without writing `plan.rs`, which US4 writes beside it (plan.md § Plan traps 8). No story
-writes `crates/finder/web` or its `dist` (#525): nothing draws on the page.
+(`motion/goto/mod.rs`); US4, US9 and US7 write no file US5 or US10 writes; US6 writes none US10
+writes, and none US9 writes but the README. US3 creates `crates/finder/src/imaging/plan/console.rs`
+holding only its module comment, so that US5, US10 and US11 fill it without writing `plan.rs`,
+which US4, US9 and US7 write beside them (plan.md § Plan traps 8). US7's test sits under
+`tests/console/`, so it shares `tests/motion/main.rs` with no story beside it. No story writes
+`crates/finder/web` or its `dist` (#525): nothing draws on the page.
 
-Builders: US2, US4 and US6 carry `persona: ergo-implementer`; US1, US3, US5 and US7 build on
-Sol (the owner's D4 and G1, plan.md § Builders). No wave readies more than two Ergo stories: US2
-starts beside US1 (Sol); US4 starts beside US5 (Sol), and US6 follows US5, so US4 and US6 can
-build at once (two Ergo, the cap) on the README places trap 7 keeps apart.
+Builders: US2, US4, US6, US9 and US11 carry `persona: deepseek-implementer` (DeepSeek V4.1 Flash
+1214, decision 10); US1, US3, US8, US5, US10 and US7 build on Sol (the Sol-only list, the owner's
+D4, G1 and decision 9; plan.md § Builders). No wave readies more than two DeepSeek stories: US2
+starts beside US1 (Sol); US4 beside US5 (Sol); US9 and US6 can build at once (two, the cap) on the
+README places trap 7 keeps apart, beside US10 (Sol); US11 builds last.
