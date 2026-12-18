@@ -17,7 +17,8 @@ description: "Task list for 077-imaging-plan-runs-the-night: An Imaging Plan Run
 - the page's amendment (spec.md § Owner decisions 8, 079's doc), folded: met (2026-12-14); one
   narrow review of the rest choice across it and spec 079, before either merges: met (2026-12-14,
   folded, with D10 to D12 agreed);
-- the fix specs for the 2026-12-15 field night's N10 and N14 have landed (decision 11): not met;
+- the fix specs for the 2026-12-15 field night's N10 and N14: not a flip gate (decision 11,
+  revised 2026-12-17); they land before any plan runs while nobody is at the scope: met;
 - no operator-staged file is needed: met (every script, rig and altitude function a test uses is
   written in the test or in the story's own source).
 

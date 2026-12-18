@@ -693,7 +693,8 @@ the Stop count. Nothing was built, run or probed.
 
 - **Runs in the field**: one unattended run lasted 2 h 20 min on 2026-12-15 (M42, 1,194 of 1,194
   subs). The plan multiplies whatever a run does, and that night found two faults it would have
-  met with nobody there (N10, N14), whose fix specs land first (decision 11).
+  met with nobody there (N10, N14). Their fix specs land after this spec and before any plan runs
+  while nobody is at the scope (decision 11, revised; § Outside the factory).
 - **The disk estimate is low** near the zenith on an alt-az mount, where the tracker shortens
   subs (Clarifications).
 - **A planet's spans** come from 60 s samples of its moving place; a planet moves too slowly for
@@ -711,9 +712,8 @@ the Stop count. Nothing was built, run or probed.
   and GoTo's Sun guard would both read a time before sunrise. The field kit's check is in §
   Outside the factory.
 - **Cites move** if another spec lands in `goto.rs`, `api.rs`, `tools.rs`, `routes.rs`,
-  `run/console.rs` or the README first; the N10 and N14 fix specs land before the flip (§
-  Prerequisites 7) and likely write `run/console.rs` and Track's code, so re-read the cites and
-  `last_writers` at the flip and move this record's `merge_order` entries to match.
+  `run/console.rs` or the README first. The N10 and N14 fix specs follow this spec and likely
+  write `run/console.rs` and Track's code: they re-anchor on 077's code, not the other way.
 
 ## Builders
 
@@ -765,8 +765,9 @@ write `crates/finder/README.md`, in places trap 7 keeps apart.
    disposition is in the review folder). The three owner questions it raised (079's doc D10 to
    D12) were agreed as recommended on 2026-12-14: met.
 7. Fix specs for N10 (a run's own centring read as a push ends the run `pushed_away`) and N14
-   (Track's wobble after due south) have landed (the owner, 2026-12-17; decision 11). Not met.
-   077 is then re-anchored on them (§ Risks, cites move).
+   (Track's wobble after due south): no longer a flip gate (the owner revised decision 11 on
+   2026-12-17, "Flip 077"). They land after this spec, re-anchored on its code, and before any
+   plan runs while nobody is at the scope (§ Outside the factory). Met.
 
 ## Outside the factory
 
@@ -774,6 +775,11 @@ write `crates/finder/README.md`, in places trap 7 keeps apart.
   node during a slow move, first thing at the next field session and before any imaging plan
   runs while nobody is at the scope; `StartLimitIntervalSec=0` is already set. A safety check,
   not a flip gate.
+- **No unattended plan before the N10 and N14 fixes** (the owner, 2026-12-17, decision 11
+  revised): until the fix specs for N10 (a run's own centring read as a push) and N14 (Track's
+  wobble after due south) have landed on the Pi and the bench `kill -9` has passed, an imaging
+  plan runs only with someone at the scope. N10 would end a plan early and rest the tube; N14
+  costs data; neither moves the tube unsafely.
 - **The field kit's clock** (review r3 T8): the Pi 5 rig's real-time clock has its battery fitted,
   so a console that boots after a power cut with no network reads the right time. A restart's
   before-sunrise test (FR-035) and GoTo's Sun guard both read that clock; a mount that lost power
