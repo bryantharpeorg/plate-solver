@@ -24,6 +24,13 @@ use crate::{session::Clock, targets};
 pub const POLL: Duration = Duration::from_secs(1);
 const STOP_MESSAGE: &str =
     "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
+const FOCUS_ANSWER_S: f64 = 300.0;
+const TRACK_WAIT_S: f64 = 600.0;
+const PAUSE_STEP_S: f64 = 900.0;
+const PAUSE_RETRIES: u32 = 6;
+const PAUSE_TOTAL_S: f64 = 5_400.0;
+const PAUSED_MESSAGE: &str = "Two runs in a row saved no stack: Track is off, and the plan tries again every 15 minutes for up to 90 minutes.";
+const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging plan ended.";
 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
@@ -196,6 +203,9 @@ pub struct CurrentView {
     pub stacking_since: Option<f64>,
     #[serde(skip)]
     started_at: f64,
+    /// The plan stopped this run for waiting on Track (FR-026).
+    #[serde(skip)]
+    track_failed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -334,6 +344,19 @@ impl Item {
     }
 }
 
+/// A focus pause seen on the current run.
+struct FocusWait {
+    began: f64,
+    answered: bool,
+}
+
+/// What a completed run says to the breaker.
+struct Finished {
+    observer: bool,
+    failed: bool,
+    saved_stack: bool,
+}
+
 struct State {
     state: &'static str,
     items: Vec<Item>,
@@ -347,6 +370,16 @@ struct State {
     ended: Option<Ended>,
     stop_marked: bool,
     stop_rest: Option<bool>,
+    /// Consecutive failed runs, for the breaker.
+    fail_streak: u64,
+    /// When the paused state began.
+    paused_at: Option<f64>,
+    /// The last retry mark of the pause that has been processed.
+    retry: u32,
+    /// The current run's focus pause, while it lasts.
+    focus: Option<FocusWait>,
+    /// When the current run became waiting for Track, while it waits.
+    track_wait: Option<f64>,
 }
 
 impl State {
@@ -364,6 +397,11 @@ impl State {
             ended: None,
             stop_marked: false,
             stop_rest: None,
+            fail_streak: 0,
+            paused_at: None,
+            retry: 0,
+            focus: None,
+            track_wait: None,
         }
     }
 
@@ -387,8 +425,8 @@ impl State {
     }
 
     /// FR-016 alone: account once, close a too-low span, and judge an unasked end.
-    /// Answers whether the observer ended the run without the plan asking for it.
-    fn complete_run(&mut self, report: RunReport, asked: bool) -> bool {
+    /// The item's failure and the breaker's count follow FR-026 and FR-027.
+    fn complete_run(&mut self, report: RunReport, asked: bool) -> Finished {
         let current = self.current.take().unwrap();
         let end = report.ended.unwrap();
         let item = &mut self.items[current.item];
@@ -404,20 +442,38 @@ impl State {
                 }
             }
         }
+        let track_stopped = current.track_failed;
         let observer = !asked
+            && !track_stopped
             && matches!(
                 end.reason.as_str(),
                 "stopped" | "target_changed" | "pushed_away"
             );
-        let failed =
-            !asked && !observer && end.reason != "too_low" && (!end.saved || report.stacked == 0);
+        let saved_stack = end.saved && report.stacked > 0;
+        let too_low = end.reason == "too_low";
+        let failed = track_stopped || (!asked && !observer && !too_low && !saved_stack);
+        // A too-low run with no stack neither fails nor breaks the count.
+        let neutral = !asked && !observer && !track_stopped && too_low && !saved_stack;
         if failed {
             item.failures += 1;
             item.progress.failed_at = item.progress.last_start;
         } else {
             item.progress.failed_at = None;
         }
-        observer
+        if !asked || track_stopped {
+            if failed {
+                self.fail_streak += 1;
+            } else if !neutral && saved_stack {
+                self.fail_streak = 0;
+            }
+        }
+        self.focus = None;
+        self.track_wait = None;
+        Finished {
+            observer,
+            failed,
+            saved_stack,
+        }
     }
 }
 
@@ -774,25 +830,23 @@ impl PlanTask {
         }
     }
 
-    /// Read only the run whose id the plan's start answered. Returns true for an
-    /// observer ending, after counting its progress just as for every other run.
-    fn read_run(&self, asked: bool) -> bool {
-        let Some(report) = self.steps.run() else {
-            return false;
-        };
+    /// Read only the run whose id the plan's start answered. Returns its
+    /// completion after counting its progress just as for every other run.
+    fn read_run(&self, asked: bool) -> Option<Finished> {
+        let report = self.steps.run()?;
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut().unwrap();
         let Some(current) = &mut state.current else {
-            return false;
+            return None;
         };
         if current.run != report.id {
-            return false;
+            return None;
         }
         current.stacking_since = report.stacking_since;
         if report.ended.is_some() {
-            return state.complete_run(report, asked);
+            return Some(state.complete_run(report, asked));
         }
-        false
+        None
     }
 
     fn has_current(&self) -> bool {
@@ -803,6 +857,302 @@ impl PlanTask {
             .unwrap()
             .current
             .is_some()
+    }
+
+    fn paused(&self) -> bool {
+        self.inner.lock().unwrap().as_ref().unwrap().state == "paused"
+    }
+
+    /// The current run's report, only while it has not ended.
+    fn current_report(&self) -> Option<RunReport> {
+        let report = self.steps.run()?;
+        let inner = self.inner.lock().unwrap();
+        let current = inner.as_ref()?.current.as_ref()?;
+        (current.run == report.id && report.ended.is_none()).then_some(report)
+    }
+
+    /// A run in progress: alert a focus pause and go on 300 s after it began;
+    /// alert each wait for Track and stop the run after 600 s. Returns true
+    /// when a Stop has already finished the plan.
+    async fn run_timers(&self, now: f64) -> bool {
+        let Some(report) = self.current_report() else {
+            return false;
+        };
+        let name = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            let item = state.current.as_ref().unwrap().item;
+            state.items[item].request.name.clone()
+        };
+        if report.state == "focus_pause" {
+            let go = {
+                let mut inner = self.inner.lock().unwrap();
+                let state = inner.as_mut().unwrap();
+                match &mut state.focus {
+                    None => {
+                        state.focus = Some(FocusWait {
+                            began: now,
+                            answered: false,
+                        });
+                        state.alerts.push(Alert {
+                            kind: "focus_pause".into(),
+                            at: now,
+                            message: format!(
+                                "Focus needs you on {name}: going on anyway in 5 minutes."
+                            ),
+                        });
+                        false
+                    }
+                    Some(focus) if !focus.answered && now >= focus.began + FOCUS_ANSWER_S => {
+                        focus.answered = true;
+                        true
+                    }
+                    _ => false,
+                }
+            };
+            if go {
+                let _ = self.steps.go_anyway();
+                if self.finish_requested(false).await {
+                    return true;
+                }
+            }
+        } else {
+            self.inner.lock().unwrap().as_mut().unwrap().focus = None;
+        }
+        let track_failed = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            state
+                .current
+                .as_ref()
+                .is_some_and(|current| current.track_failed)
+        };
+        let waiting =
+            !track_failed && report.state == "paused_by_tracker" && !self.steps.track_on();
+        let stop = {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            if waiting {
+                match state.track_wait {
+                    None => {
+                        state.track_wait = Some(now);
+                        state.alerts.push(Alert {
+                            kind: "waiting_for_track".into(),
+                            at: now,
+                            message: format!(
+                                "Track ended on {name}: the run waits for Track. Turn Track on within 10 minutes, or the plan moves on."
+                            ),
+                        });
+                        false
+                    }
+                    Some(since) if now >= since + TRACK_WAIT_S => {
+                        state.track_wait = None;
+                        if let Some(current) = state.current.as_mut() {
+                            current.track_failed = true;
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            } else {
+                state.track_wait = None;
+                false
+            }
+        };
+        if stop {
+            self.steps.stop_run().await;
+            if self.finish_requested(false).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The breaker: two failed runs in a row pause the plan with Track off;
+    /// its retries come every 15 minutes for up to 90 minutes. Returns true
+    /// when the plan has finished.
+    async fn after_ending(&self, done: Finished) -> bool {
+        enum Mode {
+            Retry(u32, f64),
+            Normal(u64),
+        }
+        let mode = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            if state.state == "paused" {
+                Mode::Retry(
+                    state.retry,
+                    state.paused_at.unwrap_or_else(|| self.clock.now()),
+                )
+            } else {
+                Mode::Normal(state.fail_streak)
+            }
+        };
+        match mode {
+            Mode::Retry(k, p) => {
+                if done.saved_stack && !done.failed {
+                    // A run that saves a stack ends the pause.
+                    let mut inner = self.inner.lock().unwrap();
+                    let state = inner.as_mut().unwrap();
+                    state.state = "running";
+                    state.paused_at = None;
+                    state.retry = 0;
+                    state.next = None;
+                    state.message = "Imaging plan running.".into();
+                    return false;
+                }
+                let now = self.clock.now();
+                if k >= PAUSE_RETRIES || now >= p + PAUSE_TOTAL_S {
+                    self.finish("failing", FAILING_MESSAGE.into(), true, false)
+                        .await;
+                    return true;
+                }
+                // Turn Track off again after a retry that saves no stack.
+                self.steps.track_off().await;
+                if self.finish_requested(false).await {
+                    return true;
+                }
+                // The next retry is the next 15-minute mark from the pause.
+                let passed = (((now - p) / PAUSE_STEP_S).ceil() as i64 - 1)
+                    .clamp(0, i64::from(PAUSE_RETRIES)) as u32;
+                let mut inner = self.inner.lock().unwrap();
+                let state = inner.as_mut().unwrap();
+                state.retry = state.retry.max(k).max(passed);
+                false
+            }
+            Mode::Normal(streak) => {
+                if streak < 2 {
+                    return false;
+                }
+                self.steps.track_off().await;
+                if self.finish_requested(false).await {
+                    return true;
+                }
+                let p = self.clock.now();
+                let mut inner = self.inner.lock().unwrap();
+                let state = inner.as_mut().unwrap();
+                state.state = "paused";
+                state.paused_at = Some(p);
+                state.retry = 0;
+                state.next = Some(NextView {
+                    at: p + PAUSE_STEP_S,
+                });
+                state.message = PAUSED_MESSAGE.into();
+                state.alerts.push(Alert {
+                    kind: "plan_paused".into(),
+                    at: p,
+                    message: PAUSED_MESSAGE.into(),
+                });
+                false
+            }
+        }
+    }
+
+    /// One poll while paused: at each 15-minute mark start the run the rule
+    /// picks; a mark at which nothing can run counts as a retry with no stack.
+    async fn paused_tick(&self, now: f64) -> bool {
+        let (next_k, mark, next) = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            let p = state.paused_at.unwrap_or(now);
+            let next_k = state.retry + 1;
+            (
+                next_k,
+                p + PAUSE_STEP_S * f64::from(next_k),
+                state.next(now),
+            )
+        };
+        if next_k > PAUSE_RETRIES {
+            self.finish("failing", FAILING_MESSAGE.into(), true, false)
+                .await;
+            return true;
+        }
+        if now < mark {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.next = Some(NextView { at: mark });
+            return false;
+        }
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.retry = next_k;
+        }
+        match next {
+            rule::Next::Start(start) => self.start_run(start).await,
+            rule::Next::Wait(_) | rule::Next::End => {
+                // Nothing can run at this mark: a retry that saves no stack.
+                self.steps.track_off().await;
+                if self.finish_requested(false).await {
+                    return true;
+                }
+                if next_k >= PAUSE_RETRIES {
+                    self.finish("failing", FAILING_MESSAGE.into(), true, false)
+                        .await;
+                    return true;
+                }
+                let mut inner = self.inner.lock().unwrap();
+                let state = inner.as_mut().unwrap();
+                state.next = Some(NextView {
+                    at: mark + PAUSE_STEP_S,
+                });
+                false
+            }
+        }
+    }
+
+    /// Start the run the rule picked. Returns true when the plan has finished:
+    /// a Stop during the start ends it `stopped`, a refusal `refused`.
+    async fn start_run(&self, start: rule::Start) -> bool {
+        let target = {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.turn += 1;
+            state.items[start.item].progress.last_start = Some(state.turn);
+            if state.state != "paused" {
+                state.state = "running";
+                state.message = "Imaging plan running.".into();
+            }
+            state.next = None;
+            state.focus = None;
+            state.track_wait = None;
+            state.items[start.item].request.target.clone()
+        };
+        let request = RunRequest {
+            duration_s: Some(start.duration_s),
+            subs: start.subs,
+            keep_subs: Some(start.keep_subs),
+        };
+        let now = self.clock.now();
+        match self.steps.start(&target, request).await {
+            Ok(run) => {
+                self.inner.lock().unwrap().as_mut().unwrap().current = Some(CurrentView {
+                    item: start.item,
+                    target,
+                    run,
+                    stacking_since: None,
+                    started_at: now,
+                    track_failed: false,
+                });
+                // A start can read its own Stop generation after the console's
+                // Stop. Halt that newly started run and Track even though the
+                // mark is already set.
+                self.finish_requested(true).await
+            }
+            Err(words) => {
+                if self.finish_requested(false).await {
+                    return true;
+                }
+                self.finish(
+                    "refused",
+                    format!("Imaging run refused: {words}"),
+                    true,
+                    false,
+                )
+                .await;
+                true
+            }
+        }
     }
 
     async fn run(self) {
@@ -830,11 +1180,11 @@ impl PlanTask {
                 .await;
                 return;
             }
-            let observer = self.read_run(false);
+            let finished = self.read_run(false);
             if self.finish_requested(false).await {
                 return;
             }
-            if observer {
+            if finished.as_ref().is_some_and(|done| done.observer) {
                 self.finish(
                     "observer",
                     "The observer ended the imaging run.".into(),
@@ -844,64 +1194,35 @@ impl PlanTask {
                 .await;
                 return;
             }
+            if self.has_current() && self.run_timers(now).await {
+                return;
+            }
+            if let Some(done) = finished {
+                if self.after_ending(done).await {
+                    return;
+                }
+            }
             if !self.has_current() {
-                let next = self.inner.lock().unwrap().as_ref().unwrap().next(now);
-                match next {
-                    rule::Next::Start(start) => {
-                        let target = {
-                            let mut inner = self.inner.lock().unwrap();
-                            let state = inner.as_mut().unwrap();
-                            state.turn += 1;
-                            state.items[start.item].progress.last_start = Some(state.turn);
-                            state.state = "running";
-                            state.next = None;
-                            state.message = "Imaging plan running.".into();
-                            state.items[start.item].request.target.clone()
-                        };
-                        let request = RunRequest {
-                            duration_s: Some(start.duration_s),
-                            subs: start.subs,
-                            keep_subs: Some(start.keep_subs),
-                        };
-                        match self.steps.start(&target, request).await {
-                            Ok(run) => {
-                                self.inner.lock().unwrap().as_mut().unwrap().current =
-                                    Some(CurrentView {
-                                        item: start.item,
-                                        target,
-                                        run,
-                                        stacking_since: None,
-                                        started_at: now,
-                                    });
-                                // A start can read its own Stop generation after
-                                // the console's Stop. Halt that newly started run
-                                // and Track even though the mark is already set.
-                                if self.finish_requested(true).await {
-                                    return;
-                                }
-                            }
-                            Err(words) => {
-                                if self.finish_requested(false).await {
-                                    return;
-                                }
-                                self.finish(
-                                    "refused",
-                                    format!("Imaging run refused: {words}"),
-                                    true,
-                                    false,
-                                )
-                                .await;
+                if self.paused() {
+                    if self.paused_tick(now).await {
+                        return;
+                    }
+                } else {
+                    let next = self.inner.lock().unwrap().as_ref().unwrap().next(now);
+                    match next {
+                        rule::Next::Start(start) => {
+                            if self.start_run(start).await {
                                 return;
                             }
                         }
-                    }
-                    rule::Next::Wait(at) => {
-                        self.inner.lock().unwrap().as_mut().unwrap().waiting(at);
-                    }
-                    rule::Next::End => {
-                        self.finish("done", "The imaging plan is done.".into(), true, false)
-                            .await;
-                        return;
+                        rule::Next::Wait(at) => {
+                            self.inner.lock().unwrap().as_mut().unwrap().waiting(at);
+                        }
+                        rule::Next::End => {
+                            self.finish("done", "The imaging plan is done.".into(), true, false)
+                                .await;
+                            return;
+                        }
                     }
                 }
             }
@@ -917,7 +1238,7 @@ impl PlanTask {
             state.next = None;
             state.message = message.clone();
         }
-        self.read_run(true);
+        let _ = self.read_run(true);
         if late_start || self.has_current() {
             // Bound the stop call and save together. A console Stop already
             // stopped an established run; only a start answering after the Stop
@@ -933,7 +1254,7 @@ impl PlanTask {
             }
             let _ = time::timeout_at(deadline, async {
                 loop {
-                    self.read_run(true);
+                    let _ = self.read_run(true);
                     if !self.has_current() {
                         break;
                     }
@@ -941,7 +1262,7 @@ impl PlanTask {
                 }
             })
             .await;
-            self.read_run(true);
+            let _ = self.read_run(true);
         }
         if !self.stopped() {
             self.steps.track_off().await;
