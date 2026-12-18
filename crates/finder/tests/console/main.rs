@@ -49,6 +49,7 @@ mod imaging_plan_failing;
 mod imaging_plan_rule;
 mod imaging_plan_run;
 mod imaging_plan_stops;
+mod imaging_plan_words;
 mod imaging_preview;
 mod imaging_preview_crop;
 mod imaging_preview_frames;
