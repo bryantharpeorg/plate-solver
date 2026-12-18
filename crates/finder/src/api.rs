@@ -140,6 +140,7 @@ pub struct AppState {
     pub(crate) nudge_kept: Arc<Mutex<Option<crate::nudge::Kept>>>,
     imaging: Option<Arc<crate::imaging::Imaging>>,
     imaging_runner: Option<Arc<crate::imaging::run::Runner>>,
+    imaging_plan: Option<Arc<crate::imaging::plan::Plan>>,
     calibration: Option<Arc<crate::imaging::calibration::service::Calibration>>,
     stack: Option<Arc<crate::imaging::stack::service::Stacker>>,
     mount_monitor: Option<Arc<crate::live::MountMonitor>>,
@@ -186,6 +187,7 @@ impl AppState {
             nudge_kept: Arc::default(),
             imaging: None,
             imaging_runner: None,
+            imaging_plan: None,
             calibration: None,
             stack: None,
             mount_monitor: None,
@@ -475,6 +477,21 @@ impl AppState {
     /// The owner of the console's imaging runs, when it has one.
     pub fn imaging_runner(&self) -> Option<Arc<crate::imaging::run::Runner>> {
         self.imaging_runner.clone()
+    }
+
+    /// Give the console its imaging plan after its imaging runner is built.
+    /// Without an imaging runner this changes nothing.
+    pub fn with_imaging_plan(mut self) -> Self {
+        if self.imaging_runner.is_some() {
+            let steps = crate::imaging::plan::console::steps(&self);
+            self.imaging_plan = Some(crate::imaging::plan::Plan::new(steps, self.clock.clone()));
+        }
+        self
+    }
+
+    /// The console's imaging plan, when it runs one.
+    pub fn imaging_plan(&self) -> Option<Arc<crate::imaging::plan::Plan>> {
+        self.imaging_plan.clone()
     }
 
     /// The console's imaging camera, when it takes imaging frames.
@@ -1506,6 +1523,14 @@ async fn stop_mount(State(state): State<AppState>) -> Json<serde_json::Value> {
 }
 
 pub(crate) async fn stop(state: &AppState) -> serde_json::Value {
+    if let Some(plan) = state.imaging_plan() {
+        plan.observer_stopped();
+    }
+    halt(state).await
+}
+
+/// Halt motion for a run or plan without marking an observer's Stop.
+pub(crate) async fn halt(state: &AppState) -> serde_json::Value {
     // Neither side waits for the other: a GoTo is cancelled and the first attempt
     // sent even while tracking is still finishing.
     let (_, acknowledged) = tokio::join!(state.session.stop_tracking(), async {
@@ -1541,6 +1566,14 @@ pub(crate) fn session_edit_error(error: JsonRejection) -> ApiError {
 }
 
 pub(crate) fn edit_session(state: &AppState, edit: SessionEdit) -> Result<SessionView, ApiError> {
+    edit_session_unguarded(state, edit)
+}
+
+/// The plan's own session edit, using the same body as the observer's edit.
+pub(crate) fn edit_session_unguarded(
+    state: &AppState,
+    edit: SessionEdit,
+) -> Result<SessionView, ApiError> {
     // The page's PUT, an MCP client and the overrides all set the target here:
     // a change of its id forgets a finished GoTo's progress (FR-030).
     let before = state

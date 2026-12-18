@@ -29,6 +29,7 @@ image = { version = "0.25.1", default-features = false, features = ["png", "jpeg
 # in release binaries; debug builds read the folder from disk. Without it the crate still
 # compiles (`allow_missing`), so cargo never needs Node, and the binary serves no page.
 rust-embed = "8.5"
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.53.1", features = ["fs", "macros", "rt-multi-thread", "net", "sync", "time"] }

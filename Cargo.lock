@@ -562,6 +562,7 @@ dependencies = [
  "plate-solver",
  "rmcp",
  "rust-embed",
+ "rustix",
  "scope-link",
  "scope-node",
  "serde",

@@ -280,7 +280,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(mm) => state.with_focal_length_mm(mm),
         None => state,
     }
-    .with_imaging_run();
+    .with_imaging_run()
+    .with_imaging_plan();
 
     let listener = tokio::net::TcpListener::bind(args.listen).await?;
     let bound_addr = listener.local_addr()?;
