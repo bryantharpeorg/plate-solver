@@ -194,6 +194,7 @@ struct Inner {
     track: bool,
     rest_failure: Option<String>,
     cooler_failure: Option<String>,
+    wind: Option<serde_json::Value>,
     save_delay_s: f64,
     start_delay_s: f64,
     calls: Vec<(f64, String)>,
@@ -222,6 +223,7 @@ impl Script {
                 track: true,
                 rest_failure: None,
                 cooler_failure: None,
+                wind: None,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
                 calls: Vec::new(),
@@ -283,6 +285,11 @@ impl Script {
     pub fn set_start_delay(&self, seconds: f64) {
         assert!(seconds.is_finite() && seconds >= 0.0);
         self.inner.lock().unwrap().start_delay_s = seconds;
+    }
+
+    /// The cable wind is opaque to the plan, just as the console parts give it.
+    pub fn set_wind(&self, wind: serde_json::Value) {
+        self.inner.lock().unwrap().wind = Some(wind);
     }
 
     pub fn calls(&self) -> Vec<String> {
@@ -449,6 +456,15 @@ impl PlanSteps for Script {
                 None => Ok(()),
             }
         })
+    }
+
+    fn wind(&self) -> Option<serde_json::Value> {
+        self.inner.lock().unwrap().wind.clone()
+    }
+
+    fn restore_wind(&self, wind: serde_json::Value) {
+        self.called("restore_wind");
+        self.set_wind(wind);
     }
 
     fn disk(&self) -> Disk {

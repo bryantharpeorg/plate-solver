@@ -4,16 +4,18 @@
 pub mod console;
 pub mod rule;
 pub mod script;
+pub mod store;
 
 pub use super::run::{By, RunRequest, StepFuture};
 pub use rule::Share;
 
 use std::{
+    path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{task::JoinHandle, time};
 
@@ -28,6 +30,8 @@ const DONE_MESSAGE: &str =
     "Every target has had its share, or none can run again tonight: the imaging plan ended.";
 const NIGHT_END_MESSAGE: &str = "Astronomical dawn: the imaging plan ended.";
 const PLAN_STOPPED_MESSAGE: &str = "The imaging plan was stopped.";
+const RESTARTED_MESSAGE: &str = "The console restarted while the imaging plan ran; it carries on.";
+const INTERRUPTED_MESSAGE: &str = "The console restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the tube.";
 const FOCUS_ANSWER_S: f64 = 300.0;
 const TRACK_WAIT_S: f64 = 600.0;
 const PAUSE_STEP_S: f64 = 900.0;
@@ -148,6 +152,11 @@ pub trait PlanSteps: Send + Sync {
     /// Ok at once when there is no cooler or it is already off.
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>>;
     fn disk(&self) -> Disk;
+    /// The parts' cable wind, kept without interpreting its other fields.
+    fn wind(&self) -> Option<Value> {
+        None
+    }
+    fn restore_wind(&self, _wind: Value) {}
 }
 
 /// The run's public progress, copied by the parts without depending on RunView's
@@ -218,12 +227,12 @@ pub struct RestView {
     pub az_deg: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NextView {
     pub at: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NightView {
     pub end: f64,
     pub sunrise: f64,
@@ -238,14 +247,14 @@ impl From<rule::Night> for NightView {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Alert {
     pub kind: String,
     pub at: f64,
     pub message: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ended {
     pub reason: String,
     pub at: f64,
@@ -375,6 +384,11 @@ struct State {
     alerts: Vec<Alert>,
     message: String,
     ended: Option<Ended>,
+    ending: Option<store::Ending>,
+    /// Recovery timing is local to this process; each restart waits anew.
+    resume_at: Option<f64>,
+    refusal_until: Option<f64>,
+    retry_at: Option<f64>,
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
@@ -403,6 +417,10 @@ impl State {
             alerts: Vec::new(),
             message: "Imaging plan ready.".into(),
             ended: None,
+            ending: None,
+            resume_at: None,
+            refusal_until: None,
+            retry_at: None,
             rest_at_end: true,
             stop_marked: false,
             stop_rest: None,
@@ -416,6 +434,20 @@ impl State {
 
     fn active(&self) -> bool {
         matches!(self.state, "waiting" | "running" | "paused" | "resting")
+    }
+
+    fn begin_ending(&mut self, reason: &str, sentence: String, at: f64) {
+        self.state = "resting";
+        self.next = None;
+        if self.ending.is_none() {
+            let rest = match reason {
+                "stopped" => false,
+                "plan_stopped" => self.stop_rest.unwrap_or(true),
+                _ => self.rest_at_end,
+            };
+            self.ending = Some(store::Ending::new(reason, sentence, rest, at));
+        }
+        self.message = self.ending.as_ref().unwrap().message.clone();
     }
 
     fn next(&self, now: f64) -> rule::Next {
@@ -494,6 +526,7 @@ pub struct Plan {
     clock: Arc<dyn Clock>,
     inner: Arc<Mutex<Option<State>>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    store: Option<Arc<store::Store>>,
 }
 
 impl Drop for Plan {
@@ -506,12 +539,134 @@ impl Drop for Plan {
 
 impl Plan {
     pub fn new(steps: Arc<dyn PlanSteps>, clock: Arc<dyn Clock>) -> Arc<Self> {
-        Arc::new(Self {
+        Self::build(steps, clock, None)
+    }
+
+    /// Keep a standalone checkpoint and carry an active plan on automatically.
+    /// An unreadable record is reported without asking the parts to move.
+    pub fn with_file(
+        steps: Arc<dyn PlanSteps>,
+        clock: Arc<dyn Clock>,
+        path: impl AsRef<Path>,
+    ) -> Arc<Self> {
+        Self::build(
             steps,
             clock,
-            inner: Arc::new(Mutex::new(None)),
+            Some(Arc::new(store::Store::new(path.as_ref()))),
+        )
+    }
+
+    fn build(
+        steps: Arc<dyn PlanSteps>,
+        clock: Arc<dyn Clock>,
+        store: Option<Arc<store::Store>>,
+    ) -> Arc<Self> {
+        let loaded = store.as_ref().and_then(|store| {
+            let loaded = store.load().and_then(|record| {
+                record
+                    .map(|record| {
+                        let wind = record.wind.clone();
+                        record.restore().map(|state| (state, wind))
+                    })
+                    .transpose()
+            });
+            match loaded {
+                Ok(record) => record,
+                Err(error) => {
+                    eprintln!("could not read imaging plan: {error}");
+                    None
+                }
+            }
+        });
+        let mut resume = false;
+        let state = loaded.map(|(mut state, wind)| {
+            if state.active() {
+                let now = clock.now();
+                if now >= state.night.unwrap().sunrise {
+                    let message = INTERRUPTED_MESSAGE.to_string();
+                    state.state = "ended";
+                    state.next = None;
+                    state.message = message.clone();
+                    state.ending = Some(store::Ending::new(
+                        "interrupted",
+                        message.clone(),
+                        false,
+                        now,
+                    ));
+                    state.ended = Some(Ended {
+                        reason: "interrupted".into(),
+                        at: now,
+                        message: message.clone(),
+                        rested: false,
+                    });
+                    state.alerts.push(Alert {
+                        kind: "restarted".into(),
+                        at: now,
+                        message,
+                    });
+                } else {
+                    resume = true;
+                    if state.stop_marked {
+                        if state.state != "resting" {
+                            state.begin_ending("stopped", STOP_MESSAGE.into(), now);
+                        }
+                    } else {
+                        if let Some(wind) = wind {
+                            steps.restore_wind(wind);
+                        }
+                        state.alerts.push(Alert {
+                            kind: "restarted".into(),
+                            at: now,
+                            message: RESTARTED_MESSAGE.into(),
+                        });
+                        if state.state != "resting" {
+                            let at = now + 60.0;
+                            state.resume_at = Some(at);
+                            state.refusal_until = Some(at + 300.0);
+                            if let Some(p) = state.paused_at {
+                                let passed = (((at - p) / PAUSE_STEP_S).ceil() as i64 - 1)
+                                    .clamp(0, i64::from(PAUSE_RETRIES))
+                                    as u32;
+                                state.retry = state.retry.max(passed);
+                            }
+                        }
+                    }
+                }
+            }
+            state
+        });
+        let plan = Arc::new(Self {
+            steps,
+            clock,
+            inner: Arc::new(Mutex::new(state)),
             task: Mutex::new(None),
-        })
+            store,
+        });
+        {
+            let inner = plan.inner.lock().unwrap();
+            if inner.is_some() {
+                plan.save(inner.as_ref());
+            }
+        }
+        if resume {
+            *plan.task.lock().unwrap() = Some(tokio::spawn(plan.make_task().run()));
+        }
+        plan
+    }
+
+    fn save(&self, state: Option<&State>) {
+        if let Some(store) = &self.store {
+            store.checkpoint(state, &*self.steps, self.clock.now());
+        }
+    }
+
+    fn make_task(&self) -> PlanTask {
+        PlanTask {
+            steps: self.steps.clone(),
+            clock: self.clock.clone(),
+            inner: self.inner.clone(),
+            store: self.store.clone(),
+        }
     }
 
     /// Replace the list and progress; an empty list clears the plan entirely.
@@ -537,6 +692,7 @@ impl Plan {
             state.rest_at_end = rest_at_end;
             state
         });
+        self.save(inner.as_ref());
         Ok(inner.as_ref().map(|state| self.make_view(state)))
     }
 
@@ -578,12 +734,9 @@ impl Plan {
         if let rule::Next::Wait(at) = state.next(now) {
             state.waiting(at);
         }
+        self.save(Some(state));
         let view = self.make_view(state);
-        let task = PlanTask {
-            steps: self.steps.clone(),
-            clock: self.clock.clone(),
-            inner: self.inner.clone(),
-        };
+        let task = self.make_task();
         *self.task.lock().unwrap() = Some(tokio::spawn(task.run()));
         Ok(view)
     }
@@ -603,8 +756,12 @@ impl Plan {
         let state = inner.as_mut()?;
         if matches!(state.state, "waiting" | "running" | "paused") {
             state.stop_rest = Some(rest);
-            state.state = "resting";
-            state.next = None;
+            state.begin_ending(
+                "plan_stopped",
+                PLAN_STOPPED_MESSAGE.into(),
+                self.clock.now(),
+            );
+            self.save(Some(state));
         }
         Some(self.make_view(state))
     }
@@ -615,6 +772,7 @@ impl Plan {
         if let Some(state) = self.inner.lock().unwrap().as_mut() {
             if state.active() {
                 state.stop_marked = true;
+                self.save(Some(state));
             }
         }
     }
@@ -653,6 +811,7 @@ impl Plan {
             return Err(Refusal::conflict("the imaging plan is ending or has ended"));
         }
         state.rest_at_end = on;
+        self.save(Some(state));
         Ok(self.make_view(state))
     }
 
@@ -831,9 +990,20 @@ struct PlanTask {
     steps: Arc<dyn PlanSteps>,
     clock: Arc<dyn Clock>,
     inner: Arc<Mutex<Option<State>>>,
+    store: Option<Arc<store::Store>>,
 }
 
 impl PlanTask {
+    fn save(&self, state: &State) {
+        if let Some(store) = &self.store {
+            store.checkpoint(Some(state), &*self.steps, self.clock.now());
+        }
+    }
+
+    fn checkpoint(&self) {
+        self.save(self.inner.lock().unwrap().as_ref().unwrap());
+    }
+
     fn stopped(&self) -> bool {
         self.inner.lock().unwrap().as_ref().unwrap().stop_marked
     }
@@ -873,7 +1043,9 @@ impl PlanTask {
         }
         current.stacking_since = report.stacking_since;
         if report.ended.is_some() {
-            return Some(state.complete_run(report, asked));
+            let done = state.complete_run(report, asked);
+            self.save(state);
+            return Some(done);
         }
         None
     }
@@ -939,6 +1111,7 @@ impl PlanTask {
                     _ => false,
                 }
             };
+            self.checkpoint();
             if go {
                 let _ = self.steps.go_anyway();
                 if self.finish_requested(false).await {
@@ -988,6 +1161,7 @@ impl PlanTask {
                 false
             }
         };
+        self.checkpoint();
         if stop {
             self.steps.stop_run().await;
             if self.finish_requested(false).await {
@@ -1150,6 +1324,7 @@ impl PlanTask {
             keep_subs: Some(start.keep_subs),
         };
         let now = self.clock.now();
+        self.checkpoint();
         match self.steps.start(&target, request).await {
             Ok(run) => {
                 self.inner.lock().unwrap().as_mut().unwrap().current = Some(CurrentView {
@@ -1160,6 +1335,7 @@ impl PlanTask {
                     started_at: now,
                     track_failed: false,
                 });
+                self.checkpoint();
                 // A start can read its own Stop generation after the console's
                 // Stop. Halt that newly started run and Track even though the
                 // mark is already set.
@@ -1168,6 +1344,17 @@ impl PlanTask {
             Err(words) => {
                 if self.finish_requested(false).await {
                     return true;
+                }
+                {
+                    let mut inner = self.inner.lock().unwrap();
+                    let state = inner.as_mut().unwrap();
+                    let now = self.clock.now();
+                    if state.refusal_until.is_some_and(|until| now < until) {
+                        state.retry_at = Some(now + 60.0);
+                        state.next = Some(NextView { at: now + 60.0 });
+                        self.save(state);
+                        return false;
+                    }
                 }
                 self.finish(
                     "refused",
@@ -1181,11 +1368,33 @@ impl PlanTask {
     }
 
     async fn run(self) {
+        let ending = self.inner.lock().unwrap().as_ref().unwrap().ending.clone();
+        if let Some(ending) = ending {
+            self.finish(&ending.reason, ending.message.clone(), false)
+                .await;
+            return;
+        }
         loop {
             if self.finish_requested(false).await {
                 return;
             }
             let now = self.clock.now();
+            let (wait, retrying) = {
+                let mut inner = self.inner.lock().unwrap();
+                let state = inner.as_mut().unwrap();
+                let wait = state.resume_at.is_some_and(|at| now < at)
+                    || state.retry_at.is_some_and(|at| now < at);
+                let retrying = !wait && state.retry_at.take().is_some();
+                if !wait {
+                    state.resume_at = None;
+                }
+                self.save(state);
+                (wait, retrying)
+            };
+            if wait {
+                time::sleep(POLL).await;
+                continue;
+            }
             let night_end = self
                 .inner
                 .lock()
@@ -1225,7 +1434,7 @@ impl PlanTask {
                 }
             }
             if !self.has_current() {
-                if self.paused() {
+                if self.paused() && !retrying {
                     if self.paused_tick(now).await {
                         return;
                     }
@@ -1247,31 +1456,26 @@ impl PlanTask {
                     }
                 }
             }
+            self.checkpoint();
             time::sleep(POLL).await;
         }
     }
 
     async fn finish(&self, reason: &str, sentence: String, late_start: bool) {
-        // Decide the rest as the end steps begin, and keep that decision.
-        let plan = {
+        let ending = {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
-            state.state = "resting";
-            state.next = None;
-            state.message = sentence.clone();
-            if reason == "stopped" {
-                EndPlan::Stopped
-            } else if reason == "plan_stopped" {
-                if state.stop_rest.unwrap_or(true) {
-                    EndPlan::Rest
-                } else {
-                    EndPlan::StopNoRest
-                }
-            } else if state.rest_at_end {
-                EndPlan::Rest
-            } else {
-                EndPlan::NoRest
-            }
+            state.begin_ending(reason, sentence, self.clock.now());
+            self.save(state);
+            state.ending.clone().unwrap()
+        };
+        let reason = ending.reason.as_str();
+        let sentence = ending.message.clone();
+        let plan = match (reason, ending.rest) {
+            ("stopped", _) => EndPlan::Stopped,
+            (_, true) => EndPlan::Rest,
+            ("plan_stopped", false) => EndPlan::StopNoRest,
+            (_, false) => EndPlan::NoRest,
         };
         let _ = self.read_run(true);
         if late_start || self.has_current() {
@@ -1299,39 +1503,68 @@ impl PlanTask {
             .await;
             let _ = self.read_run(true);
         }
-        if !self.stopped() {
+        if !ending.track_off && !self.stopped() {
             self.steps.track_off().await;
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.ending.as_mut().unwrap().track_off = true;
+            self.save(state);
         }
         // Read the generation BEFORE the mark: a Stop between this check and
         // rest is then refused by rest_since, including while it awaits axes.
         let since = self.steps.stop_count();
-        let outcome = match plan {
-            EndPlan::Stopped => RestOutcome::Stopped,
-            EndPlan::StopNoRest => RestOutcome::StopNoRest,
-            EndPlan::NoRest => RestOutcome::NoRestChosen,
-            EndPlan::Rest if self.stopped() => RestOutcome::Skipped,
-            EndPlan::Rest => match self
-                .steps
-                .rest(since, self.steps.lowest_alt_deg(), self.steps.rest_az_deg())
-                .await
-            {
-                Ok(()) => RestOutcome::Made,
-                Err(words) => RestOutcome::Failed(words),
-            },
+        let outcome = if ending.rest_done {
+            ending.outcome.clone().unwrap_or(if ending.rested {
+                RestOutcome::Made
+            } else {
+                RestOutcome::Skipped
+            })
+        } else {
+            let outcome = match plan {
+                EndPlan::Stopped => RestOutcome::Stopped,
+                EndPlan::StopNoRest => RestOutcome::StopNoRest,
+                EndPlan::NoRest => RestOutcome::NoRestChosen,
+                EndPlan::Rest if self.stopped() => RestOutcome::Skipped,
+                EndPlan::Rest => match self
+                    .steps
+                    .rest(since, self.steps.lowest_alt_deg(), self.steps.rest_az_deg())
+                    .await
+                {
+                    Ok(()) => RestOutcome::Made,
+                    Err(words) => RestOutcome::Failed(words),
+                },
+            };
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            let ending = state.ending.as_mut().unwrap();
+            ending.rest_done = true;
+            ending.rested = matches!(outcome, RestOutcome::Made);
+            ending.outcome = Some(outcome.clone());
+            self.save(state);
+            outcome
         };
         let cooler_asked = !matches!(plan, EndPlan::StopNoRest) || self.stopped();
-        let mut cooler_failure = None;
-        if cooler_asked {
-            if let Err(words) = self.steps.cooler_off().await {
-                cooler_failure = Some(words);
-            }
+        let mut cooler_failure = ending.cooler_failure.clone();
+        if cooler_asked && !ending.cooler_off {
+            cooler_failure = self.steps.cooler_off().await.err();
+            self.record_cooler(cooler_failure.clone());
         }
         if !self.record_end(reason, &sentence, &outcome, cooler_failure, cooler_asked) {
             // A Stop can arrive between a no-rest ending's cooler check and
             // committing `ended`. The state lock makes that final mark count.
             let cooler_failure = self.steps.cooler_off().await.err();
+            self.record_cooler(cooler_failure.clone());
             self.record_end(reason, &sentence, &outcome, cooler_failure, true);
         }
+    }
+
+    fn record_cooler(&self, failure: Option<String>) {
+        let mut inner = self.inner.lock().unwrap();
+        let state = inner.as_mut().unwrap();
+        let ending = state.ending.as_mut().unwrap();
+        ending.cooler_off = true;
+        ending.cooler_failure = failure;
+        self.save(state);
     }
 
     /// Commit the ending under the same lock that marks Stop. False asks the
@@ -1380,6 +1613,7 @@ impl PlanTask {
                 message: words,
             });
         }
+        self.save(state);
         true
     }
 
@@ -1446,6 +1680,7 @@ enum EndPlan {
 }
 
 /// What the rest step did, for the ending's words.
+#[derive(Clone, Serialize, Deserialize)]
 enum RestOutcome {
     Made,
     Failed(String),
