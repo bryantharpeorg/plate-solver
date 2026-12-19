@@ -5,12 +5,13 @@ depends_on_landed: ["042-imaging-run-page-and-mcp", "062-console-keeps-a-setup-c
 <!--
 Drafted 2026-12-14 by a spec session started from the plate-solver operator seat, at the owner's
 ask (decision E3 of the doc "Imaging plan spec 077 decisions": the page spec next, alerts after
-the ntfy trial), against `main` at bb1dee2f, where spec 077 merged as a draft (PR #603). 077 is
-not built: its routes and view are read from its written contract (`specs/077-imaging-plan-runs-
-the-night/`), never from code. Every `path:line` into `crates/finder/web` was read at bb1dee2f.
-Nothing was built or run: there is no probe build (the owner, 2026-12-04). This spec needs a
-re-anchor once 077 lands (plan.md § Prerequisites). The owner's answers come from the research
-note (`docs/research/2026-12-13-imaging-scheduler.md` § 9) and the Claude Docs "Night plan
+the ntfy trial), against `main` at bb1dee2f, where spec 077 merged as a draft (PR #603) and its
+routes and view were read from its written contract. Re-anchored on 2026-12-19 on `main` at
+807a6c19, where 077 has landed in full with its 079 amendment (#605): every route, view key, word,
+alert and fixture this spec takes from 077 was re-read in 077's code and tests, the trio follows the
+code where it differs from the contract, and every `path:line` was read at 807a6c19. Nothing was
+built or run: there is no probe build (the owner, 2026-12-04). The owner's answers come from the
+research note (`docs/research/2026-12-13-imaging-scheduler.md` § 9) and the Claude Docs "Night plan
 decisions" and "Imaging plan spec 077 decisions"; the decisions this page raises are in § Owner
 decisions (since answered). Cynical review round 1 (Lenses B and C; 2 blockers, 6 major, 27 minor) folded the
 same day: two existing tests that list every fetched URL become owner approval 1; the browser
@@ -74,7 +75,7 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
   `Targets` with Target, Share and Keeps and a Remove on each row; while the plan runs,
   `Progress` with Target (the share under the name), Stacked and Status, the target being imaged
   marked. A picture of each target's stack is a spec of its own after 077 and 079 land (D8): the
-  console serves only the latest stack (`crates/finder/src/imaging/routes.rs:44-46`), though each
+  console serves only the latest stack (`crates/finder/src/imaging/routes.rs:45-47`), though each
   run saves its own (`crates/finder/src/imaging/stack/service.rs:760-762`).
 - Q: A console restart? → A: The plan carries on by itself, with a `restarted` alert (077 F2,
   FR-035). There is no resume route and so no resume control: the page shows the plan as the
@@ -88,22 +89,34 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 ### Session 2026-12-14 (what 077 and the code settle, as plain consequences)
 
 - Q: What does the page read? → A: `GET /api/imaging/plan` answers the view or `null`, and a
-  console built without a plan answers 409 `this console runs no imaging plan` (077 FR-031). The
-  view holds `state` (`ready`, `waiting`, `running`, `paused`, `resting`, `ended`), `items`,
-  `current`, `rest`, `next`, `night`, `expected`, `disk`, `alerts`, `message` and `ended`
-  (077 FR-017). Writes answer the view at once (077 FR-031); a refusal is 400 or 409 with the
+  console built without a plan answers 409 `this console runs no imaging plan` (077 FR-031;
+  `crates/finder/src/imaging/routes.rs:51-54`, `crates/finder/src/imaging/routes.rs:483-487`). The
+  view holds `state` (`ready`, `waiting`, `running`, `paused`, `resting`, `ended`), `by` (`page`,
+  `mcp` or null: who started it, which the page does not read), `items`, `current`, `rest`, `next`,
+  `night`, `expected`, `disk`, `alerts`, `message`, `ended` and `rest_at_end`, every key present
+  (077 FR-017; `crates/finder/src/imaging/plan.rs:295-309`). Writes answer the view at once (077
+  FR-031); the plan's stop answers `null` when no plan is set
+  (`crates/finder/src/imaging/plan.rs:754-767`); a refusal is 400 or 409 with the
   JSON `error`, as every console refusal (`crates/finder/web/src/api.ts:1314-1326`). A console
   older than 077 answers the route with the page's `index.html` at 200 (its catch-all for paths
-  with no extension, `crates/finder/src/api.rs:2119-2130`), so the page takes only a JSON answer
+  with no extension, `crates/finder/src/api.rs:2199-2210`), so the page takes only a JSON answer
   as served.
 - Q: What does 077 not pin that the page needs? → A: FR-017 names each item's "share" but not
   its keys, names `expected` without its runs' keys, and drops the per-item expected stacking and
   "short" mark that FR-007 computes; and 077 adds a run's stacking to its target only when the run
   ends (077 FR-016), so the target being imaged reads 0 until then, for hours. § Owner decisions
-  D3 recommends a small amendment to 077 (a draft, not built); this spec is written against it:
+  D3's small amendment to 077 (#605) landed with it, and the page reads it from 077's code
+  (`crates/finder/src/imaging/plan.rs:191-208`, `crates/finder/src/imaging/plan.rs:818-915`):
   each item carries its share under the request's own key (`duration_s`, `until_set` or `subs`,
   the other two absent), `expected_s` and `short`, and its `stacked_s` and `stacked_subs` include
   the run in progress; `expected` is a list of runs `{item, start, stacking_from, end, until}`.
+  `expected_s` is what the item will have stacked by the night's end, its stacking so far included
+  (`crates/finder/src/imaging/plan/rule.rs:340-342`): on a `ready` plan, whose progress is zero,
+  that is tonight's expected stacking. An `ended` or `resting` plan's view still projects
+  `expected` from its kept night (`crates/finder/src/imaging/plan.rs:820-827`,
+  `crates/finder/src/imaging/plan.rs:864-878`), so the page draws the night ahead only while the
+  plan is `ready`; and with a refused night, `need_bytes` is `rule::disk_need` over no run, 0 when
+  the imaging camera's exposure and frame size are known (`crates/finder/src/imaging/plan.rs:883-889`).
   The owner's D4 and D5 answers add to it: a `PUT` of `{"items":[]}` clears a plan that is not
   active and answers `null`; and the view carries
   `rest_at_end` (true for a new plan, kept when the list is set again), set by `PUT
@@ -116,7 +129,7 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 - Q: What may the page offer while a plan runs? → A: Only what 077's guard leaves open (077 D1,
   FR-030): the console's Stop, the plan's own stop, Track on while a run waits for it, and the
   focus pause's Check focus again and Go anyway (`POST /api/imaging/run/continue` is no motion
-  start, `crates/finder/src/imaging/routes.rs:510-517`), and the rest choice, which moves nothing
+  start, `crates/finder/src/imaging/routes.rs:598-605`), and the rest choice, which moves nothing
   (D3's amendment). A stop of the current run ends the whole plan (077 FR-016), so the page offers
   one stop for imaging while a plan runs, the plan's own Stop imaging plan, and not the run's Stop
   imaging run (§ Owner decisions D5). The page lays itself out as during a run while a plan is
@@ -124,17 +137,19 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
   decisions L2 (c)), and holds back the run's start, Centre and Nudge, which the console would
   refuse.
 - Q: And the imaging camera between runs? → A: A run takes the imaging camera when it starts
-  (`crates/finder/src/imaging/run.rs:787`), and any start is refused at once while another taker
-  holds it (`crates/finder/src/imaging/mod.rs:862-868`); 077 ends the plan on a refused start,
+  (`crates/finder/src/imaging/run.rs:789`), and any start is refused at once while another taker
+  holds it (`crates/finder/src/imaging/mod.rs:888-895`); 077 ends the plan on a refused start,
   with the rest move (077 FR-019). While a plan waits, which can be hours, the Focus aid, darks
   and flats, and a stack would each hold the camera. So while a plan is active Image also hides
   the Focus and Calibration rows and More's Stack: during a plan's run, More's Stack would offer
   `Stop stacking`, which ends the run `stopped` and so the whole plan, as the observer's act
-  (`crates/finder/src/imaging/run.rs:96`, 077 FR-016). 077's amendment refuses those takers for
-  every client while a plan is active (§ Owner decisions D7, 077 FR-039), but the run's own focus
-  check and stack.
-- Q: Which runs are the plan's? → A: Those whose `by` is `plan` (077 plan.md § Plan traps 9). The
-  page's types know `page` and `mcp` (`crates/finder/web/src/api.ts:579`,
+  (`crates/finder/src/imaging/run.rs:98`, 077 FR-016). 077 refuses those takers for every client
+  while a plan is active (§ Owner decisions D7, 077 FR-039;
+  `crates/finder/src/imaging/plan/console.rs:25-38`), but the run's own focus check and stack.
+- Q: Which runs are the plan's? → A: Those whose `by` is `plan` (077 plan.md § Plan traps 9;
+  `crates/finder/src/imaging/run.rs:85`), and the plan's motions' `by` is `plan` too
+  (`crates/finder/src/imaging/plan/console.rs:131`). The page's types know `page` and `mcp`
+  (`crates/finder/web/src/api.ts:579`,
   `crates/finder/web/src/api.ts:1100`); this spec adds `plan`, and the run's block says `Started
   by the imaging plan` as it says `Started by an MCP client`
   (`crates/finder/web/src/components/ImagingRunBlock.tsx:184`). Its ended card leaves out `Track
@@ -245,7 +260,7 @@ keeps the recommendation it was asked with, then the answer.
 9. **D8: does the plan's table show a small picture of each target's stack?** (US3.) **Yes, as a
    spec of its own after 077 and 079 land: a finished run's picture needs a new console route and
    a field in the plan's view (the console serves only the latest stack,
-   `crates/finder/src/imaging/routes.rs:44-46`). Until then the current target's live stack stays
+   `crates/finder/src/imaging/routes.rs:45-47`). Until then the current target's live stack stays
    the page's big picture, and `Progress` has no picture column.** **Owner's answer
    (2026-12-14): agree.**
 10. **D10: does the page warn when the rest is cleared?** (US2, US3; FR-014, FR-018.) (a) **Yes,
@@ -316,21 +331,24 @@ Every scenario shares these definitions.
   `crates/finder/web/src/test/imageViews.ts:211-217`, `crates/finder/web/src/test/imageViews.ts:210`,
   `crates/finder/web/src/test/imageViews.ts:88`). Each story writes the fixtures only it uses, in its own
   file that imports no test library and, at run time, only `crates/finder/web/src/test/imageViews.ts`
-  and US1's file, so the browser tests import them too.
+  and US1's file, so the browser tests import them too. A fixture built from another keeps its
+  `message` unless given: the page reads a plan's `message` only for a refused night (FR-013).
   - **US1's** (`crates/finder/web/src/test/planViews.ts`). **M45**, **M42** and **NGC** are items:
     M45 `{"target":"M45","name":"M45","duration_s":3600,"keep_subs":true,"stacked_s":0,
     "stacked_subs":0,"runs":0,"failures":0,"done":false,"expected_s":3600,"short":false}`; M42
     `{"target":"M42","name":"M42","until_set":true,"keep_subs":false,…,"expected_s":12000,
     "short":false}`; NGC `{"target":"NGC 752","name":"NGC 752","subs":200,"keep_subs":true,…,
     "expected_s":1500,"short":true}` (`…` the same zero progress as M45). **PLAN_READY** is
-    `{"state":"ready","items":[M45,M42,NGC],"current":null,"rest":{"alt_deg":16,"az_deg":0},
+    `{"state":"ready","by":null,"items":[M45,M42,NGC],"current":null,"rest":{"alt_deg":16,"az_deg":0},
     "rest_at_end":true,"next":null,"night":{"end":T+31446,"sunrise":T+37171},"expected":[{"item":0,"start":T+0,
     "stacking_from":T+240,"end":T+3840,"until":"share"},{"item":1,"start":T+3840,"stacking_from":
     T+4080,"end":T+16080,"until":"set"},{"item":2,"start":T+16080,"stacking_from":T+16320,"end":
     T+17820,"until":"set"}],"disk":{"need_bytes":22024000000,"free_bytes":950300000000},
-    "alerts":[],"message":"","ended":null}`. **PLAN_ONE** is PLAN_READY with the items `[M45]` and
-    its first expected run alone. **PLAN_RUNNING** is PLAN_READY with `"state":"running"`, M45
-    with `stacked_s` 3600, `stacked_subs` 360, `runs` 1, `done` true and `expected_s` 0; M42 with
+    "alerts":[],"message":"Imaging plan ready.","ended":null}`. **PLAN_ONE** is PLAN_READY with
+    the items `[M45]` and its first expected run alone. **PLAN_RUNNING** is PLAN_READY with
+    `"state":"running"`, `"by":"page"`, `"message":"Imaging plan running."`, M45 with `stacked_s`
+    3600, `stacked_subs` 360, `runs` 1 and `done` true (its `expected_s` stays 3600, its stacking so
+    far); M42 with
     `stacked_s` 1800 and `stacked_subs` 180 (its run in progress); `"current":{"item":1,"target":
     "M42","run":"2026-01-16T03-04-00Z-M42","stacking_since":T+4080}`; `expected` its second and
     third runs; and `"alerts":[{"kind":"focus_pause","at":T+3960,"message":"Focus needs you on
@@ -339,9 +357,11 @@ Every scenario shares these definitions.
   - **US2's** (`crates/finder/web/src/test/planNightViews.ts`). **PLAN_FULL** is PLAN_READY with
     `free_bytes` 12000000000; **PLAN_NO_FREE** with `free_bytes` null; **PLAN_NO_NEED** with
     `need_bytes` null; **PLAN_OVER** with `"night":null,"expected":[]`, each item's `expected_s` 0
-    and `short` false (077 FR-017 for a refused night), `need_bytes` null and
+    and `short` false, `need_bytes` 0 (077 FR-041 for a refused night: `rule::disk_need` over no
+    run, `crates/finder/src/imaging/plan.rs:883-889`) and
     `"message":"the night is over: astronomical dawn has passed"`. **PLAN_ENDED** is PLAN_READY
-    with `"state":"ended"`, `"expected":[]`, `"ended":{"reason":"plan_stopped","at":T+5000,
+    with `"state":"ended"`, its `expected` kept (an ended plan's view still projects its night,
+    `crates/finder/src/imaging/plan.rs:864-878`), `"ended":{"reason":"plan_stopped","at":T+5000,
     "message":"The imaging plan was stopped. Track is off; the telescope was not moved. Cap the
     tube before sunrise.","rested":false}` and that message as a `plan_ended` alert at T+5000.
     **SETUP_UNSET** is `{"needs_kind":true,"simulated":true,"steps":[],"next":null,"counts":
@@ -357,10 +377,12 @@ Every scenario shares these definitions.
     with `stacked_s` 12000, `runs` 2 and `failures` 1, `"next":{"at":T+16200}` and `expected`
     `[{"item":2,"start":T+16200,"stacking_from":T+16440,"end":T+17820,"until":"set"}]`.
     **PLAN_NO_CURRENT** is PLAN_RUNNING with `"current":null`. **PLAN_PAUSED** is PLAN_WAITING
-    with `"state":"paused"`, `"next":null` and a second alert `{"kind":"plan_paused","at":T+9000,
-    "message":"Two runs in a row saved no stack: Track is off, and the plan tries again every 15
-    minutes for up to 90 minutes."}`. **PLAN_RESTING** is PLAN_WAITING with `"state":"resting"` and
-    `"next":null`. **PLAN_DONE** is PLAN_WAITING with `"state":"ended"`, `"next":null`,
+    with `"state":"paused"`, `"next":{"at":T+9900}` (the next retry, P + 900 s,
+    `crates/finder/src/imaging/plan.rs:1236-1241`) and a second alert `{"kind":"plan_paused",
+    "at":T+9000,"message":"Two runs in a row saved no stack: Track is off, and the plan tries again
+    every 15 minutes for up to 90 minutes."}`. **PLAN_RESTING** is PLAN_WAITING with
+    `"state":"resting"` and `"next":null`. **PLAN_DONE** is PLAN_WAITING with `"state":"ended"`,
+    `"next":null`,
     `"expected":[]`, `"ended":{"reason":"night_end","at":T+31446,"message":"Astronomical dawn: the
     imaging plan ended. The telescope rests due north at 16°, with the cooler off.","rested":true}`
     and that message as a second alert, `plan_ended` at T+31446. **PLAN_CAP** is PLAN_DONE with
@@ -371,8 +393,9 @@ Every scenario shares these definitions.
     "The rest move failed: the night has no sync yet. Cap the tube before sunrise."}]`.
     **PLAN_INTERRUPTED** is PLAN_DONE with `"ended":{"reason":"interrupted","at":T+40000,
     "message":"The console restarted after the imaging plan's night; the plan was not resumed and
-    nothing moved.","rested":false}` and the alerts `[focus_pause, {"kind":"restarted","at":
-    T+40000,"message":<that ending message>}]`. **V_PLAN_ENDED** is READY with the run STACKING
+    nothing moved. Cap the tube.","rested":false}` (`crates/finder/src/imaging/plan.rs:34`) and the
+    alerts `[focus_pause, {"kind":"restarted","at":T+40000,"message":<that ending message>}]`.
+    **V_PLAN_ENDED** is READY with the run STACKING
     given `"state":"ended"`, `"by":"plan"`, `"message":"Imaging run ended: M42 is too low."`,
     `"folder":"runs/2026-01-16T03-04-00Z-M42"` and `"ended":{"reason":"too_low","at":T+16080,
     "message":"Imaging run ended: M42 is too low.","saved":true,"track_on":true}`.
@@ -391,10 +414,11 @@ Every scenario shares these definitions.
   every other request reaches the console. Browser locators are scoped to the region `Imaging
   plan` or use `exact: true`, as 070's are, since the run block has `Minutes to stack` and `Keep
   every sub` too.
-- **Fits**, **not red by day** and **red at night** are 063's browser helpers, which 070
-  re-exports (`crates/finder/web/e2e/frame.ts:3-30`, `crates/finder/web/e2e/image.ts:7`), each
-  spelled out in the scenarios that use it.
-- **Oracles.** The fixtures above, 077's field names and words (each cited), today's page words
+- **The page's fit and its count of pixels off night red** use 063's browser helpers `fits`,
+  `offRed` and `enableNight`, which 070 re-exports (`crates/finder/web/e2e/frame.ts:3-37`,
+  `crates/finder/web/e2e/image.ts:7`); each scenario that uses them spells out what it counts.
+- **Oracles.** The fixtures above, 077's field names and words (each cited, as 077's code serves
+  them), today's page words
   (each cited) and the words of these scenarios. No expected value comes from page code.
 
 ### User Story 1 - Image holds the imaging plan's list (Priority: P1)
@@ -536,7 +560,7 @@ e2e`.
    is unknown.`; and with PLAN_NO_NEED no text beginning `The night needs`.
 5. **Given** the plan rig with PLAN_OVER and the region open, **When** a committed test reads the
    region, **Then** it shows an alert with the text `the night is over: astronomical dawn has
-   passed` and no list `The night ahead`.
+   passed`, no list `The night ahead` and no text beginning `The night needs`.
 6. **Given** the plan rig with PLAN_READY, the setup SETUP_UNSET, and the region open, **When** a
    committed test presses `Start imaging plan`, **Then** exactly one `POST
    /api/imaging/plan/start` is sent, with the body `{}`, after one `GET /api/setup`.
@@ -628,8 +652,8 @@ run e2e`.
    had its share, or none can run again tonight: the imaging plan ended. The rest move failed: the
    night has no sync yet. Cap the tube before sunrise.`, and the text `Cap the tube before sunrise.`
    appears in the region once; and with PLAN_INTERRUPTED an alert with the text `The console
-   restarted after the imaging plan's night; the plan was not resumed and nothing moved.`, which
-   appears in the region once.
+   restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the
+   tube.`, which appears in the region once.
 5. **Given** the plan rig with PLAN_RESTARTED and the view V_PLAN_STACKING, **When** a committed
    test waits for the region, **Then** the list `Alerts` holds two items, the first holding a time
    element of `dateTime` `2026-01-16T03:40:00.000Z` and the text `The console restarted while the
@@ -733,15 +757,16 @@ run e2e`.
   or `resting` and every 5 seconds otherwise, only while the page is visible; keep the last answer
   after a read that throws; drop the answer of a read that began before the last write it was
   shown; and show a write's answer at once. Until its first answer it serves nothing.
-- **FR-002**: The page's types SHALL hold 077's view (FR-017 with D3's keys, `rest_at_end`
-  included, a `null` share key read as absent), the request item `{target, keep_subs}` with one of
-  `duration_s`, `until_set` or `subs`, and `plan` as a run's and a motion's `by`.
+- **FR-002**: The page's types SHALL hold 077's view as its code serves it (FR-017 with D3's keys,
+  `by` and `rest_at_end` included, a `null` share key read as absent), the request item
+  `{target, keep_subs}` with one of `duration_s`, `until_set` or `subs`, and `plan` as a run's and
+  a motion's `by`.
   `putImagingPlan(items)`, `putImagingPlanRestAtEnd(restAtEnd)`, `postImagingPlanStart()` and
   `postImagingPlanStop(rest)` SHALL send `PUT /api/imaging/plan` `{"items": [...]}`, `PUT
   /api/imaging/plan/rest_at_end` `{"rest_at_end": <restAtEnd>}`, `POST /api/imaging/plan/start`
   `{}` and `POST /api/imaging/plan/stop` `{"rest": <rest>}`, answer the view (`null` for a list
-  set empty), and throw the console's `error` words on a refusal, or `The console did not
-  answer. Try again.` when no answer comes.
+  set empty, and for a stop with no plan set), and throw the console's `error` words on a refusal,
+  or `The console did not answer. Try again.` when no answer comes.
 - **FR-003**: Image SHALL hold one block for the plan, right after the Imaging run block and a
   retained run's picture (US3 moves it before the run block while the plan is active, FR-019),
   while the console serves plans, except while a run is active and the
@@ -786,10 +811,10 @@ run e2e`.
   marked `short`, `<name> gets no run tonight.` when its `expected_s` is 0 and `<name> falls short:
   about <span(expected_s)> of stacking expected.` otherwise; or `Every target gets its share.` when
   none is.
-- **FR-012**: While the plan is `ready`, with `need_bytes` known, it SHALL say `The night needs
-  about <need> GB; <free> GB is free.` as a status, `The night needs about <need> GB, but only
-  <free> GB is free.` as an alert when the need is over the free space, or `The night needs about
-  <need> GB; free space is unknown.`, gigabytes as bytes ÷ 10⁹ to one decimal.
+- **FR-012**: While the plan is `ready` and its `night` is known, with `need_bytes` known, it SHALL
+  say `The night needs about <need> GB; <free> GB is free.` as a status, `The night needs about
+  <need> GB, but only <free> GB is free.` as an alert when the need is over the free space, or
+  `The night needs about <need> GB; free space is unknown.`, gigabytes as bytes ÷ 10⁹ to one decimal.
 - **FR-013**: While the plan is `ready` with `night` null, the region SHALL show its `message` as
   an alert and no list `The night ahead`.
 - **FR-014**: While the plan is `ready`, the region SHALL offer the checkbox `Rest the telescope
@@ -876,9 +901,10 @@ run e2e`.
 
 ## Assumptions
 
-- 077 lands as written, with D3's amendment (its view keys, D4's empty list and D5's
-  `rest_at_end` with its route) and D7's, which the owner agreed; this spec is re-anchored on 077
-  as landed before its flip.
+- 077 landed on 2026-12-18 with D3's amendment (its view keys, D4's empty list and D5's
+  `rest_at_end` with its route) and D7's, which the owner agreed; this spec is re-anchored on it
+  at 807a6c19 and follows its code where it differs from its written contract (plan.md § Plan
+  traps 13).
 - The imaging run's block, Image tools and More behave as 070 landed them; the page's other
   readers are unchanged.
 - Alerts reach the phone through 078; until then the plan's alerts are read on this page or over

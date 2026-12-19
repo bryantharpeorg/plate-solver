@@ -31,7 +31,7 @@ US2 and US3 build side by side after US1.
 
 - **Language**: TypeScript and React 19, `crates/finder/web` only. No console code
   (`crates/finder/src`), no Rust test, no `dist` (#525).
-- **Gates** (`ergane.yaml` at bb1dee2f): `lint` = `cargo fmt --all --check`, `cargo clippy
+- **Gates** (`ergane.yaml` at 807a6c19): `lint` = `cargo fmt --all --check`, `cargo clippy
   --workspace --all-targets --all-features --locked -- -D warnings` and two `cargo doc` runs;
   `test` = the page's `npm ci --no-audit --no-fund && npm run build`, `cargo nextest run
   --workspace --all-targets --all-features --locked`, `cargo test --workspace --locked --doc`,
@@ -92,7 +92,10 @@ DESIGN.md, .impeccable/design.json                    US2  § Imaging plan — b
 
 ### The types and calls (US1): `crates/finder/web/src/api.ts`
 
-After the run's calls (`crates/finder/web/src/api.ts:633-639`), with a comment naming 077:
+After the run's calls (`crates/finder/web/src/api.ts:633-639`), with a comment naming 077. The
+view's types follow 077's code (`crates/finder/src/imaging/plan.rs:191-208`,
+`crates/finder/src/imaging/plan.rs:295-309`): every key is present, and an item's share keys
+other than its own are absent.
 
 ```ts
 export type PlanState = "ready" | "waiting" | "running" | "paused" | "resting" | "ended";
@@ -110,7 +113,7 @@ export interface PlanItem {
   runs: number;
   failures: number;
   done: boolean;
-  expected_s: number;
+  expected_s: number;     // stacked by the night's end, its stacking so far included
   short: boolean;
 }
 export interface PlanExpectedRun {
@@ -123,17 +126,18 @@ export interface PlanExpectedRun {
 export interface PlanAlert { kind: string; at: number; message: string }
 export interface PlanView {
   state: PlanState;
+  by: "page" | "mcp" | null;  // who started it; the page does not read it
   items: PlanItem[];
-  current?: { item: number; target: string; run: string; stacking_since?: number | null } | null;
+  current: { item: number; target: string; run: string; stacking_since: number | null } | null;
   rest: { alt_deg: number; az_deg: number };
   rest_at_end: boolean;   // D5, in D3's amendment
-  next?: { at: number } | null;
+  next: { at: number } | null;
   night: { end: number; sunrise: number } | null;
   expected: PlanExpectedRun[];
   disk: { need_bytes: number | null; free_bytes: number | null };
   alerts: PlanAlert[];
-  message?: string;
-  ended?: { reason: string; at: number; message: string; rested: boolean } | null;
+  message: string;
+  ended: { reason: string; at: number; message: string; rested: boolean } | null;
 }
 /** waiting, running, paused or resting (077 FR-030). */
 export function planActive(plan: PlanView | null | undefined): boolean;
@@ -144,7 +148,8 @@ export async function getImagingPlan(): Promise<PlanView | null | undefined>;
 export async function putImagingPlan(items: PlanRequestItem[]): Promise<PlanView | null>;
 export async function putImagingPlanRestAtEnd(restAtEnd: boolean): Promise<PlanView>;
 export async function postImagingPlanStart(): Promise<PlanView>;
-export async function postImagingPlanStop(rest: boolean): Promise<PlanView>;
+/** null when no plan is set (`crates/finder/src/imaging/plan.rs:754-767`). */
+export async function postImagingPlanStop(rest: boolean): Promise<PlanView | null>;
 ```
 
 The four writes go through one private helper like `imagingRunCall`
@@ -222,12 +227,13 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
 
 ```tsx
 // crates/finder/web/src/components/PlanNight.tsx (US1; US2 replaces its body)
-export function PlanNight(_props: { plan: PlanView; show: (plan: PlanView) => void }) { return null; }
+export function PlanNight(_props: { plan: PlanView; show: (plan: PlanView | null) => void }) { return null; }
 // crates/finder/web/src/components/PlanProgress.tsx (US1; US3 replaces its body)
-export function PlanProgress(_props: { plan: PlanView; show: (plan: PlanView) => void }) { return null; }
+export function PlanProgress(_props: { plan: PlanView; show: (plan: PlanView | null) => void }) { return null; }
 ```
 
 The leading underscore keeps `noUnusedParameters` quiet; US2 and US3 rename it when they use it.
+`show` takes `null` because `putImagingPlan` and `postImagingPlanStop` can answer it.
 Each file's first line is a comment naming the story that fills it. Each later component holds its
 own `pending` and refusal (FR-008).
 
@@ -347,6 +353,19 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
 `crates/finder/src/imaging/run.rs`), for what 077's guard leaves open. Cynical review round 1
 (Lenses B and C) re-read every cite and test. Nothing was built, run or probed.
 
+Re-read at 807a6c19 (the re-anchor, 2026-12-19), with 077 landed: its code, read for every route,
+view key, word, alert and fixture this trio takes from it (`crates/finder/src/imaging/plan.rs`: the
+view, `set`, `start`, `stop`, `set_rest_at_end` and the endings' words; `plan/console.rs`: the
+camera hold, `busy`, the rest's altitude and direction; `plan/rule.rs`: `expected` and
+`disk_need`; the plan's routes in `crates/finder/src/imaging/routes.rs`; the guard and Stop in
+`crates/finder/src/api.rs`; the lease in `crates/finder/src/imaging/mod.rs`) and its tests
+(`crates/finder/tests/motion/imaging_plan.rs`, `crates/finder/tests/motion/imaging_plan_kept.rs`,
+`crates/finder/tests/mcp/imaging_plan.rs`, `crates/finder/tests/console/imaging_plan_words.rs`);
+the catch-up grades of 077's eleven stories (2026-12-18); every cite of this trio (nothing under
+`crates/finder/web`, `DESIGN.md` or `.impeccable/` changed since bb1dee2f, so their lines stand);
+and spec 092's draft, not on `main`, for where it meets this page (§ Meets 092). Nothing was built,
+run or probed.
+
 ## Shapes that existing tests pin
 
 - Image tools' rows: Focus, Centre and Calibration first
@@ -386,9 +405,13 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
 
    | Story | Code | Docs | Tests | Raw | % of the line |
    |---|---|---|---|---|---|
-   | US1 | api 4.1 × 1.2 = 4.9; reader 1.2 + words 1.3 + block 9.3 + two empty 0.5 = 12.3 × 1.05 = 12.9; Image 0.5 + run block 0.05 = 0.55 × 2.2 = 1.2 | 0 | rig 1.5 + fixtures 3 + block tests 15.9 + words 0.6 + e2e 3.8 = 24.8 × 1.05 = 26; two test edits 0.4 × 2.2 = 0.9 | 45.9 KB | 95 % |
-   | US2 | night 7 × 1.2 = 8.4; StartPage 0.1 × 2.2 = 0.2 | DESIGN 2.6 × 1.4 + 0.4 × 1.6 = 4.3; design.json 1.5 × 1.2 = 1.8 | fixtures 1.8 + tests 12.6 + e2e 2 = 16.4 × 1.05 = 17.2 | 31.9 KB | 66 % |
-   | US3 | progress 8 × 1.2 = 9.6; Image 2.1 × 2.2 = 4.6; run block 1.2 × 2.2 = 2.6 | 0 | fixtures 3.5 + tests 17.4 + e2e 2.5 = 23.4 × 1.05 = 24.6 | 41.4 KB | 85 % |
+   | US1 | api 4.15 × 1.2 = 5.0; reader 1.2 + words 1.3 + block 9.3 + two empty 0.5 = 12.3 × 1.05 = 12.9; Image 0.5 + run block 0.05 = 0.55 × 2.2 = 1.2 | 0 | rig 1.5 + fixtures 3.05 + block tests 15.9 + words 0.6 + e2e 3.8 = 24.85 × 1.05 = 26.1; two test edits 0.4 × 2.2 = 0.9 | 46.1 KB | 95 % |
+   | US2 | night 7 × 1.2 = 8.4; StartPage 0.1 × 2.2 = 0.2 | DESIGN 2.6 × 1.4 + 0.4 × 1.6 = 4.3; design.json 1.5 × 1.2 = 1.8 | fixtures 1.78 + tests 12.65 + e2e 2 = 16.43 × 1.05 = 17.3 | 32.0 KB | 66 % |
+   | US3 | progress 8 × 1.2 = 9.6; Image 2.1 × 2.2 = 4.6; run block 1.2 × 2.2 = 2.6 | 0 | fixtures 3.53 + tests 17.41 + e2e 2.5 = 23.44 × 1.05 = 24.6 | 41.5 KB | 85 % |
+
+   Re-anchor (807a6c19): the view's `by`, the code's `message` words, the stop's `null` and the
+   ended and paused fixtures following the code add about 0.1 KB to US1, 0.05 KB to US2 (US2-S5's
+   added clause) and 0.03 KB to US3 (the interrupted ending's words); US3 stays at 85 % (85.4).
 
    US1 is the largest: it holds what both later stories consume, and the owner's answers of
    2026-12-14 (tables, an emptied list, the rest choice's call) brought it to the line. Do not grow
@@ -441,9 +464,18 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
     it does not copy the names.
 12. **Hidden, not disabled.** What would end the night by mistake while a plan runs (FR-019) is not
     drawn, as Centre is not drawn during a run today; nothing is shown greyed.
-13. **077 is the contract, read as written.** Field names come from 077 FR-017 with D3's keys.
-    077 is not built: at the re-anchor after it lands, read its view's JSON and routes in its
-    code and tests, and change this trio (not the page's code) where they differ.
+13. **077 is the contract, read in its code.** Field names come from 077 FR-017 with D3's keys, as
+    077's code serves them (`crates/finder/src/imaging/plan.rs:191-208`,
+    `crates/finder/src/imaging/plan.rs:295-309`). The re-anchor at 807a6c19 read the view's JSON,
+    the routes, their refusals and the endings' words in 077's code and tests, and this trio follows
+    the code where it differs from the contract: every view key is present (`by` included, which
+    the page does not read); the plan's stop answers `null` when no plan is set; `expected_s`
+    counts the stacking so far; an ended plan's view keeps projecting its night; a refused night's
+    `need_bytes` is 0 when the exposure is known (so the disk line, like the night list, is drawn
+    only with a night, FR-012); and the interrupted ending ends `Cap the tube.`. Alerts are
+    appended and never removed, across a list set again and a new start, until the list is
+    cleared (`crates/finder/src/imaging/plan.rs:680-692`, `crates/finder/src/imaging/plan.rs:722-725`):
+    `Alerts` shows earlier nights' alerts after tonight's, newest first.
 14. **No radio inputs.** The share is three `aria-pressed` buttons, as the Step group's: the page
     draws no native radio, and Chromium rings an unchecked one in grey under night mode's dark
     colour scheme (`crates/finder/web/src/index.css:67`), which the night check counts.
@@ -464,21 +496,44 @@ test that renders `ImagingPage` (for what they pin). In the console: `crates/fin
 
 ## Risks
 
-- **077's view is not yet code.** D3's keys are a proposal; a different landing changes the
-  fixtures and the types at the re-anchor, not the design. If D3 is (b), FR-016 loses the live
-  number for the target being imaged.
+- **077's view is code; 092 changes some of its words.** The re-anchor read the view, D3's keys
+  included, in 077's code at 807a6c19 (trap 13). Spec 092 (a draft) changes endings and alerts that
+  this page shows only by their message (§ Meets 092); no scenario here names 092's words.
 - **Reads cost the console a computed night.** 077 computes the expected night at each read; the
   page reads every 5 s while nothing runs, every second while a plan runs.
 - **US1 near the line** (trap 1, 95 %). A factory diff over 64 KiB draws a warning, not a refusal;
   log it in the refinement-gaps file if it fails on size.
-- **The rest choice is 077's to add.** `rest_at_end`, its route and the empty list are D3's
-  amendment, drafted after this spec; if 077 lands them under other names, the re-anchor renames
-  them here (trap 13).
+- **The rest choice landed under these names.** `rest_at_end`, `PUT /api/imaging/plan/rest_at_end`
+  and the empty list's `null` are in 077's code (`crates/finder/src/imaging/routes.rs:548-564`,
+  `crates/finder/src/imaging/plan.rs:673-697`), read at the re-anchor.
 - **The run's own hand-offs.** 077's camera hold lets the focus aid and the stack through while a
   plan's run is in progress, since the run takes them under those names; a client's focus aid in
   that gap is not told apart, so this page hides its tools while a plan is active either way.
 - **Cites move** if another spec lands in `ImagingPage.tsx`, `ImagingRunBlock.tsx`, `api.ts` or
-  `StartPage.tsx` first (078 may add a settings section); re-read them at the re-anchor.
+  `StartPage.tsx` first (078 may add a settings section; 092 writes no page file); re-read them
+  before the flip if one does.
+
+## Meets 092
+
+Spec 092 (077's safety gates and owner calls, a draft not on `main`) writes no file under
+`crates/finder/web`, `DESIGN.md` or `.impeccable/`, so the two build in either order without a
+shared write. Where this page meets its behaviour, nothing here changes:
+
+- **G2, an Abort refused while a plan runs.** Image's `Abort exposure` sits in Imaging frame and
+  Preview frames, which Image hides while a plan is active (FR-019); were one reached, its refusal
+  would show as the frame's alert, as any refusal does.
+- **G3, a push by hand ends the plan without the rest.** The ending (`pushed_away`, `rested` false)
+  and its words reach the page as `ended.message`, an alert in the state line (FR-015); its
+  `plan_ended` alert repeats it and `Alerts` leaves it out (FR-017).
+- **P2, Start on an ended plan turns the rest back on.** The page never starts an ended plan: it
+  offers `Plan this list again`, a `PUT`, which already does (D11).
+- **P3, the `rest_failed` alert with both sentences.** 077's ending message already ends with the
+  rest's sentence and then the cooler's, so the alert stays a part of the state line and `Alerts`
+  leaves it out (FR-017): `Cap the tube before sunrise.` shows once if 092 keeps that order.
+- **T1, a run still going 30 s after its stop.** Its new alert kind shows in `Alerts` by its
+  message; the page reads no kind but `plan_paused`.
+- **G1 and P1** (the Stop's order of halt and save; the two stops together ending `stopped`)
+  change nothing the page sends or reads.
 
 ## Builders
 
@@ -498,7 +553,8 @@ build). The Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14)
 1. Spec 077 has landed on `main`, with D3's amendment (its view keys, D4's empty list and D5's
    `rest_at_end` with its route) and D7's, both agreed by the owner on 2026-12-14, and this trio
    is re-anchored on it: every cite re-read, the fixtures and types checked against 077's code and
-   tests (trap 13). Not met (077 is a draft; the amendment is PR #605, not merged).
+   tests (trap 13). Met: 077 landed on 2026-12-18 with the amendment (#605), and this trio was
+   re-anchored on `main` at 807a6c19 on 2026-12-19.
 2. The owner answers every decision and approval in spec.md: met (2026-12-14, the reading of his
    D4 and D5 notes and D10 to D12 included).
 3. Cynical review round 1 (Lenses B and C), folded: met (2026-12-14; 2 blockers, 6 major, 27
@@ -512,7 +568,8 @@ build). The Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14)
 ## Refinement Record
 
 Drafted on 2026-12-14 against `main` at bb1dee2f, cynical review round 1 folded the same day;
-nothing built or run (§ What was read). Writes come from the task text. Each story that first
+re-anchored on 2026-12-19 on `main` at 807a6c19, where 077 has landed (its code read for every
+route, key, word and fixture); nothing built or run (§ What was read). Writes come from the task text. Each story that first
 writes an existing file names the landed spec story that last wrote it on `main` (`merge_order`;
 every such spec is in `depends_on_landed`). Later stories of this spec that write a file an
 earlier one wrote follow it through their `depends_on_merged` edges. US2 and US3 build side by
@@ -521,7 +578,7 @@ approval in spec.md, all answered on 2026-12-14.
 
 ```yaml
 version: 1
-reviewed_revision: bb1dee2f
+reviewed_revision: 807a6c19
 stories:
   US1:
     tests:
@@ -657,27 +714,27 @@ stories:
         other_spec: 075-focus-knows-tonights-optics
         other_story: US6
         disposition: merge_order
-        reason: "079 depends_on_landed 075, whose US6 last changed api.ts (7338b938)"
+        reason: "079 depends_on_landed 075, whose US6 last changed api.ts (7338b938), still its last writer at 807a6c19"
       - path: crates/finder/web/src/components/ImagingPage.tsx
         other_spec: 070-image-holds-the-run-first
         other_story: US14
         disposition: merge_order
-        reason: "079 depends_on_landed 070, whose US14 last changed ImagingPage.tsx (efe1f28e)"
+        reason: "079 depends_on_landed 070, whose US14 last changed ImagingPage.tsx (efe1f28e), still its last writer at 807a6c19"
       - path: crates/finder/web/src/components/ImagingRunBlock.tsx
         other_spec: 070-image-holds-the-run-first
         other_story: US6
         disposition: merge_order
-        reason: "079 depends_on_landed 070, whose US6 last changed ImagingRunBlock.tsx (1261a3a7)"
+        reason: "079 depends_on_landed 070, whose US6 last changed ImagingRunBlock.tsx (1261a3a7), still its last writer at 807a6c19"
       - path: crates/finder/web/src/components/CalibrationBlock.test.tsx
         other_spec: 070-image-holds-the-run-first
         other_story: US1
         disposition: merge_order
-        reason: "079 depends_on_landed 070, whose US1 last changed CalibrationBlock.test.tsx (b7f49444)"
+        reason: "079 depends_on_landed 070, whose US1 last changed CalibrationBlock.test.tsx (b7f49444), still its last writer at 807a6c19"
       - path: crates/finder/web/src/components/StackBlock.test.tsx
         other_spec: 070-image-holds-the-run-first
         other_story: US1
         disposition: merge_order
-        reason: "079 depends_on_landed 070, whose US1 last changed StackBlock.test.tsx (b7f49444)"
+        reason: "079 depends_on_landed 070, whose US1 last changed StackBlock.test.tsx (b7f49444), still its last writer at 807a6c19"
     open_questions: []
   US2:
     tests:
@@ -704,7 +761,7 @@ stories:
       - path: crates/finder/web/src/components/PlanNight.test.tsx
         status: new
         disposition: add
-        assertion: "it shows an alert with the text the night is over: astronomical dawn has passed and no list The night ahead."
+        assertion: "it shows an alert with the text the night is over: astronomical dawn has passed, no list The night ahead and no text beginning The night needs."
         decision: "spec.md:US2-S5"
       - path: crates/finder/web/src/components/PlanNight.test.tsx
         status: new
@@ -767,17 +824,17 @@ stories:
         other_spec: 075-focus-knows-tonights-optics
         other_story: US6
         disposition: merge_order
-        reason: "079 depends_on_landed 075, whose US6 last changed StartPage.tsx (7338b938)"
+        reason: "079 depends_on_landed 075, whose US6 last changed StartPage.tsx (7338b938), still its last writer at 807a6c19"
       - path: DESIGN.md
         other_spec: 075-focus-knows-tonights-optics
         other_story: US6
         disposition: merge_order
-        reason: "079 depends_on_landed 075, whose US6 last changed DESIGN.md (7338b938)"
+        reason: "079 depends_on_landed 075, whose US6 last changed DESIGN.md (7338b938), still its last writer at 807a6c19"
       - path: .impeccable/design.json
         other_spec: 075-focus-knows-tonights-optics
         other_story: US6
         disposition: merge_order
-        reason: "079 depends_on_landed 075, whose US6 last changed .impeccable/design.json (7338b938)"
+        reason: "079 depends_on_landed 075, whose US6 last changed .impeccable/design.json (7338b938), still its last writer at 807a6c19"
     open_questions: []
   US3:
     tests:
