@@ -320,10 +320,10 @@ means the default implementer).
 1. Every spec in `depends_on_landed` has landed on `main`: met at 807a6c19 (075 in full; 077's
    eleven stories, #610 to #620).
 2. The owner confirms D1 (a) and owner approval 1 (spec.md § Owner decisions, § Owner approvals):
-   open.
-3. The owner names the builder and the seat sets the `persona:` line: open.
-4. Cynical review round 1, folded: met (2026-12-19). A narrow review of the fold, if the seat asks
-   for one: open.
+   met (2026-12-19, "Yes": D1 (a), approval 1 and the flip).
+3. The builder: not a flip gate. The owner names it and the seat adds the `persona:` line before
+   the story is dispatched; with no line the default implementer builds it.
+4. Cynical review round 1, folded: met (2026-12-19). The owner flipped the fold as it stands: met.
 
 ## Outside the factory
 
@@ -340,7 +340,7 @@ round 1; nothing built or run (§ What was read). Writes come from the task text
 file the story writes names the landed spec story that last wrote it on `main` (`merge_order`;
 every such spec is in `depends_on_landed`). One story, so no intra-spec edge or concurrent pair.
 The choices the record rests on that are not 075's or 062's landed text are D1 (a) and owner
-approval 1, open until the flip.
+approval 1, both answered by the owner on 2026-12-19.
 
 ```yaml
 version: 1

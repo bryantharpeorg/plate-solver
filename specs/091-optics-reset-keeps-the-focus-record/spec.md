@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["032-imaging-solve-and-aim-point", "033-focus-reading-and-aid", "054-focus-pause-gives-camera-back", "062-console-keeps-a-setup-checklist", "075-focus-knows-tonights-optics", "077-imaging-plan-runs-the-night"]
 ---
 <!--
@@ -14,9 +14,10 @@ Folded the same day with the seat's decisions on cynical review round 1 (0 block
 minor, all taken): the reads show a past night beside a set-aside part as the join leaves it
 (FR-006), the mark is held exactly while an earlier part is, `set_aside_earlier` joins itself
 (owner approval 1), D1 says why (b) is unsafe, and the Givens name the record they turn on.
-Nothing was built or run: there is no probe build (the owner, 2026-12-04). One owner decision is
-open (D1, a confirmation of (a)) and one owner approval. No story carries a `persona:` line: the
-owner is choosing the builder, and the seat adds the line after the owner answers.
+Nothing was built or run: there is no probe build (the owner, 2026-12-04). The owner answered D1
+(a) and approved owner approval 1 on 2026-12-19. No story carries a `persona:` line: the owner is
+choosing the builder, and the seat adds the line after the owner answers. Flipped to `ready` on
+2026-12-19 at the owner's word, on `main` at 807a6c19.
 -->
 # Feature Specification: The Optics Reset Keeps the Focus Record
 
@@ -192,7 +193,7 @@ aim readings in memory only, so both come back when the camera is described. Thi
 
 ## Owner decisions
 
-One decision, written as a confirmation: the trio is built for (a).
+One decision, answered by the owner on 2026-12-19 as recommended; the trio is built for (a).
 
 1. **D1: Redo on a kept `imaging_focus` joins a past night too** (FR-005; US1-S9; owner approval
    1). The grade found the gap on the reset; Redo (075 FR-012) has it one step later. Redo sets
@@ -211,10 +212,12 @@ One decision, written as a confirmation: the trio is built for (a).
    part at once, so the Redo would set nothing aside. (b) would need FR-003 and FR-006 to skip
    the join after a Redo, which brings back an old record judging on the night after.
    **Recommendation: (a).** One call's worth of code, one scenario and owner approval 1.
+   **Owner's answer (2026-12-19): (a).**
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves D1 (a) and the following. One existing test line changes;
+Flipping this spec to `ready` approves D1 (a) and the following. **Owner's answer (2026-12-19):
+approved, as written.** One existing test line changes;
 no golden, recorded fixture, `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`,
 `Cargo.toml` or `Cargo.lock` changes, and no route, MCP tool, MCP description, README or
 GLOSSARY.md word changes. Every other landed test passes unchanged (plan.md § Shapes that existing
@@ -225,8 +228,8 @@ tests pin, read from the test files at 807a6c19).
    From: `    kept.set_aside_earlier();`. To: `    kept.set_aside_earlier(live::START);`. The `Kept`
    there noted its 3.6 px part at `live::START`, so at `live::START` that part is tonight's own
    and nothing joins: every assertion of the test and its meaning (075 US3-S5: a set-aside part
-   never judges over tonight's, and the next night replaces it whatever its size) stay. With D1
-   (b) this approval falls away.
+   never judges over tonight's, and the next night replaces it whatever its size) stay.
+   **Approved (2026-12-19).**
 
 ## User Scenarios & Testing *(mandatory)*
 

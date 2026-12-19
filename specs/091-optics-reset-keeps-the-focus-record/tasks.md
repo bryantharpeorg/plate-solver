@@ -6,11 +6,10 @@ description: "Task list for 091-optics-reset-keeps-the-focus-record: The Optics 
 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at 807a6c19;
-- the owner confirms D1 (a) and owner approval 1 in spec.md: open (the trio is built for (a);
-  spec.md § Owner decisions says why (b) is not safe with FR-003 and FR-006);
-- the owner names the builder and the seat sets the story's `persona:` line: open;
-- cynical review round 1, folded: met (2026-12-19); a narrow review of the fold, if the seat asks
-  for one: open;
+- the owner confirms D1 (a) and owner approval 1 in spec.md: met (2026-12-19, with the flip);
+- the builder: not a flip gate; the owner names it and the seat adds the story's `persona:` line
+  before dispatch (with no line the default implementer builds it);
+- cynical review round 1, folded: met (2026-12-19); the owner flipped the fold as it stands: met;
 - no operator-staged file is needed: met (every file, time and fixture a test uses is written in
   the test).
 
