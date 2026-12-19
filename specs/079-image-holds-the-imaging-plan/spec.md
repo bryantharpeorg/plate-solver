@@ -116,7 +116,8 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
   `expected` from its kept night (`crates/finder/src/imaging/plan.rs:820-827`,
   `crates/finder/src/imaging/plan.rs:864-878`), so the page draws the night ahead only while the
   plan is `ready`; and with a refused night, `need_bytes` is `rule::disk_need` over no run, 0 when
-  the imaging camera's exposure and frame size are known (`crates/finder/src/imaging/plan.rs:883-889`).
+  the imaging camera's exposure and frame size are known (`crates/finder/src/imaging/plan.rs:883-889`),
+  so the page says the night's disk need only when it is over 0 (FR-012).
   The owner's D4 and D5 answers add to it: a `PUT` of `{"items":[]}` clears a plan that is not
   active and answers `null`; and the view carries
   `rest_at_end` (true for a new plan, kept when the list is set again), set by `PUT
@@ -184,8 +185,9 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 
 ## Owner decisions
 
-All answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079 decisions", D10 to D12
-(raised that evening by the narrow review of the rest choice, the owner's E3) included. Each
+L1 to L3 and D3 to D12 were answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079
+decisions", D10 to D12 (raised that evening by the narrow review of the rest choice, the owner's
+E3) included. D13, raised on 2026-12-19 by the review at the re-anchor (round 2), is open. Each
 keeps the recommendation it was asked with, then the answer.
 
 1. **L1: where does the plan live on Image when no plan has started?** (US1; FR-003.) (a) **One
@@ -283,6 +285,22 @@ keeps the recommendation it was asked with, then the answer.
     119 % (a warning over 64 KiB, the refusal at 128 KiB).** (b) Move it to US7 (Sol), which takes
     its route and file: US7 near 112 %, US4 back to 91 %. **Recommendation: (a).** **Owner's
     answer (2026-12-14): (a).**
+13. **D13: does `Alerts` show earlier nights' alerts?** (US3; FR-017; 092.) 077 keeps a plan's
+    alerts when its list is set again and when it starts, and drops them only when the list is
+    emptied (`crates/finder/src/imaging/plan.rs:680-692`, `crates/finder/src/imaging/plan.rs:722-725`;
+    077 FR-018: appended, never removed). `Alerts` lists every one, newest first, with its time and
+    no date, so from the second night last night's `plan_ended` and `rest_failed` sit under
+    tonight's plan, and FR-017 leaves an old alert out only when its words are tonight's state line.
+    (a) Keep: every kept alert shows; last night's rest failure can show under tonight's rested
+    plan; no cost. (b) **Tonight only, at the console: 092, which already changes `Plan::start` for
+    its P2, makes Start drop the carried alerts (one line), so 077 FR-018's "never removed" becomes
+    "kept until the next start"; here only plan.md § Plan traps 13's sentence changes. 078, when it
+    is drafted, must then push each alert as it is added.** (c) Tonight only, on the page: a
+    `started_at` key in the view (092 or a follow-up) and FR-017 keeping only alerts at or after
+    it; a time window on the page alone fails, since an interrupted ending is stamped at the
+    restart, at any hour (`crates/finder/src/imaging/plan.rs:585-605`). **Recommendation: (b)**; it
+    lands in 092, which the seat amends. Under (a), "shows once" (plan.md § Plan traps 15) holds
+    within one night. **Owner's answer: open.**
 
 ## Owner approvals
 
@@ -424,16 +442,16 @@ Every scenario shares these definitions.
 ### User Story 1 - Image holds the imaging plan's list (Priority: P1)
 
 As the owner, I want one row on the Image page that opens my imaging plan's targets as a table,
-each with its share and whether it keeps every sub, where I can add and remove targets and see
-the console's refusals in its own words.
+each with its share and whether it keeps every sub, where I can remove targets and see the
+console's refusals in its own words.
 
-**Why this priority**: every later story draws inside this block and reads the plan through its
-types and reader.
+**Why this priority**: every later story draws inside this block, reads the plan through its
+types and reader, and places its rest choice.
 
-**Independent Test**: `crates/finder/web/src/components/ImagingPlanBlock.test.tsx` and
-`crates/finder/web/src/planWords.test.ts`, new, in `npm test`, with the two existing tests of §
-Owner approvals 1; `crates/finder/web/e2e/image-plan-list.spec.ts`, new, on the simulate console,
-in `CI=1 npm run e2e`.
+**Independent Test**: `crates/finder/web/src/components/ImagingPlanBlock.test.tsx`,
+`crates/finder/web/src/components/RestChoice.test.tsx` and `crates/finder/web/src/planWords.test.ts`,
+new, in `npm test`, with the two existing tests of § Owner approvals 1;
+`crates/finder/web/e2e/image-plan-list.spec.ts`, new, on the simulate console, in `CI=1 npm run e2e`.
 
 **Acceptance Scenarios**:
 
@@ -441,84 +459,58 @@ in `CI=1 npm run e2e`.
    `Imaging plan`, **Then** the button has `aria-expanded` false and its description is the text
    `no targets`; it follows the region `Imaging run` and comes before the region `Imaging frame`
    in the document; and no region `Imaging plan` is shown.
-2. **Given** the plan rig with the plan `null`, **When** a committed test presses `Imaging plan`,
-   **Then** the button has `aria-expanded` true and the region `Imaging plan` holds a textbox
-   `Target`, a group `Share` of three buttons `Time` (`aria-pressed` true), `Until it sets` and
-   `Subs` (`aria-pressed` false), an empty number field (role `spinbutton`) `Minutes`, a checkbox
-   `Keep every sub` (checked) and a button `Add target`; after pressing `Until it sets` there is
-   no field `Minutes` and no field `Subs`, and after pressing `Subs` there is an empty number field
-   `Subs` and no field `Minutes`.
-3. **Given** the plan rig whose `GET /api/imaging/plan` answers 409 with
+2. **Given** the plan rig whose `GET /api/imaging/plan` answers 409 with
    `{"error":"this console runs no imaging plan"}`, **When** a committed test waits for the
    region `Imaging run` and for the rig to have answered one `GET /api/imaging/plan`, **Then** no
    button `Imaging plan` and no region `Imaging plan` are shown.
-4. **Given** the plan rig whose `GET /api/imaging/plan` answers READY (an imaging view, which has
+3. **Given** the plan rig whose `GET /api/imaging/plan` answers READY (an imaging view, which has
    no `items`), **When** a committed test waits for the button `Imaging plan`, **Then** its
    description is the text `no targets`.
-5. **Given** the plan rig with PLAN_READY, **When** a committed test presses `Imaging plan`,
+4. **Given** the plan rig with PLAN_READY, **When** a committed test presses `Imaging plan`,
    **Then** the button's description before the press is the text `3 targets · ready`; the table
    `Targets` in the region has the column headers `Target`, `Share` and `Keeps` and three rows
    under them, whose first three cells read, in order, `M45`, `1 h` and `every sub`; `M42`, `until
    it sets` and `stack only`; and `NGC 752`, `200 subs` and `every sub`; and the rows hold, in
    order, the buttons `Remove M45`, `Remove M42` and `Remove NGC 752`.
-6. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test types
-   `M33` in `Target`, `90` in `Minutes`, clears `Keep every sub` and presses `Add target`,
-   **Then** exactly one `PUT /api/imaging/plan` is sent, with the body
-   `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"M42","until_set":true,"keep_subs":false},{"target":"NGC 752","subs":200,"keep_subs":true},{"target":"M33","duration_s":5400,"keep_subs":false}]}`,
-   and once it is answered 200 the textbox `Target` is empty.
-7. **Given** the plan rig with the plan `null`, whose `PUT /api/imaging/plan` answers 200 with
-   PLAN_ONE, and the region open, **When** a committed test types `M81` in `Target`, presses
-   `Until it sets` and presses `Add target`, and then types `M82`, presses `Subs`, types `150` in
-   `Subs` and presses `Add target` again, **Then** the two bodies sent are, in order,
-   `{"items":[{"target":"M81","until_set":true,"keep_subs":true}]}` and
-   `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"M82","subs":150,"keep_subs":true}]}`,
-   and the region `Imaging plan` stays open between them.
-8. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test presses
+5. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test presses
    `Remove M42`, **Then** exactly one `PUT /api/imaging/plan` is sent, with the body
    `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"NGC 752","subs":200,"keep_subs":true}]}`.
-9. **Given** the plan rig with PLAN_ONE whose `PUT /api/imaging/plan` answers 200 with `null`,
-   and the region open, **When** a committed test presses `Remove M45`, **Then** exactly one `PUT
-   /api/imaging/plan` is sent, with the body `{"items":[]}`; and once it is answered the region
-   holds no table `Targets` and still holds the textbox `Target`, and the button `Imaging plan`'s
-   description is the text `no targets`.
-10. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test presses
-    `Add target` with `Target` empty; types `M33` and `4` in `Minutes` and presses it; types `721`
-    in `Minutes` and presses it; presses `Subs`, types `1.5` in `Subs` and presses it; **Then**
-    after each press the region shows one alert, with the text, in turn, `Give a target: a catalog
-    id such as M42, or a planet's name.`, `Minutes must be from 5 to 720.`, `Minutes must be from 5
-    to 720.` and `Subs must be a whole number from 1 to 100000.`, and no `PUT` is sent.
-11. **Given** the plan rig with PLAN_READY whose `PUT /api/imaging/plan` answers 400 with
-    `{"error":"unknown target \"M999\""}`, **When** a committed test types `M999` in `Target`,
-    `60` in `Minutes` and presses `Add target`, **Then** the region shows an alert with the text
-    `unknown target "M999"`, the textbox `Target` still holds `M999`, and the table `Targets`
-    still holds three rows under its headers.
-12. **Given** the plan rig with PLAN_READY whose `PUT /api/imaging/plan` answer is held
-    (`options.held`) until the test releases it, **When** a committed test presses `Remove M45`,
-    **Then** while the answer is held the buttons `Add target`, `Remove M42` and `Remove NGC 752`
-    are disabled, and after it is released they are enabled.
-13. **Given** the plan rig with PLAN_RUNNING and the view V_PLAN_STACKING, **When** a committed
-    test waits for the region `Imaging plan`, **Then** no button `Imaging plan` is shown, the
-    region has a level-2 heading `Imaging plan`, and it holds no textbox `Target` and no table
-    `Targets`.
-14. **Given** the plan rig with the plan `null` and the view V_STACKING (a run the page started,
-    stacking), **When** a committed test waits for the region `Imaging run`, **Then** no button
-    `Imaging plan` and no region `Imaging plan` are shown.
-15. **Given** `span` of `crates/finder/web/src/planWords.tsx`, **When** a committed test asks it
+6. **Given** the plan rig with PLAN_ONE whose `PUT /api/imaging/plan` answers 200 with `null`, and
+   the region open, **When** a committed test presses `Remove M45`, **Then** exactly one
+   `PUT /api/imaging/plan` is sent, with the body `{"items":[]}`; and once it is answered the region
+   holds no table `Targets`, and the button `Imaging plan`'s description is the text `no targets`.
+7. **Given** the plan rig with PLAN_READY whose `PUT /api/imaging/plan` answer is held
+   (`options.held`) until the test releases it, **When** a committed test presses `Remove M45`,
+   **Then** while the answer is held the buttons `Remove M42` and `Remove NGC 752` are disabled, and
+   after it is released they are enabled; and with PLAN_READY whose `PUT /api/imaging/plan` answers
+   409 with `{"error":"an imaging plan is running: stop it first"}`, pressing `Remove M45` shows an
+   alert in the region with the text `an imaging plan is running: stop it first`.
+8. **Given** the plan rig with PLAN_RUNNING and the view V_PLAN_STACKING, **When** a committed test
+   waits for the region `Imaging plan`, **Then** no button `Imaging plan` is shown, the region has a
+   level-2 heading `Imaging plan`, and it holds no table `Targets`.
+9. **Given** the plan rig with the plan `null` and the view V_STACKING (a run the page started,
+   stacking), **When** a committed test waits for the region `Imaging run`, **Then** no button
+   `Imaging plan` and no region `Imaging plan` are shown.
+10. **Given** `span` of `crates/finder/web/src/planWords.tsx`, **When** a committed test asks it
     for 0, 59, 1800, 3600, 5400 and 43200 seconds, **Then** it answers `0 min`, `0 min`, `30 min`,
     `1 h`, `1 h 30 min` and `12 h`.
-16. **Given** the simulate console set in the browser at 390 by 844, **When** a committed test
-    presses `Imaging plan`, types `M42` in the region's `Target` and `60` in its `Minutes` and
-    presses `Add target`, and then types `M999` and presses `Add target`, and at last presses
-    `Remove M42`, **Then** before the Remove the table `Targets` holds one row whose first three
-    cells read `M42`, `1 h` and `every sub`, `GET /api/imaging/plan` read by the test answers a
-    view whose first item has `target` `M42` and `duration_s` 3600, the region shows an alert with
-    the text `unknown target "M999"`, and the page's `scrollWidth` is at most the viewport's width;
-    and after the Remove `GET /api/imaging/plan` read by the test answers `null`.
-17. **Given** the simulate console set in the browser at 412 by 915, answered PLAN_READY, **When**
+11. **Given** the simulate console set in the browser at 412 by 915, answered PLAN_READY, **When**
     a committed test presses `Imaging plan`, screenshots the whole page by day, turns the switch
     `Night mode: red and black` on and screenshots it again, **Then** the day screenshot has more
     than 10,000 pixels off night red (a pixel is off night red when its red is over 226 or its
     green or blue is over 0) and the night screenshot has none.
+12. **Given** `RestChoice` of `crates/finder/web/src/components/RestChoice.tsx` rendered alone with
+    PLAN_READY, a `show` that records what it is given, and a `fetch` whose answer the test holds
+    until it releases it, **When** a committed test presses the checkbox
+    `Rest the telescope when the plan ends`, **Then** the checkbox is checked before the press, with
+    no text `cap the tube before sunrise`; exactly one `PUT /api/imaging/plan/rest_at_end` is sent,
+    with the body `{"rest_at_end":false}`; while its answer is held the checkbox is disabled and
+    `onPending` was last given true; once it is released with PLAN_READY whose `rest_at_end` is
+    false, `show` is given that view and `onPending` false; rendered with that view, the checkbox is
+    not checked and the text
+    `At the plan's end the telescope stays where it points, with Track off: cap the tube before sunrise.`
+    is shown under it; rendered with `disabled`, the checkbox is disabled; and a 409 answer
+    `{"error":"the imaging plan is ending or has ended"}` shows that text as an alert.
 
 ---
 
@@ -714,10 +706,81 @@ run e2e`.
     telescope stays where it points, with Track off: cap the tube before sunrise.`; and with
     PLAN_RESTING the region holds no checkbox `Rest the telescope when the plan ends`.
 
+---
+
+### User Story 4 - Image adds targets to the imaging plan (Priority: P1)
+
+As the owner, I want to type a target, give it a share of the night (a time, until it sets, or a
+number of subs), choose whether it keeps every sub and add it to my imaging plan's list, with my
+mistakes and the console's refusals told in words.
+
+**Why this priority**: without it the page can only remove targets; a list is set over MCP alone.
+
+**Independent Test**: `crates/finder/web/src/components/ImagingPlanAdd.test.tsx`, new, in `npm
+test`; `crates/finder/web/e2e/image-plan-add.spec.ts`, new, on the simulate console, in `CI=1 npm
+run e2e`.
+
+**Acceptance Scenarios**:
+
+1. **Given** the plan rig with the plan `null`, **When** a committed test presses `Imaging plan`,
+   **Then** the button has `aria-expanded` true and the region `Imaging plan` holds a textbox
+   `Target`, a group `Share` of three buttons `Time` (`aria-pressed` true), `Until it sets` and
+   `Subs` (`aria-pressed` false), an empty number field (role `spinbutton`) `Minutes`, a checkbox
+   `Keep every sub` (checked) and a button `Add target`; after pressing `Until it sets` there is
+   no field `Minutes` and no field `Subs`, and after pressing `Subs` there is an empty number field
+   `Subs` and no field `Minutes`.
+2. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test types
+   `M33` in `Target`, `90` in `Minutes`, clears `Keep every sub` and presses `Add target`,
+   **Then** exactly one `PUT /api/imaging/plan` is sent, with the body
+   `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"M42","until_set":true,"keep_subs":false},{"target":"NGC 752","subs":200,"keep_subs":true},{"target":"M33","duration_s":5400,"keep_subs":false}]}`,
+   and once it is answered 200 the textbox `Target` is empty.
+3. **Given** the plan rig with the plan `null`, whose `PUT /api/imaging/plan` answers 200 with
+   PLAN_ONE, and the region open, **When** a committed test types `M81` in `Target`, presses
+   `Until it sets` and presses `Add target`, and then types `M82`, presses `Subs`, types `150` in
+   `Subs` and presses `Add target` again, **Then** the two bodies sent are, in order,
+   `{"items":[{"target":"M81","until_set":true,"keep_subs":true}]}` and
+   `{"items":[{"target":"M45","duration_s":3600,"keep_subs":true},{"target":"M82","subs":150,"keep_subs":true}]}`,
+   and the region `Imaging plan` stays open between them.
+4. **Given** the plan rig with PLAN_READY and the region open, **When** a committed test presses
+   `Add target` with `Target` empty; types `M33` and `4` in `Minutes` and presses it; types `721`
+   in `Minutes` and presses it; presses `Subs`, types `1.5` in `Subs` and presses it; **Then**
+   after each press the region shows one alert, with the text, in turn, `Give a target: a catalog
+   id such as M42, or a planet's name.`, `Minutes must be from 5 to 720.`, `Minutes must be from 5
+   to 720.` and `Subs must be a whole number from 1 to 100000.`, and no `PUT` is sent.
+5. **Given** the plan rig with PLAN_READY whose `PUT /api/imaging/plan` answers 400 with
+   `{"error":"unknown target \"M999\""}`, **When** a committed test types `M999` in `Target`,
+   `60` in `Minutes` and presses `Add target`, **Then** the region shows an alert with the text
+   `unknown target "M999"`, the textbox `Target` still holds `M999`, and the table `Targets`
+   still holds three rows under its headers.
+6. **Given** the plan rig with PLAN_ONE whose `PUT /api/imaging/plan` answers 200 with `null`, and
+   the region open, **When** a committed test presses `Remove M45`, **Then** once it is answered the
+   region still holds the textbox `Target` and the button `Add target`.
+7. **Given** the plan rig with PLAN_READY whose `PUT /api/imaging/plan` answer is held
+   (`options.held`) until the test releases it, and the region open, **When** a committed test
+   presses `Remove M45`, **Then** while the answer is held the button `Add target` is disabled, and
+   after it is released it is enabled.
+8. **Given** the plan rig with PLAN_RUNNING and the view V_PLAN_STACKING, **When** a committed test
+   waits for the region `Imaging plan`, **Then** it holds no textbox `Target`, no group `Share` and
+   no button `Add target`.
+9. **Given** the simulate console set in the browser at 390 by 844, **When** a committed test
+   presses `Imaging plan`, types `M42` in the region's `Target` and `60` in its `Minutes` and
+   presses `Add target`, and then types `M999` and presses `Add target`, and at last presses
+   `Remove M42`, **Then** before the Remove the table `Targets` holds one row whose first three
+   cells read `M42`, `1 h` and `every sub`, `GET /api/imaging/plan` read by the test answers a
+   view whose first item has `target` `M42` and `duration_s` 3600, the region shows an alert with
+   the text `unknown target "M999"`, and the page's `scrollWidth` is at most the viewport's width;
+   and after the Remove `GET /api/imaging/plan` read by the test answers `null`.
+10. **Given** the simulate console set in the browser at 412 by 915, answered PLAN_READY, **When** a
+    committed test presses `Imaging plan`, waits for the region's textbox `Target`, screenshots the
+    whole page by day, turns the switch `Night mode: red and black` on and screenshots it again,
+    **Then** the region's group `Share` and button `Add target` are visible, the day screenshot has
+    more than 10,000 pixels off night red (a pixel is off night red when its red is over 226 or its
+    green or blue is over 0) and the night screenshot has none.
+
 ### Edge Cases
 
 - **A console built without a plan, or one older than 077**: the plan's route answers 409, or the
-  page's `index.html` at 200; neither is a plan, and Image shows no plan at all (US1-S3).
+  page's `index.html` at 200; neither is a plan, and Image shows no plan at all (US1-S2).
 - **A failed read** (no answer, a body that is not JSON, any other status): the page keeps what it
   last showed, as the imaging view's reader does (`crates/finder/web/src/useImaging.ts:10-14`).
 - **A plan started over MCP**: the page shows it at its next read, as one it started.
@@ -740,14 +803,14 @@ run e2e`.
 - **The top bar's Stop while a plan runs**: the console ends the plan with nothing moved (077
   FR-020); the page shows the ending at its next read.
 - **Track while a plan runs**: Image's Track control is unchanged (070); turning it on is refused
-  by the console with its own words except while a run waits for Track, and turning it off is the
-  console's Stop (077 FR-030, FR-020).
+  by the console with its own words except while a running plan's run waits for Track, and turning
+  it off is the console's Stop (077 FR-030, FR-020).
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-**The block, the reader and the list (US1)**
+**The block, the reader, the list and the rest choice (US1)**
 
 - **FR-001**: `getImagingPlan()` SHALL read `GET /api/imaging/plan` and answer `undefined` (not
   served) for 404, 405, or 409 with the error `this console runs no imaging plan`; for a 200 JSON
@@ -779,23 +842,37 @@ run e2e`.
   `Target`, `Share` and `Keeps`: the item's `name`; the share `<span(duration_s)>`, `until it
   sets` or `<subs> subs`; `every sub` or `stack only`; and its `Remove <name>` (FR-007). `span(s)`
   SHALL answer whole minutes, rounded down, as `<h> h <m> min`, `<h> h` when the minutes are 0,
-  or `<m> min` under an hour. The Add form is shown while the plan is not active, and the table
-  while it is not active and holds an item.
-- **FR-005**: The Add form SHALL hold `Target`, the group `Share` (`Time`, `Until it sets`,
+  or `<m> min` under an hour. The table is shown while the plan is not active and holds an item.
+- **FR-007**: Each item SHALL have `Remove <name>` (D4); it sends the list without that item, so
+  the last sends `{"items":[]}`, and a `null` answer shows no plan.
+- **FR-008**: A refusal of the block's writes SHALL show the console's words as an alert in the
+  region. Each part of the block disables its own buttons while its own request is out, and every
+  Remove while any write of the block is out.
+- **FR-022**: `RestChoice` (`crates/finder/web/src/components/RestChoice.tsx`) SHALL draw the rest
+  choice that US2 and US3 place: the checkbox `Rest the telescope when the plan ends`, checked when
+  the view's `rest_at_end` is true, whose press sends `putImagingPlanRestAtEnd` with the other
+  value and shows its answer (D5), with the line `At the plan's end the telescope stays where it
+  points, with Track off: cap the tube before sunrise.` under it while it is cleared (D10). The
+  checkbox is disabled while its own request is out or while `disabled` is set; `onPending` is
+  given true when its request goes out and false when it ends; a refusal shows the console's words
+  as an alert.
+
+**The Add form (US4)**
+
+- **FR-005**: The Add form SHALL be shown in the region while the plan is not active, and hold
+  `Target`, the group `Share` (`Time`, `Until it sets`,
   `Subs`, one pressed, `Time` at first), the empty number field `Minutes` or `Subs` for the
   pressed share, and `Keep every sub` (checked at first); its fields are the block's own state.
   Add SHALL send the list as the view holds it, each item rebuilt as the request item in its order,
   with the new item last: `target` as typed (trimmed), `duration_s` = minutes × 60 rounded to a
   whole second, `until_set` true, or `subs`, and `keep_subs` from its checkbox; on a 200 answer it
-  shows the view and empties `Target`.
+  shows the view and empties `Target`; a refusal shows the console's words as an alert in the
+  region (FR-008) and keeps the form as typed. `Add target` is disabled while any write of the
+  block is out.
 - **FR-006**: Before sending, Add SHALL refuse an empty `Target` with `Give a target: a catalog
   id such as M42, or a planet's name.`, minutes outside 5 to 720 (or not a number) with `Minutes
   must be from 5 to 720.`, and subs that are not a whole number from 1 to 100,000 with `Subs must
   be a whole number from 1 to 100000.`, as an alert in the region.
-- **FR-007**: Each item SHALL have `Remove <name>` (D4); it sends the list without that item, so
-  the last sends `{"items":[]}`, and a `null` answer shows no plan.
-- **FR-008**: A refusal SHALL show the console's words as an alert in the region and keep the
-  Add form as typed. Each part of the block disables its own buttons while its own request is out.
 
 **The night ahead, the start and the design notes (US2)**
 
@@ -811,17 +888,15 @@ run e2e`.
   marked `short`, `<name> gets no run tonight.` when its `expected_s` is 0 and `<name> falls short:
   about <span(expected_s)> of stacking expected.` otherwise; or `Every target gets its share.` when
   none is.
-- **FR-012**: While the plan is `ready` and its `night` is known, with `need_bytes` known, it SHALL
+- **FR-012**: While the plan is `ready`, with `need_bytes` known and over 0, it SHALL
   say `The night needs about <need> GB; <free> GB is free.` as a status, `The night needs about
   <need> GB, but only <free> GB is free.` as an alert when the need is over the free space, or
   `The night needs about <need> GB; free space is unknown.`, gigabytes as bytes ÷ 10⁹ to one decimal.
 - **FR-013**: While the plan is `ready` with `night` null, the region SHALL show its `message` as
   an alert and no list `The night ahead`.
-- **FR-014**: While the plan is `ready`, the region SHALL offer the checkbox `Rest the telescope
-  when the plan ends`, checked when the view's `rest_at_end` is true, whose press sends
-  `putImagingPlanRestAtEnd` with the other value and shows its answer (D5), with the line `At the
-  plan's end the telescope stays where it points, with Track off: cap the tube before sunrise.`
-  under it while it is cleared (D10); and after it `Start imaging plan`. Pressed, it
+- **FR-014**: While the plan is `ready`, the region SHALL offer the rest choice, US1's
+  `RestChoice` (FR-022: the checkbox `Rest the telescope when the plan ends`, D5, with its line
+  while it is cleared, D10); and after it `Start imaging plan`. Pressed, it
   reads `GET /api/setup`; when the answer has a `kind` and any of the steps `imaging_focus`,
   `line_up` and `darks_flats` is `not_done`, it shows the group `Not done on Start` (`Not done on
   Start: <names>. Start the imaging plan anyway? Its runs will not ask again.`, the names as
@@ -838,8 +913,8 @@ run e2e`.
   first expected run is the current item's; `waiting`, or `running` without a `current`, `Waiting:
   <name> can start at <next.at>.` (the first expected run's item) when `next` is known, else
   `Waiting for the next target.`; `paused` the last `plan_paused` alert's message, as an alert;
-  `resting` `The imaging plan is ending.`; `ended` the ending's `message`, as an alert when
-  `rested` is false and a status otherwise.
+  `resting` `The imaging plan is ending.`; `ended` the ending's message (`ended.message`, not the
+  view's `message`), as an alert when `rested` is false and a status otherwise.
 - **FR-016**: It SHALL show the table `Progress`, one row per item under the column headers
   `Target`, `Stacked` and `Status` (L3): the Target cell holds the item's `name` and, under it, its
   share words (FR-004); the Stacked cell `<span(stacked_s)> of <span(duration_s)>`,
@@ -850,9 +925,8 @@ run e2e`.
 - **FR-017**: It SHALL show the list `Alerts`, newest first, each as a time element and the
   alert's `message`, leaving out every alert whose message is part of the state line's text; the
   list is absent when it would be empty.
-- **FR-018**: While the plan is `waiting`, `running` or `paused`, the region SHALL offer the
-  checkbox `Rest the telescope when the plan ends` with its line while cleared, as FR-014 offers
-  them, and after it `Stop imaging plan` (D5); the checkbox and the stop are disabled while
+- **FR-018**: While the plan is `waiting`, `running` or `paused`, the region SHALL offer the rest
+  choice (`RestChoice`, FR-022) and after it `Stop imaging plan` (D5); the checkbox and the stop are disabled while
   either's request is out, so a stop never reads a choice still being changed. With `rest_at_end`
   true, the stop shows the group `Stop the imaging plan`:
   `Still rest the telescope? It moves due <north|south> to <alt_deg>° and the cooler turns off.`
@@ -886,18 +960,19 @@ run e2e`.
 ### Measurable Outcomes
 
 - **SC-001**: A list of three targets is typed, each with its own share and `keep_subs`, and sent
-  in the console's own request shape (US1-S6, S7, S8).
+  in the console's own request shape (US4-S2, S3; US1-S5).
 - **SC-002**: Before every start the page shows every expected run with its times, each short
   target, and the disk need against free space (US2-S1 to S4, S9).
 - **SC-003**: The start asks once about the setup steps not done, and never otherwise (US2-S6,
   S7).
 - **SC-004**: The rest choice is offered before the start and while the plan runs; the plan's stop
   asks whether still to rest the telescope when the choice is on, and asks nothing when it is off
-  (US2-S12, US3-S6, S14).
+  (US1-S12, US2-S12, US3-S6, S14).
 - **SC-005**: While a plan runs, Image offers nothing that would end the night by mistake: no run
   start, run stop, Centre, Nudge, Focus aid, darks and flats or stack; Track stays, and the console
   words its refusal (US3-S9, S10, S12).
-- **SC-006**: Every block is red at night and fits a phone (US1-S17, US2-S10, US3-S13).
+- **SC-006**: Every block is red at night and fits a phone (US1-S11, US2-S10, US3-S13, US4-S9,
+  S10).
 
 ## Assumptions
 
@@ -920,24 +995,31 @@ run e2e`.
 US1:
   depends_on: []
   consumes: {}
-  implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008]
+  implements: [FR-001, FR-002, FR-003, FR-004, FR-007, FR-008, FR-022]
 US2:
   depends_on: []
   depends_on_merged: [US1]
-  consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::postImagingPlanStart, crates/finder/web/src/api.ts::putImagingPlan, crates/finder/web/src/api.ts::putImagingPlanRestAtEnd, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/planWords.tsx::requestItem, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_READY, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanNight.tsx::PlanNight]}
+  consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::postImagingPlanStart, crates/finder/web/src/api.ts::putImagingPlan, crates/finder/web/src/components/RestChoice.tsx::RestChoice, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/planWords.tsx::requestItem, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_READY, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanNight.tsx::PlanNight]}
   implements: [FR-009, FR-010, FR-011, FR-012, FR-013, FR-014]
   persona: ergo-implementer
 US3:
   depends_on: []
   depends_on_merged: [US1]
-  consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::planActive, crates/finder/web/src/api.ts::postImagingPlanStop, crates/finder/web/src/api.ts::putImagingPlanRestAtEnd, crates/finder/web/src/planWords.tsx::shareWords, crates/finder/web/src/components/ImagingPlanBlock.tsx::ImagingPlanBlock, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_RUNNING, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanProgress.tsx::PlanProgress, crates/finder/web/src/components/ImagingPage.tsx]}
+  consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::planActive, crates/finder/web/src/api.ts::postImagingPlanStop, crates/finder/web/src/components/RestChoice.tsx::RestChoice, crates/finder/web/src/planWords.tsx::shareWords, crates/finder/web/src/components/ImagingPlanBlock.tsx::ImagingPlanBlock, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_RUNNING, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanProgress.tsx::PlanProgress, crates/finder/web/src/components/ImagingPage.tsx]}
   implements: [FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021]
+US4:
+  depends_on: []
+  depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::PlanRequestItem, crates/finder/web/src/api.ts::putImagingPlan, crates/finder/web/src/planWords.tsx::requestItem, crates/finder/web/src/components/ImagingPlanBlock.tsx::ImagingPlanBlock, crates/finder/web/src/components/ImagingRunBlock.tsx::NumberField, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_READY, crates/finder/web/e2e/plan.ts::answerPlan]}
+  implements: [FR-005, FR-006]
 ```
 
-Three stories, width 2, longest chain 2 (US1 → US2, US1 → US3). The graph opts in to Ergane 272
-(D-086): every edge carries the code it names in `consumes`. US2 and US3 build side by side and
-write no file in common: US1 creates `PlanNight.tsx` and `PlanProgress.tsx`, each a component
-that draws nothing, already placed in the block, so that US2 fills the first and US3 the second
-without writing `ImagingPlanBlock.tsx` (plan.md § Plan traps 3). US1 writes the rig and its own
-fixtures; US2 and US3 each write their own fixture file. Builders: US1 and US3 on Sol, US2 on Ergo
-(D6, plan.md § Builders).
+Four stories, width 3, longest chain 2 (US1 → US2, US1 → US3, US1 → US4). The graph opts in to
+Ergane 272 (D-086): every edge carries the code it names in `consumes`. US2, US3 and US4 build
+side by side and write no file in common: US1 creates `PlanNight.tsx` and `PlanProgress.tsx`, each
+a component that draws nothing, already placed in the block, so that US2 fills the first and US3
+the second without writing `ImagingPlanBlock.tsx`, which US4 alone writes after US1 (the Add form;
+plan.md § Plan traps 3); US1 exports `NumberField` from `ImagingRunBlock.tsx`, which US3 then
+writes, and builds `RestChoice`, which US2 and US3 place. US1 writes the rig and its own fixtures;
+US2 and US3 each write their own fixture file, and US4 uses US1's. Builders: US1 and US3 on Sol,
+US2 on Ergo (D6, plan.md § Builders); US4's builder is the owner's call (D6 predates it).

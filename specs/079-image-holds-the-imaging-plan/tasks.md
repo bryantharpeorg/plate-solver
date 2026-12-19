@@ -7,9 +7,11 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met (077 landed on 2026-12-18 with its
   079 amendment; this trio was re-anchored on `main` at 807a6c19 on 2026-12-19);
-- the owner decisions and owner approval 1 in spec.md are answered: met (2026-12-14);
+- the owner decisions and owner approval 1 in spec.md are answered: met for L1 to L3, D3 to D12
+  and approval 1 (2026-12-14); not met for D13 and US4's builder (open, 2026-12-19);
 - cynical review round 1, folded: met (2026-12-14); the narrow round on the rest choice across
-  this spec and 077's amendment, folded: met (2026-12-14);
+  this spec and 077's amendment, folded: met (2026-12-14); the narrow round at the re-anchor
+  (review round 2), folded: met (2026-12-19);
 - no operator-staged file is needed: met (every fixture, rig and helper is written by a story).
 
 **Rules for every story:**
@@ -44,12 +46,13 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
   `planStatus`, `view`, `setup`, `answers`, `held` with `release()`; plan.md § The rig and
   fixtures).
 - [ ] T003 [US1] Create `crates/finder/web/src/components/ImagingPlanBlock.test.tsx` with one
-  test for each of US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6, US1-S7, US1-S8, US1-S9,
-  US1-S10, US1-S11, US1-S12, US1-S13 and US1-S14, and `crates/finder/web/src/planWords.test.ts`
-  for US1-S15. Before T006 to T010 they fail: the modules do not exist.
+  test for each of US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6, US1-S7, US1-S8 and US1-S9,
+  `crates/finder/web/src/planWords.test.ts` for US1-S10, and
+  `crates/finder/web/src/components/RestChoice.test.tsx` for US1-S12. Before T006 to T010 they
+  fail: the modules do not exist.
 - [ ] T004 [US1] Create `crates/finder/web/e2e/plan.ts` (plan.md § The rig and fixtures:
-  `answerPlan` and the re-exports) and `crates/finder/web/e2e/image-plan-list.spec.ts` with US1-S16
-  and US1-S17, its locators scoped to the region `Imaging plan` or `exact: true`.
+  `answerPlan` and the re-exports) and `crates/finder/web/e2e/image-plan-list.spec.ts` with
+  US1-S11, its locators scoped to the region `Imaging plan` or `exact: true`.
 - [ ] T005 [US1] Owner approval 1: in
   `crates/finder/web/src/components/CalibrationBlock.test.tsx:435` and
   `crates/finder/web/src/components/CalibrationBlock.test.tsx:440-444`, and in
@@ -72,14 +75,14 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
 - [ ] T008 [US1] Create `crates/finder/web/src/components/PlanNight.tsx` (exporting `PlanNight`)
   and `crates/finder/web/src/components/PlanProgress.tsx` (exporting `PlanProgress`), each a
   component that draws nothing, with a first-line comment naming the story that fills it (plan.md
-  § Plan traps 3).
+  § Plan traps 3); and `crates/finder/web/src/components/RestChoice.tsx` (exporting `RestChoice`,
+  plan.md § The rest choice; FR-022), which US2 and US3 place.
 - [ ] T009 [US1] In `crates/finder/web/src/components/ImagingRunBlock.tsx`, add `export` to
-  `NumberField` and change nothing else. Create
+  `NumberField` (for US4) and change nothing else. Create
   `crates/finder/web/src/components/ImagingPlanBlock.tsx`: the `ImageRow` in its own list, the
-  region, the table `Targets`, the Add form (the group `Share`, `NumberField`s, `Keep every sub`)
-  and a Remove on every row (the last sends `{"items":[]}` and shows `null`), the refusals and
-  `pending`, and `PlanProgress` and `PlanNight` placed as plan.md § The block says (FR-003 to
-  FR-008).
+  region, the table `Targets` and a Remove on every row (the last sends `{"items":[]}` and shows
+  `null`), the refusal and `pending`, and `PlanProgress` and `PlanNight` placed as plan.md § The
+  block says; no Add form, which is US4's (FR-003, FR-004, FR-007, FR-008).
 - [ ] T010 [US1] In `crates/finder/web/src/components/ImagingPage.tsx`, call `useImagingPlan()`
   and place the block after the retained run's picture (plan.md § Image, US1's part; FR-003).
   Change nothing else there.
@@ -108,8 +111,8 @@ as it says.
 ### Implementation
 
 - [ ] T013 [US2] Replace the body of `crates/finder/web/src/components/PlanNight.tsx` with the
-  night ahead, the dawn line, the short lines, the disk line, the night's refusal, the checkbox
-  `Rest the telescope when the plan ends` with its line while cleared, Start imaging plan with the
+  night ahead, the dawn line, the short lines, the disk line, the night's refusal, US1's
+  `RestChoice` placed before Start imaging plan, Start imaging plan with the
   group `Not done on Start`,
   and Plan this list again for an ended plan (plan.md § The night ahead, trap 16; FR-010 to
   FR-014). Write no other component of the block.
@@ -152,10 +155,10 @@ pass, US1's tests unchanged.
 ### Implementation
 
 - [ ] T018 [US3] Replace the body of `crates/finder/web/src/components/PlanProgress.tsx` with the
-  state line, the table `Progress`, `Alerts` (leaving out what the state line says), the checkbox
-  `Rest the telescope when the plan ends` with its line while cleared, and Stop imaging plan with
-  its group `Stop the imaging plan` only while `rest_at_end` is true, the choice and the stop
-  disabled while either's request is out (plan.md § Following the plan, trap 16; FR-015 to FR-018,
+  state line, the table `Progress`, `Alerts` (leaving out what the state line says), US1's
+  `RestChoice` placed before Stop imaging plan, and Stop imaging plan with its group `Stop the
+  imaging plan` only while `rest_at_end` is true, the choice and the stop disabled while either's
+  request is out (`disabled` and `onPending`) (plan.md § Following the plan, trap 16; FR-015 to FR-018,
   FR-021). Write no other component of the block.
 - [ ] T019 [US3] In `crates/finder/web/src/components/ImagingPage.tsx`, apply plan.md § Image,
   US3's part: `planOn` and `asRun` (leave the existing `busy` as it is), the third picture place's
@@ -170,3 +173,28 @@ pass, US1's tests unchanged.
 
 **Checkpoint**: `npm run typecheck`, `npm run format:check`, `npm test` and `CI=1 npm run e2e`
 pass, US1's tests and every 070 test unchanged.
+
+---
+
+## Phase 4: User Story 4 - Image adds targets to the imaging plan (Priority: P1)
+
+### Tests first
+
+- [ ] T021 [US4] Create `crates/finder/web/src/components/ImagingPlanAdd.test.tsx` with one test
+  for each of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7 and US4-S8, using US1's rig
+  `imagePlan` and its fixtures (import them from `../test/imagePlan` and `../test/planViews`; write
+  neither), and `crates/finder/web/e2e/image-plan-add.spec.ts` with US4-S9 and US4-S10, importing
+  US1's browser helper `./plan` (do not write it), its locators scoped to the region `Imaging
+  plan` or `exact: true`.
+
+### Implementation
+
+- [ ] T022 [US4] In `crates/finder/web/src/components/ImagingPlanBlock.tsx`, add the Add form
+  between the table `Targets` and `PlanNight`: `Target`, the group `Share` of three `aria-pressed`
+  buttons, the `NumberField` `Minutes` or `Subs` (US1's export), `Keep every sub` and `Add target`;
+  the page's own words for a mistake, the request built with `requestItem`, a refusal into the
+  block's one alert with the form kept as typed, and `Add target` disabled while any write of the
+  block is out (plan.md § The block; FR-005, FR-006). Write no other file of the block.
+
+**Checkpoint**: `npm run typecheck`, `npm run format:check`, `npm test` and `CI=1 npm run e2e`
+pass, US1's tests unchanged.
