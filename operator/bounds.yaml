@@ -1,0 +1,82 @@
+# plate-solver operator bounds: what an operator session or turn may do
+# without asking.
+#
+# This binds operator sessions and turns only. A dispatched implementer node
+# is bound by its prompt and the standards file ergane.yaml names, not by this
+# file.
+#
+# Bryan owns this file. A session never edits it on its own; it proposes a
+# change as an ask, and the change lands as a PR Bryan approves. The copy on
+# main is the one that binds: Ergane's operator/act.py reads it from GitHub,
+# not from whatever branch a checkout is on.
+#
+# Written 2026-12-19 by the seat adda906b from the packet's standing grants.
+# Nothing here is new authority: RETRY while the ladder has budget (away mode,
+# 2026-11-02), landing the session's own green PRs (the standing merge rule,
+# 2026-11-02) and setting the judge in this repository's personas override
+# (2026-12-12) were already granted. The last two were added on Bryan's word.
+version: 1
+changed: 2026-12-19
+premise: >
+  Away mode is on for plate-solver (Bryan, since 2026-11-02). Act inside these
+  bounds whether or not Bryan is present. Anything else becomes an ask.
+  Silence is a decision, never a yes.
+
+allowed_unattended:
+  - action: observe
+    scope: >
+      Any read: temporal workflow list, describe and show; ergane build and
+      roadmap status; gh reads; git log, status and diff; files under
+      ${ERGANE_OPS_DIR}/plate-solver and the repository. Never print a secret.
+  - action: escalation_retry
+    scope: >
+      Press RETRY on a plate-solver escalation, through act.py, while the
+      ladder has budget and RETRY is offered. Never KILL, KILL_EPIC or
+      PAUSE_EPIC. When RETRY is not offered, ask.
+    since: 2026-11-02
+  - action: land_own_pr
+    scope: >
+      Commit on a branch the session created, in a worktree, push it, open its
+      PR against main, and land it through the merge queue once every required
+      check passes and the session judges it sound. Tell Bryan after. Not a PR
+      that touches ergane.yaml, .github, Cargo.toml, build.rs or this file
+      (those are Bryan's), changes a spec's state, or edits a test, a scenario
+      or an acceptance criterion without Bryan's approval. Never force-push,
+      and never push to a branch another session or machine owns.
+    since: 2026-11-02
+  - action: set_judge_override
+    scope: >
+      Set the judge entry in this repository's personas override
+      (${HOME}/.config/ergane/personas.d/plate-solver.yaml) to the judge Bryan
+      named. Only that entry, never the shared registry. Only between epics,
+      with no plate-solver epic running. Keep a dated backup, load the file
+      with Ergane's persona loader before installing it, and tell Bryan
+      after. Check judge_outcome on the next epic's first story.
+    since: 2026-12-12
+  - action: keep_records
+    scope: >
+      Update the plate-solver packet
+      (${ERGANE_OPS_DIR}/plate-solver/operator-packet.json), append to its
+      event log (${ERGANE_OPS_DIR}/plate-solver/README.md), write
+      cross-session memory, and use the session scratchpad. Never write
+      Ergane's packet.
+
+always_ask:
+  - KILL, KILL_EPIC, PAUSE_EPIC, or any escalation answer other than RETRY
+  - Answer a builder's question, including what its spec means
+  - Dispatch an epic, flip a spec's state, or resume an epic or a roadmap
+  - Edit a test, a scenario or an acceptance criterion, or approve a test edit
+  - Choose a judge, or change a persona or a builder route; set_judge_override covers only installing the judge Bryan named
+  - Deploy to the scope node, or move the mount or change camera or rig settings
+  - Commit, push, open, edit or land a PR outside land_own_pr; ergane.yaml, .github, Cargo.toml, build.rs and this file are Bryan's
+  - Download anything; publish or send anything off this host
+  - Delete anything outside the session scratchpad
+  - Anything on Ergane's floor
+
+how_to_ask:
+  - Ask in plain, short text (Bryan is often on his phone), and say plainly when he must act; keep working on what is in bounds.
+  - Start each message with the date and time read from the clock, Central with UTC alongside.
+  - A judge that did not run is a major failure. Lead the message with it, and ask whether to stop the epic.
+  - Record each open ask in the packet and as an event-log line, so the next session sees it.
+  - Ask once. Do not re-ask on a timer, and never read silence as a yes.
+  - A grant covers the one action it names.
