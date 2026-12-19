@@ -863,41 +863,51 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 
 ```yaml
 US1:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002]
   concurrent_with: [US3]
 US2:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-003, FR-004, FR-022]
   concurrent_with: [US3, US4]
 US3:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-005, FR-006]
   concurrent_with: [US1, US2]
 US4:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US1, US3]
   consumes: {US1: [crates/finder/src/imaging/plan.rs::observer_stop], US3: [crates/finder/src/imaging/plan.rs::EndPlan]}
   implements: [FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-023]
   concurrent_with: [US2]
 US5:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US2, US4]
   consumes: {US2: [crates/finder/src/mcp/tools.rs::start_imaging_plan], US4: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
   implements: [FR-014, FR-015, FR-016, FR-017, FR-018, FR-019]
 US6:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-020]
 US7:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US1, US3, US4, US5]
   consumes: {US1: [crates/finder/src/imaging/plan.rs::observer_stop], US3: [crates/finder/src/imaging/plan.rs::EndPlan], US4: [crates/finder/src/imaging/plan.rs::begun], US5: [crates/finder/src/imaging/plan.rs::start_refusal, crates/finder/src/imaging/plan/script.rs::Script]}
   implements: [FR-021]
 ```
+
+Builder (the owner, 2026-12-19, "sonnet for everything"): every story carries `persona: sonnet-implementer`. This replaces the trio's earlier notes that no story carries a `persona:` line or that one story names Ergo.
+
 
 Seven stories, width 4 (US1, US2, US3 and US6 at once), longest chain 4 (US1 or US3 → US4 → US5 →
 US7). The graph opts in to Ergane 272 (D-086): every edge carries the code it names in `consumes`.
