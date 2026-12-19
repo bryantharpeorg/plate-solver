@@ -344,14 +344,19 @@ round 1. Nothing was built, run or probed.
 
 ## Builders
 
-No story carries a `persona:` line: the owner is choosing this weekend's builder. The five-factor
-scores and tiers are in the seat's draft and fold reports.
+No story carries a `persona:` line: the owner has not yet named this weekend's builder, which is
+not a flip gate; the seat adds the lines before dispatch. The five-factor scores and tiers are in
+the seat's draft and fold reports.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D1 to D4 and D13, and approvals 1 to 12.
-2. Cynical review round 1, folded: met (2026-12-19).
+1. The owner answers D1 to D4 and D13, and approvals 1 to 12: met (2026-12-19, "Yes": each
+   decision as recommended, every approval).
+2. Cynical review round 1, folded: met (2026-12-19); 079's narrow review's D13 and notes, folded:
+   met (2026-12-19).
 3. 077 has landed: met (807a6c19).
+4. The builder is not a flip gate: the owner has not named it yet, no story carries a `persona:`
+   line, and the seat adds the lines before dispatch once the owner names it.
 
 ## Outside the factory
 
@@ -388,7 +393,7 @@ that last wrote it on `main` (`merge_order`; every such spec is in `depends_on_l
 stories of this spec that write a file an earlier one wrote follow it through their
 `depends_on_merged` edges. Stories that build side by side and write one file name each other with
 `disposition: concurrent`, matching spec.md § Work Graph's `concurrent_with`. Every choice the
-record rests on is an owner decision or approval in spec.md, open until the flip.
+record rests on is an owner decision or approval in spec.md, answered at the flip (2026-12-19).
 
 ```yaml
 version: 1

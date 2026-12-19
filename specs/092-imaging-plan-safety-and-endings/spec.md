@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["038-track-follows-a-push", "043-imaging-abort-answers-in-time", "062-console-keeps-a-setup-checklist", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "077-imaging-plan-runs-the-night"]
 ---
 <!--
@@ -20,7 +20,9 @@ right after the halt's first poll; the safety page's restart sentence covers an 
 the stack's stop is refused during a plan (D4) and a push read during the end steps cancels the
 rest (D3); US2's tests move into the 043 abort tests. Amended the same evening from 079's
 narrow review (round 2, findings 1, 3 and 4): D13 (Start drops the alerts of the plan's last
-night) and the notes on where this spec meets 079.
+night) and the notes on where this spec meets 079. Flipped to `ready` on 2026-12-19 at the owner's word
+(D1 to D4 and D13 as recommended, every approval), on `main` at 807a6c19; the builder is not yet
+named and is not a flip gate. Nothing was built or run.
 -->
 # Feature Specification: The Imaging Plan's Safety Gates and Endings
 
@@ -137,7 +139,8 @@ safety stories have landed (G4, plan.md § Outside the factory).
 
 The owner settled G1 to G4, P1 to P3, T1 and C1 to C3 on 2026-12-19. The code and review round 1
 raised four more, and 079's review at its re-anchor a fifth, D13, which lands here; each has a
-recommendation, and this spec is written to each recommendation.
+recommendation, and this spec is written to each recommendation. The owner answered all five on
+2026-12-19 ("Yes"), each as recommended.
 
 1. **D1: how does the console's Stop avoid every wait on the plan's lock?** (US1; FR-001.) The
    mark takes the plan's lock (a std mutex, which is not fair). Every save holds it across a
@@ -155,7 +158,7 @@ recommendation, and this spec is written to each recommendation.
    loop's check, the end steps' check and the ending's commit); the mark under the lock and the
    write come after the halt's first poll.** **Recommendation: (c).** It removes every wait on
    the lock from the Stop's path with no `store.rs` change, and the loop sees the Stop as soon as
-   the flag is set.
+   the flag is set. **Owner's answer (2026-12-19): (c).**
 2. **D2: the words of a plan set not to rest whose cooler failed.** (US4; FR-011.) 077 FR-023 adds
    `The cooler could not be turned off: <words>.` after `The plan was set not to rest the
    telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before
@@ -164,13 +167,14 @@ recommendation, and this spec is written to each recommendation.
    the plan's own stop without the rest already uses (`crates/finder/src/imaging/plan.rs:1657`);
    with it off, the words stay as they are.** (b) Keep 077's words. **Recommendation: (a).** 078
    will send these words to the phone; they should not contradict themselves, and one state
-   should have one wording.
+   should have one wording. **Owner's answer (2026-12-19): (a).**
 3. **D3: a push read during the end steps.** (US3; FR-005.) The plan sees a push only when the run
    reports it, and a run it has asked to stop can still end `pushed_away` while it saves. (a) **One
    rule by G3's reason: a `pushed_away` run read before the rest step of an ending set to rest,
    asked or not, and with no console Stop, cancels the rest: the ending becomes `pushed_away`,
    with Track off, the cooler off and the same words.** (b) The rest goes on once the end steps
    have begun. **Recommendation: (a).** Someone is at the telescope whenever a push is read.
+   **Owner's answer (2026-12-19): (a).**
 4. **D4: the stack's stop while a plan runs.** (US2; FR-022.) `DELETE /api/imaging/stack` and MCP
    `set_stacking` off reach `Imaging::abort` (`crates/finder/src/imaging/stack/service.rs:650-652`),
    killing the plan's sub and ending the plan with the rest slew as the observer's act (077
@@ -179,7 +183,7 @@ recommendation, and this spec is written to each recommendation.
    kill the plan's sub, and the console's Stop and the plan's own stop end a plan.** The page (079)
    already hides its stack during a plan. (b) Keep 077's observer act and say so.
    **Recommendation: (a).** It changes the descriptions of three MCP tools, which named
-   `set_stacking` off as a way to end a plan.
+   `set_stacking` off as a way to end a plan. **Owner's answer (2026-12-19): (a).**
 5. **D13: does the page's `Alerts` show earlier nights' alerts?** (US4; FR-023; 079 FR-017.) 077
    keeps a plan's alerts when its list is set again and when it starts, and drops them only when
    the list is emptied (`crates/finder/src/imaging/plan.rs:680-692`,
@@ -193,10 +197,12 @@ recommendation, and this spec is written to each recommendation.
    (c) Tonight only, on the page: a `started_at` key in the view and 079 keeping only alerts at or
    after it; a time window on the page alone fails, since an interrupted ending is stamped at the
    restart, at any hour (`crates/finder/src/imaging/plan.rs:585-605`). **Recommendation: (b).**
+   **Owner's answer (2026-12-19): (b).**
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves the decisions above and the following. Each changes a
+Flipping this spec to `ready` approves the decisions above and the following; the owner approved
+approvals 1 to 12 on 2026-12-19. Each changes a
 test 077 landed, keeping what it checks; line cites are at 807a6c19. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes; no proto changes; no MCP tool is added and none changes its arguments. The descriptions of

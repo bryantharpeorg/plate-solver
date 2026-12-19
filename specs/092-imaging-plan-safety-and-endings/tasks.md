@@ -6,10 +6,13 @@ description: "Task list for 092-imaging-plan-safety-and-endings: The Imaging Pla
 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at 807a6c19;
-- the owner answers decisions D1 to D4 and D13 and approvals 1 to 12 in spec.md;
+- the owner answers decisions D1 to D4 and D13 and approvals 1 to 12 in spec.md: met (2026-12-19,
+  each as recommended);
 - cynical review round 1, folded: met (2026-12-19);
-- no operator-staged file is needed: every script, rig and record a test uses is written in the
-  test or in the story's own source.
+- no operator-staged file is needed: met (every script, rig and record a test uses is written in
+  the test or in the story's own source);
+- the builder: not a flip gate; no story carries a `persona:` line until the owner names the
+  builder, and the seat adds the lines before dispatch.
 
 **Rules for every story:**
 - Edit no existing test but those spec.md § Owner approvals names for your story, each as the
