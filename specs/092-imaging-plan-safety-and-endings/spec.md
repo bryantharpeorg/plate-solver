@@ -12,13 +12,15 @@ read there. Nothing was built or run: there is no probe build (the owner, 2026-1
 safety stories come first (G1 to G3), then the owner's calls on how a plan ends (P1 to P3, T1),
 then the smaller items, then C1 (the plan module's doc comments) last. Spec 091 (the focus
 record) is drafted beside this one and writes no file this spec writes but
-`crates/finder/tests/console/main.rs`. Spec 079 (the page) is a draft on `main` and re-anchors
-after this spec lands. Cynical review round 1 (0 blocker, 4 major, 11 minor) folded the same
+`crates/finder/tests/console/main.rs`. Spec 079 (the page) is a draft on `main`; either may land
+first. Cynical review round 1 (0 blocker, 4 major, 11 minor) folded the same
 day with the seat's decisions: the console's Stop sets a flag that takes no lock before its halt
 (D1 rewritten, (c)); the console Stop scenario watches GoTo's Stop count; the mark is written
 right after the halt's first poll; the safety page's restart sentence covers an ending under way;
 the stack's stop is refused during a plan (D4) and a push read during the end steps cancels the
-rest (D3); US2's tests move into the 043 abort tests.
+rest (D3); US2's tests move into the 043 abort tests. Amended the same evening from 079's
+narrow review (round 2, findings 1, 3 and 4): D13 (Start drops the alerts of the plan's last
+night) and the notes on where this spec meets 079.
 -->
 # Feature Specification: The Imaging Plan's Safety Gates and Endings
 
@@ -128,11 +130,14 @@ safety stories have landed (G4, plan.md § Outside the factory).
 - Q: The words of a plan set not to rest whose cooler failed? → A: Owner decision D2.
 - Q: A push read during the end steps? → A: Owner decision D3.
 - Q: The stack's stop while a plan runs? → A: Owner decision D4.
+- Q: Alerts across nights (079's review, round 2)? → A: Owner decision D13, numbered as 079's spec
+  numbers it.
 
 ## Owner decisions
 
 The owner settled G1 to G4, P1 to P3, T1 and C1 to C3 on 2026-12-19. The code and review round 1
-raised four more; each has a recommendation, and this spec is written to each recommendation.
+raised four more, and 079's review at its re-anchor a fifth, D13, which lands here; each has a
+recommendation, and this spec is written to each recommendation.
 
 1. **D1: how does the console's Stop avoid every wait on the plan's lock?** (US1; FR-001.) The
    mark takes the plan's lock (a std mutex, which is not fair). Every save holds it across a
@@ -175,6 +180,19 @@ raised four more; each has a recommendation, and this spec is written to each re
    already hides its stack during a plan. (b) Keep 077's observer act and say so.
    **Recommendation: (a).** It changes the descriptions of three MCP tools, which named
    `set_stacking` off as a way to end a plan.
+5. **D13: does the page's `Alerts` show earlier nights' alerts?** (US4; FR-023; 079 FR-017.) 077
+   keeps a plan's alerts when its list is set again and when it starts, and drops them only when
+   the list is emptied (`crates/finder/src/imaging/plan.rs:680-692`,
+   `crates/finder/src/imaging/plan.rs:722-725`; 077 FR-018: appended, never removed). The page (079)
+   lists every one, newest first, with its time and no date, so from the second night last night's
+   `plan_ended` and `rest_failed` sit under tonight's plan. (a) Keep: every kept alert shows; last
+   night's rest failure can show under tonight's rested plan; no cost. (b) **Tonight only, at the
+   console: Start drops the carried alerts (one line in `Plan::start`, beside P2's re-arm of the
+   rest choice), so 077 FR-018's "never removed" becomes "kept until the next start"; 079 changes
+   one sentence of its plan. 078, when it is drafted, must then push each alert as it is added.**
+   (c) Tonight only, on the page: a `started_at` key in the view and 079 keeping only alerts at or
+   after it; a time window on the page alone fails, since an interrupted ending is stamped at the
+   restart, at any hour (`crates/finder/src/imaging/plan.rs:585-605`). **Recommendation: (b).**
 
 ## Owner approvals
 
@@ -238,6 +256,11 @@ off is refused while a plan runs.
     `crates/finder/tests/console/imaging_plan_stops.rs`, `crates/finder/tests/mcp/imaging_plan.rs`,
     `crates/finder/tests/motion/imaging_plan_guard.rs` and
     `crates/finder/tests/console/imaging_plan_rule.rs`.
+12. **Start drops last night's alerts** (US4; D13 (b)): in 077 US3-S10's test,
+    `crates/finder/tests/console/imaging_plan_run.rs:365` checks that the view Start answers has no
+    alerts, and `crates/finder/tests/console/imaging_plan_run.rs:375` that one alert follows the
+    second night's ending, not two. The test still checks that Start resets every count, and that a
+    list set again keeps the alerts (`crates/finder/tests/console/imaging_plan_run.rs:387`).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -478,7 +501,13 @@ nextest run` (`--test console imaging_plan_endings::`).
    starts with it true again`, `which also carries \`The cooler could not be turned off: <words>.\`
    when the cooler failed too`, `A run that has not ended 30 s after it was stopped is counted as
    it stands, with a \`run_not_ended\` alert, and the end steps go on` and `A plan whose console
-   Stop was saved comes back ending with nothing moved and only the cooler turned off`.
+   Stop was saved comes back ending with nothing moved and only the cooler turned off`, and `Starting
+   a plan again clears its alerts; setting its list again keeps them`.
+10. **Given** the plan rig with `M42` and a scripted run that ends `duration_limit` with a saved
+    stack after 3,600 s, its rest scripted to fail with `Sun is up`, so that the plan ends `done`
+    with a `plan_ended` and a `rest_failed` alert, **When** `plan.set` is given `M42` again and
+    `plan.start` is called with a second scripted run queued, **Then** the view `plan.set` answers
+    still holds those two alerts, and the view `plan.start` answers holds no alert.
 
 ---
 
@@ -737,6 +766,10 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 - **FR-012**: README § An imaging plan SHALL say FR-007 to FR-010's rules, and its restart
   paragraph SHALL say that a plan whose console Stop was saved comes back ending with nothing moved
   and only the cooler turned off (077 FR-035; grade US11 #2).
+- **FR-023**: `Plan::start` SHALL begin the plan with no alerts: the alerts kept from its last
+  night are dropped when it starts again, while a list set again keeps them as before. This changes
+  077 FR-018's "appended, never removed" to appended and kept until the next start (D13 (b)).
+  README § An imaging plan SHALL say so.
 - **FR-013**: 077 FR-023's sentences for `night_end`, `refused` and `observer` and the rest due
   south, and 077 FR-035's `interrupted` restart coming up `ended`, SHALL stand as 077 wrote them,
   now pinned. The plan script SHALL take a rest azimuth (`Script::set_rest_az`) for the south.
@@ -804,7 +837,8 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
   is set not to rest, and when it is read during the end steps (US3-S1 to S3, S6).
 - **SC-004**: The console's Stop and the plan's own stop together end the plan `stopped` in either
   order (US4-S1, S2); last night's plan starts resting (US4-S3); every failure of the end steps is
-  in the alert (US4-S4); a run that will not end is counted once and named (US4-S5).
+  in the alert (US4-S4); a run that will not end is counted once and named (US4-S5); a new start
+  begins with no alerts of the last night (US4-S10).
 - **SC-005**: Every plan route's refusal reads the same over MCP (US5-S7, S8), and every page
   counts 54 tools (US5-S9).
 
@@ -813,7 +847,8 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 - No plan runs, attended or not, until US1 to US3 have landed (G4, plan.md § Outside the factory);
   the field rules 077 set (the N10 and N14 fixes and the bench `kill -9` before a plan runs with
   nobody at the scope) still stand.
-- 078 (alerts to the phone) sends the plan's alerts by their message; a new kind (`run_not_ended`)
+- 078 (alerts to the phone) sends the plan's alerts by their message and, since a start drops the
+  last night's alerts (D13), pushes each alert as it is added; a new kind (`run_not_ended`)
   and a new ending (`pushed_away`) need no change there beyond what it sends.
 - The page (079) re-anchors on this spec's routes and words (plan.md § Where this spec meets 079
   and 091).
@@ -840,7 +875,7 @@ US4:
   depends_on: []
   depends_on_merged: [US1, US3]
   consumes: {US1: [crates/finder/src/imaging/plan.rs::observer_stop], US3: [crates/finder/src/imaging/plan.rs::EndPlan]}
-  implements: [FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013]
+  implements: [FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-023]
   concurrent_with: [US2]
 US5:
   depends_on: []

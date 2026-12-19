@@ -55,7 +55,7 @@ US2's tests moved into the 043 abort tests, and `begun` kept in memory.
 | Principle | How this plan honours it |
 |---|---|
 | I. Agreeing with cedar is correctness | Detection and solving are untouched. |
-| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Ten landed tests change by owner approval (spec.md § Owner approvals 1 to 10), each keeping what it checks and most checking more; none is skipped, loosened or deleted. The tool-description test (`crates/finder/tests/mcp/imaging_plan.rs:166-185`) passes unchanged: the new descriptions keep every word it reads. |
+| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Eleven landed tests change by owner approval (spec.md § Owner approvals 1 to 10 and 12), each keeping what it checks and most checking more; none is skipped, loosened or deleted. The tool-description test (`crates/finder/tests/mcp/imaging_plan.rs:166-185`) passes unchanged: the new descriptions keep every word it reads. |
 | III. Tests first, independent expectations | Oracles: literal times and words, the plan script's recorded calls, the plan file's JSON, GoTo's Stop count, the simulator's own mount, the router's tool list, README, docs and source text. Time comes from `ConsoleClock(VirtualClock)` in paused tokio time; US1-S3's blocked `disk()` alone waits on the wall clock, 5 s at most and only when the code is wrong. |
 | IV. Read the critical paths twice | None touched: no `Cargo.toml`, `Cargo.lock`, `unsafe`, `proto/`, `math-core`, `pattern-database`, `database-generation`, `build.rs` or `.cargo/`. US7's lint is a module attribute, not a crate or workspace lint. |
 | V. Proven open source first | Nothing new is designed: each change reorders or extends code 077 landed. For the plan file's write after the halt, the `tempfile` crate in the local registry (`~/.cargo/registry`, 3.27.0) was weighed: its `NamedTempFile::persist` does the temporary write and rename `store.rs` already does; the change here is when the write happens, which no crate decides. The Stop flag is `std`'s `AtomicBool`. Taken: none. |
@@ -161,7 +161,9 @@ push.
   end step, and set for a plan `Plan::build` restores while `resting`.
 - `begin_ending` makes the ending `stopped`, with 077 FR-020's words and no rest, when the Stop is
   marked as it decides; the mark replaces an ending not yet begun with that same `stopped` ending.
-- `Plan::start` takes `rest_at_end` true from an `ended` plan (`crates/finder/src/imaging/plan.rs:723`).
+- `Plan::start` takes `rest_at_end` true from an `ended` plan (`crates/finder/src/imaging/plan.rs:723`)
+  and no longer carries the alerts over (`crates/finder/src/imaging/plan.rs:722-725`; D13 (b));
+  `Plan::set` still keeps them (`crates/finder/src/imaging/plan.rs:680-692`).
 - `record_end` appends the cooler's sentence to the `rest_failed` alert when both failed
   (`crates/finder/src/imaging/plan.rs:1589-1594`).
 - After the 30 s wait (`crates/finder/src/imaging/plan.rs:1485-1505`), a run still current is
@@ -232,6 +234,9 @@ round 1. Nothing was built, run or probed.
   (`page`, `mcp` or `plan`) `` on one line; US2's row edits keep them.
 - `crates/finder/tests/mcp/imaging_plan.rs:308-328` calls the four tools on a console with no plan
   with valid arguments: US5's order answers them as before.
+- `crates/finder/tests/console/imaging_plan_run.rs:351-391` (077 US3-S10) pins that Start carries
+  the alerts over (`:365`, `:375`); US4 changes those two checks by approval 12 (D13) and keeps the
+  set's check (`:387`). No other landed test starts a plan twice and reads its alerts.
 - `crates/finder/tests/console/imaging_plan_stops.rs:450-459` and
   `crates/finder/tests/console/imaging_plan_stops.rs:511-528` meet a run that outlives the 30 s
   wait: they check the calls, the ending and `current` null, and find the last `plan_ended` alert
@@ -258,7 +263,7 @@ round 1. Nothing was built, run or probed.
    | US1 | 7.9 | 0.0 | 13.3 | 21.2 KB | 44 % |
    | US2 | 4.2 | 3.8 | 12.6 | 20.6 KB | 42 % |
    | US3 | 6.6 | 3.6 | 15.1 | 25.3 KB | 52 % |
-   | US4 | 7.5 | 3.2 | 17.1 | 27.8 KB | 57 % |
+   | US4 | 7.9 | 3.4 | 19.4 | 30.7 KB | 63 % |
    | US5 | 7.2 | 1.1 | 18.1 | 26.4 KB | 54 % |
    | US6 | 0.0 | 0.0 | 16.9 | 16.9 KB | 35 % |
    | US7 | 18.3 | 0.0 | 2.3 | 20.6 KB | 42 % |
@@ -344,7 +349,7 @@ scores and tiers are in the seat's draft and fold reports.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D1 to D4 and approvals 1 to 11.
+1. The owner answers D1 to D4 and D13, and approvals 1 to 12.
 2. Cynical review round 1, folded: met (2026-12-19).
 3. 077 has landed: met (807a6c19).
 
@@ -360,13 +365,16 @@ scores and tiers are in the seat's draft and fold reports.
 
 ## Where this spec meets 079 and 091
 
-- **079** (the page, a draft on `main`) re-anchors after this spec. It meets: the Abort refused
-  while a plan runs (US2: the page's Abort answers 409, so 079 hides it or shows the words); the
-  stack's stop refused (D4; 079 already hides its stack during a plan); the ending `pushed_away`
-  and the alert kind `run_not_ended` (US3, US4), shown by their messages; Start on an ended plan
-  answering `rest_at_end` true (US4); the Track exception ending with the plan (US5, FR-015):
-  while the plan is `resting`, Track on answers 409 with the plan's words, so 079 hides its Track
-  on offer for a run waiting for Track then; the README rows US2 fixes.
+- **079** (the page, a draft on `main`, folded on its own branch) and this spec may land in either
+  order: they write no file in common and no answer 079 copies changes; only 079's citations of
+  console lines drift, and no judge reads them. 079 meets: the Abort refused while a plan runs (US2;
+  079 hides the camera's Abort while a plan is active); the stack's stop refused (D4; 079 already
+  hides its stack during a plan); the ending `pushed_away` and the alert kind `run_not_ended` (US3,
+  US4), shown by their messages; Start on an ended plan answering `rest_at_end` true (US4); Start
+  dropping the last night's alerts (D13, which 079's spec raised and this spec carries); the Track
+  exception ending with the plan (US5, FR-015): 079 has no Track on offer of its own for a run
+  waiting for Track, and while the plan is `resting` the header's Track control answers the 409
+  with the plan's words; the README rows US2 fixes.
 - **091** (the focus record, draft PR #622) writes focus and relation code and
   `crates/finder/tests/console/main.rs` (one `mod` line, `setup_optics_kept`, far from this spec's
   `imaging_plan_*` lines). Cross-spec order is advisory; whichever lands second re-anchors its line.
@@ -679,15 +687,26 @@ stories:
         disposition: add
         assertion: "§ An imaging plan holds the four rule texts of US4-S9 and A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off."
         decision: "spec.md:US4-S9"
+      - path: crates/finder/tests/console/imaging_plan_endings.rs
+        status: new
+        disposition: add
+        assertion: "a plan ended done with plan_ended and rest_failed alerts, set again with M42 and started: the set's view still holds the two alerts and the start's view holds no alert."
+        decision: "spec.md:US4-S10"
+      - path: crates/finder/tests/console/imaging_plan_run.rs
+        status: existing
+        disposition: replace
+        assertion: ":365 the view Start answers holds no alert; :375 one alert after the second night's ending, not two; every count reset and the set's kept alerts (:387) still checked (approval 12)"
+        decision: "spec.md:FR-023"
     preserved_behavior:
       - "once the end steps have begun the reason set stays: imaging_plan_stops.rs:331-351, :462-487 and :490-508 pass unchanged"
       - "a run outliving the 30 s wait: imaging_plan_stops.rs:450-459 and :511-528 pass unchanged (calls, ending and current null; the last plan_ended alert found by kind)"
       - "a ready plan's choice is kept by its start, and the words of 077 US9 with the cooler answering: imaging_plan_words:: passes as US3 left it"
       - "the plan file's format is unchanged (begun lives in memory): imaging_plan_restart:: passes with approval 4 alone"
+      - "a list set again keeps the alerts and a restart keeps them: imaging_plan_run.rs:387 and imaging_plan_restart:: keep their checks"
       - "every README text US3's and 077's tests pin stays, each on one line"
     checks:
       development:
-        - "cargo nextest run -p finder --test console imaging_plan_endings:: imaging_plan_stops:: imaging_plan_restart:: imaging_plan_words:: imaging_plan_push::"
+        - "cargo nextest run -p finder --test console imaging_plan_endings:: imaging_plan_stops:: imaging_plan_restart:: imaging_plan_words:: imaging_plan_push:: imaging_plan_run::"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -699,6 +718,7 @@ stories:
       - crates/finder/tests/console/main.rs
       - crates/finder/tests/console/imaging_plan_endings.rs
       - crates/finder/tests/console/imaging_plan_restart.rs
+      - crates/finder/tests/console/imaging_plan_run.rs
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/imaging/plan/script.rs

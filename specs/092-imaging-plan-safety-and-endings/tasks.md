@@ -6,7 +6,7 @@ description: "Task list for 092-imaging-plan-safety-and-endings: The Imaging Pla
 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at 807a6c19;
-- the owner answers decisions D1 to D4 and approvals 1 to 11 in spec.md;
+- the owner answers decisions D1 to D4 and D13 and approvals 1 to 12 in spec.md;
 - cynical review round 1, folded: met (2026-12-19);
 - no operator-staged file is needed: every script, rig and record a test uses is written in the
   test or in the story's own source.
@@ -136,11 +136,13 @@ description: "Task list for 092-imaging-plan-safety-and-endings: The Imaging Pla
 ### Tests first
 
 - [ ] T011 [US4] Create `crates/finder/tests/console/imaging_plan_endings.rs` with one test for each
-  of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7 and US4-S9, and add `mod imaging_plan_endings;` to
+  of US4-S1, US4-S2, US4-S3, US4-S4, US4-S5, US4-S6, US4-S7, US4-S9 and US4-S10, and add `mod imaging_plan_endings;` to
   `crates/finder/tests/console/main.rs` in alphabetical place. Before T013 they fail but US4-S6,
   which passes before and after.
 - [ ] T012 [US4] Make owner approval 4: `crates/finder/tests/console/imaging_plan_restart.rs:288`
-  and `crates/finder/tests/console/imaging_plan_restart.rs:476` (US4-S8; passes before and after).
+  and `crates/finder/tests/console/imaging_plan_restart.rs:476` (US4-S8; passes before and after);
+  and owner approval 12: `crates/finder/tests/console/imaging_plan_run.rs:365` and
+  `crates/finder/tests/console/imaging_plan_run.rs:375` (FR-023).
 
 ### Implementation
 
@@ -148,14 +150,15 @@ description: "Task list for 092-imaging-plan-safety-and-endings: The Imaging Pla
   `finish` in the lock in which it calls `begin_ending` and by `Plan::build` for a plan restored
   while `resting` (no file key); `begin_ending` decides `stopped` while the Stop is marked; the
   mark replaces an ending not yet begun with `stopped` (FR-007; trap 3); `Plan::start` takes
-  `rest_at_end` true from an `ended` plan (FR-008); `record_end`'s `rest_failed` alert carries the
+  `rest_at_end` true from an `ended` plan (FR-008) and no longer carries the alerts over (FR-023,
+  D13 (b)); `record_end`'s `rest_failed` alert carries the
   cooler's sentence when both failed (FR-009); after the 30 s wait a run still current is counted
   and named in a `run_not_ended` alert before Track off (FR-010; trap 5); the set-not-to-rest
   words with a failed cooler reuse `Track is off; the telescope was not moved.`
   (`crates/finder/src/imaging/plan.rs:1657`) (FR-011).
 - [ ] T014 [US4] In `crates/finder/src/imaging/plan/script.rs`, `Script::set_rest_az(az_deg)`,
   read by `rest_az_deg` (FR-013).
-- [ ] T015 [US4] In `crates/finder/README.md` § An imaging plan, the five texts of US4-S9, each on
+- [ ] T015 [US4] In `crates/finder/README.md` § An imaging plan, the six texts of US4-S9, each on
   one line, in the rest, rest-choice, stops and restart paragraphs
   (`crates/finder/README.md:2559-2561`, `crates/finder/README.md:2564-2566`,
   `crates/finder/README.md:2575-2577`, `crates/finder/README.md:2602-2605`), keeping every text
