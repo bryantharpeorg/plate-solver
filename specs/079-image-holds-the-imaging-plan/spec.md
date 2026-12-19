@@ -995,26 +995,32 @@ run e2e`.
 
 ```yaml
 US1:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002, FR-003, FR-004, FR-007, FR-008, FR-022]
 US2:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US1]
   consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::postImagingPlanStart, crates/finder/web/src/api.ts::putImagingPlan, crates/finder/web/src/components/RestChoice.tsx::RestChoice, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/planWords.tsx::requestItem, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_READY, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanNight.tsx::PlanNight]}
   implements: [FR-009, FR-010, FR-011, FR-012, FR-013, FR-014]
-  persona: ergo-implementer
 US3:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US1]
   consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::planActive, crates/finder/web/src/api.ts::postImagingPlanStop, crates/finder/web/src/components/RestChoice.tsx::RestChoice, crates/finder/web/src/planWords.tsx::shareWords, crates/finder/web/src/components/ImagingPlanBlock.tsx::ImagingPlanBlock, crates/finder/web/src/planWords.tsx::span, crates/finder/web/src/planWords.tsx::At, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_RUNNING, crates/finder/web/e2e/plan.ts::answerPlan, crates/finder/web/src/components/PlanProgress.tsx::PlanProgress, crates/finder/web/src/components/ImagingPage.tsx]}
   implements: [FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021]
 US4:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US1]
   consumes: {US1: [crates/finder/web/src/api.ts::PlanView, crates/finder/web/src/api.ts::PlanRequestItem, crates/finder/web/src/api.ts::putImagingPlan, crates/finder/web/src/planWords.tsx::requestItem, crates/finder/web/src/components/ImagingPlanBlock.tsx::ImagingPlanBlock, crates/finder/web/src/components/ImagingRunBlock.tsx::NumberField, crates/finder/web/src/test/imagePlan.ts::imagePlan, crates/finder/web/src/test/planViews.ts::PLAN_READY, crates/finder/web/e2e/plan.ts::answerPlan]}
   implements: [FR-005, FR-006]
 ```
+
+Builder (the owner, 2026-12-19, "sonnet for everything"): every story carries `persona: sonnet-implementer`. This replaces the trio's earlier notes that no story carries a `persona:` line or that one story names Ergo.
+
 
 Four stories, width 3, longest chain 2 (US1 → US2, US1 → US3, US1 → US4). The graph opts in to
 Ergane 272 (D-086): every edge carries the code it names in `consumes`. US2, US3 and US4 build
