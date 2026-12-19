@@ -13,7 +13,12 @@ safety stories come first (G1 to G3), then the owner's calls on how a plan ends 
 then the smaller items, then C1 (the plan module's doc comments) last. Spec 091 (the focus
 record) is drafted beside this one and writes no file this spec writes but
 `crates/finder/tests/console/main.rs`. Spec 079 (the page) is a draft on `main` and re-anchors
-after this spec lands.
+after this spec lands. Cynical review round 1 (0 blocker, 4 major, 11 minor) folded the same
+day with the seat's decisions: the console's Stop sets a flag that takes no lock before its halt
+(D1 rewritten, (c)); the console Stop scenario watches GoTo's Stop count; the mark is written
+right after the halt's first poll; the safety page's restart sentence covers an ending under way;
+the stack's stop is refused during a plan (D4) and a push read during the end steps cancels the
+rest (D3); US2's tests move into the 043 abort tests.
 -->
 # Feature Specification: The Imaging Plan's Safety Gates and Endings
 
@@ -41,14 +46,20 @@ safety stories have landed (G4, plan.md § Outside the factory).
   (`crates/finder/src/api.rs:1558-1563`), which writes the file under the plan's lock
   (`crates/finder/src/imaging/plan.rs:771-778`) with a full temporary write, `sync_all` and a
   rename (`crates/finder/src/imaging/plan/store.rs:352-377`), before `api::halt` runs; on a card
-  busy with a stack's writes that delays the halt.
+  busy with a stack's writes that delays the halt. The mark itself takes the plan's lock, which every
+  save holds across that write and every view across a `statvfs` of the imaging folder
+  (`crates/finder/src/imaging/plan.rs:828`, `crates/finder/src/imaging/plan/console.rs:258`), so the
+  Stop must not wait on that lock either (D1).
 - Q: G2, the imaging camera's Abort during a plan? → A: Refused while a plan runs, with the plan's
   words `an imaging plan is running: stop it first`. `POST /api/imaging/abort`
   (`crates/finder/src/imaging/routes.rs:270-280`) calls `Imaging::abort`
   (`crates/finder/src/imaging/mod.rs:921`) with no check, so a page or client Abort can end the
   plan's sub. The plan's own run still aborts (its parts call `Imaging::abort` directly,
   `crates/finder/src/imaging/run/console.rs:463`). Stop stays the way to end a plan. No MCP tool
-  aborts an exposure (the router's 54 tools hold none).
+  aborts an exposure (the router's 54 tools hold none). The stack's own stop, `DELETE
+  /api/imaging/stack` and MCP `set_stacking` off, also aborts the sub in flight
+  (`crates/finder/src/imaging/stack/service.rs:650-652`): 077 made it the observer's act, ending
+  the plan with the rest; owner decision D4.
 - Q: G3, a push by hand? → A: It ends the plan without the rest move: Track off, the cooler off,
   nothing moved, and an alert `The plan ended because the telescope was pushed by hand. It has
   not been rested: cap it before sunrise.` A push means someone is at the telescope, and a slew
@@ -77,10 +88,11 @@ safety stories have landed (G4, plan.md § Outside the factory).
 
 ### Session 2026-12-19 (the code, and what the drafting session decided as plain consequences)
 
-- Q: What reason does a push end with? → A: Its own, `pushed_away`, the run's ending's word. A
-  push must be told apart after a console restart, when the end steps resume from the saved
-  ending (077 FR-035); under `observer` the restarted steps would read the plan's rest choice
-  and could rest. `stopped` and `target_changed` still end `observer` with the rest.
+- Q: What reason does a push end with? → A: Its own, `pushed_away`, the run's ending's word, so
+  that its words can be its own. Under `observer` with the rest decided false, the end steps would
+  say the plan was set not to rest the telescope, as a restart resuming the saved ending would too
+  (`crates/finder/src/imaging/plan.rs:1474-1479`). `stopped` and `target_changed` still end
+  `observer` with the rest.
 - Q: What does the 30 s wait's alert say, and what does counting the run mean? → A: A
   `run_not_ended` alert, `The imaging run on <name> had not ended 30 s after it was stopped: the
   plan counted it and went on.`; the run counts as a console restart counts an interrupted run
@@ -106,40 +118,72 @@ safety stories have landed (G4, plan.md § Outside the factory).
   The narrow GoTo Stop race's words (grade US2 #1): a Stop between `start_request`'s last count
   check and `busy` set is a window of a few lines with no await on another thread; no rig can
   place a Stop inside it, and nothing moves either way.
+- Q: When is the console's Stop on disk? → A: Right after the halt's first poll, by which the
+  mount's StopAll and Track's stop have been sent (`crates/finder/src/goto.rs:1271`,
+  `crates/finder/src/session.rs:1588`), and one yield to the runtime so they go out before the
+  write. A console restart in that window carries the plan on (plan.md § Risks).
+- Q: Does the end steps' bookkeeping go in the plan file? → A: No: whether the end steps have
+  begun is kept in memory, set as they begin and set again for a plan restored while `resting`.
 - Q: The plan file's writes and the Stop? → A: Owner decision D1.
 - Q: The words of a plan set not to rest whose cooler failed? → A: Owner decision D2.
+- Q: A push read during the end steps? → A: Owner decision D3.
+- Q: The stack's stop while a plan runs? → A: Owner decision D4.
 
 ## Owner decisions
 
-The owner settled G1 to G4, P1 to P3, T1 and C1 to C3 on 2026-12-19. The code raised two more;
-each has a recommendation.
+The owner settled G1 to G4, P1 to P3, T1 and C1 to C3 on 2026-12-19. The code and review round 1
+raised four more; each has a recommendation, and this spec is written to each recommendation.
 
-1. **D1: may the loop's own file writes still delay a Stop?** (US1; FR-001.) The plan writes its
-   file under its lock at each change of state and once a minute while a run stacks
-   (`crates/finder/src/imaging/plan/store.rs:305-313`). After G1 the Stop's own write follows the
-   halt, but a Stop that lands during one of the loop's writes waits for that write to end before
-   it can mark the plan. (a) **Leave the loop's writes as they are: a Stop waits for at most one
-   write already under way, and only when it lands during one.** (b) Also take every write out of
-   the lock: copy the record under the lock and write it after, newest last, so no write ever
-   delays a Stop; a `store.rs` change with its own test seam for a slow write. **Recommendation:
-   (a).** G1 removes the write every Stop paid; what is left is one write's time on the rare
-   Stop that meets one, and (b) adds an ordering rule to the file's writer for that.
+1. **D1: how does the console's Stop avoid every wait on the plan's lock?** (US1; FR-001.) The
+   mark takes the plan's lock (a std mutex, which is not fair). Every save holds it across a
+   temporary write, `sync_all` and a rename (`crates/finder/src/imaging/plan/store.rs:352-377`),
+   at each change of state and every 60 s while any run is current
+   (`crates/finder/src/imaging/plan/store.rs:339`); every view holds it across `disk()`, a
+   `statvfs` of the imaging folder (`crates/finder/src/imaging/plan.rs:828`,
+   `crates/finder/src/imaging/plan/console.rs:258`), and the page (079) asks for the view every
+   second. Neither has a time bound: an fsync behind a stack's dirty data, or a `statvfs` on a
+   stalled disk, holds the lock as long as it takes. (a) Leave it, stating that bound: a Stop can
+   wait as long as one save or one view takes. (b) Take every write and `disk()` out of the lock:
+   copy the record under the lock and write it after, newest last; read `disk()` before the lock;
+   a `store.rs` change and a slow-write seam. (c) **A Stop flag in `Plan` that takes no lock (an
+   atomic), set before the halt and read beside the mark wherever the plan reads the mark (the
+   loop's check, the end steps' check and the ending's commit); the mark under the lock and the
+   write come after the halt's first poll.** **Recommendation: (c).** It removes every wait on
+   the lock from the Stop's path with no `store.rs` change, and the loop sees the Stop as soon as
+   the flag is set.
 2. **D2: the words of a plan set not to rest whose cooler failed.** (US4; FR-011.) 077 FR-023 adds
    `The cooler could not be turned off: <words>.` after `The plan was set not to rest the
    telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before
    sunrise.`, so one message says the cooler is off and could not be turned off. (a) **With the
-   cooler failed, the first sentence says `Track is off, and the telescope was not moved.`; with
-   it off, the words stay as they are.** (b) Keep 077's words. **Recommendation: (a).** 078 will
-   send these words to the phone; they should not contradict themselves. This spec is written
-   to (a).
+   cooler failed, the first sentence says `Track is off; the telescope was not moved.`, the words
+   the plan's own stop without the rest already uses (`crates/finder/src/imaging/plan.rs:1657`);
+   with it off, the words stay as they are.** (b) Keep 077's words. **Recommendation: (a).** 078
+   will send these words to the phone; they should not contradict themselves, and one state
+   should have one wording.
+3. **D3: a push read during the end steps.** (US3; FR-005.) The plan sees a push only when the run
+   reports it, and a run it has asked to stop can still end `pushed_away` while it saves. (a) **One
+   rule by G3's reason: a `pushed_away` run read before the rest step of an ending set to rest,
+   asked or not, and with no console Stop, cancels the rest: the ending becomes `pushed_away`,
+   with Track off, the cooler off and the same words.** (b) The rest goes on once the end steps
+   have begun. **Recommendation: (a).** Someone is at the telescope whenever a push is read.
+4. **D4: the stack's stop while a plan runs.** (US2; FR-022.) `DELETE /api/imaging/stack` and MCP
+   `set_stacking` off reach `Imaging::abort` (`crates/finder/src/imaging/stack/service.rs:650-652`),
+   killing the plan's sub and ending the plan with the rest slew as the observer's act (077
+   FR-016, FR-033). (a) **Refuse both while a plan is `waiting`, `running`, `paused` or `resting`,
+   with G2's words `an imaging plan is running: stop it first`, by G2's own reason: any abort can
+   kill the plan's sub, and the console's Stop and the plan's own stop end a plan.** The page (079)
+   already hides its stack during a plan. (b) Keep 077's observer act and say so.
+   **Recommendation: (a).** It changes the descriptions of three MCP tools, which named
+   `set_stacking` off as a way to end a plan.
 
 ## Owner approvals
 
 Flipping this spec to `ready` approves the decisions above and the following. Each changes a
 test 077 landed, keeping what it checks; line cites are at 807a6c19. No golden, recorded fixture,
 `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
-`Cargo.lock` changes; no proto changes; no MCP tool is added and none changes its arguments or
-description.
+`Cargo.lock` changes; no proto changes; no MCP tool is added and none changes its arguments. The descriptions of
+`get_imaging_plan`, `start_imaging_plan` and `stop_imaging_plan` change by D4 (a): `set_stacking`
+off is refused while a plan runs.
 
 1. **A push no longer ends `observer`** (US3, G3): `crates/finder/tests/console/imaging_plan_run.rs:276`
    loops over `stopped` and `target_changed` only; `pushed_away` is US3-S1's, with its new
@@ -152,8 +196,9 @@ description.
    checks that § An imaging plan is the last section, after the field checklist, with its texts.
 3. **The safety page's sentences** (US3): `crates/finder/tests/motion/imaging_plan_kept.rs:177-178`
    pin `the rest at dawn or after any ending but Stop and a push by hand, unless the plan is set
-   not to rest` and `A console restarted before sunrise carries the plan on by itself and moves
-   the telescope about a minute later` (grade US11 #1: the bare `the carry-on after a console
+   not to rest` and `A console restarted before sunrise carries the plan on by itself: an ending under
+   way goes on at once, its rest included, and a running plan starts its next run about a minute
+   later` (grade US11 #1: the bare `the carry-on after a console
    restart` passed whatever sentence held it). The test still checks what a running plan moves.
 4. **A restart after sunrise comes up ended** (US4; grade US7 S7): beside the reason checks at
    `crates/finder/tests/console/imaging_plan_restart.rs:288` and
@@ -180,11 +225,15 @@ description.
    (`crates/finder/tests/motion/imaging_plan.rs:125-132`) and its callers
    (`crates/finder/tests/motion/imaging_plan.rs:266`, `crates/finder/tests/motion/imaging_plan.rs:522`)
    read the axes once the stop has halted them and hold them within 0.1° on every 0.1 s sample
-   until the plan has ended and for 60 s after. The tests still check that nothing moves.
+   until the plan has ended and for 60 s after; the plan's own stop without the rest
+   (`crates/finder/tests/motion/imaging_plan.rs:505-525`) first sets an axis moving, as the
+   console Stop's test does (`crates/finder/tests/motion/imaging_plan.rs:257`). The tests still
+   check that nothing moves.
 10. **Track on for a run waiting for it answers 200** (US6; grade US10 #4):
     `crates/finder/tests/motion/imaging_plan_guard.rs:185` accepts 200 only, and the session's
     Track then is not `off`. The test still checks the guard's words are not the answer.
-11. **New tests at the end of five landed test files** (US5, US6), no existing check changed:
+11. **New tests at the end of six landed test files** (US2, US5, US6), no existing check changed:
+    `crates/finder/tests/console/imaging_abort_silent.rs`,
     `crates/finder/tests/console/imaging_plan_failing.rs`,
     `crates/finder/tests/console/imaging_plan_stops.rs`, `crates/finder/tests/mcp/imaging_plan.rs`,
     `crates/finder/tests/motion/imaging_plan_guard.rs` and
@@ -210,6 +259,9 @@ Every scenario shares these definitions, as 077's do.
   from `finder::imaging::run::script::Script` (`with_imaging_run_steps`) and the console's plan
   (`with_imaging_plan`, or `with_imaging_plan_file` on a scratch state folder), with a router built
   on it; MCP calls go through `crate::support::mcp::app(state, "127.0.0.1")`.
+- **The abort rig** (US2) is the console of `crates/finder/tests/console/imaging_abort_silent.rs`'s
+  tests (a simulated scope node with its imaging camera, the site 40°, −75°), given the run's parts
+  from `finder::imaging::run::script::Script` and the console's plan, with an MCP router on it.
 - **Oracles.** Literal times, words and shares chosen in each scenario; the plan script's
   recorded calls; the simulator's own mount; the plan file's JSON; README, docs and source text;
   the tools the MCP router lists. No expected value comes from the code under test.
@@ -238,45 +290,66 @@ nextest run` (`--test motion imaging_plan_stop_first::`).
    until stopped, **When** at T + 200 `plan.observer_stop(halt)` is called with a `halt` that
    awaits nothing, and the file is read straight after it answers with no other await, **Then**
    the file holds `stop_marked` true.
-3. **Given** the console rig on a scratch state folder (`with_imaging_plan_file`) with a plan of
+3. **Given** the plan rig given a file over parts whose `disk()` blocks until it is released (5 s
+   at most on the wall clock) and otherwise answer as the plan script does, with `M42` running and
+   `plan.view()` called on a second thread so that it holds the plan's lock inside `disk()`,
+   **When** `plan.observer_stop(halt)` is called with a `halt` that records whether `disk()` is
+   still blocked and then releases it, **Then** the halt recorded `disk()` still blocked, and once
+   `observer_stop` has answered the file holds `stop_marked` true.
+4. **Given** the console rig on a scratch state folder (`with_imaging_plan_file`) with a plan of
    `M42` (3,600 s) and `M45` (until set) started and its run stacking, **When** `POST /api/stop`
-   is sent, **Then** it answers 200 with `stopped` true; the plan file holds `stop_marked` true
-   when the answer arrives; and once the run's script reports the run ended `stopped`, the plan's
-   `ended.reason` is `stopped` and `ended.rested` is false within 2 s.
+   is sent from a spawned task, **Then** when GoTo's `stop_count()` is first seen to have risen
+   the plan file still holds `stop_marked` false; the request answers 200 with `stopped` true; the
+   file holds `stop_marked` true when the answer arrives; and once the run's script reports the run
+   ended `stopped`, the plan's `ended.reason` is `stopped` and `ended.rested` false within 2 s.
 
 ---
 
-### User Story 2 - An Abort cannot end the plan's sub (Priority: P1)
+### User Story 2 - No Abort or stack stop can end the plan's sub (Priority: P1)
 
-As the observer, I want the camera's Abort refused while a plan runs, so that a press on the page
-cannot end the plan's run behind its back; Stop ends the plan.
+As the observer, I want the camera's Abort and the stack's stop refused while a plan runs, so that a
+press on the page or a client cannot end the plan's run behind its back; Stop ends the plan.
 
-**Why this priority**: G2: the plan owns the imaging camera (077 FR-039), and the Abort was the one
-door left open.
+**Why this priority**: G2 and D4: the plan owns the imaging camera (077 FR-039), and the Abort and
+the stack's stop were the doors left open.
 
-**Independent Test**: `crates/finder/tests/motion/imaging_plan_abort.rs`, new, under `cargo nextest
-run` (`--test motion imaging_plan_abort::`).
+**Independent Test**: new tests at the end of `crates/finder/tests/console/imaging_abort_silent.rs`,
+under `cargo nextest run` (`--test console imaging_abort_silent::`).
 
 **Acceptance Scenarios**:
 
-1. **Given** the console rig with a plan of `M3` (a time share of 3,600 s; `M3` is under 16° at
-   T) started, so the plan's state is `waiting` with no run, **When** `POST /api/imaging/abort`
-   is sent with no body, **Then** it answers 409 with the JSON `error` `an imaging plan is
-   running: stop it first`, and the plan's state is still `waiting`.
-2. **Given** the console rig with a plan of `M42` (3,600 s) and `M45` (until set) started and its
-   run's script stacking, **When** `POST /api/imaging/abort` is sent, **Then** it answers 409
-   with the JSON `error` `an imaging plan is running: stop it first` and the run's state is still
-   `stacking`; and a call of `Imaging::abort()` on the rig's imaging camera (the run's own abort,
-   as `crates/finder/src/imaging/run/console.rs:463` calls it) answers the imaging view.
-3. **Given** the console rig with the plan of S1 started and then ended by `POST
+1. **Given** the abort rig with a plan of `M3` (a time share of 3,600 s; `M3` is under 16° at T)
+   started, so the plan's state is `waiting` with no run, **When** `POST /api/imaging/abort` is
+   sent with no body, **Then** it answers 409 with the JSON `error` `an imaging plan is running:
+   stop it first`, and the plan's state is still `waiting`.
+2. **Given** the abort rig with a plan of `M42` (3,600 s) and `M45` (until set) started, its run's
+   script stacking, and an imaging frame `exposing` under a lease held for `the imaging run` (the
+   holder the plan lets through), **When** `POST /api/imaging/abort` is sent, **Then** it answers
+   409 with the JSON `error` `an imaging plan is running: stop it first` and the frame is still
+   `exposing`; and the run's own abort, `Imaging::abort()` (as
+   `crates/finder/src/imaging/run/console.rs:463` calls it), then ends the frame `aborted` within
+   5 s.
+3. **Given** the abort rig with the plan of S1 started and then ended by `POST
    /api/imaging/plan/stop` with `{"rest":false}`, **When** `POST /api/imaging/abort` is sent,
    **Then** it answers 200 with the imaging view.
-4. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** the row
-   `| \`POST /api/imaging/abort\` |` holds `an imaging plan is running: stop it first`; § One
-   holder's paragraph holds `except while an imaging plan runs`; the row of `POST
-   /api/imaging/plan/start` holds `its own targets` and not `the session's targets`; the row of
-   `POST /api/imaging/plan/stop` holds `null` when no plan is set; and no line of the file that
-   begins with `|` holds a `|` inside a code span that is not written `\|`.
+4. **Given** the abort rig with the plan of S2 started and its run's script stacking, **When**
+   `DELETE /api/imaging/stack` is sent, **Then** it answers 409 with the JSON `error` `an imaging
+   plan is running: stop it first` and the plan's run is still `stacking`; and once the plan has
+   ended by `POST /api/imaging/plan/stop` with `{"rest":false}`, `DELETE /api/imaging/stack` no
+   longer answers those words.
+5. **Given** the abort rig with the plan of S2 started and its run's script stacking, **When** MCP
+   `set_stacking` is called with `{"on":false}`, **Then** it answers a tool error `an imaging plan
+   is running: stop it first` and the plan's run is still `stacking`; and MCP `tools/list` gives
+   `get_imaging_plan`, `start_imaging_plan` and `stop_imaging_plan` descriptions that each hold
+   `set_stacking off is refused` and not `as does set_stacking off`.
+6. **Given** `crates/finder/README.md`, **When** a committed test reads it, **Then** the rows
+   `| \`POST /api/imaging/abort\` |` and `| \`DELETE /api/imaging/stack\` |` each hold `an imaging
+   plan is running: stop it first`; § One holder's paragraph holds `except while an imaging plan
+   runs`; the bullets of `get_imaging_plan` and `start_imaging_plan` hold `` `set_stacking` off is
+   refused``; the row of `POST /api/imaging/plan/start` holds `its own targets` and not `the
+   session's targets`; the row of `POST /api/imaging/plan/stop` holds `null` when no plan is set;
+   and no line of the file that begins with `|` holds a `|` inside a code span that is not written
+   `\|`.
 
 ---
 
@@ -309,8 +382,8 @@ run` (`--test console imaging_plan_push::`).
 3. **Given** a file whose plan was `resting` with reason `pushed_away`, its rest decided false as
    its end steps began and `track_off` not yet done, **When** a plan rig is built on it,
    **Then** within 60 s the calls are `track_off` and `cooler_off` alone, `ended.reason` is
-   `pushed_away` and `ended.message` begins `The plan ended because the telescope was pushed by
-   hand.`, each proven by a committed test.
+   `pushed_away` and `ended.message` is exactly `The plan ended because the telescope was pushed
+   by hand. It has not been rested: cap it before sunrise.`, each proven by a committed test.
 4. **Given** the plan rig running a scripted run, **When** the run ends `stopped`, and on a second
    rig `target_changed`, each with no call of `plan.observer_stopped()`, **Then** each plan's
    `ended.reason` is `observer` and its calls end `track_off`, `rest 16 0`, `cooler_off`.
@@ -320,10 +393,18 @@ run` (`--test console imaging_plan_push::`).
    hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved`;
    and the safety page holds `the rest at dawn or after any ending but Stop and a push by hand,
    unless the plan is set not to rest`, `A console restarted before sunrise carries the plan on by
-   itself and moves the telescope about a minute later` and `A push by hand also ends the plan
+   itself: an ending under way goes on at once, its rest included, and a running plan starts its
+   next run about a minute later` and `A push by hand also ends the plan
    with nothing moved`, no longer holds `(a push by hand included)`, and still holds the six
    sentences `crates/finder/tests/console/pairing_docs.rs:120-128` pins, each proven by a
    committed test.
+6. **Given** the plan rig with `M42` an until-set share and a scripted run that stacks from 120 s
+   after its start until stopped and ends 20 s after `stop_run` (`set_save_delay(20.0)`), **When**
+   the night ends at T + 30,000 and at T + 30,005, while the run saves, the run ends `pushed_away`
+   (`end_run("pushed_away", true)`), **Then** by T + 30,008 the calls after the start are
+   `stop_run`, `track_off` and `cooler_off`, with no `rest`; `ended.reason` is `pushed_away`; and
+   `ended.message` is exactly `The plan ended because the telescope was pushed by hand. It has not
+   been rested: cap it before sunrise.`, each proven by a committed test.
 
 ---
 
@@ -385,7 +466,7 @@ nextest run` (`--test console imaging_plan_endings::`).
    `M42` ends `done`, **Then** the calls end `track_off`, `rest 16 180`, `cooler_off` and
    `ended.message` holds `The telescope rests due south at 16°, with the cooler off.`; and with
    the azimuth 0°, `plan.set_rest_at_end(false)` and the cooler failing with `no cooler answer`,
-   `ended.message` ends exactly `The plan was set not to rest the telescope: Track is off, and the
+   `ended.message` ends exactly `The plan was set not to rest the telescope: Track is off; the
    telescope was not moved. Cap the tube before sunrise. The cooler could not be turned off: no
    cooler answer.`
 8. **Given** a file whose plan was running with a saved sunrise of T + 34,000, **When** a plan rig
@@ -397,8 +478,7 @@ nextest run` (`--test console imaging_plan_endings::`).
    starts with it true again`, `which also carries \`The cooler could not be turned off: <words>.\`
    when the cooler failed too`, `A run that has not ended 30 s after it was stopped is counted as
    it stands, with a \`run_not_ended\` alert, and the end steps go on` and `A plan whose console
-   Stop was pressed comes back ended, reason \`stopped\`, with nothing moved and only the cooler
-   turned off`.
+   Stop was saved comes back ending with nothing moved and only the cooler turned off`.
 
 ---
 
@@ -492,8 +572,8 @@ under `cargo nextest run` (`--test motion goto::rest:: imaging_plan:: imaging_pl
    **When** the plan's first run is in progress, **Then** the view's `current.target` is `M45`
    and `GET /api/session` answers the target `M45`, not the rig's own `M42`.
 3. **Given** the console rig with that plan started and its run stacking, **When** `POST
-   /api/stop` is sent, and on a second rig `POST /api/imaging/plan/stop` with `{"rest":false}`,
-   **Then** within 2 s both axes report still, and the axes read then stay within 0.1° on every
+   /api/stop` is sent, and on a second rig, with its azimuth axis first set moving at 1°/s, `POST
+   /api/imaging/plan/stop` with `{"rest":false}`, **Then** within 2 s both axes report still, and the axes read then stay within 0.1° on every
    0.1 s sample until the plan's state is `ended` and for 60 s after.
 4. **Given** the console rig with that plan started and the run's script holding the run in
    `paused_by_tracker` (its mount part `MountState::Paused`) with the session's Track off,
@@ -541,16 +621,21 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 
 ### Edge Cases
 
-- **A push during the end steps**: the plan has already asked the run to stop; the ending already
-  set stays, as 077 FR-020 keeps a reason once set.
-- **A push while the plan's own stop is under way**: the same; the reason `plan_stopped` stays.
+- **A push during the end steps** (D3 (a)): a `pushed_away` run read before the rest step of an
+  ending set to rest cancels the rest; the ending becomes `pushed_away` with its words. Read after
+  the rest step, or in an ending not set to rest, it changes nothing.
+- **A push while the plan's own stop is under way**: with `rest` true, as above; with `rest`
+  false, the reason `plan_stopped` stays and nothing more is asked.
 - **A push on a plan set not to rest**: the push's words, not the set-not-to-rest words.
 - **The console's Stop during a push's end steps**: the reason `pushed_away` stays; nothing more is
   asked but the cooler off, and the message ends `Cap the tube before sunrise.`
 - **A console restart during a push's end steps**: the saved ending holds `pushed_away` and its rest
   decided false, so the restarted steps make no rest.
-- **The console's Stop pressed twice**: the second finds the plan marked; nothing more is written
-  before its halt.
+- **The console's Stop pressed twice**: the second finds the flag set; nothing is written before
+  its halt's first poll.
+- **A console restart between the halt's first poll and the mark's write**: the file does not yet
+  hold the Stop, and the plan carries on (plan.md § Risks).
+- **The stack's stop while a plan is `ready` or `ended`**: open, as before.
 - **A Stop and the plan's own stop together on a plan that waits** (no run): the plan ends
   `stopped` and turns the cooler off.
 - **A run that ends after its 30 s**: counted once, at the 30 s mark; its later ending is not read.
@@ -563,17 +648,21 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 
 **The console's Stop halts first (US1)**
 
-- **FR-001**: `Plan::observer_stop(halt)` SHALL mark the console's Stop in memory (077 FR-020's
-  mark), then await `halt`, then write the plan file, and answer what `halt` answers; the plan
-  SHALL write nothing between the mark and the start of `halt`. `Plan::observer_stopped()` SHALL
-  be the same with nothing to halt: the mark, then the write. This changes 077 FR-034, "at once
-  when the console's Stop is marked (FR-020, the file's `stop_marked`)", to at once after the
-  halt (owner G1; D1 (a)).
+- **FR-001**: `Plan::observer_stop(halt)` SHALL set the plan's Stop flag, which takes no lock;
+  poll `halt` once; yield once to the runtime, so that the halt's commands go out; then mark the
+  console's Stop under the plan's lock (077 FR-020's mark) and write the plan file; then await
+  the rest of `halt` and answer what it answers. The Stop's path SHALL take no lock, write
+  nothing and await nothing between setting the flag and the halt's first poll. The plan SHALL
+  read the flag beside its mark wherever it reads the mark (the loop's check after every await,
+  the end steps' check and the ending's commit), and `Plan::start` SHALL clear both.
+  `Plan::observer_stopped()` SHALL be the same with nothing to halt: the flag, the mark, then the
+  write at once. This changes 077 FR-034, "at once when the console's Stop is marked (FR-020, the
+  file's `stop_marked`)", to at once after the halt's first poll (owner G1; D1 (c)).
 - **FR-002**: `api::stop` SHALL call `Plan::observer_stop` with `api::halt` when the console has an
   imaging plan, and `api::halt` alone when it has none; its answer stays `api::halt`'s. This
   changes 077 FR-029, "`api::stop` SHALL call `Plan::observer_stopped()` and then `api::halt`".
 
-**An Abort cannot end the plan's sub (US2)**
+**No Abort or stack stop can end the plan's sub (US2)**
 
 - **FR-003**: While a plan is `waiting`, `running`, `paused` or `resting`, `POST
   /api/imaging/abort` SHALL be refused with 409 and `an imaging plan is running: stop it first`
@@ -586,6 +675,15 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
   starts its own targets; the row of `POST /api/imaging/plan/stop` SHALL say it answers `null`
   when no plan is set; and no README table row SHALL hold an unescaped `|` inside a code span
   (the rows of 077 FR-031 and FR-040).
+- **FR-022**: While a plan is `waiting`, `running`, `paused` or `resting`, `DELETE
+  /api/imaging/stack` and MCP `set_stacking` with `on` false SHALL be refused with 409 (a tool
+  error over MCP) and `an imaging plan is running: stop it first` before they stop anything, by the
+  same plan hold as FR-003; the run's own stops of its stack stay open. The descriptions of
+  `get_imaging_plan`, `start_imaging_plan` and `stop_imaging_plan`, and README § MCP clients'
+  bullets for the first two, SHALL say `set_stacking` off is refused while a plan runs, and README
+  § API's `DELETE /api/imaging/stack` row SHALL say it is refused. This changes 077 FR-033, whose
+  descriptions say a running plan ends "as does `set_stacking` off", and 077 FR-016's observer act
+  for a stack stopped by the page or a client (D4 (a)).
 
 **A push by hand moves nothing (US3)**
 
@@ -595,24 +693,30 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
   across a restart; its message SHALL be `The plan ended because the telescope was pushed by hand.
   It has not been rested: cap it before sunrise.`, then `The cooler could not be turned off:
   <words>.` when that failed. The run's stacking counts toward its share and it is not failed.
-  `stopped` and `target_changed` SHALL still end the plan `observer` with the rest. This changes
-  077 FR-016, "the endings `stopped`, `target_changed` and `pushed_away` SHALL end the plan with
+  `stopped` and `target_changed` SHALL still end the plan `observer` with the rest. A
+  `pushed_away` run read before the rest step of an ending set to rest, asked or not, and with no
+  console Stop, SHALL cancel the rest in the same way: the ending becomes `pushed_away` with those
+  words, Track off and the cooler off (D3 (a)). This changes 077 FR-016, "the endings `stopped`, `target_changed` and `pushed_away` SHALL end the plan with
   reason `observer`", FR-022's end steps and FR-023's words (owner G3).
 - **FR-006**: README § An imaging plan SHALL say what a push does and that only the console's Stop,
   a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing
   moved; the safety page SHALL say the rest comes after any ending but Stop and a push by hand,
-  that a console restarted before sunrise carries the plan on and moves the telescope about a
-  minute later, and that a push ends the plan with nothing moved. This changes 077 FR-037, "the
+  that a console restarted before sunrise carries the plan on by itself, an ending under way going
+  on at once with its rest and a running plan starting its next run about a minute later, and that
+  a push ends the plan with nothing moved. This changes 077 FR-037, "the
   rest at dawn or after any ending but Stop (a push by hand included)", and FR-024's README text.
 
 **How a plan ends (US4)**
 
-- **FR-007**: An ending decided while the console's Stop is marked SHALL be `stopped`, and the
-  console's Stop SHALL turn an ending whose end steps have not begun into `stopped`, with 077
+- **FR-007**: An ending decided while the console's Stop is marked (its flag or its mark, FR-001)
+  SHALL be `stopped`, and the console's Stop SHALL turn an ending whose end steps have not begun
+  into `stopped`, with 077
   FR-020's words, `rested` false and only the cooler off once the run has ended: so the console's
   Stop and the plan's own stop together end the plan `stopped` in either order. Once the end steps
   have begun the reason already set stays, as 077 FR-020 says. This changes 077 FR-042, which
   ends a `waiting`, `running` or `paused` plan `plan_stopped` whatever was marked (owner P1).
+  Whether the end steps have begun SHALL be kept in memory only, set as they begin and for a plan
+  restored while `resting`; the plan file gains no key.
 - **FR-008**: `Plan::start` on an `ended` plan SHALL start with `rest_at_end` true; on a `ready`
   plan it keeps the choice. This changes 077 FR-038, where only "a list set on an `ended` plan
   SHALL start with it true again" (owner P2).
@@ -627,12 +731,12 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
   was stopped: the plan counted it and went on.`, before the end steps go on. This adds a kind to
   077 FR-018's alerts (owner T1).
 - **FR-011**: A plan set not to rest whose cooler failed SHALL end with `The plan was set not to
-  rest the telescope: Track is off, and the telescope was not moved. Cap the tube before sunrise.
-  The cooler could not be turned off: <words>.`; with the cooler off the words stay 077 FR-023's
-  (D2 (a)).
+  rest the telescope: Track is off; the telescope was not moved. Cap the tube before sunrise. The
+  cooler could not be turned off: <words>.`, the plan's own stop's words for the same state; with
+  the cooler off the words stay 077 FR-023's (D2 (a)).
 - **FR-012**: README § An imaging plan SHALL say FR-007 to FR-010's rules, and its restart
-  paragraph SHALL say that a plan whose console Stop was pressed comes back ended with nothing
-  moved (077 FR-035; grade US11 #2).
+  paragraph SHALL say that a plan whose console Stop was saved comes back ending with nothing moved
+  and only the cooler turned off (077 FR-035; grade US11 #2).
 - **FR-013**: 077 FR-023's sentences for `night_end`, `refused` and `observer` and the rest due
   south, and 077 FR-035's `interrupted` restart coming up `ended`, SHALL stand as 077 wrote them,
   now pinned. The plan script SHALL take a rest azimuth (`Script::set_rest_az`) for the south.
@@ -680,8 +784,10 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 
 - **Push ending**: the plan's ending `pushed_away`: Track off, the cooler off, no rest, with words
   to cap the tube.
-- **End steps begun**: the plan has asked the first of its end steps; until then the console's Stop
-  turns the ending into `stopped`.
+- **End steps begun**: the plan has begun its end steps, kept in memory only; until then the
+  console's Stop turns the ending into `stopped`.
+- **Stop flag**: the console's Stop as the plan reads it before its lock is free: an atomic set
+  before the halt and read beside the mark.
 - **Run counted at 30 s**: a stopped run still not ended after the end steps' wait, counted as it
   stands and named in a `run_not_ended` alert.
 
@@ -689,12 +795,13 @@ run` (`--test console imaging_plan_docs::`), with the `lint` gate.
 
 ### Measurable Outcomes
 
-- **SC-001**: The console's Stop writes nothing before its halt begins, and the plan file holds the
-  mark once the Stop answers (US1-S1 to S3).
-- **SC-002**: While a plan is active, no page or client Abort reaches the camera; the run's own
-  abort does (US2-S1, S2).
-- **SC-003**: A push by hand ends the plan with no rest move, also after a restart and when the
-  plan is set not to rest (US3-S1 to S3).
+- **SC-001**: The console's Stop waits on no lock and writes nothing before its halt's first poll,
+  and the plan file holds the mark once the Stop answers (US1-S1 to S4).
+- **SC-002**: While a plan is active, no `POST /api/imaging/abort` reaches the camera, and the
+  stack's stop from the page or MCP is refused; the run's own abort still ends a frame (US2-S1, S2,
+  S4, S5).
+- **SC-003**: A push by hand ends the plan with no rest move, also after a restart, when the plan
+  is set not to rest, and when it is read during the end steps (US3-S1 to S3, S6).
 - **SC-004**: The console's Stop and the plan's own stop together end the plan `stopped` in either
   order (US4-S1, S2); last night's plan starts resting (US4-S3); every failure of the end steps is
   in the alert (US4-S4); a run that will not end is counted once and named (US4-S5).
@@ -718,12 +825,12 @@ US1:
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002]
-  concurrent_with: [US2, US3]
+  concurrent_with: [US3]
 US2:
   depends_on: []
   consumes: {}
-  implements: [FR-003, FR-004]
-  concurrent_with: [US1, US3, US4]
+  implements: [FR-003, FR-004, FR-022]
+  concurrent_with: [US3, US4]
 US3:
   depends_on: []
   consumes: {}
@@ -737,8 +844,8 @@ US4:
   concurrent_with: [US2]
 US5:
   depends_on: []
-  depends_on_merged: [US4]
-  consumes: {US4: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
+  depends_on_merged: [US2, US4]
+  consumes: {US2: [crates/finder/src/mcp/tools.rs::start_imaging_plan], US4: [crates/finder/src/imaging/plan.rs::Plan, crates/finder/src/imaging/plan/script.rs::Script]}
   implements: [FR-014, FR-015, FR-016, FR-017, FR-018, FR-019]
 US6:
   depends_on: []
@@ -747,7 +854,7 @@ US6:
 US7:
   depends_on: []
   depends_on_merged: [US1, US3, US4, US5]
-  consumes: {US1: [crates/finder/src/imaging/plan.rs::observer_stop], US3: [crates/finder/src/imaging/plan.rs::EndPlan], US4: [crates/finder/src/imaging/plan/store.rs::Ending], US5: [crates/finder/src/imaging/plan.rs::start_refusal, crates/finder/src/imaging/plan/script.rs::Script]}
+  consumes: {US1: [crates/finder/src/imaging/plan.rs::observer_stop], US3: [crates/finder/src/imaging/plan.rs::EndPlan], US4: [crates/finder/src/imaging/plan.rs::begun], US5: [crates/finder/src/imaging/plan.rs::start_refusal, crates/finder/src/imaging/plan/script.rs::Script]}
   implements: [FR-021]
 ```
 
@@ -756,28 +863,34 @@ US7). The graph opts in to Ergane 272 (D-086): every edge carries the code it na
 
 The safety stories come first and build at once. US4 follows US1 and US3: it rewrites the mark US1
 makes (`Plan::observer_stop`'s marking) and the end steps' plan US3 extends (`EndPlan`). US5 follows
-US4: its `Plan::start_refusal` is drawn from `Plan::start` as US4 leaves it, and it adds to the
-plan script US4 extends. US7 documents the plan module after every story that writes it. US6
+US4 and US2: its `Plan::start_refusal` is drawn from `Plan::start` as US4 leaves it, it adds to the
+plan script US4 extends, and it rewrites the bodies of the plan's MCP tools whose descriptions US2
+rewrites (`start_imaging_plan` among them). US7 documents the plan module after every story that writes it. US6
 writes only landed tests no other story writes, so it builds at once.
 
 Pairs that build side by side and write one file declare `concurrent_with` both ways; plan.md §
 Refinement Record gives the later story's write `disposition: concurrent`:
 
 - **US1 and US3**, `crates/finder/src/imaging/plan.rs`: US1 adds `observer_stop` beside
-  `observer_stopped` (`crates/finder/src/imaging/plan.rs:769-778`); US3 changes the ending rule's
-  branch in the loop, `begin_ending`, `EndPlan`, `RestOutcome` and the ending's words
-  (`crates/finder/src/imaging/plan.rs:439-451`, `crates/finder/src/imaging/plan.rs:1416-1427`,
-  `crates/finder/src/imaging/plan.rs:1474-1479`, `crates/finder/src/imaging/plan.rs:1620-1691`), at
-  least 300 lines apart (plan.md § Plan traps 6).
-- **US1 and US2**, `crates/finder/tests/motion/main.rs`: one `mod` line each, `imaging_plan_abort`
-  before `imaging_plan` and `imaging_plan_stop_first` after `imaging_plan_kept`, three lines apart.
-- **US2 with US3 and with US4**, `crates/finder/README.md`: US2 writes § API's rows
-  (`crates/finder/README.md:492`, `crates/finder/README.md:519-521`) and § One holder
+  `observer_stopped` (`crates/finder/src/imaging/plan.rs:769-778`) and reads its flag in `Plan`,
+  `Plan::start`, the task's `stopped` and `finish_requested` and `record_end`'s mark
+  (`crates/finder/src/imaging/plan.rs:1007-1030`, `crates/finder/src/imaging/plan.rs:1583-1587`);
+  US3 changes the ending rule's branch in the loop, `begin_ending`, the end steps' wait,
+  `EndPlan`, `RestOutcome` and the ending's words (`crates/finder/src/imaging/plan.rs:439-451`,
+  `crates/finder/src/imaging/plan.rs:1416-1427`, `crates/finder/src/imaging/plan.rs:1474-1504`,
+  `crates/finder/src/imaging/plan.rs:1620-1691`): different functions, the nearest about 30 lines
+  apart (plan.md § Plan traps 6).
+- **US2 with US3 and with US4**, `crates/finder/README.md`: US2 writes § MCP clients' plan bullets
+  (`crates/finder/README.md:276-287`), § API's rows (`crates/finder/README.md:492`,
+  `crates/finder/README.md:510`, `crates/finder/README.md:519-521`) and § One holder
   (`crates/finder/README.md:1276`); US3 and US4 write § An imaging plan, from
   `crates/finder/README.md:2537` on, over 1,000 lines away.
 
-No other pair shares a file: US3 writes `crates/finder/tests/console/main.rs` and US4 after it;
-US5 adds its tests to landed files no other story writes; US6 writes only `rest.rs`,
+No other pair shares a file: US1 alone writes `crates/finder/tests/motion/main.rs`; US2 adds its
+tests to the 043 abort tests, which no other story writes; US3 writes
+`crates/finder/tests/console/main.rs` and US4 and US7 after it; US2 and US5 both write
+`crates/finder/src/mcp/tools.rs`, ordered by US5's edge; US5 adds its tests to landed files no
+other story writes; US6 writes only `rest.rs`,
 `motion/imaging_plan.rs`, `imaging_plan_guard.rs` and `imaging_plan_rule.rs`; US7 writes the plan
 module after every other writer of it. No story writes `crates/finder/web` or its `dist`.
 
