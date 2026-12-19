@@ -7,8 +7,8 @@ description: "Task list for 079-image-holds-the-imaging-plan: Image Holds the Im
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met (077 landed on 2026-12-18 with its
   079 amendment; this trio was re-anchored on `main` at 807a6c19 on 2026-12-19);
-- the owner decisions and owner approval 1 in spec.md are answered: met for L1 to L3, D3 to D12
-  and approval 1 (2026-12-14); not met for D13 and US4's builder (open, 2026-12-19);
+- the owner decisions and owner approval 1 in spec.md are answered: met (2026-12-14; D13 (b) on
+  2026-12-19); the builder is not a flip gate: the seat sets the persona lines before dispatch;
 - cynical review round 1, folded: met (2026-12-14); the narrow round on the rest choice across
   this spec and 077's amendment, folded: met (2026-12-14); the narrow round at the re-anchor
   (review round 2), folded: met (2026-12-19);

@@ -506,17 +506,17 @@ run or probed.
     only with a night, FR-012); and the interrupted ending ends `Cap the tube.`. Alerts are
     appended and never removed, across a list set again and a new start, until the list is
     cleared (`crates/finder/src/imaging/plan.rs:680-692`, `crates/finder/src/imaging/plan.rs:722-725`).
-    D13, recommended (b) and open, has 092's Start drop the carried alerts, so `Alerts` holds
-    tonight's alone; until then, or under (a), it shows earlier nights' alerts after tonight's,
-    newest first.
+    D13 (b), the owner's answer (2026-12-19), has 092's Start drop the carried alerts, so
+    `Alerts` holds tonight's alone once 092 lands; until then it also shows earlier nights' alerts
+    after tonight's, newest first.
 14. **No radio inputs.** The share is three `aria-pressed` buttons, as the Step group's: the page
     draws no native radio, and Chromium rings an unchecked one in grey under night mode's dark
     colour scheme (`crates/finder/web/src/index.css:67`), which the night check counts.
 15. **The alerts the state line already says.** 077 adds a `plan_ended` alert at every ending, a
     `rest_failed` after a failed rest and a `restarted` for an interrupted plan, and the paused
     state line is the last `plan_paused` alert. `Alerts` leaves out every alert whose message the
-    state line includes, so `Cap the tube before sunrise.` shows once per night (FR-017; within
-    one night under D13 (a)). Every other alert, `waiting_for_track` (`Track ended on <name>: the
+    state line includes, so `Cap the tube before sunrise.` shows once per night (FR-017; with 092's
+    Start dropping the carried alerts, D13 (b)). Every other alert, `waiting_for_track` (`Track ended on <name>: the
     run waits for Track. ...`, `crates/finder/src/imaging/plan.rs:1141-1146`) and a second
     `focus_pause` after a restart included, shows by its message: never filter `Alerts` by kind.
 16. **The rest choice is drawn once.** US1 builds `RestChoice` (FR-022, US1-S12): the checkbox,
@@ -576,8 +576,8 @@ changes:
   409's words as it shows any refusal (Edge Cases, Track while a plan runs).
 - **G1 and P1** (the Stop's order of halt and save; the two stops together ending `stopped`)
   change nothing the page sends or reads.
-- **D13 (b)**, if the owner takes it, lands in 092 (Start drops the carried alerts); this trio
-  changes nothing for it beyond plan.md § Plan traps 13.
+- **D13 (b)**, the owner's answer (2026-12-19), lands in 092 (Start drops the carried alerts);
+  this trio changes nothing for it beyond plan.md § Plan traps 13 and 15.
 
 ## Builders
 
@@ -591,7 +591,9 @@ Scored on the five factors (the owner, 2026-12-05):
 | US4 | 44 % | none; the Add form's words and request shape | 0 | none (US1's block, which no story beside it writes) | none | Ergo | the owner's call (D6 predates the split) |
 
 US1 builds alone on Sol; then US3 on Sol, US2 on Ergo and US4 build at once (one Sol lease). The
-Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14); so is US4's builder.
+Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14). The builder is not a flip
+gate: the owner has not named this weekend's builder, and the seat sets the persona lines before
+dispatch (US2 keeps its `ergo-implementer` line until then; US4 has none).
 
 ## Prerequisites before this spec is flipped to `ready`
 
@@ -600,9 +602,10 @@ Sol-only list (US1, US3) is the owner's call (D6, agreed 2026-12-14); so is US4'
    is re-anchored on it: every cite re-read, the fixtures and types checked against 077's code and
    tests (trap 13). Met: 077 landed on 2026-12-18 with the amendment (#605), and this trio was
    re-anchored on `main` at 807a6c19 on 2026-12-19.
-2. The owner answers every decision and approval in spec.md: met for L1 to L3, D3 to D12 and
-   approval 1 (2026-12-14, the reading of their D4 and D5 notes and D10 to D12 included); not met
-   for D13 (raised 2026-12-19 by review round 2, open) and US4's builder (§ Builders).
+2. The owner answers every decision and approval in spec.md: met (L1 to L3, D3 to D12 and
+   approval 1 on 2026-12-14, the reading of their D4 and D5 notes and D10 to D12 included; D13 (b)
+   on 2026-12-19). The builder is not a flip gate: the seat sets the persona lines before dispatch
+   (§ Builders).
 3. Cynical review round 1 (Lenses B and C), folded: met (2026-12-14; 2 blockers, 6 major, 27
    minor, every one folded). The narrow round on the rest choice across this spec and 077's
    amendment (the owner, decisions doc E3), folded: met (2026-12-14; 2 blockers, 5 major, 12
@@ -623,7 +626,8 @@ every such spec is in `depends_on_landed`). Later stories of this spec that writ
 earlier one wrote follow it through their `depends_on_merged` edges (US4 writes US1's block, US3
 US1's `ImagingPage.tsx` and `ImagingRunBlock.tsx`). US2, US3 and US4 build side by side and write
 no file in common. Every choice the record rests on is an owner decision or approval in spec.md:
-all answered on 2026-12-14 but D13 (open) and US4's builder.
+all answered (2026-12-14; D13 on 2026-12-19). The builders are not a flip gate: the seat sets
+them before dispatch.
 
 ```yaml
 version: 1

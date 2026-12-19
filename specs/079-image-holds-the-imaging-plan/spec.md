@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["042-imaging-run-page-and-mcp", "062-console-keeps-a-setup-checklist", "063-console-pages-share-a-frame", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "072-console-tracks-here-and-serves-the-stack", "075-focus-knows-tonights-optics", "077-imaging-plan-runs-the-night"]
 ---
 <!--
@@ -25,7 +25,9 @@ evening: L3 (tables), D3, D6, D7, D8 and approval 1 as recommended; D4 and D5 by
 end, and its stop asks whether still to rest only when that choice is on), which add two keys and
 a route to D3's 077 amendment; L1 and L2 were drafted to (a) and (c). He agreed all of these, and
 the reading of his two notes (doc row D9), later that evening; and a narrow review of the rest
-change across this spec and the 077 amendment before either merges (doc row E3).
+change across this spec and the 077 amendment before either merges (doc row E3). Re-anchored on
+077's landed code, with review round 2 folded (US4 split from US1, D13 raised and answered (b)),
+and flipped to `ready` on 2026-12-19 at the owner's word, on `main` at 807a6c19.
 -->
 # Feature Specification: Image Holds the Imaging Plan
 
@@ -187,7 +189,8 @@ while it runs, the plan's own stop, and what a console restart left. Alerts to t
 
 L1 to L3 and D3 to D12 were answered on 2026-12-14 in the Claude Doc "Imaging plan page spec 079
 decisions", D10 to D12 (raised that evening by the narrow review of the rest choice, the owner's
-E3) included. D13, raised on 2026-12-19 by the review at the re-anchor (round 2), is open. Each
+E3) included. D13, raised on 2026-12-19 by the review at the re-anchor (round 2), was answered the
+same day. Each
 keeps the recommendation it was asked with, then the answer.
 
 1. **L1: where does the plan live on Image when no plan has started?** (US1; FR-003.) (a) **One
@@ -299,8 +302,7 @@ keeps the recommendation it was asked with, then the answer.
     `started_at` key in the view (092 or a follow-up) and FR-017 keeping only alerts at or after
     it; a time window on the page alone fails, since an interrupted ending is stamped at the
     restart, at any hour (`crates/finder/src/imaging/plan.rs:585-605`). **Recommendation: (b)**; it
-    lands in 092, which the seat amends. Under (a), "shows once" (plan.md § Plan traps 15) holds
-    within one night. **Owner's answer: open.**
+    lands in 092, which the seat amends. **Owner's answer (2026-12-19): (b).**
 
 ## Owner approvals
 
@@ -1022,4 +1024,5 @@ the second without writing `ImagingPlanBlock.tsx`, which US4 alone writes after 
 plan.md § Plan traps 3); US1 exports `NumberField` from `ImagingRunBlock.tsx`, which US3 then
 writes, and builds `RestChoice`, which US2 and US3 place. US1 writes the rig and its own fixtures;
 US2 and US3 each write their own fixture file, and US4 uses US1's. Builders: US1 and US3 on Sol,
-US2 on Ergo (D6, plan.md § Builders); US4's builder is the owner's call (D6 predates it).
+US2 on Ergo (D6, plan.md § Builders); US4's builder, like this weekend's for every story, is set
+by the seat before dispatch and is not a flip gate.
