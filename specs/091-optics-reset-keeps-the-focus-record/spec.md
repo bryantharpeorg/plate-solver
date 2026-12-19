@@ -521,10 +521,14 @@ press loses the last session's focus record. **Independent Test**:
 
 ```yaml
 US1:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006]
 ```
+
+Builder (the owner, 2026-12-19, "sonnet for everything"): every story carries `persona: sonnet-implementer`. This replaces the trio's earlier notes that no story carries a `persona:` line or that one story names Ergo.
+
 
 One story: width 1, longest chain 1, fan-out 1.0 as `ergane spec derive` reports a single story.
 The graph opts in to Ergane 272 (D-086): the story declares `consumes`, and it has no edge to
