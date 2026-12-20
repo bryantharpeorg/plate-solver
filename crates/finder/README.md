@@ -481,7 +481,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/solve` | Multipart: an `image` file or a `sample` name, and optionally `fov`, `fov_max_error`, `distortion`, `bin`, `sigma`, `stars`, `timeout_ms` (the `solve_image` flags). Answers a `SolveReport`. |
 | `GET /api/similar?id=M42&lat=&lon=&time=` | Objects like `id`, best first. With `lat`/`lon` (degrees, east positive) and optional Unix `time`, each has its altitude and whether it is up. |
 | `GET /api/session` | One shared observing session: `{site, min_alt_deg, target, pointing, time}`. |
-| `PUT /api/session` | JSON partial edit: `{site?, min_alt_deg?, dead_zone?, target?}` (`dead_zone`: 1 to 10, run-only). Answers the updated observing session. |
+| `PUT /api/session` | JSON partial edit: `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}` (`dead_zone`: 1 to 10, run-only; `centre_idle`: 2 to 12, run-only). Answers the updated observing session. |
 | `POST /api/track` | JSON `{"on":true}` or `{"on":false}`, with optional boolean `here` (default false); other fields are refused. `{"on":true,"here":true}` holds the J2000 place of the finder camera's latest live solve at once, whatever the selected target, with no GoTo; its Track `target` is a place (`id` `here`, `code` and `kind` `Place`, `"family":"star"`). It first refuses an active imaging run or a running GoTo, then applies the same mount, sync, site, Sun and pointability guards and refuses no live solve (including an uploaded frame) or one more than 5 console seconds old. A refusal changes nothing. With `on` false, `here` changes nothing. Answers 200 with the session; on refusal, 409 with a JSON `error`. Track on without `here` true while it follows a push by hand sends the telescope back to the target. Same-origin writes only. |
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
@@ -2381,7 +2381,7 @@ Track indication and the mount itself, especially after a lost link.
 | `solver_failing` | Three imaging frames in a row could not be solved. | Track on. | Check for cloud, dew and focus, then start again; call `stop` if finished. |
 | `save_failed` | The console could not save to its imaging folder or reserve room for the stack's save. | Track unchanged. | Check the disk and saved subs before starting again; call `stop` to rest the mount. |
 | `focus_timeout` | The focus pause was left unanswered for 15 minutes. | Track on. | Check focus and start again when ready, or call `stop`. |
-| `not_centred` | The target is still too far from the sensor's centre after three tries, or four solves in a row gave the relation an aim reading and measured no new aim point, or four gave it none. | Track on. | Check the aim point and exposure settings, then start again; call `stop` if finished. |
+| `not_centred` | The target is still too far from the sensor's centre after three tries, or four solves in a row gave the relation an aim reading and measured no new aim point, or four gave it none. The four is the session's `centre_idle`, 4 unless set. | Track on. | Check the aim point and exposure settings, then start again; call `stop` if finished. |
 | `subs_failing` | No sub was stacked for 10 minutes of stacking with failed subs. The message lists the reasons. | Track on. | Check the sky for cloud, dew or a tree, then start again; call `stop` if finished. |
 | `stack_failed` | The stack stopped with a failure whose words the message carries. | Track on. | Check the message and saved subs, then start again; call `stop` if finished. |
 
@@ -2405,6 +2405,9 @@ an aim reading and measure no new aim point, or four in a row that give it
 none. After the relation sets aside one of the run's own aim readings, the run
 makes no step and solves again until the relation replaces the aim point or
 holds one of its readings; a reading set aside before the run does not count.
+The four is the session's `centre_idle`: set it from 2 to 12 on Settings, with
+`PUT /api/session` or with MCP's `set_session`; a running run uses a new value
+from its next solve, and a restart restores 4.
 Ten minutes of stacking with failed subs and none stacked ends
 the run; a pause by the tracker and subs the console was too far behind to
 process (`behind` and `unprocessed`) do not count towards that failure rule.

@@ -10,8 +10,8 @@ screen) moves between its pages, and which pages it offers follows the session k
 
 Two more pages open from links:
 
-- **Settings** (`/settings`), from the top bar: minimum altitude, chart rotation, the scope node,
-  the imaging camera's sensor, recording and MCP;
+- **Settings** (`/settings`), from the top bar: minimum altitude, chart rotation, the imaging run's
+  centring limit, the scope node, the imaging camera's sensor, recording and MCP;
 - **Tools** (`/tools`), from Start or Settings once a scope node is paired: aligning the finder
   camera, focusing either camera, and testing the solver on still frames.
 
@@ -227,6 +227,7 @@ In order down the page:
 |---|---|
 | **Minimum altitude** | The lowest altitude GoTo and Track will point at, 0–80°, default 15°. |
 | **Chart rotation** | Turn the live chart and photos to match how the camera sits in its holder. |
+| **Centring** | How many solves in a row an imaging run's centring waits without getting nearer before it gives up, 2–12, default 4. Raise it when the finder camera is slow; a console restart sets it back to 4. |
 | **Scope node and camera** | Pair with a scope node (address, token) and set the finder camera's exposure, gain and detection threshold. Shows Connected or Disconnected, the camera model and stars per frame, and flags out-of-range values. |
 | **Imaging camera** | The imaging sensor's size and pixel pitch, used only by Track's longest-exposure readout. |
 | **Recording** | Record the night's star frames for later replay and, while recording, save three raw frames. |

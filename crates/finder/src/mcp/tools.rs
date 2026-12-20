@@ -215,6 +215,7 @@ struct SessionArguments {
     site: Option<SiteArguments>,
     min_alt_deg: Option<f64>,
     dead_zone: Option<f64>,
+    centre_idle: Option<u32>,
     target: Option<String>,
 }
 
@@ -992,6 +993,7 @@ impl Console {
                 site,
                 min_alt_deg,
                 dead_zone,
+                centre_idle,
                 target: _,
                 node,
                 camera_settings,
@@ -1001,6 +1003,7 @@ impl Console {
                 || site.is_some()
                 || min_alt_deg.is_some()
                 || dead_zone.is_some()
+                || centre_idle.is_some()
                 || node.is_some()
                 || camera_settings.is_some()
                 || chart_rotation_deg.is_some()
@@ -1017,7 +1020,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Change only the observing session's site, minimum altitude, target and the finder camera's dead zone (dead_zone, 1 to 10 times its noise, 3 unless set). The site cannot change while a mount is connected.",
+    #[tool(description = "Change only the observing session's site, minimum altitude, target, the finder camera's dead zone (dead_zone, 1 to 10 times its noise, 3 unless set) and how many solves in a row an imaging run's centring waits without getting nearer (centre_idle, 2 to 12, 4 unless set). The site cannot change while a mount is connected.",
         input_schema = rmcp::handler::server::common::schema_for_input::<SessionArguments>().expect("session schema"),
         output_schema = object_schema())]
     async fn set_session(&self, arguments: JsonObject) -> CallToolResult {
@@ -1032,6 +1035,7 @@ impl Console {
                 site,
                 min_alt_deg: _,
                 dead_zone: _,
+                centre_idle: _,
                 target: _,
                 node,
                 camera_settings,
@@ -1043,7 +1047,8 @@ impl Console {
                 || chart_rotation_deg.is_some()
             {
                 return Err(
-                    "set_session changes only site, min_alt_deg, dead_zone and target".to_owned(),
+                    "set_session changes only site, min_alt_deg, dead_zone, centre_idle and target"
+                        .to_owned(),
                 );
             }
             if site.is_some()
