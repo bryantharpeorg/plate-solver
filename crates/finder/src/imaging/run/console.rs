@@ -576,6 +576,10 @@ impl SolveSteps for ConsoleSolver {
             })
         })
     }
+
+    fn idle_limit(&self) -> u32 {
+        self.state.session().centre_idle()
+    }
 }
 
 struct ConsoleFocus {

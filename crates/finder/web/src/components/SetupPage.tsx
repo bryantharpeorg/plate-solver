@@ -21,8 +21,10 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
   const { live } = useLive(session);
   const [minAlt, setMinAlt] = useState("15");
   const [rotation, setRotation] = useState("");
+  const [centring, setCentring] = useState("4");
   const [altMessage, setAltMessage] = useState<string | null>(null);
   const [rotationMessage, setRotationMessage] = useState<string | null>(null);
+  const [centringMessage, setCentringMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => setMinAlt(String(session.min_alt_deg ?? 15)), [session.min_alt_deg]);
@@ -30,6 +32,8 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
     () => setRotation(session.chart_rotation_deg != null ? String(session.chart_rotation_deg) : ""),
     [session.chart_rotation_deg],
   );
+
+  useEffect(() => setCentring(String(session.centre_idle ?? 4)), [session.centre_idle]);
 
   const save = async (edit: SessionEdit, message: string, tell: (message: string) => void) => {
     setSaving(true);
@@ -63,6 +67,15 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
       return;
     }
     void save({ chart_rotation_deg: value }, "Chart rotation saved.", setRotationMessage);
+  };
+
+  const saveCentring = () => {
+    const value = Number(centring);
+    if (!centring.trim() || !Number.isInteger(value) || value < 2 || value > 12) {
+      setCentringMessage("Centring limit must be a whole number from 2 to 12.");
+      return;
+    }
+    void save({ centre_idle: value }, "Centring limit saved.", setCentringMessage);
   };
 
   return (
@@ -151,6 +164,41 @@ export function SetupPage({ session, put, onBack, onTools, onChange, mcp }: Prop
           )}
           <button type="submit" className="button button-primary" disabled={saving}>
             Save chart rotation
+          </button>
+        </form>
+      </section>
+
+      <section aria-labelledby="setup-centring-title" className="space-y-3">
+        <h2 id="setup-centring-title" className="section-title">
+          Centring
+        </h2>
+        <form
+          className="space-y-3 border-y border-rule py-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveCentring();
+          }}
+        >
+          <div className="max-w-[12rem]">
+            <Field
+              label="Centring gives up after"
+              unit="solves"
+              value={centring}
+              onChange={setCentring}
+              placeholder="4"
+            />
+          </div>
+          <p className="quiet">
+            An imaging run gives up centring after this many solves in a row that bring it no nearer. Raise it if runs
+            give up while the finder camera is slow. Allowed: 2–12; a console restart sets it back to 4.
+          </p>
+          {centringMessage && (
+            <p role="status" className="text-[0.9375rem] text-ink">
+              {centringMessage}
+            </p>
+          )}
+          <button type="submit" className="button button-primary" disabled={saving}>
+            Save centring limit
           </button>
         </form>
       </section>

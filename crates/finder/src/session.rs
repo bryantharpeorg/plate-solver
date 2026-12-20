@@ -606,6 +606,9 @@ pub struct SessionEdit {
     /// Run-only finder camera noise multiple, from 1 to 10; null is invalid.
     #[serde(default, deserialize_with = "present_number")]
     pub dead_zone: Option<f64>,
+    /// Run-only centring idle limit, a whole number from 2 to 12; null is invalid.
+    #[serde(default, deserialize_with = "present_number")]
+    pub centre_idle: Option<f64>,
     /// A catalog id, or explicit null to clear the target.
     #[serde(default, deserialize_with = "present_nullable")]
     pub target: Option<Option<String>>,
@@ -862,6 +865,9 @@ pub struct SessionView {
     /// Run-only finder camera noise multiple, absent at its default of 3.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dead_zone: Option<f64>,
+    /// Run-only centring idle limit, absent at its default of 4.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub centre_idle: Option<u32>,
     /// The resolved canonical catalog object, if selected; a planet where it
     /// stands at this read's time (060).
     pub target: Option<Target>,
@@ -913,6 +919,8 @@ struct Values {
     min_alt_deg: f64,
     /// Run-only noise multiple: never written to session.json.
     dead_zone: f64,
+    /// Run-only: never written to session.json.
+    centre_idle: u32,
     target: Option<&'static Target>,
     pointing: Option<Pointing>,
     node: Option<NodeSettings>,
@@ -963,6 +971,7 @@ impl Default for Values {
             site: None,
             min_alt_deg: 15.0,
             dead_zone: tracking::DEAD_ZONE,
+            centre_idle: crate::imaging::run::CENTRE_IDLE,
             target: None,
             pointing: None,
             node: None,
@@ -1061,6 +1070,8 @@ impl Values {
             site: self.site,
             min_alt_deg: self.min_alt_deg,
             dead_zone: (self.dead_zone != tracking::DEAD_ZONE).then_some(self.dead_zone),
+            centre_idle: (self.centre_idle != crate::imaging::run::CENTRE_IDLE)
+                .then_some(self.centre_idle),
             target: self.target.map(|target| target.at(time)),
             pointing: self.pointing.clone().map(|pointing| LatestPointing {
                 up_deg: self.site.and_then(|site| {
@@ -2534,6 +2545,12 @@ impl Session {
         self.values.lock().expect("observing session").held
     }
 
+    /// The run's centring idle limit (093 FR-008): how many solves in a row its centring
+    /// waits without getting nearer, from 2 to 12, 4 unless set.
+    pub fn centre_idle(&self) -> u32 {
+        self.values.lock().expect("observing session").centre_idle
+    }
+
     /// Validate the entire edit and persist it before changing any field.
     /// A new minimum altitude also reaches a running tracker, so raising it above
     /// the target ends tracking as `too_low` on the tracker's next check (FR-007).
@@ -2656,6 +2673,13 @@ impl Values {
                 ));
             }
         }
+        if let Some(limit) = edit.centre_idle {
+            if !(limit.is_finite() && limit.fract() == 0.0 && (2.0..=12.0).contains(&limit)) {
+                return Err(SessionError::Invalid(
+                    "centre_idle must be a whole number from 2 to 12".into(),
+                ));
+            }
+        }
         if let Some(Some(rotation)) = edit.chart_rotation_deg {
             if !rotation.is_finite() {
                 return Err(SessionError::Invalid(
@@ -2685,6 +2709,9 @@ impl Values {
         }
         if let Some(multiple) = edit.dead_zone {
             next.dead_zone = multiple;
+        }
+        if let Some(limit) = edit.centre_idle {
+            next.centre_idle = limit as u32;
         }
         if let Some(target) = target {
             next.target = target;
@@ -2865,6 +2892,7 @@ fn read_state(path: &Path) -> io::Result<Values> {
             site: Some(stored.site),
             min_alt_deg: Some(stored.min_alt_deg),
             dead_zone: None,
+            centre_idle: None,
             target: Some(stored.target),
             chart_rotation_deg: Some(stored.chart_rotation_deg),
             node: stored.node.map(|node| {

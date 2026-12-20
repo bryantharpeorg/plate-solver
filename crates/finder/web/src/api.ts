@@ -1257,6 +1257,8 @@ export interface ObservingSession {
   mount?: SessionMount;
   site: SessionSite | null;
   min_alt_deg?: number;
+  /** The run's centring idle limit, omitted at its default of 4 (093). */
+  centre_idle?: number;
   target?: Target | null;
   pointing?: SessionPointing | null;
   time?: number;

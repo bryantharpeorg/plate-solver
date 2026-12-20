@@ -392,6 +392,12 @@ pub trait SolveSteps: Send + Sync {
         frame: &FrameRef,
         target: &RunTarget,
     ) -> StepFuture<'_, Result<Centre, Failure>>;
+    /// How many solves in a row the centring waits without getting nearer, for each of
+    /// its two counts; asked after every solve, so a change reaches a running run (093
+    /// FR-009).
+    fn idle_limit(&self) -> u32 {
+        CENTRE_IDLE
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -416,7 +422,8 @@ pub trait StackSteps: Send + Sync {
 
 /// The five parts. The five traits and this struct are complete from US12: no later
 /// story or spec adds a method or a field, because the script implements them all, but
-/// `MountSteps::centre` (057), whose default makes no step.
+/// `MountSteps::centre` (057), whose default makes no step, and `SolveSteps::idle_limit`
+/// (093), whose default is `CENTRE_IDLE`.
 #[derive(Clone)]
 pub struct Steps {
     pub mount: Arc<dyn MountSteps>,
@@ -1356,7 +1363,8 @@ impl RunTask {
                     idle += 1;
                     blank = 0;
                 }
-                if idle < CENTRE_IDLE && blank < CENTRE_IDLE {
+                let limit = self.steps.solver.idle_limit();
+                if idle < limit && blank < limit {
                     self.set_state("centring")?;
                     continue;
                 }
@@ -1580,7 +1588,8 @@ pub const SOLVE_TRIES: u32 = 3;
 pub const CENTRE_TRIES: u32 = 3;
 /// Solves in a row, outside the tolerance, that may measure no new aim point and make
 /// no try: it bounds those that gave the relation an aim reading, and, apart, those
-/// that gave it none (093 FR-005).
+/// that gave it none (093 FR-005). This is the default: the observing session's
+/// `centre_idle` sets the limit a run reads after each solve (093 FR-008, FR-009).
 pub const CENTRE_IDLE: u32 = 4;
 /// How long a focus pause may last.
 pub const FOCUS_PAUSE_LIMIT: Duration = Duration::from_secs(900);

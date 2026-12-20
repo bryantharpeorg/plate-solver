@@ -7,6 +7,7 @@ export interface SessionEdit {
   imaging_camera?: ObservingSession["imaging_camera"] | null;
   site?: SessionSite | null;
   min_alt_deg?: number;
+  centre_idle?: number;
   target?: string | null;
   chart_rotation_deg?: number | null;
 }
@@ -30,6 +31,7 @@ async function request(init?: RequestInit): Promise<ObservingSession> {
   return {
     site: body?.site ?? null,
     min_alt_deg: body?.min_alt_deg,
+    ...(body?.centre_idle != null && { centre_idle: body.centre_idle }),
     target: body?.target ?? null,
     ...(body?.session_kind != null && { session_kind: body.session_kind }),
     ...(body?.pointing !== undefined && { pointing: body.pointing }),

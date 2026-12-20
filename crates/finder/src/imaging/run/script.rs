@@ -11,7 +11,7 @@ use tokio::sync::Notify;
 use super::{
     By, Centre, Ending, Failure, FocusCheck, FocusSteps, FrameRef, FrameSteps, MountState,
     MountSteps, Reading, RunTarget, SolveSteps, StackProgress, StackSteps, StepFuture, Steps, Unit,
-    Verdict,
+    Verdict, CENTRE_IDLE,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,6 +43,7 @@ struct Inner {
     frames: VecDeque<Result<FrameRef, Failure>>,
     focus: VecDeque<Result<FocusCheck, Failure>>,
     solves: VecDeque<Result<Centre, Failure>>,
+    idle_limit: u32,
     next_frame: u64,
     unsteady: u32,
     repoint_failure: Option<Failure>,
@@ -69,6 +70,7 @@ impl Script {
                 frames: VecDeque::new(),
                 focus: VecDeque::new(),
                 solves: VecDeque::new(),
+                idle_limit: CENTRE_IDLE,
                 next_frame: 1,
                 unsteady: 0,
                 repoint_failure: None,
@@ -121,6 +123,11 @@ impl Script {
     /// Queue the next solve's answer.
     pub fn push_solve(&self, answer: Result<Centre, Failure>) {
         self.inner.lock().unwrap().solves.push_back(answer);
+    }
+
+    /// The idle limit the solver part answers from now on; 4 until set.
+    pub fn set_idle_limit(&self, n: u32) {
+        self.inner.lock().unwrap().idle_limit = n;
     }
 
     /// Make the next n calls of `steady_between` answer false.
@@ -365,6 +372,11 @@ impl SolveSteps for Script {
                     reading: Reading::Held,
                 }))
         })
+    }
+
+    /// Records no call: tests compare the script's whole call list.
+    fn idle_limit(&self) -> u32 {
+        self.inner.lock().unwrap().idle_limit
     }
 }
 
