@@ -560,28 +560,101 @@ impl Kept {
     }
 
     /// Keep the earlier part out of use until restored or replaced by another
-    /// night (075 FR-012, FR-014), writing the mark with the record.
-    pub fn set_aside_earlier(&mut self) {
+    /// night (075 FR-012, FR-014), writing the mark with the record. A tonight
+    /// part whose night began more than 12 hours before `now` is a past night
+    /// and joins the earlier part first, as the next settled reading would
+    /// join it (091 FR-005); the mark is then held exactly while an earlier
+    /// part is. Before the camera is described this does nothing.
+    pub fn set_aside_earlier(&mut self, now: f64) {
         if self.camera.is_none() {
             return;
         }
-        self.earlier_set_aside = self.earlier.is_some() || self.tonight.is_some();
+        self.join_past_night(now);
+        self.earlier_set_aside = self.earlier.is_some();
         self.save();
     }
 
     /// Bring the earlier part back into use after Keep or Start setup again
-    /// (075 FR-014). Tonight's part and the region are unchanged.
-    pub fn restore_earlier(&mut self) {
+    /// (075 FR-014). While the earlier part is set aside, a past night's
+    /// tonight part at `now` joins it first, replacing it whatever its size
+    /// (091 FR-003). Tonight's part and the region are otherwise unchanged.
+    /// Before the camera is described the same change is made to the file
+    /// (091 FR-003); with no mark nothing is changed or written.
+    pub fn restore_earlier(&mut self, now: f64) {
+        if self.camera.is_none() {
+            self.in_the_file(|file| file.restore_earlier(now));
+            return;
+        }
         if self.earlier_set_aside {
+            self.join_past_night(now);
             self.earlier_set_aside = false;
             self.save();
         }
     }
 
     /// Whether the earlier part is kept but judges nothing after Redo
-    /// (075 FR-012). Its size and time remain available through `record`.
+    /// (075 FR-012): the mark as held, whatever the time. Its size and time
+    /// remain available through `record`.
     pub fn earlier_set_aside(&self) -> bool {
         self.earlier_set_aside
+    }
+
+    /// Whether the earlier part, as `record` shows it at `now`, is set aside
+    /// (091 FR-006): the mark, and false while a past night sits in tonight's
+    /// place, since `record` then shows that night as the earlier part and it
+    /// is not set aside.
+    pub fn earlier_set_aside_at(&self, now: f64) -> bool {
+        self.earlier_set_aside && !self.past_night(now)
+    }
+
+    /// Whether tonight's part is a past night at `now`: its night began more
+    /// than `NIGHT_S` before.
+    fn past_night(&self, now: f64) -> bool {
+        self.tonight
+            .is_some_and(|(_, _, since, _)| now - since > NIGHT_S)
+    }
+
+    /// A past night's tonight part at `now` joins the earlier nights' part as
+    /// a settled reading would join it (033 FR-011, 054 FR-006, 075 FR-014):
+    /// it becomes the earlier part when there is none, when it is strictly the
+    /// smaller, or when the earlier part is set aside, whatever its size, and
+    /// then brings its altitude and clears the mark; tonight's part and its
+    /// altitude are dropped either way. True when anything changed; nothing is
+    /// written.
+    fn join_past_night(&mut self, now: f64) -> bool {
+        let Some((px, at, since, _)) = self.tonight else {
+            return false;
+        };
+        if now - since <= NIGHT_S {
+            return false;
+        }
+        if self.earlier_set_aside || self.earlier.is_none_or(|earlier| px < earlier.px) {
+            self.earlier = Some(Mark { px, at });
+            self.earlier_alt = self.tonight_alt;
+            self.earlier_set_aside = false;
+        }
+        self.tonight = None;
+        self.tonight_alt = None;
+        true
+    }
+
+    /// Make `change` to the file's own record while no camera is described
+    /// (091 FR-002): a `Kept` over the same path is described for the camera
+    /// the file names and the change made on it, which writes the file whole.
+    /// `self` stays undescribed; the camera's own `describe` later reads the
+    /// edited file. A file that is missing, unreadable or of another format is
+    /// left as it is.
+    fn in_the_file(&self, change: impl FnOnce(&mut Kept)) {
+        let Some(stored) = std::fs::read(&self.path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
+            .filter(|stored| stored.format == FORMAT)
+        else {
+            return;
+        };
+        let mut file = Kept::new(self.path.clone());
+        file.describe(stored.camera);
+        change(&mut file);
     }
 
     /// Keep a region in place of the last, and write the file (FR-008). Before
@@ -648,16 +721,8 @@ impl Kept {
             // A night that began more than 12 hours before this reading is
             // over: its record joins the earlier nights' if it is the smaller,
             // and a new night begins.
-            Some((kept_px, kept_at, since, _)) if at - since > NIGHT_S => {
-                if self.earlier_set_aside || self.earlier.is_none_or(|earlier| kept_px < earlier.px)
-                {
-                    self.earlier = Some(Mark {
-                        px: kept_px,
-                        at: kept_at,
-                    });
-                    self.earlier_alt = self.tonight_alt;
-                    self.earlier_set_aside = false;
-                }
+            Some((_, _, since, _)) if at - since > NIGHT_S => {
+                self.join_past_night(at);
                 self.tonight = Some((px, at, at, passed));
                 self.tonight_alt = alt_deg;
                 changed = true;
@@ -688,7 +753,8 @@ impl Kept {
     /// (FR-012, FR-013). Tonight's part is shown while its night began at most
     /// 12 hours ago, and carries its mark; a night past that counts with the
     /// earlier nights', of which the smaller is shown, and the mark is then
-    /// false. Reading never writes.
+    /// false. Beside a set-aside earlier part a past night is shown as the
+    /// earlier part whatever its size (091 FR-006). Reading never writes.
     pub fn record(&self, now: f64, scale: Option<f64>) -> RecordView {
         if self.foreign(scale) {
             return RecordView::default();
@@ -705,7 +771,7 @@ impl Kept {
                 tonight: None,
                 earlier: match tonight {
                     Some((px, at, ..)) => match self.earlier {
-                        Some(kept) if kept.px <= px => Some(kept),
+                        Some(kept) if kept.px <= px && !self.earlier_set_aside => Some(kept),
                         _ => Some(Mark { px, at }),
                     },
                     None => self.earlier,
@@ -717,14 +783,15 @@ impl Kept {
 
     /// What a reading is judged against at `now` (FR-009): tonight's part
     /// while its night began at most 12 hours ago, whether or not it is marked
-    /// as passed; the earlier nights' part only without tonight's; and none
-    /// with neither. A pass through focus still marks tonight's part
+    /// as passed; the earlier nights' part only without tonight's and while it
+    /// is not set aside at `now` (`earlier_set_aside_at`); and none with
+    /// neither. A pass through focus still marks tonight's part
     /// (062 FR-016) and no longer changes the reference.
     pub fn reference(&self, now: f64, scale: Option<f64>) -> Option<(f64, Of)> {
         let record = self.record(now, scale);
         match record.tonight {
             Some(tonight) => Some((tonight.px, Of::Tonight)),
-            None if !self.earlier_set_aside => {
+            None if !self.earlier_set_aside_at(now) => {
                 record.earlier.map(|earlier| (earlier.px, Of::Earlier))
             }
             None => None,
@@ -757,7 +824,7 @@ impl Kept {
                 tonight: None,
                 earlier: match tonight {
                     Some((px, ..)) => match self.earlier {
-                        Some(kept) if kept.px <= px => self.earlier_alt,
+                        Some(kept) if kept.px <= px && !self.earlier_set_aside => self.earlier_alt,
                         _ => self.tonight_alt,
                     },
                     None => self.earlier_alt,
@@ -782,56 +849,25 @@ impl Kept {
         self.foreign(scale).then_some(self.scale).flatten()
     }
 
-    /// The optics changed (075 FR-018): set aside the earlier part, forget
-    /// tonight's part and the kept region. With no camera described yet the
-    /// file itself is edited, since there is no state to hold it.
-    pub fn forget_tonight(&mut self) {
+    /// The optics changed (075 FR-018): forget tonight's part and the kept
+    /// region, and set aside the earlier part. A tonight part whose night began
+    /// more than 12 hours before `now` is a past night: it joins the earlier
+    /// part first, as the next settled reading would (091 FR-001), and is set
+    /// aside with it; a night begun at most 12 hours before is tonight's and
+    /// is forgotten. The mark is held exactly while an earlier part is. With no
+    /// camera described yet the same change is made to the file itself, since
+    /// there is no state to hold it (091 FR-002).
+    pub fn forget_tonight(&mut self, now: f64) {
         if self.camera.is_none() {
-            self.forget_tonight_in_the_file();
+            self.in_the_file(|file| file.forget_tonight(now));
             return;
         }
-        self.earlier_set_aside = self.earlier.is_some() || self.tonight.is_some();
+        self.join_past_night(now);
+        self.earlier_set_aside = self.earlier.is_some();
         self.tonight = None;
         self.tonight_alt = None;
         self.region = None;
         self.save();
-    }
-
-    /// The file's own form of `forget_tonight` (075 FR-018): the earlier part
-    /// stays, marked set aside; tonight's part and the region go; a record
-    /// with neither part left is dropped. Nothing is read before the file is.
-    fn forget_tonight_in_the_file(&self) {
-        let Ok(bytes) = std::fs::read(&self.path) else {
-            return;
-        };
-        let Ok(mut stored) = serde_json::from_slice::<Stored>(&bytes) else {
-            return;
-        };
-        if stored.format != FORMAT {
-            return;
-        }
-        stored.region = None;
-        stored.record = stored.record.and_then(|record| {
-            Some(StoredRecord {
-                arcsec_per_px: record.arcsec_per_px,
-                tonight: None,
-                earlier: Some(record.earlier?),
-                earlier_set_aside: true,
-                earlier_alt_deg: record.earlier_alt_deg,
-            })
-        });
-        let bytes = serde_json::to_vec(&stored).expect("the focus region's numbers are finite");
-        let part = self.path.with_extension("json.part");
-        let written: std::io::Result<()> = (|| {
-            if let Some(folder) = self.path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(&part, bytes)?;
-            std::fs::rename(&part, &self.path)
-        })();
-        if let Err(error) = written {
-            eprintln!("focus: could not write {}: {error}", self.path.display());
-        }
     }
 
     /// Write everything held to the file (FR-008, FR-014): the region and the

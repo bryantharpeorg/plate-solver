@@ -96,6 +96,7 @@ mod setup_kept;
 mod setup_kind;
 mod setup_live;
 mod setup_optics;
+mod setup_optics_kept;
 mod setup_set_aside;
 mod setup_solving;
 mod setup_solving_record;

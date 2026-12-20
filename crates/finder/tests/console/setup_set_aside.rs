@@ -489,7 +489,7 @@ fn the_next_night_replaces_a_set_aside_earlier_part_whatever_its_size() {
     kept.describe(camera());
     kept.note(2.4, EARLIER, None, false);
     kept.note(3.6, live::START, None, false);
-    kept.set_aside_earlier();
+    kept.set_aside_earlier(live::START);
     assert_eq!(kept.reference(live::START, None), Some((3.6, Of::Tonight)));
     let record = kept.record(live::START, None);
     assert_eq!(record.earlier.unwrap().px, 2.4);

@@ -608,16 +608,49 @@ pub struct Relation {
 
 impl Relation {
     /// Forget the held and set-aside aim readings, retaining the scale (062).
+    /// With no camera described the same change is made to `relation.json`
+    /// itself (091 FR-004).
     pub fn forget_readings(&mut self) {
         self.window.clear();
+        if self.camera.is_none() {
+            self.in_the_file(|stored| {
+                stored.readings.clear();
+                stored.set_aside.clear();
+            });
+            return;
+        }
         self.save();
     }
 
     /// Forget the kept imaging scale, retaining the focal length and the aim
-    /// readings (075 FR-018).
+    /// readings (075 FR-018). With no camera described the same change is made
+    /// to `relation.json` itself (091 FR-004).
     pub fn forget_scale(&mut self) {
         self.scale = None;
+        if self.camera.is_none() {
+            self.in_the_file(|stored| stored.scale = None);
+            return;
+        }
         self.save();
+    }
+
+    /// Make `change` to the file while no camera is described (091 FR-004):
+    /// the file is read whole, changed and written whole, its `format`,
+    /// `camera` and other parts as they were. A file that is missing,
+    /// unreadable or of another format is left as it is, and none is made. A
+    /// failed write is printed to standard error as `save` prints it.
+    fn in_the_file(&self, change: impl FnOnce(&mut Stored)) {
+        let Some(mut stored) = std::fs::read(&self.path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
+            .filter(|stored| stored.format == FORMAT)
+        else {
+            return;
+        };
+        change(&mut stored);
+        if let Err(error) = save(&self.path, &stored) {
+            eprintln!("could not save the imaging relation: {error}");
+        }
     }
 
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
