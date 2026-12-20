@@ -78,7 +78,8 @@ outside a pull request.
 
 ### A. Safe now
 
-Documentation-only pull requests against files the running epic does not write. No deletion.
+Documentation-only pull requests against files the running epic does not write (it writes
+`crates/finder/README.md`, `docs/console-tour.md` and `DESIGN.md`). No deletion.
 CI runs the tests that read these pages, so a pinned sentence that gets broken shows up red
 before anything merges. The maintainer reviews each as usual.
 
@@ -90,7 +91,7 @@ before anything merges. The maintainer reviews each as usual.
 | A4 | Remove the sky-survey paragraph from `docs/safety-and-security.md:118-120`. | The survey view was removed on 5 December (#539); the page now loads nothing from another host. | Low. Lines 1-92 of that page are pinned by three test files; this paragraph is not. |
 | A5 | Correct `ENVIRONMENT.md`. | It says 12 required checks (13 by branch protection, plus `lint` and `test` in the merge queue), that no SBOM runs (one runs on every pull request, `ci.yml:448`), that CI checks a committed page build (it does not), and it points at the root `proto/` and a `.cargo` pin that does not exist. | Low. No test reads it; `scripts/ci/e2e-eval.sh:12` only names it. It states what is enforced, so the maintainer should read the diff. |
 | A6 | Correct `PRODUCT.md` and link it from `docs/README.md`. | It says planets are out of scope (`:93`; they are built), that no field GoTo is on record (`:110-112`), that the page build is committed (`:11-13`) and that the Raspberry Pi 5 rig is planned (`:53-54`). Nothing links to it. | Low. No test reads it. |
-| A7 | Add the imaging plan to `docs/console-tour.md` (the Image page's block, and Track here) and to `docs/architecture.md` ("What happens when"). | The plan landed on 18 to 20 December (#610-#636) and neither page describes it. | Low. `console-tour.md` has one pinned phrase (`imaging_focus_star.rs:143-147`), `architecture.md` three (`imaging_plan_kept.rs:151-170`). |
+| A7 | Add the imaging plan to `docs/console-tour.md` (the Image page's block, and Track here) and to `docs/architecture.md` ("What happens when"). | The plan landed on 18 to 20 December (#610-#636) and neither page describes it. | Low, but wait for the epic on `console-tour.md`: its third story writes that page (`specs/093-reversal-and-doubted-aim/plan.md:96`). `console-tour.md` has one pinned phrase (`imaging_focus_star.rs:143-147`), `architecture.md` three (`imaging_plan_kept.rs:151-170`). |
 | A8 | Small fixes to `docs/README.md`: list the scheduler research note, and give the parity audit's date as the audit does (10-17). | Index gaps. | None. |
 | A9 | Label history as history. Add a short banner to `openspec/`, `docs/plans/` and `docs/research/` saying they are kept as records and that the guides win where they disagree. Fix the lines that are wrong today (`docs/research/2026-10-25-mcp-server.md:5` and `openspec/changes/feat-16-mcp/design.md:21` say MCP needs no token) and remove the private ones (`docs/research/2026-10-21-scope-node-runtime.md:1,48,70`: the laptop's model, a machine timing, the internet provider). | A reader takes these for current documentation. They cannot simply move: 19 spec files cite the imaging plan note, code comments cite the research notes, and the build system's rulebook cites `openspec/project.md` twice (`.specify/memory/constitution.md:18,36`). | Low. No test reads them. |
 | A10 | Take the machine details out of `bench/cedar-compare/README.md:112` (CPU model and thread count), and cut `docs/solver.md:126-145` back to what the benchmark's own README supports: about twice as fast on the median frame, about 40 times on the solve step. | The owner's rule keeps machine details out of documents. The 4×, 4.5×, 12×, 6× and 1.5× figures are in neither the benchmark's README nor its summary script. The new README already quotes only the median. | Low. Or keep the table and re-run the benchmark (C5). |
@@ -140,7 +141,7 @@ a heavy build on a machine that is busy building.
 | Pull requests #606 and #607, their branches and worktrees | Open drafts (specs 080 and 090). |
 | The held spec drafts: `specs/061-draft` with `probe/061`, and the three guided-session branches | Held by the maintainer, and local only: nothing on GitHub carries them. |
 | `reference-solutions/`, `fixtures/` | The test oracle, owned through `CODEOWNERS`. Two stale passages are noted for the maintainer: `reference-solutions/docs/README.md:3,41` still lists a removed copy, and `fixtures/scope-node/README.md:5,94-95` names the wrong camera and field of view. |
-| `GLOSSARY.md`, `DESIGN.md` at the root | 15 and 9 test files read them at these paths. `DESIGN.md` has four stale "Setup" lines (`:350,375,377,423`) that can be fixed in place. |
+| `GLOSSARY.md`, `DESIGN.md` at the root | 15 and 9 test files read them at these paths. `DESIGN.md` has four stale "Setup" lines (`:350,375,377,423`) that can be fixed in place once the epic, which also writes this file, has finished. |
 | `.specify/` | A stock scaffold, but `memory/constitution.md` is the rulebook the build system gives every agent (`ergane.yaml:172`). |
 | `docs/coverage.md`, `docs/quality.md`, `docs/audit-e2e-parity.md`, `scripts/` | Accurate, and CI and the scripts point at them. All 14 scripts are in use. |
 | Git history | It keeps folders deleted from the tree. Rewriting it would break 638 pull request links, the merge queue and every clone. Not recommended; the private notes say what is there. |
