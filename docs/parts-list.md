@@ -7,7 +7,7 @@ what to buy and what has been proven, and shows how the parts go together.
 | Build | For | Status | Parts, about |
 |---|---|---|---|
 | [Budget: GoTo and tracking](#budget-goto-and-tracking) | The live finder, push-to, GoTo and Track, for visual observing | Proven at the telescope, except GoTo: no GoTo on record on this rig | $255–320 |
-| [Imaging](#imaging) | Everything above, plus an imaging camera: focus aid, darks and flats, a live stack and one-button imaging runs. The console runs on the telescope. | Built, and at the telescope since 26 November 2026. No whole imaging run there yet. | $1,770–2,060, about half of it the imaging camera |
+| [Imaging](#imaging) | Everything above, plus an imaging camera: focus aid, darks and flats, a live stack and one-button imaging runs. The console runs on the telescope. | Built, and at the telescope since 26 November 2026, with whole imaging runs since 7 December. | $1,770–2,060, about half of it the imaging camera |
 
 **Prices** are rough US retail prices checked on 2026-11-21 (the guide scope's on 2026-11-29),
 rounded. Several came from search listings rather than a store page, and Raspberry Pi and SSD
@@ -68,9 +68,10 @@ Then put the software on the Pi with the [scope node manual](guide/scope-node.md
 
 ## Imaging
 
-<img src="images/console-stack.png" alt="The live stack on the Imaging page, on the simulator: 123 of 123 subs stacked, with the stacked picture of stars below the gains" width="360">
+<img src="images/console-stack.png" alt="The live stack on the Image page, on the simulator: 123 of 123 subs stacked, with the stacked picture of stars below the gains" width="360">
 
-*The Imaging page's live stack on `finder --simulate`. Its camera renders stars only.*
+*The Image page's live stack on `finder --simulate`, as it looked in November. Its camera
+renders stars only.*
 
 The imaging build moves both programs onto a Raspberry Pi 5 on the telescope. That keeps full
 imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
@@ -80,8 +81,11 @@ imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
 ([what it has done](hardware.md#raspberry-pi-5-rig)).
 
 - **Field-proven:** the finder camera behind its guide scope, GoTo, Track, focusing the imaging
-  camera, imaging solves on the Pi, and live stacks.
-- **Not yet at the telescope:** a whole imaging run, a paired phone, and the metal case.
+  camera, imaging solves on the Pi, live stacks, a paired phone, the metal case with the USB
+  Wi-Fi adapter, and, since 7 December, whole imaging runs. The longest so far stacked for
+  2 h 20 min.
+- **Not yet at the telescope:** the imaging plan, which works through several targets in one
+  night.
 - **Not built yet:**
   - the power-loss service;
   - the install tooling.
@@ -107,12 +111,12 @@ sub back before adding it, and the page shows the longest exposure that stays sh
 | Battery cell | Samsung 50E 21700, flat top, unprotected | $6–9 | For the X1208. |
 | SSD | An M.2 2280 NVMe SSD, 500 GB or more | $100–150 | The Pi boots from it, and frames go to it. A full ASI071 sub is about 32 MB. Fit it with the steps below. |
 | Case | Geekworm X1207-C1 metal case | $15 | For a Pi 5 with the X1208. |
-| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | In case the metal case weakens the Pi's own antenna, which held on 26 November before the case. Linux's own driver (`rtw88`) runs it on the Pi 5: it is detected and scans, but has not yet been the main link at the telescope. |
-| Finder camera | ZWO ASI120MM Mini | $180–200 | Mono, 1280 × 960, USB 2, through INDI. Behind the guide scope it sees 1.62° × 1.21° at 4.55″ per pixel, measured. |
+| Wi-Fi | TP-Link Archer T3U Plus USB adapter | $28–32 | In case the metal case weakens the Pi's own antenna, which held on 26 November before the case. Linux's own driver (`rtw88`) runs it on the Pi 5, and it has carried the traffic at the telescope since 29 November. |
+| Finder camera | ZWO ASI120MM Mini | $180–200 | Mono, 1280 × 960, USB 2, through INDI. Behind the guide scope it sees 1.62° × 1.21° at 4.55″ per pixel, measured. Since 7 December a 0.5× reducer (not priced) widens that to 2.61° at 7.34″ per pixel. |
 | Finder optic | SVBONY SV165, a 40 mm f/4 guide scope | $60–70 | Holds the camera at its focus, and slides into the telescope's finder shoe on its own foot. No separate holder is needed. |
-| Pattern database | A 1.6–1.85° database built from the Tycho catalog | free | The default 10–30° database is far too wide for this field. See the [console manual](guide/console.md#a-pattern-database-for-your-finder). |
-| Imaging camera | ZWO ASI071MC Pro, or any INDI camera that sends FITS | $900–1,000 | Cooled colour camera. Use a USB 3 cable: the one used so far linked at USB 2. |
-| 12 V power | A 12 V lithium pack for the mount and the camera's cooler | $220–260 | A Celestron PowerTank Lithium Pro was used. |
+| Pattern database | A 1.6–1.85° database built from the Tycho catalog, or a 2.6–3.8° one with the reducer | free | The default 10–30° database is far too wide for this field. See the [console manual](guide/console.md#a-pattern-database-for-your-finder). |
+| Imaging camera | ZWO ASI071MC Pro, or any INDI camera that sends FITS | $900–1,000 | Cooled colour camera. Use a USB 3 cable: the first one used linked at USB 2. |
+| 12 V power | A 12 V lithium pack for the mount and the camera's cooler | $220–260 | A Celestron PowerTank Lithium Pro was used. On 19 December a 538 Wh portable power station ran them instead. |
 | Pi power in the field | A 12 V to 5 V 5 A USB-C PD converter | $10–25 | Not chosen yet. It must offer 5 A over USB-C PD, or the Pi limits its USB ports. |
 
 **How it goes together:**

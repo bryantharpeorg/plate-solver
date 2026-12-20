@@ -20,7 +20,7 @@ finding (`repo-cleanup-audit-*.md`).
 | The README | Said a clean clone needs no Node (false since 5 December), and that no whole imaging run had happened at the telescope (false since 7 December). | Rewritten in this pull request. |
 | The branch list on GitHub | 146 branches. Five are in use. | `main`, the open pull requests' branches and the build system's live branches. |
 | The root folder | 14 folders and 16 files, among them stale `proto/` copies, a first-generation `openspec/` beside `specs/`, and four root documents with no explanation. | The same paths (tests and the build system read them), minus `proto/`, with every entry explained in the README's layout table and history labelled as history. |
-| The guides | The quick start and the console manual repeated the Node error (fixed in this pull request). The hardware page stops at 29 November. | Brought up to date. |
+| The guides | The quick start and the console manual repeated the Node error, and the hardware page and parts lists stopped at 29 November (all four fixed in this pull request). Other pages still lag. | Brought up to date. |
 | The screenshots | From 22 November, before the page was rearranged. | Retaken, and one real picture from the telescope if the maintainer wants it. |
 | The repository header | Shows as a fork of an older copy. | Detached, if the maintainer agrees (details in the private notes). |
 
@@ -33,8 +33,9 @@ finding (`repo-cleanup-audit-*.md`).
    built for this survey, so the clean-clone check is action C5.
 2. **The fork banner and what sits behind it.** GitHub shows this repository as a fork. The
    private notes say why that matters and give two ways to end it (action B3).
-3. **Status pages that contradict the README.** `docs/hardware.md:18,131` and
-   `docs/parts-list.md:10,84` say no whole imaging run has happened (action A3).
+3. **Status pages that contradict the README.** `docs/hardware.md` and `docs/parts-list.md`
+   said no whole imaging run had happened. Both are brought up to 19 December in this pull
+   request (action A3).
 4. **The branch list.** 141 of 146 branches are finished or abandoned work (actions B1, C2,
    C3).
 5. **The screenshots.** The caption now says they are old; new ones need a build (action C6).
@@ -88,7 +89,7 @@ before anything merges. The maintainer reviews each as usual.
 |---|---|---|---|
 | A1 | Merge this pull request's README. | The old one was wrong about the first run, the status, the test counts (said about 1,400, 590 and 30; the source has 2,171, about 721 and 73) and the required checks (said 14; branch protection requires 13 and the merge queue 2 more). Two tests read the root README (`crates/finder/tests/console/pairing_docs.rs:110-117`, `tests/mcp/imaging_plan.rs:582-594`); their three sentences and the "54 tools" count are kept. | Low. The field notes quote the night logs, which are not public; the maintainer should read that section before it merges. |
 | A2 | **Done in this pull request.** The first run in `docs/guide/quick-start.md` and `docs/guide/console.md`: build the page with Node first; samples are on Tools, not the start screen. | See blocker 1. `crates/finder/README.md:413-419` already said it correctly. | Low. `quick-start.md` and `console.md` are read by `imaging_plan.rs` (the tool count) and `pairing_docs.rs` (seven sentences in `console.md`); those lines are untouched. |
-| A3 | Bring `docs/hardware.md` and `docs/parts-list.md` up to 19 December. | They say no whole imaging run yet (`hardware.md:18,131`, `parts-list.md:10,84`); the night logs record whole runs on 7 and 15 December. Three lines are wrong as written: `hardware.md:118` (the focus figure is in arcseconds, not pixels), `:132` (only one set of darks failed the check) and `:131` (the fix was a later spec). Both pages call the Image page "Imaging". | Low. `hardware.md` has one pinned sentence (`crates/scope-node/tests/firmware_note.rs:80-83`). |
+| A3 | **Done in this pull request.** `docs/hardware.md` and `docs/parts-list.md` brought up to 19 December. | They said no whole imaging run yet; the night logs record whole runs on 7 and 15 December. Three lines were wrong as written: the focus figure of 26 November is in arcseconds, not pixels; only one set of darks failed the check; and the fix for the cropped camera was a later spec. Both pages called the Image page "Imaging". Still open: `docs/field/2026-11-13-first-light.md:67` puts the memory card's failure on the wrong night. | Low. `hardware.md` has one pinned sentence (`crates/scope-node/tests/firmware_note.rs:80-83`), untouched. The new figures come from the night logs; the maintainer should read them as the person who was there. |
 | A4 | Remove the sky-survey paragraph from `docs/safety-and-security.md:118-120`. | The survey view was removed on 5 December (#539); the page now loads nothing from another host. | Low. Lines 1-92 of that page are pinned by three test files; this paragraph is not. |
 | A5 | Correct `ENVIRONMENT.md`. | It says 12 required checks (13 by branch protection, plus `lint` and `test` in the merge queue), that no SBOM runs (one runs on every pull request, `ci.yml:448`), that CI checks a committed page build (it does not), and it points at the root `proto/` and a `.cargo` pin that does not exist. | Low. No test reads it; `scripts/ci/e2e-eval.sh:12` only names it. It states what is enforced, so the maintainer should read the diff. |
 | A6 | Correct `PRODUCT.md` and link it from `docs/README.md`. | It says planets are out of scope (`:93`; they are built), that no field GoTo is on record (`:110-112`), that the page build is committed (`:11-13`) and that the Raspberry Pi 5 rig is planned (`:53-54`). Nothing links to it. | Low. No test reads it. |
@@ -223,11 +224,11 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 | `docs/guide/first-night.md` | Accurate | A11 |
 | `docs/console-tour.md` | Partly stale: no imaging plan block, no Track here | A7 |
 | `docs/architecture.md` | Partly stale, minor | A7 |
-| `docs/hardware.md` | Partly stale, three wrong lines | A3 |
-| `docs/parts-list.md` | Partly stale | A3 |
+| `docs/hardware.md` | Partly stale, three wrong lines | A3, done here |
+| `docs/parts-list.md` | Partly stale | A3, done here |
 | `docs/safety-and-security.md` | Partly stale: one paragraph | A4 |
 | `docs/solver.md` | Accurate; the speed table cannot be reproduced from the benchmark's README | A10 |
-| `docs/field/2026-11-13-first-light.md` | Accurate as history; the memory card line belongs to 20 November | A3 |
+| `docs/field/2026-11-13-first-light.md` | Accurate as history; the memory card line belongs to 20 November | Still open (see A3) |
 | `docs/field/2026-11-20-driveway-track.md` | Accurate as history | none |
 | `crates/scope-node/README.md` | Partly stale | A12 |
 | `crates/finder/README.md` | Partly stale (spot-checked: 13 flags and 62 routes match the code) | C4 |
@@ -259,7 +260,7 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 
 ## Order of work
 
-1. Now: A1 and A2 (this pull request), then A3, which the README leans on.
+1. Now: A1, A2 and A3 (this pull request).
 2. The maintainer's decisions: B1 and B3 first, since they change what a visitor sees most.
 3. When the epic finishes: C1, C2, C5, C6, then B4 with C7.
 4. The rest of A and B as documentation passes, one pull request per group, so each stays easy

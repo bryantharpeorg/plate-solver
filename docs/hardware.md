@@ -15,7 +15,7 @@ To buy parts for a build, start from the [parts lists](parts-list.md).
 | Configuration | Status | Use it for |
 |---|---|---|
 | [Budget rig: Raspberry Pi 3B+ and an Arducam OV5647](#budget-rig-raspberry-pi-3b-and-arducam-ov5647) | Supported. The finder, push-to and mount link are field-proven; the imaging camera is bench-proven, with limits. | Finder, push-to, GoTo and Track. Imaging works, but slowly. |
-| [Raspberry Pi 5 rig](#raspberry-pi-5-rig) | Supported. The finder, GoTo, Track, imaging focus, imaging solves and live stacks are field-proven since 26 November; a whole imaging run is not yet. | Everything, with the console on the telescope and full frames kept local. |
+| [Raspberry Pi 5 rig](#raspberry-pi-5-rig) | Supported. The finder camera, GoTo, Track, imaging focus, imaging solves and live stacks are field-proven since 26 November, and whole imaging runs since 7 December. The imaging plan has not run at the telescope yet. | Everything, with the console on the telescope and full frames kept local. |
 | [No hardware: `finder --simulate`](guide/quick-start.md#2-the-whole-system-simulated) | Simulated. Runs in CI on every pull request. | Trying the console, development, testing. |
 
 ## Budget rig: Raspberry Pi 3B+ and Arducam OV5647
@@ -85,26 +85,27 @@ runs work, but each sub waits on USB 2 and then on the Wi-Fi relay.
 ## Raspberry Pi 5 rig
 
 This rig replaces the Pi 3B+ and puts the console on the telescope as well. It went to the
-telescope for the first time on 26 November 2026. The
-[architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pieces fit.
+telescope for the first time on 26 November 2026, and this page records it up to 19 December.
+The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pieces fit.
 
 | Part | What was used | How it connects | Configured by | Status |
 |---|---|---|---|---|
 | Computer | Raspberry Pi 5, 8 GB, with the official active cooler | Rides on the telescope | the `scope-node` and `finder` aarch64 binaries | Field-proven |
-| Power and storage | Geekworm X1208: a UPS board with one 21700 cell and an M.2 NVMe slot. The Pi boots from an NVMe SSD. | USB-C power into the X1208, not the Pi. On 26 November the SSD sat in a USB enclosure; since 29 November it is in the X1208's slot. | — | Field-proven with the SSD on USB; the M.2 slot is bench-proven |
+| Power and storage | Geekworm X1208: a UPS board with one 21700 cell and an M.2 NVMe slot. The Pi boots from an NVMe SSD. | USB-C power into the X1208, not the Pi. On 26 November the SSD sat in a USB enclosure; since 29 November it is in the X1208's slot. | — | Field-proven, with the SSD on USB and then in the M.2 slot |
 | Finder camera | ZWO ASI120MM Mini (mono, 1280 × 960, USB 2) | USB into the Pi; INDI's `indi_asi_ccd` | `adapter = "indi"`, `[indi] device = "ZWO CCD ASI120MM Mini"` | Field-proven |
-| Finder optic | SVBONY SV165, a 40 mm f/4 guide scope, in the telescope's finder shoe | The camera at the guide scope's focus | — | Field-proven: measured 1.62° wide, 4.55″ per pixel |
-| Pattern databases | A 1.6–1.85° database built from Tycho, beside cedar's default 10–30° | — | `--db` once for each; the console uses the one that fits | Field-proven with the 1.62° field |
+| Finder optic | SVBONY SV165, a 40 mm f/4 guide scope, in the telescope's finder shoe. Since 7 December, a 0.5× reducer in front of the camera. | The camera at the guide scope's focus | — | Field-proven: measured 1.62° wide, 4.55″ per pixel; with the reducer 2.61° wide, 7.34″ per pixel |
+| Pattern databases | A 1.6–1.85° database built from Tycho, and a 2.6–3.8° one for the reducer, beside cedar's default 10–30° | — | `--db` once for each; the console uses the one that fits | Field-proven with the 1.62° and the 2.61° field |
 | Mount | The same 400P and USB serial adapter as the budget rig | As above | As above | GoTo and Track field-proven |
-| Imaging camera | The same ZWO ASI071MC Pro | USB into one of the Pi's USB 3 ports | `[imaging] adapter = "indi"`, on the same `indiserver` | Field-proven: focused, solved and live-stacked |
+| Imaging camera | The same ZWO ASI071MC Pro | USB into one of the Pi's USB 3 ports | `[imaging] adapter = "indi"`, on the same `indiserver` | Field-proven: focused, solved, live-stacked and taken through whole imaging runs; cooled to −10 °C on 19 December |
 | Imaging solver | ASTAP's `astap_cli` with its D50 star database, on the Pi | Run by the console | `--astap`, `--astap-db-name d50`, `--astap-db`, `--focal-length-mm 1800` | Field-proven |
-| Console | `finder` on the Pi, beside the node | A laptop over an SSH tunnel; with `--listen 0.0.0.0:8080`, a paired phone over the network | `finder` flags | Field-proven over the SSH tunnel; a paired phone not yet |
-| Wi-Fi | The Pi's own, with a TP-Link Archer T3U Plus USB adapter as a spare | USB adapter in a USB 2 port | — | The Pi's own held through the six hours logged on 26 November, before the metal case. Linux's own driver (`rtw88`) runs the adapter; it has not yet been the main link at the telescope. |
+| Console | `finder` on the Pi, beside the node | A laptop over an SSH tunnel; with `--listen 0.0.0.0:8080`, a paired phone over the network | `finder` flags | Field-proven over the SSH tunnel, and from a paired phone since 29 November |
+| Wi-Fi | The Pi's own, and a TP-Link Archer T3U Plus USB adapter | USB adapter in a USB 2 port | — | The Pi's own held through the six hours logged on 26 November, before the metal case. Linux's own driver (`rtw88`) runs the adapter, which has carried the traffic since 29 November with the Pi's own Wi-Fi as the backup. |
 | Case | Geekworm X1207-C1 metal case | — | — | Fitted on 29 November. Its effect on the Pi's own Wi-Fi at the telescope is not measured yet. |
+| 12 V power | A 538 Wh portable power station on the telescope's base | 12 V to the mount and the imaging camera's cooler | — | Used on 19 December: 94% as the first run began, 46% the next morning. Its 12 V output switched itself off once that morning. |
 
 ### What it has been shown to do
 
-All on 26 November 2026, unless a line says otherwise.
+**On 26 November 2026, the first night:**
 
 - **Finder solving.** At 3 s and gain 80, frames solved with 65–75 stars detected. Later in the
   night 1 to 1.5 s solved most fields. Crowded fields, and M42 near the centre, gave
@@ -115,7 +116,7 @@ All on 26 November 2026, unless a line says otherwise.
   and which solves become syncs.
 - **Tracking.** Track held M45 to about 10″ RMS.
 - **Imaging focus.** The focus aid refused the first, far-out stars, so the focuser was turned
-  by eye first. From there the aid read down to a best of 4.6 px, about 2.5″.
+  by eye first. From there the aid read down to a best of 4.6″, about 8.4 px.
 - **Imaging solves.** ASTAP solved the ASI071's frames on the Pi at 0.5475″ per pixel.
 - **Live stacks of M42.** Four, with Track holding throughout: 24 and 21 subs of 5 s, then 201
   of 5 s, then 202 of 0.5 s for the bright core.
@@ -123,15 +124,57 @@ All on 26 November 2026, unless a line says otherwise.
 - **Power.** The Pi logs one under-voltage early in most boots, even with nothing plugged in.
   None followed it that night.
 - **Storage.** Since 29 November the Pi boots from the SSD in the X1208's M.2 slot.
+- **Imaging runs.** Neither finished. Both ended at the focus pause's **Go anyway**, because
+  the pause left the camera cropped.
+
+**Since then:**
+
+- **29 November.**
+  - With saturated stars kept, the finder camera solved every frame at M42: 64 of 64 at 1 s
+    and 53 of 53 at 1.5 s.
+  - GoTo finished 51″ from Saturn, chosen by name, and 54″ from M42. Track held Saturn for ten
+    minutes within about 7″.
+  - Two pushes by hand, of about 26′ and 14′, were followed, and **Recenter** went back each
+    time.
+  - A stack asked for 20 subs stopped itself at 20. On M42, 157 of 157 five-second subs were
+    stacked while the subs steered the tracking.
+  - A phone was paired and showed the console.
+  - Both imaging runs again ended at their focus check.
+- **7 December.**
+  - With the reducer, the finder camera solved every frame on the Pleiades: 70 of 70 at 1 s
+    and 33 of 33 at 3 s.
+  - After the finder camera was lined up with the imaging camera, four GoTos finished 58″,
+    39″, 16″ and 11″ from their targets, each after one correction.
+  - The first whole imaging runs. On M77, 20 of 20 five-second subs, ended by its count. On
+    M42, past the focus pause's **Go anyway**, 86 subs stacked and none dropped before it was
+    stopped by hand.
+  - With steering from the subs on, 170 of 171 subs stacked and the field wandered 2.4″ on the
+    sensor (standard deviation). With it off, it wandered 4.3″ to 5.1″.
+  - A coma corrector at the wrong spacing left too few sharp stars: ASTAP solved no imaging
+    frame through it. With it off, the next frame solved.
+- **15 December.**
+  - An imaging run on M42 stacked for 2 h 20 min and ended on its own time limit, with 1,194
+    of 1,194 five-second subs stacked and no hand at the telescope.
+  - A second timed run, on Thor's Helmet (NGC 2359), ended itself with 1,087 of 1,242 subs
+    stacked.
+  - Subs of 25 s ran their full length: 6 of 7 stacked.
+- **19 December.**
+  - A crash test. With the mount moving, the scope node was ended with `kill -9`. The service
+    restarted it in 1.1 s, and its watchdog stopped both axes 2.6 s after the kill.
+  - The imaging camera, cooled to −10 °C behind a dual-band narrowband filter, stacked 12.5 s
+    subs on five targets, among them 223 of 229 on the Pacman nebula and 412 of 441 on M42.
 
 ### Limits of the Pi 5 rig
 
 | Limit | Effect | What helps |
 |---|---|---|
-| **No whole imaging run yet** | Both runs that night ended at the focus pause's **Go anyway**, because the pause left the camera cropped. | Spec 054 since gives the camera back. Until a run has finished at the telescope, a live stack (Imaging › Stack) is the tested path. |
-| **The dark check reads amp glow as light** | It refused both sets of darks. | **Take them anyway**, with the telescope covered. |
+| **Track wobbles after a target crosses due south** | On 15 December Track went 30″ to 80″ off on all three targets that crossed, starting six to seven minutes after the crossing and never before it. | Start a target early, and change to another before it crosses. A fix is being built and has not been to the telescope. |
+| **The imaging plan has not run at the telescope** | Every run so far was started one at a time, from the page or over MCP. | Start each run yourself. |
+| **A run leaves Track on when it ends** | The telescope goes on following the target. On 15 December, with nobody connected, it followed one down to the minimum altitude, where Track ended itself. | Turn Track off when a run ends. An imaging plan rests the telescope at its end. |
+| **The dark check reads amp glow as light** | It refused the 0.5 s darks twice on 26 November, and on the morning of 20 December it kept refusing darks from a capped camera. | **Take them anyway**, with the telescope covered. |
+| **A narrowband filter starves the focus check** | On 19 December the focus check paused for too few stars on four runs, and subs of 1 s did not plate-solve at all. | Use longer subs. Go on anyway when the finder camera shows plenty of stars. |
 | **Short subs fall behind** | At 0.5 s, 175 of 382 subs were dropped as `behind`. | Use subs of a few seconds, or accept the drops. |
-| **The finder's field is narrow** | At 1.62° × 1.21°, the imaging camera's centre leaves the finder frame once the two cameras point about 0.6–0.8° apart. | Align the finder camera on the Tools page (**Align the finder camera**). |
+| **The finder camera's field is narrow** | At 1.62° × 1.21° without the reducer, the imaging camera's centre leaves the finder camera's frame once the two cameras point about 0.6–0.8° apart. | Align the finder camera on the Tools page (**Align the finder camera**). The reducer widens the field to 2.61°. |
 | **The X1208 keeps power on after a shutdown** | Its cell keeps the halted Pi and the M.2 slot powered. | Before you touch the ribbon or the drive, unplug the charger **and** take out the cell ([parts lists](parts-list.md#imaging)). |
 
 **Not built yet:**
