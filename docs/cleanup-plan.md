@@ -26,6 +26,19 @@ finding (`repo-cleanup-audit-*.md`).
   notes, beside the before and after lists and the restore command. Nothing local was deleted.
   What is left on GitHub: `main`, three pull-request branches, 50 of the build system's story
   branches (C2) and 25 archive refs (C3).
+- **A4 to A10 and A12**, in pull request #642 (the second pass; merge this one first): the
+  safety page's sky-survey paragraph, `ENVIRONMENT.md` against the live settings, `PRODUCT.md`,
+  the docs index, notes labelling `openspec/`, `docs/plans/` and `docs/research/` as records,
+  the benchmark README and the solver page's speed table, the imaging plan in the console tour
+  and the architecture page, and the scope node README's page names. Not done: A11, the style
+  pass. One stale sentence stays in the scope node README because a test requires it word for
+  word (see C4).
+- **B5, in part**, in #642 on the maintainer's word: the root `proto/` is removed.
+  **`docs/DESIGN.md` is kept.** The survey called it internal only; that was wrong. The design
+  checks take the nearest `DESIGN.md`, so reading pages written under `docs/` are checked
+  against it. The dead design brief and the dead `.gitignore` lines are still to do.
+- **The running epic has finished** (093, all three stories merged on 20 December), so
+  nothing in section C is waiting on it any more.
 
 ## What a visitor sees today
 
@@ -72,7 +85,7 @@ folders that were deleted from the tree (see "Leave alone").
 | Partly stale | 18 |
 | Stale | 3 (`PRODUCT.md`, the root `proto/`, the screenshots) |
 | History, to be labelled as history | 5 (`openspec/`, `docs/plans/`, `docs/research/`, `docs/voice/`, `docs/audit-e2e-parity.md`) |
-| Internal only | 2 (`docs/DESIGN.md`, `operator/bounds.yaml`) |
+| Internal only | 2 (`docs/DESIGN.md`, `operator/bounds.yaml`); the first turned out to be in use and is kept |
 | The owner's files, reported and not judged | 1 (`ergane.yaml` with `.github/`) |
 
 Every relative link and anchor in the 329 Markdown files outside `reference-solutions/` was
@@ -122,7 +135,7 @@ before anything merges. The maintainer reviews each as usual.
 | B2 | Turn on "Automatically delete head branches" for the repository. | It is off, which is why 61 merged branches piled up in four weeks. | Medium. The build system manages its own story branches after a merge; ask its operator whether an automatic delete gets in its way before turning this on. | A repository setting. |
 | B3 | End the fork relationship shown in the repository header. | See blocker 2 and the private notes. | Medium. Read GitHub's notes on leaving a fork network first, and do it between epics. | A GitHub account action. |
 | B4 | Delete 111 local branches and remove 28 worktrees (lists below). | Old probes, replays, trials and spec drafts from November, and worktrees of work that has landed. | Low if bundled first: write one bundle of every branch to be deleted, as on 24 November. Three of the worktrees hold uncommitted files (`amend-072`, `relaunch-057`, `smallbugs-1207`); save those as patches first. Remove worktrees without `--force`, so a dirty one is refused. | Deleting local work. Runs after the epic (C7). |
-| B5 | Delete from the tree: the root `proto/` (2 files), `docs/DESIGN.md`, `.impeccable/surfaces/crates-finder-web-src-setup-tsx.md`, and the dead `tools/parity` lines in `.gitignore:28-38`. | `proto/plate_solver.proto` differs from the copy the build compiles (no `SOLVE_STATUS_UNSPECIFIED`, no optional fields), so a client generated from it would misread statuses; nothing reads either file. `docs/DESIGN.md` styles the owner's private reading pages, and the repository has none. The surface brief targets `Setup.tsx`, which no longer exists. | Low. `.impeccable/config.json:10` names `docs/DESIGN.md`; fix that line with it. A5 removes the `proto/` pointer. | Deleting tracked files. |
+| B5 | **`proto/` done in #642; `docs/DESIGN.md` kept, it is in use (see "Done so far").** Delete from the tree: the root `proto/` (2 files), `docs/DESIGN.md`, `.impeccable/surfaces/crates-finder-web-src-setup-tsx.md`, and the dead `tools/parity` lines in `.gitignore:28-38`. | `proto/plate_solver.proto` differs from the copy the build compiles (no `SOLVE_STATUS_UNSPECIFIED`, no optional fields), so a client generated from it would misread statuses; nothing reads either file. `docs/DESIGN.md` styles the owner's private reading pages, and the repository has none. The surface brief targets `Setup.tsx`, which no longer exists. | Low. `.impeccable/config.json:10` names `docs/DESIGN.md`; fix that line with it. A5 removes the `proto/` pointer. | Deleting tracked files. |
 | B6 | Put one or two real pictures from the telescope in the README. | Finished pictures from 15 and 19 December exist outside the repository (the private notes list them). The caption must say they were finished in Siril and GraXpert from the console's saved subs. | Low. Keep each under about 500 KB. | Publishing the owner's pictures. |
 | B7 | Write up the nights of 26 November to 19 December as field reports in `docs/field/`. | The README's field notes summarise night logs a reader cannot see. The first two nights already have reports. | Medium. The logs hold addresses, host names, coordinates and household detail; the private notes list what to leave out. | Publishing field data. |
 | B8 | Edit pull request #214's description. | It names the owner's machine and a home path. Details in the private notes. | None. | Editing public content. |
@@ -141,7 +154,7 @@ a heavy build on a machine that is busy building.
 | C1 | `git fetch --prune` in the main checkout. | 29 remote-tracking refs point at branches GitHub no longer has, mostly old merge-queue branches. | None once no epic is running. | No (routine), but not while the build system reads that checkout. |
 | C2 | The build system's finished story branches: 47 on GitHub (45 with merged pull requests, 2 trial branches) and 48 local, plus one stale trial worktree. | Epics 073 to 092 are complete. | Low, but they are the build system's: ask its operator to remove them, as on 8 December. | Yes, through the build system's operator. |
 | C3 | The 25 `archive/factory/*` branches on GitHub (24 local). | The build system keeps retired attempts here. Nine of the 25 are already contained in `main` or are the tip of a merged pull request. The other 16 are retired attempts that never merged; 6 of those are also kept as a closed pull request's last commit, and 10 exist nowhere else. They are the largest group left in the branch list after B1 and C2. | Medium. Ask the build system's operator whether they can live outside `refs/heads` (a namespace GitHub does not list), or be bundled and removed. | Yes. |
-| C4 | `crates/finder/README.md`: "Solve page" (`:865`), the removed sky survey (`:392`), "Imaging page" (14 times), and the owner's laptop as the example device (16 lines, `surface.local`). The same laptop is named in the page's own MCP note (`crates/finder/web/src/components/McpSection.tsx:31-32`). | Stale since 4 and 5 December; the laptop's name is the owner's, not the product's. | High if rushed. The epic is writing this file now, 44 test files read it, and the MCP note is pinned by `McpSection.test.tsx:43`, so changing it means editing a test. | Yes: a test edit needs the maintainer's approval. |
+| C4 | Also `crates/scope-node/README.md:243`, "The console's Solve page…", which `crates/scope-node/tests/saturated_readme.rs:31` requires word for word. `crates/finder/README.md`: "Solve page" (`:865`), the removed sky survey (`:392`), "Imaging page" (14 times), and the owner's laptop as the example device (16 lines, `surface.local`). The same laptop is named in the page's own MCP note (`crates/finder/web/src/components/McpSection.tsx:31-32`). | Stale since 4 and 5 December; the laptop's name is the owner's, not the product's. | High if rushed. The epic is writing this file now, 44 test files read it, and the MCP note is pinned by `McpSection.test.tsx:43`, so changing it means editing a test. | Yes: a test edit needs the maintainer's approval. |
 | C5 | A clean-clone check: clone to a fresh folder, build the page, run the simulator and open the page, build `scope-node`, and re-run `bench/cedar-compare`. | Nothing was built for this survey, so the first run was checked by reading the code and CI only. | None to the repository. It is a long build. | No. |
 | C6 | Retake the three screenshots in `docs/images/`. | They show the top bar from before 4 December ("Setup", "Imaging", no page bar or status bar). | None. Needs a build. | No, as a pull request the maintainer reviews. |
 | C7 | Carry out B4, and clear old build folders and logs from the operator's cache folder with its existing cleanup script, dry run first. | About 52 GB, 444 entries. Not visible to a visitor. | Low; the script refuses dirty worktrees and anything that is not a cargo target. | Yes (B4). |
@@ -247,7 +260,7 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 | `crates/scope-node/README.md` | Partly stale | A12 |
 | `crates/finder/README.md` | Partly stale (spot-checked: 13 flags and 62 routes match the code) | C4 |
 | `DESIGN.md` | Partly stale, minor; tests read it | Leave; fix four lines in place |
-| `docs/DESIGN.md` | Internal only | B5 |
+| `docs/DESIGN.md` | In use: the design checks read it for pages under `docs/` (the survey wrongly called it internal only) | Keep |
 | `ENVIRONMENT.md` | Partly stale | A5 |
 | `GLOSSARY.md` | Accurate (15 of 15 sampled terms match the code) | none |
 | `PRODUCT.md` | Stale, and nothing links to it | A6 |
@@ -259,7 +272,7 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 | `.impeccable/` | Partly stale: one dead brief | B5 |
 | `operator/bounds.yaml` | Internal only; the owner's | Leave; explained in the README |
 | `ergane.yaml`, `.github/` | The owner's | Leave |
-| Root `proto/` | Stale duplicate, read by nothing | B5 |
+| Root `proto/` | Stale duplicate, read by nothing | B5, removed in #642 |
 | `scripts/` | Accurate; all in use | none |
 | Tool configuration (`.gitignore`, `.config/nextest.toml`, `deny.toml` and four more) | Partly stale: dead entries, machine timings | B5, C8 |
 | `fixtures/*/README.md` | Partly stale: `fixtures/scope-node/README.md` | Leave; noted for the maintainer |

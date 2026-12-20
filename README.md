@@ -440,7 +440,7 @@ are trademarks of Steven Rosenthal, named here only to describe where this work 
 | `reference-solutions/` | **The oracle**: vendored cedar-solve (with its fork of tetra3) and cedar-detect, with their sample images and databases. |
 | `bench/cedar-compare/` | The benchmark against cedar-detect + cedar-solve. |
 | `scripts/`, `.github/workflows/` | CI, coverage and quality scripts. |
-| `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. The root `proto/` holds older copies that nothing builds from. |
+| `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. |
 | `GLOSSARY.md`, `DESIGN.md`, `PRODUCT.md` | The project's terms, the page's design system, and the product brief. Tests read the first two, so they stay at the root. |
 | `ENVIRONMENT.md` | What CI enforces, and which files define "correct". |
 | `ergane.yaml`, `operator/`, `.specify/`, `.impeccable/` | The build system's configuration, the bounds for the AI session that minds it, the agents' rulebook (`.specify/memory/constitution.md`) and the design tool's records. |
