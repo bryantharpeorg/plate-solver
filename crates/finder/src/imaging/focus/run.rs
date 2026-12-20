@@ -1729,34 +1729,33 @@ fn check_ends(imaging: &Arc<Imaging>, settled: bool, unmeasurable: bool) -> bool
 
 impl Imaging {
     /// Set aside the earlier focus record and forget the kept region on Redo
-    /// (075 FR-012). The caller stops any imaging holder first.
+    /// (075 FR-012). A past night's record joins the earlier part first, at the
+    /// console's time (091 FR-005). The caller stops any imaging holder first.
     pub fn set_aside_focus(&self) {
         let mut held = self.state.lock().expect("imaging state");
+        let now = self.clock.now();
         held.focus.kept.region = None;
-        held.focus.kept.set_aside_earlier();
+        held.focus.kept.set_aside_earlier(now);
     }
 
     /// The optics changed (075 FR-018): set aside the earlier focus record,
-    /// forget tonight's part and the kept region, and with no imaging camera
-    /// described yet edit `focus.json` itself.
+    /// forget tonight's part and the kept region, with a past night's record
+    /// joining the earlier part first (091 FR-001), and with no imaging camera
+    /// described yet make the same change to `focus.json` itself (091
+    /// FR-002).
     pub fn set_aside_optics(&self) {
-        self.state
-            .lock()
-            .expect("imaging state")
-            .focus
-            .kept
-            .forget_tonight();
+        let mut held = self.state.lock().expect("imaging state");
+        let now = self.clock.now();
+        held.focus.kept.forget_tonight(now);
     }
 
     /// Restore the earlier focus record on Keep or Start setup again
-    /// (075 FR-014). The forgotten region stays forgotten.
+    /// (075 FR-014), a past night's record joining it first (091 FR-003). The
+    /// forgotten region stays forgotten.
     pub fn restore_focus(&self) {
-        self.state
-            .lock()
-            .expect("imaging state")
-            .focus
-            .kept
-            .restore_earlier();
+        let mut held = self.state.lock().expect("imaging state");
+        let now = self.clock.now();
+        held.focus.kept.restore_earlier(now);
     }
 
     /// The words of a put-back that failed, while the region the aid could not
@@ -1908,9 +1907,13 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
             tonight: record
                 .tonight
                 .map(|mark| sized(mark, altitudes.tonight, false)),
-            earlier: record
-                .earlier
-                .map(|mark| sized(mark, altitudes.earlier, held.focus.kept.earlier_set_aside())),
+            earlier: record.earlier.map(|mark| {
+                sized(
+                    mark,
+                    altitudes.earlier,
+                    held.focus.kept.earlier_set_aside_at(now),
+                )
+            }),
         }),
         aid: held.focus.run.as_ref().map(|run| AidView {
             state: run.lifecycle,
