@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["015-tracking", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "041-imaging-run-on-the-rig", "057-imaging-solve-centres-the-target", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "077-imaging-plan-runs-the-night"]
+depends_on_landed: ["015-tracking", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "041-imaging-run-on-the-rig", "057-imaging-solve-centres-the-target", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings"]
 ---
 <!--
 Drafted 2026-12-19 by a spec session started from the plate-solver operator seat, at the owner's
@@ -19,6 +19,9 @@ decisions: the anticipatory take-up and its forecast are gone, and Track turns a
 the corrected rate has held the other sign for a dwell (D3, written to its recommendation, 45 s;
 D1 withdrawn); the run doubts its aim only from its own set-aside reading; the crossing rig's
 values are written out; owner approval 2 is dropped.
+Re-anchored 2026-12-20 at c2280a09, after 091, 092 and 079 landed: the README cites from 2375 on
+moved three lines, 092 is in `depends_on_landed` (its US4 and US1 last wrote two files 093
+writes), and no other cited file changed where this spec reads it.
 -->
 # Feature Specification: Track Turns Where Its Rate Turns, and a Run Waits on a Doubted Aim
 
@@ -149,7 +152,7 @@ forever.
 ## Owner approvals
 
 Flipping this spec to `ready` approves the decisions above and the following. One approval edits
-existing tests, keeping every check's meaning. Line cites are at 807a6c19. No golden, recorded
+existing tests, keeping every check's meaning. Line cites are at c2280a09. No golden, recorded
 fixture, `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
 `Cargo.lock` changes; no crate is added; no MCP tool changes its arguments or description; no proto
 changes.
@@ -528,8 +531,7 @@ run` (`--test motion centre_doubt`); and owner approval 1.
 - A run's solves come with finder camera solves inside their exposure at field cadence (1 s
   finder camera frames, 5 s subs), so FR-005's reading count matters only with slow finder camera
   frames; at field cadence the run waits about two imaging frames for each aim jump.
-- 077 has landed; 092 (flipped) and 079 are not yet on `main` (plan.md § Where 093 meets 092 and
-  079, § Prerequisites).
+- 077, 091, 092 and 079 have landed (`main` at c2280a09; plan.md § Where 093 meets 092 and 079).
 
 ## Work Graph
 
@@ -554,8 +556,8 @@ They share one file, `crates/finder/README.md`, in places far apart, and declare
 both ways; plan.md § Refinement Record gives the later story's write `disposition: concurrent`:
 US1 adds a paragraph after the dead zone's (`crates/finder/README.md:591-598`), US2 rewrites two
 sentences of the imaging run's tries paragraph and its `not_centred` row
-(`crates/finder/README.md:2392-2395`, `crates/finder/README.md:2409-2413`,
-`crates/finder/README.md:2375`), about 1,800 lines away. US1 adds its test module to
+(`crates/finder/README.md:2395-2398`, `crates/finder/README.md:2412-2416`,
+`crates/finder/README.md:2378`), about 1,800 lines away. US1 adds its test module to
 `crates/finder/tests/motion/tracking/mod.rs` and US2 to `crates/finder/tests/motion/main.rs`; no
 other file is shared, and neither adds an import the other touches. No story writes
 `crates/finder/web` or its `dist`.

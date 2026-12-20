@@ -133,14 +133,15 @@ crates/finder/tests/console/imaging_run_script.rs      US2  owner approval 1 (li
   otherwise (another frame, `no_live_pointing`, `moving`, `off_frame`, or no relation).
 - **The script's default solve** (`crates/finder/src/imaging/run/script.rs:359-364`): `reading:
   Reading::Held`.
-- **README** (FR-007): the tries paragraph (`crates/finder/README.md:2392-2395`) and the warning
-  paragraph (`crates/finder/README.md:2409-2413`) say the rule US2-S10 reads; the `not_centred`
-  row (`crates/finder/README.md:2375`) says "or four solves in a row gave the relation an aim
+- **README** (FR-007): the tries paragraph (`crates/finder/README.md:2395-2398`) and the warning
+  paragraph (`crates/finder/README.md:2412-2416`) say the rule US2-S10 reads; the `not_centred`
+  row (`crates/finder/README.md:2378`) says "or four solves in a row gave the relation an aim
   reading and measured no new aim point, or four gave it none".
 
 ## What was read and measured, and what was not run
 
-Read at 807a6c19: every file cited, the two diagnoses (the seat's notes, not in this repository)
+Read at 807a6c19, and at c2280a09 every file that changed since (`crates/finder/README.md`,
+`crates/finder/tests/motion/main.rs`, `crates/finder/src/imaging/relation.rs`): every file cited, the two diagnoses (the seat's notes, not in this repository)
 with their simulator outputs and scratch rigs, and the field night's after-action notes. **What
 moved since the diagnoses** (both ran at 1ccfea40): `crates/finder/src/tracking.rs` is
 byte-for-byte the same (blob 9438b63c); `crates/finder/src/imaging/run.rs` gained `By::Plan` (two
@@ -267,19 +268,20 @@ setup change the owner names that keeps the test's meaning; never a looser bound
 
 ## Where 093 meets 092 and 079
 
-- **092** (the imaging plan's safety gates; flipped and building): shares `crates/finder/README.md`,
-  in other sections (092: § MCP clients' plan bullets, § API rows, § One holder and § An imaging
-  plan from `crates/finder/README.md:2537`; 093: after `crates/finder/README.md:598` and
-  `crates/finder/README.md:2375-2413`, the nearest about 125 lines from 092's), and
-  `crates/finder/tests/motion/main.rs`, one `mod` line each (092's `imaging_plan_stop_first` after
-  `imaging_plan_kept`, 093's `centre_doubt` after `centre_aim`, nine lines apart). 092 writes no
-  Track or run code; 093 writes no plan code. 092 makes a push end a plan `pushed_away` with no
-  rest; 093 keeps `pushed_away` meaning a real push. 093 flips after 092's README stories land
-  (§ Prerequisites).
-- **079** (the Image page's imaging plan): page code and `DESIGN.md` only; no file in common. It
-  shows the run's messages and endings, which 093 does not change. Side by side: yes.
-- **091** (the focus record, a draft): it writes relation code; 093 reads the relation's view only
-  and writes no relation code.
+- **092** (the imaging plan's safety gates; landed 2026-12-20, its last story at 61b7ccea): 093
+  re-anchored on it at c2280a09. Its US4 last wrote `crates/finder/README.md`, in § MCP clients'
+  plan bullets, § API rows, § One holder and § An imaging plan (from `crates/finder/README.md:2516`),
+  away from 093's places (after `crates/finder/README.md:598` and
+  `crates/finder/README.md:2378-2416`). Its US1 added `mod imaging_plan_stop_first;`
+  (`crates/finder/tests/motion/main.rs:20`), nine lines below 093's `centre_doubt` between
+  `centre_aim` and `centre_run` (`crates/finder/tests/motion/main.rs:10-11`). 092 wrote no Track
+  or run code. 092 makes a push end a plan `pushed_away` with no rest; 093 keeps `pushed_away`
+  meaning a real push.
+- **079** (the Image page's imaging plan; landed 2026-12-20): page code and `DESIGN.md` only; no
+  file in common. It shows the run's messages and endings, which 093 does not change.
+- **091** (the focus record; landed 2026-12-20): it changed `crates/finder/src/imaging/relation.rs`
+  from line 608 (forgetting readings with no camera described); 093 reads the relation's view only
+  (`crates/finder/src/imaging/relation.rs:466-487`, unchanged) and writes no relation code.
 
 ## Plan traps
 
@@ -358,9 +360,9 @@ fold reports.
 2. Cynical review round 1, folded: met (2026-12-19).
 3. 077 has landed: met (807a6c19).
 4. 092's stories that write `crates/finder/README.md` and `crates/finder/tests/motion/main.rs` have
-   landed, and the seat has re-anchored this trio on them: rerun `last_writers.py` (the record
-   names 077 as their last writer) and re-read every README cite in spec.md, plan.md and tasks.md
-   (T004, T013).
+   landed, and the seat has re-anchored this trio on them: met (2026-12-20, at c2280a09:
+   `last_writers.py` names 092 US4 and US1, the record says so, and every README cite moved three
+   lines from 2375 on; 092 is in `depends_on_landed`).
 
 ## Outside the factory
 
@@ -382,7 +384,8 @@ fold reports.
 ## Refinement Record
 
 Drafted on 2026-12-19 against `main` at 807a6c19, review round 1 folded the same day on the same
-commit; nothing built or run (§ What was read). Writes come from the task text. Each story that
+commit, re-anchored on 2026-12-20 at c2280a09 (092, 091 and 079 landed); nothing built or run
+(§ What was read). Writes come from the task text. Each story that
 first writes an existing file, in this file's story order, names the landed spec story that last
 wrote it on `main` (`merge_order`; every such spec is in `depends_on_landed`). The two stories
 build side by side and both write `crates/finder/README.md`; US2 names US1 with `disposition:
@@ -391,7 +394,7 @@ is an owner decision or approval in spec.md, open until the flip.
 
 ```yaml
 version: 1
-reviewed_revision: 807a6c19
+reviewed_revision: c2280a09
 stories:
   US1:
     tests:
@@ -447,10 +450,10 @@ stories:
         disposition: merge_order
         reason: "093 depends_on_landed 074, whose US2 last changed tracking.rs (0a622dae)"
       - path: crates/finder/README.md
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US11
+        other_spec: 092-imaging-plan-safety-and-endings
+        other_story: US4
         disposition: merge_order
-        reason: "093 depends_on_landed 077, whose US11 last changed README.md (7e1013f8), in § An imaging plan, not 093's places; 093's US2 writes it beside US1 (concurrent); re-anchor after 092's README stories land"
+        reason: "093 depends_on_landed 092, whose US4 last changed README.md (4153af85), in § An imaging plan, not 093's places; 093's US2 writes it beside US1 (concurrent)"
       - path: crates/finder/tests/motion/tracking/mod.rs
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US2
@@ -582,10 +585,10 @@ stories:
         disposition: concurrent
         reason: "US1 adds a paragraph after 598; US2 edits 2375, 2392-2395 and 2409-2413, about 1,800 lines away"
       - path: crates/finder/tests/motion/main.rs
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US11
+        other_spec: 092-imaging-plan-safety-and-endings
+        other_story: US1
         disposition: merge_order
-        reason: "093 depends_on_landed 077, whose US11 last changed motion/main.rs (7e1013f8); re-anchor after 092 adds its mod line"
+        reason: "093 depends_on_landed 092, whose US1 last changed motion/main.rs (bc9f7a8b, its imaging_plan_stop_first mod line)"
       - path: crates/finder/tests/motion/centre_run.rs
         other_spec: 057-imaging-solve-centres-the-target
         other_story: US3

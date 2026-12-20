@@ -5,11 +5,12 @@ description: "Task list for 093-reversal-and-doubted-aim: Track Turns Where Its 
 # Tasks: Track Turns Where Its Rate Turns, and a Run Waits on a Doubted Aim
 
 **Prerequisites** (plan.md § Prerequisites):
-- every spec in `depends_on_landed` has landed on `main`: met at 807a6c19;
+- every spec in `depends_on_landed` has landed on `main`: met at c2280a09;
 - the owner answers D2 and D3 in spec.md, and owner approval 1;
 - cynical review round 1, folded: met (2026-12-19);
 - 092's stories that write `crates/finder/README.md` and `crates/finder/tests/motion/main.rs` have
-  landed, and the seat has re-anchored this trio's README cites and last writers on them;
+  landed, and the seat has re-anchored this trio's README cites and last writers on them: met
+  (2026-12-20, at c2280a09);
 - no operator-staged file is needed: met (every rig and fixture a test uses is built in the test
   from the repository's own helpers).
 
@@ -118,8 +119,8 @@ description: "Task list for 093-reversal-and-doubted-aim: Track Turns Where Its 
   `crates/finder/tests/console/imaging_run_centring.rs:8` and
   `crates/finder/tests/console/imaging_run_script.rs:9`; change nothing else.
 - [ ] T012 [US2] In `crates/finder/README.md`, rewrite the run's tries paragraph
-  (`crates/finder/README.md:2392-2395`), the warning paragraph's opening
-  (`crates/finder/README.md:2409-2413`) and the `not_centred` row
-  (`crates/finder/README.md:2375`) as FR-007 says, holding US2-S10's two phrases.
+  (`crates/finder/README.md:2395-2398`), the warning paragraph's opening
+  (`crates/finder/README.md:2412-2416`) and the `not_centred` row
+  (`crates/finder/README.md:2378`) as FR-007 says, holding US2-S10's two phrases.
 - [ ] T013 [US2] Run `cargo nextest run -p finder --test motion centre imaging_run aim_held
   imaging_plan` and `cargo nextest run -p finder --test console imaging_run`; every test passes.
