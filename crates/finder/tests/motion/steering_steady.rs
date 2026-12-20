@@ -55,6 +55,10 @@ async fn take_up_pauses_drops_claim_and_turns_away_a_queued_gap() {
     .await;
     rig.follow(transit - 60.0, 60.0).await;
     rig.tracker.gap().await;
+    // The take-up now follows a dwell with the axis at rest (093 FR-001, FR-002), so its
+    // pulse is sent at the instant of a turn, which a 50 ms reading would also fall on.
+    // Start the readings half a step off the turns (owner approval 3).
+    tokio::time::sleep(Duration::from_millis(25)).await;
     let notes = RefCell::new(Vec::new());
     let asker = async {
         while rig.now() < transit + 120.0 {
@@ -124,15 +128,24 @@ async fn first_reversal_is_not_steady_while_measuring() {
         rig.follow(transit + 120.0, 60.0),
         readings(&rig, transit + 120.0, &notes)
     );
+    let notes = notes.into_inner();
+    // The measurement's own stop (owner approval 3). Track sends the altitude axis zero
+    // through the dwell before it, where the corrected rate has the other sign from the
+    // way the gear is loaded (093 FR-001, FR-002), so the stop is the last zero sent at or
+    // before the first reading that says "measuring", not the first zero.
+    let began = notes
+        .iter()
+        .find(|r| r.pause == Some("measuring"))
+        .unwrap()
+        .time;
     let zero = rig
         .rates
         .lock()
         .unwrap()
         .iter()
-        .find(|(_, axis, rate)| *axis == Axis::Altitude && *rate == 0.0)
+        .rfind(|(time, axis, rate)| *axis == Axis::Altitude && *rate == 0.0 && *time <= began)
         .unwrap()
         .0;
-    let notes = notes.into_inner();
     let before: Vec<_> = notes
         .iter()
         .filter(|r| r.time >= start + 3.5 && r.time <= zero - 0.1)

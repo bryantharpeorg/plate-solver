@@ -218,24 +218,37 @@ async fn rig(id: &str, tilt: f64) -> Rig {
     }
 }
 
-/// Every sub solving: from 60 s after the start, a gap, a sub's middle 2.5 s on, and
-/// its error, 0.3 east and -0.3 north off, handed to Track 6.5 s after the middle.
+/// Seconds from a sub's start (the tracker's `gap()` answering) to its middle, where
+/// the sub's true error is read.
+const SUB_MIDDLE_S: f64 = 2.5;
+/// Seconds from a sub's middle to its end, where the next `gap()` is asked.
+const SUB_END_S: f64 = 4.0;
+/// Seconds from a sub's end to the moment its solve steers the tracker.
+const STEER_AFTER_SUB_S: f64 = 2.5;
+/// Seconds after Track's start before the first sub.
+const SUBS_FROM_S: f64 = 60.0;
+
+/// Every sub solving: from 60 s after the start, each sub starts when the tracker's
+/// `gap()` answers, its middle comes 2.5 s on (the instant its true error is read, the
+/// error `Tracker::steer` is stamped with) and it ends 4 s after that. That true error
+/// steers the tracker 2.5 s after the sub ends, while the next sub is already under
+/// way; the test adds no error of its own.
 async fn subs(sky: Sky, tracker: Arc<Tracker>, start: f64) {
-    while sky.now() < start + 60.0 {
+    while sky.now() < start + SUBS_FROM_S {
         tokio::time::sleep(STEP).await;
     }
     loop {
         tracker.gap().await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        tokio::time::sleep(Duration::from_secs_f64(SUB_MIDDLE_S)).await;
         let (middle, e) = (sky.now(), sky.truth_error());
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        tokio::time::sleep(Duration::from_secs_f64(SUB_END_S)).await;
         let tracker = tracker.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            tokio::time::sleep(Duration::from_secs_f64(STEER_AFTER_SUB_S)).await;
             tracker.steer(TrackingError {
                 time: middle,
-                east_arcsec: e[0] + 0.3,
-                north_arcsec: e[1] - 0.3,
+                east_arcsec: e[0],
+                north_arcsec: e[1],
             });
         });
     }
