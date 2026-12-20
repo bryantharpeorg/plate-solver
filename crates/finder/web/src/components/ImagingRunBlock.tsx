@@ -65,7 +65,16 @@ function endedLine(run: ImagingRun, ended: NonNullable<ImagingRun["ended"]>): st
   return `${ended.message} ${count} ${count === 1 ? "sub" : "subs"} stacked · saved on the console in ${run.folder}.`;
 }
 
-export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh: () => Promise<void> | void }) {
+// With `plan`, an imaging plan is active and starts and stops the runs (079 FR-019): no start form, no stop.
+export function ImagingRunBlock({
+  view,
+  refresh,
+  plan,
+}: {
+  view: ImagingView;
+  refresh: () => Promise<void> | void;
+  plan?: boolean;
+}) {
   const run = view.run;
   // These are drafts, independent of the new view useImaging reads each second.
   const [subs, setSubs] = useState("");
@@ -119,6 +128,11 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
   };
 
   if (view.state !== "ready" && !run) return null;
+  if (plan && !run) {
+    return view.unfinished_run ? (
+      <p role="alert">{`The last imaging run did not finish: the console stopped while it ran. Its subs are in ${view.unfinished_run}/subs.`}</p>
+    ) : null;
+  }
   const active = run !== undefined && run.state !== "ended";
   const ended = run?.ended;
   const endedAlert =
@@ -155,7 +169,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
       {run && !active && ended && (
         <>
           <p role={endedAlert ? "alert" : "status"}>{endedLine(run, ended)}</p>
-          {ended.track_on && <p className="quiet">Track is still on: the top bar's Stop stops the mount.</p>}
+          {ended.track_on && !plan && <p className="quiet">Track is still on: the top bar's Stop stops the mount.</p>}
           {warnings}
           {dropped > 0 && <p className="quiet">{`${dropped} dropped: ${reasons}`}</p>}
           {!run.settings.keep_subs ? (
@@ -182,6 +196,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
             <p>{`Focus aid open below · ${time(run.pause_ends_at - (run.started_at + run.elapsed_s))} left`}</p>
           )}
           {run.by === "mcp" && <p className="min-w-0 break-words text-sm text-ink-2">Started by an MCP client</p>}
+          {run.by === "plan" && <p className="min-w-0 break-words text-sm text-ink-2">Started by the imaging plan</p>}
           {warnings}
           {(run.state === "stacking" || run.state === "paused_by_tracker") && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -206,7 +221,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
             </dl>
           )}
         </>
-      ) : (
+      ) : plan ? null : (
         <>
           {!run && view.unfinished_run && (
             <p role="alert">{`The last imaging run did not finish: the console stopped while it ran. Its subs are in ${view.unfinished_run}/subs.`}</p>
@@ -262,19 +277,21 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
               </button>
             </div>
           )}
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="button"
-              disabled={disabled || run.message.startsWith("Saving the stack")}
-              onClick={() => {
-                if (confirmStop) void request("stop", deleteImagingRun);
-                else setConfirmStop(true);
-              }}
-            >
-              {pending === "stop" ? "Stopping…" : confirmStop ? "Tap again to stop the run" : "Stop imaging run"}
-            </button>
-          </div>
+          {!plan && (
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="button"
+                disabled={disabled || run.message.startsWith("Saving the stack")}
+                onClick={() => {
+                  if (confirmStop) void request("stop", deleteImagingRun);
+                  else setConfirmStop(true);
+                }}
+              >
+                {pending === "stop" ? "Stopping…" : confirmStop ? "Tap again to stop the run" : "Stop imaging run"}
+              </button>
+            </div>
+          )}
         </>
       )}
       {refusal && <p role="alert">{refusal}</p>}

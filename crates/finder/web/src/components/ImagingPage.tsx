@@ -74,13 +74,18 @@ export function ImagingPage({
   const status = view?.state === "ready" ? view.status : undefined;
   const frame = view?.state === "ready" ? view.frame : undefined;
   const activeRun = view?.run != null && view.run.state !== "ended";
-  const showFocus = view?.state === "ready" && view.focus != null && view.run?.state !== "focus_pause";
+  // While a plan is active Image is laid out as during a run, and hides what would end the night by mistake (079 FR-019).
+  const planOn = planActive(imagingPlan.plan);
+  const asRun = activeRun || planOn;
+  const showFocus = view?.state === "ready" && view.focus != null && view.run?.state !== "focus_pause" && !planOn;
   const [open, setOpen] = useState<"focus" | "centre" | "calibration" | "camera" | null>(null);
   const toggle = (row: NonNullable<typeof open>) => setOpen((current) => (current === row ? null : row));
   // Polls keep the open tool; a run that hides it closes it, so it cannot reopen later.
   useLayoutEffect(() => {
-    if ((open === "centre" && activeRun) || (open === "focus" && !showFocus)) setOpen(null);
-  }, [open, activeRun, showFocus]);
+    if ((open === "centre" && asRun) || (open === "focus" && !showFocus) || (open === "calibration" && planOn)) {
+      setOpen(null);
+    }
+  }, [open, asRun, showFocus, planOn]);
 
   // Drafts start from the settings in force and follow them only when those
   // settings change, so they survive the one-second reads.
@@ -185,10 +190,11 @@ export function ImagingPage({
   return (
     <main className="mx-auto max-w-[32.5rem] space-y-6 px-4 pt-4 pb-16 sm:px-5 sm:pt-6 lg:grid lg:max-w-[70rem] lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-6 lg:space-y-0 lg:[&>*]:col-start-1">
       <ImageHeader view={view} session={session} onChange={onChange} onBack={onBack} />
-      {activeRun && stackPicture}
-      {view != null && <ImagingRunBlock view={view} refresh={refresh} />}
-      {view?.run != null && !activeRun && stackPicture}
-      {imagingPlan.served && (planActive(imagingPlan.plan) || !activeRun) && (
+      {asRun && stackPicture}
+      {imagingPlan.served && planOn && <ImagingPlanBlock plan={imagingPlan.plan} show={imagingPlan.show} />}
+      {view != null && <ImagingRunBlock view={view} refresh={refresh} plan={planOn} />}
+      {view?.run != null && !asRun && stackPicture}
+      {imagingPlan.served && !planOn && !activeRun && (
         <ImagingPlanBlock plan={imagingPlan.plan} show={imagingPlan.show} />
       )}
       {view != null &&
@@ -198,7 +204,7 @@ export function ImagingPage({
         ) : (
           <p role="status">{NOT_READY[view.state] ?? NOT_READY.off!}</p>
         ))}
-      {camera != null && settings != null && !activeRun && (
+      {camera != null && settings != null && !asRun && (
         <>
           <div
             className={`lg:col-start-2! lg:self-stretch lg:[&>section]:sticky lg:[&>section]:top-[var(--frame-top)] ${stackPicture ? "lg:row-span-4 lg:row-start-4" : "lg:row-span-7 lg:row-start-1"}`}
@@ -266,7 +272,7 @@ export function ImagingPage({
       )}
       {view?.state === "ready" && (
         <>
-          {!activeRun && (
+          {!asRun && (
             <StackBlock
               view={view}
               night={night}
@@ -276,7 +282,7 @@ export function ImagingPage({
               track={session && <TrackHere session={session} onChange={onChange} />}
             />
           )}
-          {view.run == null && stackPicture}
+          {view.run == null && !asRun && stackPicture}
           <ul aria-label="Image tools">
             {showFocus && view.focus && (
               <ImageRow
@@ -288,7 +294,7 @@ export function ImagingPage({
                 <FocusBlock view={view} refresh={refresh} />
               </ImageRow>
             )}
-            {!activeRun && (
+            {!asRun && (
               <ImageRow
                 name="Centre"
                 state={centreState(view, session)}
@@ -305,7 +311,7 @@ export function ImagingPage({
                 />
               </ImageRow>
             )}
-            {view.calibration && (
+            {view.calibration && !planOn && (
               <ImageRow
                 name="Calibration"
                 state={calibrationState(view.calibration)}
@@ -410,12 +416,12 @@ export function ImagingPage({
         </>
       )}
       <ImageMore>
-        {session && <NudgeBlock session={session} onChange={onChange} first="imaging_camera" />}
+        {session && !planOn && <NudgeBlock session={session} onChange={onChange} first="imaging_camera" />}
         {view?.state === "ready" && (
           <>
             <ImagingSolveBlock view={view} refresh={refresh} />
             <SteeringBlock view={view} onChange={refresh} />
-            {activeRun && <StackBlock view={view} night={night} onChange={refresh} picture={false} />}
+            {activeRun && !planOn && <StackBlock view={view} night={night} onChange={refresh} picture={false} />}
           </>
         )}
       </ImageMore>
