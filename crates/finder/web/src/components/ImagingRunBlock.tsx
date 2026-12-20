@@ -283,7 +283,7 @@ export function ImagingRunBlock({ view, refresh }: { view: ImagingView; refresh:
   );
 }
 
-function NumberField({
+export function NumberField({
   label,
   value,
   setValue,
