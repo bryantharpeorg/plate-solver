@@ -1,8 +1,9 @@
 # Repository cleanup plan
 
-Surveyed on 2026-12-20 against `main` at `af77db61`, read-only. **Nothing has been deleted,
-closed or moved.** This file is a plan for the maintainer to approve, action by action. Delete
-it when the cleanup is done; it is not documentation.
+Surveyed on 2026-12-20 against `main` at `af77db61`, read-only. The survey itself deleted,
+closed and moved nothing. This file is a plan for the maintainer to approve, action by action,
+and "Done so far" below lists what has been carried out since. Delete this file when the
+cleanup is done; it is not documentation.
 
 The aim is a repository a stranger can open and find well organized, within reason: a README
 that is true, a branch list that shows only live work, documentation that matches the code, and
@@ -13,12 +14,25 @@ session's notes folder: the full branch inventory (`repo-cleanup-branch-inventor
 rows with tip, date, class and pull request) and four audit notes with file and line for every
 finding (`repo-cleanup-audit-*.md`).
 
+## Done so far
+
+- **A1, A2, A3**, in this pull request: the README, the first run in the quick start and the
+  console manual, and the hardware page and parts lists up to 19 December.
+- **B1**, on the maintainer's yes, 2026-12-20 22:52Z: 69 finished branches deleted from GitHub,
+  by name and without force. The list went from 148 to 79 (two branches had been added since
+  the survey: this pull request's, and the running epic's third story). Exactly the 69 are
+  gone and no other tip moved. All 63 tips that belonged to a pull request are still on GitHub
+  under `refs/pull/N/head`, and all 69 are in a verified bundle kept with the maintainer's
+  notes, beside the before and after lists and the restore command. Nothing local was deleted.
+  What is left on GitHub: `main`, three pull-request branches, 50 of the build system's story
+  branches (C2) and 25 archive refs (C3).
+
 ## What a visitor sees today
 
 | Where they look | Today | After this plan |
 |---|---|---|
 | The README | Said a clean clone needs no Node (false since 5 December), and that no whole imaging run had happened at the telescope (false since 7 December). | Rewritten in this pull request. |
-| The branch list on GitHub | 146 branches. Five are in use. | `main`, the open pull requests' branches and the build system's live branches. |
+| The branch list on GitHub | 146 branches at the survey, five of them in use. 79 since B1, of which 75 are the build system's. | `main`, the open pull requests' branches and the build system's live branches. |
 | The root folder | 14 folders and 16 files, among them stale `proto/` copies, a first-generation `openspec/` beside `specs/`, and four root documents with no explanation. | The same paths (tests and the build system read them), minus `proto/`, with every entry explained in the README's layout table and history labelled as history. |
 | The guides | The quick start and the console manual repeated the Node error, and the hardware page and parts lists stopped at 29 November (all four fixed in this pull request). Other pages still lag. | Brought up to date. |
 | The screenshots | From 22 November, before the page was rearranged. | Retaken, and one real picture from the telescope if the maintainer wants it. |
@@ -36,8 +50,8 @@ finding (`repo-cleanup-audit-*.md`).
 3. **Status pages that contradict the README.** `docs/hardware.md` and `docs/parts-list.md`
    said no whole imaging run had happened. Both are brought up to 19 December in this pull
    request (action A3).
-4. **The branch list.** 141 of 146 branches are finished or abandoned work (actions B1, C2,
-   C3).
+4. **The branch list.** 141 of 146 branches were finished or abandoned work. B1 removed 69;
+   the 72 that are left of those belong to the build system (actions C2, C3).
 5. **The screenshots.** The caption now says they are old; new ones need a build (action C6).
 
 Not blockers, but the maintainer should decide them knowingly: `operator/bounds.yaml` is public
@@ -104,7 +118,7 @@ before anything merges. The maintainer reviews each as usual.
 
 | # | What | Why, and the evidence | Risk | Yes needed for |
 |---|---|---|---|---|
-| B1 | Delete 69 branches on GitHub: 61 whose pull requests merged, 2 whose drafts were closed (`proto/iterative-refine` #94, `specs/030-038-imaging-drafts` #238), and 6 with no pull request (`bake/072-us2-b`, `specs/020-022-refined`, `specs/021-chart-orientation-refined`, `specs/022-altaz-guidance-refined`, `specs/074-draft`, `specs/075-draft`). | They are what a visitor scrolls through. For the 63 with pull requests, each tip equals its pull request's last commit, so GitHub keeps every commit under `refs/pull/N/head` and the pull request page can restore the branch. Of the 6 without one, five are older drafts of specs that landed under other names and one is a trial branch. | Low. Save `git ls-remote --heads` first, bundle the 6, delete by name in batches, never force. Restore with `git push origin <sha>:refs/heads/<name>`. This is how the 24 November cleanup was done. | Deleting public branches. |
+| B1 | **Done on 20 December (see "Done so far").** Delete 69 branches on GitHub: 61 whose pull requests merged, 2 whose drafts were closed (`proto/iterative-refine` #94, `specs/030-038-imaging-drafts` #238), and 6 with no pull request (`bake/072-us2-b`, `specs/020-022-refined`, `specs/021-chart-orientation-refined`, `specs/022-altaz-guidance-refined`, `specs/074-draft`, `specs/075-draft`). | They are what a visitor scrolls through. For the 63 with pull requests, each tip equals its pull request's last commit, so GitHub keeps every commit under `refs/pull/N/head` and the pull request page can restore the branch. Of the 6 without one, five are older drafts of specs that landed under other names and one is a trial branch. | Low. Save `git ls-remote --heads` first, bundle the 6, delete by name in batches, never force. Restore with `git push origin <sha>:refs/heads/<name>`. This is how the 24 November cleanup was done. | Deleting public branches. |
 | B2 | Turn on "Automatically delete head branches" for the repository. | It is off, which is why 61 merged branches piled up in four weeks. | Medium. The build system manages its own story branches after a merge; ask its operator whether an automatic delete gets in its way before turning this on. | A repository setting. |
 | B3 | End the fork relationship shown in the repository header. | See blocker 2 and the private notes. | Medium. Read GitHub's notes on leaving a fork network first, and do it between epics. | A GitHub account action. |
 | B4 | Delete 111 local branches and remove 28 worktrees (lists below). | Old probes, replays, trials and spec drafts from November, and worktrees of work that has landed. | Low if bundled first: write one bundle of every branch to be deleted, as on 24 November. Three of the worktrees hold uncommitted files (`amend-072`, `relaunch-057`, `smallbugs-1207`); save those as patches first. Remove worktrees without `--force`, so a dirty one is refused. | Deleting local work. Runs after the epic (C7). |
@@ -261,7 +275,7 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 ## Order of work
 
 1. Now: A1, A2 and A3 (this pull request).
-2. The maintainer's decisions: B1 and B3 first, since they change what a visitor sees most.
+2. The maintainer's decisions: B3 first, since it changes what a visitor sees most (B1 is done).
 3. When the epic finishes: C1, C2, C5, C6, then B4 with C7.
 4. The rest of A and B as documentation passes, one pull request per group, so each stays easy
    to review.
