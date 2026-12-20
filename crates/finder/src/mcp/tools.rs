@@ -1575,6 +1575,15 @@ impl Console {
                 .state
                 .stack()
                 .ok_or_else(|| "this console takes no imaging frames".to_owned())?;
+            // While an imaging plan runs the stack is the plan's run's: stopping
+            // it would end the run behind the plan's back (092 FR-022).
+            if !on {
+                self.state
+                    .imaging()
+                    .ok_or_else(|| "this console takes no imaging frames".to_owned())?
+                    .refuse_for_plan()
+                    .map_err(|refusal| refusal.message)?;
+            }
             let view = if on {
                 Some(
                     stacker
@@ -1748,7 +1757,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         input_schema = rmcp::handler::server::common::schema_for_input::<StartImagingPlanArguments>().expect("imaging plan start schema"),
         output_schema = object_schema())]
     async fn start_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
@@ -1784,7 +1793,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Stop the imaging plan, as POST /api/imaging/plan/stop does: rest must be true or false, and must be given; ask the observer whether to rest the telescope before calling. When the plan's rest_at_end is false the observer chose no rest, so send rest false unless the observer asks for the rest. Answers the plan's view at once. It is logged and never rate-limited. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+    #[tool(description = "Stop the imaging plan, as POST /api/imaging/plan/stop does: rest must be true or false, and must be given; ask the observer whether to rest the telescope before calling. When the plan's rest_at_end is false the observer chose no rest, so send rest false unless the observer asks for the rest. Answers the plan's view at once. It is logged and never rate-limited. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         input_schema = rmcp::handler::server::common::schema_for_input::<StopImagingPlanArguments>().expect("imaging plan stop schema"),
         output_schema = object_schema())]
     async fn stop_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
@@ -1813,7 +1822,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), as does set_stacking off, and stop ends it with nothing moved.",
+    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn get_imaging_plan(&self) -> CallToolResult {
         let result = self

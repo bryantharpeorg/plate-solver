@@ -911,6 +911,23 @@ impl Imaging {
             .map(|(_, holder)| holder)
     }
 
+    /// A client's abort (092 FR-003): the plan's hold first, asked as for a
+    /// frame under no lease, so a press on the page or a call from a client
+    /// cannot end the plan's run behind its back; then `abort`. With no plan
+    /// active it is `abort`, 043's 5 s bound included. The run's own parts
+    /// call `abort`, which stays open.
+    pub async fn abort_unleased(&self) -> Result<ImagingView, Refusal> {
+        self.refuse_for_plan()?;
+        Ok(self.abort().await)
+    }
+
+    /// The plan's hold for a client that would stop the stack, and so abort
+    /// the sub in flight (092 FR-022): the same check as `abort_unleased`,
+    /// alone. The run's own stops of its stack do not ask it.
+    pub fn refuse_for_plan(&self) -> Result<(), Refusal> {
+        self.check_plan_hold(None)
+    }
+
     /// Abort the exposure or the imaging frame in flight (FR-013): the node's
     /// exposure is stopped through `AbortExposure`, and the frame task ends
     /// the frame `aborted` when the node's `Aborted` arrives; a frame still

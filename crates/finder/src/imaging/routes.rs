@@ -268,7 +268,8 @@ async fn frame_crop(
 }
 
 /// `POST /api/imaging/abort` (FR-013): no body; abort the exposure or the
-/// frame in flight, or change nothing when there is none.
+/// frame in flight, or change nothing when there is none. While an imaging
+/// plan runs it answers 409 first (092 FR-003).
 async fn abort_frame(
     State(state): State<AppState>,
     _write: SessionWrite,
@@ -276,7 +277,11 @@ async fn abort_frame(
     let imaging = state.imaging().ok_or_else(|| {
         ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
     })?;
-    Ok(Json(imaging.abort().await))
+    let view = imaging
+        .abort_unleased()
+        .await
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))?;
+    Ok(Json(view))
 }
 
 /// `POST /api/imaging/solve` (032 FR-009): no body; solve the latest saved
@@ -413,6 +418,7 @@ async fn start_stack(
 }
 
 /// Wait for the stack to end and save its files before answering the view.
+/// While an imaging plan runs it answers 409 and stops nothing (092 FR-022).
 async fn stop_stack(
     State(state): State<AppState>,
     _write: SessionWrite,
@@ -420,6 +426,11 @@ async fn stop_stack(
     let stacker = state.stack().ok_or_else(|| {
         ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
     })?;
+    state
+        .imaging()
+        .expect("the stack's imaging state")
+        .refuse_for_plan()
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))?;
     stacker.stop().await;
     Ok(Json(
         state.imaging().expect("the stack's imaging state").view(),
