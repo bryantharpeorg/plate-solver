@@ -3,15 +3,25 @@
 //! the run script's mount/stack states. Comparisons are exact; state waits
 //! allow 2 s on the injected clock, polled every 0.1 s in paused time.
 
-use std::{ops::Deref, sync::Arc};
+use std::{ops::Deref, sync::Arc, time::Duration};
 
 use axum::{body::Body, http::Request};
 use finder::{
-    imaging::run::{script::Script, MountState},
+    imaging::{
+        plan::{
+            self,
+            script::{Script as PlanScript, Scripted},
+            By, Plan,
+        },
+        run::{script::Script, MountState},
+    },
+    session::Clock,
     sky::{self, Observer},
     targets,
 };
+use scope_node::mount::{Axis, Mount};
 use serde_json::{json, Value};
+use simulator::VirtualClock;
 
 use crate::support::{goto, live, mcp, Scratch};
 
@@ -93,6 +103,23 @@ impl Rig {
         let view = self.ok("GET", PLAN, Value::Null).await;
         assert_eq!(view["state"], "ended");
         assert_eq!(view["ended"]["reason"], "plan_stopped");
+    }
+
+    async fn axes(&self) -> [f64; 2] {
+        let mut angles = [0.0; 2];
+        for (i, axis) in [Axis::Azimuth, Axis::Altitude].into_iter().enumerate() {
+            angles[i] = f64::from(self.mount.state(axis).await.position) * 360.0
+                / f64::from(self.mount.axes()[i].counts_per_revolution);
+        }
+        angles
+    }
+
+    // One 0.1 s sample: both axes report still and read within 0.1° of `before`.
+    async fn holds(&self, before: [f64; 2]) {
+        assert!(self.stationary().await);
+        for (now, then) in self.axes().await.into_iter().zip(before) {
+            assert!((now - then).abs() <= 0.1, "axis moved: {then} -> {now}");
+        }
     }
 
     async fn tool(&self, name: &str, arguments: Value) -> Value {
@@ -182,7 +209,10 @@ async fn track_on_passes_the_plan_guard_while_the_run_waits_for_track() {
     );
     let (status, answer) = rig.send("POST", "/api/track", json!({"on": true})).await;
     assert_ne!(answer["error"], WORDS, "{status}: {answer}");
-    assert!(status == 200 || status == 409, "{status}: {answer}");
+    assert_eq!(status, 200, "{answer}");
+    let track = rig.ok("GET", "/api/session", Value::Null).await["track"].clone();
+    assert!(track.is_object(), "{track}");
+    assert_ne!(track["state"], "off", "{track}");
     rig.stop().await;
 }
 
@@ -248,4 +278,142 @@ async fn camera_is_reserved_while_waiting_and_allows_the_runs_handoffs() {
     assert_eq!(error.message, WORDS);
     rig.stop().await;
     drop(imaging.lease("the stack").unwrap());
+}
+
+// US6-S5: a plan that waits holds every motion start but the plan's own: five MCP
+// tools and the page's nudge each answer the guard's words, and nothing moves.
+#[tokio::test(start_paused = true)]
+async fn a_waiting_plan_refuses_the_mcp_motion_starts_and_the_pages_nudge() {
+    let rig = Rig::new().await;
+    rig.start(json!([{"target": "M3", "duration_s": 3600}]))
+        .await;
+    rig.tick().await;
+    let view = rig.ok("GET", PLAN, Value::Null).await;
+    assert_eq!(view["state"], "waiting");
+    assert_eq!(view["current"], Value::Null);
+    assert!(rig.state.imaging_runner().unwrap().view().is_none());
+    let before = rig.axes().await;
+    let nudge = json!({"direction": "up", "step": "fine", "view": "mount"});
+    for (name, arguments) in [
+        ("goto_target", json!({})),
+        ("start_imaging_run", json!({})),
+        (
+            "move_axis",
+            json!({"axis": "altitude", "deg_per_s": 0.5, "duration_s": 5.0}),
+        ),
+        (
+            "goto_axis_position",
+            json!({"axis": "azimuth", "position": 10_000}),
+        ),
+        ("nudge", nudge.clone()),
+    ] {
+        let result = rig.tool(name, arguments).await;
+        assert_eq!(result["isError"], true, "{name}: {result}");
+        assert_eq!(result["content"][0]["text"], WORDS, "{name}: {result}");
+        // A second apart, as the moving tools' rate limit asks; sampled every 0.1 s.
+        for _ in 0..10 {
+            rig.tick().await;
+            rig.holds(before).await;
+        }
+    }
+    let (status, answer) = rig.send("POST", "/api/mount/nudge", nudge).await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(answer["error"], WORDS, "{answer}");
+    for _ in 0..10 {
+        rig.tick().await;
+        rig.holds(before).await;
+    }
+    rig.stop().await;
+}
+
+// US6-S6: the plan's own scripted parts; a plan is active while paused and while
+// resting, and not once ended. Oracles: literal times of the scripted runs.
+struct PlanRig {
+    clock: Arc<dyn Clock>,
+    script: Arc<PlanScript>,
+    plan: Arc<Plan>,
+}
+
+impl PlanRig {
+    fn new() -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(live::ConsoleClock(VirtualClock::new(live::START)));
+        let script = PlanScript::new(
+            clock.clone(),
+            live::START + 30_000.0,
+            live::START + 34_000.0,
+        );
+        let plan = Plan::new(script.steps(), clock.clone());
+        plan.set(plan::validate(&json!({"items": two_items()})).unwrap())
+            .unwrap();
+        Self {
+            clock,
+            script,
+            plan,
+        }
+    }
+
+    fn view(&self) -> Value {
+        serde_json::to_value(self.plan.view().unwrap()).unwrap()
+    }
+
+    async fn until(&self, seconds: f64) {
+        let left = live::START + seconds - self.clock.now();
+        assert!(left >= 0.0, "{left} s behind");
+        tokio::time::sleep(Duration::from_secs_f64(left)).await;
+    }
+}
+
+fn subs_failing_after(seconds: f64) -> Scripted {
+    Scripted::Ends {
+        lead_s: seconds,
+        stack_s: 0.0,
+        reason: "subs_failing",
+        subs: 0,
+        saved: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_is_active_while_paused_and_while_resting_and_not_once_ended() {
+    // Two runs ending subs_failing 300 s after their starts pause the plan at T + 600.
+    let first = PlanRig::new();
+    first.script.push(subs_failing_after(300.0));
+    first.script.push(subs_failing_after(300.0));
+    first.plan.start(By::Page).await.unwrap();
+    first.until(602.0).await;
+    assert_eq!(first.view()["state"], "paused", "{}", first.view());
+    assert!(first.plan.active());
+    // The pause lasts 900 s before its retry: sampled on the way, it stays active.
+    for seconds in [700.0, 800.0, 890.0] {
+        first.until(seconds).await;
+        assert_eq!(first.view()["state"], "paused", "{}", first.view());
+        assert!(first.plan.active());
+    }
+
+    // A run that stacks until stopped and takes 20 s to end after stop_run.
+    let second = PlanRig::new();
+    second.script.set_save_delay(20.0);
+    second.script.push(Scripted::Stacks { lead_s: 120.0 });
+    second.plan.start(By::Page).await.unwrap();
+    second.until(122.0).await;
+    assert_eq!(second.view()["state"], "running", "{}", second.view());
+    assert!(second.plan.active());
+    assert_eq!(second.plan.stop(true).unwrap().state, "resting");
+    // Sampled every second: active exactly while the plan has not ended, and the
+    // wait for the run's save is seen as resting, not skipped.
+    let mut resting = 0;
+    for seconds in 123..=170 {
+        second.until(f64::from(seconds)).await;
+        let view = second.view();
+        let ended = view["state"] == "ended";
+        assert_eq!(second.plan.active(), !ended, "at T + {seconds}: {view}");
+        if view["state"] == "resting" {
+            resting += 1;
+        }
+    }
+    assert!(resting >= 15, "resting for {resting} s only");
+    let view = second.view();
+    assert_eq!(view["state"], "ended", "{view}");
+    assert_eq!(view["ended"]["reason"], "plan_stopped", "{view}");
+    assert!(!second.plan.active());
 }

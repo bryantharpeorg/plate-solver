@@ -111,24 +111,49 @@ impl Rig {
         angles
     }
 
+    // One 0.1 s sample: both axes report still and read within 0.1° of `before`.
+    async fn holds(&self, before: [f64; 2]) {
+        assert!(self.stationary().await);
+        for (now, then) in self.axes().await.into_iter().zip(before) {
+            assert!((now - then).abs() <= 0.1, "axis moved: {then} -> {now}");
+        }
+    }
+
     async fn unchanged_for_minute(&self, before: [f64; 2]) {
         // Sample every 0.1 s, so an excursion and return cannot count as still.
         for _ in 0..600 {
-            assert!(self.stationary().await);
-            for (now, then) in self.axes().await.into_iter().zip(before) {
-                assert!((now - then).abs() <= 0.1, "axis moved: {then} -> {now}");
-            }
+            self.holds(before).await;
             self.tick().await;
         }
     }
 
-    async fn still_for_minute(&self) {
+    // The axes as a Stop leaves them: both report still within 2 s of it.
+    async fn halted(&self) -> [f64; 2] {
         let until = self.now() + 2.0;
         while !self.stationary().await {
             assert!(self.now() < until, "Stop did not halt the axes");
             self.tick().await;
         }
-        self.unchanged_for_minute(self.axes().await).await;
+        self.axes().await
+    }
+
+    // Stillness from the Stop, not from the plan's end: the axes read once the Stop
+    // halted them hold on every 0.1 s sample until the plan has ended with `reason`,
+    // and for 60 s after.
+    async fn still_for_minute(&self, halted: [f64; 2], seconds: f64, reason: &str, rested: bool) {
+        let until = self.now() + seconds;
+        let view = loop {
+            self.holds(halted).await;
+            let view = self.plan().await;
+            if view["state"] == "ended" {
+                break view;
+            }
+            assert!(self.now() < until, "plan did not reach its state: {view}");
+            self.tick().await;
+        };
+        assert_eq!(view["ended"]["reason"], reason, "{view}");
+        assert_eq!(view["ended"]["rested"], rested, "{view}");
+        self.unchanged_for_minute(halted).await;
     }
 
     async fn rested(&self) {
@@ -215,6 +240,8 @@ async fn expected_waits_for_m3_to_cross_the_reach_altitude() {
 async fn start_sets_session_target_and_asks_the_run_to_point() {
     let rig = Rig::new().await;
     rig.set().await;
+    let own = rig.ok("GET", "/api/session", Value::Null).await;
+    assert_eq!(own["target"]["messier"], "M42", "the rig's own target");
     let view = rig.start().await;
     assert!(matches!(
         view["state"].as_str(),
@@ -222,6 +249,10 @@ async fn start_sets_session_target_and_asks_the_run_to_point() {
     ));
     let current = rig.current().await;
     let session = rig.ok("GET", "/api/session", Value::Null).await;
+    // The plan's first run is M45's, not the rig's own M42: the plan set the
+    // session's target.
+    assert_eq!(current["current"]["target"], "M45", "{current}");
+    assert_eq!(session["target"]["messier"], "M45", "{session}");
     assert_eq!(session["target"]["messier"], current["current"]["target"]);
     assert!(rig.script.calls().contains(&"mount.point plan".into()));
     assert_eq!(
@@ -261,9 +292,9 @@ async fn observer_stop_ends_without_moving_again() {
         "negative control: the axis must be moving before Stop"
     );
     rig.ok("POST", "/api/stop", Value::Null).await;
+    let halted = rig.halted().await;
     rig.script.set_mount(MountState::Ended(Ending::Stopped));
-    rig.ended(2.0, "stopped", false).await;
-    rig.still_for_minute().await;
+    rig.still_for_minute(halted, 2.0, "stopped", false).await;
 }
 
 // FR-028/029: the real run's mount stop must leave the plan's observer mark alone.
@@ -511,15 +542,25 @@ async fn plan_stop_requires_rest_and_obeys_both_choices() {
         rig.set().await;
         rig.start().await;
         rig.current().await;
+        if !rest {
+            rig.mount.rate(Axis::Azimuth, 1.0).await;
+            rig.tick().await;
+            assert!(
+                !rig.stationary().await,
+                "negative control: the axis must be moving before the plan's stop"
+            );
+        }
         let (status, error) = rig.send("POST", STOP, json!({})).await;
         assert_eq!(status, 400);
         assert_eq!(error["error"], "rest must be true or false");
         rig.ok("POST", STOP, json!({"rest":rest})).await;
-        rig.ended(120.0, "plan_stopped", rest).await;
         if rest {
+            rig.ended(120.0, "plan_stopped", true).await;
             rig.rested().await;
         } else {
-            rig.still_for_minute().await;
+            let halted = rig.halted().await;
+            rig.still_for_minute(halted, 120.0, "plan_stopped", false)
+                .await;
         }
     }
 }
