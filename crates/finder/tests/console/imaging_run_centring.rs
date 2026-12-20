@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Duration};
 use finder::{
     imaging::run::{
         script::{Script, Step},
-        By, Centre, Failure, MountState, RunRequest, RunView, Runner,
+        By, Centre, Failure, MountState, Reading, RunRequest, RunView, Runner,
     },
     session::FixedClock,
 };
@@ -19,6 +19,7 @@ fn rig(solves: &[(f64, bool)]) -> (Arc<Script>, Arc<Runner>) {
             tolerance_arcsec: 90.0,
             near_arcsec: 450.0,
             aim_moved,
+            reading: Reading::Held,
         }));
     }
     let runner = Runner::new(script.steps(), Arc::new(FixedClock(1768528800.0)));

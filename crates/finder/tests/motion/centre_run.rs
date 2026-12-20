@@ -12,7 +12,7 @@ use std::{
 
 use finder::{
     imaging::run::{
-        console, script::Script, By, Centre, Failure, MountState, MountSteps, RunRequest,
+        console, script::Script, By, Centre, Failure, MountState, MountSteps, Reading, RunRequest,
         RunTarget, Runner, StepFuture,
     },
     session::FixedClock,
@@ -150,6 +150,7 @@ async fn run_waits_after_a_step_and_counts_three_steps_as_measured() {
             tolerance_arcsec: 90.0,
             near_arcsec: 450.0,
             aim_moved: false,
+            reading: Reading::Held,
         }));
     }
     let mut steps = script.steps();

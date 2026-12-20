@@ -368,6 +368,21 @@ pub struct Centre {
     /// Whether the solve moved the aim point, or left a measured one held back until
     /// Track is off: a re-centre is asked for only then.
     pub aim_moved: bool,
+    /// What the relation made of this solve's aim reading: only a `SetAside` of the
+    /// run's own makes the run doubt its aim, and only `Held` or `SetAside` counts
+    /// toward its idle limit.
+    pub reading: Reading,
+}
+
+/// What the relation made of the aim reading a solve's frame gave it (093 FR-006).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// The relation took no aim reading from this solve's frame.
+    None,
+    /// The relation held the reading, or replaced what it held with it.
+    Held,
+    /// The relation set the reading aside.
+    SetAside,
 }
 
 pub trait SolveSteps: Send + Sync {
@@ -1257,6 +1272,8 @@ impl RunTask {
         let mut failures = 0;
         let mut tries = 0;
         let mut idle = 0;
+        let mut blank = 0;
+        let mut doubted = false;
         let mut stepped = false;
         loop {
             let frame = self.frame().await?;
@@ -1279,6 +1296,13 @@ impl RunTask {
                 }
             };
             failures = 0;
+            // The run doubts its aim from a reading of its own that the relation set
+            // aside, until one of its own is held (093 FR-004).
+            match centre.reading {
+                Reading::SetAside => doubted = true,
+                Reading::Held => doubted = false,
+                Reading::None => {}
+            }
             self.update(|run| {
                 run.aim_moved = centre.aim_moved;
                 run.view.centring = Some(CentringNote {
@@ -1293,6 +1317,7 @@ impl RunTask {
             if centre.aim_moved && tries < CENTRE_TRIES {
                 tries += 1;
                 idle = 0;
+                blank = 0;
                 self.update(|run| run.view.centring.as_mut().unwrap().tries = tries);
                 self.set_state("centring")?;
                 // Complete the Track off/on hand-over before acting on a stop.
@@ -1304,12 +1329,13 @@ impl RunTask {
                 }
                 continue;
             }
-            if !centre.aim_moved && tries < CENTRE_TRIES {
+            if !centre.aim_moved && !doubted && tries < CENTRE_TRIES {
                 match self.steps.mount.centre().await {
                     Ok(true) => {
                         tries += 1;
                         stepped = true;
                         idle = 0;
+                        blank = 0;
                         self.update(|run| {
                             run.aim_moved = true;
                             run.view.centring.as_mut().unwrap().tries = tries;
@@ -1324,8 +1350,13 @@ impl RunTask {
             }
             let measured = centre.aim_moved || (stepped && tries >= CENTRE_TRIES);
             if !measured {
-                idle += 1;
-                if idle < CENTRE_IDLE {
+                if centre.reading == Reading::None {
+                    blank += 1;
+                } else {
+                    idle += 1;
+                    blank = 0;
+                }
+                if idle < CENTRE_IDLE && blank < CENTRE_IDLE {
                     self.set_state("centring")?;
                     continue;
                 }
@@ -1547,7 +1578,9 @@ pub const FRAME_TRIES: u32 = 3;
 pub const SOLVE_TRIES: u32 = 3;
 /// Re-centres a run may ask for.
 pub const CENTRE_TRIES: u32 = 3;
-/// Solves in a row, outside the tolerance, that may measure no new aim point.
+/// Solves in a row, outside the tolerance, that may measure no new aim point and make
+/// no try: it bounds those that gave the relation an aim reading, and, apart, those
+/// that gave it none (093 FR-005).
 pub const CENTRE_IDLE: u32 = 4;
 /// How long a focus pause may last.
 pub const FOCUS_PAUSE_LIMIT: Duration = Duration::from_secs(900);

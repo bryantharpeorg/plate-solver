@@ -8,6 +8,7 @@ mod support;
 mod aim_held;
 mod centre;
 mod centre_aim;
+mod centre_doubt;
 mod centre_run;
 mod centre_tap;
 mod dead_zone;

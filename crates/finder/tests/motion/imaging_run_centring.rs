@@ -6,7 +6,7 @@ use axum::Router;
 use finder::{
     imaging::{
         self,
-        run::{console, script::Script, By, Centre, MountState, MountSteps, Steps},
+        run::{console, script::Script, By, Centre, MountState, MountSteps, Reading, Steps},
     },
     samples::Samples,
     session::{Aim, Session},
@@ -147,6 +147,7 @@ impl Rig {
                 tolerance_arcsec: 90.0,
                 near_arcsec: 450.0,
                 aim_moved: true,
+                reading: Reading::Held,
             }));
         }
     }

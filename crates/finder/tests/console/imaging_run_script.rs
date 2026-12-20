@@ -6,8 +6,8 @@ use std::{collections::BTreeMap, time::Duration};
 
 use finder::imaging::run::{
     script::{Part, Script, Step, STACK_FOLDER},
-    By, Centre, Ending, Failure, FocusCheck, FrameRef, MountState, RunTarget, StackProgress, Unit,
-    Verdict,
+    By, Centre, Ending, Failure, FocusCheck, FrameRef, MountState, Reading, RunTarget,
+    StackProgress, Unit, Verdict,
 };
 use tokio::time::{sleep, timeout};
 
@@ -35,6 +35,7 @@ fn centred() -> Centre {
         tolerance_arcsec: 90.0,
         near_arcsec: 450.0,
         aim_moved: true,
+        reading: Reading::Held,
     }
 }
 
@@ -186,6 +187,7 @@ async fn queued_answers_are_consumed_in_order_without_using_default_frame_number
         tolerance_arcsec: 30.0,
         near_arcsec: 300.0,
         aim_moved: false,
+        reading: Reading::Held,
     };
     script.push_solve(Ok(centre));
     script.push_solve(Err(Failure::NotSolved("second".into())));
