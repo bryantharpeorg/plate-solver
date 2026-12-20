@@ -2569,16 +2569,17 @@ GoTo makes no correction on a rest, so a rest is as true as the pointing
 model; with one sync and no base tilt fitted it can land a degree or two
 off. A second sync makes the rest land where it aims. A rest that fails
 says `The rest move failed: <words>. Cap the tube before sunrise.` and
-adds a `rest_failed` alert. The rest lies over 35° from the Sun's path
+adds a `rest_failed` alert, which also carries `The cooler could not be turned off: <words>.` when the cooler failed too, and the ending's message ends with the same words.
+The rest lies over 35° from the Sun's path
 either way and needs no second sync.
 
 The rest choice: the plan carries `rest_at_end`, true for a new plan and
-kept when its list is set again on a ready plan; a list set on an ended
-plan starts with it true again, so each night starts resting. With it
-false the end steps skip the rest move: they stop the run, turn Track off
+kept when its list is set again on a ready plan or when a ready plan is started;
+a list set on an ended plan, or a start of an ended plan, starts with it true again, so each night starts resting.
+With it false the end steps skip the rest move: they stop the run, turn Track off
 and turn the cooler off.
 A plan set not to rest ends its night with Track and the cooler off and the telescope where it is,
-and the ending says to cap the tube. The plan's own stop follows its own
+and the ending says to cap the tube. When its cooler could not be turned off, the ending says only that Track is off and the telescope was not moved, then `The cooler could not be turned off: <words>.` The plan's own stop follows its own
 `rest`, whatever `rest_at_end` says.
 
 The stops and the ending's words:
@@ -2586,9 +2587,11 @@ Only the console's Stop, a push by hand, or the plan's own stop without the rest
 The console's Stop halts the mount at once, waits for the run in progress
 to finish saving (30 s at most), turns the cooler off and ends the plan
 with `Stop: the imaging plan ended and moved nothing. Cap the tube before
-sunrise.` The plan's own stop saves the run's stack and turns Track off;
+sunrise.` When the console's Stop and the plan's own stop come together, before the end steps begin, the plan ends `stopped`, in either order, with nothing moved and only the cooler turned off; once the end steps have begun the reason already set stays.
+The plan's own stop saves the run's stack and turns Track off;
 with `rest` true it rests the telescope and turns the cooler off, and
-with `rest` false it leaves the cooler as it was. Every ending adds a
+with `rest` false it leaves the cooler as it was.
+A run that has not ended 30 s after it was stopped is counted as it stands, with a `run_not_ended` alert, and the end steps go on: the run counts once, not failed, and is never read again. Every ending adds a
 `plan_ended` alert carrying its message; the message begins with the
 ending's own sentence and, after the end steps, says where the telescope
 is: rested due north or south at the lowest altitude with the cooler off,
@@ -2612,6 +2615,8 @@ need is an estimate and reserves no room; a full disk still ends runs
 The console keeps the plan in `imaging-plan.json` in its state folder, with GoTo's cable wind.
 After a console restart the plan carries on by itself: before its night's sunrise it resumes
 where it left off, counting the interrupted run's time and waiting 60 s before its first new
-run; after sunrise it comes up ended, reason `interrupted`, and moves nothing. A plan cleared
+run; after sunrise it comes up ended, reason `interrupted`, and moves nothing.
+A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
+Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest
 choice while a plan is set, and is refused while the plan is ending or has ended.

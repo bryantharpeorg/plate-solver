@@ -356,7 +356,7 @@ async fn scenario_10_starting_an_ended_plan_resets_all_progress() {
     rig.plan.start(By::Page).await.unwrap();
     rig.until(3722.0).await;
     ended(&rig, "done");
-    let alerts = rig.view()["alerts"].clone();
+    assert_eq!(rig.view()["alerts"].as_array().unwrap().len(), 1);
     rig.script.push(Scripted::Stacks { lead_s: 120.0 });
     let restarted = serde_json::to_value(rig.plan.start(By::Mcp).await.unwrap()).unwrap();
     assert_eq!(restarted["state"], "running");
@@ -364,7 +364,7 @@ async fn scenario_10_starting_an_ended_plan_resets_all_progress() {
         assert_eq!(restarted["items"][0][key].as_f64().unwrap(), 0.0);
     }
     assert!(restarted["ended"].is_null());
-    assert_eq!(restarted["alerts"], alerts);
+    assert!(restarted["alerts"].as_array().unwrap().is_empty());
     rig.until(3724.0).await;
     assert_eq!(
         rig.script.calls().last().unwrap(),
@@ -373,7 +373,7 @@ async fn scenario_10_starting_an_ended_plan_resets_all_progress() {
     rig.script.end_run("stopped", true);
     rig.until(3726.0).await;
     let alerts = rig.view()["alerts"].clone();
-    assert_eq!(alerts.as_array().unwrap().len(), 2);
+    assert_eq!(alerts.as_array().unwrap().len(), 1);
     let replaced = rig
         .plan
         .set(
