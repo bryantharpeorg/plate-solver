@@ -98,8 +98,8 @@ here from the night logs, and their reports are still to be written up.
 
 - **One telescope.** Everything above is one 400P. Other Sky-Watcher alt-az GoTo mounts should
   work and are untested. Equatorial mounts are not supported.
-- **Track wobbles after a target crosses due south.** Found on 15 December. A fix is being
-  built and has not been to the telescope.
+- **Track wobbles after a target crosses due south.** Found on 15 December. A fix was merged
+  on 20 December and has not been to the telescope.
 - **The imaging plan has not run under the sky.** Each run on the nights above was started by
   hand or by an AI assistant, one at a time.
 - **Calibration frames are fussy.** The dark check has read amp glow, and a capped camera, as

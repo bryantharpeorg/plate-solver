@@ -168,7 +168,7 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
 
 | Limit | Effect | What helps |
 |---|---|---|
-| **Track wobbles after a target crosses due south** | On 15 December Track went 30″ to 80″ off on all three targets that crossed, starting six to seven minutes after the crossing and never before it. | Start a target early, and change to another before it crosses. A fix is being built and has not been to the telescope. |
+| **Track wobbles after a target crosses due south** | On 15 December Track went 30″ to 80″ off on all three targets that crossed, starting six to seven minutes after the crossing and never before it. | Start a target early, and change to another before it crosses. A fix was merged on 20 December and has not been to the telescope. |
 | **The imaging plan has not run at the telescope** | Every run so far was started one at a time, from the page or over MCP. | Start each run yourself. |
 | **A run leaves Track on when it ends** | The telescope goes on following the target. On 15 December, with nobody connected, it followed one down to the minimum altitude, where Track ended itself. | Turn Track off when a run ends. An imaging plan rests the telescope at its end. |
 | **The dark check reads amp glow as light** | It refused the 0.5 s darks twice on 26 November, and on the morning of 20 December it kept refusing darks from a capped camera. | **Take them anyway**, with the telescope covered. |
