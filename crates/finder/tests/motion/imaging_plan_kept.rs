@@ -174,8 +174,8 @@ fn scenario_02_the_readme_and_docs_say_what_a_running_plan_does() {
     for sentence in [
         "A running imaging plan moves the telescope by itself",
         "a GoTo for each run",
-        "the rest at dawn or after any ending but Stop (a push by hand included) unless the plan is set not to rest",
-        "the carry-on after a console restart",
+        "the rest at dawn or after any ending but Stop and a push by hand, unless the plan is set not to rest",
+        "A console restarted before sunrise carries the plan on by itself: an ending under way goes on at once, its rest included, and a running plan starts its next run about a minute later",
         "Stop ends the plan with nothing moved",
         "A plan set not to rest leaves the tube where it points at dawn",
         "Cap the tube before sunrise.",

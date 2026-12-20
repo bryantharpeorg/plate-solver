@@ -2533,9 +2533,17 @@ only from a later rise.
 
 A run's stacking time and stacked subs count toward its share however the
 run was stopped. A run that saved no stack and did not end `too_low`
-counts failed. A run that ends `stopped`, `target_changed` or
-`pushed_away` without the plan asking is the observer's act: the plan ends
-with reason `observer`, saying which ending it saw. A start the parts
+counts failed. A run that ends `stopped` or `target_changed` without the
+plan asking is the observer's act: the plan ends with reason `observer`,
+saying which ending it saw, and rests as it is set to. A run that ends
+`pushed_away` without the plan asking means someone is at the telescope:
+the plan ends with reason `pushed_away`, turns Track and the cooler off
+and moves nothing, whatever `rest_at_end` says, and the run is not failed.
+A push read while the plan waits for its own stopped run to save, before
+the rest, ends it the same way. The ending says `The plan ended because
+the telescope was pushed by hand. It has not been rested: cap it before
+sunrise.`, then `The cooler could not be turned off: <words>.` when that
+failed. A start the parts
 refuse ends the plan with reason `refused` and the refusal's words. A run
 that ends `too_low` closes its span and counts neither failed nor toward
 the breaker. A run that ends too low never counts as failed.
@@ -2571,7 +2579,7 @@ and the ending says to cap the tube. The plan's own stop follows its own
 `rest`, whatever `rest_at_end` says.
 
 The stops and the ending's words:
-Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with nothing moved.
+Only the console's Stop, a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved.
 The console's Stop halts the mount at once, waits for the run in progress
 to finish saving (30 s at most), turns the cooler off and ends the plan
 with `Stop: the imaging plan ended and moved nothing. Cap the tube before

@@ -272,8 +272,9 @@ async fn scenario_06_a_refused_run_ends_with_its_words_and_the_end_steps() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn scenario_07_an_unasked_stop_push_or_target_change_is_the_observer() {
-    for reason in ["pushed_away", "stopped", "target_changed"] {
+async fn scenario_07_an_unasked_stop_or_target_change_is_the_observer() {
+    // A push by hand is no longer the observer's rest: imaging_plan_push.rs.
+    for reason in ["stopped", "target_changed"] {
         let rig = Rig::one();
         rig.script.push(Scripted::Stacks { lead_s: 120.0 });
         rig.plan.start(By::Page).await.unwrap();

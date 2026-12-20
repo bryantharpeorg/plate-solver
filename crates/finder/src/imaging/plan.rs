@@ -30,6 +30,7 @@ const DONE_MESSAGE: &str =
     "Every target has had its share, or none can run again tonight: the imaging plan ended.";
 const NIGHT_END_MESSAGE: &str = "Astronomical dawn: the imaging plan ended.";
 const PLAN_STOPPED_MESSAGE: &str = "The imaging plan was stopped.";
+const PUSHED_MESSAGE: &str = "The plan ended because the telescope was pushed by hand.";
 const RESTARTED_MESSAGE: &str = "The console restarted while the imaging plan ran; it carries on.";
 const INTERRUPTED_MESSAGE: &str = "The console restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the tube.";
 const FOCUS_ANSWER_S: f64 = 300.0;
@@ -441,13 +442,27 @@ impl State {
         self.next = None;
         if self.ending.is_none() {
             let rest = match reason {
-                "stopped" => false,
+                "stopped" | "pushed_away" => false,
                 "plan_stopped" => self.stop_rest.unwrap_or(true),
                 _ => self.rest_at_end,
             };
             self.ending = Some(store::Ending::new(reason, sentence, rest, at));
         }
         self.message = self.ending.as_ref().unwrap().message.clone();
+    }
+
+    /// A push by hand read before the rest step turns an ending still set to
+    /// rest into the push's ending: Track off, the cooler off, nothing moved.
+    fn push_cancels_rest(&mut self) {
+        let Some(ending) = self.ending.as_mut() else {
+            return;
+        };
+        if ending.rest && !ending.rest_done {
+            ending.reason = "pushed_away".into();
+            ending.message = PUSHED_MESSAGE.into();
+            ending.rest = false;
+            self.message = PUSHED_MESSAGE.into();
+        }
     }
 
     fn next(&self, now: f64) -> rule::Next {
@@ -1414,15 +1429,19 @@ impl PlanTask {
                 return;
             }
             if let Some(done) = finished.as_ref().filter(|done| done.observer) {
-                self.finish(
-                    "observer",
-                    format!(
-                        "The imaging run ended {}, which the imaging plan did not ask for: the imaging plan ended.",
-                        done.reason
-                    ),
-                    false,
-                )
-                .await;
+                // A push by hand means someone is at the telescope: nothing moves.
+                let (reason, sentence) = if done.reason == "pushed_away" {
+                    ("pushed_away", PUSHED_MESSAGE.to_string())
+                } else {
+                    (
+                        "observer",
+                        format!(
+                            "The imaging run ended {}, which the imaging plan did not ask for: the imaging plan ended.",
+                            done.reason
+                        ),
+                    )
+                };
+                self.finish(reason, sentence, false).await;
                 return;
             }
             if self.has_current() && self.run_timers(now).await {
@@ -1469,15 +1488,9 @@ impl PlanTask {
             self.save(state);
             state.ending.clone().unwrap()
         };
-        let reason = ending.reason.as_str();
-        let sentence = ending.message.clone();
-        let plan = match (reason, ending.rest) {
-            ("stopped", _) => EndPlan::Stopped,
-            (_, true) => EndPlan::Rest,
-            ("plan_stopped", false) => EndPlan::StopNoRest,
-            (_, false) => EndPlan::NoRest,
-        };
-        let _ = self.read_run(true);
+        let mut pushed = self
+            .read_run(true)
+            .is_some_and(|done| done.reason == "pushed_away");
         if late_start || self.has_current() {
             // Bound the stop call and save together. A console Stop already
             // stopped an established run; only a start answering after the Stop
@@ -1491,18 +1504,45 @@ impl PlanTask {
                 // have started after the observer's original Stop.
                 self.steps.track_off().await;
             }
-            let _ = time::timeout_at(deadline, async {
-                loop {
-                    let _ = self.read_run(true);
-                    if !self.has_current() {
-                        break;
-                    }
-                    time::sleep(POLL).await;
+            loop {
+                pushed |= self
+                    .read_run(true)
+                    .is_some_and(|done| done.reason == "pushed_away");
+                if !self.has_current() {
+                    break;
                 }
-            })
-            .await;
-            let _ = self.read_run(true);
+                if time::timeout_at(deadline, time::sleep(POLL)).await.is_err() {
+                    break;
+                }
+            }
+            pushed |= self
+                .read_run(true)
+                .is_some_and(|done| done.reason == "pushed_away");
         }
+        // A push read before the rest step, with no console Stop, cancels the
+        // rest of an ending set to rest, asked or not (D3 (a)).
+        let ending = if pushed && !self.stopped() {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.push_cancels_rest();
+            self.save(state);
+            state.ending.clone().unwrap()
+        } else {
+            ending
+        };
+        let reason = ending.reason.as_str();
+        let sentence = if reason == "pushed_away" {
+            PUSHED_MESSAGE.to_string()
+        } else {
+            ending.message.clone()
+        };
+        let plan = match (reason, ending.rest) {
+            ("stopped", _) => EndPlan::Stopped,
+            ("pushed_away", _) => EndPlan::Pushed,
+            (_, true) => EndPlan::Rest,
+            ("plan_stopped", false) => EndPlan::StopNoRest,
+            (_, false) => EndPlan::NoRest,
+        };
         if !ending.track_off && !self.stopped() {
             self.steps.track_off().await;
             let mut inner = self.inner.lock().unwrap();
@@ -1524,6 +1564,7 @@ impl PlanTask {
                 EndPlan::Stopped => RestOutcome::Stopped,
                 EndPlan::StopNoRest => RestOutcome::StopNoRest,
                 EndPlan::NoRest => RestOutcome::NoRestChosen,
+                EndPlan::Pushed => RestOutcome::Pushed,
                 EndPlan::Rest if self.stopped() => RestOutcome::Skipped,
                 EndPlan::Rest => match self
                     .steps
@@ -1656,6 +1697,9 @@ impl PlanTask {
             RestOutcome::StopNoRest => format!(
                 "{sentence} Track is off; the telescope was not moved. Cap the tube before sunrise."
             ),
+            RestOutcome::Pushed => {
+                format!("{sentence} It has not been rested: cap it before sunrise.{cooler}")
+            }
             RestOutcome::NoRestChosen => format!(
                 "{sentence} The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise.{cooler}"
             ),
@@ -1677,6 +1721,9 @@ enum EndPlan {
     StopNoRest,
     /// `rest_at_end` is false: Track and the cooler off, nothing moved.
     NoRest,
+    /// A push by hand: Track and the cooler off and nothing moved, whatever
+    /// `rest_at_end` says.
+    Pushed,
 }
 
 /// What the rest step did, for the ending's words.
@@ -1688,4 +1735,5 @@ enum RestOutcome {
     StopNoRest,
     Skipped,
     NoRestChosen,
+    Pushed,
 }
