@@ -7,7 +7,7 @@ description: "Task list for 093-reversal-and-doubted-aim: Track Turns Where Its 
 **Prerequisites** (plan.md § Prerequisites):
 - every spec in `depends_on_landed` has landed on `main`: met at c2280a09;
 - the owner answers D2, D3 and D4 in spec.md, and owner approval 1: met (2026-12-20); owner
-  approval 2 (US3) at the flip;
+  approval 2 (US3), approved with the flip: met (2026-12-20);
 - cynical review round 1, folded: met (2026-12-19);
 - 092's stories that write `crates/finder/README.md` and `crates/finder/tests/motion/main.rs` have
   landed, and the seat has re-anchored this trio's README cites and last writers on them: met

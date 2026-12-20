@@ -529,14 +529,14 @@ setup change the owner names that keeps the test's meaning; never a looser bound
 
 ## Builders
 
-The owner chose Sonnet for this spec's stories this weekend. No story carries a `persona:` line in
-this draft; the seat adds it at the flip. The five-factor scores and tiers are in the seat's draft and
+The owner chose Sonnet for this spec's stories this weekend; every story carries `persona:
+sonnet-implementer`, added at the flip (2026-12-20). The five-factor scores and tiers are in the seat's draft and
 fold reports.
 
 ## Prerequisites before this spec is flipped to `ready`
 
 1. The owner answers D2, D3 and D4, and approval 1: met (2026-12-20). Approval 2 is new with US3
-   and open until the flip.
+   and approved with the flip (2026-12-20).
 2. Cynical review round 1, folded: met (2026-12-19).
 3. 077 has landed: met (807a6c19).
 4. 092's stories that write `crates/finder/README.md` and `crates/finder/tests/motion/main.rs` have

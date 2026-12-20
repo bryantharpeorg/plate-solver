@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["015-tracking", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "041-imaging-run-on-the-rig", "057-imaging-solve-centres-the-target", "063-console-pages-share-a-frame", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "092-imaging-plan-safety-and-endings"]
 ---
 <!--
@@ -30,6 +30,8 @@ D3 (a), approval 1 yes, and D4 (b), the setting on Settings as well as `PUT /api
 was written after review round 1. Its own review (one reviewer, the owner's ask: 0 blocker, 1 major,
 6 minor) folded the same day on the same commit: the three documents that spell out the Settings
 page's order join US3 (063 FR-033, FR-013), and six smaller fixes.
+Flipped to `ready` 2026-12-20 on the owner's yes, which approves owner approval 2; every story
+carries `persona: sonnet-implementer` (the owner's grant for this weekend's builds).
 -->
 # Feature Specification: Track Turns Where Its Rate Turns, and a Run Waits on a Doubted Aim
 
@@ -221,7 +223,8 @@ change; no proto changes.
    and `crates/finder/tests/mcp/session_tools.rs:206`. From: `set_session changes only site,
    min_alt_deg, dead_zone and target`. To: `set_session changes only site, min_alt_deg, dead_zone,
    centre_idle and target`. Why: the limit is a session value MCP sets, as 074's approval 7 named
-   `dead_zone`; each test's refusal and its unchanged session stay. Open until the flip.
+   `dead_zone`; each test's refusal and its unchanged session stay. Approved with the flip
+   (2026-12-20).
 
 The first draft's approval 2 (the transit run's start) was dropped in the fold of review round 1,
 and the number now names US3's approval. That draft approval's rig starts the mount at altitude
@@ -763,16 +766,19 @@ under the page's `npm test` (US3-S9 to US3-S12); and owner approval 2.
 
 ```yaml
 US1:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002, FR-003]
   concurrent_with: [US2, US3]
 US2:
+  persona: sonnet-implementer
   depends_on: []
   consumes: {}
   implements: [FR-004, FR-005, FR-006, FR-007]
   concurrent_with: [US1]
 US3:
+  persona: sonnet-implementer
   depends_on: []
   depends_on_merged: [US2]
   consumes: {US2: [crates/finder/src/imaging/run.rs::Reading]}
@@ -801,5 +807,5 @@ to `crates/finder/tests/motion/tracking/mod.rs`, and US2 and then US3 theirs to
 another touches. US3 writes page source under `crates/finder/web/src`, never its `dist`, and the
 three documents FR-013 names, which no other story of this spec writes.
 
-Builders: the owner chose Sonnet for this spec's stories this weekend. No story carries a
-`persona:` line here; the seat adds it at the flip.
+Builders: the owner chose Sonnet for this spec's stories this weekend; every story carries
+`persona: sonnet-implementer`, added at the flip.
