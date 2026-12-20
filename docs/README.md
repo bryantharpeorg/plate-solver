@@ -35,6 +35,9 @@ These are the detailed references the manuals link into:
 - [`DESIGN.md`](../DESIGN.md): the page's visual design system, including the night-mode rules.
 - [`PRODUCT.md`](../PRODUCT.md): the product brief: who the console is for, what it does and
   what is out of scope.
+- [`docs/DESIGN.md`](DESIGN.md): the style for pages made to be read, such as plans, reports
+  and explainers: Inter and JetBrains Mono, light only. The design checks use it for anything
+  under `docs/`.
 - [`docs/adr/`](adr/): decision records. 0001: the console owns pointing and the node drives
   the axes. 0002: imaging cameras through INDI, with frames relayed and stacked on the console.
   0003: the MIT OR Apache-2.0 license, with the vendored references kept as test oracles.
