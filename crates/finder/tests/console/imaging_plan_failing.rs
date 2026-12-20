@@ -297,6 +297,23 @@ async fn scenario_05_six_failed_retries_end_the_plan_failing() {
     let calls = rig.script.calls();
     let tail = &calls[calls.len() - 3..];
     assert_eq!(tail, END_STEPS, "{calls:?}");
+    // 092 US5-S5: the plan ends when the run started at P + 5,400 ends, and
+    // Track goes off at P and after each retry that saves no stack.
+    near(view["ended"]["at"].as_f64().unwrap(), p + 5_700.0);
+    let track_offs: Vec<f64> = rig
+        .script
+        .timed_calls()
+        .into_iter()
+        .filter(|(_, call)| call == "track_off")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(track_offs.len(), 7, "{:?}", rig.script.timed_calls());
+    for (at, offset) in track_offs
+        .into_iter()
+        .zip([0.0, 1_200.0, 2_100.0, 3_000.0, 3_900.0, 4_800.0, 5_700.0])
+    {
+        near(at, p + offset);
+    }
     let starts = starts(&rig.script);
     near(starts[1].0, T + 300.0);
     for k in 1..=6u64 {
@@ -332,4 +349,125 @@ async fn scenario_06_a_too_low_run_with_no_stack_neither_fails_nor_breaks_the_co
     assert_eq!(view["items"][0]["failures"], 1, "{view}");
     assert_eq!(view["items"][0]["runs"], 2, "{view}");
     assert_eq!(view["next"]["at"], T + 10_000.0);
+}
+
+/// 092 US5-S1: a go anyway the parts refuse leaves a `focus_pause` alert with the
+/// parts' words, and the plan asks only once.
+#[tokio::test(start_paused = true)]
+async fn scenario_07_a_refused_go_anyway_leaves_an_alert_and_is_asked_once() {
+    let rig = Rig::m42();
+    rig.script.refuse_go_anyway("the imaging run is not paused");
+    rig.script.push(Scripted::FocusPause { after_s: 60.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(362.0).await;
+    let view = rig.view();
+    let refused: Vec<&Value> = view["alerts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|alert| alert["kind"] == "focus_pause" && alert["at"].as_f64().unwrap() > T + 300.0)
+        .collect();
+    assert_eq!(refused.len(), 1, "{view}");
+    assert_eq!(
+        refused[0]["message"],
+        "Going on anyway on M42 was refused: the imaging run is not paused."
+    );
+    near(refused[0]["at"].as_f64().unwrap(), T + 360.0);
+
+    rig.until(420.0).await;
+    let go = rig
+        .script
+        .calls()
+        .iter()
+        .filter(|call| *call == "go_anyway")
+        .count();
+    assert_eq!(go, 1, "{:?}", rig.script.timed_calls());
+    assert_eq!(rig.view()["state"], "running", "{}", rig.view());
+}
+
+/// 092 US5-S3: a `too_low` run with no stack neither fails nor breaks the count
+/// of failed runs, so the second failed run pauses the plan at T + 720. It passes
+/// on 077's code as well: it pins 077 FR-026.
+#[tokio::test(start_paused = true)]
+async fn scenario_08_a_too_low_run_between_two_failed_runs_leaves_the_count_unbroken() {
+    let rig = Rig::new(json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "duration_s":3600}
+    ]));
+    rig.script.push(subs_failing(300.0));
+    rig.script.push(Scripted::Ends {
+        lead_s: 120.0,
+        stack_s: 0.0,
+        reason: "too_low",
+        subs: 0,
+        saved: false,
+    });
+    rig.script.push(subs_failing(300.0));
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(719.0).await;
+    assert!(
+        !rig.script.calls().iter().any(|call| call == "track_off"),
+        "track_off before T + 719: {:?}",
+        rig.script.timed_calls()
+    );
+    rig.until(723.0).await;
+    let track_off = rig
+        .script
+        .timed_calls()
+        .into_iter()
+        .find(|(_, call)| call == "track_off")
+        .expect("a track_off call at the pause");
+    near(track_off.0, T + 720.0);
+    assert!(track_off.0 >= T + 719.0, "{}", track_off.0);
+    let view = rig.view();
+    assert_eq!(view["state"], "paused", "{view}");
+    assert_eq!(alert(&view, "plan_paused")["message"], PAUSED_WORDS);
+    assert_eq!(
+        starts(&rig.script).len(),
+        3,
+        "{:?}",
+        rig.script.timed_calls()
+    );
+}
+
+/// 092 US5-S4: a run stopped after 10 minutes waiting for Track counts toward the
+/// breaker even though it saved a stack. It passes on 077's code as well: it pins
+/// 077 FR-026.
+#[tokio::test(start_paused = true)]
+async fn scenario_09_a_run_stopped_after_waiting_for_track_counts_toward_the_breaker() {
+    let rig = Rig::new(json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "duration_s":3600}
+    ]));
+    rig.script.push(subs_failing(300.0));
+    rig.script.push(Scripted::TrackerPause { after_s: 200.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    // The second run starts at T + 300 and turns Track on; Track goes off after.
+    rig.until(305.0).await;
+    rig.script.set_track(false);
+    rig.until(1099.0).await;
+    assert!(
+        !rig.script.calls().iter().any(|call| call == "stop_run"),
+        "stop_run before T + 1,099: {:?}",
+        rig.script.timed_calls()
+    );
+    rig.until(1102.0).await;
+    let stops: Vec<_> = rig
+        .script
+        .timed_calls()
+        .into_iter()
+        .filter(|(_, call)| call == "stop_run")
+        .collect();
+    assert_eq!(stops.len(), 1, "{:?}", rig.script.timed_calls());
+    near(stops[0].0, T + 1_100.0);
+
+    rig.until(1104.0).await;
+    let view = rig.view();
+    assert_eq!(view["state"], "paused", "{view}");
+    assert_eq!(alert(&view, "plan_paused")["message"], PAUSED_WORDS);
+    assert_eq!(view["items"][1]["failures"], 1, "{view}");
+    assert!(
+        view["items"][1]["stacked_subs"].as_u64().unwrap() > 0,
+        "the run saved a stack: {view}"
+    );
 }
