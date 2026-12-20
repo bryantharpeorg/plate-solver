@@ -114,10 +114,8 @@ the cooler are off, and the telescope was not moved. Cap the tube before sunrise
 
 ## Data and the internet
 
-- The console works offline.
-- The only optional online extra is the sky-survey view under a solved frame, which loads
-  Aladin Lite from CDS. The page's end-to-end test checks that nothing else loads from another
-  host.
+- The console works offline. The page loads nothing from another host, and its end-to-end
+  test checks that.
 - Imaging frames, stacks and session state stay on the console machine. A sub that is kept is
   never deleted automatically.
 
