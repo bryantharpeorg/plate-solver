@@ -1,6 +1,7 @@
 // The imaging camera the scope node relays: its sensor, its settings and one frame (031).
 import { useLayoutEffect, useState } from "react";
 import {
+  planActive,
   postImagingAbort,
   postImagingFrame,
   putImagingSettings,
@@ -11,6 +12,7 @@ import {
 } from "../api";
 import { useColourHold } from "../useColourHold";
 import { useImaging } from "../useImaging";
+import { useImagingPlan } from "../useImagingPlan";
 import { CalibrationBlock } from "./CalibrationBlock";
 import { CentreBlock } from "./CentreBlock";
 import { FocusBlock } from "./FocusBlock";
@@ -18,6 +20,7 @@ import { ImageHeader } from "./ImageHeader";
 import { ImageMore } from "./ImageMore";
 import { ImageRow, calibrationState, cameraState, centreState, focusState } from "./ImageRows";
 import { ImagingSolveBlock } from "./ImagingSolveBlock";
+import { ImagingPlanBlock } from "./ImagingPlanBlock";
 import { ImagingRunBlock } from "./ImagingRunBlock";
 import { NudgeBlock } from "./NudgeBlock";
 import { PreviewBlock } from "./PreviewBlock";
@@ -64,6 +67,7 @@ export function ImagingPage({
   onChange?: () => void;
 }) {
   const { view, refresh } = useImaging();
+  const imagingPlan = useImagingPlan();
   const { held, bind } = useColourHold(night);
   const camera = view?.state === "ready" ? view.camera : undefined;
   const settings = view?.state === "ready" ? view.settings : undefined;
@@ -184,6 +188,9 @@ export function ImagingPage({
       {activeRun && stackPicture}
       {view != null && <ImagingRunBlock view={view} refresh={refresh} />}
       {view?.run != null && !activeRun && stackPicture}
+      {imagingPlan.served && (planActive(imagingPlan.plan) || !activeRun) && (
+        <ImagingPlanBlock plan={imagingPlan.plan} show={imagingPlan.show} />
+      )}
       {view != null &&
         view.state !== "ready" &&
         (view.state === "error" ? (

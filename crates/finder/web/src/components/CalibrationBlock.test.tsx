@@ -432,12 +432,15 @@ it("US9-S6: reads the imaging view immediately after the answer, displays progre
   fireEvent.change(field("Flat label"), { target: { value: "desk" } });
   fireEvent.click(button("Take darks"));
   await act(async () => {});
-  expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["/api/imaging", "/api/imaging/calibration/darks"]);
+  expect(fetch.mock.calls.map(([url]) => String(url)).filter((url) => url !== "/api/imaging/plan")).toEqual([
+    "/api/imaging",
+    "/api/imaging/calibration/darks",
+  ]);
   taking = true;
   await act(async () => {
     answer(response({ masters: [] }));
   });
-  expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+  expect(fetch.mock.calls.map(([url]) => String(url)).filter((url) => url !== "/api/imaging/plan")).toEqual([
     "/api/imaging",
     "/api/imaging/calibration/darks",
     "/api/imaging",

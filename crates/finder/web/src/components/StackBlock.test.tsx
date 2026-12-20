@@ -407,12 +407,15 @@ describe("US9-S6: the Stack region on ImagingPage", () => {
     await act(async () => {});
     fireEvent.click(button("Start stacking"));
     await act(async () => {});
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["/api/imaging", "/api/imaging/stack"]);
+    expect(fetch.mock.calls.map(([url]) => String(url)).filter((url) => url !== "/api/imaging/plan")).toEqual([
+      "/api/imaging",
+      "/api/imaging/stack",
+    ]);
     stacking = true;
     await act(async () => {
       answer(response(READY));
     });
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+    expect(fetch.mock.calls.map(([url]) => String(url)).filter((url) => url !== "/api/imaging/plan")).toEqual([
       "/api/imaging",
       "/api/imaging/stack",
       "/api/imaging",

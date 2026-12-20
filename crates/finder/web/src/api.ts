@@ -576,7 +576,7 @@ export interface ImagingRun {
     | "stacking"
     | "paused_by_tracker"
     | "ended";
-  by: "page" | "mcp";
+  by: "page" | "mcp" | "plan";
   target: { id: string; name: string; ra_deg: number; dec_deg: number };
   started_at: number;
   elapsed_s: number;
@@ -636,6 +636,120 @@ export async function postImagingRunContinue(anyway: boolean): Promise<ImagingVi
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ anyway }),
   });
+}
+
+// The console's imaging plan (077): a list of targets imaged in turn through one night.
+export type PlanState = "ready" | "waiting" | "running" | "paused" | "resting" | "ended";
+export type PlanShare = { duration_s: number } | { until_set: true } | { subs: number };
+export type PlanRequestItem = { target: string; keep_subs: boolean } & PlanShare;
+
+export interface PlanItem {
+  target: string;
+  name: string;
+  // The item's own share key is present; the other two are absent or null.
+  duration_s?: number | null;
+  until_set?: boolean | null;
+  subs?: number | null;
+  keep_subs: boolean;
+  /** The run in progress included. */
+  stacked_s: number;
+  /** The run in progress included. */
+  stacked_subs: number;
+  runs: number;
+  failures: number;
+  done: boolean;
+  /** Stacked by the night's end, its stacking so far included. */
+  expected_s: number;
+  short: boolean;
+}
+
+export interface PlanExpectedRun {
+  item: number;
+  start: number;
+  stacking_from: number;
+  end: number;
+  until: "share" | "set" | "dawn";
+}
+
+export interface PlanAlert {
+  kind: string;
+  at: number;
+  message: string;
+}
+
+export interface PlanView {
+  state: PlanState;
+  /** Who started it; the page does not read it. */
+  by: "page" | "mcp" | null;
+  items: PlanItem[];
+  current: { item: number; target: string; run: string; stacking_since: number | null } | null;
+  rest: { alt_deg: number; az_deg: number };
+  rest_at_end: boolean;
+  next: { at: number } | null;
+  night: { end: number; sunrise: number } | null;
+  expected: PlanExpectedRun[];
+  disk: { need_bytes: number | null; free_bytes: number | null };
+  alerts: PlanAlert[];
+  message: string;
+  ended: { reason: string; at: number; message: string; rested: boolean } | null;
+}
+
+/** waiting, running, paused or resting (077 FR-030). */
+export function planActive(plan: PlanView | null | undefined): boolean {
+  return (
+    plan?.state === "waiting" || plan?.state === "running" || plan?.state === "paused" || plan?.state === "resting"
+  );
+}
+
+/**
+ * undefined: the console serves no plan (404, 405, or 409 "this console runs no imaging plan");
+ * null: no plan, or a 200 JSON body without an items list; else the view. Throws for anything
+ * else: no answer, a body that is not JSON (an older console's page), any other status.
+ */
+export async function getImagingPlan(): Promise<PlanView | null | undefined> {
+  const response = await fetch("/api/imaging/plan");
+  if (response.status === 404 || response.status === 405) return undefined;
+  if (response.status === 409) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error === "this console runs no imaging plan") return undefined;
+    throw new ApiError(body?.error ?? "409 Conflict");
+  }
+  if (response.status !== 200) throw new ApiError(`${response.status} ${response.statusText}`);
+  const body: unknown = await response.json();
+  const view = body as PlanView | null;
+  return view !== null && typeof view === "object" && Array.isArray(view.items) ? view : null;
+}
+
+async function imagingPlanCall<T>(url: string, method: "PUT" | "POST", body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("The console did not answer. Try again.");
+  }
+  return json(response);
+}
+
+/** null when the list sent is empty: the plan is cleared (D4). */
+export async function putImagingPlan(items: PlanRequestItem[]): Promise<PlanView | null> {
+  return imagingPlanCall("/api/imaging/plan", "PUT", { items });
+}
+
+export async function putImagingPlanRestAtEnd(restAtEnd: boolean): Promise<PlanView> {
+  return imagingPlanCall("/api/imaging/plan/rest_at_end", "PUT", { rest_at_end: restAtEnd });
+}
+
+export async function postImagingPlanStart(): Promise<PlanView> {
+  return imagingPlanCall("/api/imaging/plan/start", "POST", {});
+}
+
+/** null when no plan is set. */
+export async function postImagingPlanStop(rest: boolean): Promise<PlanView | null> {
+  return imagingPlanCall("/api/imaging/plan/stop", "POST", { rest });
 }
 
 // The calibration library and sets of darks or flats in the imaging view (034).
@@ -1097,7 +1211,7 @@ export interface PointingModel {
 }
 
 export interface SessionMotion {
-  by: "page" | "mcp";
+  by: "page" | "mcp" | "plan";
   tool: string;
   since: number;
 }
