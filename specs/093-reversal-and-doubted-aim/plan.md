@@ -4,7 +4,8 @@
 
 ## Summary
 
-Two separate fixes from a field night, one story each, neither using the other's code:
+Two separate fixes from a field night, one story each, neither using the other's code, and the
+owner's setting for the run's give-up limit, built on the second:
 
 1. **US1** (N14): Track turns an axis's gear round only at a turn whose corrected rate, the
    feed-forward rate plus the tracking offset, has held the other sign at every turn for 45 s (the
@@ -21,20 +22,29 @@ Two separate fixes from a field night, one story each, neither using the other's
    today (D2). The run's `Centre` gains `reading` (`Held`, `SetAside` or `None`), filled by the
    console's solver part from the imaging view's `relation.last`. Track's control law, 038's push
    rule and the run's words stay as they are.
+3. **US3** (D2, D4): the four becomes the session's `centre_idle`, a whole number from 2 to 12, 4
+   unless set, run-only like the dead zone. `PUT /api/session`, MCP's `set_session` and a new
+   `Centring` section on the Settings page set it; the run reads it after every solve through a
+   defaulted `SolveSteps::idle_limit`, so a change reaches a running run at its next solve. About
+   60 changed lines of Rust, 40 of page source, two README edits, a new motion test file, a new
+   page test file and owner approval 2's two refusal lines.
 
 ## Technical Context
 
-- **Language**: Rust, `crates/finder` only. No page code; nothing under `crates/finder/web`.
+- **Language**: Rust, `crates/finder` only, for US1 and US2; US3 also writes page source under
+  `crates/finder/web/src` (TypeScript and React, as the Settings page is written), never `dist`.
 - **Gates** (`ergane.yaml` at 807a6c19): `lint` = `cargo fmt --all --check`, `cargo clippy
   --workspace --all-targets --all-features --locked -- -D warnings` and the two `cargo doc` runs
   with `-D warnings`; `test` = the page's `npm ci` and build, `cargo nextest run --workspace
   --all-targets --all-features --locked`, `cargo test --workspace --locked --doc`, then the page's
   typecheck, `format:check`, `npm test` and `CI=1 npm run e2e`. nextest runs each test in its own
   process.
-- **Storage**: none new. `relation.json` is read through the imaging view only.
-- **Constraints**: no crate added; `Cargo.toml`, `Cargo.lock` and `proto/` unchanged; no MCP tool's
-  arguments or description change; no route changes; nothing under `crates/finder/web/dist` is
-  committed (#525). Sky terms only: the reversal rule reads two axis rates and their offsets,
+- **Storage**: none new. `relation.json` is read through the imaging view only; `centre_idle` is
+  run-only and never reaches the session's state file.
+- **Constraints**: no crate added; `Cargo.toml`, `Cargo.lock` and `proto/` unchanged; only MCP's
+  `set_session` changes its arguments, description and refusal words (US3); no route is added,
+  and `PUT /api/session` takes one more field (US3); no npm package is added; nothing under
+  `crates/finder/web/dist` is committed (#525). Sky terms only: the reversal rule reads two axis rates and their offsets,
   which any two-axis mount has (`docs/adr/0001-console-owns-pointing-scope-node-drives-axes.md`);
   nothing is tied to one mount's protocol.
 
@@ -45,8 +55,8 @@ Two separate fixes from a field night, one story each, neither using the other's
 | Principle | How this plan honours it |
 |---|---|
 | I. Agreeing with cedar is correctness | Detection and solving are untouched. US1 changes when Track turns a gear; US2 changes when a run steps. |
-| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. One owner approval edits landed tests: five `Centre` literals gain one field with today's value and four imports gain its type (compile only). 015's night test is not edited or loosened (§ 015's night test). |
-| III. Tests first, independent expectations | Oracles: the simulator's true telescope direction and imaging truth, M42's catalogue place, the rates the mount wrapper records, the relation's own counts in the imaging view, the script's call log and 041's words; the bounds are the diagnoses' measurements with margin. No expected value is read from the code under test. |
+| II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. Two owner approvals edit landed tests: five `Centre` literals gain one field with today's value and four imports gain its type (compile only, approval 1); two refusal assertions name `centre_idle` (approval 2). 015's night test is not edited or loosened (§ 015's night test). |
+| III. Tests first, independent expectations | Oracles: the simulator's true telescope direction and imaging truth, M42's catalogue place, the rates the mount wrapper records, the relation's own counts in the imaging view, the script's call log, 041's words, and for US3 the session's answers, the state file's bytes and the page's own words; the bounds are the diagnoses' measurements with margin. No expected value is read from the code under test. |
 | IV. Read the critical paths twice | None is touched: no `Cargo.toml`, `Cargo.lock`, `unsafe`, `proto/`, `crates/math-core`, `crates/pattern-database`, `crates/database-generation`, `build.rs` or `.cargo/`. Track's reversal is safety-adjacent (it decides which way a motor turns): plan traps 3 to 7 say what to read twice. |
 | V. Proven open source first | Looked for, from local sources only: a mount-control or PI-controller crate with a backlash, reversal or hysteresis rule (the local cargo registry holds none: no crate named for PID, control or mounts), and the repository's `reference-solutions/` (cedar-detect, cedar-solve and their docs: detection and solving only). Taken: none; both changes are a few lines inside existing code. |
 
@@ -66,6 +76,20 @@ crates/finder/tests/motion/centre_run.rs               US2  owner approval 1 (li
 crates/finder/tests/motion/imaging_run_centring.rs     US2  owner approval 1 (lines 9 and 145)
 crates/finder/tests/console/imaging_run_centring.rs    US2  owner approval 1 (lines 8 and 17)
 crates/finder/tests/console/imaging_run_script.rs      US2  owner approval 1 (lines 9, 33 and 184)
+crates/finder/src/session.rs                           US3  `centre_idle`: SessionEdit, SessionView, Values, its check and its accessor
+crates/finder/src/mcp/tools.rs                         US3  SessionArguments, set_session's description and refusal, set_target's check
+crates/finder/src/imaging/run.rs                       US3  SolveSteps::idle_limit; the loop reads it after each solve
+crates/finder/src/imaging/run/console.rs               US3  ConsoleSolver::idle_limit reads the session
+crates/finder/src/imaging/run/script.rs                US3  Script::set_idle_limit and the script's idle_limit
+crates/finder/README.md                                US3  (the PUT /api/session row; a sentence in the run's tries paragraph)
+crates/finder/web/src/components/SetupPage.tsx         US3  the `Centring` section after `Chart rotation`
+crates/finder/web/src/api.ts                           US3  ObservingSession's `centre_idle`
+crates/finder/web/src/useSession.ts                    US3  SessionEdit's `centre_idle`; the read keeps it
+crates/finder/tests/motion/centre_idle.rs              US3  new: US3-S1 to US3-S8
+crates/finder/tests/motion/main.rs                     US3  `mod centre_idle;` between `centre_doubt` and `centre_run`
+crates/finder/web/src/components/SetupCentring.test.tsx  US3  new: US3-S9 to US3-S11
+crates/finder/tests/mcp/session_rotation.rs            US3  owner approval 2 (line 34)
+crates/finder/tests/mcp/session_tools.rs               US3  owner approval 2 (line 206)
 ```
 
 ## Interfaces
@@ -138,6 +162,79 @@ crates/finder/tests/console/imaging_run_script.rs      US2  owner approval 1 (li
   row (`crates/finder/README.md:2378`) says "or four solves in a row gave the relation an aim
   reading and measured no new aim point, or four gave it none".
 
+### The centring idle limit as a setting (US3)
+
+- **The session** (`crates/finder/src/session.rs`), each beside `dead_zone`:
+  - `SessionEdit` (`crates/finder/src/session.rs:606-608`) gains `pub centre_idle: Option<f64>`
+    with `#[serde(default, deserialize_with = "present_number")]` and the doc comment "Run-only
+    centring idle limit, a whole number from 2 to 12; null is invalid."
+  - `SessionView` (`crates/finder/src/session.rs:862-864`) gains `pub centre_idle: Option<u32>`,
+    `skip_serializing_if = "Option::is_none"`, "Run-only centring idle limit, absent at its
+    default of 4."
+  - `Values` (`crates/finder/src/session.rs:913-915`) gains `centre_idle: u32`, "Run-only: never
+    written to session.json.", defaulting to `crate::imaging::run::CENTRE_IDLE`
+    (`crates/finder/src/session.rs:965`); `view` (`crates/finder/src/session.rs:1063`) answers it
+    only while it is not `CENTRE_IDLE`.
+  - `edited` checks it beside `dead_zone` (`crates/finder/src/session.rs:2652-2657`): a value
+    that is not finite and whole, or outside 2 to 12, answers `SessionError::Invalid("centre_idle
+    must be a whole number from 2 to 12")` before any field changes; it applies it beside
+    `dead_zone` (`crates/finder/src/session.rs:2686-2688`) as `multiple as u32`.
+  - The state file's load (`crates/finder/src/session.rs:2863-2867`) passes `centre_idle: None`;
+    `write_state` writes no `centre_idle`, as it writes no `dead_zone`.
+  - `pub fn centre_idle(&self) -> u32` beside `held_camera`
+    (`crates/finder/src/session.rs:2532-2535`), reading `Values` under the lock: "The run's
+    centring idle limit (093 FR-008)."
+  - `Session::edit` (`crates/finder/src/session.rs:2539-2571`) needs nothing more: nothing is
+    pushed to a running tracker or run; the run asks.
+- **MCP** (`crates/finder/src/mcp/tools.rs`): `SessionArguments`
+  (`crates/finder/src/mcp/tools.rs:214-219`) gains `centre_idle: Option<u32>` after `dead_zone`
+  (schema only, so the listing says integer); `set_session`'s description
+  (`crates/finder/src/mcp/tools.rs:1020`) becomes "Change only the observing session's site,
+  minimum altitude, target, the finder camera's dead zone (dead_zone, 1 to 10 times its noise, 3
+  unless set) and how many solves in a row an imaging run's centring waits without getting
+  nearer (centre_idle, 2 to 12, 4 unless set). The site cannot change while a mount is
+  connected."; its destructure names `centre_idle: _` and its refusal
+  (`crates/finder/src/mcp/tools.rs:1046`) reads `set_session changes only site, min_alt_deg,
+  dead_zone, centre_idle and target`; `set_target`'s destructure
+  (`crates/finder/src/mcp/tools.rs:990-1007`) names `centre_idle` and refuses it with its own
+  words.
+- **The run** (`crates/finder/src/imaging/run.rs`): `SolveSteps`
+  (`crates/finder/src/imaging/run.rs:373-380`) gains `fn idle_limit(&self) -> u32 { CENTRE_IDLE }`
+  with the doc comment "How many solves in a row the centring waits without getting nearer, for
+  each of its two counts; asked after every solve, so a change reaches a running run (093
+  FR-009)." The `Steps` doc comment (`crates/finder/src/imaging/run.rs:402-404`) names it beside
+  `MountSteps::centre`. In the centring loop, after each solve and before US2's two counts are
+  compared, `let limit = self.steps.solver.idle_limit();` and the comparison reads `idle < limit
+  && blank < limit` in place of `CENTRE_IDLE`. `CENTRE_IDLE`'s doc says it is the default.
+- **The console's solver part** (`crates/finder/src/imaging/run/console.rs:474-478`):
+  `ConsoleSolver::idle_limit` answers `self.state.session().centre_idle()`.
+- **The script** (`crates/finder/src/imaging/run/script.rs`): `Inner`
+  (`crates/finder/src/imaging/run/script.rs:39-54`) gains `idle_limit: u32`, `CENTRE_IDLE` in
+  `Script::new`; `pub fn set_idle_limit(&self, n: u32)` beside `push_solve`, "The idle limit the
+  solver part answers from now on; 4 until set."; `Script`'s `idle_limit` answers it and records
+  no call (landed tests compare the whole call list).
+- **The page**:
+  - `ObservingSession` (`crates/finder/web/src/api.ts:1246`) gains `/** The run's centring idle
+    limit, omitted at its default of 4 (093). */ centre_idle?: number;`.
+  - `SessionEdit` (`crates/finder/web/src/useSession.ts:6-12`) gains `centre_idle?: number`; the
+    read (`crates/finder/web/src/useSession.ts:29-55`) keeps it: `...(body?.centre_idle != null
+    && { centre_idle: body.centre_idle })`.
+  - `SetupPage` (`crates/finder/web/src/components/SetupPage.tsx`): a `centring` state seeded from
+    `session.centre_idle ?? 4` like `minAlt` (`crates/finder/web/src/components/SetupPage.tsx:28`),
+    its own message state, and `saveCentring`, which refuses a field that is not a whole number
+    from 2 to 12 with US3-S10's words and otherwise calls `save({ centre_idle: value }, "Centring
+    limit saved.", …)`. A `<section aria-labelledby="setup-centring-title">` with the heading
+    `Centring` goes after the `Chart rotation` section and before `<ScopeNodeSection>`
+    (`crates/finder/web/src/components/SetupPage.tsx:129-156`), shaped as that section is: the
+    `Field` with label `Centring gives up after`, unit `solves` and placeholder `4`; the quiet text
+    US3-S9 reads; the status line; and the button `Save centring limit`.
+- **README** (FR-012): the `PUT /api/session` row (`crates/finder/README.md:484`) reads `{site?,
+  min_alt_deg?, dead_zone?, centre_idle?, target?}` (`dead_zone`: 1 to 10, run-only;
+  `centre_idle`: 2 to 12, run-only); after US2's sentence in the run's tries paragraph
+  (`crates/finder/README.md:2395-2398`), "The four is the session's `centre_idle`: set it from 2 to
+  12 on Settings, with `PUT /api/session` or with MCP's `set_session`; a running run uses a new
+  value from its next solve, and a restart restores 4."
+
 ## What was read and measured, and what was not run
 
 Read at 807a6c19, and at c2280a09 every file that changed since (`crates/finder/README.md`,
@@ -193,6 +290,11 @@ only:
 4. Every "passes unchanged" in § Shapes beyond the runs above, the 015 take-up tests with the dwell
    among them.
 5. 015's night test under FR-001 (§ 015's night test).
+6. All of US3, written after review round 1 from reading at c2280a09: the session, MCP, run,
+   script and page code it changes and the tests that pin them (§ Shapes). US3-S7 rests on reading
+   that Track and the run go on for a minute and more with the finder camera's frames stopped
+   (US2-S11 and `crates/finder/tests/motion/centre_run.rs:24-48` run with them stopped for less),
+   and that a solve with no finder camera frame in its exposure gives no reading.
 
 ## Loop entries (US1): the first minute of each
 
@@ -265,6 +367,23 @@ setup change the owner names that keeps the test's meaning; never a looser bound
   `crates/finder/tests/console/imaging_run_centring.rs:125`,
   `crates/finder/tests/console/imaging_run_words.rs:75`) pass unchanged. No landed test reads the
   README paragraphs US1 and US2 change.
+- **US3, by reading**: `centre_idle` is absent from every session answer at its default, so no
+  landed test's session JSON changes; the state file never holds it. `SessionEdit` has one
+  literal that names every field, in source (`crates/finder/src/session.rs:2863-2867`), and two
+  exhaustive destructures (`crates/finder/src/mcp/tools.rs:990-1007`,
+  `crates/finder/src/mcp/tools.rs:1030-1047`); the others use `..Default::default()`. The
+  `set_session` refusal words are held by two tests (approval 2); no test holds its description;
+  the tool-listing tests read other tools' schemas. `SolveSteps::idle_limit` has a default, so no
+  test's solver part changes, and the script records no call for it, so the tests that compare
+  the whole call list (`crates/finder/tests/console/imaging_run_script.rs`) pass unchanged. A
+  plan's run passes the plan guard with a `centre_idle` edit, as with `dead_zone`
+  (`crates/finder/tests/motion/imaging_plan_guard.rs:176`). On the page, the `Centring` section
+  between `Chart rotation` and `Scope node and camera` keeps every order the Settings tests hold
+  (`crates/finder/web/src/components/SettingsSections.test.tsx:26-31`,
+  `crates/finder/web/src/components/SetupRotation.test.tsx:28-33`), and on a laptop `Minimum
+  altitude` and `Chart rotation` stay one row
+  (`crates/finder/web/e2e/frame-settings.spec.ts:46-49`); the section uses the same classes as
+  its neighbours, so the night edition's off-red scan and `fits` hold.
 
 ## Where 093 meets 092 and 079
 
@@ -277,8 +396,15 @@ setup change the owner names that keeps the test's meaning; never a looser bound
   `centre_aim` and `centre_run` (`crates/finder/tests/motion/main.rs:10-11`). 092 wrote no Track
   or run code. 092 makes a push end a plan `pushed_away` with no rest; 093 keeps `pushed_away`
   meaning a real push.
-- **079** (the Image page's imaging plan; landed 2026-12-20): page code and `DESIGN.md` only; no
-  file in common. It shows the run's messages and endings, which 093 does not change.
+- **079** (the Image page's imaging plan; landed 2026-12-20): page code and `DESIGN.md` only. Its
+  US1 last wrote `crates/finder/web/src/api.ts` (ad37b5f0), the plan's types, far from
+  `ObservingSession`, where US3 adds one field; no other file in common. It shows the run's
+  messages and endings, which 093 does not change.
+- **063, 074 and 075** (landed): the last writers of the other files US3 writes:
+  `crates/finder/web/src/components/SetupPage.tsx` (063 US24, 16f07368) and
+  `crates/finder/web/src/useSession.ts` (063 US9, c8c3f476); the two MCP tests of approval 2 (074
+  US2, 0a622dae); `crates/finder/src/session.rs` (075 US5, a228e0c1). `crates/finder/src/mcp/tools.rs`
+  was last written by 092 US5 (c4883e9b), in the plan's tools, away from the session tools.
 - **091** (the focus record; landed 2026-12-20): it changed `crates/finder/src/imaging/relation.rs`
   from line 608 (forgetting readings with no camera described); 093 reads the relation's view only
   (`crates/finder/src/imaging/relation.rs:466-487`, unchanged) and writes no relation code.
@@ -292,6 +418,7 @@ setup change the owner names that keeps the test's meaning; never a looser bound
    |---|---|---|---|---|---|---|
    | US1 | 3.6 KB × 2.2 = 7.9 | 0.6 × 3.2 = 1.9 | 15.5 × 1.05 = 16.3 | 0 (+ 1 `mod` line) | 26.2 KB | 54 % |
    | US2 | 3.1 × 2.2 = 6.8 | 0.9 × 3.2 = 2.9 | 19.5 × 1.05 = 20.5 | 9 × 0.65 = 5.9 (+ 1 `mod` line) | 36.2 KB | 75 % |
+   | US3 | Rust 4.0 + page 2.3 = 6.3 × 2.2 = 13.9 | 0.7 × 3.2 = 2.2 | 10.0 + 3.5 = 13.5 × 1.05 = 14.2 | 2 × 0.65 = 1.3 (+ 1 `mod` line) | 31.6 KB | 65 % |
 
 2. **The first crossing is not the peak.** An assert inside a sampling loop stops at the first
    sample over its bound. The crossing tests keep the largest distance and the take-up count over
@@ -334,6 +461,22 @@ setup change the owner names that keeps the test's meaning; never a looser bound
     `Rig::solve` and the simulator's `set_frame_interval`, `optics`/`set_optics`, `stop_frames`
     and `push_by`. A doubted aim must be set up with Track off, because a shift of the eyepiece
     pixel while Track is on reads as a push in the simulator itself.
+16. **Every place that names all of `SessionEdit`'s fields** gets `centre_idle`: the state file's
+    load (`crates/finder/src/session.rs:2863-2867`) and the two exhaustive destructures in
+    `crates/finder/src/mcp/tools.rs` (990-1007 and 1030-1047). The compiler finds them.
+17. **The script records no call for `idle_limit`.** Landed tests compare the script's whole call
+    list; a recorded `solver.idle_limit` line after every solve would break them.
+18. **The limit is read after the solve, before the counts are compared**, so that a change made
+    while a solve is under way counts at that solve.
+19. **A whole number, not a cast.** Check `value.fract() == 0.0` and the range before `as u32`:
+    4.5 and 13 are refused with FR-008's words, not truncated or clamped. Null is refused by
+    `present_number`, as for `dead_zone`.
+20. **The Settings section's place.** After `Chart rotation`, before `<ScopeNodeSection>`, never
+    between `Minimum altitude` and `Chart rotation` (the laptop row,
+    `crates/finder/web/e2e/frame-settings.spec.ts:46-49`). Reuse `Field` and the neighbours'
+    classes; no new style.
+21. **US2's README phrases stay whole.** US3's sentence goes after US2's in the tries paragraph and
+    changes none of US2-S10's words.
 
 ## Risks
 
@@ -347,16 +490,19 @@ setup change the owner names that keeps the test's meaning; never a looser bound
 4. **A set-aside reading outlives a run** (`relation.json`): it no longer makes a run doubt, but
    the relation still holds it until a held reading or setup's forget clears it.
 5. **US2-S4 and US2-S11 rest on reading** (§ What was read 2 and 3).
+6. **US3 has had no review round of its own** and rests on reading (§ What was read 6); US3-S7 is
+   the scenario most likely to need a builder's escalation.
 
 ## Builders
 
-The owner chose Sonnet for both stories this weekend. No story carries a `persona:` line in this
-draft; the seat adds it at the flip. The five-factor scores and tiers are in the seat's draft and
+The owner chose Sonnet for this spec's stories this weekend. No story carries a `persona:` line in
+this draft; the seat adds it at the flip. The five-factor scores and tiers are in the seat's draft and
 fold reports.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D2 and D3, and approval 1.
+1. The owner answers D2, D3 and D4, and approval 1: met (2026-12-20). Approval 2 is new with US3
+   and open until the flip.
 2. Cynical review round 1, folded: met (2026-12-19).
 3. 077 has landed: met (807a6c19).
 4. 092's stories that write `crates/finder/README.md` and `crates/finder/tests/motion/main.rs` have
@@ -384,13 +530,15 @@ fold reports.
 ## Refinement Record
 
 Drafted on 2026-12-19 against `main` at 807a6c19, review round 1 folded the same day on the same
-commit, re-anchored on 2026-12-20 at c2280a09 (092, 091 and 079 landed); nothing built or run
-(§ What was read). Writes come from the task text. Each story that
-first writes an existing file, in this file's story order, names the landed spec story that last
-wrote it on `main` (`merge_order`; every such spec is in `depends_on_landed`). The two stories
-build side by side and both write `crates/finder/README.md`; US2 names US1 with `disposition:
-concurrent`, matching spec.md § Work Graph's `concurrent_with`. Every choice the record rests on
-is an owner decision or approval in spec.md, open until the flip.
+commit, re-anchored on 2026-12-20 at c2280a09 (092, 091 and 079 landed), and US3 added the same day on the
+same commit with the owner's answers; nothing built or run (§ What was read). Writes come from the
+task text. Each story that first writes an existing file, in this file's story order, names the
+landed spec story that last wrote it on `main` (`merge_order`; every such spec is in
+`depends_on_landed`). US1 and US2 build side by side and both write `crates/finder/README.md`;
+US2 names US1 with `disposition: concurrent`. US3 waits for US2 to merge, so the files it shares
+with US2 need no entry, and it names US1 for the README with `disposition: concurrent`; both match
+spec.md § Work Graph's `concurrent_with`. Every choice the record rests on is an owner decision
+or approval in spec.md.
 
 ```yaml
 version: 1
@@ -609,5 +757,146 @@ stories:
         other_story: US13
         disposition: merge_order
         reason: "093 depends_on_landed 037, whose US13 last changed imaging_run_script.rs (b4d7e2c5)"
+    open_questions: []
+  US3:
+    tests:
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "centring rig: PUT /api/session with centre_idle 1, 13 and 4.5 (each with min_alt_deg 20) answers 400 'centre_idle must be a whole number from 2 to 12'; after each the session holds no centre_idle and its earlier min_alt_deg"
+        decision: "spec.md:US3-S1"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "centring rig: PUT centre_idle 2, 12, 4 answer 2, 12, then no key; GET after the last holds no centre_idle"
+        decision: "spec.md:US3-S2"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "MCP set_session centre_idle 13 refused with the range words; 6 accepted; 6 with chart_rotation_deg refused 'set_session changes only site, min_alt_deg, dead_zone, centre_idle and target'; set_target with centre_idle refused 'set_target changes only target'; session ends with centre_idle 6 and its target; the listing's set_session names centre_idle in properties and description"
+        decision: "spec.md:US3-S3"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "a state-file session edited with centre_idle 8 answers 8; the file holds no centre_idle; a session loaded again reads none"
+        decision: "spec.md:US3-S4"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "scripted run, idle limit 6, six solves 600 off each SetAside: centre 0 times, six solver.solve calls, no call naming idle_limit, ended no new aim point could be measured"
+        decision: "spec.md:US3-S5"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "scripted run, idle limit 2, SetAside then two None: centre 0 times, three solver.solve calls, the same ended message"
+        decision: "spec.md:US3-S6"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "doubted aim 614 at 30, centre_idle 12, run posted, finder camera frames stopped at set_aside 1, six more solved imaging solves, then centre_idle 2: no stacking or ended before the put; ended not_centred within 60 s after it, message ending no new aim point could be measured."
+        decision: "spec.md:US3-S7"
+      - path: crates/finder/tests/motion/centre_idle.rs
+        status: new
+        disposition: add
+        assertion: "README with whitespace collapsed holds: a running run uses a new value from its next solve, and a restart restores 4; and: {site?, min_alt_deg?, dead_zone?, centre_idle?, target?}"
+        decision: "spec.md:US3-S8"
+      - path: crates/finder/web/src/components/SetupCentring.test.tsx
+        status: new
+        disposition: add
+        assertion: "Settings: region Centring after Chart rotation and before Scope node and camera; textbox Centring gives up after reads 4; the section's text; 7 saved with put({centre_idle: 7}) once; Centring limit saved."
+        decision: "spec.md:US3-S9"
+      - path: crates/finder/web/src/components/SetupCentring.test.tsx
+        status: new
+        disposition: add
+        assertion: "Settings: 1, 13, 4.5, abc and empty each show Centring limit must be a whole number from 2 to 12. and put is never called"
+        decision: "spec.md:US3-S10"
+      - path: crates/finder/web/src/components/SetupCentring.test.tsx
+        status: new
+        disposition: add
+        assertion: "a session with centre_idle 9 shows 9 in the field; useSession keeps centre_idle 9 from GET /api/session"
+        decision: "spec.md:US3-S11"
+      - path: crates/finder/tests/mcp/session_rotation.rs
+        status: existing
+        disposition: replace
+        assertion: ":34 the set_session refusal reads set_session changes only site, min_alt_deg, dead_zone, centre_idle and target; the refusal and the unchanged session are still checked"
+        decision: "spec.md:FR-010"
+      - path: crates/finder/tests/mcp/session_tools.rs
+        status: existing
+        disposition: replace
+        assertion: ":206 the set_session refusal reads set_session changes only site, min_alt_deg, dead_zone, centre_idle and target for every extra field; the unchanged session is still checked"
+        decision: "spec.md:FR-010"
+    preserved_behavior:
+      - "the dead zone and every other session value: dead_zone.rs and the session tests pass unchanged; centre_idle is absent at 4, so no session answer changes"
+      - "US2's run at the default of 4: centre_doubt.rs passes unchanged"
+      - "the script's call list: imaging_run_script.rs and every scripted run test pass unchanged (idle_limit records no call)"
+      - "an imaging plan's guard refuses only a target change: imaging_plan_guard.rs passes unchanged"
+      - "Settings: SettingsSections.test.tsx's order, SetupRotation.test.tsx's place and frame-settings.spec.ts's laptop row and night scan pass unchanged"
+    checks:
+      development:
+        - "cargo nextest run -p finder --test motion centre_idle centre_doubt centre_run imaging_run imaging_plan dead_zone"
+        - "cargo nextest run -p finder --test mcp session"
+        - "cargo nextest run -p finder --test console imaging_run"
+        - "npm --prefix crates/finder/web test"
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
+    writes:
+      - crates/finder/src/session.rs
+      - crates/finder/src/mcp/tools.rs
+      - crates/finder/src/imaging/run.rs
+      - crates/finder/src/imaging/run/console.rs
+      - crates/finder/src/imaging/run/script.rs
+      - crates/finder/README.md
+      - crates/finder/web/src/components/SetupPage.tsx
+      - crates/finder/web/src/api.ts
+      - crates/finder/web/src/useSession.ts
+      - crates/finder/tests/motion/centre_idle.rs
+      - crates/finder/tests/motion/main.rs
+      - crates/finder/web/src/components/SetupCentring.test.tsx
+      - crates/finder/tests/mcp/session_rotation.rs
+      - crates/finder/tests/mcp/session_tools.rs
+    no_write_reason: ""
+    shared_writes:
+      - path: crates/finder/src/session.rs
+        other_spec: 075-focus-knows-tonights-optics
+        other_story: US5
+        disposition: merge_order
+        reason: "093 depends_on_landed 075, whose US5 last changed session.rs (a228e0c1)"
+      - path: crates/finder/src/mcp/tools.rs
+        other_spec: 092-imaging-plan-safety-and-endings
+        other_story: US5
+        disposition: merge_order
+        reason: "093 depends_on_landed 092, whose US5 last changed tools.rs (c4883e9b), in the plan's tools, not the session tools"
+      - path: crates/finder/README.md
+        other_spec: 093-reversal-and-doubted-aim
+        other_story: US1
+        disposition: concurrent
+        reason: "US1 adds a paragraph after 598; US3 edits the PUT /api/session row at 484 and the tries paragraph after US2's sentence, about 1,800 lines on"
+      - path: crates/finder/web/src/components/SetupPage.tsx
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US24
+        disposition: merge_order
+        reason: "093 depends_on_landed 063, whose US24 last changed SetupPage.tsx (16f07368)"
+      - path: crates/finder/web/src/api.ts
+        other_spec: 079-image-holds-the-imaging-plan
+        other_story: US1
+        disposition: merge_order
+        reason: "093 depends_on_landed 079, whose US1 last changed api.ts (ad37b5f0), in the plan's types, not ObservingSession"
+      - path: crates/finder/web/src/useSession.ts
+        other_spec: 063-console-pages-share-a-frame
+        other_story: US9
+        disposition: merge_order
+        reason: "093 depends_on_landed 063, whose US9 last changed useSession.ts (c8c3f476)"
+      - path: crates/finder/tests/mcp/session_rotation.rs
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US2
+        disposition: merge_order
+        reason: "093 depends_on_landed 074, whose US2 last changed session_rotation.rs (0a622dae, its approval 7)"
+      - path: crates/finder/tests/mcp/session_tools.rs
+        other_spec: 074-track-holds-the-imaging-camera-centre
+        other_story: US2
+        disposition: merge_order
+        reason: "093 depends_on_landed 074, whose US2 last changed session_tools.rs (0a622dae, its approval 7)"
     open_questions: []
 ```

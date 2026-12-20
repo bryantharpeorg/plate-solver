@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["015-tracking", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "041-imaging-run-on-the-rig", "057-imaging-solve-centres-the-target", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings"]
+depends_on_landed: ["015-tracking", "032-imaging-solve-and-aim-point", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "041-imaging-run-on-the-rig", "057-imaging-solve-centres-the-target", "063-console-pages-share-a-frame", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "092-imaging-plan-safety-and-endings"]
 ---
 <!--
 Drafted 2026-12-19 by a spec session started from the plate-solver operator seat, at the owner's
@@ -22,6 +22,12 @@ values are written out; owner approval 2 is dropped.
 Re-anchored 2026-12-20 at c2280a09, after 091, 092 and 079 landed: the README cites from 2375 on
 moved three lines, 092 is in `depends_on_landed` (its US4 and US1 last wrote two files 093
 writes), and no other cited file changed where this spec reads it.
+The owner's answers folded 2026-12-20 on the same commit: D2 (a) with a setting so the limit can be
+loosened in the field ("i dont want to be overlystrict out in the field with no way to loosen it"),
+D3 (a), approval 1 yes, and D4 (b), the setting on Settings as well as `PUT /api/session` and MCP's
+`set_session`. The setting is US3, after US2; it adds owner approval 2 and decision D4, and 063,
+075 and 079 to `depends_on_landed` (the last writers of the page and session files US3 writes). US3
+was written after review round 1 and has had no review of its own.
 -->
 # Feature Specification: Track Turns Where Its Rate Turns, and a Run Waits on a Doubted Aim
 
@@ -41,7 +47,9 @@ imaging solve was 614″ off; the relation set that aim reading aside, so the ru
 the imaging offset while the aim point in force still said the telescope was on target, and the
 finder camera then read the telescope more than 5′ from Track's hold, which 038's push check reads
 as a hand. This spec fixes each with the diagnosis's option A, as the owner agreed: Track turns
-where its corrected rate turns (US1), and a run does not step on an aim it doubts (US2).
+where its corrected rate turns (US1), and a run does not step on an aim it doubts (US2). The run's
+give-up limit, four solves in a row that bring it no nearer, becomes a setting the observer can
+loosen in the field from Settings, the console's API or MCP (US3, the owner's D2 and D4).
 
 ## Clarifications
 
@@ -118,11 +126,36 @@ where its corrected rate turns (US1), and a run does not step on an aim it doubt
 - Q: D1 (a re-made forecast before an anticipatory take-up)? → A: Withdrawn with the anticipatory
   take-up (the seat, on review finding 2).
 
+### Session 2026-12-20 (the owner's answers)
+
+- Q: D2? → A: (a), "but is this configurable? i dont want to be overlystrict out in the field
+  with no way to loosen it", then "d2 add a setting": four stays the default, and the observer can
+  change it (US3).
+- Q: D3? → A: (a), the 45 s dwell.
+- Q: Approval 1? → A: Yes.
+- Q: D4, where the setting lives? → A: (b), "Setup page too": the Settings page as well as
+  `PUT /api/session` and MCP's `set_session`.
+- **Decided as plain consequences** (no owner call needed):
+  - One setting for both of FR-005's counts, as D2 (a) has one rule: the limit replaces
+    `CENTRE_IDLE` wherever FR-005 reads it.
+  - It is run-only, as the dead zone is (074 FR-010): it is a field adjustment, a console restart
+    restores 4, and it never reaches the state file.
+  - The run reads it after every solve, through a defaulted method of its solver part
+    (`SolveSteps::idle_limit`), so a change reaches a running run at its next solve and no landed
+    test's part or `Centre` literal changes; the method has the precedent of 057's
+    `MountSteps::centre`, whose default makes no step
+    (`crates/finder/src/imaging/run.rs:402-404`).
+  - The field sits in its own Settings section after Chart rotation, not between Minimum altitude
+    and Chart rotation: the laptop layout test holds those two side by side in one row
+    (`crates/finder/web/e2e/frame-settings.spec.ts:46-49`).
+  - An imaging plan does not refuse it: during a plan only a change of target is refused
+    (`crates/finder/src/api.rs:1603-1619`).
+
 ## Owner decisions
 
-The owner settled F1 and F2 (option A each). The code forces two smaller calls, D2 and D3 (D1 was
-withdrawn in the fold). Each carries the drafting session's recommendation, and the spec is
-written to it; both are open until the flip ask.
+The owner settled F1 and F2 (option A each). The code forced three smaller calls, D2, D3 and then
+D4 (D1 was withdrawn in the fold); the owner answered all three on 2026-12-20, and the spec is
+written to the answers.
 
 **D2. What ends a run whose solves give the relation no aim reading** (FR-005). Option A has the
 run's idle limit count finder camera readings, not solves, so that a run with slow finder camera
@@ -135,6 +168,8 @@ forever.
   run whose solves never give readings, and today's answer when every solve gives one.
 - **(b)** A separate, larger bound for solves without a reading (for example 12).
 - **(c)** No bound (refused: a run that never ends while nobody is at the telescope).
+- **Answered (a)**, with a setting to loosen it in the field (2026-12-20): four is the default of
+  the session's `centre_idle` (D4, US3).
 
 **D3. How long the corrected rate must hold the other sign before Track turns a gear** (FR-001).
 - **(a) Recommended: a dwell of 45 s.** Track turns an axis's gear round only at a turn whose
@@ -148,14 +183,24 @@ forever.
 - **(b)** No dwell: turn at the first turn whose corrected rate has the other sign, accept the
   extra turns near a reversal (a take-up and 2 s unsteady each, which ends a stack's claim and
   drops a sub that spans it), and count them on the field night.
+- **Answered (a)** (2026-12-20).
+
+**D4. Where the observer changes the centring idle limit** (FR-008 to FR-012). The setting is the
+session's `centre_idle`: a whole number from 2 to 12, 4 unless set, run-only (a restart restores
+4), read by a running run at its next solve.
+- **(a)** Like the dead zone: `PUT /api/session` and MCP's `set_session` only; no page code.
+- **(b)** The same, and a field on the Settings page, so that it can be changed from the phone at
+  the telescope (page code and its test).
+- **Answered (b)** (2026-12-20, "Setup page too").
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves the decisions above and the following. One approval edits
+Flipping this spec to `ready` approves the decisions above and the following. Two approvals edit
 existing tests, keeping every check's meaning. Line cites are at c2280a09. No golden, recorded
 fixture, `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `CODEOWNERS`, `Cargo.toml` or
-`Cargo.lock` changes; no crate is added; no MCP tool changes its arguments or description; no proto
-changes.
+`Cargo.lock` changes; no crate is added; MCP's `set_session` alone changes its arguments,
+description and refusal words (US3, approval 2), and no other MCP tool's arguments or description
+change; no proto changes.
 
 1. **The run's `Centre` gains one field** (US2, FR-006): every literal `Centre { … }` in a landed
    test adds `reading: Reading::Held` after `aim_moved`, which is today's behaviour (every solve
@@ -169,9 +214,15 @@ changes.
    `crates/finder/tests/motion/centre_run.rs:15`,
    `crates/finder/tests/motion/imaging_run_centring.rs:9`,
    `crates/finder/tests/console/imaging_run_centring.rs:8` and
-   `crates/finder/tests/console/imaging_run_script.rs:9`.
+   `crates/finder/tests/console/imaging_run_script.rs:9`. Answered yes (2026-12-20).
+2. **`set_session` names `centre_idle`** (US3, FR-010): `crates/finder/tests/mcp/session_rotation.rs:34`
+   and `crates/finder/tests/mcp/session_tools.rs:206`. From: `set_session changes only site,
+   min_alt_deg, dead_zone and target`. To: `set_session changes only site, min_alt_deg, dead_zone,
+   centre_idle and target`. Why: the limit is a session value MCP sets, as 074's approval 7 named
+   `dead_zone`; each test's refusal and its unchanged session stay. Open until the flip.
 
-The draft's approval 2 (the transit run's start) is dropped: its rig starts the mount at altitude
+The first draft's approval 2 (the transit run's start) was dropped in the fold of review round 1,
+and the number now names US3's approval. That draft approval's rig starts the mount at altitude
 50° and azimuth 120° (`crates/finder/tests/motion/imaging_run.rs:52`), and the run's GoTo to
 M42 near azimuth 180° takes more than 15 s at the simulator's 3.4°/s
 (`crates/simulator/src/mount.rs:14`), so Track starts after transit in the landed test too, and
@@ -190,11 +241,15 @@ its first turn measures the backlash at once, today and under FR-001 alike.
 - **037 FR-042**, which reads in part: "`finder::imaging::run` SHALL offer, before any `Runner`
   exists and unchanged by every later story: the five parts' traits with every type they
   exchange". `Centre`, which `SolveSteps::solve` answers, gains `reading` and the type `Reading`
-  (FR-006).
+  (FR-006); `SolveSteps` gains `idle_limit`, a method with a default, as 057 gave `MountSteps`
+  `centre` (FR-009).
 - **041 FR-024**, which reads in part: "When the solve moved no aim point it SHALL count no try and
   ask for no re-centre, and take and solve another imaging frame, at most four such solves in a
   row." With FR-005 the four count solves that gave the relation an aim reading, and four in a row
-  that gave none also end it (D2).
+  that gave none also end it (D2); with FR-009 the four is the session's `centre_idle`, 4 unless
+  set (D2, D4).
+- **074's approval 7**, whose words `set_session changes only site, min_alt_deg, dead_zone and
+  target` two MCP tests hold: `set_session` also takes `centre_idle` (FR-010, approval 2).
 - **057 FR-009 and its decision 4**, which read in part: "After a solve outside the tolerance that
   moved no aim point, while fewer than three tries are made, the run SHALL ask the mount part to
   centre" and "yes, when a solve measured no new aim point". With FR-004 the run asks only while
@@ -214,6 +269,9 @@ its first turn measures the backlash at once, today and under FR-001 alike.
   a row replacing what is held.
 - 057's centring: a run that does not doubt its aim steps as 057 FR-009 has it, with or without
   finder camera solves; the observer's Centre route and tool are unchanged.
+- Three tries (`CENTRE_TRIES`) and every other run limit; the dead zone and every other session
+  value; the session's state file, which never holds `centre_idle`; and an imaging plan's guard,
+  which refuses only a change of target.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -257,22 +315,28 @@ depends on.
   the angle between the simulator's telescope (`SimMount::true_direction`) and the target's
   apparent place, sampled every 0.5 s. **A take-up** is an altitude rate of exactly ±0.5 (degrees
   a second) that `Recorded` records.
-- **The centring rig** (US2): `crates/finder/tests/motion/centre.rs`'s `Rig::new(17.0)`: the
+- **The centring rig** (US2, US3): `crates/finder/tests/motion/centre.rs`'s `Rig::new(17.0)`: the
   console's own mount, imaging camera and solver parts on the simulator, scripted focus and stack,
   finder camera frames every 0.5 s.
-- **A doubted aim of D″ at A°** (US2): on the centring rig, a committed test sets the aim point 60″
+- **A doubted aim of D″ at A°** (US2, US3): on the centring rig, a committed test sets the aim point 60″
   from the simulator's eyepiece pixel, turns Track on, waits 30 s, makes three imaging solves 3 s
   apart (`Rig::solve`), so that the relation measures the aim point, and waits 20 s. It reads the
   session's `model.epoch`, turns Track off, waits 2 s, moves the telescope 2° up in altitude
   (`Simulator::push_by(0.0, 2.0)`), moves the simulator's eyepiece pixel D″ along A° in the finder
   camera's frame (`Simulator::set_optics`, D over `FINDER_ARCSEC_PER_PX` pixels), and waits 3 s.
-- **The scripted run** (US2): a `Runner` on `Script::new().steps()` with its mount part replaced by
+- **The scripted run** (US2, US3): a `Runner` on `Script::new().steps()` with its mount part replaced by
   one that counts its `centre` calls and answers `Ok(true)`, passing every other call to the
   script's mount part (as `crates/finder/tests/motion/centre_run.rs`'s `SteppingMount` does, without
   changing the mount's steadiness); the clock is `FixedClock(1768528800.0)`; the run starts with
   `RunRequest::default()` and `By::Page`; solves are queued with `Script::push_solve`, each with a
   tolerance of 90″, a near distance of 450″ and `aim_moved` false unless a scenario says
   otherwise.
+- **The script's idle limit** (US3): `Script::set_idle_limit(n)`, which the scripted run's solver
+  part then answers to `SolveSteps::idle_limit`; 4 until set.
+- **The Settings page** (US3): `SetupPage` rendered with a session `{site: {lat_deg: 40, lon_deg:
+  -75}, min_alt_deg: 15, target: null}` and a `put` mock that resolves, as
+  `crates/finder/web/src/components/SetupRotation.test.tsx` renders it; with `centre_idle: 9`
+  added where a scenario says so.
 
 ### User Story 1 - Track turns an axis round where its corrected rate turns (Priority: P1)
 
@@ -409,6 +473,85 @@ run` (`--test motion centre_doubt`); and owner approval 1.
 
 ---
 
+### User Story 3 - The observer can loosen the run's give-up limit in the field (Priority: P2)
+
+As the observer at the telescope with slow finder camera frames or a jumpy aim point, I want to
+raise or lower how many solves in a row a run's centring waits without getting nearer, from the
+Settings page on my phone, the console's API or MCP, so that I am never stuck with a limit that is
+too strict for the night.
+
+**Why this priority**: the owner asked for it with D2 ("i dont want to be overlystrict out in the
+field with no way to loosen it"); US2 works at the default of 4 without it.
+
+**Independent Test**: `crates/finder/tests/motion/centre_idle.rs`, new, under `cargo nextest run`
+(`--test motion centre_idle`); `crates/finder/web/src/components/SetupCentring.test.tsx`, new,
+under `npm test`; and owner approval 2.
+
+**Acceptance Scenarios**:
+
+1. **Given** the centring rig, **When** a committed test sends `PUT /api/session` with
+   `{"centre_idle": 1, "min_alt_deg": 20}`, then with 13 in place of 1, then with 4.5, **Then**
+   each answers 400 with `error` `centre_idle must be a whole number from 2 to 12`, and after each,
+   `GET /api/session` holds no `centre_idle` and the `min_alt_deg` it held before the first.
+2. **Given** the centring rig, **When** a committed test sends `PUT /api/session` with
+   `{"centre_idle": 2}`, then `{"centre_idle": 12}`, then `{"centre_idle": 4}`, **Then** the
+   answers hold `centre_idle` 2, then 12, then no `centre_idle`, and `GET /api/session` after the
+   last holds no `centre_idle`.
+3. **Given** the centring rig, **When** a committed test calls MCP's `set_session` with
+   `{"centre_idle": 13}`, then with `{"centre_idle": 6}`, then with `{"centre_idle": 6,
+   "chart_rotation_deg": 90}`, and calls `set_target` with `{"target": "M42", "centre_idle": 6}`,
+   **Then** the first answers `isError` true with the text `centre_idle must be a whole number from
+   2 to 12`; the second answers `structuredContent.centre_idle` 6; the third answers `isError` true
+   with the text `set_session changes only site, min_alt_deg, dead_zone, centre_idle and target`;
+   the fourth answers `isError` true with the text `set_target changes only target`; `GET
+   /api/session` at the end holds `centre_idle` 6 and the target it held before the first call;
+   and the MCP tool listing's `set_session` has `centre_idle` among its input schema's properties
+   and in its description.
+4. **Given** a session with a state file in the test's scratch folder
+   (`finder::session::Session::with_state_file`), **When** a committed test edits it with
+   `{"centre_idle": 8}`, **Then** the edit answers `centre_idle` 8, the state file holds no
+   `centre_idle` key, and a session loaded again from that file reads no `centre_idle`.
+5. **Given** the scripted run with the script's idle limit set to 6 and six solves 600″ off, each
+   with `reading` `Reading::SetAside`, **When** a committed test waits until the run reads `ended`,
+   at most 60 s, **Then** the counting mount part's `centre` was called 0 times, the script's calls
+   hold exactly six lines that start `solver.solve` and no line that holds `idle_limit`, and the
+   run's message is `Ended: M42 is 10.0′ from the sensor's centre and no new aim point could be
+   measured.`
+6. **Given** the scripted run with the script's idle limit set to 2 and three solves 600″ off, the
+   first with `reading` `Reading::SetAside` and the next two with `Reading::None`, **When** a
+   committed test waits until the run reads `ended`, at most 60 s, **Then** the counting mount
+   part's `centre` was called 0 times, the script's calls hold exactly three lines that start
+   `solver.solve`, and the run's message is `Ended: M42 is 10.0′ from the sensor's centre and no new
+   aim point could be measured.`
+7. **Given** the centring rig with a doubted aim of 614″ at 30° and then `PUT /api/session` with
+   `{"centre_idle": 12}`, **When** a committed test posts `POST /api/imaging/run` with `{}`, reads
+   `GET /api/imaging` every 0.1 s, stops the finder camera's frames (`Simulator::stop_frames`) at
+   the first read whose `relation.set_aside` is 1, waits until six more imaging solves have solved
+   (six new `solve.frame_id` values read with `solve.state` `solved`), and then sends `PUT
+   /api/session` with `{"centre_idle": 2}`, **Then** the run read neither `stacking` nor `ended`
+   before that put, and within 60 s after it the run reads `ended` with `ended.reason`
+   `not_centred` and a message that ends `no new aim point could be measured.`
+8. **Given** `crates/finder/README.md`, **When** a committed test reads it with every run of
+   whitespace read as one space, **Then** it holds `a running run uses a new value from its next
+   solve, and a restart restores 4` and `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}`.
+9. **Given** the Settings page, **When** a committed test types 7 in the textbox `Centring gives up
+   after` and presses `Save centring limit`, **Then** the region `Centring` follows the region
+   `Chart rotation` and comes before the region `Scope node and camera`; the textbox read `4`
+   before the typing; the page shows `An imaging run gives up centring after this many solves in a
+   row that bring it no nearer. Raise it if runs give up while the finder camera is slow. Allowed:
+   2–12; a console restart sets it back to 4.`; `put` was called once, with `{centre_idle: 7}`; and
+   the page shows `Centring limit saved.`
+10. **Given** the Settings page, **When** a committed test types each of 1, 13, 4.5, `abc` and an
+    empty field in turn into `Centring gives up after` and presses `Save centring limit` after
+    each, **Then** after each the page shows `Centring limit must be a whole number from 2 to 12.`
+    and `put` was never called.
+11. **Given** the Settings page with `centre_idle: 9` in its session, and a page whose `GET
+    /api/session` answers a session holding `centre_idle` 9, **When** a committed test renders the
+    page and, separately, reads the session through `useSession`, **Then** the textbox `Centring
+    gives up after` reads `9`, and `useSession`'s session holds `centre_idle` 9.
+
+---
+
 ### Edge Cases
 
 - **The corrected rate crosses zero more than once near a reversal.** The tracking offset swings
@@ -433,6 +576,14 @@ run` (`--test motion centre_doubt`); and owner approval 1.
   and a real push still ends it `pushed_away`, which ends the plan (077 FR-016 as 092 amends it).
 - **No relation** (no imaging camera described) **or a frame that is not the whole sensor.** The
   solve gives no reading (`Reading::None`); four such solves end the centring as today.
+- **The limit lowered below a count a run already holds** (US3-S7). The run compares after each
+  solve, so a count already at or over the new limit ends the centring at the run's next idle
+  solve, as if it had reached it there; a raised limit lets the same run go on.
+- **A console restart** restores 4: the limit is run-only, as the dead zone is, and never reaches
+  the state file (US3-S4).
+- **The limit and the plan.** An imaging plan's runs read the same session value; a change during
+  a plan is not refused (only a change of target is) and reaches the plan's running run at its
+  next solve.
 
 ## Requirements *(mandatory)*
 
@@ -489,6 +640,42 @@ run` (`--test motion centre_doubt`); and owner approval 1.
   in a row that give it none, in its paragraph on tries and in the `not_centred` row. **Refs**:
   US2-S10.
 
+**The centring idle limit as a setting** (US3):
+
+- **FR-008**: The observing session SHALL hold `centre_idle`, the centring idle limit: a whole
+  number from 2 to 12, 4 unless set, run-only (never written to the state file; a console restart
+  restores 4), carried in the session view only while it is not 4. `PUT /api/session` and MCP's
+  `set_session` SHALL accept it as they accept `dead_zone`, refusing anything else (a number out of
+  range, one that is not whole, or null) with `centre_idle must be a whole number from 2 to 12`
+  and changing nothing in that edit. An imaging plan SHALL not refuse it. **Refs**: D2; D4 (b);
+  074 FR-010's pattern.
+- **FR-009**: The run's solver part SHALL answer the idle limit (`SolveSteps::idle_limit`, a
+  method whose default answers `CENTRE_IDLE`, 4), and the run SHALL read it after every solve and
+  end the centring when either of FR-005's counts reaches it, in place of `CENTRE_IDLE`. The
+  console's solver part SHALL answer the session's `centre_idle` as it stands when asked, so that a
+  change reaches a running run at its next solve; the script's solver part SHALL answer the limit
+  `Script::set_idle_limit` last set, 4 until set, recording no call. **Refs**: changes 037 FR-042
+  and 041 FR-024; D2; D4.
+- **FR-010**: MCP's `set_session` SHALL list `centre_idle` among its input schema's properties, its
+  description SHALL say that it also changes how many solves in a row an imaging run's centring
+  waits without getting nearer (`centre_idle`, 2 to 12, 4 unless set), and its refusal of other
+  fields SHALL read `set_session changes only site, min_alt_deg, dead_zone, centre_idle and
+  target`. `set_target` SHALL refuse `centre_idle` with its own words, `set_target changes only
+  target`. **Refs**: owner approval 2.
+- **FR-011**: The Settings page SHALL have a section `Centring` after `Chart rotation` and before
+  `Scope node and camera`, holding a field `Centring gives up after` (unit `solves`) that shows the
+  session's `centre_idle`, 4 when the session carries none; the text US3-S9 reads; and a button
+  `Save centring limit` that sends `PUT /api/session` with `{centre_idle: n}` and then shows
+  `Centring limit saved.`, or the console's refusal words. A field that is not a whole number from
+  2 to 12 SHALL send nothing and show `Centring limit must be a whole number from 2 to 12.` The
+  page's read of the session SHALL keep `centre_idle`. **Refs**: D4 (b).
+- **FR-012**: `crates/finder/README.md` SHALL list `centre_idle?` in the `PUT /api/session` row,
+  as `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}` with "`centre_idle`: 2 to 12,
+  run-only"; and the imaging run's tries paragraph SHALL say, after US2's sentence, that the four
+  is the session's `centre_idle`, set from 2 to 12 on Settings, with `PUT /api/session` or with
+  MCP's `set_session`, that a running run uses a new value from its next solve, and that a restart
+  restores 4. **Refs**: US3-S8.
+
 ### Key Entities
 
 - **Tracking offset**: the rate Track adds to each axis, learned from the finder camera's
@@ -499,6 +686,9 @@ run` (`--test motion centre_doubt`); and owner approval 1.
 - **A doubted aim**: the run holds a doubt after one of its own aim readings was set aside, until
   one of its own is held or replaces what is held.
 - **Reading**: what the relation made of a run's solve: `Held`, `SetAside` or `None`.
+- **The centring idle limit** (`centre_idle`): how many solves in a row a run's centring waits
+  without getting nearer before it gives up, for each of FR-005's counts; 2 to 12, 4 unless set,
+  run-only.
 
 ## Success Criteria *(mandatory)*
 
@@ -515,6 +705,9 @@ run` (`--test motion centre_doubt`); and owner approval 1.
   stacks within 2 min (3 min with slow finder camera frames) within 20″ of its target (US2-S1 to
   US2-S4); a set-aside reading from before the run does not stop it stepping (US2-S11).
 - **SC-004**: A real push while stacking still ends the run `pushed_away` within 10 s (US2-S5).
+- **SC-005**: The observer can set the run's give-up limit from 2 to 12 on the Settings page, with
+  `PUT /api/session` or with MCP's `set_session`; a running run uses a new value from its next
+  solve, and a console restart restores 4 (US3-S1 to US3-S11).
 
 ## Assumptions
 
@@ -532,6 +725,9 @@ run` (`--test motion centre_doubt`); and owner approval 1.
   finder camera frames, 5 s subs), so FR-005's reading count matters only with slow finder camera
   frames; at field cadence the run waits about two imaging frames for each aim jump.
 - 077, 091, 092 and 079 have landed (`main` at c2280a09; plan.md § Where 093 meets 092 and 079).
+- Track and the run go on without finder camera frames for the minute US3-S7 needs: US2-S11 and
+  057's imaging-only centring (`crates/finder/tests/motion/centre_run.rs:24-48`) run with them
+  stopped. US3-S7 was not run (plan.md § What was read).
 
 ## Work Graph
 
@@ -540,27 +736,39 @@ US1:
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002, FR-003]
-  concurrent_with: [US2]
+  concurrent_with: [US2, US3]
 US2:
   depends_on: []
   consumes: {}
   implements: [FR-004, FR-005, FR-006, FR-007]
   concurrent_with: [US1]
+US3:
+  depends_on: []
+  depends_on_merged: [US2]
+  consumes: {US2: [crates/finder/src/imaging/run.rs::Reading]}
+  implements: [FR-008, FR-009, FR-010, FR-011, FR-012]
+  concurrent_with: [US1]
 ```
 
-The graph opts in to Ergane 272 (D-086): both stories declare `consumes`, and neither uses the
-other's code, so there is no edge. Two stories, width 2, longest chain 1; both are ready at the
-start.
+The graph opts in to Ergane 272 (D-086): every story declares `consumes`. US1 and US2 use none of
+each other's code, so there is no edge between them. US3 builds on US2's centring loop, its
+`Reading` and its tests' rig, and writes five of US2's files (`crates/finder/src/imaging/run.rs`,
+`crates/finder/src/imaging/run/console.rs`, `crates/finder/src/imaging/run/script.rs`,
+`crates/finder/README.md`'s tries paragraph and `crates/finder/tests/motion/main.rs`), so it waits
+for US2 to merge. Three stories, width 2,
+longest chain 2; US1 and US2 are ready at the start.
 
-They share one file, `crates/finder/README.md`, in places far apart, and declare `concurrent_with`
-both ways; plan.md § Refinement Record gives the later story's write `disposition: concurrent`:
-US1 adds a paragraph after the dead zone's (`crates/finder/README.md:591-598`), US2 rewrites two
-sentences of the imaging run's tries paragraph and its `not_centred` row
-(`crates/finder/README.md:2395-2398`, `crates/finder/README.md:2412-2416`,
-`crates/finder/README.md:2378`), about 1,800 lines away. US1 adds its test module to
-`crates/finder/tests/motion/tracking/mod.rs` and US2 to `crates/finder/tests/motion/main.rs`; no
-other file is shared, and neither adds an import the other touches. No story writes
-`crates/finder/web` or its `dist`.
+US1 shares one file with each other story, `crates/finder/README.md`, in places far apart, and
+each pair declares `concurrent_with` both ways; plan.md § Refinement Record gives the later
+story's write `disposition: concurrent`: US1 adds a paragraph after the dead zone's
+(`crates/finder/README.md:591-598`); US2 rewrites two sentences of the imaging run's tries
+paragraph and its `not_centred` row (`crates/finder/README.md:2395-2398`,
+`crates/finder/README.md:2412-2416`, `crates/finder/README.md:2378`), about 1,800 lines away; US3
+adds `centre_idle?` to the `PUT /api/session` row (`crates/finder/README.md:484`), over 100 lines
+before US1's paragraph, and a sentence to the tries paragraph after US2's. US1 adds its test module
+to `crates/finder/tests/motion/tracking/mod.rs`, and US2 and then US3 theirs to
+`crates/finder/tests/motion/main.rs`; no other file is shared with US1, and no story adds an import
+another touches. US3 writes page source under `crates/finder/web/src`, never its `dist`.
 
-Builders: the owner chose Sonnet for both stories this weekend. No story carries a `persona:` line
-here; the seat adds it at the flip.
+Builders: the owner chose Sonnet for this spec's stories this weekend. No story carries a
+`persona:` line here; the seat adds it at the flip.
