@@ -123,25 +123,21 @@ Both sides used:
 stars and return the same solution on all 20: positions agree within 0.0005″, with identical
 matched catalog stars.
 
-**Speed, as a stream of raw camera frames** (one frame at a time, one core). Each row is how
-many times faster plate-solver is:
+**Speed, as a stream of raw camera frames** (one frame at a time). The figures are
+from the [reference run](../bench/cedar-compare/README.md#results-are-machine-specific) of
+2026-10-18. Each row is how many times faster plate-solver is:
 
 | Per frame | plate-solver vs cedar-detect + cedar-solve |
 |---|---|
 | Sustained rate | about 4× faster |
 | Median frame | about 2× faster |
-| 90th percentile | about 4.5× faster |
-| Slowest frame | about 12× faster |
 
 Where the difference comes from:
 
 - **Finding stars:** the same algorithm at the same speed in-process. cedar's pipeline adds a
-  gRPC call from Python to the detector for every frame, which costs about half as much again
-  as detection itself.
+  gRPC call from Python to the detector for every frame, which costs between half as much
+  and as much again as detection itself.
 - **Solving:** about 40× faster at the median. cedar's slowest frames come from here.
-- **Start-up:** about 6× faster. The difference is mostly Python and NumPy imports, paid once
-  per process.
-- **JPEG frames:** about 1.5× faster. Decoding dominates on both sides, so raw frames avoid it.
 
 **Limits of these numbers:**
 
