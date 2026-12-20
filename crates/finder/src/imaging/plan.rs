@@ -398,6 +398,10 @@ struct State {
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
+    /// The end steps have begun: set as `finish` decides the ending, and for a
+    /// plan restored while `resting`. Kept in memory only (092 FR-007); until
+    /// then the console's Stop still decides the reason.
+    begun: bool,
     /// Consecutive failed runs, for the breaker.
     fail_streak: u64,
     /// When the paused state began.
@@ -430,6 +434,7 @@ impl State {
             rest_at_end: true,
             stop_marked: false,
             stop_rest: None,
+            begun: false,
             fail_streak: 0,
             paused_at: None,
             retry: 0,
@@ -445,7 +450,23 @@ impl State {
     fn begin_ending(&mut self, reason: &str, sentence: String, at: f64) {
         self.state = "resting";
         self.next = None;
-        if self.ending.is_none() {
+        if self.stop_marked && !self.begun {
+            // The console's Stop decides the reason until the end steps begin:
+            // the plan's own stop, or any other ending, becomes `stopped` with
+            // nothing moved and only the cooler off (092 FR-007).
+            if self
+                .ending
+                .as_ref()
+                .is_none_or(|ending| ending.reason != "stopped")
+            {
+                self.ending = Some(store::Ending::new(
+                    "stopped",
+                    STOP_MESSAGE.into(),
+                    false,
+                    at,
+                ));
+            }
+        } else if self.ending.is_none() {
             let rest = match reason {
                 "stopped" | "pushed_away" => false,
                 "plan_stopped" => self.stop_rest.unwrap_or(true),
@@ -629,6 +650,7 @@ impl Plan {
                     });
                 } else {
                     resume = true;
+                    state.begun = state.state == "resting";
                     if state.stop_marked {
                         if state.state != "resting" {
                             state.begin_ending("stopped", STOP_MESSAGE.into(), now);
@@ -744,11 +766,11 @@ impl Plan {
             .iter()
             .map(|item| item.request.clone())
             .collect();
-        let alerts = std::mem::take(&mut state.alerts);
-        let rest_at_end = state.rest_at_end;
+        // A ready plan keeps its rest choice; an ended one starts resting again.
+        // The last night's alerts are dropped (092 FR-008, FR-023).
+        let rest_at_end = state.state == "ended" || state.rest_at_end;
         *state = State::new(requests);
         self.stop_flag.store(false, Ordering::SeqCst);
-        state.alerts = alerts;
         state.rest_at_end = rest_at_end;
         state.night = Some(night);
         state.by = Some(by.as_str());
@@ -781,6 +803,9 @@ impl Plan {
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut()?;
         if matches!(state.state, "waiting" | "running" | "paused") {
+            if self.stop_flag.load(Ordering::SeqCst) {
+                state.stop_marked = true;
+            }
             state.stop_rest = Some(rest);
             state.begin_ending(
                 "plan_stopped",
@@ -821,6 +846,9 @@ impl Plan {
         if let Some(state) = self.inner.lock().unwrap().as_mut() {
             if state.active() {
                 state.stop_marked = true;
+                if state.state == "resting" && !state.begun {
+                    state.begin_ending("stopped", STOP_MESSAGE.into(), self.clock.now());
+                }
                 self.save(Some(state));
             }
         }
@@ -1529,7 +1557,9 @@ impl PlanTask {
         let ending = {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
+            self.read_mark(state);
             state.begin_ending(reason, sentence, self.clock.now());
+            state.begun = true;
             self.save(state);
             state.ending.clone().unwrap()
         };
@@ -1563,6 +1593,9 @@ impl PlanTask {
             pushed |= self
                 .read_run(true)
                 .is_some_and(|done| done.reason == "pushed_away");
+            if self.has_current() {
+                self.count_unended_run();
+            }
         }
         // A push read before the rest step, with no console Stop, cancels the
         // rest of an ending set to rest, asked or not (D3 (a)).
@@ -1644,6 +1677,45 @@ impl PlanTask {
         }
     }
 
+    /// A run still current 30 s after it was stopped is counted as a restart counts
+    /// an interrupted run: one run, not failed, its stacking since `stacking_since`
+    /// and its stacked subs now. It is never read again, and a `run_not_ended`
+    /// alert names it before the end steps go on (092 FR-010).
+    fn count_unended_run(&self) {
+        let report = self.steps.run();
+        let now = self.clock.now();
+        let mut inner = self.inner.lock().unwrap();
+        let state = inner.as_mut().unwrap();
+        let Some(current) = state.current.take() else {
+            return;
+        };
+        let report = report.filter(|report| report.id == current.run);
+        let since = report
+            .as_ref()
+            .and_then(|report| report.stacking_since)
+            .or(current.stacking_since);
+        let through = report
+            .as_ref()
+            .and_then(|report| report.ended.as_ref())
+            .map_or(now, |end| end.at);
+        let item = &mut state.items[current.item];
+        item.runs += 1;
+        item.progress.stacked_s += since.map_or(0.0, |since| (through - since).max(0.0));
+        item.progress.stacked_subs += report.map_or(0, |report| report.stacked);
+        item.progress.failed_at = None;
+        let name = item.request.name.clone();
+        state.focus = None;
+        state.track_wait = None;
+        state.alerts.push(Alert {
+            kind: "run_not_ended".into(),
+            at: now,
+            message: format!(
+                "The imaging run on {name} had not ended 30 s after it was stopped: the plan counted it and went on."
+            ),
+        });
+        self.save(state);
+    }
+
     fn record_cooler(&self, failure: Option<String>) {
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut().unwrap();
@@ -1674,7 +1746,8 @@ impl PlanTask {
         let message = self.ending_message(sentence, outcome, cooler_failure.as_deref(), stopped);
         let rest_failed = match (outcome, stopped) {
             (RestOutcome::Failed(words), false) => Some(format!(
-                "The rest move failed: {words}. Cap the tube before sunrise."
+                "The rest move failed: {words}. Cap the tube before sunrise.{}",
+                cooler_sentence(cooler_failure.as_deref())
             )),
             _ => None,
         };
@@ -1716,9 +1789,7 @@ impl PlanTask {
         if stopped {
             return format!("{sentence} Cap the tube before sunrise.");
         }
-        let cooler = cooler_failure
-            .map(|words| format!(" The cooler could not be turned off: {words}."))
-            .unwrap_or_default();
+        let cooler = cooler_sentence(cooler_failure);
         match outcome {
             RestOutcome::Made => {
                 let direction = if self.steps.rest_az_deg() == 0.0 {
@@ -1745,14 +1816,25 @@ impl PlanTask {
             RestOutcome::Pushed => {
                 format!("{sentence} It has not been rested: cap it before sunrise.{cooler}")
             }
+            // With the cooler failed only Track is known off, as the plan's own stop says.
+            RestOutcome::NoRestChosen if cooler_failure.is_some() => format!(
+                "{sentence} The plan was set not to rest the telescope: Track is off; the telescope was not moved. Cap the tube before sunrise.{cooler}"
+            ),
             RestOutcome::NoRestChosen => format!(
-                "{sentence} The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise.{cooler}"
+                "{sentence} The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise."
             ),
             RestOutcome::Skipped | RestOutcome::Stopped => {
                 format!("{sentence} Cap the tube before sunrise.")
             }
         }
     }
+}
+
+/// The cooler's failure as an ending's last sentence, with its leading space.
+fn cooler_sentence(failure: Option<&str>) -> String {
+    failure
+        .map(|words| format!(" The cooler could not be turned off: {words}."))
+        .unwrap_or_default()
 }
 
 /// What the end steps do about the rest, decided as they begin.

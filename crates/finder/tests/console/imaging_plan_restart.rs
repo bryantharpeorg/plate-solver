@@ -285,7 +285,9 @@ async fn scenario_07_inactive_plans_stay_put_and_recovery_obeys_saved_dawn_and_s
     let file = Scratch::new();
     file.write(&running());
     let rig = Rig::load(&file.0, T + 40_000.0);
+    assert_eq!(rig.view()["state"], "ended");
     assert_eq!(rig.view()["ended"]["reason"], "interrupted");
+    assert!(!rig.plan.active());
     last_alert(&rig.view(), TOO_LATE);
     rig.until(T + 40_600.0).await;
     assert!(rig.script.calls().is_empty());
@@ -473,7 +475,9 @@ async fn waiting_recovery_keeps_saved_spans_and_sunrise_is_an_inclusive_limit() 
     drop(rig);
     file.write(&running());
     let rig = Rig::load(&file.0, T + 34000.0);
+    assert_eq!(rig.view()["state"], "ended");
     assert_eq!(rig.view()["ended"]["reason"], "interrupted");
+    assert!(!rig.plan.active());
     last_alert(&rig.view(), TOO_LATE);
     rig.until(T + 34600.0).await;
     assert!(rig.script.calls().is_empty());

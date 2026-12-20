@@ -194,6 +194,7 @@ struct Inner {
     track: bool,
     rest_failure: Option<String>,
     cooler_failure: Option<String>,
+    rest_az_deg: f64,
     wind: Option<serde_json::Value>,
     save_delay_s: f64,
     start_delay_s: f64,
@@ -223,6 +224,7 @@ impl Script {
                 track: true,
                 rest_failure: None,
                 cooler_failure: None,
+                rest_az_deg: 0.0,
                 wind: None,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
@@ -273,6 +275,12 @@ impl Script {
 
     pub fn fail_cooler(&self, words: &str) {
         self.inner.lock().unwrap().cooler_failure = Some(words.into());
+    }
+
+    /// The scripted rest azimuth: 0 (due north) until set, 180 for due south.
+    pub fn set_rest_az(&self, az_deg: f64) {
+        assert!(az_deg.is_finite());
+        self.inner.lock().unwrap().rest_az_deg = az_deg;
     }
 
     /// A stop asks at once; its run reports ended after this save delay.
@@ -445,7 +453,7 @@ impl PlanSteps for Script {
     }
 
     fn rest_az_deg(&self) -> f64 {
-        0.0
+        self.inner.lock().unwrap().rest_az_deg
     }
 
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
