@@ -38,7 +38,7 @@ interface Props {
   onStatus: () => void;
 }
 
-const stepNames: Record<string, string> = {
+export const stepNames: Record<string, string> = {
   equipment: "Equipment & site",
   finder_focus: "Focus the finder camera",
   first_solve: "First solve",
