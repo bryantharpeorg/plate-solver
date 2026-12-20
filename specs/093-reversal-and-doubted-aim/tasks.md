@@ -151,8 +151,10 @@ Starts once US2 has merged (spec.md § Work Graph): it builds on US2's centring 
 - [ ] T015 [US3] Add `mod centre_idle;` between `mod centre_doubt;` and `mod centre_run;` in
   `crates/finder/tests/motion/main.rs`, and create
   `crates/finder/web/src/components/SetupCentring.test.tsx` with one test for each of US3-S9,
-  US3-S10 and US3-S11, rendering `SetupPage` and reading `useSession` as
-  `crates/finder/web/src/components/SetupRotation.test.tsx` does. Before T019, they fail.
+  US3-S10, US3-S11 and US3-S12, rendering `SetupPage` and reading `useSession` as
+  `crates/finder/web/src/components/SetupRotation.test.tsx` does, and reading the three documents
+  with `readWebFile` from `crates/finder/web/src/test/files.ts` as
+  `crates/finder/web/src/designPlaces.test.ts` reads `DESIGN.md`. Before T019 and T022, they fail.
 
 ### Implementation
 
@@ -172,15 +174,20 @@ Starts once US2 has merged (spec.md § Work Graph): it builds on US2's centring 
 - [ ] T019 [US3] In `crates/finder/web/src/api.ts`, `crates/finder/web/src/useSession.ts` and
   `crates/finder/web/src/components/SetupPage.tsx` (FR-011): `centre_idle` in `ObservingSession`
   and `SessionEdit`, kept by the session read; the `Centring` section after `Chart rotation` with
-  the words US3-S9 and US3-S10 read (plan.md § Plan traps 20).
+  the words US3-S9 and US3-S10 read, its status line present only while it has a message (plan.md
+  § Plan traps 20).
 - [ ] T020 [US3] In `crates/finder/README.md` (FR-012): the `PUT /api/session` row
-  (`crates/finder/README.md:484`) names `centre_idle?`, and the run's tries paragraph gains the
-  sentence plan.md gives, after US2's sentence, changing none of US2's words (plan.md § Plan
-  traps 21).
+  (`crates/finder/README.md:484`) names `centre_idle?`; the run's tries paragraph gains the
+  sentence plan.md gives, after US2's sentence; and the `not_centred` row
+  (`crates/finder/README.md:2378`) ends its first cell with plan.md's sentence; changing none of
+  US2's words (plan.md § Plan traps 21).
 - [ ] T021 [US3] Owner approval 2: in `crates/finder/tests/mcp/session_rotation.rs:34` and
   `crates/finder/tests/mcp/session_tools.rs:206`, the expected words become `set_session changes
   only site, min_alt_deg, dead_zone, centre_idle and target`; change nothing else.
-- [ ] T022 [US3] Run `cargo nextest run -p finder --test motion centre_idle centre_doubt centre_run
+- [ ] T022 [US3] In `DESIGN.md`, `.impeccable/design.json` and `docs/console-tour.md` (FR-013):
+  the words plan.md § Interfaces gives for each, keeping the design tests' phrases and the JSON
+  valid (plan.md § Plan traps 22).
+- [ ] T023 [US3] Run `cargo nextest run -p finder --test motion centre_idle centre_doubt centre_run
   imaging_run imaging_plan dead_zone`, `cargo nextest run -p finder --test mcp session`, `cargo
   nextest run -p finder --test console imaging_run` and `npm --prefix crates/finder/web test`;
   every test passes.

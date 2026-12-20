@@ -27,7 +27,9 @@ loosened in the field ("i dont want to be overlystrict out in the field with no 
 D3 (a), approval 1 yes, and D4 (b), the setting on Settings as well as `PUT /api/session` and MCP's
 `set_session`. The setting is US3, after US2; it adds owner approval 2 and decision D4, and 063,
 075 and 079 to `depends_on_landed` (the last writers of the page and session files US3 writes). US3
-was written after review round 1 and has had no review of its own.
+was written after review round 1. Its own review (one reviewer, the owner's ask: 0 blocker, 1 major,
+6 minor) folded the same day on the same commit: the three documents that spell out the Settings
+page's order join US3 (063 FR-033, FR-013), and six smaller fixes.
 -->
 # Feature Specification: Track Turns Where Its Rate Turns, and a Run Waits on a Doubted Aim
 
@@ -248,6 +250,10 @@ its first turn measures the backlash at once, today and under FR-001 alike.
   row." With FR-005 the four count solves that gave the relation an aim reading, and four in a row
   that gave none also end it (D2); with FR-009 the four is the session's `centre_idle`, 4 unless
   set (D2, D4).
+- **063 FR-033**, which reads in part: "Its other sections, in Setup's order (`Minimum altitude`,
+  `Chart rotation`, `Scope node and camera`, `Imaging camera`, `Recording`, `MCP`)". With FR-011,
+  `Centring` comes after `Chart rotation` and before `Scope node and camera`; FR-013 updates the
+  documents that spell the order out.
 - **074's approval 7**, whose words `set_session changes only site, min_alt_deg, dead_zone and
   target` two MCP tests hold: `set_session` also takes `centre_idle` (FR-010, approval 2).
 - **057 FR-009 and its decision 4**, which read in part: "After a solve outside the tolerance that
@@ -278,8 +284,9 @@ its first turn measures the backlash at once, today and under FR-001 alike.
 Every scenario shares these definitions; each scenario's Given restates the values its Then
 depends on.
 
-- **The gate commands.** Every scenario runs under `cargo nextest run --workspace --all-targets
-  --all-features --locked`; none needs hardware or a network.
+- **The gate commands.** Every Rust scenario runs under `cargo nextest run --workspace
+  --all-targets --all-features --locked`; US3-S9 to US3-S12 run under the page's `npm --prefix
+  crates/finder/web test`; none needs hardware or a network.
 - **The crossing rig** (US1): a test in the new `crates/finder/tests/motion/tracking/crossing.rs`,
   wired as the N14 diagnosis wired it:
   - the session's state file is
@@ -485,7 +492,7 @@ field with no way to loosen it"); US2 works at the default of 4 without it.
 
 **Independent Test**: `crates/finder/tests/motion/centre_idle.rs`, new, under `cargo nextest run`
 (`--test motion centre_idle`); `crates/finder/web/src/components/SetupCentring.test.tsx`, new,
-under `npm test`; and owner approval 2.
+under the page's `npm test` (US3-S9 to US3-S12); and owner approval 2.
 
 **Acceptance Scenarios**:
 
@@ -498,8 +505,8 @@ under `npm test`; and owner approval 2.
    answers hold `centre_idle` 2, then 12, then no `centre_idle`, and `GET /api/session` after the
    last holds no `centre_idle`.
 3. **Given** the centring rig, **When** a committed test calls MCP's `set_session` with
-   `{"centre_idle": 13}`, then with `{"centre_idle": 6}`, then with `{"centre_idle": 6,
-   "chart_rotation_deg": 90}`, and calls `set_target` with `{"target": "M42", "centre_idle": 6}`,
+   `{"centre_idle": 13}`, then with `{"centre_idle": 6}`, then with `{"centre_idle": 7,
+   "chart_rotation_deg": 90}`, and calls `set_target` with `{"target": "M1", "centre_idle": 7}`,
    **Then** the first answers `isError` true with the text `centre_idle must be a whole number from
    2 to 12`; the second answers `structuredContent.centre_idle` 6; the third answers `isError` true
    with the text `set_session changes only site, min_alt_deg, dead_zone, centre_idle and target`;
@@ -533,22 +540,35 @@ under `npm test`; and owner approval 2.
    `not_centred` and a message that ends `no new aim point could be measured.`
 8. **Given** `crates/finder/README.md`, **When** a committed test reads it with every run of
    whitespace read as one space, **Then** it holds `a running run uses a new value from its next
-   solve, and a restart restores 4` and `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}`.
+   solve, and a restart restores 4`, `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}`,
+   `` `centre_idle`: 2 to 12, run-only `` and `` The four is the session's `centre_idle`, 4 unless
+   set. ``
 9. **Given** the Settings page, **When** a committed test types 7 in the textbox `Centring gives up
    after` and presses `Save centring limit`, **Then** the region `Centring` follows the region
    `Chart rotation` and comes before the region `Scope node and camera`; the textbox read `4`
-   before the typing; the page shows `An imaging run gives up centring after this many solves in a
+   before the typing; the region `Centring` shows the unit `solves`; the page shows `An imaging run gives up centring after this many solves in a
    row that bring it no nearer. Raise it if runs give up while the finder camera is slow. Allowed:
    2–12; a console restart sets it back to 4.`; `put` was called once, with `{centre_idle: 7}`; and
    the page shows `Centring limit saved.`
 10. **Given** the Settings page, **When** a committed test types each of 1, 13, 4.5, `abc` and an
     empty field in turn into `Centring gives up after` and presses `Save centring limit` after
     each, **Then** after each the page shows `Centring limit must be a whole number from 2 to 12.`
-    and `put` was never called.
+    and `put` was never called; and with a `put` that rejects with an `Error` whose message is
+    `centre_idle must be a whole number from 2 to 12`, typing 8 and pressing `Save centring limit`
+    shows `centre_idle must be a whole number from 2 to 12` on the page.
 11. **Given** the Settings page with `centre_idle: 9` in its session, and a page whose `GET
     /api/session` answers a session holding `centre_idle` 9, **When** a committed test renders the
     page and, separately, reads the session through `useSession`, **Then** the textbox `Centring
     gives up after` reads `9`, and `useSession`'s session holds `centre_idle` 9.
+12. **Given** `DESIGN.md`, `.impeccable/design.json` and `docs/console-tour.md`, **When** a
+    committed page test reads each from the repository root (`readWebFile("../../../…")`) with
+    every run of whitespace read as one space, **Then** `DESIGN.md` holds `chart rotation and the
+    imaging run's centring limit from 2 to 12 solves, followed by Scope node and camera` and still
+    holds `` The `/settings` page edits `` and `Below minimum altitude and chart rotation on
+    Settings`; the description of `.impeccable/design.json`'s `Settings Page` entry holds `Chart
+    rotation and Centring (2–12 solves) precede Scope node and camera`; and `docs/console-tour.md`
+    holds `| **Centring** | How many solves in a row an imaging run's centring waits without
+    getting nearer before it gives up, 2–12, default 4`.
 
 ---
 
@@ -645,9 +665,10 @@ under `npm test`; and owner approval 2.
 - **FR-008**: The observing session SHALL hold `centre_idle`, the centring idle limit: a whole
   number from 2 to 12, 4 unless set, run-only (never written to the state file; a console restart
   restores 4), carried in the session view only while it is not 4. `PUT /api/session` and MCP's
-  `set_session` SHALL accept it as they accept `dead_zone`, refusing anything else (a number out of
-  range, one that is not whole, or null) with `centre_idle must be a whole number from 2 to 12`
-  and changing nothing in that edit. An imaging plan SHALL not refuse it. **Refs**: D2; D4 (b);
+  `set_session` SHALL accept it as they accept `dead_zone`, refusing a number out of range or one
+  that is not whole with `centre_idle must be a whole number from 2 to 12` and changing nothing
+  in that edit; null is refused as a null `dead_zone` is. A running imaging
+  plan's guard, which refuses only a change of target, is left as it is. **Refs**: D2; D4 (b);
   074 FR-010's pattern.
 - **FR-009**: The run's solver part SHALL answer the idle limit (`SolveSteps::idle_limit`, a
   method whose default answers `CENTRE_IDLE`, 4), and the run SHALL read it after every solve and
@@ -668,13 +689,21 @@ under `npm test`; and owner approval 2.
   `Save centring limit` that sends `PUT /api/session` with `{centre_idle: n}` and then shows
   `Centring limit saved.`, or the console's refusal words. A field that is not a whole number from
   2 to 12 SHALL send nothing and show `Centring limit must be a whole number from 2 to 12.` The
-  page's read of the session SHALL keep `centre_idle`. **Refs**: D4 (b).
+  page's read of the session SHALL keep `centre_idle`. **Refs**: D4 (b); changes 063 FR-033.
 - **FR-012**: `crates/finder/README.md` SHALL list `centre_idle?` in the `PUT /api/session` row,
   as `{site?, min_alt_deg?, dead_zone?, centre_idle?, target?}` with "`centre_idle`: 2 to 12,
   run-only"; and the imaging run's tries paragraph SHALL say, after US2's sentence, that the four
   is the session's `centre_idle`, set from 2 to 12 on Settings, with `PUT /api/session` or with
   MCP's `set_session`, that a running run uses a new value from its next solve, and that a restart
-  restores 4. **Refs**: US3-S8.
+  restores 4; and the `not_centred` row SHALL end its first cell with `` The four is the session's
+  `centre_idle`, 4 unless set. ``, after US2's words. **Refs**: US3-S8.
+- **FR-013**: The documents that spell out the Settings page's order SHALL name `Centring` in its
+  place, after chart rotation and before Scope node and camera: `DESIGN.md` § Settings page (its
+  sentence "The `/settings` page edits …"), the description of `.impeccable/design.json`'s
+  `Settings Page` entry, and `docs/console-tour.md` (its page list and its Settings table, with a
+  `Centring` row), each with the words US3-S12 reads, keeping every phrase the landed design tests
+  read (`crates/finder/web/src/designPlaces.test.ts:9-20`) and placing nothing on Setup in a
+  description (`crates/finder/web/src/designFile.test.ts:55-60`). **Refs**: changes 063 FR-033; US3-S12.
 
 ### Key Entities
 
@@ -707,7 +736,8 @@ under `npm test`; and owner approval 2.
 - **SC-004**: A real push while stacking still ends the run `pushed_away` within 10 s (US2-S5).
 - **SC-005**: The observer can set the run's give-up limit from 2 to 12 on the Settings page, with
   `PUT /api/session` or with MCP's `set_session`; a running run uses a new value from its next
-  solve, and a console restart restores 4 (US3-S1 to US3-S11).
+  solve, and a console restart restores 4; the design notes and the console tour show the new
+  section in its place (US3-S1 to US3-S12).
 
 ## Assumptions
 
@@ -746,7 +776,7 @@ US3:
   depends_on: []
   depends_on_merged: [US2]
   consumes: {US2: [crates/finder/src/imaging/run.rs::Reading]}
-  implements: [FR-008, FR-009, FR-010, FR-011, FR-012]
+  implements: [FR-008, FR-009, FR-010, FR-011, FR-012, FR-013]
   concurrent_with: [US1]
 ```
 
@@ -768,7 +798,8 @@ adds `centre_idle?` to the `PUT /api/session` row (`crates/finder/README.md:484`
 before US1's paragraph, and a sentence to the tries paragraph after US2's. US1 adds its test module
 to `crates/finder/tests/motion/tracking/mod.rs`, and US2 and then US3 theirs to
 `crates/finder/tests/motion/main.rs`; no other file is shared with US1, and no story adds an import
-another touches. US3 writes page source under `crates/finder/web/src`, never its `dist`.
+another touches. US3 writes page source under `crates/finder/web/src`, never its `dist`, and the
+three documents FR-013 names, which no other story of this spec writes.
 
 Builders: the owner chose Sonnet for this spec's stories this weekend. No story carries a
 `persona:` line here; the seat adds it at the flip.

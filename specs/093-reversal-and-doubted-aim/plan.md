@@ -26,8 +26,9 @@ owner's setting for the run's give-up limit, built on the second:
    unless set, run-only like the dead zone. `PUT /api/session`, MCP's `set_session` and a new
    `Centring` section on the Settings page set it; the run reads it after every solve through a
    defaulted `SolveSteps::idle_limit`, so a change reaches a running run at its next solve. About
-   60 changed lines of Rust, 40 of page source, two README edits, a new motion test file, a new
-   page test file and owner approval 2's two refusal lines.
+   60 changed lines of Rust, 40 of page source, three README edits, one sentence or row in each of
+   the three documents that spell out the Settings page's order (063 FR-033), a new motion test
+   file, a new page test file and owner approval 2's two refusal lines.
 
 ## Technical Context
 
@@ -90,6 +91,9 @@ crates/finder/tests/motion/main.rs                     US3  `mod centre_idle;` b
 crates/finder/web/src/components/SetupCentring.test.tsx  US3  new: US3-S9 to US3-S11
 crates/finder/tests/mcp/session_rotation.rs            US3  owner approval 2 (line 34)
 crates/finder/tests/mcp/session_tools.rs               US3  owner approval 2 (line 206)
+DESIGN.md                                              US3  § Settings page names Centring in its place
+.impeccable/design.json                                US3  the Settings Page entry's description
+docs/console-tour.md                                   US3  the page list and the Settings table's Centring row
 ```
 
 ## Interfaces
@@ -233,7 +237,25 @@ crates/finder/tests/mcp/session_tools.rs               US3  owner approval 2 (li
   `centre_idle`: 2 to 12, run-only); after US2's sentence in the run's tries paragraph
   (`crates/finder/README.md:2395-2398`), "The four is the session's `centre_idle`: set it from 2 to
   12 on Settings, with `PUT /api/session` or with MCP's `set_session`; a running run uses a new
-  value from its next solve, and a restart restores 4."
+  value from its next solve, and a restart restores 4."; and the `not_centred` row
+  (`crates/finder/README.md:2378`) ends its first cell, after US2's words, with "The four is the
+  session's `centre_idle`, 4 unless set."
+- **The Settings order's documents** (FR-013), each a few words:
+  - `DESIGN.md` § Settings page (`DESIGN.md:417`): "The `/settings` page edits the shared observing
+    session's minimum altitude from 0° to 80°, chart rotation and the imaging run's centring limit
+    from 2 to 12 solves, followed by Scope node and camera, Imaging camera, Recording and MCP." The
+    Scope node sentence (`DESIGN.md:438`, "Below minimum altitude and chart rotation on Settings")
+    stays as it is: it is still true, and `crates/finder/web/src/designPlaces.test.ts:9-20` reads it.
+  - `.impeccable/design.json`'s `Settings Page` description (`.impeccable/design.json:662`):
+    "Minimum altitude 0–80°, Chart rotation and Centring (2–12 solves) precede Scope node and
+    camera, Imaging camera, Recording and MCP, in that order at every kind." Its `html` and `css`
+    samples stay. No description places anything on Setup
+    (`crates/finder/web/src/designFile.test.ts:55-60`).
+  - `docs/console-tour.md`: the page list (`docs/console-tour.md:13`) reads "minimum altitude,
+    chart rotation, the imaging run's centring limit, the scope node, …", and the Settings table
+    (`docs/console-tour.md:222-233`) gains, after Chart rotation, "| **Centring** | How many solves
+    in a row an imaging run's centring waits without getting nearer before it gives up, 2–12,
+    default 4. Raise it when the finder camera is slow; a console restart sets it back to 4. |".
 
 ## What was read and measured, and what was not run
 
@@ -290,7 +312,8 @@ only:
 4. Every "passes unchanged" in § Shapes beyond the runs above, the 015 take-up tests with the dwell
    among them.
 5. 015's night test under FR-001 (§ 015's night test).
-6. All of US3, written after review round 1 from reading at c2280a09: the session, MCP, run,
+6. All of US3, written after review round 1 from reading at c2280a09 and reviewed once on its own
+   (0 blocker, 1 major, 6 minor, folded): the session, MCP, run,
    script and page code it changes and the tests that pin them (§ Shapes). US3-S7 rests on reading
    that Track and the run go on for a minute and more with the finder camera's frames stopped
    (US2-S11 and `crates/finder/tests/motion/centre_run.rs:24-48` run with them stopped for less),
@@ -398,7 +421,9 @@ setup change the owner names that keeps the test's meaning; never a looser bound
   meaning a real push.
 - **079** (the Image page's imaging plan; landed 2026-12-20): page code and `DESIGN.md` only. Its
   US1 last wrote `crates/finder/web/src/api.ts` (ad37b5f0), the plan's types, far from
-  `ObservingSession`, where US3 adds one field; no other file in common. It shows the run's
+  `ObservingSession`, where US3 adds one field; its US2 last wrote `DESIGN.md` and
+  `.impeccable/design.json` (29a9d129), in the Image page's sections, not § Settings page.
+  `docs/console-tour.md` was last written by a docs PR outside the factory (69b55289, #601). It shows the run's
   messages and endings, which 093 does not change.
 - **063, 074 and 075** (landed): the last writers of the other files US3 writes:
   `crates/finder/web/src/components/SetupPage.tsx` (063 US24, 16f07368) and
@@ -418,7 +443,7 @@ setup change the owner names that keeps the test's meaning; never a looser bound
    |---|---|---|---|---|---|---|
    | US1 | 3.6 KB × 2.2 = 7.9 | 0.6 × 3.2 = 1.9 | 15.5 × 1.05 = 16.3 | 0 (+ 1 `mod` line) | 26.2 KB | 54 % |
    | US2 | 3.1 × 2.2 = 6.8 | 0.9 × 3.2 = 2.9 | 19.5 × 1.05 = 20.5 | 9 × 0.65 = 5.9 (+ 1 `mod` line) | 36.2 KB | 75 % |
-   | US3 | Rust 4.0 + page 2.3 = 6.3 × 2.2 = 13.9 | 0.7 × 3.2 = 2.2 | 10.0 + 3.5 = 13.5 × 1.05 = 14.2 | 2 × 0.65 = 1.3 (+ 1 `mod` line) | 31.6 KB | 65 % |
+   | US3 | Rust 4.0 + page 2.3 = 6.3 × 2.2 = 13.9 | README 0.9 + docs 1.2 = 2.1 × 3.2 = 6.7 | 10.0 + 4.0 = 14.0 × 1.05 = 14.7 | 2 × 0.65 = 1.3 (+ 1 `mod` line) | 36.6 KB | 75 % |
 
 2. **The first crossing is not the peak.** An assert inside a sampling loop stops at the first
    sample over its bound. The crossing tests keep the largest distance and the take-up count over
@@ -474,9 +499,17 @@ setup change the owner names that keeps the test's meaning; never a looser bound
 20. **The Settings section's place.** After `Chart rotation`, before `<ScopeNodeSection>`, never
     between `Minimum altitude` and `Chart rotation` (the laptop row,
     `crates/finder/web/e2e/frame-settings.spec.ts:46-49`). Reuse `Field` and the neighbours'
-    classes; no new style.
-21. **US2's README phrases stay whole.** US3's sentence goes after US2's in the tries paragraph and
-    changes none of US2-S10's words.
+    classes; no new style. Render its `role="status"` line only while it has a message, as the
+    rotation's is (`crates/finder/web/src/components/SetupPage.tsx:147-151`): a landed test reads
+    the page's one status line with a page-wide `getByRole("status")`
+    (`crates/finder/web/src/components/SetupPage.test.tsx:46`).
+21. **US2's README phrases stay whole.** US3's sentence goes after US2's in the tries paragraph, and
+    its row sentence after US2's words in the `not_centred` row; it changes none of US2-S10's words.
+22. **The design tests' phrases stay.** `DESIGN.md` keeps "The `/settings` page edits" and "Below
+    minimum altitude and chart rotation on Settings" (`crates/finder/web/src/designPlaces.test.ts:9-20`);
+    no `.impeccable/design.json` description gains "on Setup", "Setup page" or the like
+    (`crates/finder/web/src/designFile.test.ts:55-60`). Edit the JSON as text, keeping it valid
+    (the test parses it).
 
 ## Risks
 
@@ -490,8 +523,9 @@ setup change the owner names that keeps the test's meaning; never a looser bound
 4. **A set-aside reading outlives a run** (`relation.json`): it no longer makes a run doubt, but
    the relation still holds it until a held reading or setup's forget clears it.
 5. **US2-S4 and US2-S11 rest on reading** (§ What was read 2 and 3).
-6. **US3 has had no review round of its own** and rests on reading (§ What was read 6); US3-S7 is
-   the scenario most likely to need a builder's escalation.
+6. **US3 rests on reading** (§ What was read 6), with one review of its own; its reviewer walked
+   US3-S7 on the rig's code (the give-up offset of about 614″ beyond the 449″ near distance, a
+   steady Track with the frames stopped, a frame cycle of 1 to 2 s), but nothing was run.
 
 ## Builders
 
@@ -531,7 +565,7 @@ fold reports.
 
 Drafted on 2026-12-19 against `main` at 807a6c19, review round 1 folded the same day on the same
 commit, re-anchored on 2026-12-20 at c2280a09 (092, 091 and 079 landed), and US3 added the same day on the
-same commit with the owner's answers; nothing built or run (§ What was read). Writes come from the
+same commit with the owner's answers and folded with its own review; nothing built or run (§ What was read). Writes come from the
 task text. Each story that first writes an existing file, in this file's story order, names the
 landed spec story that last wrote it on `main` (`merge_order`; every such spec is in
 `depends_on_landed`). US1 and US2 build side by side and both write `crates/finder/README.md`;
@@ -773,7 +807,7 @@ stories:
       - path: crates/finder/tests/motion/centre_idle.rs
         status: new
         disposition: add
-        assertion: "MCP set_session centre_idle 13 refused with the range words; 6 accepted; 6 with chart_rotation_deg refused 'set_session changes only site, min_alt_deg, dead_zone, centre_idle and target'; set_target with centre_idle refused 'set_target changes only target'; session ends with centre_idle 6 and its target; the listing's set_session names centre_idle in properties and description"
+        assertion: "MCP set_session centre_idle 13 refused with the range words; 6 accepted; 7 with chart_rotation_deg refused 'set_session changes only site, min_alt_deg, dead_zone, centre_idle and target'; set_target M1 with centre_idle 7 refused 'set_target changes only target'; session ends with centre_idle 6 and the target it held before; the listing's set_session names centre_idle in properties and description"
         decision: "spec.md:US3-S3"
       - path: crates/finder/tests/motion/centre_idle.rs
         status: new
@@ -798,23 +832,28 @@ stories:
       - path: crates/finder/tests/motion/centre_idle.rs
         status: new
         disposition: add
-        assertion: "README with whitespace collapsed holds: a running run uses a new value from its next solve, and a restart restores 4; and: {site?, min_alt_deg?, dead_zone?, centre_idle?, target?}"
+        assertion: "README with whitespace collapsed holds: a running run uses a new value from its next solve, and a restart restores 4; {site?, min_alt_deg?, dead_zone?, centre_idle?, target?}; `centre_idle`: 2 to 12, run-only; and: The four is the session's `centre_idle`, 4 unless set."
         decision: "spec.md:US3-S8"
       - path: crates/finder/web/src/components/SetupCentring.test.tsx
         status: new
         disposition: add
-        assertion: "Settings: region Centring after Chart rotation and before Scope node and camera; textbox Centring gives up after reads 4; the section's text; 7 saved with put({centre_idle: 7}) once; Centring limit saved."
+        assertion: "Settings: region Centring after Chart rotation and before Scope node and camera; textbox Centring gives up after reads 4; unit solves; the section's text; 7 saved with put({centre_idle: 7}) once; Centring limit saved."
         decision: "spec.md:US3-S9"
       - path: crates/finder/web/src/components/SetupCentring.test.tsx
         status: new
         disposition: add
-        assertion: "Settings: 1, 13, 4.5, abc and empty each show Centring limit must be a whole number from 2 to 12. and put is never called"
+        assertion: "Settings: 1, 13, 4.5, abc and empty each show Centring limit must be a whole number from 2 to 12. and put is never called; a put rejecting with Error('centre_idle must be a whole number from 2 to 12') shows those words after 8 is saved"
         decision: "spec.md:US3-S10"
       - path: crates/finder/web/src/components/SetupCentring.test.tsx
         status: new
         disposition: add
         assertion: "a session with centre_idle 9 shows 9 in the field; useSession keeps centre_idle 9 from GET /api/session"
         decision: "spec.md:US3-S11"
+      - path: crates/finder/web/src/components/SetupCentring.test.tsx
+        status: new
+        disposition: add
+        assertion: "DESIGN.md holds the centring limit between chart rotation and Scope node and camera, and keeps The `/settings` page edits and Below minimum altitude and chart rotation on Settings; design.json's Settings Page description holds Chart rotation and Centring (2-12 solves) precede Scope node and camera; console-tour.md holds the Centring table row"
+        decision: "spec.md:US3-S12"
       - path: crates/finder/tests/mcp/session_rotation.rs
         status: existing
         disposition: replace
@@ -830,7 +869,8 @@ stories:
       - "US2's run at the default of 4: centre_doubt.rs passes unchanged"
       - "the script's call list: imaging_run_script.rs and every scripted run test pass unchanged (idle_limit records no call)"
       - "an imaging plan's guard refuses only a target change: imaging_plan_guard.rs passes unchanged"
-      - "Settings: SettingsSections.test.tsx's order, SetupRotation.test.tsx's place and frame-settings.spec.ts's laptop row and night scan pass unchanged"
+      - "Settings: SettingsSections.test.tsx's order, SetupRotation.test.tsx's place, SetupPage.test.tsx's page-wide status line and frame-settings.spec.ts's laptop row and night scan pass unchanged"
+      - "the design notes: designPlaces.test.ts and designFile.test.ts pass unchanged (their phrases kept, nothing placed on Setup)"
     checks:
       development:
         - "cargo nextest run -p finder --test motion centre_idle centre_doubt centre_run imaging_run imaging_plan dead_zone"
@@ -856,6 +896,9 @@ stories:
       - crates/finder/web/src/components/SetupCentring.test.tsx
       - crates/finder/tests/mcp/session_rotation.rs
       - crates/finder/tests/mcp/session_tools.rs
+      - DESIGN.md
+      - .impeccable/design.json
+      - docs/console-tour.md
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/session.rs
@@ -898,5 +941,15 @@ stories:
         other_story: US2
         disposition: merge_order
         reason: "093 depends_on_landed 074, whose US2 last changed session_tools.rs (0a622dae, its approval 7)"
+      - path: DESIGN.md
+        other_spec: 079-image-holds-the-imaging-plan
+        other_story: US2
+        disposition: merge_order
+        reason: "093 depends_on_landed 079, whose US2 last changed DESIGN.md (29a9d129), in the Image page's sections, not § Settings page"
+      - path: .impeccable/design.json
+        other_spec: 079-image-holds-the-imaging-plan
+        other_story: US2
+        disposition: merge_order
+        reason: "093 depends_on_landed 079, whose US2 last changed design.json (29a9d129), not the Settings Page entry"
     open_questions: []
 ```
