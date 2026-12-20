@@ -1555,11 +1555,13 @@ async fn stop_mount(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(stop(&state).await)
 }
 
+/// The console's Stop: the plan, when there is one, marks it after the halt's
+/// first poll (092 FR-002); the answer is the halt's.
 pub(crate) async fn stop(state: &AppState) -> serde_json::Value {
-    if let Some(plan) = state.imaging_plan() {
-        plan.observer_stopped();
+    match state.imaging_plan() {
+        Some(plan) => plan.observer_stop(halt(state)).await,
+        None => halt(state).await,
     }
-    halt(state).await
 }
 
 /// Halt motion for a run or plan without marking an observer's Stop.

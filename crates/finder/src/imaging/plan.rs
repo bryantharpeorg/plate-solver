@@ -10,8 +10,13 @@ pub use super::run::{By, RunRequest, StepFuture};
 pub use rule::Share;
 
 use std::{
+    future::Future,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    task::Poll,
     time::Duration,
 };
 
@@ -527,6 +532,9 @@ pub struct Plan {
     inner: Arc<Mutex<Option<State>>>,
     task: Mutex<Option<JoinHandle<()>>>,
     store: Option<Arc<store::Store>>,
+    /// The console's Stop, set before anything else: it takes no lock, and the
+    /// task reads it beside the mark (077 FR-020), which it becomes.
+    stop_flag: Arc<AtomicBool>,
 }
 
 impl Drop for Plan {
@@ -641,6 +649,7 @@ impl Plan {
             inner: Arc::new(Mutex::new(state)),
             task: Mutex::new(None),
             store,
+            stop_flag: Arc::new(AtomicBool::new(false)),
         });
         {
             let inner = plan.inner.lock().unwrap();
@@ -666,6 +675,7 @@ impl Plan {
             clock: self.clock.clone(),
             inner: self.inner.clone(),
             store: self.store.clone(),
+            stop_flag: self.stop_flag.clone(),
         }
     }
 
@@ -722,6 +732,7 @@ impl Plan {
         let alerts = std::mem::take(&mut state.alerts);
         let rest_at_end = state.rest_at_end;
         *state = State::new(requests);
+        self.stop_flag.store(false, Ordering::SeqCst);
         state.alerts = alerts;
         state.rest_at_end = rest_at_end;
         state.night = Some(night);
@@ -766,9 +777,32 @@ impl Plan {
         Some(self.make_view(state))
     }
 
-    /// Mark the console's Stop until this plan ends. Starting again resets it.
-    /// The console itself halts the mount and the current run.
+    /// The console's Stop with nothing to halt: the flag, the mark, then the
+    /// write at once. Starting again resets both.
     pub fn observer_stopped(&self) {
+        self.stop_flag.store(true, Ordering::SeqCst);
+        self.mark_stop();
+    }
+
+    /// The console's Stop: set the flag (no lock), poll `halt` once, yield once so
+    /// that the halt's commands go out, then mark the Stop under the plan's lock and
+    /// write the plan file, and last await the rest of `halt` and answer what it
+    /// answers. Nothing is locked, written or awaited before the halt's first poll,
+    /// so a slow disk or a held lock never delays the halt (092 FR-001).
+    pub async fn observer_stop<F: Future>(&self, halt: F) -> F::Output {
+        self.stop_flag.store(true, Ordering::SeqCst);
+        let mut halt = std::pin::pin!(halt);
+        let first = std::future::poll_fn(|cx| Poll::Ready(halt.as_mut().poll(cx))).await;
+        tokio::task::yield_now().await;
+        self.mark_stop();
+        match first {
+            Poll::Ready(answer) => answer,
+            Poll::Pending => halt.await,
+        }
+    }
+
+    /// Mark the console's Stop until this plan ends, and write it.
+    fn mark_stop(&self) {
         if let Some(state) = self.inner.lock().unwrap().as_mut() {
             if state.active() {
                 state.stop_marked = true;
@@ -991,6 +1025,7 @@ struct PlanTask {
     clock: Arc<dyn Clock>,
     inner: Arc<Mutex<Option<State>>>,
     store: Option<Arc<store::Store>>,
+    stop_flag: Arc<AtomicBool>,
 }
 
 impl PlanTask {
@@ -1004,15 +1039,25 @@ impl PlanTask {
         self.save(self.inner.lock().unwrap().as_ref().unwrap());
     }
 
+    /// The mark, read beside the Stop flag: a set flag becomes the mark here, so
+    /// the task sees the Stop as soon as the flag is set.
+    fn read_mark(&self, state: &mut State) -> bool {
+        if self.stop_flag.load(Ordering::SeqCst) {
+            state.stop_marked = true;
+        }
+        state.stop_marked
+    }
+
     fn stopped(&self) -> bool {
-        self.inner.lock().unwrap().as_ref().unwrap().stop_marked
+        let mut inner = self.inner.lock().unwrap();
+        self.read_mark(inner.as_mut().unwrap())
     }
 
     async fn finish_requested(&self, late_start: bool) -> bool {
         let request = {
-            let inner = self.inner.lock().unwrap();
-            let state = inner.as_ref().unwrap();
-            if state.stop_marked {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            if self.read_mark(state) {
                 Some(("stopped", STOP_MESSAGE.to_string()))
             } else {
                 state
@@ -1580,10 +1625,10 @@ impl PlanTask {
         let at = self.clock.now();
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut().unwrap();
-        if state.stop_marked && !cooler_asked {
+        let stopped = self.read_mark(state);
+        if stopped && !cooler_asked {
             return false;
         }
-        let stopped = state.stop_marked;
         let rested = matches!(outcome, RestOutcome::Made) && !stopped;
         let message = self.ending_message(sentence, outcome, cooler_failure.as_deref(), stopped);
         let rest_failed = match (outcome, stopped) {

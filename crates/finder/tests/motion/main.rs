@@ -17,6 +17,7 @@ mod imaging_focus_altitude;
 mod imaging_plan;
 mod imaging_plan_guard;
 mod imaging_plan_kept;
+mod imaging_plan_stop_first;
 mod imaging_run;
 mod imaging_run_centring;
 mod imaging_run_stack;
