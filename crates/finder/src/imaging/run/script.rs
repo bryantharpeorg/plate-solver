@@ -10,7 +10,8 @@ use tokio::sync::Notify;
 
 use super::{
     By, Centre, Ending, Failure, FocusCheck, FocusSteps, FrameRef, FrameSteps, MountState,
-    MountSteps, RunTarget, SolveSteps, StackProgress, StackSteps, StepFuture, Steps, Unit, Verdict,
+    MountSteps, Reading, RunTarget, SolveSteps, StackProgress, StackSteps, StepFuture, Steps, Unit,
+    Verdict,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -361,6 +362,7 @@ impl SolveSteps for Script {
                     tolerance_arcsec: 90.0,
                     near_arcsec: 450.0,
                     aim_moved: true,
+                    reading: Reading::Held,
                 }))
         })
     }

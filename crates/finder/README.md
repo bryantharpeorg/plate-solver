@@ -2375,7 +2375,7 @@ Track indication and the mount itself, especially after a lost link.
 | `solver_failing` | Three imaging frames in a row could not be solved. | Track on. | Check for cloud, dew and focus, then start again; call `stop` if finished. |
 | `save_failed` | The console could not save to its imaging folder or reserve room for the stack's save. | Track unchanged. | Check the disk and saved subs before starting again; call `stop` to rest the mount. |
 | `focus_timeout` | The focus pause was left unanswered for 15 minutes. | Track on. | Check focus and start again when ready, or call `stop`. |
-| `not_centred` | The target is still too far from the sensor's centre after three tries, or four solves measured no new aim point. | Track on. | Check the aim point and exposure settings, then start again; call `stop` if finished. |
+| `not_centred` | The target is still too far from the sensor's centre after three tries, or four solves in a row gave the relation an aim reading and measured no new aim point, or four gave it none. | Track on. | Check the aim point and exposure settings, then start again; call `stop` if finished. |
 | `subs_failing` | No sub was stacked for 10 minutes of stacking with failed subs. The message lists the reasons. | Track on. | Check the sky for cloud, dew or a tree, then start again; call `stop` if finished. |
 | `stack_failed` | The stack stopped with a failure whose words the message carries. | Track on. | Check the message and saved subs, then start again; call `stop` if finished. |
 
@@ -2394,8 +2394,12 @@ time on the page counts from the press. `keep_subs` defaults to true.
 
 The run allows three failed takes in a row of its own imaging frames, with
 5 s between retries, and three failed solves in a row. It asks at most three
-centring tries, or gives up after four solves in a row that measure no new
-aim point. Ten minutes of stacking with failed subs and none stacked ends
+centring tries, or gives up after four solves in a row that give the relation
+an aim reading and measure no new aim point, or four in a row that give it
+none. After the relation sets aside one of the run's own aim readings, the run
+makes no step and solves again until the relation replaces the aim point or
+holds one of its readings; a reading set aside before the run does not count.
+Ten minutes of stacking with failed subs and none stacked ends
 the run; a pause by the tracker and subs the console was too far behind to
 process (`behind` and `unprocessed`) do not count towards that failure rule.
 A re-centre waits up to 5 s after its Track off for a fresh finder camera
@@ -2409,11 +2413,12 @@ so that a finder solve falls inside each imaging frame; without that overlap
 an imaging solve can measure no new aim point. Centring's tolerance is 5% of
 the imaging frame's shorter side at the solved scale, with a floor of 90″.
 If the frame is no longer the current one, the tolerance and the allowed
-near distance both fall back to 90″. After three tries, or four solves in a
-row with no new aim point, a target within a quarter of the frame's shorter
-side is stacked with a warning: within 3′ of the centre the stack's steering
-will bring it in; otherwise it is stacked where it is. A target farther out
-ends the run as `not_centred`.
+near distance both fall back to 90″. After three tries, or after the four
+solves in a row that give the relation an aim reading and measure no new aim
+point, or the four that give it none, a target within a quarter of the frame's
+shorter side is stacked with a warning: within 3′ of the centre the stack's
+steering will bring it in; otherwise it is stacked where it is. A target
+farther out ends the run as `not_centred`.
 
 The run's own imaging frames are taken at the camera's exposure setting.
 Only the stack's subs are capped by the tracker's exposure limit. On an

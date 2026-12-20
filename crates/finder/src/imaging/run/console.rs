@@ -14,11 +14,15 @@ use tokio::time::{self, Instant};
 
 use super::{
     By, Centre, Ending, Failure, FocusCheck, FocusSteps, FrameRef, FrameSteps, MountState,
-    MountSteps, RunTarget, SolveSteps, StackProgress, StackSteps, StepFuture, Unit, Verdict, POLL,
+    MountSteps, Reading, RunTarget, SolveSteps, StackProgress, StackSteps, StepFuture, Unit,
+    Verdict, POLL,
 };
 use crate::{
     api,
-    imaging::{focus::run::FocusAsk, stack::service::StartRequest, ImagingView, Lease},
+    imaging::{
+        focus::run::FocusAsk, relation::LastOutcome, stack::service::StartRequest, ImagingView,
+        Lease,
+    },
     model::separation,
     session::track_words,
     targets, AppState,
@@ -525,6 +529,18 @@ impl SolveSteps for ConsoleSolver {
                     _ => Failure::NotSolved(error),
                 });
             }
+            // The aim reading is taken before the solve is published, so the relation
+            // already says what it made of this frame's (093 FR-006).
+            let reading = imaging
+                .view()
+                .relation
+                .and_then(|relation| relation.last)
+                .filter(|last| last.frame_id == frame.id)
+                .map_or(Reading::None, |last| match last.outcome {
+                    LastOutcome::Measured | LastOutcome::Replaced => Reading::Held,
+                    LastOutcome::SetAside => Reading::SetAside,
+                    _ => Reading::None,
+                });
             let scale = solve.arcsec_per_px.expect("solved scale");
             let latest = imaging.view().frame.filter(|latest| latest.id == frame.id);
             let time = latest
@@ -556,6 +572,7 @@ impl SolveSteps for ConsoleSolver {
                 tolerance_arcsec,
                 near_arcsec,
                 aim_moved,
+                reading,
             })
         })
     }
