@@ -31,7 +31,7 @@ const README_TEXTS: [&str; 15] = [
     "A target whose run failed waits until every other target that can run has had a turn",
     "At astronomical dawn",
     "toward the visible pole, 1° above the minimum altitude",
-    "Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with nothing moved",
+    "Only the console's Stop, a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved",
     "A second sync makes the rest land where it aims",
     "waits 5 minutes, then goes on anyway",
     "still paused with Track off after 10 minutes",
@@ -224,7 +224,7 @@ fn scenario_03_the_readme_ends_with_an_imaging_plan_section() {
         .find("### Field checklist: the first imaging run")
         .expect("missing field checklist heading");
     let (before, section) = readme
-        .split_once("## An imaging plan\n")
+        .split_once("\n## An imaging plan\n")
         .expect("missing ## An imaging plan heading");
     assert!(
         before.len() > checklist,

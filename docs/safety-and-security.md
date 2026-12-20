@@ -55,9 +55,12 @@ under the console's own guards. An imaging plan carries on with no page connecte
 keeps it in its state folder with GoTo's cable wind and resumes it after a restart.
 
 A running imaging plan moves the telescope by itself: a GoTo for each run, and the rest at
-dawn or after any ending but Stop (a push by hand included) unless the plan is set not to
-rest. Stop ends the plan with nothing moved, and the carry-on after a console restart needs
-no one at the console.
+dawn or after any ending but Stop and a push by hand, unless the plan is set not to rest.
+Stop ends the plan with nothing moved. A push by hand also ends the plan with nothing moved:
+Track and the cooler go off, and the ending says to cap the tube. A console restarted before
+sunrise carries the plan on by itself: an ending under way goes on at once, its rest
+included, and a running plan starts its next run about a minute later. That needs no one at
+the console.
 
 A plan set not to rest leaves the tube where it points at dawn: Track and the cooler go off
 and nothing moves, and the ending says `The plan was set not to rest the telescope: Track and
