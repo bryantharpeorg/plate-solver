@@ -33,8 +33,8 @@ These are the detailed references the manuals link into:
 - [`GLOSSARY.md`](../GLOSSARY.md): the project's terms, such as sync, aim point, sub, stack and
   focus record.
 - [`DESIGN.md`](../DESIGN.md): the page's visual design system, including the night-mode rules.
-- [`docs/DESIGN.md`](DESIGN.md): the style for pages made to be read, such as plans, reports
-  and explainers: Inter and JetBrains Mono, light only.
+- [`PRODUCT.md`](../PRODUCT.md): the product brief: who the console is for, what it does and
+  what is out of scope.
 - [`docs/adr/`](adr/): decision records. 0001: the console owns pointing and the node drives
   the axes. 0002: imaging cameras through INDI, with frames relayed and stacked on the console.
   0003: the MIT OR Apache-2.0 license, with the vendored references kept as test oracles.
@@ -47,18 +47,21 @@ These are the detailed references the manuals link into:
   "correct".
 - [`coverage.md`](coverage.md): running and reading the coverage reports.
 - [`quality.md`](quality.md): the code-quality report and what each figure means.
-- [`audit-e2e-parity.md`](audit-e2e-parity.md): the 2026-10-18 audit of the parity gate against
+- [`audit-e2e-parity.md`](audit-e2e-parity.md): the 2026-10-17 audit of the parity gate against
   cedar. It is a historical snapshot.
 
 ## Specifications and history
 
+Everything in this section is a record of how the project got here. Where it disagrees with
+the pages above, the pages above are current.
+
 - [`specs/`](../specs/): one folder per feature from 012 on. Each holds a spec, a plan and a task
-  list, from which the feature was built. A spec's `state:` line is its dispatch flag, not a
-  record of landing; the commits named after it are.
+  list, from which the feature was built. A spec's `state:` line tells the build system whether
+  to build it; it is not a record of landing. The commits named after the spec are.
 - [`openspec/`](../openspec/): the first-generation specifications. The PRD, the project
   conventions and the capability specs for the solver crates and the first console. Its
   `changes/feat-12` to `feat-16` were converted to `specs/012`–`016` on 2026-10-28.
 - [`docs/research/`](research/): research notes behind the designs: mount control, the scope
-  node runtime, pointing and tracking, MCP, the imaging camera.
+  node runtime, pointing and tracking, MCP, the imaging camera and the imaging scheduler.
 - [`docs/plans/`](plans/): planning notes for groups of specs.
 - [`docs/voice/`](voice/): a design for a hands-free voice mode. **Not built.**
