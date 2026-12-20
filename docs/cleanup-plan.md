@@ -20,16 +20,17 @@ finding (`repo-cleanup-audit-*.md`).
 | The README | Said a clean clone needs no Node (false since 5 December), and that no whole imaging run had happened at the telescope (false since 7 December). | Rewritten in this pull request. |
 | The branch list on GitHub | 146 branches. Five are in use. | `main`, the open pull requests' branches and the build system's live branches. |
 | The root folder | 14 folders and 16 files, among them stale `proto/` copies, a first-generation `openspec/` beside `specs/`, and four root documents with no explanation. | The same paths (tests and the build system read them), minus `proto/`, with every entry explained in the README's layout table and history labelled as history. |
-| The guides | The quick start and the console manual repeat the Node error. The hardware page stops at 29 November. | Brought up to date. |
+| The guides | The quick start and the console manual repeated the Node error (fixed in this pull request). The hardware page stops at 29 November. | Brought up to date. |
 | The screenshots | From 22 November, before the page was rearranged. | Retaken, and one real picture from the telescope if the maintainer wants it. |
 | The repository header | Shows as a fork of an older copy. | Detached, if the maintainer agrees (details in the private notes). |
 
 ## What should be settled before a public post
 
-1. **The first run.** `docs/guide/quick-start.md:21-22` and `docs/guide/console.md:28-29` still
-   say the page is committed and Node is not needed. On a clean clone `cargo run --release -p
-   finder` then serves no page (`crates/finder/src/api.rs:2173-2186`, `.gitignore:19-22`). The
-   README is fixed here; the two guides are action A2.
+1. **The first run.** The README, `docs/guide/quick-start.md` and `docs/guide/console.md` said
+   the page is committed and Node is not needed. On a clean clone `cargo run --release -p
+   finder` then serves no page (`crates/finder/src/api.rs:2173-2186`, `.gitignore:19-22`). All
+   three are fixed in this pull request (A1, A2). What is left is to prove it: nothing was
+   built for this survey, so the clean-clone check is action C5.
 2. **The fork banner and what sits behind it.** GitHub shows this repository as a fork. The
    private notes say why that matters and give two ways to end it (action B3).
 3. **Status pages that contradict the README.** `docs/hardware.md:18,131` and
@@ -86,7 +87,7 @@ before anything merges. The maintainer reviews each as usual.
 | # | What | Why, and the evidence | Risk |
 |---|---|---|---|
 | A1 | Merge this pull request's README. | The old one was wrong about the first run, the status, the test counts (said about 1,400, 590 and 30; the source has 2,171, about 721 and 73) and the required checks (said 14; branch protection requires 13 and the merge queue 2 more). Two tests read the root README (`crates/finder/tests/console/pairing_docs.rs:110-117`, `tests/mcp/imaging_plan.rs:582-594`); their three sentences and the "54 tools" count are kept. | Low. The field notes quote the night logs, which are not public; the maintainer should read that section before it merges. |
-| A2 | Fix the first run in `docs/guide/quick-start.md:21-22` and `docs/guide/console.md:28-29,43`: build the page with Node first; samples are on Tools, not the start screen. | See blocker 1. `crates/finder/README.md:413-419` already says it correctly. | Low. `quick-start.md` and `console.md` are read by `imaging_plan.rs` (the tool count) and `pairing_docs.rs` (seven sentences in `console.md`); leave those lines alone. |
+| A2 | **Done in this pull request.** The first run in `docs/guide/quick-start.md` and `docs/guide/console.md`: build the page with Node first; samples are on Tools, not the start screen. | See blocker 1. `crates/finder/README.md:413-419` already said it correctly. | Low. `quick-start.md` and `console.md` are read by `imaging_plan.rs` (the tool count) and `pairing_docs.rs` (seven sentences in `console.md`); those lines are untouched. |
 | A3 | Bring `docs/hardware.md` and `docs/parts-list.md` up to 19 December. | They say no whole imaging run yet (`hardware.md:18,131`, `parts-list.md:10,84`); the night logs record whole runs on 7 and 15 December. Three lines are wrong as written: `hardware.md:118` (the focus figure is in arcseconds, not pixels), `:132` (only one set of darks failed the check) and `:131` (the fix was a later spec). Both pages call the Image page "Imaging". | Low. `hardware.md` has one pinned sentence (`crates/scope-node/tests/firmware_note.rs:80-83`). |
 | A4 | Remove the sky-survey paragraph from `docs/safety-and-security.md:118-120`. | The survey view was removed on 5 December (#539); the page now loads nothing from another host. | Low. Lines 1-92 of that page are pinned by three test files; this paragraph is not. |
 | A5 | Correct `ENVIRONMENT.md`. | It says 12 required checks (13 by branch protection, plus `lint` and `test` in the merge queue), that no SBOM runs (one runs on every pull request, `ci.yml:448`), that CI checks a committed page build (it does not), and it points at the root `proto/` and a `.cargo` pin that does not exist. | Low. No test reads it; `scripts/ci/e2e-eval.sh:12` only names it. It states what is enforced, so the maintainer should read the diff. |
@@ -216,8 +217,8 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 |---|---|---|
 | `README.md` | Partly stale | Rewritten here (A1) |
 | `docs/README.md` | Accurate, one gap | A8 |
-| `docs/guide/quick-start.md` | Partly stale: the Node claim | A2 |
-| `docs/guide/console.md` | Partly stale: "the page is embedded", samples "on the start screen", two flags missing | A2 |
+| `docs/guide/quick-start.md` | Partly stale: the Node claim | A2, done here |
+| `docs/guide/console.md` | Partly stale: "the page is embedded", samples "on the start screen", two flags missing | A2, done here; the two flags with A11 |
 | `docs/guide/scope-node.md` | Accurate; its service unit lacks a line the crate reference says an INDI finder camera needs | Add the line, with A11 |
 | `docs/guide/first-night.md` | Accurate | A11 |
 | `docs/console-tour.md` | Partly stale: no imaging plan block, no Track here | A7 |
@@ -258,7 +259,7 @@ Operator worktrees are under `~/.cache/plate-solver-op/`.
 
 ## Order of work
 
-1. Now: A1 (this pull request), then A2 and A3, which the README leans on.
+1. Now: A1 and A2 (this pull request), then A3, which the README leans on.
 2. The maintainer's decisions: B1 and B3 first, since they change what a visitor sees most.
 3. When the epic finishes: C1, C2, C5, C6, then B4 with C7.
 4. The rest of A and B as documentation passes, one pull request per group, so each stays easy
