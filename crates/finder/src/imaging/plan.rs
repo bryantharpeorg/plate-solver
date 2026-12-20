@@ -743,14 +743,16 @@ impl Plan {
         Ok(inner.as_ref().map(|state| self.make_view(state)))
     }
 
-    /// Refuse before changing progress or moving anything, then start the same
-    /// list from zero. The returned view is running or waiting, even if the first
-    /// run will subsequently refuse in the task.
-    pub async fn start(self: &Arc<Self>, by: By) -> Result<PlanView, Refusal> {
-        let mut inner = self.inner.lock().unwrap();
-        let state = inner
-            .as_mut()
-            .ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
+    /// The refusal `start` would give now, in its order; it changes nothing.
+    pub fn start_refusal(&self) -> Option<Refusal> {
+        let inner = self.inner.lock().unwrap();
+        self.check_start(inner.as_ref(), self.clock.now()).err()
+    }
+
+    /// The refusals of a start, in 077 FR-014's order: no plan is set, a plan is
+    /// active, the parts are busy, the night is refused. Answers the night.
+    fn check_start(&self, state: Option<&State>, now: f64) -> Result<rule::Night, Refusal> {
+        let state = state.ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
         if state.active() {
             return Err(Refusal::conflict(
                 "an imaging plan is running: stop it first",
@@ -759,8 +761,19 @@ impl Plan {
         if let Some(words) = self.steps.busy() {
             return Err(Refusal::conflict(words));
         }
+        self.steps.night(now).map_err(Refusal::conflict)
+    }
+
+    /// Refuse before changing progress or moving anything, then start the same
+    /// list from zero. The returned view is running or waiting, even if the first
+    /// run will subsequently refuse in the task.
+    pub async fn start(self: &Arc<Self>, by: By) -> Result<PlanView, Refusal> {
+        let mut inner = self.inner.lock().unwrap();
         let now = self.clock.now();
-        let night = self.steps.night(now).map_err(Refusal::conflict)?;
+        let night = self.check_start(inner.as_ref(), now)?;
+        let state = inner
+            .as_mut()
+            .ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
         let requests = state
             .items
             .iter()
@@ -854,10 +867,18 @@ impl Plan {
         }
     }
 
-    /// Only the current run's tracker pause permits the observer to turn Track on.
+    /// Only the current run's tracker pause permits the observer to turn Track on,
+    /// and only while the plan runs: never while it rests or after it ends
+    /// (092 FR-015).
     pub fn waiting_for_track(&self) -> bool {
         let inner = self.inner.lock().unwrap();
-        let Some(current) = inner.as_ref().and_then(|state| state.current.as_ref()) else {
+        let Some(state) = inner
+            .as_ref()
+            .filter(|state| matches!(state.state, "waiting" | "running" | "paused"))
+        else {
+            return false;
+        };
+        let Some(current) = state.current.as_ref() else {
             return false;
         };
         self.steps.run().is_some_and(|report| {
@@ -1201,7 +1222,22 @@ impl PlanTask {
             };
             self.checkpoint();
             if go {
-                let _ = self.steps.go_anyway();
+                if let Err(words) = self.steps.go_anyway() {
+                    // The parts refused: leave the observer a record of it. The
+                    // plan answers a pause once (092 FR-014).
+                    self.inner
+                        .lock()
+                        .unwrap()
+                        .as_mut()
+                        .unwrap()
+                        .alerts
+                        .push(Alert {
+                            kind: "focus_pause".into(),
+                            at: now,
+                            message: format!("Going on anyway on {name} was refused: {words}."),
+                        });
+                    self.checkpoint();
+                }
                 if self.finish_requested(false).await {
                     return true;
                 }

@@ -194,6 +194,7 @@ struct Inner {
     track: bool,
     rest_failure: Option<String>,
     cooler_failure: Option<String>,
+    go_anyway_failure: Option<String>,
     rest_az_deg: f64,
     wind: Option<serde_json::Value>,
     save_delay_s: f64,
@@ -224,6 +225,7 @@ impl Script {
                 track: true,
                 rest_failure: None,
                 cooler_failure: None,
+                go_anyway_failure: None,
                 rest_az_deg: 0.0,
                 wind: None,
                 save_delay_s: 0.0,
@@ -275,6 +277,12 @@ impl Script {
 
     pub fn fail_cooler(&self, words: &str) {
         self.inner.lock().unwrap().cooler_failure = Some(words.into());
+    }
+
+    /// Answer every later go anyway with `Err(words)` and leave the run paused. The
+    /// call is still recorded.
+    pub fn refuse_go_anyway(&self, words: &str) {
+        self.inner.lock().unwrap().go_anyway_failure = Some(words.into());
     }
 
     /// The scripted rest azimuth: 0 (due north) until set, 180 for due south.
@@ -421,7 +429,11 @@ impl PlanSteps for Script {
     fn go_anyway(&self) -> Result<(), String> {
         self.called("go_anyway");
         let now = self.clock.now();
-        if let Some(run) = &mut self.inner.lock().unwrap().current {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(words) = inner.go_anyway_failure.clone() {
+            return Err(words);
+        }
+        if let Some(run) = &mut inner.current {
             run.resume(now);
         }
         Ok(())

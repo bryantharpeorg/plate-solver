@@ -426,6 +426,14 @@ fn anyway(arguments: &JsonObject) -> Result<bool, String> {
     })
 }
 
+/// The console's imaging plan, or the routes' words when it runs none: the plan
+/// tools look it up before they read their arguments (092 FR-017).
+fn imaging_plan(state: &AppState) -> Result<Arc<plan::Plan>, String> {
+    state
+        .imaging_plan()
+        .ok_or_else(|| "this console runs no imaging plan".to_owned())
+}
+
 /// The request's own Host, already checked by the MCP door.
 fn host(context: &rmcp::service::RequestContext<rmcp::RoleServer>) -> String {
     context
@@ -571,18 +579,13 @@ impl Console {
     }
 
     /// The plan start's own checklist check (FR-033): after the plan's own
-    /// refusals, the steps it needs are asked once. Read eligibility; never
-    /// start to discover it.
+    /// refusals (`Plan::start_refusal`, 092 FR-016), the steps it needs are asked
+    /// once. Read eligibility; never start to discover it.
     async fn plan_setup_warning(&self, anyway: bool) -> Option<Value> {
         if anyway || self.state.session().setup_record().kind.is_none() {
             return None;
         }
-        let plan = self.state.imaging_plan()?;
-        if plan.view().is_none() || plan.active() {
-            return None;
-        }
-        let steps = crate::imaging::plan::console::steps(&self.state);
-        if steps.busy().is_some() || steps.night(self.state.clock.now()).is_err() {
+        if self.state.imaging_plan()?.start_refusal().is_some() {
             return None;
         }
         use crate::setup::StepId::{DarksFlats, ImagingFocus, LineUp};
@@ -1740,12 +1743,9 @@ impl Console {
         output_schema = object_schema())]
     async fn set_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
         let result: Result<Value, String> = async {
+            let plan = imaging_plan(&self.state)?;
             self.state.limit_move()?;
             let items = plan::validate(&Value::Object(arguments.clone()))?;
-            let plan = self
-                .state
-                .imaging_plan()
-                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
             let view = plan.set(items).map_err(|refusal| refusal.message)?;
             Ok(json!({"plan": view}))
         }
@@ -1762,6 +1762,7 @@ impl Console {
         output_schema = object_schema())]
     async fn start_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
         let result: Result<Value, String> = async {
+            let plan = imaging_plan(&self.state)?;
             self.state.limit_move()?;
             let anyway = anyway(&arguments)?;
             let mut route_body = arguments.clone();
@@ -1769,10 +1770,6 @@ impl Console {
             if let Some(key) = route_body.keys().next() {
                 return Err(format!("unknown key {key}"));
             }
-            let plan = self
-                .state
-                .imaging_plan()
-                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
             if let Some(warning) = self.plan_setup_warning(anyway).await {
                 return Ok(warning);
             }
@@ -1798,6 +1795,7 @@ impl Console {
         output_schema = object_schema())]
     async fn stop_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
         let result: Result<Value, String> = (|| {
+            let plan = imaging_plan(&self.state)?;
             let rest = arguments
                 .get("rest")
                 .and_then(Value::as_bool)
@@ -1805,10 +1803,6 @@ impl Console {
             if let Some(key) = arguments.keys().find(|key| *key != "rest") {
                 return Err(format!("unknown key {key}"));
             }
-            let plan = self
-                .state
-                .imaging_plan()
-                .ok_or_else(|| "this console runs no imaging plan".to_owned())?;
             Ok(json!({"plan": plan.stop(rest)}))
         })();
         self.state.log_call(
@@ -1825,11 +1819,7 @@ impl Console {
     #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn get_imaging_plan(&self) -> CallToolResult {
-        let result = self
-            .state
-            .imaging_plan()
-            .ok_or_else(|| "this console runs no imaging plan".to_owned())
-            .map(|plan| plan.view());
+        let result = imaging_plan(&self.state).map(|plan| plan.view());
         match result {
             Ok(view) => field_result(
                 "plan",

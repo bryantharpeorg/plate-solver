@@ -437,3 +437,177 @@ fn readme_holds_the_plan_routes_the_guard_and_the_plan_by_word() {
         "the run record's by does not name plan on one line"
     );
 }
+
+/// 092 US5-S7: a start the plan itself would refuse answers that refusal and no
+/// setup warning; the warning comes only once nothing refuses. It passes on 077's
+/// code as well.
+#[tokio::test(start_paused = true)]
+async fn start_imaging_plan_answers_the_plans_refusal_before_any_setup_warning() {
+    let rig = ConsoleRig::new().await;
+    rig.sync().await;
+    plan_result(&tool(&rig.app, "set_imaging_plan", two_items()).await);
+    let (status, setup) = live::request(
+        &rig.app,
+        "PUT",
+        "/api/setup/kind",
+        json!({"kind":"imaging"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    let (_, checklist) = live::request(&rig.app, "GET", "/api/setup", Value::Null).await;
+    let step = checklist["setup"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["id"] == "imaging_focus")
+        .unwrap();
+    assert_eq!(step["state"], "not_done", "{checklist}");
+
+    let lease = rig
+        .state
+        .imaging()
+        .expect("the console rig has an imaging camera")
+        .lease("the focus aid")
+        .unwrap();
+    let result = tool(&rig.app, "start_imaging_plan", json!({})).await;
+    assert_eq!(
+        error(&result),
+        "the imaging camera is held by the focus aid"
+    );
+    assert!(
+        result["structuredContent"]["warnings"].is_null(),
+        "{result}"
+    );
+    assert_eq!(rig.plan().await["state"], "ready");
+
+    drop(lease);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let result = tool(&rig.app, "start_imaging_plan", json!({})).await;
+    assert_ne!(result["isError"], true, "{result}");
+    let content = &result["structuredContent"];
+    assert_eq!(content["started"], false, "{result}");
+    assert!(
+        content["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning["step"] == "imaging_focus"),
+        "{result}"
+    );
+    assert_eq!(rig.plan().await["state"], "ready");
+}
+
+/// 092 US5-S8: on a console without a plan the set, start and stop tools answer the
+/// routes' words before they read their arguments or take a place in the rate
+/// limit; with a plan the same calls answer their argument errors.
+#[tokio::test(start_paused = true)]
+async fn the_plan_tools_look_the_plan_up_before_their_arguments_and_the_rate_limit() {
+    let bare = goto::Rig::new(live::START, 40.0, 120.0, true).await;
+    let state = bare.state.clone().with_imaging_plan();
+    assert!(state.imaging_plan().is_none());
+    let router = app(state, "127.0.0.1");
+    for (name, arguments) in [
+        ("set_imaging_plan", json!({"items":"M42"})),
+        ("start_imaging_plan", json!({"anyway":"yes"})),
+        ("stop_imaging_plan", json!({})),
+    ] {
+        // Past the limit of 2 moving calls a second: none takes a place in it.
+        for _ in 0..3 {
+            let result = tool(&router, name, arguments.clone()).await;
+            assert_eq!(
+                error(&result),
+                "this console runs no imaging plan",
+                "{name}"
+            );
+        }
+    }
+
+    let rig = ConsoleRig::new().await;
+    for (name, arguments, words) in [
+        (
+            "set_imaging_plan",
+            json!({"items":"M42"}),
+            "items must be a list of at most 20 targets",
+        ),
+        (
+            "start_imaging_plan",
+            json!({"anyway":"yes"}),
+            "anyway must be true or false",
+        ),
+        ("stop_imaging_plan", json!({}), "rest must be true or false"),
+    ] {
+        let result = tool(&rig.app, name, arguments).await;
+        assert_eq!(error(&result), words, "{name}");
+    }
+}
+
+fn page(path: &str) -> String {
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
+        .unwrap_or_else(|error| panic!("{path} must be readable: {error}"))
+}
+
+/// Every number a page states right before `tools` or `MCP tools`.
+fn tool_counts(page: &str) -> Vec<u64> {
+    let words: Vec<&str> = page.split_whitespace().collect();
+    let mut counts = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        if at == 0 || word.trim_matches(|c: char| !c.is_alphanumeric()) != "tools" {
+            continue;
+        }
+        let mut before = at - 1;
+        if words[before] == "MCP" && before > 0 {
+            before -= 1;
+        }
+        if let Ok(count) = words[before].parse::<u64>() {
+            counts.push(count);
+        }
+    }
+    counts
+}
+
+/// 092 US5-S9: the router lists 54 tools, and every page that states a count
+/// states 54; the guide groups the four plan tools on their own.
+#[tokio::test(start_paused = true)]
+async fn the_router_lists_54_tools_and_every_page_that_counts_them_says_54() {
+    let rig = ConsoleRig::new().await;
+    let response = send(
+        &rig.app,
+        request(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let rpc = body(response).await;
+    assert_eq!(rpc["result"]["tools"].as_array().unwrap().len(), 54);
+
+    for path in [
+        "../../README.md",
+        "../../docs/architecture.md",
+        "../../docs/guide/quick-start.md",
+        "../../docs/guide/console.md",
+    ] {
+        let counts = tool_counts(&page(path));
+        assert!(!counts.is_empty(), "{path} states no number of tools");
+        assert!(
+            counts.iter().all(|count| *count == 54),
+            "{path} states {counts:?} tools, not 54"
+        );
+    }
+
+    let console = page("../../docs/guide/console.md");
+    assert!(
+        console.contains("The 54 tools fall into six groups:"),
+        "console.md's lead sentence does not name six groups"
+    );
+    let row = console
+        .lines()
+        .find(|line| line.starts_with("| Imaging plan (4) |"))
+        .expect("console.md's table has an Imaging plan (4) row");
+    for name in [
+        "set_imaging_plan",
+        "get_imaging_plan",
+        "start_imaging_plan",
+        "stop_imaging_plan",
+    ] {
+        assert!(row.contains(&format!("`{name}`")), "{name} is not in {row}");
+    }
+}

@@ -25,11 +25,10 @@ const T: f64 = 1_768_528_800.0;
 const STOP_WORDS: &str =
     "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
 
-// US4 supplies the production script's pauses. Here only the copied run report's
-// state is scripted, leaving the plan's waiting-for-Track decision under test.
+// The parts wrap the script to delay its steps and to let the console's Stop fall
+// inside them; the run's pauses come from the script itself.
 struct Parts {
     script: Arc<Script>,
-    tracker_paused: AtomicBool,
     plan: Mutex<Weak<Plan>>,
     delay: Mutex<Option<(&'static str, f64)>>,
     stop_on_count: AtomicBool,
@@ -77,12 +76,7 @@ impl PlanSteps for Parts {
         self.script.start(target, request)
     }
     fn run(&self) -> Option<RunReport> {
-        self.script.run().map(|mut report| {
-            if self.tracker_paused.load(Ordering::SeqCst) && report.ended.is_none() {
-                report.state = "paused_by_tracker".into();
-            }
-            report
-        })
+        self.script.run()
     }
     fn stop_run(&self) -> StepFuture<'_, ()> {
         Box::pin(async {
@@ -159,7 +153,6 @@ impl Rig {
         let script = Script::new(clock.clone(), T + 30_000.0, T + 34_000.0);
         let parts = Arc::new(Parts {
             script: script.clone(),
-            tracker_paused: AtomicBool::new(false),
             plan: Mutex::new(Weak::new()),
             delay: Mutex::new(None),
             stop_on_count: AtomicBool::new(false),
@@ -313,13 +306,15 @@ async fn scenario_03_ready_and_running_views_project_the_same_night() {
 async fn scenario_04_waiting_for_track_requires_the_current_paused_run_and_track_off() {
     let rig = Rig::one();
     assert!(!rig.plan.waiting_for_track());
-    rig.start_stacking().await;
+    rig.script.push(Scripted::TrackerPause { after_s: 200.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(122.0).await;
     rig.script.set_track(false);
     assert!(
         !rig.plan.waiting_for_track(),
         "stacking is not a tracker pause"
     );
-    rig.parts.tracker_paused.store(true, Ordering::SeqCst);
+    rig.until(202.0).await;
     assert!(rig.plan.waiting_for_track());
     rig.script.set_track(true);
     assert!(!rig.plan.waiting_for_track());
@@ -535,4 +530,28 @@ async fn expected_view_preserves_unknown_disk_values() {
     assert!(view["disk"]["need_bytes"].is_null());
     assert!(view["disk"]["free_bytes"].is_null());
     near(&view["items"][0]["expected_s"], 1800.0);
+}
+
+/// 092 US5-S2: the guard's Track exception holds only while the plan runs; a plan
+/// that is resting is not waiting for Track, though its run has not yet ended.
+#[tokio::test(start_paused = true)]
+async fn the_track_exception_ends_when_the_plan_stops() {
+    let rig = Rig::new(json!([{"target":"M42", "duration_s":3600}]));
+    rig.script.set_save_delay(20.0);
+    rig.script.push(Scripted::TrackerPause { after_s: 200.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(2.0).await;
+    rig.script.set_track(false);
+    rig.until(300.0).await;
+    assert!(rig.plan.waiting_for_track());
+
+    assert_eq!(rig.plan.stop(true).unwrap().state, "resting");
+    assert!(!rig.plan.waiting_for_track(), "false at once");
+    rig.until(310.0).await;
+    assert_eq!(rig.view()["state"], "resting", "{}", rig.view());
+    assert!(
+        rig.script.run().unwrap().ended.is_none(),
+        "the run is still saving"
+    );
+    assert!(!rig.plan.waiting_for_track(), "false while the run saves");
 }
