@@ -115,7 +115,6 @@ second inside the same service process. Settings changes reopen the rpicam subpr
 Discovery uses `rpicam-hello --list-cameras -v` for modes and control ranges. Capture
 uses the first listed mode unless `mode` names another; a size the camera does not list
 is refused. It runs at up to 5 frames/s (slower for a longer shutter).
-This story supplies capture and config; scope-link serving is added by US4.
 
 ## Dark skies: the noise floor
 
@@ -140,14 +139,14 @@ sky, floors of 0.5 and 1 left every centroid unchanged. A town sky's noise on th
 finder camera has not been measured, so leave the floor out in town, or compare star
 counts with and without it.
 
-Setup's **Detection threshold**, in **σ** (sigma), is the no-code option beside the
-floor. With no floor set, on a background clipped to 0, as on the simulated dark sky,
-sigma 20 acts as a floor of 0.5 at sigma 8, and sigma 40 as 1.0. Like a floor of 0.5,
-about 20 to 40 is a starting point at a dark site, and needs no config change. Raising
-sigma costs stars in town: the drawn city frame fell from 30 detections at sigma 8 to
-8 at sigma 20. Set it back to 8 there.
+The **Detection threshold** on the Settings page, under **Scope node and camera**, in
+**σ** (sigma), is the no-code option beside the floor. With no floor set, on a background
+clipped to 0, as on the simulated dark sky, sigma 20 acts as a floor of 0.5 at sigma 8,
+and sigma 40 as 1.0. Like a floor of 0.5, about 20 to 40 is a starting point at a dark
+site, and needs no config change. Raising sigma costs stars in town: the drawn city
+frame fell from 30 detections at sigma 8 to 8 at sigma 20. Set it back to 8 there.
 
-**The console and recordings.** The console's camera settings (Setup and MCP) set
+**The console and recordings.** The console's camera settings (Settings and MCP) set
 exposure, gain and sigma, and leave the floor as the config set it. A star frame does
 not report the floor, and neither does a raw recording's frame line. A recording
 made with a floor set therefore does not say how its centroids were found: note the
@@ -158,7 +157,7 @@ finder camera's 1296x972 mode: its cap is the node's frame interval, 200 ms, or 
 camera mode's frame time when that is longer. On a dark sky with the floor set it
 holds 200 ms and raises gain while it finds fewer than 25 stars, up to the camera's
 top (63.9 on the OV5647). A 200 ms frame may still hold too few stars to solve. The
-fallback is a fixed longer exposure set in Setup, such as the 3000 ms at gain 16
+fallback is a fixed longer exposure set in Settings, such as the 3000 ms at gain 16
 that solved on a dark night. The drawn sky treats gain as noiseless; its star counts
 are not a promise for a real camera.
 
@@ -206,10 +205,10 @@ top-gain frames, where the camera's own noise is greatest, still solve at that
 floor; if they do not, take the next floor that solves all three. Write the value
 as `[detection]` `noise_floor` in the node's config.
 
-Last, check it live with Setup's exposure and gain automatic: the node's exposure
+Last, check it live with exposure and gain on auto in Settings: the node's exposure
 holds 200 ms and its gain rises while it finds fewer than 25 stars. If gain reaches
 its top with fewer than 25 stars or the live solve does not hold, lower the floor;
-if the counts then climb back to hundreds, set a fixed longer exposure in Setup
+if the counts then climb back to hundreds, set a fixed longer exposure in Settings
 instead.
 
 ## Bright stars: saturated stars
