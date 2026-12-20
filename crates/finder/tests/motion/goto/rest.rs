@@ -202,17 +202,18 @@ async fn rest_after_a_stopped_goto_moves_to_the_direction() {
     rig.sync().await;
     rig.second().await;
     assert_eq!(rig.call("/api/goto", false).await.0, 200);
-    let mut moving = false;
-    for _ in 0..100 {
-        if !rig.stationary().await {
-            moving = true;
-            break;
-        }
+    let started = rig.now();
+    while rig.now() - started < 2.0 {
         rig.tick().await;
     }
-    assert!(moving, "GoTo never moved");
-    rig.tick().await;
+    assert!(!rig.stationary().await, "GoTo never moved");
     assert_eq!(rig.call("/api/stop", false).await.0, 200);
+    // The axes brake at 3°/s², so a rest asked at once meets an axis still
+    // moving: this is the wait the test is for. Nothing is awaited since the Stop.
+    assert!(
+        !rig.stationary().await,
+        "negative control: an axis must still move when the rest is asked"
+    );
     let result = rig.state.goto().unwrap().rest(16.0, 0.0).await;
     assert_eq!(result, Ok(()), "{:?}", rig.view().await["goto"]);
     let truth = rig.mount.true_direction();

@@ -561,3 +561,15 @@ fn validation_keeps_typed_aliases_and_planets_and_rejects_wrong_value_kinds() {
         "keep_subs must be a boolean",
     );
 }
+
+// 092 US6-S7: a set after the night's end counts as setting at the night's end, so
+// two such sets tie there and the typed order decides, whichever really sets later.
+#[test]
+fn sets_after_the_nights_end_tie_there_and_typed_order_decides() {
+    // Both can run at T; A (typed first) sets at T + 40,000, B at T + 35,000.
+    let items = vec![time_item(T + 40_000.0), time_item(T + 35_000.0)];
+    // The night ends at T + 30,000, before either set: A, by typed order.
+    assert_eq!(start(rule::next(&items, T, T + 30_000.0)).item, 0);
+    // Negative control: when the night outlasts B's set, B sets first inside it.
+    assert_eq!(start(rule::next(&items, T, T + 36_000.0)).item, 1);
+}
