@@ -58,6 +58,12 @@ pub(crate) fn dead_zone_floor_arcsec(counts: [u32; 2]) -> f64 {
 
 const FORECAST_S: f64 = 30.0 * 60.0;
 const TAKEUP_RATE: f64 = 0.5;
+/// How long an axis's corrected rate, the feed-forward rate plus the tracking offset,
+/// must have had the other sign from the way its gear is loaded, at every turn, before
+/// Track turns the gear round (093 D3 (a)). Longer than half the offset's swing at
+/// every finder camera cadence up to one pointing each 2 s, so one swing alone never
+/// turns a gear.
+const REVERSE_DWELL: f64 = 45.0;
 const KEYHOLE_ALT: f64 = 88.0;
 /// Each axis a nudge's step moves goes this far past its end and comes back, against the
 /// way Track drives it: GoTo's approach (014's `APPROACH`, `goto.rs`) (055).
@@ -1156,32 +1162,6 @@ impl Shared {
         }))
     }
 
-    // Locate each sign change in model space, including all fixed terms. The
-    // 30-minute window is sampled each minute then bisected to 50 ms; forecasts
-    // are cached between refreshes, keeping long paused-time runs inexpensive.
-    fn reversal(&self, target: &Target, counts: [u32; 2], axis: usize) -> Option<f64> {
-        let now = self.clock.now();
-        let initial = self.rates_at(target, counts, now).ok()?[axis];
-        let mut lo = now;
-        for step in 1..=30 {
-            let hi = now + f64::from(step) * FORECAST_S / 30.0;
-            if self.rates_at(target, counts, hi).ok()?[axis] * initial <= 0.0 {
-                let mut hi = hi;
-                while hi - lo > TICK.as_secs_f64() {
-                    let mid = (lo + hi) / 2.0;
-                    if self.rates_at(target, counts, mid).ok()?[axis] * initial > 0.0 {
-                        lo = mid;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                return Some((lo + hi) / 2.0);
-            }
-            lo = hi;
-        }
-        None
-    }
-
     fn bisect(mut lo: f64, mut hi: f64, before: impl Fn(f64) -> bool) -> f64 {
         while hi - lo > TICK.as_secs_f64() {
             let mid = (lo + hi) / 2.0;
@@ -1346,7 +1326,7 @@ impl Shared {
             sleep(TICK).await;
         };
         // The planner's last approach drove both axes positively. Take up a
-        // measured gear before reversing it, just as at a forecast reversal.
+        // measured gear before reversing it.
         let rates = self.rates(target, counts)?;
         let mut direction = [1.0; 2];
         for i in 0..2 {
@@ -1528,12 +1508,13 @@ impl Shared {
             )
         };
         let rates = self.rates(&target, counts)?;
-        let base = [0, 1].map(|i| commanded(rates[i], direction[i], offset[i] / 3600.0));
+        let base = [0, 1].map(|i| commanded(rates[i], direction[i], offset[i] / 3600.0, 0.0));
         let pulsed = [0, 1].map(|i| {
             commanded(
                 rates[i],
                 direction[i],
-                (offset[i] + want[i] / SUB_STEP_TIME.as_secs_f64()) / 3600.0,
+                offset[i] / 3600.0,
+                want[i] / SUB_STEP_TIME.as_secs_f64() / 3600.0,
             )
         });
         let pulse = [0, 1].map(|i| pulsed[i] - base[i]);
@@ -1553,7 +1534,7 @@ impl Shared {
         let rates = self.rates(&target, counts)?;
         let mut step = [0.0; 2];
         for (i, axis) in AXES.into_iter().enumerate() {
-            let rate = commanded(rates[i], direction[i], offset[i] / 3600.0);
+            let rate = commanded(rates[i], direction[i], offset[i] / 3600.0, 0.0);
             model.motion.moving(i, rate);
             self.call(movement.rate_axis(axis, rate)).await?;
             if axis == Axis::Azimuth {
@@ -1847,8 +1828,9 @@ impl Shared {
             let mut second = interval(SECOND);
             second.set_missed_tick_behavior(MissedTickBehavior::Skip);
             let mut direction = [0.0_f64; 2];
-            let mut forecast = [None; 2];
-            let mut prepared = [false; 2];
+            // When each axis's corrected rate first had the other sign from the way
+            // its gear is loaded, while every turn since has agreed (093 FR-001).
+            let mut opposed_since: [Option<f64>; 2] = [None; 2];
             let mut keyhole_entry = None;
             let mut refresh_at = 0.0;
             'turn: loop {
@@ -1910,17 +1892,15 @@ impl Shared {
                     if let Err(reason) = self.step(&mut movement, axes, resets).await {
                         return reason;
                     }
-                    // Forecasts restart from the place the step reached, as after a
-                    // keyhole's slew, with the rate loop's second restarted.
-                    forecast = [None; 2];
-                    prepared = [false; 2];
+                    // The dwell's count restarts from the place the step reached, as
+                    // after a keyhole's slew, with the rate loop's second restarted.
+                    opposed_since = [None; 2];
                     refresh_at = 0.0;
                     second.reset();
                     now = self.clock.now();
                 }
                 if now >= refresh_at {
                     keyhole_entry = self.keyhole_entry(&target);
-                    forecast = [0, 1].map(|i| self.reversal(&target, counts, i));
                     refresh_at = now + 60.0;
                 }
                 if keyhole_entry.is_some_and(|entry| now >= entry) {
@@ -1929,48 +1909,46 @@ impl Shared {
                         Err(reason) => return reason,
                     };
                     keyhole_entry = None;
-                    forecast = [None; 2];
-                    prepared = [false; 2];
+                    opposed_since = [None; 2];
                     refresh_at = 0.0;
                     second.reset();
+                    now = self.clock.now();
                 }
                 let rates = match self.rates(&target, counts) {
                     Ok(rates) => rates,
                     Err(reason) => return reason.into(),
                 };
+                // One reading of the tracking offset serves the whole turn: the gear's
+                // way, the dwell's count and every rate sent below.
+                let offset = self.control.lock().unwrap().state.tracking_offset;
                 for i in 0..2 {
-                    let next = if rates[i] == 0.0 {
+                    let corrected = rates[i] + offset[i] / 3600.0;
+                    let next = if corrected == 0.0 {
                         direction[i]
                     } else {
-                        rates[i].signum()
+                        corrected.signum()
                     };
                     if next == 0.0 {
                         continue;
                     }
-                    let backlash = model.motion.backlash().axis(i);
-                    let approaching = backlash.is_some_and(|b| {
-                        forecast[i].is_some_and(|t| t >= now && t - now <= b / TAKEUP_RATE + 1.0)
-                    });
-                    let initial_opposite = direction[i] == 0.0 && next < 0.0;
-                    if prepared[i] && next == direction[i] {
-                        prepared[i] = false;
-                    }
-                    if !prepared[i]
-                        && (approaching
-                            || initial_opposite
-                            || (direction[i] != 0.0 && direction[i] != next))
-                    {
-                        if let Some(b) = backlash {
-                            let new_direction = if approaching { -next } else { next };
-                            if direction[i] != new_direction {
-                                if let Err(reason) =
-                                    self.take_up(&mut movement, i, new_direction, b).await
-                                {
-                                    return reason;
-                                }
-                                direction[i] = new_direction;
-                                prepared[i] = approaching;
-                                forecast[i] = None;
+                    // A start's first turn takes the gear's way at once (015). A gear
+                    // loaded the other way is turned round only once the corrected rate
+                    // has had `next`'s sign at every turn for the dwell (093 FR-001).
+                    let first = direction[i] == 0.0;
+                    let turn = if first {
+                        next < 0.0
+                    } else if next == direction[i] {
+                        opposed_since[i] = None;
+                        false
+                    } else {
+                        let since = *opposed_since[i].get_or_insert(now);
+                        now - since >= REVERSE_DWELL
+                    };
+                    if turn {
+                        opposed_since[i] = None;
+                        if let Some(b) = model.motion.backlash().axis(i) {
+                            if let Err(reason) = self.take_up(&mut movement, i, next, b).await {
+                                return reason;
                             }
                         } else {
                             if let Err(reason) = self.stop_axis(&mut movement, AXES[i]).await {
@@ -1993,10 +1971,9 @@ impl Shared {
                                 self.mark(&mut control);
                             }
                             model.motion.crossing(i, true);
-                            direction[i] = next;
                         }
                     }
-                    if direction[i] == 0.0 {
+                    if turn || first {
                         direction[i] = next;
                     }
                 }
@@ -2019,20 +1996,20 @@ impl Shared {
                                 / f64::from(counts[i]);
                     }
                 }
-                let correction = {
+                let proportional = {
                     let control = self.control.lock().unwrap();
                     [0, 1].map(|i| {
-                        let p = if self.clock.now() < control.proportional_until {
-                            control.proportional[i]
+                        if self.clock.now() < control.proportional_until {
+                            control.proportional[i] / 3600.0
                         } else {
                             0.0
-                        };
-                        (p + control.state.tracking_offset[i]) / 3600.0
+                        }
                     })
                 };
                 self.control.lock().unwrap().direction = direction;
                 for (i, axis) in AXES.into_iter().enumerate() {
-                    let rate = commanded(rates[i], direction[i], correction[i]);
+                    let rate =
+                        commanded(rates[i], direction[i], offset[i] / 3600.0, proportional[i]);
                     model.motion.moving(i, rate);
                     if let Err(fault) = self.call(movement.rate_axis(axis, rate)).await {
                         if let Err(fault) = self.ride_out(fault) {
@@ -2242,14 +2219,16 @@ fn moved(target: &Target, east: f64, north: f64) -> Target {
     }
 }
 
-/// Feed-forward plus an extra rate, or zero instead of unloading an axis's gear.
+/// The corrected rate, feed-forward plus the tracking offset, plus an extra rate, or zero
+/// instead of unloading an axis's gear: zero where the corrected rate has the other sign
+/// from the way the gear is loaded, or where the total is against that way (093 FR-002).
 /// Inputs and answer are degrees per second.
-fn commanded(rate: f64, direction: f64, extra: f64) -> f64 {
-    let requested = rate + extra;
-    if rate.signum() != direction || requested * direction < 0.0 {
+fn commanded(rate: f64, direction: f64, offset: f64, extra: f64) -> f64 {
+    let base = rate + offset;
+    if base.signum() != direction || (base + extra) * direction < 0.0 {
         0.0
     } else {
-        requested
+        base + extra
     }
 }
 

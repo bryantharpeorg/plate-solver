@@ -39,11 +39,37 @@ async fn backlash(folder: &Scratch) -> Rig {
     .await
 }
 
-// The ninth gap lapses the claim about 52 seconds before transit. No sub has
+// When Track first turns the altitude gear round on `backlash`'s rig, read from the
+// rates a run of that rig records (owner approval 3): the first altitude take-up, a rate
+// of exactly +-0.5. Track turns a gear only where its corrected rate has had the other
+// sign for its dwell (093 FR-001), so the time is not the transit's. Paused time makes the
+// run exact, and the same rig takes up at the same instant when a test runs it again.
+async fn take_up_time() -> f64 {
+    let folder = Scratch::new("unsteady-take-up-time");
+    let rig = backlash(&folder).await;
+    let time = loop {
+        let found = rig
+            .rates
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, axis, rate)| *axis == Axis::Altitude && rate.abs() == 0.5)
+            .map(|(time, _, _)| *time);
+        if let Some(time) = found {
+            break time;
+        }
+        assert!(rig.now() < transit() + 600.0, "no altitude take-up");
+        rig.follow(rig.now() + 2.0, 60.0).await;
+    };
+    rig.tracker.stop("stopped").await;
+    time
+}
+
+// The ninth gap lapses the claim about 50 seconds before the take-up. No sub has
 // supplied an error, and pointings resume only where a scenario asks for one.
-async fn lapsed(folder: &Scratch) -> Rig {
+async fn lapsed(folder: &Scratch, take_up: f64) -> Rig {
     let rig = backlash(folder).await;
-    rig.follow(transit() - 100.0, 60.0).await;
+    rig.follow(take_up - 98.0, 60.0).await;
     rig.tracker.gap().await;
     assert!(rig.tracker.steered_by_subs());
     for _ in 0..8 {
@@ -153,7 +179,8 @@ async fn assert_gap_rates(rig: &Rig) {
 #[tokio::test(start_paused = true)]
 async fn lapsed_gap_after_take_up_restores_the_rate_at_its_answer_and_next_turn() {
     let folder = Scratch::new("unsteady-lapsed-rate");
-    let rig = lapsed(&folder).await;
+    let take_up = take_up_time().await;
+    let rig = lapsed(&folder, take_up).await;
     rig.tracker.pointing(0.0, 0.0);
     wait_steady(&rig, false, 60.0).await;
     rig.tracker.pointing(30.0, 0.0);
@@ -171,7 +198,13 @@ async fn measuring_turns_away_a_gap_and_closes_before_backlash_is_published() {
         Session::default(),
     )
     .await;
-    rig.follow(transit() + 30.0, 60.0).await;
+    // The first reversal is measured where the corrected rate has had its new sign for
+    // the dwell (093 FR-001), not at the transit: follow until it is measuring, then 30 s.
+    while rig.tracker.pause() != Some("measuring") {
+        assert!(rig.now() < transit() + 600.0, "no first reversal measured");
+        rig.follow(rig.now() + 2.0, 60.0).await;
+    }
+    rig.follow(rig.now() + 30.0, 60.0).await;
     assert!(!rig.tracker.steady());
     assert_eq!(rig.tracker.pause(), Some("measuring"));
     zero(rig.tracker.gap().await);
@@ -246,7 +279,8 @@ async fn start_settles_for_two_seconds_and_stop_preserves_only_past_windows() {
 #[tokio::test(start_paused = true)]
 async fn take_up_forgets_the_step_held_by_a_lapsed_claim() {
     let folder = Scratch::new("unsteady-forget-held");
-    let rig = lapsed(&folder).await;
+    let take_up = take_up_time().await;
+    let rig = lapsed(&folder, take_up).await;
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert!(rig.tracker.steady());
     rig.tracker.pointing(30.0, 0.0);
@@ -260,8 +294,9 @@ async fn take_up_forgets_the_step_held_by_a_lapsed_claim() {
 #[tokio::test(start_paused = true)]
 async fn take_up_forgets_pending_error_and_the_next_steady_gap_claims_again() {
     let folder = Scratch::new("unsteady-forget-pending");
+    let take_up = take_up_time().await;
     let rig = backlash(&folder).await;
-    rig.follow(transit() - 60.0, 60.0).await;
+    rig.follow(take_up - 58.0, 60.0).await;
     rig.tracker.gap().await;
     assert!(rig.tracker.steered_by_subs());
     tokio::time::sleep(Duration::from_secs(50)).await;
@@ -278,16 +313,17 @@ async fn take_up_forgets_pending_error_and_the_next_steady_gap_claims_again() {
 #[tokio::test(start_paused = true)]
 async fn trait_reports_the_trackers_start_and_take_up_windows() {
     let folder = Scratch::new("unsteady-trait");
+    let take_up = take_up_time().await;
     let rig = backlash(&folder).await;
     let start = rig.now();
     let steered: &dyn Steered = &rig.tracker;
     assert!(!steered.steady());
     assert_eq!(steered.pause(), Some("starting"));
-    rig.follow(transit() + 10.0, 60.0).await;
+    rig.follow(take_up + 10.0, 60.0).await;
     assert!(steered.steady());
     assert_eq!(steered.pause(), None);
     assert!(!steered.steady_between(start - 20.0, start - 10.0));
-    assert!(!steered.steady_between(transit() - 5.0, transit() + 5.0));
+    assert!(!steered.steady_between(take_up - 5.0, take_up + 5.0));
     assert!(steered.steady_between(start + 5.0, start + 20.0));
     rig.tracker.stop("stopped").await;
 }
@@ -420,13 +456,15 @@ async fn late_subs_resume_after_reversal_with_at_most_point_fifteen_arcsec_drift
     rig.tracker.stop("stopped").await;
 }
 
-// S9: 5.4 seconds is the worked interval that leaves a proportional rate on
+// S9: a first pointing 3.4 seconds before the take-up (5.4 before the transit, where
+// the take-up came before 093) is the worked interval that leaves a proportional rate on
 // the mount after the tracker's own expiry, between the last turn and the gap.
 #[tokio::test(start_paused = true)]
 async fn lapsed_gap_removes_a_rate_that_expired_after_the_settling_turn() {
     let folder = Scratch::new("unsteady-expired-rate");
-    let rig = lapsed(&folder).await;
-    let first_pointing = transit() - 5.4;
+    let take_up = take_up_time().await;
+    let rig = lapsed(&folder, take_up).await;
+    let first_pointing = take_up - 3.4;
     until(&rig, first_pointing).await;
     rig.tracker.pointing(0.0, 0.0);
     wait_steady(&rig, false, 10.0).await;
@@ -609,7 +647,8 @@ async fn stopped_axes_drop_the_claim_and_mark_only_the_interrupted_rate_window()
 #[tokio::test(start_paused = true)]
 async fn quiet_pointing_before_a_lapsed_gap_leaves_no_proportional_rate_running() {
     let folder = Scratch::new("unsteady-quiet-pointing");
-    let rig = lapsed(&folder).await;
+    let take_up = take_up_time().await;
+    let rig = lapsed(&folder, take_up).await;
     rig.tracker.pointing(0.0, 0.0);
     wait_steady(&rig, false, 60.0).await;
     rig.tracker.pointing(30.0, 0.0);
@@ -624,7 +663,8 @@ async fn quiet_pointing_before_a_lapsed_gap_leaves_no_proportional_rate_running(
 #[tokio::test(start_paused = true)]
 async fn errors_from_before_or_during_take_up_cannot_reclaim_a_lapsed_tracker() {
     let folder = Scratch::new("unsteady-stale-errors");
-    let rig = lapsed(&folder).await;
+    let take_up = take_up_time().await;
+    let rig = lapsed(&folder, take_up).await;
     let before = rig.now();
     wait_steady(&rig, false, 60.0).await;
     steer(&rig, rig.now(), 12.0, -16.0);
@@ -643,8 +683,9 @@ async fn errors_from_before_or_during_take_up_cannot_reclaim_a_lapsed_tracker() 
 #[tokio::test(start_paused = true)]
 async fn stop_answers_a_gap_queued_behind_take_up_with_no_step() {
     let folder = Scratch::new("unsteady-stop-queued-gap");
+    let take_up = take_up_time().await;
     let rig = backlash(&folder).await;
-    rig.follow(transit() - 3.0, 60.0).await;
+    rig.follow(take_up - 1.0, 60.0).await;
     wait_steady(&rig, false, 5.0).await;
     let asker =
         async { tokio::time::timeout(Duration::from_millis(1100), rig.tracker.gap()).await };

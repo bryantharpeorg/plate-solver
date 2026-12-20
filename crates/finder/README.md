@@ -598,6 +598,12 @@ learns from every pointing while the subs do not steer, 0.6/60 of its error, hel
 While a backlash measurement runs, Track uses the measurement's own 10″ settled band
 as its dead zone.
 
+Track turns an axis's gear round only once the pointing model's rate for that axis plus
+the rate Track adds to it has had the other sign at every turn for 45 s, not where the
+model's rate alone changes sign. It then takes up the measured backlash, or measures the
+backlash at the axis's first reversal; until then it sends no rate against the way the gear
+is loaded.
+
 Track on while Track follows a push by hand or the telescope is still moving by
 hand sends the telescope back: the tracker ends, the push clears, both axes are
 waited to rest, and the request starts a GoTo to the target and tracks it. With

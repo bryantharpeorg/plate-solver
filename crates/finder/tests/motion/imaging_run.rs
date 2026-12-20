@@ -10,7 +10,7 @@ use finder::{
     },
     samples::Samples,
     session::{Aim, Session},
-    AppState,
+    targets, AppState,
 };
 use math_core::{angular_distance, UnitVector};
 use scope_link::memory;
@@ -20,7 +20,9 @@ use simulator::{mount::SimMount, SimNode, Simulator, Site, VirtualClock};
 
 use crate::support::{
     goto::{sun_truth, Stars},
-    live as support, Scratch,
+    live as support,
+    tracker::reversal,
+    Scratch,
 };
 
 const RUN: &str = "/api/imaging/run";
@@ -474,7 +476,13 @@ async fn run_holds_camera_while_slewing_and_stop_returns_it() {
 
 #[tokio::test(start_paused = true)]
 async fn unsteady_transit_keeps_the_run_waiting_for_the_tracker() {
-    let rig = Rig::at(support::START + 3242.7 - 15.0, "M42").await;
+    // The run's GoTo takes about 27 s, so a start 15 s before the transit has Track begin
+    // after it, and Track's first turn measures the backlash at once (093 FR-001 leaves a
+    // start's first turn as it was). The old start, 3242.7 s after `START`, was 15 s before
+    // the transit and put Track's start before it, where the measurement now waits for the
+    // dwell (owner approval 3).
+    let transit = reversal(targets::find("M42").unwrap(), 1);
+    let rig = Rig::at(transit - 15.0, "M42").await;
     rig.start().await;
     rig.wait("/api/imaging", |v| v["run"]["state"] == "tracking")
         .await;
