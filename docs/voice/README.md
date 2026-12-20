@@ -4,6 +4,8 @@ A hands-free assistant on the finder console's page. You talk to the computer at
 
 **Status: design for review, 2026-11-08. Nothing here is built, installed or started.** The specs were written against `bryantharpeorg/plate-solver` at `032b34d`, with 012–016 landed.
 
+The design was written on 2026-11-08 against the code of that date and has not been kept up to date since. Where it describes what the console does today, the [guides under `docs/`](../README.md) win; planets, for one, have been targets since spec 060.
+
 The name is **voice mode**, not "live mode", because Live already means the camera stream here (Live finder, Live pointing, `useLive`).
 
 **It's designed for anyone to redeploy.** No address, Wi-Fi network or model is built in. Every site-specific value is a setting, and outside services are reached through common interfaces such as OpenAI-compatible endpoints. See [Deployment](05-deployment.md).

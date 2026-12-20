@@ -7,3 +7,5 @@ A Raspberry Pi riding on the telescope (the scope node) captures finder frames, 
 - **The SynScan hand controller's own GoTo and tracking**, or any "go to this RA/Dec" (sky-level) port. Rejected: these need the mount's own star alignment, which is what this project replaces, and they keep a pointing model we can't see or refine from plate solves.
 - **The whole console on the Pi.** Rejected for now: the owner wants the maths on the Surface, and a Pi 3B is slow and short of memory for the solver and its database.
 - **The Pi only streams frames, and the Surface detects stars.** Rejected: star lists are tiny over the Pi 3B's 2.4 GHz Wi-Fi where full frames are not, and the detector was built for Pi-class boards.
+
+Amended 2026-11-26: on the Raspberry Pi 5 rig the console runs on the telescope's computer, beside the scope node ([architecture](../architecture.md#the-raspberry-pi-5-rig)). The ownership split above is unchanged: the console owns pointing and the scope node drives the two axes. Only where the two programs run has changed.

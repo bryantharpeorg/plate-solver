@@ -9,8 +9,10 @@ web
 ## Stack
 
 React + TypeScript + Vite + Tailwind CSS for the page, served by the Rust `finder` binary
-(axum), with the production bundle committed and embedded in the binary so `cargo build` and
-CI never need Node. The user ruled out plain HTML/CSS/JS ("bland, and scalability suffers")
+(axum). The page's production build is not committed: `npm ci && npm run build` in
+`crates/finder/web` writes it, and a release build of `finder` embeds it. Cargo compiles
+without it, so Rust-only work never needs Node, but such a binary serves no page. The user
+ruled out plain HTML/CSS/JS ("bland, and scalability suffers")
 and delegated the framework: React was chosen for the ecosystem the later pieces need (live
 camera view, mount controls, an AI chat panel, offline use) and because v1's `ps-web` already
 proved this shape in this repo.
@@ -42,17 +44,21 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
 - At the telescope: red light only, phone in one hand, glancing between eyepiece and screen.
   The internet is often there but never needed.
 - Indoors: desk in normal light, a Windows laptop (WSL2) or phone browser.
-- Three kinds of device on one Wi-Fi network (ADR-0001):
-  - the console runs in WSL2 on the laptop: it solves, keeps the pointing model, plans moves,
-    runs imaging and serves the page and MCP;
-  - a scope node (a Raspberry Pi 3B+ riding on the telescope) runs the finder camera (an
-    Arducam OV5647 with a 16 mm lens, on its CSI ribbon), a USB cable straight to the mount's
-    motor controller and, through INDI, the imaging camera; it finds the stars in each frame
-    and carries out axis commands;
-  - the phone and the laptop open the page, and share one observing session.
-- Planned: a Raspberry Pi 5 on the telescope runs both the console and the scope node, and
-  the laptop reaches the page over an SSH tunnel (`docs/architecture.md`).
-- The site is typed once (the laptop has no GPS); time comes from the console's clock.
+- The Raspberry Pi 5 rig, at the telescope since 26 November 2026 (ADR-0001,
+  `docs/architecture.md`):
+  - a Raspberry Pi 5 riding on the telescope runs both the console and the scope node;
+  - the scope node runs the finder camera (a ZWO ASI120MM Mini behind a 40 mm guide scope) and
+    the imaging camera (a ZWO ASI071MC Pro), both through INDI, and a USB cable straight to the
+    mount's motor controller; it finds the stars in each finder frame and carries out axis
+    commands;
+  - the console solves, keeps the pointing model, plans moves, runs imaging and serves the page
+    and MCP;
+  - a laptop opens the page over an SSH tunnel and a paired phone over the network, and they
+    share one observing session.
+- The first rig is still supported: the console runs in WSL2 on the laptop, and a scope node on
+  a Raspberry Pi 3B+ runs an Arducam OV5647 finder camera with a 16 mm lens (on its CSI ribbon),
+  the mount's USB cable and the imaging camera, all on one Wi-Fi network.
+- The site is typed once (the console has no GPS); time comes from the console's clock.
 - Out of scope for now: SkySafari's link, the voice assistant and the mobile app. They will
   use the same pointing state when they come. AI clients already reach it over MCP.
 
@@ -66,14 +72,17 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
   objects in the field: the proof.
 - Next targets: objects near the field, and objects similar to one in it that are up now.
   Rules today; AI later.
-- Works offline; online extras (Aladin survey imagery) are optional.
-- The default database covers 10–30° fields; frames from other cameras need a matching one.
-  The finder camera's 16 mm lens gives 13.0° × 9.8°, inside it.
+- Works offline: the page loads nothing from another host.
+- The default database covers 10–30° fields; frames from other cameras need a matching one,
+  and the console uses whichever loaded database fits (047). The Raspberry Pi 5 rig's finder
+  camera sees 1.6° wide, or 2.6° with its reducer, with a database built for each; the first
+  rig's 16 mm lens gives 13.0° × 9.8°, inside the default.
 - Built in four steps (specs 012–015, landed 2026-10-30 to 11-03; `openspec/project.md` §3):
   1. Targets and push-to, with no hardware: search OpenNGC (Messier, NGC, IC, common names)
      for a target, learn whether it is pointable (above the minimum altitude, default 15°,
      and outside the Sun guard, which is always on), and get "turn clockwise 34° · tilt up
-     12°" from where the last frame points. A Setup page holds the site and minimum altitude.
+     12°" from where the last frame points. Today the site is set on the Start page (its
+     "Equipment & site" step) and the minimum altitude in Settings.
   2. Live finder: the scope node streams star lists from the finder camera, the console
      solves them live, and the aim point (the eyepiece's spot in the finder camera's frame)
      is set by tapping a centred star.
@@ -88,10 +97,13 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
   runs from GoTo to a saved stack. In night mode the imaging pictures (the frame preview and
   the stack) are red-only with a hold-to-see-colour control, the one exception to the Red Torch
   Rule.
+- Imaging plan (077, 079, 092): a list of imaging targets for one night, which starts one
+  imaging run at a time.
+- Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them.
 - A simulated scope node (`finder --simulate`) stands in for the telescope at the desk and in
   CI.
-- Still out: typed RA/Dec, named stars, the Moon and planets as targets; a horizon that varies
-  by direction; a field derotator (Track reports the longest exposure instead); SkySafari,
+- Still out: typed RA/Dec, named stars and the Moon as targets; a horizon that varies by
+  direction; a field derotator (Track reports the longest exposure instead); SkySafari,
   voice mode, the mobile app.
 
 ## Brand Commitments
@@ -103,13 +115,16 @@ None yet. The repository is `plate-solver`; the app is the finder console.
 - 21 cedar sample frames in `reference-solutions/cedar-solve/examples/data/medium_fov/`;
   20 solve at the default threshold, as they do in cedar; `roof.jpg` solves only at 5σ.
 - The benchmark against cedar in `docs/solver.md`, given as ratios from one machine.
-- Real-sky results from one rig, 12 to 14 Nov 2026, in `docs/field/2026-11-13-first-light.md`:
-  live solving, push-to by hand and eight small powered moves. Track was used on a later night,
-  20 Nov, for about 13 minutes at 14–24″ RMS (`docs/field/2026-11-20-driveway-track.md`). The
-  imaging camera has run on a bench (`docs/hardware.md`). A real night frame from the finder
-  camera is in `fixtures/scope-node/`. Never imply hardware results beyond the field reports
-  and the hardware page: no field GoTo to a target is recorded yet, and imaging runs have run
-  only in the simulator.
+- Real-sky results from the first rig, 12 to 14 Nov 2026, in
+  `docs/field/2026-11-13-first-light.md`: live solving, push-to by hand and eight small powered
+  moves. Track was used on a later night, 20 Nov, for about 13 minutes at 14–24″ RMS
+  (`docs/field/2026-11-20-driveway-track.md`).
+- Real-sky results from the Raspberry Pi 5 rig (`docs/hardware.md`): GoTo and Track at the
+  telescope since 26 Nov 2026, with imaging focus, imaging solves and live stacks; whole imaging
+  runs since 7 Dec 2026, the longest so far stacking for 2 h 20 min on 15 Dec 2026. The
+  imaging plan is built and has run only on the simulator.
+- A real night frame from the finder camera is in `fixtures/scope-node/`. Never imply hardware
+  results beyond the field reports and the hardware page.
 
 ## Product Principles
 
