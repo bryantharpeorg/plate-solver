@@ -1,6 +1,8 @@
 //! One imaging plan over the parts the console hands it, using one rule to choose
 //! each run and ending with Track off, the telescope rested and the cooler off.
 
+#![deny(missing_docs)]
+
 pub mod console;
 pub mod rule;
 pub mod script;
@@ -133,6 +135,7 @@ pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
 
 /// The console's parts. Tests supply the same contract through `script`.
 pub trait PlanSteps: Send + Sync {
+    /// The night the imaging plan works within at console time `now`, or the words that refuse it.
     fn night(&self, now: f64) -> Result<rule::Night, String>;
     /// A target's spans at the lowest altitude, within the given console times.
     fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)>;
@@ -142,10 +145,13 @@ pub trait PlanSteps: Send + Sync {
     fn busy(&self) -> Option<String>;
     /// Make the target the session's target, then start its run and answer its id.
     fn start(&self, target: &str, request: RunRequest) -> StepFuture<'_, Result<String, String>>;
+    /// The imaging run's progress, or `None` when the parts have no run to report.
     fn run(&self) -> Option<RunReport>;
     /// Save the run's stack and leave Track as it is.
     fn stop_run(&self) -> StepFuture<'_, ()>;
+    /// Answer the current run's focus pause with go anyway, or refuse in words.
     fn go_anyway(&self) -> Result<(), String>;
+    /// Whether Track is on.
     fn track_on(&self) -> bool;
     /// Stop the mount without telling the plan that the observer pressed Stop.
     fn track_off(&self) -> StepFuture<'_, ()>;
@@ -157,11 +163,13 @@ pub trait PlanSteps: Send + Sync {
     fn rest_az_deg(&self) -> f64;
     /// Ok at once when there is no cooler or it is already off.
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>>;
+    /// What the parts know of an exposure and the imaging folder's space.
     fn disk(&self) -> Disk;
     /// The parts' cable wind, kept without interpreting its other fields.
     fn wind(&self) -> Option<Value> {
         None
     }
+    /// Give the parts back the cable wind that `wind` kept before a console restart.
     fn restore_wind(&self, _wind: Value) {}
 }
 
@@ -169,56 +177,88 @@ pub trait PlanSteps: Send + Sync {
 /// private fields. A retained ending belongs only to the run with this id.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunReport {
+    /// The imaging run's id.
     pub id: String,
+    /// The imaging run's state, as the run names it.
     pub state: String,
+    /// Console time at which the run began stacking, once it has.
     pub stacking_since: Option<f64>,
+    /// How many subs the run has stacked.
     pub stacked: u64,
+    /// Console time at which the run's focus pause ends, while one lasts.
     pub pause_ends_at: Option<f64>,
+    /// How the run ended, once it has.
     pub ended: Option<RunEnd>,
 }
 
+/// How an imaging run ended.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunEnd {
+    /// The run's own ending reason, such as `stopped` or `too_low`.
     pub reason: String,
+    /// Console time at which the run ended.
     pub at: f64,
+    /// Whether the run saved its stack.
     pub saved: bool,
 }
 
 /// What the parts know of an exposure and the imaging folder's space.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Disk {
+    /// The length of one exposure in seconds, when the imaging camera is set up.
     pub exposure_s: Option<f64>,
+    /// The bytes one saved sub takes, when the imaging camera is set up.
     pub sub_bytes: Option<u64>,
+    /// The bytes a run's stack reserves, when the imaging camera is set up.
     pub stack_bytes: Option<u64>,
+    /// The bytes free in the imaging folder, when they can be read.
     pub free_bytes: Option<u64>,
 }
 
+/// One imaging target's request and progress, as the plan's view shows them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ItemView {
+    /// The target as typed: a catalog id or a planet's name.
     pub target: String,
+    /// The target's Messier id when it has one, otherwise its catalog id.
     pub name: String,
+    /// The target's share as seconds of stacking, when its share is a time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_s: Option<f64>,
+    /// Set to true when the target's share is to stack until it sets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until_set: Option<bool>,
+    /// The target's share as a count of subs, when its share is a count.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subs: Option<u32>,
+    /// Whether the target's runs keep their subs after saving the stack.
     pub keep_subs: bool,
+    /// Seconds stacked so far, including the current run's.
     pub stacked_s: f64,
+    /// Subs stacked so far, including the current run's.
     pub stacked_subs: u64,
+    /// How many of the target's runs have ended.
     pub runs: u64,
+    /// How many of those runs failed.
     pub failures: u64,
+    /// Whether the target has had its share.
     pub done: bool,
+    /// Seconds the rule expects the target to have stacked by the night's end.
     pub expected_s: f64,
+    /// Whether the expected stacking falls short of the target's share.
     pub short: bool,
 }
 
+/// The imaging run the plan has started and not yet counted.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CurrentView {
+    /// The target's place in the plan's list, in typed order.
     pub item: usize,
+    /// The target as typed.
     pub target: String,
     /// The id answered by the start, never an older retained run's id.
     pub run: String,
+    /// Console time at which the run began stacking, once it has.
     pub stacking_since: Option<f64>,
     #[serde(skip)]
     started_at: f64,
@@ -227,20 +267,28 @@ pub struct CurrentView {
     track_failed: bool,
 }
 
+/// Where the imaging plan leaves the telescope at its end.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct RestView {
+    /// The rest's altitude in degrees: the lowest altitude plus GoTo's reach margin.
     pub alt_deg: f64,
+    /// The rest's azimuth in degrees, toward the visible pole: 0 north of the equator, 180 south of it.
     pub az_deg: f64,
 }
 
+/// When the plan's next imaging run is due.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NextView {
+    /// Console time at which the next run is due, as the plan waits for a target to rise.
     pub at: f64,
 }
 
+/// The night the imaging plan works within, as the plan's view shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NightView {
+    /// Astronomical dawn, in console Unix seconds.
     pub end: f64,
+    /// Sunrise, in console Unix seconds.
     pub sunrise: f64,
 }
 
@@ -253,28 +301,42 @@ impl From<rule::Night> for NightView {
     }
 }
 
+/// One note the imaging plan keeps for the observer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Alert {
+    /// What the note is about, such as `focus_pause`, `plan_paused`, `rest_failed` or `plan_ended`.
     pub kind: String,
+    /// Console time at which the note was made.
     pub at: f64,
+    /// The note's words.
     pub message: String,
 }
 
+/// How the imaging plan ended, kept until the plan is started again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ended {
+    /// Why the plan ended, such as `done`, `night_end`, `failing`, `stopped`, `plan_stopped` or `pushed_away`.
     pub reason: String,
+    /// Console time at which the plan ended.
     pub at: f64,
+    /// The sentence that says how the plan ended.
     pub message: String,
+    /// Whether the telescope was rested.
     pub rested: bool,
 }
 
 /// One projected run, including a run already in progress.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ExpectedRunView {
+    /// The target's place in the plan's list, in typed order.
     pub item: usize,
+    /// Console time at which the run starts, or started when it is under way.
     pub start: f64,
+    /// Console time at which the run begins stacking, after its allowance.
     pub stacking_from: f64,
+    /// Console time at which the run ends.
     pub end: f64,
+    /// What ends the run: `share`, `set` or `dawn`.
     pub until: &'static str,
 }
 
@@ -290,27 +352,43 @@ impl From<rule::ExpectedRun> for ExpectedRunView {
     }
 }
 
+/// The imaging folder's space against what the plan expects to need.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DiskView {
+    /// The bytes the expected runs need, when the exposure and the sizes are known.
     pub need_bytes: Option<u64>,
+    /// The bytes free in the imaging folder, when they can be read.
     pub free_bytes: Option<u64>,
 }
 
 /// Progress of the one plan, including its last ending until it is started again.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlanView {
+    /// The plan's state: `ready`, `waiting`, `running`, `paused`, `resting` or `ended`.
     pub state: &'static str,
+    /// Who started the plan: `page`, `mcp` or `plan`.
     pub by: Option<&'static str>,
+    /// Each target with its share and progress, in typed order.
     pub items: Vec<ItemView>,
+    /// The run the plan has started and not yet counted.
     pub current: Option<CurrentView>,
+    /// Where the plan leaves the telescope at its end.
     pub rest: RestView,
+    /// When the next run is due, while the plan waits for a target to rise.
     pub next: Option<NextView>,
+    /// The night the plan works within, when there is one.
     pub night: Option<NightView>,
+    /// The runs the rule expects from now to the night's end.
     pub expected: Vec<ExpectedRunView>,
+    /// The imaging folder's space against what the expected runs need.
     pub disk: DiskView,
+    /// The notes the plan has kept for the observer.
     pub alerts: Vec<Alert>,
+    /// What the plan is doing now, in words.
     pub message: String,
+    /// How the plan ended, once it has.
     pub ended: Option<Ended>,
+    /// Whether the plan rests the telescope at its end.
     pub rest_at_end: bool,
 }
 
@@ -582,6 +660,7 @@ impl Drop for Plan {
 }
 
 impl Plan {
+    /// A plan with no record on disk: it keeps nothing across a console restart.
     pub fn new(steps: Arc<dyn PlanSteps>, clock: Arc<dyn Clock>) -> Arc<Self> {
         Self::build(steps, clock, None)
     }
@@ -802,6 +881,7 @@ impl Plan {
         Ok(view)
     }
 
+    /// Whether the plan is waiting, running, paused or ending.
     pub fn active(&self) -> bool {
         self.inner
             .lock()
@@ -889,6 +969,7 @@ impl Plan {
         })
     }
 
+    /// The plan's progress, or `None` when none is set.
     pub fn view(&self) -> Option<PlanView> {
         self.inner
             .lock()

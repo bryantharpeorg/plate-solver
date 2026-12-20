@@ -10,28 +10,38 @@ use std::{
 use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::session::Clock;
 
+/// One imaging run the scripted parts will answer a start with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scripted {
     /// Stack from `lead_s` after the start for `stack_s`, then end with `subs`.
     Ends {
+        /// Seconds after the start at which stacking begins.
         lead_s: f64,
+        /// Seconds the run stacks for.
         stack_s: f64,
+        /// The ending reason the run reports.
         reason: &'static str,
+        /// How many subs the run has stacked when it ends.
         subs: u64,
+        /// Whether the run saved its stack.
         saved: bool,
     },
     /// Stack until stopped, with one sub per ten seconds of stacking.
     Stacks {
+        /// Seconds after the start at which stacking begins.
         lead_s: f64,
     },
+    /// A start the parts refuse with these words.
     Refused(String),
     /// `focus_pause` from `after_s`, its `pause_ends_at` 900 s on; stacking
     /// from `go_anyway` until `stop_run`.
     FocusPause {
+        /// Seconds after the start at which the focus pause begins.
         after_s: f64,
     },
     /// Stacking from 120 s, `paused_by_tracker` from `after_s` until `stop_run`.
     TrackerPause {
+        /// Seconds after the start at which the tracker pause begins.
         after_s: f64,
     },
 }
@@ -235,10 +245,12 @@ impl Script {
         })
     }
 
+    /// The scripted parts as the `PlanSteps` the plan takes.
     pub fn steps(self: &Arc<Self>) -> Arc<dyn PlanSteps> {
         self.clone()
     }
 
+    /// Make every later night refuse with these words.
     pub fn refuse_night(&self, words: &str) {
         self.inner.lock().unwrap().night = Err(words.into());
     }
@@ -252,10 +264,12 @@ impl Script {
             .insert(target.into(), spans.into());
     }
 
+    /// Set the words that say why a start is busy, or clear them.
     pub fn set_busy(&self, words: Option<&str>) {
         self.inner.lock().unwrap().busy = words.map(str::to_string);
     }
 
+    /// Queue a run for a later start to answer with.
     pub fn push(&self, run: Scripted) {
         self.inner.lock().unwrap().runs.push_back(run);
     }
@@ -267,14 +281,17 @@ impl Script {
         }
     }
 
+    /// Turn Track on or off, as the parts report it.
     pub fn set_track(&self, on: bool) {
         self.inner.lock().unwrap().track = on;
     }
 
+    /// Make every later rest fail with these words.
     pub fn fail_rest(&self, words: &str) {
         self.inner.lock().unwrap().rest_failure = Some(words.into());
     }
 
+    /// Make every later cooler-off fail with these words.
     pub fn fail_cooler(&self, words: &str) {
         self.inner.lock().unwrap().cooler_failure = Some(words.into());
     }
@@ -308,6 +325,7 @@ impl Script {
         self.inner.lock().unwrap().wind = Some(wind);
     }
 
+    /// The words of every call the plan has made, in order.
     pub fn calls(&self) -> Vec<String> {
         self.inner
             .lock()
@@ -318,6 +336,7 @@ impl Script {
             .collect()
     }
 
+    /// Every call the plan has made, in order, with its console time.
     pub fn timed_calls(&self) -> Vec<(f64, String)> {
         self.inner.lock().unwrap().calls.clone()
     }
