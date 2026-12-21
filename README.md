@@ -76,8 +76,9 @@ Working at one telescope, and looking for feedback.
   guide scope and a ZWO ASI071MC Pro imaging camera
   ([known-good configurations](docs/hardware.md)).
 - **Simulator and CI only, so far:** the imaging plan, which works through a list of targets in
-  one night, and everything else merged since 12 December, when the telescope's computer last
-  took a new build.
+  one night, and everything else merged since 12 December. The telescope's computer took a new
+  build on 20 December, with the imaging plan in it, and that build has not had a night under
+  the sky.
 - **Designed, not built:** a hands-free [voice mode](docs/voice/README.md).
 
 If you use Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on your
@@ -108,7 +109,7 @@ written up.
 - **One telescope.** Everything above is one 400P. Other Sky-Watcher alt-az GoTo mounts should
   work and are untested. Equatorial mounts are not supported.
 - **Track wobbles after a target crosses due south.** Found on 15 December. A fix was merged
-  on 20 December and has not been to the telescope.
+  on 20 December. It is on the telescope's computer and has not been tried under the sky.
 - **The imaging plan has not run under the sky.** Each run on the nights above was started by
   hand or by an AI assistant, one at a time.
 - **Calibration frames are fussy.** The dark check has read amp glow, and a capped camera, as
