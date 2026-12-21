@@ -10,6 +10,11 @@
 | [Safety and security](safety-and-security.md) | What stops the mount, what doesn't yet, and what is exposed on the network. |
 | [First light](field/2026-11-13-first-light.md) | The field report from the rig's first nights under the sky, 12 to 14 November 2026. |
 | [The first Track](field/2026-11-20-driveway-track.md) | The field report from 20 November 2026: Track, the finder's solve rate, and the network and power problems. |
+| [The Raspberry Pi 5's first night](field/2026-11-26-raspberry-pi-5-first-night.md) | 26 November 2026: GoTo, Track, the first imaging solve and four live stacks of M42, and an imaging run that never got going. |
+| [Planets, pushes and a paired phone](field/2026-11-29-planets-pushes-and-a-paired-phone.md) | 29 November 2026: Saturn by name, a push by hand followed, a paired phone, and the fixes from the 26th re-tested. |
+| [The first whole imaging runs](field/2026-12-07-first-whole-imaging-runs.md) | 7 December 2026: two runs from GoTo to a saved stack, a reducer on the finder camera, and a coma corrector that came off again. |
+| [The two-hour run](field/2026-12-15-the-two-hour-run.md) | 15 December 2026: M42 for 2 h 20 min on its own clock, four other targets stacked, and Track's wobble after due south. |
+| [A crash test and a narrowband night](field/2026-12-19-crash-test-and-a-narrowband-night.md) | 19 December 2026: the scope node killed in the middle of a move, then five targets through a narrowband filter. |
 | [A tour of the console page](console-tour.md) | Every view and control of the web page. |
 | [The plate solver](solver.md) | The solver on its own: the command-line example, building pattern databases, and the comparison with cedar. |
 
