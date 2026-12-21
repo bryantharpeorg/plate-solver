@@ -1,6 +1,6 @@
 # Plate Solver — Reference Documentation
 
-This folder documents the three reference codebases in `reference-solutions/` to a
+This folder documents three reference codebases, two of them copied in `reference-solutions/`, to a
 level of detail sufficient to **re-implement the entire system from these documents
 alone**. Every algorithm, formula, magic constant, data layout and design decision
 relevant to (a) detecting stars in an image and (b) identifying where in the sky that
@@ -38,7 +38,7 @@ The pipeline has two halves:
 
 | Folder | Language | Role | Lineage |
 |---|---|---|---|
-| `tetra3/` | Python | **Original** plate solver (star detection + DB generation + solving). Built by ESA (Gustav Pettersson), itself a rewrite of MIT/Brown's *Tetra*. | The ancestor. |
+| `tetra3/` | Python | **Original** plate solver (star detection + DB generation + solving). Built by ESA (Gustav Pettersson), itself a rewrite of MIT/Brown's *Tetra*. | The ancestor. No longer copied here ([why](../README.md)). |
 | `cedar-solve/` | Python | **Evolution of tetra3** by Steven Rosenthal. Same package name (`tetra3`), same core algorithm, but a re-engineered database generator (lattice fields), a smarter solver (breadth-first search, timeouts, status codes, 16-bit hash pre-filter), and an integration hook for Cedar Detect. | Fork/superset of tetra3. |
 | `cedar-detect/` | Rust | **High-performance star detector only.** Replaces tetra3's Python `get_centroids_from_image` with a fast, robust Rust implementation exposed over gRPC. Does *not* do plate solving. | Companion to cedar-solve. |
 

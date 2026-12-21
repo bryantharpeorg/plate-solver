@@ -11,7 +11,7 @@ protects you and what does not.
 | An MCP client calls `stop` or `stop_all` | The same stop. These tools are accepted before any other check. |
 | Anything calls `POST /api/stop` | The same stop. It takes any origin and no body, so a phone or a script can always reach it. |
 | The console goes quiet for one second (it crashes, Wi-Fi drops, the laptop sleeps) | The scope node's watchdog stops both axes. It then refuses moves until the console's heartbeat returns. A returning heartbeat never resumes a move. |
-| The node is stopped or restarted, the Pi reboots or shuts down, or Ctrl-C (SIGTERM or SIGINT) | The node refuses new moves, stops both axes and waits up to 8 s for the mount to confirm, then exits. Its last log line says whether the mount confirmed the stop. |
+| The node is stopped or restarted, the Raspberry Pi reboots or shuts down, or Ctrl-C (SIGTERM or SIGINT) | The node refuses new moves, stops both axes and waits up to 8 s for the mount to confirm, then exits. Its last log line says whether the mount confirmed the stop. |
 | A move fails at the mount | The node stops both axes. |
 | Track hits the Sun guard, the minimum altitude or a lost link | Track ends, the mount stops, and the page says why. |
 
@@ -40,7 +40,7 @@ Ctrl-C, the node stops the mount before it exits:
 - The unit in the [scope node manual](guide/scope-node.md#4-run-it-as-a-service) sets
   `TimeoutStopSec=10`, so systemd gives the node its 8 s and then 2 s more.
 
-A crash, `kill -9` or a power cut to the Pi still ends the node without a stop. The watchdog
+A crash, `kill -9` or a power cut to the Raspberry Pi still ends the node without a stop. The watchdog
 lives inside the node, so it goes with it. A GoTo leg already sent runs to its end, and a rate
 move carries on. So:
 
@@ -103,13 +103,13 @@ the cooler are off, and the telescope was not moved. Cap the tube before sunrise
   console stores its copy
   in its session file, written with mode `0600`, and never returns it over the API.
 - On the Pi 5 rig the node listens on localhost only and the console reaches it there, so the
-  token never leaves the Pi.
+  token never leaves the Raspberry Pi.
 
 **INDI has no authentication.**
 
 - `indiserver` listens on port 7624 on all interfaces by default. Anyone who can reach it can
   drive the imaging camera.
-- The scope node only needs it on localhost. Firewall port 7624, or keep the Pi on a trusted
+- The scope node only needs it on localhost. Firewall port 7624, or keep the Raspberry Pi on a trusted
   network.
 
 ## Data and the internet

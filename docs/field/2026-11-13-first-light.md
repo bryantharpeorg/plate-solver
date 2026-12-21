@@ -64,5 +64,4 @@ of 255, the noise estimate collapsed, about 200 false stars were detected and no
 | After the mount was switched off and on, the scope node did not set up the motor board again. | Spec 024 (mount link recovery) landed. Not yet re-tested on the mount. |
 | The Pi logged an invalid motor-controller reply every few minutes. | Specs 024 and 039 changed how replies are retried and read. Not yet re-tested on the mount. |
 | Under a dark sky, short exposures detect noise as stars; saturated bright stars fail the detector's peak test, so the aim-point tap cannot snap to them. | Open. The workaround is the longer exposure above, and setting the aim point from the solved position. |
-| The first SD card died after a hard power cut. | A practice, not a fix: shut the Pi down before cutting its power. |
 | The mount's encoders looked to be on, which the pointing model does not expect. | Unconfirmed. |
