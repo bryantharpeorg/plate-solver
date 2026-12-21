@@ -18,15 +18,19 @@ route, setting, file format and MCP tool.
 
 ## Build it
 
-You need Rust 1.96 or later and `protoc`, as in the [quick start](quick-start.md#before-you-start).
+You need Rust 1.96 or later, `protoc` and Node, as in the
+[quick start](quick-start.md#before-you-start). Build the page, then the console:
 
 ```sh
+(cd crates/finder/web && npm ci && npm run build)
 cargo build --release -p finder
 ./target/release/finder --help
 ```
 
-**The page is embedded.** The binary is self-contained, apart from the pattern database, the
-sample frames and, for imaging, ASTAP.
+**The page is embedded, if it was built first.** A release build takes the page's build from
+`crates/finder/web/dist`, which is not committed. The binary is then self-contained, apart from
+the pattern database, the sample frames and, for imaging, ASTAP. A console built without the
+page serves the API and MCP but no page, and says so when it starts.
 
 **Default paths are relative.** `--db` and `--samples` point into `reference-solutions/`, so
 either run from the repository root or pass both paths.
@@ -40,7 +44,7 @@ WSL2 and on a Raspberry Pi 5. It needs nothing Windows-specific.
 |---|---|---|
 | `--listen ADDR` | `127.0.0.1:8080` | Where the page, API and `/mcp` listen. `0.0.0.0:8080` opens them to your network; read [network exposure](../safety-and-security.md#network-exposure) first. |
 | `--db PATH` | cedar's 10–30° database in `reference-solutions/` | A pattern database for finder frames. Give it once for each database; the console uses the one that fits the field. One of them must cover your finder camera's field. |
-| `--samples DIR` | cedar's sample frames | Frames offered on the start screen. |
+| `--samples DIR` | cedar's sample frames | Frames offered on the Tools page, under Testing. |
 | `--state DIR` | `$XDG_STATE_HOME/finder` or `~/.local/state/finder` | The session (site, pairing, pointing model, settings) and recordings. |
 | `--imaging-dir DIR` | `imaging/` inside the state folder | Imaging frames, runs, stacks and calibration masters. |
 | `--astap PROGRAM` | none | ASTAP's command-line program, the imaging solver. Needs `--astap-db-name`. Not with `--simulate`, which brings its own solver. |

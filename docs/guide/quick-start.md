@@ -16,10 +16,8 @@ You need:
   - Debian or Ubuntu: `sudo apt install protobuf-compiler`. If the build can't find
     `google/protobuf/duration.proto`, also install `libprotobuf-dev`.
   - macOS: `brew install protobuf`.
+- **Node**, to build the console's web page once. CI uses Node 22.
 - **Git**, to clone the repository.
-
-You do **not** need Node: the web page is built and committed, and it is embedded in the
-binary.
 
 ```sh
 git clone --depth 1 https://github.com/bryantharpeorg/plate-solver.git
@@ -27,6 +25,17 @@ cd plate-solver
 ```
 
 `--depth 1` skips the repository's history, which you don't need to try it.
+
+**Build the page first.** The console's web page is built with Node, and its build is not
+committed. A release build of the console embeds it, so build the page before the console:
+
+```sh
+(cd crates/finder/web && npm ci && npm run build)
+```
+
+A console built without the page still runs and serves the API, but it serves no page and says
+so when it starts. Build the page and run the console again; cargo rebuilds it with the page
+in.
 
 Run every command below from the repository root. The console's default pattern database and
 sample frames are found by relative paths, so run it from the root or pass `--db` and

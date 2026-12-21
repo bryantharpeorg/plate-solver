@@ -2,143 +2,196 @@
 
 [![ci](https://github.com/bryantharpeorg/plate-solver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bryantharpeorg/plate-solver/actions/workflows/ci.yml)
 
-An electronic finder, GoTo and imaging controller for an alt-az GoTo telescope, built around a
-fast star-field plate solver written in Rust.
+A home-built electronic finder, GoTo and imaging controller for an alt-az GoTo telescope, built
+around a fast star-field plate solver written in Rust.
 
-A small camera on the finder scope takes a frame every second or so. Each frame is
-plate-solved to the telescope's actual pointing, with no star alignment and no prior hint, in
-a few milliseconds. From that the system:
+A small finder camera rides on the telescope and takes a frame every second or so. Each frame
+is plate-solved to where the telescope is really pointing, with no star alignment and no prior
+hint, as fast as the frames arrive. Everything else follows from that. The system:
 
 - tells you which way to push the telescope;
 - drives the mount to a target and corrects until it is there;
 - tracks the target;
 - runs an imaging camera at the focuser: focus, darks and flats, a live stack that follows the
-  field's rotation, and one-button imaging runs.
+  field's rotation, and imaging runs that go from a chosen target to a saved stack by
+  themselves.
 
 You use it from a web page on a phone or laptop, or an AI assistant uses it over MCP.
 
 <p align="center">
-  <img src="docs/images/console-day.png" alt="The console in day mode on a laptop: the target M42, on target after one correction, Track on at 6 arcseconds RMS, and the solved field in Orion" width="68%">
+  <img src="docs/images/m42-2026-12.jpg" alt="The Orion Nebula, M42: pink and grey nebulosity around the Trapezium stars, with dark dust lanes" width="92%">
+</p>
+
+*The Orion Nebula from a driveway in town, 15 and 19 December 2026: 1,040 five-second subs for
+colour and 366 subs of 12.5 s through a narrowband filter, 2 h 43 min in all. The console took,
+solved and saved the subs. The picture was finished afterwards in Siril and GraXpert.*
+
+<p align="center">
+  <img src="docs/images/console-day.png" alt="The console's Observe page in day mode on a laptop: the target M42, on target after one correction, Track on, and the solved field in Orion with Alnilam, Alnitak and Rigel named" width="68%">
   <img src="docs/images/console-phone-night.png" alt="The same view on a phone in night mode, red on black" width="22%">
 </p>
 
-*The console on the simulator, tracking M42 after an AI assistant sent it there over MCP
-([the session](#use-it-with-an-ai-assistant)). Left, a laptop in day mode; right, a phone in night
+*The console on the simulator, tracking M42. Left, a laptop in day mode; right, a phone in night
 mode.*
+
+I use it on a 16-inch Dobsonian in a driveway in town, and it has taken that telescope from
+"which way do I push?" in November to imaging runs through the night in December
+([field notes](#field-notes)). It is one person's rig, not a product, and this page tries to be
+plain about what works, what has only run on the simulator, and what went wrong.
 
 Its plate solver re-implements [cedar-detect](https://github.com/smroid/cedar-detect) and
 [cedar-solve](https://github.com/smroid/cedar-solve), the star detector and solver behind the
 [Cedar](https://github.com/smroid/cedar-server) electronic finder, which build in turn on ESA's
 [tetra3](https://github.com/esa/tetra3). Their authors deserve the credit for those algorithms
 ([prior work](#prior-work)). The rest is this project's own: the scope node, the pointing
-model, GoTo and tracking, the imaging side, the page and the MCP server.
+model, GoTo and tracking, the imaging side, the page and the MCP server. Since late October
+most of the code has been written by AI coding agents, from specifications I review
+([how this repository is built](#how-this-repository-is-built)).
 
-## Status
+## A night with it
+
+1. **Roll the telescope out and switch it on.** There is no star alignment. The first frame the
+   finder camera solves is the first sync, and the Start page's setup checklist walks through
+   the rest: site, focus, a second sync a quarter turn away, and lining the two cameras up.
+2. **Pick a target and press GoTo.** The mount slews, the next frames are solved, and GoTo
+   corrects until it is within 60″.
+3. **Track.** Rates come from the pointing model, and live solves correct them. Push the
+   telescope by hand and Track follows the push instead of fighting it.
+4. **Start an imaging run.** The console checks focus, centres the target on the imaging
+   camera's sensor from a plate solve of its own frame, and stacks subs. Each sub is solved and
+   derotated, because an alt-az mount turns the field. The run ends at the time or the count
+   you gave it and saves the stack.
+5. **Go indoors.** Watch from the phone, or let an AI assistant mind the night over MCP. One
+   Stop ends everything, from any device.
+
+## Where it stands
 
 Working at one telescope, and looking for feedback.
 
-- **Proven at the telescope on a Raspberry Pi 3B+:** the live finder, push-to and powered
-  moves on the mount's own motors, on a Sky-Watcher 400P (16-inch) GoTo Dobsonian, with an
-  Arducam OV5647 finder camera, 12 to 14 November 2026
-  ([field report](docs/field/2026-11-13-first-light.md)). Track was used on a later night,
-  20 November, for about 13 minutes at 14–24″ RMS ([field report](docs/field/2026-11-20-driveway-track.md)).
-- **Proven at the telescope on the Raspberry Pi 5 rig:** on 26 November the console and the
-  scope node both ran on one Pi 5 on the telescope, with a ZWO ASI120MM Mini finder camera
-  behind a 40 mm guide scope. GoTo finished 35″ and 39″ from its targets, Track held M45 to
-  about 10″ RMS, and a ZWO ASI071MC Pro imaging camera was focused, solved by ASTAP and
-  live-stacked on M42, up to 201 subs of 5 s
-  ([known-good configurations](docs/hardware.md#raspberry-pi-5-rig)).
-- **Simulator and CI only:** a whole imaging run, which failed at its focus pause both times
-  that night (fixed since), and everything built after that night: the nudge arrows, a paired
-  phone, centring from an imaging solve, preview frames, a stack that stops at a count, and
-  planets.
+- **Used at the telescope:** the live chart, push-to, GoTo, Track, planets by name, the nudge
+  arrows, a paired phone, focus for both cameras, centring from an imaging solve, live stacks
+  and whole imaging runs, on a Sky-Watcher 400P (16-inch) GoTo Dobsonian. The first nights ran
+  a Raspberry Pi 3B+ with an Arducam OV5647 finder camera; since 26 November a Raspberry Pi 5
+  on the telescope runs both programs, with a ZWO ASI120MM Mini finder camera behind a 40 mm
+  guide scope and a ZWO ASI071MC Pro imaging camera
+  ([known-good configurations](docs/hardware.md)).
+- **Simulator and CI only, so far:** the imaging plan, which works through a list of targets in
+  one night, and everything else merged since 12 December, when the telescope's computer last
+  took a new build.
 - **Designed, not built:** a hands-free [voice mode](docs/voice/README.md).
 
-[Known-good configurations](docs/hardware.md) has the details and the limits. If you use
-Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on your hardware
-([feedback](#feedback-wanted)).
+If you use Cedar, tetra3 or a SynScan mount, I'd especially like to hear how this works on your
+hardware ([feedback](#feedback-wanted)).
 
-## What it does
+## Field notes
 
-- **Plate solving.** It gives cedar's answers on cedar's reference frames, and solves about 4×
-  faster as a frame stream ([the solver](docs/solver.md)). The console can hold several
-  pattern databases and uses the one that fits the finder's field.
-- **Live finder.** The chart updates with every frame. It shows where the telescope points,
-  the matched stars as proof, what's in the field and what to look at next. The finder camera
-  can be a Raspberry Pi camera module or a mono INDI camera.
-- **Push-to.** "Turn right 2.7°, tilt down 1.4°" to any of 13,000 objects from OpenNGC, or to
-  a planet by name.
-- **GoTo with no alignment.** Every solve taken while the mount is still is a sync, and a
-  pointing model is fitted from them.
-  GoTo corrects from fresh solves until it is within 60″.
-- **Tracking.** Rates come from the pointing model, and live solves correct them. A push by
-  hand is followed, not fought. A planet is followed as it moves against the stars.
-- **Nudge arrows.** Fine (30″) or coarse (4′) steps up, down, left or right, as the mount, the
-  finder frame or the imaging frame sees them.
-- **Imaging.** Any INDI camera. Each frame is saved as FITS, and ASTAP solves the subs and any
-  frame you ask about. The page offers:
-  - a focus aid for either camera, and preview frames, shown and never saved, for focusing or
-    framing by eye;
-  - centring from an imaging solve: the target, or a point you tap on the solved frame;
-  - a calibration library;
-  - a live stack that is derotated sub by sub, and can stop itself after a set number of subs.
+Every night so far has been on the one telescope, one of them at a dark site and the rest in
+town, mostly on a sloping driveway.
 
-  Tracking can be steered from the subs. One button, or one MCP tool, runs the whole sequence.
-- **Phones.** With the console on the network, a phone pairs once with the console token, and
-  its browser keeps the pairing.
-- **Safety built in.** One Stop for everything. A watchdog stops the mount when the console goes
-  quiet. Guards cover the Sun, altitude, cable wind and axis range.
-  [Safety and security](docs/safety-and-security.md) also lists what isn't covered yet.
-- **Night mode.** Red on black and dim, with no white flashes.
-- **MCP.** 54 tools let an AI assistant observe and steer through the same guards as the page.
+| When | What worked | What bit |
+|---|---|---|
+| 12–14 Nov | First light, in town and then at a dark site. Live solving, push-to by the page's guidance to the Double Cluster, the Pleiades, M42 and NGC 253, and the first powered moves: eight test moves of up to 1°, each stopping within about 17″ of its target. | The finder camera sat about 79° rotated in its holder, so the chart was sideways to the sky. |
+| 20 Nov | The first Track: about 13 minutes, the console's own tracking reading between 14″ and 24″. | From the driveway the scope node's computer could not join the house Wi-Fi, so the night ran on a phone hotspot. The memory card had died earlier that day. |
+| 26 Nov | A new rig, with both programs on a Raspberry Pi 5 on the telescope. GoTo finished 35″ and 39″ from M45 and M42, and M42 got its first live stacks, the longest 201 of 206 five-second subs. | Both tries at a whole imaging run died at the focus pause. A GoTo after the second sync landed 5° off. |
+| 29 Nov | Saturn by name, held for ten minutes. A push by hand followed, not fought. 157 of 157 subs stacked on M42 while the subs steered the tracking. | The imaging run died at its focus check again. GoTo corrections stopped working for a while: a wheel had snagged after the telescope was moved. |
+| 7 Dec | The first whole imaging runs: 20 of 20 subs on M77, then 86 on M42 with none dropped. With the finder camera lined up on the imaging camera, four GoTos in a row finished 58″, 39″, 16″ and 11″ out, each after one correction. | A coma corrector at the wrong spacing turned the stars into comets and nothing would plate-solve. With it off, the next frame solved in 281 ms. Later, Track quit in the middle of a stack without a word, and the stack ran on untracked for four minutes. |
+| 15 Dec | The two-hour run. M42 for 2 h 20 min on the run's own timer, 1,194 of 1,194 five-second subs stacked (1 h 40 min of light), with no hand at the telescope. Of 24 planned checks, 15 passed, none failed and 7 were not run. | The first start quit before its first sub, saying the telescope had been pushed. Nobody is known to have touched it. Track wobbled 30″ to 80″ off on all three targets that crossed due south. At 3:24 AM a Windows update restarted the laptop minding the night. The telescope's own computer finished the run alone and then, with nobody left to turn Track off, followed the target down to the 15° altitude limit at about 6:14 AM, where the guard stopped it. |
+| 19 Dec | A crash test: the scope node was killed four seconds into a move, restarted in 1.1 s, and its watchdog stopped both axes 2.6 s after the kill. Then a cooled, narrowband night on five targets, among them the Pacman nebula (223 of 229 subs stacked) and M42 (412 of 441). | One run ended itself 1.47° off its target, and the cause is not known. One framing of the Soul nebula turned out to hold no nebula. By morning the secondary mirror had dewed over, the power station had switched its 12 V output off, the camera's cooler read −24 °C against a −10 °C set point while the console still called it ready, and the dark check kept refusing a capped camera. That last one is probably this project's bug. |
+
+The nights up to 20 November have full reports: [first light](docs/field/2026-11-13-first-light.md)
+and [the first Track](docs/field/2026-11-20-driveway-track.md). The later nights are summarised
+here from the night logs, and their reports go into [`docs/field/`](docs/field/) as they are
+written up.
+
+### What is still rough
+
+- **One telescope.** Everything above is one 400P. Other Sky-Watcher alt-az GoTo mounts should
+  work and are untested. Equatorial mounts are not supported.
+- **Track wobbles after a target crosses due south.** Found on 15 December. A fix was merged
+  on 20 December and has not been to the telescope.
+- **The imaging plan has not run under the sky.** Each run on the nights above was started by
+  hand or by an AI assistant, one at a time.
+- **Calibration frames are fussy.** The dark check has read amp glow, and a capped camera, as
+  light.
+- **The frame is small.** About 45′ × 30′ on this telescope, so the big nebulae get their cores
+  only. There are no mosaics.
+- **Finished pictures are made elsewhere.** The console saves each stack as FITS with a
+  quick-look picture. The finished pictures from these nights were processed afterwards in
+  Siril and GraXpert.
+- **Setting up the telescope's computer is by hand.** There is no install or deploy tooling in
+  this repository, and nothing shuts it down cleanly when the power goes.
+- **Some of the deeper pages still describe the rig as it was in late November.** They are
+  being brought up to date.
 
 ## How it fits together
 
 Two programs run at night:
 
-- **`scope-node`** runs on a Raspberry Pi riding on the telescope. It captures finder frames and
-  finds their stars, drives the mount's two axes over USB serial, and relays the imaging
-  camera's frames through INDI.
+- **`scope-node`** runs on a Raspberry Pi riding on the telescope. It captures finder-camera
+  frames and finds their stars, drives the mount's two axes over USB serial, and relays the
+  imaging camera's frames through INDI.
 - **`finder`** (the console) solves, keeps the pointing model, plans GoTo, runs Track, and
   saves, solves and stacks imaging frames. It serves the page and MCP. It runs on a laptop
-  beside the telescope, or on the same Pi as the node.
+  beside the telescope, or on the same Raspberry Pi as the scope node.
 
-On the Pi 5 rig both programs run on the telescope, and full imaging frames stay on the Pi. A
+```mermaid
+flowchart LR
+  FC["Finder camera"] --> SN
+  IC["Imaging camera (INDI)"] --> SN
+  SN["scope-node, on the telescope"] -->|axis moves| MO["Mount motors"]
+  SN <-->|"star lists, frames, heartbeats"| C["finder, the console"]
+  C -->|"imaging solves"| A["ASTAP"]
+  B["Browser: phone or laptop"] --> C
+  M["AI assistant over MCP"] --> C
+```
+
+On the current rig both programs run on the telescope, and full imaging frames stay there. A
 laptop reaches the console over an SSH tunnel, and a paired phone over the network.
-[Architecture](docs/architecture.md) has the diagrams and the data flows.
+[Architecture](docs/architecture.md) has the full diagrams and the data flows.
 
-## Get started
+## Try it without a telescope
 
-You need Rust 1.96 or later and `protoc` (Debian/Ubuntu: `sudo apt install protobuf-compiler`).
-Run everything from the repository root. To try it, a shallow clone is enough:
+You need Rust 1.96 or later, `protoc` (Debian/Ubuntu: `sudo apt install protobuf-compiler`) and
+Node, which builds the console's page. CI uses Node 22. Run everything from the repository root.
+A shallow clone is enough:
 
 ```sh
 git clone --depth 1 https://github.com/bryantharpeorg/plate-solver.git
 cd plate-solver
 ```
 
-**Solve sample frames** in the console, then open <http://127.0.0.1:8080>:
+**Build the page once.** Its build is not committed, and a console built without it serves the
+API but no page:
 
 ```sh
-cargo run --release -p finder
+(cd crates/finder/web && npm ci && npm run build)
 ```
 
-**Run a whole simulated telescope**, with a finder camera, mount and imaging camera:
+**Run a whole simulated telescope**, with a finder camera, a mount and an imaging camera, then
+open <http://127.0.0.1:8080>:
 
 ```sh
 cargo run --release -p finder -- --simulate --sim-start 2026-01-16T02:00:00Z
 ```
 
-**Solve one image from the command line:**
+The first build takes a while. On the Start page choose an imaging session and give the
+simulator's site, latitude 40 and longitude −75. The setup checklist takes it from there, and
+the [quick start](docs/guide/quick-start.md) walks through a GoTo, Track and an imaging run.
+
+**Solve sample frames** without the simulator, on the Tools page,
+<http://127.0.0.1:8080/tools>:
+
+```sh
+cargo run --release -p finder
+```
+
+**Solve one image from the command line.** This needs no page:
 
 ```sh
 cargo run --release -p plate-solver --example solve_image -- \
     --db reference-solutions/cedar-solve/tetra3/data/default_database.npz \
     reference-solutions/cedar-solve/examples/data/medium_fov/orion_belt.jpg
 ```
-
-The [quick start](docs/guide/quick-start.md) walks through all three, including a GoTo and an
-imaging run on the simulator.
 
 ### Use it with an AI assistant
 
@@ -199,14 +252,51 @@ Here is a session with the simulated telescope. The tool calls and replies are r
   or press Stop on the page, to end it.
 ```
 
+## What it does
+
+- **Plate solving.** It gives cedar's answers on cedar's reference frames, and in the
+  repository's own benchmark it takes about half the time on the median frame
+  ([the solver](docs/solver.md)). The console can hold several pattern databases and uses the
+  one that fits the finder camera's field.
+- **A live chart.** It updates with every frame and shows where the telescope points, the
+  matched stars as proof, what's in the field and what to look at next. The finder camera can
+  be a Raspberry Pi camera module or a mono INDI camera.
+- **Push-to.** "Turn right 2.7°, tilt down 1.4°" to any of 13,000 objects from OpenNGC, or to
+  a planet by name.
+- **GoTo with no alignment.** Every solve taken while the mount is still is a sync, and a
+  pointing model is fitted from them. GoTo corrects from fresh solves until it is within 60″.
+- **Tracking.** Rates come from the pointing model, and live solves correct them. A push by
+  hand is followed, not fought. A planet is followed as it moves against the stars.
+- **Nudge arrows.** Fine (30″) or coarse (4′) steps up, down, left or right, as the mount, the
+  finder camera's frame or the imaging camera's frame sees them.
+- **Imaging.** Any INDI camera that delivers FITS should work, and one has been tested. Each
+  frame is saved as FITS, and ASTAP solves the subs and any frame you ask about. The page
+  offers:
+  - a focus aid for either camera, and preview frames, shown and never saved, for focusing or
+    framing by eye;
+  - centring from an imaging solve: the target, or a point you tap on the solved frame;
+  - a calibration library of darks and flats;
+  - a live stack that is derotated sub by sub, and can stop itself after a set number of subs;
+  - an imaging run, which does the whole sequence for one target, with tracking steered from
+    the subs;
+  - an imaging plan, which holds a night's targets and starts one run at a time: of the targets
+    up now, the one that sets soonest.
+- **Phones.** With the console on the network, a phone pairs once with the console token, and
+  its browser keeps the pairing.
+- **Safety built in.** One Stop for everything. A watchdog stops the mount when the console goes
+  quiet. Guards cover the Sun, altitude, cable wind and axis range.
+  [Safety and security](docs/safety-and-security.md) also lists what isn't covered yet.
+- **Night mode.** Red on black and dim, with no white flashes.
+- **MCP.** 54 tools let an AI assistant observe and steer through the same guards as the page.
+
 ## Build one
 
 [Parts lists](docs/parts-list.md) has what to buy, rough prices, and how the parts go together.
 
 | Build | For | Status | Parts, about |
 |---|---|---|---|
-| Budget | The live finder, push-to, GoTo and Track, for visual observing: a Pi 3B+, a small camera with a 16 mm lens, and a USB cable to the mount | Proven at the telescope, except GoTo | $255–320 |
-| Imaging | Everything above, plus a cooled imaging camera, a live stack and imaging runs, on a Pi 5 with an SSD and a UPS board, and a finder camera behind a guide scope | Used at the telescope since 26 November, GoTo included; no whole imaging run there yet | $1,770–2,060 |
+| Budget | The live chart, push-to, GoTo and Track, for visual observing: a Raspberry Pi 3B+, a small camera with a 16 mm lens, and a USB cable to the mount | Used at the telescope, except GoTo | $255–320 |
+| Imaging | Everything above, plus a cooled imaging camera, live stacks and imaging runs, on a Raspberry Pi 5 with an SSD and a UPS board, and a finder camera behind a guide scope | Used at the telescope since 26 November, with whole imaging runs since 7 December | $1,770–2,060 |
 
 Both builds need a Sky-Watcher alt-az GoTo mount. Equatorial mounts are not supported yet.
 
@@ -219,13 +309,14 @@ Both builds need a Sky-Watcher alt-az GoTo mount. Equatorial mounts are not supp
 | [Scope node manual](docs/guide/scope-node.md) | Putting the scope node on a Raspberry Pi. |
 | [First night at the telescope](docs/guide/first-night.md) | The order of checks, and troubleshooting. |
 | [A tour of the console page](docs/console-tour.md) | Every view and control. |
-| [Architecture](docs/architecture.md) | The pieces, the links and the Pi 5 rig. |
+| [Architecture](docs/architecture.md) | The pieces, the links and the Raspberry Pi 5 rig. |
 | [Parts lists](docs/parts-list.md) | What to buy for a budget build or an imaging build, and how it goes together. |
 | [Known-good configurations](docs/hardware.md) | Hardware that has run, its limits, and what else should work. |
 | [Safety and security](docs/safety-and-security.md) | What stops the mount, and what is exposed on the network. |
 | [The plate solver](docs/solver.md) | The command-line solver, pattern databases, and the comparison with cedar. |
-| [First light](docs/field/2026-11-13-first-light.md) | The field report behind the "proven at the telescope" list. |
-| [The first Track](docs/field/2026-11-20-driveway-track.md) | The field report from 20 November: Track, the finder's solve rate, and the network and power problems. |
+| [Glossary](GLOSSARY.md) | The project's words: sync, aim point, sub, stack, imaging run, imaging plan. |
+| [First light](docs/field/2026-11-13-first-light.md) | The field report from 12 to 14 November. |
+| [The first Track](docs/field/2026-11-20-driveway-track.md) | The field report from 20 November: Track, the solve rate, and the network and power problems. |
 
 [`docs/README.md`](docs/README.md) indexes everything else: the crate references, decisions,
 research and specifications.
@@ -242,24 +333,25 @@ Here is what backs it up, and where the gaps are.
 - A canary job then re-injects past bugs and nudges the goldens, to prove that gate still fails
   when it should. See [how correctness is checked](docs/solver.md#how-correctness-is-checked).
 
-**Every change passes required checks before it merges.** There are 14:
+**Every change passes required checks before it merges.** There are 13 on every pull request:
 
 - a change-detection job, and a manual brake (the `hold:human` label);
 - formatting, Clippy with warnings as errors, and rustdoc;
 - the minimum Rust version;
 - unused dependencies;
 - `cargo-deny` for advisories, licenses, banned crates and sources;
+- a software bill of materials for the workspace and the page;
 - a secret scan of every committed file;
 - the parity gate and its canary;
-- the page's checks: types, unit tests, the committed build matching its source, and browser
-  tests against the release binary, including night-mode pixel checks;
-- the full Rust test suite, on every pull request and again in the merge queue.
+- the page's checks: types, formatting, unit tests, and browser tests against the release
+  binary, including night-mode pixel checks.
 
-[`ENVIRONMENT.md`](ENVIRONMENT.md) says exactly what is enforced.
+The merge queue requires two more, lint and the full Rust test suite, which run on the pull
+request and again on the queued commit.
 
-**The tests:**
+**The tests,** counted in the source:
 
-- about 1,400 Rust tests, about 590 page unit and component tests, and about 30 browser
+- over 2,000 Rust tests, about 700 page unit and component tests, and about 70 browser
   end-to-end tests;
 - end-to-end tests that drive the console's API against the simulator, through GoTo, tracking,
   Stop, imaging and MCP;
@@ -270,27 +362,34 @@ Here is what backs it up, and where the gaps are.
 **What is not tested automatically:**
 
 - No real mount or camera runs in CI. Hardware results come from bench and field nights, logged
-  in [known-good configurations](docs/hardware.md) and the field reports
-  ([first light](docs/field/2026-11-13-first-light.md), [the first Track](docs/field/2026-11-20-driveway-track.md)).
+  in [known-good configurations](docs/hardware.md), the field reports and the
+  [field notes](#field-notes) above.
 - The node stops the mount when it is stopped or shut down, but a crash or a power cut still
   ends it without a stop ([safety](docs/safety-and-security.md#what-does-not-stop-the-mount-yet)).
+  On this rig the service restarts the node, and the restarted node's watchdog stopped the mount
+  in the one crash test so far.
 - The console asks other devices for a token but speaks plain HTTP, and no test pairs a phone
   over a real Wi-Fi. It listens only on localhost by default.
 
 ## How this repository is built
 
 Since late October 2026, most of the code has been written by AI coding agents, driven by an
-automated, spec-driven build system (configured by `ergane.yaml`).
+automated, spec-driven build system (configured by `ergane.yaml`). The build system itself is
+not in this repository.
 
 1. **Spec.** Each feature starts as a specification in `specs/NNN-name/`: a spec, a plan and a
    task list.
-2. **Review.** The maintainer reviews it and approves it in a pull request titled
-   `specs NNN: flip … to ready`.
+2. **Review.** The maintainer reviews it and approves it in a pull request that marks the spec
+   ready.
 3. **Build.** The system builds it one user story at a time. Each story lands as its own
    squash-merged pull request titled `NNN-name/usN`, through the same required checks and merge
    queue as everything else.
 4. **Ownership.** The maintainer owns the specs, the oracle files listed in
    [`.github/CODEOWNERS`](.github/CODEOWNERS), and the gates.
+
+An AI session also minds the builds between the maintainer's visits.
+[`operator/bounds.yaml`](operator/bounds.yaml) lists what it may do without asking, and
+everything else waits for a yes.
 
 Earlier work, from June to October 2026, used the specifications under `openspec/`, and agents
 directed by hand. The original v1 is kept at tag `v1-original`.
@@ -340,17 +439,20 @@ are trademarks of Steven Rosenthal, named here only to describe where this work 
 | `crates/plate-solver` | The solver (`solve_from_centroids`, `solve_from_image`) and the `solve_image` example. |
 | `crates/grpc-service` | The `PlateSolver` gRPC service, as a library. |
 | `crates/scope-link` | The protocol between the console and the scope node, its token check and its clock mapping. |
-| `crates/scope-node` | The program on the telescope's Pi: finder camera, mount link and watchdog, imaging relay through INDI. |
+| `crates/scope-node` | The program on the telescope: finder camera, mount link and watchdog, imaging relay through INDI. |
 | `crates/simulator` | The simulated finder camera, mount and imaging camera behind `finder --simulate`. |
-| `crates/finder` | The console: web server, embedded React page (`web/`), API, MCP, pointing model, GoTo, Track and imaging. |
+| `crates/finder` | The console: web server, React page (`web/`), API, MCP, pointing model, GoTo, Track and imaging. |
+| `docs/` | Guides, architecture, decisions (`adr/`), field reports (`field/`), research and design notes. Start at [`docs/README.md`](docs/README.md). |
 | `specs/` | One specification per feature from 012 on, which the build system builds from. |
-| `openspec/` | The first-generation specifications, PRD and project conventions. |
-| `docs/` | Guides, architecture, decisions (`adr/`), field reports (`field/`), research and CI reports. Start at [`docs/README.md`](docs/README.md). |
+| `openspec/` | The first-generation specifications, kept as history. `specs/` replaced them. |
 | `fixtures/` | Recorded captures from real hardware and programs, used as test oracles. |
 | `reference-solutions/` | **The oracle**: vendored cedar-solve (with its fork of tetra3) and cedar-detect, with their sample images and databases. |
 | `bench/cedar-compare/` | The benchmark against cedar-detect + cedar-solve. |
-| `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. The root `proto/` holds older copies. |
 | `scripts/`, `.github/workflows/` | CI, coverage and quality scripts. |
+| `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. |
+| `GLOSSARY.md`, `DESIGN.md`, `PRODUCT.md` | The project's terms, the page's design system, and the product brief. Tests read the first two, so they stay at the root. |
+| `ENVIRONMENT.md` | What CI enforces, and which files define "correct". |
+| `ergane.yaml`, `operator/`, `.specify/`, `.impeccable/` | The build system's configuration, the bounds for the AI session that minds it, the agents' rulebook (`.specify/memory/constitution.md`) and the design tool's records. |
 
 ## Development
 
@@ -359,8 +461,10 @@ You need:
 - **Rust 1.96 or later** and **`protoc`**. The console, the scope node and `grpc-service` all
   compile protocol definitions. If `protoc` can't find `google/protobuf/duration.proto`, also
   install `libprotobuf-dev`.
-- **Node, only to change the page.** The page is built with Node in `crates/finder/web`, and its
-  build is committed, so cargo never needs Node.
+- **Node, to build or change the page.** The page lives in `crates/finder/web`, and
+  `npm ci && npm run build` there writes its build, which is not committed. cargo compiles
+  without it, so Rust-only work never needs Node, but a console built before the page serves no
+  page and says so when it starts.
 
 CI runs, among other checks:
 
@@ -389,8 +493,8 @@ There are two reports:
 
 Especially:
 
-- **Finder-scope frames:** raw frames or JPEGs from your finder camera, with the camera, the lens
-  or finder, and its field of view, whether they solve or not.
+- **Finder-camera frames:** raw frames or JPEGs from your finder camera, with the camera, the
+  lens or finder scope, and its field of view, whether they solve or not.
 - **Comparisons with Cedar or tetra3** on your own hardware, particularly a Raspberry Pi.
 - **Other mounts:** whether the scope node's `--probe-mount` reads your Sky-Watcher motor
   board.
@@ -412,9 +516,12 @@ at your option.
 The reference implementations vendored in [`reference-solutions/`](reference-solutions/) are not
 covered and keep their own licenses: cedar-solve (with its tetra3 fork) is Apache-2.0, and
 cedar-detect is FSL-1.1-MIT. They are test oracles only; none of their source is built into
-this project's crates. The finder console's binary embeds third-party web packages and catalog
-data, listed in [`crates/finder/THIRD_PARTY_NOTICES.md`](crates/finder/THIRD_PARTY_NOTICES.md)
-and printed by `finder --licenses`.
+this project's crates. The recorded ASTAP outputs in
+[`fixtures/finder/astap/`](fixtures/finder/astap/README.md) describe a Digitized Sky Survey
+picture and carry its terms, CC BY-NC-SA 4.0. The finder console's binary embeds third-party
+web packages and catalog data, listed in
+[`crates/finder/THIRD_PARTY_NOTICES.md`](crates/finder/THIRD_PARTY_NOTICES.md) and printed by
+`finder --licenses`.
 [ADR-0003](docs/adr/0003-mit-or-apache-license-references-stay-oracles.md) records the decision.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
