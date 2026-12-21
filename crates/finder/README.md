@@ -47,8 +47,8 @@ cargo run --release -p finder -- --db my_camera.npz --samples ~/frames
 
 The page is built for a phone at the telescope. Two ways to use one:
 
-- **The Surface serves, the phone browses.** Run with `--listen 0.0.0.0:8080` and open
-  `http://<the Surface's address>:8080` on the phone, on the same Wi-Fi. Under WSL2 the
+- **The laptop serves, the phone browses.** Run with `--listen 0.0.0.0:8080` and open
+  `http://<the laptop's address>:8080` on the phone, on the same Wi-Fi. Under WSL2 the
   server is only reachable from Windows itself until WSL uses mirrored networking: add
   `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown` and start it again. Windows may ask to allow the port through its
@@ -102,16 +102,16 @@ device's MCP client, or curl, sends the token as `Authorization: Bearer <token>`
 ## MCP clients
 
 The console serves Streamable HTTP MCP at `/mcp` on the same port as the page.
-On the Surface, clients in WSL and Windows can use `http://localhost:8080/mcp`.
+On the laptop, clients in WSL and Windows can use `http://localhost:8080/mcp`.
 The default `--listen 127.0.0.1:8080` is reachable only from this machine. MCP
 reaches the LAN only with `--listen 0.0.0.0:8080`; a phone then uses
-`http://<surface-LAN-IP>:8080/mcp`. Settings' MCP section lists the URLs the console
+`http://<laptop-LAN-IP>:8080/mcp`. Settings' MCP section lists the URLs the console
 serves, its allowed host names, and whether MCP is off or local only.
 
 `--no-mcp` turns the endpoint off. `/mcp` accepts IP literals, `localhost`, and
 the names given with `--allow-host`, just as the page's writes do. For example,
-`--listen 0.0.0.0:8080 --allow-host surface.local` accepts
-`http://surface.local:8080/mcp`. Names have no scheme or port, match exactly
+`--listen 0.0.0.0:8080 --allow-host laptop.local` accepts
+`http://laptop.local:8080/mcp`. Names have no scheme or port, match exactly
 ignoring ASCII case, and the flag may be repeated.
 
 An MCP client on the console's own machine needs no token; another device's client
@@ -296,13 +296,13 @@ The imaging plan has tools of its own:
 ### MCP under WSL2: portproxy or mirrored mode
 
 Under WSL2's default NAT networking, the WSL address listed in Settings is not the
-Surface's LAN address and the phone cannot reach it directly. Run the console
+laptop's LAN address and the phone cannot reach it directly. Run the console
 with `--listen 0.0.0.0:8080`, then choose either Windows portproxy or WSL mirrored
 networking. Both carry the page and `/mcp` on the same port and preserve `Host`.
 
 For NAT, find WSL's IPv4 address with `hostname -I` in WSL, then run in an
 administrator PowerShell, replacing the two example addresses with WSL's current
-IPv4 address and the Surface's LAN IPv4 address:
+IPv4 address and the laptop's LAN IPv4 address:
 
 ```powershell
 netsh interface portproxy add v4tov4 listenaddress=192.168.1.20 listenport=8080 connectaddress=172.24.1.2 connectport=8080
@@ -313,7 +313,7 @@ Scope the Windows firewall rule to the local subnet (`LocalSubnet`): portproxy
 hides the peer address, so the console sees the proxy rather than the phone and
 cannot enforce the original peer's LAN membership. Update portproxy if WSL's
 address changes. On the phone, paste `http://192.168.1.20:8080/mcp` (using the
-Surface's LAN address), or the allowed `surface.local` URL.
+laptop's LAN address), or the allowed `laptop.local` URL.
 
 Alternatively, on Windows 11 22H2 or later, put this in Windows'
 `%UserProfile%\.wslconfig`, then run `wsl --shutdown` and restart WSL:
@@ -330,8 +330,8 @@ Allow TCP 8080 through the Hyper-V firewall in administrator PowerShell, replaci
 New-NetFirewallHyperVRule -Name "FinderConsoleMcp" -DisplayName "Finder console MCP" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080 -RemoteAddresses 192.168.1.0/24
 ```
 
-Use the Surface's LAN address in the phone's `/mcp` URL. Windows localhost still
-works for clients on the Surface. Microsoft's [WSL networking guide](https://learn.microsoft.com/en-us/windows/wsl/networking)
+Use the laptop's LAN address in the phone's `/mcp` URL. Windows localhost still
+works for clients on the laptop. Microsoft's [WSL networking guide](https://learn.microsoft.com/en-us/windows/wsl/networking)
 describes NAT forwarding and mirrored networking; its [Hyper-V firewall guide](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallhypervrule)
 describes the firewall rules.
 
@@ -389,7 +389,7 @@ host, and a camera's error text is never repeated.
 
 ## Night mode
 
-Night mode turns the whole page, frames and sky survey included, into dim red, to keep your
+Night mode turns the whole page, frames included, into dim red, to keep your
 eyes dark-adapted. It is a toggle in the top bar and the page remembers it. An imaging
 frame's preview is the one exception: while you hold the Hold to see colour control under
 it, the picture shows its own colours for up to 10 seconds, then goes red again.
@@ -543,10 +543,10 @@ Phones opening the console by LAN IP work without extra flags. To open it by a l
 name, run, for example:
 
 ```sh
-cargo run --release -p finder --locked -- --listen 0.0.0.0:8097 --allow-host surface.local
+cargo run --release -p finder --locked -- --listen 0.0.0.0:8097 --allow-host laptop.local
 ```
 
-Then open `http://surface.local:8097`. Pass names without a scheme or port; matching is
+Then open `http://laptop.local:8097`. Pass names without a scheme or port; matching is
 case insensitive and exact. Repeat `--allow-host` for each name you use.
 
 For example, set the site and choose Orion's nebula:
@@ -868,7 +868,7 @@ simulate mode every `/api/sim/*` path answers 404. Unknown request fields are re
 
 The live solve takes the scope node's centroids as they come, with the saturated stars
 cedar-detect sets aside among them ([scope node README](../scope-node/README.md), Bright
-stars: saturated stars); a frame uploaded on the Solve page or through MCP is detected the
+stars: saturated stars); a frame uploaded on the Tools page or through MCP is detected the
 same way.
 
 `GET /api/live` is `text/event-stream`. Each `live` event carries

@@ -240,7 +240,7 @@ that is fainter, so the list stays brightest first and cedar-detect's stars keep
 order; the node keeps the first 200 as before. A star frame does not say which centroids
 are saturated, nor how many regions were set aside.
 
-The console's Solve page detects an uploaded frame as the node does. `solve_image`
+The console's Tools page detects an uploaded frame as the node does. `solve_image`
 detects as cedar-detect does; to replay a raw frame as the node detected it, here or when
 finding the noise floor's value, add `--saturated`, which also prints how many saturated
 regions were kept and set aside, and why. It does not combine with `--dark`: the node

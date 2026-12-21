@@ -29,7 +29,7 @@ export function McpSection({ status }: { status: unknown }) {
             )}
             <p className="quiet">
               Under WSL's NAT, the phone needs the README's “MCP under WSL2: portproxy or mirrored mode” setup; the WSL
-              address is not the Surface's LAN address.
+              address is not the Windows computer's LAN address.
             </p>
           </>
         )}
