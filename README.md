@@ -19,6 +19,14 @@ hint, as fast as the frames arrive. Everything else follows from that. The syste
 You use it from a web page on a phone or laptop, or an AI assistant uses it over MCP.
 
 <p align="center">
+  <img src="docs/images/m42-2026-12.jpg" alt="The Orion Nebula, M42: pink and grey nebulosity around the Trapezium stars, with dark dust lanes" width="92%">
+</p>
+
+*The Orion Nebula from a driveway in town, 15 and 19 December 2026: 1,040 five-second subs for
+colour and 366 subs of 12.5 s through a narrowband filter, 2 h 43 min in all. The console took,
+solved and saved the subs. The picture was finished afterwards in Siril and GraXpert.*
+
+<p align="center">
   <img src="docs/images/console-day.png" alt="The console in day mode on a laptop: the target M42, on target after one correction, Track on at 6 arcseconds RMS, and the solved field in Orion" width="68%">
   <img src="docs/images/console-phone-night.png" alt="The same view on a phone in night mode, red on black" width="22%">
 </p>

@@ -39,6 +39,28 @@ finding (`repo-cleanup-audit-*.md`).
   against it. The dead design brief and the dead `.gitignore` lines are still to do.
 - **The running epic has finished** (093, all three stories merged on 20 December), so
   nothing in section C is waiting on it any more.
+- **B3**: the maintainer left the fork network. GitHub no longer shows the repository as a
+  fork, and the pull requests, branch protection and merge queue were checked afterwards.
+- **C2 and C3**, on the maintainer's yes, 2026-12-21 00:16Z: the 50 finished `factory/*`
+  branches and the 25 `archive/factory/*` refs deleted from GitHub, by name, each tip checked
+  first. Five branches are left: `main` and four pull-request branches. All 75 tips are in a
+  verified bundle with the maintainer's notes, and 60 are also still under a pull request ref.
+  The remote tag `factory-ready` is gone too.
+- **B4 and B12**, the same hour: 30 worktrees removed (the uncommitted files in 5 of them saved
+  first), 113 local branches deleted (110 in a verified bundle, 3 already in `main`), four
+  local tags, one stash entry and the second remote removed, and 174 stale tracking refs
+  pruned. Left locally: 11 branches in use or held, and the build system's own 51 story and 24
+  archive branches, which were not part of the approval.
+- **B8**: pull request #214's description no longer names the machine or a home path.
+- **B5's remainder**, in #642: the dead design brief, the dead `.gitignore` lines, and the one
+  path in the agents' rulebook that named the removed `proto/`.
+- **B6**, in this pull request: a picture from the telescope opens the README.
+- **C5, first half**: a clean clone of this branch built the page and the console by the
+  README's steps, and the simulated console served its Start page. The walk through GoTo,
+  Track and an imaging run on that build is still to do.
+- **Still in progress:** field reports for 26 November to 19 December (B7), the laptop's model
+  name in shipped text (C4), drafts of `SECURITY.md` and `CONTRIBUTING.md` (B11), and new
+  screenshots (C6).
 
 ## What a visitor sees today
 
