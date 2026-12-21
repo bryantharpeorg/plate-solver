@@ -215,7 +215,7 @@ fn the_readme_and_the_glossary_name_the_preview_frame_in_their_places() {
 
     assert!(text.contains(
         "The imaging camera has sixteen tools of its own, which answer what the page's \
-         Imaging page does (a seventeenth, for its preview frames, follows the Tools \
+         Image page does (a seventeenth, for its preview frames, follows the Tools \
          page's tools below):"
     ));
 
@@ -223,7 +223,7 @@ fn the_readme_and_the_glossary_name_the_preview_frame_in_their_places() {
         .find("The Tools page's focus aid for the finder camera has two tools:")
         .expect("the finder camera focus aid's paragraph");
     let paragraph = text
-        .find("The Imaging page's preview frames have one tool:")
+        .find("The Image page's preview frames have one tool:")
         .expect("the preview frames' paragraph");
     let wsl = text.find("### MCP under WSL2").expect("the WSL2 heading");
     assert!(focus_aid < paragraph && paragraph < wsl);
@@ -243,7 +243,7 @@ fn the_readme_and_the_glossary_name_the_preview_frame_in_their_places() {
     let solving = text.find("## Solving imaging frames").expect("the section");
     assert!(imaging_frames < one_holder && one_holder < preview_frames && preview_frames < solving);
     let single = text
-        .find("The Imaging page's **Preview frames** are single frames too")
+        .find("The Image page's **Preview frames** are single frames too")
         .expect("the sentence on single frames");
     assert!(one_holder < single && single < preview_frames);
     for words in [

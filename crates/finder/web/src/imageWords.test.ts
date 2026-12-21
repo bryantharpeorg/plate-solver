@@ -6,7 +6,7 @@ describe("US12: the design notes name Image's parts", () => {
   it("US12-S1: describes the built page, its tools, run and stack picture", () => {
     const design = readWebFile("../../../DESIGN.md");
     const lines = design.split("\n");
-    for (const heading of ["### Imaging page — built", "### Imaging run — built"]) {
+    for (const heading of ["### Image page — built", "### Imaging run — built"]) {
       expect(
         lines.filter((line) => line === heading),
         heading,

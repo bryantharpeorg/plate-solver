@@ -125,7 +125,7 @@ moves the telescope, the guidance block and top bar say
 it stays enabled throughout motion and ends GoTo, direct axis moves and tracking.
 
 The imaging camera has sixteen tools of its own, which answer what the page's
-Imaging page does (a seventeenth, for its preview frames, follows the Tools
+Image page does (a seventeenth, for its preview frames, follows the Tools
 page's tools below):
 
 - `get_imaging_camera` reads the imaging view: the state, the camera's
@@ -209,7 +209,7 @@ The page's nudge arrows have one tool:
   rate-limited and logged, and answers `up_arcsec`, `right_arcsec` and `moved`
   (`axes` or `track`), or the route's refusal as a tool error.
 
-The Imaging page's preview frames have one tool:
+The Image page's preview frames have one tool:
 
 - `take_preview_frame` takes no arguments, does what `POST /api/imaging/preview`
   does, waits until the frame is shown and answers the imaging view with the
@@ -1098,7 +1098,7 @@ Track on always does: centre with Track on.
 
 A centring brings a place to the sensor's centre from the latest imaging solve
 alone: the session's target, or a point tapped on the solved frame's picture in
-the Imaging page's Centre block. It needs no live pointing, so it works when the
+the Image page's Centre block. It needs no live pointing, so it works when the
 finder camera cannot solve. Take an imaging frame and solve it with Track on,
 then centre within a minute: the place Track holds becomes that place and Track
 makes the step, as a nudge's. The solve's frame must be the latest frame, or the
@@ -1285,14 +1285,14 @@ abort and the stack's stop (`DELETE /api/imaging/stack`, `set_stacking` off)
 answer 409 `an imaging plan is running: stop it first`, and Stop ends the plan
 and its run. A single imaging frame from the page or an MCP
 client holds no lease: while it is in flight a second one is refused with `an
-exposure is already in progress`, as before. The Imaging page's **Preview
+exposure is already in progress`, as before. The Image page's **Preview
 frames** are single frames too, taken one after another: nothing holds the
 camera between two of them, so a holder can start in the gap (§ Preview
 frames).
 
 ## Preview frames
 
-Preview frames taken on one page show on every page: the Imaging page's
+Preview frames taken on one page show on every page: the Image page's
 Preview frames block also shows the latest preview frame and its crop when
 another page is taking them. Its **Stop preview frames** stops those frames;
 **Start preview frames** starts that page's own frames.
@@ -1323,7 +1323,7 @@ holds that crop` after; its preview is kept among the last eight previews, as a
 saved frame's is. However short the exposure, a frame comes no sooner than the
 camera's read-out, its download and the console's preview allow.
 
-On the Imaging page, **Preview frames** takes them one after another at the
+On the Image page, **Preview frames** takes them one after another at the
 settings above: **Start preview frames** asks for the next as soon as the last
 is shown. The whole frame shows under **Imaging frame**, and the crop in the
 block, drawn at the block's width. Hiding the page (another tab, or a phone
@@ -1640,7 +1640,7 @@ with `unmeasurable`, and notes nothing in the record. A focus check without
 1 s and 10 s, so it sees the stars the subs see; the focus aid and the Focus
 button keep their own Focus frame time.
 
-All of this shows in the imaging view's `focus` object and on the Imaging
+All of this shows in the imaging view's `focus` object and on the Image
 page's Focus block, and is kept in `focus.json` in the imaging folder: the
 camera, the focus region and the focus record, removed only by hand. Track a
 field of stars first, away from any bright nebula; a sparse field, such as one
@@ -1677,7 +1677,7 @@ ms the stars trail about <trail>″ with Track off, over the 8.8″ an alignment
 frame may trail`, the trail to one decimal. An ask within the limit, and the
 500 ms default, run as asked with neither key. Each frame's file and solve sidecar go once
 the next frame is saved, but for the last, and not while a solve from the
-Imaging page reads it. Each frame is paired with the finder camera's live solve
+Image page reads it. Each frame is paired with the finder camera's live solve
 nearest the middle of its exposure, no more than 5 s from it; with none, its
 `outcome` is `no_live_solve` and it is not solved. Otherwise it is solved with
 a hint that names that live solve's centre, a 10° radius and the field height
@@ -1709,15 +1709,15 @@ Turn Track off first, and back on after: a turned screw moves the pointing the
 console reads, and Track would follow it or drive the mount back. Point the
 telescope at a field of stars both cameras solve. Give the imaging camera's
 field height first: `--focal-length-mm`, or a scale kept by an imaging solve on
-the Imaging page. After a change of optics, solve imaging frames on the Imaging
+the Image page. After a change of optics, solve imaging frames on the Image
 page until one solves before aligning: the alignment's frames that do not solve
 count no misses, so they never move the field height to its next source, while
-a solve on the Imaging page during a run counts as that page's own.
+a solve on the Image page during a run counts as that page's own.
 
 ## Focusing the finder camera
 
 The Tools page's Focus block focuses either camera. For the imaging camera it
-is the Imaging page's Focus block, the same one, under the imaging camera's
+is the Image page's Focus block, the same one, under the imaging camera's
 lease (see Focus). For the finder camera it is the finder camera's own focus
 aid: `POST /api/finder-camera/focus` starts it, `DELETE` stops it, and `GET`
 reads it.
@@ -1992,7 +1992,7 @@ points at. Do a GoTo and turn Track on first. Stacking does not move the
 telescope or start Track for you. A trailed sub that solves is stacked
 unless the focus gate finds it soft; there is no separate trailing test.
 
-Start from the Imaging page, `POST /api/imaging/stack` with `{}`, or MCP
+Start from the Image page, `POST /api/imaging/stack` with `{}`, or MCP
 `set_stacking` with `{"on":true}`. The stack holds the imaging camera from
 its start until its taking task returns as the stack ends, releasing it
 before the final files are written. Single imaging frames, the focus aid and a set
@@ -2192,7 +2192,7 @@ with no count, at the steering's corner smear, `smear_px`, 6 px unless set (see 
 steered by the subs), measured from the set point to the farthest corner of the
 region read out, at its binning. A longer exposure is halved when the
 stack starts, the stack waits while the limit now is under half its
-exposure, and the Imaging page warns while the limit now is under it.
+exposure, and the Image page warns while the limit now is under it.
 Track's `Longest exposure (1 px smear)` is the same field rotation for one
 pixel at half the sensor's diagonal. For a full frame at binning 1 with
 the set point at the centre the two differ only by their smears, a ratio
@@ -2320,7 +2320,7 @@ An imaging run goes to the observing session's target with GoTo, waits for
 tracking to settle, takes a first imaging frame, checks focus, centres the
 target on the imaging camera's sensor by solving imaging frames and asking
 Track again, then stacks subs until stopped or a limit is reached. Choose the
-target first; on the Imaging page press `Start imaging run`, or from an MCP
+target first; on the Image page press `Start imaging run`, or from an MCP
 client call `start_imaging_run` after `set_target`. The camera and the imaging
 solver must be ready, and Track must accept the move under its usual guards.
 
@@ -2480,7 +2480,7 @@ folder. The old run cannot be resumed; keep its files and start a new one.
 ### Field checklist: the first imaging run
 
 1. Before dark, put the imaging camera on the focuser, start the scope node and
-   the console, and check that the Imaging page shows the camera ready; write
+   the console, and check that the Image page shows the camera ready; write
    down the camera and telescope used.
 2. After dark, pair, set the site and wait for the first sync; write down the
    pointing model's RMS.

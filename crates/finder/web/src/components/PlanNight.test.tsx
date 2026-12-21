@@ -232,7 +232,7 @@ describe("the design notes", () => {
     ]) {
       expect(built, text).toContain(text);
     }
-    const page = section(design, "### Imaging page — built");
+    const page = section(design, "### Image page — built");
     for (const text of ["Imaging run, Imaging plan, Imaging frame", "before the Imaging run block"]) {
       expect(page, text).toContain(text);
     }

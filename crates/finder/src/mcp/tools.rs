@@ -895,7 +895,7 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Move a real telescope so the session's target, or the point at pixel x, y of imaging frame frame_id, comes to the imaging camera's centre, from that frame's imaging solve alone, as the Imaging page's Centre block does. Needs Track tracking and the latest imaging frame solved, ended within the last minute, with nothing Track knows of moving the telescope since it began; the place Track holds becomes that place and Track makes the step. It is never a sync; the finder camera's first solve within a minute after it takes the aim point from that place. Answers frame_id, offset_arcsec and moved: track.",
+    #[tool(description = "Move a real telescope so the session's target, or the point at pixel x, y of imaging frame frame_id, comes to the imaging camera's centre, from that frame's imaging solve alone, as the Image page's Centre block does. Needs Track tracking and the latest imaging frame solved, ended within the last minute, with nothing Track knows of moving the telescope since it began; the place Track holds becomes that place and Track makes the step. It is never a sync; the finder camera's first solve within a minute after it takes the aim point from that place. Answers frame_id, offset_arcsec and moved: track.",
         input_schema = rmcp::handler::server::common::schema_for_input::<CentreArguments>().expect("centre schema"),
         output_schema = object_schema())]
     async fn centre(&self, arguments: JsonObject) -> CallToolResult {

@@ -239,7 +239,7 @@ impl Imaging {
                 return Err(Refusal::conflict(TRACK_ON));
             }
             if held.relation.height_inputs() == (None, None) {
-                return Err(Refusal::conflict("the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame on the Imaging page"));
+                return Err(Refusal::conflict("the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame on the Image page"));
             }
             if !held
                 .relation

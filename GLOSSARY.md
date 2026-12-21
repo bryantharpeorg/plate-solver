@@ -171,7 +171,7 @@ One exposure as the scope node sends it: its id, exposure start and end on the n
 _Avoid_: frame (alone), image
 
 **Preview**:
-An occasional small JPEG of a star frame's image, for the page to show under the chart, or a colour JPEG of an imaging frame, for the Imaging page and MCP clients.
+An occasional small JPEG of a star frame's image, for the page to show under the chart, or a colour JPEG of an imaging frame, for the Image page and MCP clients.
 _Avoid_: thumbnail, live view
 
 **Recording**:
