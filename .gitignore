@@ -25,18 +25,6 @@ crates/finder/web/*.tsbuildinfo
 crates/finder/web/test-results/
 crates/finder/web/playwright-report/
 
-# Standalone parity-capture helper crate (workspace-excluded; builds its own target)
-tools/parity/_capture_binning/target/
-tools/parity/_capture_binning/Cargo.lock
-
-# Parity venvs
-tools/parity/.venv
-tools/parity/.venv-tetra3-orig
-
-# feat-09 eval-harness: regenerable catalog + run output, not source
-tools/parity/benchmark/generated/*.bin
-tools/parity/benchmark/results.json
-
 # Python bytecode (e.g. from running the vendored cedar-solve)
 __pycache__/
 

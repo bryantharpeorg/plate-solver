@@ -57,7 +57,7 @@ paths is the authoritative list:
 
 - `crates/math-core/**`: the numerical-parity contract.
 - Any `unsafe` block: the audited-site census must stay explicit.
-- `proto/**` and `crates/grpc-service`: the public API. gRPC `ImageCoord` is `(x, y)`
+- `crates/grpc-service/proto/**` and `crates/grpc-service`: the public API. gRPC `ImageCoord` is `(x, y)`
   and the solver works in `(y, x)`, swapped only at the service boundary.
 - `crates/pattern-database` and `crates/database-generation`: the on-disk format is a
   compatibility contract.
