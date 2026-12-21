@@ -155,7 +155,7 @@ Without `--astap`:
 - the focus aid, the live stack and imaging runs are unavailable.
 
 **Disk.** A sub is 2 bytes per pixel. A full ASI071MC Pro frame is about 32 MB, and 2 × 2
-binning cuts that to a quarter. The Imaging page shows an estimate before a run starts.
+binning cuts that to a quarter. The Image page shows an estimate before a run starts.
 
 - **During a run:** a reserve file of about 260 MB is held, so the stack can still be saved if
   the disk fills.
