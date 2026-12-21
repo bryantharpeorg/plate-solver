@@ -68,9 +68,9 @@ Then put the software on the Pi with the [scope node manual](guide/scope-node.md
 
 ## Imaging
 
-<img src="images/console-stack.png" alt="The live stack on the Image page, on the simulator: 123 of 123 subs stacked, with the stacked picture of stars below the gains" width="360">
+<img src="images/console-stack.png" alt="The Stack block on the Image page, on the simulator: 60 subs stacked and none dropped, with the stacked picture of stars below the gains" width="360">
 
-*The Image page's live stack on `finder --simulate`, as it looked in November. Its camera
+*The Image page's Stack block on `finder --simulate`, after a stack of 60 subs. Its camera
 renders stars only.*
 
 The imaging build moves both programs onto a Raspberry Pi 5 on the telescope. That keeps full

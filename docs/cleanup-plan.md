@@ -55,12 +55,15 @@ finding (`repo-cleanup-audit-*.md`).
 - **B5's remainder**, in #642: the dead design brief, the dead `.gitignore` lines, and the one
   path in the agents' rulebook that named the removed `proto/`.
 - **B6**, in this pull request: a picture from the telescope opens the README.
-- **C5, first half**: a clean clone of this branch built the page and the console by the
-  README's steps, and the simulated console served its Start page. The walk through GoTo,
-  Track and an imaging run on that build is still to do.
-- **Still in progress:** field reports for 26 November to 19 December (B7), the laptop's model
-  name in shipped text (C4), drafts of `SECURITY.md` and `CONTRIBUTING.md` (B11), and new
-  screenshots (C6).
+- **C5**: a clean clone of this branch built the page and the console by the README's steps.
+  On that build the simulated console served its Start page, took the site, made its second
+  sync, sent the telescope to M42 (one correction, 7″ off), tracked it, and stacked 60 of 60
+  subs. An imaging run and the imaging plan were not walked through, and the scope node and
+  the benchmark were not built.
+- **C6**, in this pull request: the three screenshots retaken from that build.
+- **In their own pull requests:** field reports for 26 November to 19 December (B7, #645),
+  the laptop's model name in shipped text with the one test line that read it (C4, #644), and
+  drafts of `SECURITY.md` and `CONTRIBUTING.md` for the maintainer to edit (B11, #643).
 
 ## What a visitor sees today
 

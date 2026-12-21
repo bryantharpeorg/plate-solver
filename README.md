@@ -27,12 +27,12 @@ colour and 366 subs of 12.5 s through a narrowband filter, 2 h 43 min in all. Th
 solved and saved the subs. The picture was finished afterwards in Siril and GraXpert.*
 
 <p align="center">
-  <img src="docs/images/console-day.png" alt="The console in day mode on a laptop: the target M42, on target after one correction, Track on at 6 arcseconds RMS, and the solved field in Orion" width="68%">
+  <img src="docs/images/console-day.png" alt="The console's Observe page in day mode on a laptop: the target M42, on target after one correction, Track on, and the solved field in Orion with Alnilam, Alnitak and Rigel named" width="68%">
   <img src="docs/images/console-phone-night.png" alt="The same view on a phone in night mode, red on black" width="22%">
 </p>
 
 *The console on the simulator, tracking M42. Left, a laptop in day mode; right, a phone in night
-mode. These screenshots are from November, and the page has been rearranged since.*
+mode.*
 
 I use it on a 16-inch Dobsonian in a driveway in town, and it has taken that telescope from
 "which way do I push?" in November to imaging runs through the night in December
@@ -100,7 +100,8 @@ town, mostly on a sloping driveway.
 
 The nights up to 20 November have full reports: [first light](docs/field/2026-11-13-first-light.md)
 and [the first Track](docs/field/2026-11-20-driveway-track.md). The later nights are summarised
-here from the night logs, and their reports are still to be written up.
+here from the night logs, and their reports go into [`docs/field/`](docs/field/) as they are
+written up.
 
 ### What is still rough
 
