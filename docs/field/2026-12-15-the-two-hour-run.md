@@ -94,13 +94,14 @@ Of the night's 24 checks, 15 passed, none failed, 2 were seen in part and 7 were
 
 ## Problems found, and what has happened since
 
-The telescope's computer last took a new build on 12 December, so nothing merged after that has
-been tried at the telescope.
+The telescope's computer took a new build on 20 December, its first since 12 December. That
+build has not had a night under the sky, so nothing merged after 12 December has been tried at
+the telescope.
 
 | Found | Since |
 |---|---|
-| **Track wobbled after due south.** On all three targets that crossed due south, Track wandered 30 to 80″ off target, by the console's own reading, starting 6 to 7 minutes after the crossing. Before the crossing, none of 243 minute readings was over 20″. On M78 the wobble kept coming back until the run was stopped, and cost most of that run's second hour. The cause is not proven: nobody has reproduced it off the rig. | Spec 093 (reversal and doubted aim), written for this, landed on 20 December. Not yet at the telescope. |
-| **The first M42 start ended itself as pushed**, before its first sub, with nobody known to have touched the telescope (above). | Spec 093 landed on 20 December: a run does not step on an aim it doubts. Not yet at the telescope. |
+| **Track wobbled after due south.** On all three targets that crossed due south, Track wandered 30 to 80″ off target, by the console's own reading, starting 6 to 7 minutes after the crossing. Before the crossing, none of 243 minute readings was over 20″. On M78 the wobble kept coming back until the run was stopped, and cost most of that run's second hour. The cause is not proven: nobody has reproduced it off the rig. | Spec 093 (reversal and doubted aim), written for this, landed on 20 December. Not yet tried under the sky. |
+| **The first M42 start ended itself as pushed**, before its first sub, with nobody known to have touched the telescope (above). | Spec 093 landed on 20 December: a run does not step on an aim it doubts. Not yet tried under the sky. |
 | **Nobody could park the telescope.** At 3:24 AM a Windows update restarted the laptop and cut the assistant off. The Raspberry Pi 5 finished Thor's Helmet alone, but Track stayed on after the run and followed the target down until it ended itself at the 15° minimum altitude, between 6:14 and 6:15 AM. The owner parked the telescope at about 6:40 AM. | Windows updates on the laptop were paused before the 19 December night. Spec 077, an imaging plan that rests the telescope with Track off at the end of the night, landed on 18 December, and 092, its safety and endings, on 20 December. Neither is at the telescope yet; on 19 December single runs still ended with Track on. |
 | **Three starts on the Flame Nebula failed** with `no frame solved after settling`. Alnitak was a saturated disc in the finder camera's frame. Frames solved again within about 10 s of each failure, so the GoTo gave up a little early. M78, 2.5° from Alnitak, worked first time. | Open. |
 | **The altitude axis slipped driving down**, moving 62 % and 78 % of the commanded move, and held driving up. The tube had not been rebalanced after the coma corrector came off. | Fixed at the telescope that night: tightening the altitude bearing brought both ways to 99 to 100 %. The balance itself was not checked, then or on 19 December. |

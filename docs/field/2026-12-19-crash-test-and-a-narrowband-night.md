@@ -98,16 +98,17 @@ the console stacked, because it cut them by star shape.
 
 ## Problems found, and what has happened since
 
-The telescope's computer last took a new build on 12 December, so nothing merged after that has
-been tried at the telescope.
+The telescope's computer took a new build on 20 December, its first since 12 December. That
+build has not had a night under the sky, so nothing merged after 12 December has been tried at
+the telescope.
 
 | Found | Since |
 |---|---|
 | **The first Heart run ended itself as pushed away** at 10:36 PM, 1.47° off target. The owner was not at the telescope, and the mount's own counts agreed with the finder camera's solve, so the motors had moved it there. The pointing model gained a sync during the run. The cause is not known. | Open. Spec 093, landed on 20 December, was written for the 15 December run that ended the same way, not for this one. |
-| **Each run ended with Track still on.** Once, Track was turned off about 5 minutes late. | Open for single runs. The imaging plan of specs 077 and 092, landed on 18 and 20 December, turns Track off at its own end. Not yet at the telescope. |
+| **Each run ended with Track still on.** Once, Track was turned off about 5 minutes late. | Open for single runs. The imaging plan of specs 077 and 092, landed on 18 and 20 December, turns Track off at its own end. Not yet tried under the sky. |
 | **Focus checks stalled on six runs**, on too few stars or reading clearly out, while the finder camera, where its count was noted, saw 30 to 35 stars. Each needed a go-on-anyway. | Open. |
 | **A focus aid reading on M35 replaced that night's focus record**, 4.16″ to 3.72″, without Keep. One reading in good seeing then set the bar for every later check. | Open. |
-| **Keep on the imaging focus step was refused** once the optics were marked changed (`only tonight's result closes imaging_focus now`), yet the page still offers the button. | Open. Spec 091 (the optics reset keeps the focus record) landed on 20 December; it is not yet at the telescope, and not checked against this. |
+| **Keep on the imaging focus step was refused** once the optics were marked changed (`only tonight's result closes imaging_focus now`), yet the page still offers the button. | Open. Spec 091 (the optics reset keeps the focus record) landed on 20 December; it has not been tried under the sky, and not checked against this. |
 | **The first run asked for 25 s subs and took 12.5 s ones**, at the steering's limit, as on 15 December. | Open. |
 | **1 s subs through the filter do not plate-solve**, and a run needs every sub to solve, so the 1 s core run ended with nothing stacked. At 3 s, 59 of 150 subs were dropped as `behind`. | Open. |
 | **The focus aid cannot focus on M42 itself**: the nebula swells the centre tile, and the corners show coma on the bare 400P. A nearby cluster, M35, worked. | Open. |
