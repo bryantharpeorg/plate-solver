@@ -64,7 +64,7 @@
 //! Writes (`PUT /api/session` and `POST /api/solve`) enforce the same-origin rule:
 //! an `Origin` must match the request's scheme, Host and port. With an Origin, Host
 //! must also be an IP literal, `localhost`, or a DNS name explicitly allowed with
-//! repeatable `--allow-host NAME` flags (for example `--allow-host surface.local`).
+//! repeatable `--allow-host NAME` flags (for example `--allow-host laptop.local`).
 //! A rejected origin or host answers 403 with a JSON `error`. Requests without an
 //! Origin remain allowed for curl and Rust clients. Session edits require a JSON
 //! content type; other media types answer 415 with a JSON `error`.

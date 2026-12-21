@@ -16,7 +16,7 @@ what to look at next.
 ## Audience, job, constraints
 
 - One observer with a 16-inch Dobsonian, at the telescope at night and indoors in daylight,
-  about equally; an Android phone or a Surface laptop.
+  about equally; an Android phone or a Windows laptop.
 - Order the user fixed: where it points first (constellation, RA/Dec, what is in the
   field), the annotated frame second, next targets after.
 - Night ("dark mode", the user's words): red and black only, no white pixels anywhere,
