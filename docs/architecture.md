@@ -211,7 +211,7 @@ night. The console runs it:
 - **Stopping the node.** On SIGTERM or SIGINT (`systemctl stop` or `restart`, a reboot or
   shutdown, Ctrl-C) the node refuses new moves, stops both axes and waits up to 8 s for the
   mount to confirm before it exits (spec 044).
-- **Known gap.** A crash, `kill -9` or a power cut to the Pi ends the node without a stop, and
+- **Known gap.** A crash, `kill -9` or a power cut to the Raspberry Pi ends the node without a stop, and
   the mount can keep moving. Keep the mount's power switch within reach.
 
 ## The Raspberry Pi 5 rig
@@ -224,7 +224,7 @@ flowchart LR
   subgraph L["Laptop"]
     B["Browser"]
     M["MCP client"]
-    T["SSH tunnel: localhost:8080 to the Pi"]
+    T["SSH tunnel: localhost:8080 to the Raspberry Pi"]
   end
   PH["Paired phone: browser"]
   subgraph Pi["Raspberry Pi 5 on the telescope"]
@@ -257,9 +257,9 @@ The dashed line is not built yet.
 **Hardware.** The rig has these parts:
 
 - A Pi 5 with an active cooler.
-- A UPS board with an NVMe slot (Geekworm X1208), so the Pi boots from an SSD instead of a
+- A UPS board with an NVMe slot (Geekworm X1208), so the Raspberry Pi boots from an SSD instead of a
   microSD card.
-- A metal case, and a USB Wi-Fi adapter if the case weakens the Pi's own.
+- A metal case, and a USB Wi-Fi adapter if the case weakens the Raspberry Pi's own.
 - A USB mono finder camera (a ZWO ASI120MM Mini) behind a 40 mm guide scope: about 1.6° wide,
   with a pattern database built for that field beside cedar's 10–30° one.
 - The same imaging camera, on USB 3.
@@ -269,18 +269,18 @@ shown to do and the limits.
 
 **What changes:**
 
-- **The console runs on the Pi, next to the scope node.** The node listens on localhost only.
+- **The console runs on the Raspberry Pi, next to the scope node.** The node listens on localhost only.
   ADR-0002 already allowed for this: a stronger node could host the console itself.
 - **A laptop reaches it through an SSH tunnel.** The laptop forwards a local port
   (`ssh -N -L 8080:127.0.0.1:8080 <pi>`), and the browser and MCP client use
-  `http://localhost:8080` as before. The node's pairing token never leaves the Pi.
+  `http://localhost:8080` as before. The node's pairing token never leaves the Raspberry Pi.
 - **A phone can open it directly.** With `--listen 0.0.0.0:8080`, the console also answers on
-  the Pi's network, and every device but the Pi itself must present the console token. A phone
+  the Raspberry Pi's network, and every device but the Raspberry Pi itself must present the console token. A phone
   pairs once. The page and the token cross the network as plain HTTP
   ([network exposure](safety-and-security.md#network-exposure)).
 - **INDI binds every interface and has no authentication.** Keep port 7624 off untrusted
   networks.
-- **Full imaging frames stay on the Pi.** Each frame is about 31 MiB from the ASI071. Only JPEG
+- **Full imaging frames stay on the Raspberry Pi.** Each frame is about 31 MiB from the ASI071. Only JPEG
   previews cross the Wi-Fi.
 - **A Wi-Fi drop no longer stops the mount.** The heartbeat now runs over localhost. Track and a
   run carry on under the console's own guards while the page goes dark until the link comes
@@ -297,9 +297,9 @@ shown to do and the limits.
 
 **Not built yet:**
 
-- **A power-loss service** that presses Stop through the console and then shuts the Pi down.
+- **A power-loss service** that presses Stop through the console and then shuts the Raspberry Pi down.
 - **Packaged install and deploy scripts.** Building and installing by hand is covered in the
-  [scope node manual](guide/scope-node.md). The tooling that installs both programs on the Pi
+  [scope node manual](guide/scope-node.md). The tooling that installs both programs on the Raspberry Pi
   is not in this repository yet.
 
 ## Designed to change hardware

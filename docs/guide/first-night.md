@@ -19,7 +19,7 @@ leaves the mount moving.
 - [ ] The console is built from the commit you mean to use. For imaging, it is started with
       `--astap astap_cli --astap-db-name d50`, plus `--astap-db /opt/astap` for the Ubuntu
       packages.
-- [ ] The Pi can join a network at the site: a site access point or a phone hotspot. The Pi's
+- [ ] The Raspberry Pi can join a network at the site: a site access point or a phone hotspot. The Raspberry Pi's
       on-board Wi-Fi has less range than a phone's.
 - [ ] There is enough free disk for imaging: about 32 MB per full ASI071 sub, a quarter of that
       binned 2 × 2.
@@ -102,4 +102,4 @@ step: [Field checklist: the first imaging run](../../crates/finder/README.md#fie
 | GoTo refuses | A guard: Sun, altitude, no sync yet, cable wind | The refusal text names the guard. |
 | The Image page is missing | No scope node is paired, or the session kind is Visual | Pair the node in Settings, and choose Imaging session on Start. |
 | The imaging camera isn't found | It was plugged in after the INDI driver started | Restart `indiserver`, or add the plug-in udev rule ([scope node manual](scope-node.md#4-run-it-as-a-service)). |
-| The Pi reboots or the card fails | Power | Use a better 5 V supply, and connect the camera's 12 V before its USB. |
+| The Raspberry Pi reboots or the card fails | Power | Use a better 5 V supply, and connect the camera's 12 V before its USB. |

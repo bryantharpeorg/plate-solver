@@ -14,7 +14,7 @@ reference for every setting and log line is
 [`crates/scope-node/README.md`](../../crates/scope-node/README.md).
 
 > **Before you start:** read [safety and security](../safety-and-security.md). Stopping the
-> `scope-node` service stops a moving mount first, but a crash or a power cut to the Pi does
+> `scope-node` service stops a moving mount first, but a crash or a power cut to the Raspberry Pi does
 > not.
 
 ## What you need
@@ -36,10 +36,10 @@ reference for every setting and log line is
 You can start with none of the hardware: the node has a simulated finder camera and a
 simulated imaging camera.
 
-## 1. Prepare the Pi
+## 1. Prepare the Raspberry Pi
 
 1. Flash 64-bit Raspberry Pi OS Lite. Turn on SSH, and set a user and an SSH key in the imager.
-2. Boot the Pi, log in over SSH and update it:
+2. Boot the Raspberry Pi, log in over SSH and update it:
 
    ```sh
    sudo apt update && sudo apt full-upgrade
@@ -67,7 +67,7 @@ simulated imaging camera.
      plugged in. Linux's 16 MB default is smaller than one full 16-bit frame. Check it with
      `cat /sys/module/usbcore/parameters/usbfs_memory_mb`. It should read 64 or more once the
      camera is in.
-   - Tested: INDI 1.9.9 and indi-asi 2.2 on the Pi, and libasi 1.27 on a bench.
+   - Tested: INDI 1.9.9 and indi-asi 2.2 on the Raspberry Pi, and libasi 1.27 on a bench.
 
 ## 2. Build the binary
 
@@ -87,7 +87,7 @@ file target/aarch64-unknown-linux-musl/release/scope-node   # "statically linked
 [`crates/scope-node/README.md`](../../crates/scope-node/README.md#static-build-from-wsl) shows
 the same build linked with `aarch64-linux-musl-gcc`, which also works.
 
-Copy the binary to the Pi and install it:
+Copy the binary to the Raspberry Pi and install it:
 
 ```sh
 scp target/aarch64-unknown-linux-musl/release/scope-node <pi>:/tmp/
@@ -232,7 +232,7 @@ echo 'ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor
 sudo udevadm control --reload
 ```
 
-With two ZWO cameras on one Pi, plugging one in also drops the other. The node treats that as a
+With two ZWO cameras on one Raspberry Pi, plugging one in also drops the other. The node treats that as a
 lost connection, reconnects and retries the exposure once.
 
 **Start the services:**
@@ -305,7 +305,7 @@ In the console, open **Settings › Scope node and camera**:
 
 The console stores the token write-only, with mode `0600`, and never shows it again.
 
-On the [Pi 5 rig](../architecture.md#the-raspberry-pi-5-rig), the console runs on the same Pi:
+On the [Pi 5 rig](../architecture.md#the-raspberry-pi-5-rig), the console runs on the same Raspberry Pi:
 give the node `listen = "127.0.0.1:50051"` and pair it as `127.0.0.1:50051`.
 
 ## Known quirks

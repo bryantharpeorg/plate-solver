@@ -1,10 +1,12 @@
 # Scope-node bring-up fixtures and notes
 
-The operator captured these on 2026-10-31 for spec 013's US2, on the bring-up camera, and
-replaced `finder-frame.png` with a night frame on 2026-11-09. The
-finder's own camera, a mono IMX296, replaces it later. When it does, the operator swaps
-every file here, and no test changes: US2's tests take every camera value from
-`fixtures.json`.
+The operator captured these on 2026-10-31 for spec 013's US2, on the bring-up camera, an
+Arducam OV5647 on a Raspberry Pi 3B+, and replaced `finder-frame.png` with a night frame on
+2026-11-09. The finder camera at the telescope later became a ZWO ASI120MM Mini over INDI
+([hardware](../../docs/hardware.md)), and these files stayed as they are: US2's tests take
+every camera value from `fixtures.json`. `pi5/` holds the same camera captured on a
+Raspberry Pi 5 for spec 046, and `indi/` a recorded session with INDI's CCD simulator for
+spec 030.
 
 They live here, outside `crates/`, because the workspace loads every folder under
 `crates/` as a crate (013 plan, trap 11).
@@ -91,8 +93,10 @@ rpicam-vid --nopreview --codec yuv420 --mode 1296:972 --width 1296 --height 972
   marks spanned 44.3 px per inch.
 - The square sat at the frame's edge, where the lens's barrel distortion shrinks it. So
   the figure is a few degrees wide either way.
-- That is outside the bundled 10–30° database. The finder's own camera, with a 16 mm
-  lens, is expected at about 18° × 13°.
+- That is outside the bundled 10–30° database. With the 16 mm lens the field was 13.0° ×
+  9.8° ([first light](../../docs/field/2026-11-13-first-light.md)). The finder camera at the
+  telescope since 26 November, behind a 40 mm guide scope, sees about 1.6°, or 2.6° with
+  a 0.5× reducer.
 
 **Detection time per frame on the Pi 3B+.** This is `detect-timing`, `star-detection` with
 `DetectParams::cedar()`'s settings, as the median of 10 runs:

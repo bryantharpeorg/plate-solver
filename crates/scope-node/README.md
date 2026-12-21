@@ -181,7 +181,7 @@ tenth; a frame that moves nothing journals nothing. This median rule differs
 from the white frame in § Bright stars, which counts saturated pixels to decide
 whether to set aside the saturated-star pass; detection itself is unchanged.
 
-**Finding the value.** On a dark night, tune on the Pi the node will observe with,
+**Finding the value.** On a dark night, tune on the Raspberry Pi the node will observe with,
 and retune if that changes. Leave the floor unset, use the node's observing mode
 (such as `mode = "1296x972"`; `auto` takes the camera's first listed mode), and keep
 the mount still. With the console's

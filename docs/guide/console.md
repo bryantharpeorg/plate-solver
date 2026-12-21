@@ -8,7 +8,7 @@ The console is the `finder` program. It does the following:
 - Saves, solves, calibrates and stacks imaging frames.
 - Serves MCP for an AI assistant.
 
-It runs on a laptop beside the telescope, or on the telescope's Pi beside the scope node, as on
+It runs on a laptop beside the telescope, or on the telescope's Raspberry Pi beside the scope node, as on
 the Pi 5 rig (see [architecture](../architecture.md#the-raspberry-pi-5-rig)).
 
 Try it with no hardware first: [quick start](quick-start.md). This manual covers a real night.
@@ -130,7 +130,7 @@ gives both recipes.
 ## Imaging prerequisites
 
 **On the scope node:** an INDI server and the camera's driver, and an `[imaging]` table in the
-node's config ([scope node manual](scope-node.md#1-prepare-the-pi)).
+node's config ([scope node manual](scope-node.md#1-prepare-the-raspberry-pi)).
 
 **On the console machine: ASTAP.** The console calls ASTAP's command-line solver once for each
 imaging solve.
@@ -211,14 +211,14 @@ A planet is a target by its name: `set_target` takes `Saturn` as it takes `M42`.
 The crate reference's [MCP clients](../../crates/finder/README.md#mcp-clients) section describes
 each tool's arguments and answers.
 
-## Running the console on the Pi
+## Running the console on the Raspberry Pi
 
-The Pi 5 rig runs `finder` on the telescope's Pi beside the node.
+The Pi 5 rig runs `finder` on the telescope's Raspberry Pi beside the node.
 
 - **Nothing in the console changes.** `--db` and `--samples` point into a checkout by default,
   so give them explicitly. Set `--state` and `--imaging-dir` only to put the data on the NVMe
   drive.
-- **ASTAP runs on the Pi too:** Debian's `astap-cli` package with the D50 database, passed as
+- **ASTAP runs on the Raspberry Pi too:** Debian's `astap-cli` package with the D50 database, passed as
   in [imaging prerequisites](#imaging-prerequisites).
 - **From a laptop, reach it over SSH.** With the console on `127.0.0.1:8080`:
 

@@ -8,7 +8,7 @@ near the field, and objects like them that are up now.
 It is also the electronic finder's console. Paired with a scope node, it solves the finder
 camera's live stream, guides a push to a target, drives the mount for GoTo and tracking, runs
 the imaging camera from focus to a stacked image, and offers the same actions to MCP clients.
-A SkySafari link is not built yet. The [main README](../../README.md#status) says what has been
+A SkySafari link is not built yet. The [main README](../../README.md#where-it-stands) says what has been
 proven at the telescope.
 
 ## Run it
@@ -1748,7 +1748,7 @@ detected in that frame.
 It does not stop the live solve, which goes on with the same frames; Track
 may stay on, and keeps the stars still. Each reading costs one raw frame on
 the scope link, 1,228,800 bytes for the finder camera's 1280 × 960, so run
-the console beside the scope node on the Pi, as the field kit does: over a
+the console beside the scope node on the Raspberry Pi, as the field kit does: over a
 slower link, such as a phone's hotspot, one raw frame can hold up the link's
 heartbeat until the link drops. It ends `stopped` by a stop, or `failed` with
 the words when the scope node is not connected, cannot send raw frames, sends
