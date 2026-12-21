@@ -9,19 +9,19 @@ Every change reaches `main` through a pull request opened under the maintainer's
 GitHub account, by the maintainer or by an AI coding agent working as the maintainer.
 GitHub enforces the checks below; nothing else gates a merge.
 
-## Enforcement status — as of 2026-11-21
+## Enforcement status — as of 2026-12-20
 
 Every claim below is true at time of writing; update this section when enforcement
 changes, and never let it claim more than what is enforced.
 
 | Layer | Status |
 |-------|--------|
-| Branch protection, `main` | **ENFORCED** — **12 required checks**: every `ci.yml` job except `quality-report` and `test-coverage`, each pinned to the GitHub Actions app so no other app can satisfy it. Enforced for admins, so no account can merge a PR with a red or missing check, including the maintainer's account, which agents also push with. Force-push and deletion are disabled. No review is required: a single account authors and merges, so a review requirement could not tell a human from an agent. `main` is the one working branch; the original v1 implementation is preserved at tag **`v1-original`**. |
-| Merge queue (`ergane-gates.yml`) | **ENFORCED** — the repository ruleset "ergane merge queue" sends every merge to `main` through a squash merge queue, which requires two more checks: `lint` (`cargo fmt --check`, Clippy with `-D warnings`, and rustdoc with warnings denied for the workspace and for `finder`) and `test` (`cargo nextest run --workspace --all-targets --all-features --locked` and `cargo test --workspace --locked --doc`). `test` is the only required job that runs the whole Rust test suite. With branch protection's 12, **14 checks** gate every merge. |
-| Fast CI (`ci.yml`) | **ENFORCED** — 12 jobs run on every PR and are required: `detect`, `rustfmt`, `clippy`, `docs`, `msrv`, `cargo-machete`, `cargo-deny`, `secret-scan`, `hold`, `e2e-eval`, `e2e-canary` and `finder-page` (the finder console's page: typecheck, format, unit tests, the committed build matching its source, and end-to-end tests in Chromium against the release binary). `hold` is a manual brake: it is red while a PR carries the `hold:human` label, and removing the label re-runs it. `test-coverage` (80% workspace line-coverage floor) is **NOT ENFORCED** since 2026-11-14: it runs only when started by hand (`workflow_dispatch`), because it took 32 to 55 minutes a run. The required `test` gate runs a superset of its tests. |
+| Branch protection, `main` | **ENFORCED** — **13 required checks**: every `ci.yml` job except `quality-report` and `test-coverage`, each pinned to the GitHub Actions app so no other app can satisfy it. Enforced for admins, so no account can merge a PR with a red or missing check, including the maintainer's account, which agents also push with. Force-push and deletion are disabled. No review is required: a single account authors and merges, so a review requirement could not tell a human from an agent. `main` is the one working branch; the original v1 implementation is preserved at tag **`v1-original`**. |
+| Merge queue (`ergane-gates.yml`) | **ENFORCED** — the repository ruleset "ergane merge queue" sends every merge to `main` through a squash merge queue, which requires two more checks: `lint` (`cargo fmt --check`, Clippy with `-D warnings`, and rustdoc with warnings denied for the workspace and for `finder`) and `test` (`cargo nextest run --workspace --all-targets --all-features --locked` and `cargo test --workspace --locked --doc`). `test` is the only required job that runs the whole Rust test suite. With branch protection's 13, **15 checks** gate every merge. |
+| Fast CI (`ci.yml`) | **ENFORCED** — 13 jobs run on every PR and are required: `detect`, `rustfmt`, `clippy`, `docs`, `msrv`, `cargo-machete`, `cargo-deny`, `sbom`, `secret-scan`, `hold`, `e2e-eval`, `e2e-canary` and `finder-page` (the finder console's page: typecheck, format, unit tests, and end-to-end tests in Chromium against the release binary; the page's build is not committed, so the job builds it). `sbom` writes a software bill of materials for the page and for each crate, and fails when it cannot. `hold` is a manual brake: it is red while a PR carries the `hold:human` label, and removing the label re-runs it. `test-coverage` (80% workspace line-coverage floor) is **NOT ENFORCED** since 2026-11-14: it runs only when started by hand (`workflow_dispatch`), because it took 32 to 55 minutes a run. The required `test` gate runs a superset of its tests. |
 | End-to-end eval (`e2e-eval`, `e2e-canary`) | **ENFORCED** — both are required checks on `main`. The oracle-integrity step, the owned-test-target and tree-untouched checks, the scorecard judgement and the canary all block merges, alongside the E1–E3 assertions that also run inside the `test` gate. Armed unless the Actions variable `E2E_ARMED` is `false-until-YYYY-MM-DD` and that date has not passed (the score is still published and the attestation says DISARMED; the `test` gate is not disarmed by it). Added 2026-10-17 after the end-to-end audit (`docs/audit-e2e-parity.md`): `main` had passed every other gate and solved 0 of the 21 reference images. |
 | Oracle and gate changes | The paths in `.github/CODEOWNERS` decide what "correct" means. With no second account to require a review from, changes to them rely on the maintainer reading the diff. |
-| Nightly gates | **NOT INSTALLED** — no mutation testing, fuzzing, Miri or SBOM runs. |
+| Nightly gates | **NOT INSTALLED** — no mutation testing, fuzzing or Miri runs. |
 
 ## The oracle — what "correct" means
 
@@ -60,8 +60,8 @@ re-injected from `main` must each turn the tier that owns them red.
 - `crates/math-core/**` — the numerical-parity contract (angle convention, Wahba/SVD
   attitude). A silent change here can pass tests yet break parity.
 - any `unsafe` block, anywhere — the audited-site census must stay explicit.
-- `proto/**` and the gRPC surface (`crates/grpc-service`) — public API and the
-  `(x,y)↔(y,x)` boundary; breaking consumers or the coordinate convention is
+- `crates/grpc-service/proto/**` and the gRPC surface (`crates/grpc-service`) — public
+  API and the `(x,y)↔(y,x)` boundary; breaking consumers or the coordinate convention is
   high-blast-radius.
 - the database format and serialization (`crates/pattern-database`,
   `crates/database-generation`) — the on-disk format is a compatibility contract.
@@ -69,13 +69,12 @@ re-injected from `main` must each turn the tier that owns them red.
 - the oracle and its gate — `reference-solutions/**`, the goldens under
   `crates/*/tests/data/`, the e2e tests (`reference_parity.rs`, `image_parity.rs`,
   `e2e_service.rs`), `scripts/ci/**`, `.github/**`, and whatever decides what runs
-  under a test's name: every `Cargo.toml`, `build.rs`, `.cargo/**` and the toolchain
-  pin. A change here can make a broken product look green without touching product
-  code (`.github/CODEOWNERS`).
+  under a test's name: every `Cargo.toml` and `build.rs`, and a `.cargo/` folder or a
+  toolchain pin should either be added (neither exists today). A change here can make a
+  broken product look green without touching product code (`.github/CODEOWNERS`).
 
 ## Performance targets (not yet asserted by CI)
 
 - Detection: **< 10 ms per 1 M pixels** on RPi-4B-class hardware.
-- Solve: ~**10 ms** desktop-class excluding extraction; per-platform mobile budgets
-  fixed in `mobile-runtime`.
+- Solve: ~**10 ms** desktop-class excluding extraction.
 - Database **memory-mappable** with bounded peak RAM on device.

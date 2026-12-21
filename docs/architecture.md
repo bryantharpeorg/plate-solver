@@ -181,6 +181,23 @@ One button on the page, or one MCP tool, starts the same run. The console sequen
    limit. It saves `stack.fits`, `stack.png` and `stack.json` in the run's folder, with the subs
    in `subs/` unless **Keep every sub** was off. Track stays on unless a guard or Stop ended it.
 
+### An imaging plan
+
+**Start imaging plan** on the page, or one MCP tool, starts a list of up to 20 targets for the
+night. The console runs it:
+
+1. **Choose.** Of the targets up now whose share is not spent, the console picks the one that
+   sets soonest. With none up, it waits for the next to rise.
+2. **Run.** It starts one imaging run at a time, as above. The run's stacking time or subs
+   count toward the target's share, and the console chooses again. Nobody needs to be at the
+   telescope: the plan answers a focus pause itself after 5 minutes.
+3. **Carry on.** An imaging plan carries on with no page connected, and after a console
+   restart before sunrise.
+4. **End.** When no target can run again, or at astronomical dawn, the plan stops the run in
+   progress (saving its stack), turns Track off, moves the telescope to its rest toward the
+   visible pole and turns the cooler off. A plan set not to rest leaves the telescope where it
+   points. Stop or a push by hand ends the plan with nothing moved.
+
 ## Safety in the design
 
 - **Heartbeat and watchdog.** The console sends a heartbeat every 250 ms. If the scope node

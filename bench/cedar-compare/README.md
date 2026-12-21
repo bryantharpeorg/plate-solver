@@ -109,15 +109,22 @@ by tens of percent between runs on one machine. Compare ratios from a single run
 machine, not absolute times across machines. Detection, solve status and the agreement
 figures did not change between runs here.
 
-Reference run, 2026-10-18, commit 9882288: Qualcomm Oryon (12 threads), WSL2 Ubuntu arm64,
-Rust 1.99.1, Python 3.12.15, 7 repetitions. Four more runs of `run.sh` that day gave
-identical agreement figures; the timing ranges below cover all five runs.
+Reference runs, 2026-10-18, commit 9882288: one series of five runs of `run.sh` on a 64-bit
+ARM laptop under WSL2 (Ubuntu arm64), Rust 1.99.1, Python 3.12.15, 7 repetitions. All five
+gave identical agreement figures:
 
 | | Rust | cedar |
 |---|---|---|
 | detection identical | 21 / 21 | |
 | solved | 20 / 21 | 20 / 21 (`roof` fails on both) |
-| detect, median | 2.0–2.4 ms | 2.1–2.5 ms in-process, 3.7–4.0 ms over gRPC |
-| solve, median | 0.027–0.039 ms | 1.16–1.47 ms |
-| detect + solve, median | 2.0–2.4 ms | 5.2–5.3 ms |
 | same pixels: max position difference | 0.0005″ (20 / 20 matched the same stars) | |
+
+The timings are given as cedar's median time divided by Rust's. Each range is the widest the
+five runs' medians allow, so it holds for every one of them:
+
+| Median, cedar ÷ Rust | Ratio |
+|---|---|
+| detect, both in-process | 0.9–1.25: about the same speed |
+| detect, cedar over gRPC | 1.5–2.0: Rust faster |
+| solve | 30–54: Rust faster |
+| detect + solve, cedar's detect over gRPC | 2.2–2.7: Rust faster |

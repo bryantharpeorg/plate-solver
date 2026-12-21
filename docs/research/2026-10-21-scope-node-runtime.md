@@ -1,8 +1,8 @@
-# Runtime: WSL2 on an ARM64 Surface, the scope node on a Raspberry Pi, and the browser
+# Runtime: WSL2 on an ARM64 laptop, the scope node on a Raspberry Pi, and the browser
 
 Research notes gathered on 2026-10-21 for feat-13 (live finder) and feat-14 (GoTo). They cover where each piece can run and what limits it. Sources are linked inline, with the dates found.
 
-**Outcome:** per [ADR-0001](../adr/0001-console-owns-pointing-scope-node-drives-axes.md), the finder camera (an Arducam on the Pi's CSI ribbon) and the mount's USB cable both live on a Raspberry Pi 3B, the scope node. The console runs in WSL2 on the Surface. That sidesteps most of the USB-into-WSL problems below, which are kept for the record.
+**Outcome:** per [ADR-0001](../adr/0001-console-owns-pointing-scope-node-drives-axes.md), the finder camera (an Arducam on the Pi's CSI ribbon) and the mount's USB cable both live on a Raspberry Pi 3B, the scope node. The console runs in WSL2 on the laptop. That sidesteps most of the USB-into-WSL problems below, which are kept for the record.
 
 ## 1. USB into WSL2 on ARM64
 
@@ -45,7 +45,7 @@ These are estimates; measure them at feat-13's bring-up.
 - **Hardware:** Cortex-A53 at 1.2 GHz, 1 GB RAM, 2.4 GHz-only Wi-Fi, no real-time clock. A 64-bit OS is supported.
 - **Detection speed:**
   - cedar-detect, which `star-detection` matches exactly, targets Pi boards. Its code works around an IMX296 quirk on the Pi Zero 2 W, which has the same cores.
-  - Scaling the README benchmark (2.4 ms a frame on the Surface) by the cores' speed gap gives roughly 40 ms a frame, about 20 frames a second on one core.
+  - Scaling the README benchmark, taken on the laptop, by the cores' speed gap gives several times the frame rate a finder camera needs, on one core.
   - A finder needs 1–5 frames a second.
 - **No solving on the Pi**, so it never loads the pattern database.
 - **2.4 GHz Wi-Fi** carries star lists (about 1 KB a frame) easily. Send preview JPEGs only now and then.
@@ -67,7 +67,7 @@ Not planned; the owner's rule is WSL unless something must run on Windows. For t
 - **Mirrored mode** shares Windows' interfaces, so LAN devices reach WSL directly and multicast works.
   - It needs a Hyper-V firewall rule for the console's port ([Hyper-V firewall](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/hyper-v-firewall)), covering whichever network profile the Wi-Fi uses.
   - The finder README already documents mirrored mode for phone access.
-- **At the telescope:** the house Wi-Fi reaches it, with internet over Starlink, so the Pi, Surface and phone share one network and the Pi keeps time over NTP.
+- **At the telescope:** the house Wi-Fi reaches it, with a satellite internet link, so the Pi, the laptop and the phone share one network and the Pi keeps time over NTP.
 
 ## 6. Browser secure contexts (Android Chrome)
 
@@ -77,7 +77,7 @@ Not planned; the owner's rule is WSL unless something must run on Windows. For t
 
 ## 7. Location and time
 
-- **The Surface has no GNSS receiver.** Windows location from Wi-Fi needs a network lookup, and WSL can't call it anyway ([Microsoft](https://support.microsoft.com/en-us/windows/windows-location-service-and-privacy-3a8eee0a-5b0b-dc07-eede-2a5ca1c49088)). The site is typed once.
+- **The laptop has no GNSS receiver.** Windows location from Wi-Fi needs a network lookup, and WSL can't call it anyway ([Microsoft](https://support.microsoft.com/en-us/windows/windows-location-service-and-privacy-3a8eee0a-5b0b-dc07-eede-2a5ca1c49088)). The site is typed once.
 - **USB GPS pucks**, if ever wanted: u-blox ones are CDC-ACM and work in WSL; the BU-353S4 is PL2303 and does not ([OpenWrt](https://openwrt.org/docs/guide-user/services/ntp/gps)).
 - **WSL's clock** follows Windows through Hyper-V time sync ([Ubuntu](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/)).
 - **Drift without NTP:** a laptop clock drifts a few seconds a day at most. 1 s is 15″ of hour angle, which is negligible, and a fitted pointing model absorbs it.

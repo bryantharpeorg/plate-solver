@@ -174,6 +174,9 @@ connected" or "has no imaging camera". From the top:
    ends them.
 4. **Stack.** **Start stacking** and **Stop stacking** run a live stack outside a run.
    - **Stop after (subs)** ends the stack by itself once that many subs are stacked.
+   - **Track here** shows while the mount is connected, Track is off and no target is chosen.
+     It turns Track on where the telescope points: it holds the place of the finder camera's
+     latest live solve, with no GoTo.
    - Colour gains for red, green and blue, and a stretch, then **Apply colour**.
    - It counts dropped subs by reason (for example not solved, too few stars, soft, or taken
      while the mount was not steady).
@@ -218,6 +221,40 @@ Then a list of rows, each with a one-line state. Tap a row to open it:
 - During a run, the Stack block's controls.
 
 The Image page refreshes once a second.
+
+### The imaging plan
+
+An imaging plan is a list of targets for one night. It starts one imaging run at a time: of
+the targets up now, the console starts the one that sets soonest.
+
+Under the imaging run, while no run is in progress, a closed **Imaging plan** row reads "no
+targets", or for example "3 targets · ready". Tap it to open it.
+
+- **Adding targets.** Type a catalog id such as M42, or a planet's name, in **Target**. Choose
+  its share: **Time** (with **Minutes**, 5 to 720), **Until it sets** or **Subs**. Set
+  **Keep every sub** and press **Add target**. The list shows each target's share and what it
+  keeps, with **Remove**.
+- **Before the start.** The block shows the night ahead: each expected run with its times,
+  astronomical dawn and sunrise, any target that falls short of its share, and the disk space
+  the night needs. **Rest the telescope when the plan ends** is on for a new plan.
+- **Start imaging plan** starts it. When Focus the imaging camera, Line up or Darks & flats is
+  not done on Start, it asks first: **Start anyway** or **Not now**.
+- **While it runs.** The block moves above the imaging run. It says what the plan is doing (the
+  target it is imaging and until when, the next target and when it can start, or why it
+  paused), then each target's stacked time or subs and status, and the plan's alerts. Image is
+  laid out as during a run and hides what could end the night by mistake: the imaging frame,
+  preview frames, the Stack block, Focus, Centre, Calibration and Nudge. The run reads "Started
+  by the imaging plan" and has no stop of its own.
+- **Stop imaging plan** ends it. When the plan is set to rest, it asks first:
+  **Stop and rest the telescope**, **Stop and leave it where it is** or **Not now**. The top
+  bar's **Stop** ends the plan with nothing moved.
+- **The rest.** When no target can run again, or at astronomical dawn, the plan stops its run
+  (saving the stack), turns Track off, moves the telescope to its rest and turns the cooler
+  off. The rest points toward the visible pole, due north or due south, 1° above the minimum
+  altitude. With **Rest the telescope when the plan ends** off, the telescope stays where it
+  points with Track off: cap the tube before sunrise.
+- **After it ends**, the block keeps the ending's words and the progress.
+  **Plan this list again** sets the same list again, ready to start.
 
 ## Settings
 
