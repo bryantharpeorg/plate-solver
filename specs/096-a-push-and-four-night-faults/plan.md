@@ -1,20 +1,21 @@
-# Implementation Plan: A Plan That Can Ride Out a Bump, and Five Night Faults
+# Implementation Plan: A Plan That Can Ride Out a Bump, and Four Night Faults
 
-**Branch**: `096-a-push-and-five-night-faults` | **Date**: 2026-12-21 | **Spec**: `spec.md`
+**Branch**: `096-a-push-and-four-night-faults` | **Date**: 2026-12-21 | **Spec**: `spec.md`
 
 ## Summary
 
 Six stories, five of them independent:
 
 1. **US1**: the plan gains `go_back_after_push`, off by default, a route to set it, and one new wait in its
-   loop. A run a push ended starts the wait instead of ending the plan; nothing starts until the parts
-   have reported 5 still minutes; four rules end it as 092 ends a push.
-2. **US2**: a checkbox beside the rest choice, the wait's words on the plan's progress, and two MCP tool
-   descriptions. No tool is added.
-3. **US3**: `lit_samples` takes the levels to count against; a set of darks passes its own offset frame's
-   and refuses on the difference.
-4. **US4**: the focus aid keeps up to fifteen readings beside its three and gives a record reading from
-   five on; only the record uses it.
+   loop. A run a push ended starts the wait instead of ending the plan. The wait lasts until the next run
+   really starts, and one rule holds throughout: the plan moves the telescope only after 5 still minutes,
+   checked right before the move. An ending without them moves nothing, as 092 ends a push.
+2. **US2**: a checkbox beside the rest choice, before the start and while the plan runs, the wait's words on
+   the plan's progress, and three MCP tool descriptions. No tool is added.
+3. **US3**: `lit_samples` takes the noise to count with, each frame about its own median; a set of darks
+   passes its offset frame's and refuses on the difference.
+4. **US4**: the focus aid keeps five readings beside its three and gives their median as a record reading;
+   only the record uses it. A field read may take fifteen frames.
 5. **US5**: one small watch over the cooler's readings replaces the full-power rule in Status.
 6. **US6**: 30 becomes 60 in one line of `goto.rs`.
 
@@ -39,7 +40,7 @@ Six stories, five of them independent:
 | I. Agreeing with cedar is correctness | Detection and solving are untouched. US6 waits longer for the same solve. |
 | II. Never weaken a gate | No golden, `scripts/ci/`, `ci.yml`, `deny.toml`, `CODEOWNERS` or `ergane.yaml` is edited. The landed tests changed are spec.md § Owner approvals 1 to 9, each with its meaning kept. |
 | III. Tests first, independent expectations | Oracles: literal readings and mosaics worked by hand, the plan script's record of calls, the simulator's own mount, star sizes and pointing, the session's push state, the committed pages. |
-| IV. Read the critical paths twice | No protected path is touched. US1 decides when the telescope moves with nobody at it: read plan traps 2 to 6 twice. |
+| IV. Read the critical paths twice | No protected path is touched. US1 decides when the telescope moves with nobody at it: read plan traps 2 to 7 twice. |
 | V. Proven open source first | Looked for, from local sources only (the cargo registry and `reference-solutions/`): nothing there watches a mount, a cooler or a focus record. Each change is a few lines in existing code. |
 
 ## Project Structure
@@ -51,12 +52,12 @@ crates/finder/src/imaging/plan/script.rs               US1  `Script::set_hold`
 crates/finder/src/imaging/plan/store.rs                US1  three defaulted keys
 crates/finder/src/imaging/routes.rs                    US1  PUT /api/imaging/plan/go_back_after_push
 docs/safety-and-security.md, docs/architecture.md      US1
-crates/finder/tests/console/imaging_plan_go_back.rs    US1  new (S1 to S14, S16); mod line in console/main.rs
-crates/finder/tests/motion/imaging_plan_hold.rs        US1  new (S15); mod line in motion/main.rs
+crates/finder/tests/console/imaging_plan_go_back.rs    US1  new (S1 to S13, S15); mod line in console/main.rs
+crates/finder/tests/motion/imaging_plan_hold.rs        US1  new (S14); mod line in motion/main.rs
 crates/finder/web/src/api.ts                           US2  the view's keys, putImagingPlanGoBackAfterPush
 crates/finder/web/src/components/GoBackChoice.tsx      US2  new, with GoBackChoice.test.tsx
-crates/finder/web/src/components/PlanNight.tsx         US2  shows the choice
-crates/finder/web/src/components/PlanProgress.tsx      US2  the wait's words
+crates/finder/web/src/components/PlanNight.tsx         US2  the choice before the start
+crates/finder/web/src/components/PlanProgress.tsx      US2  the choice while it runs, the wait's words, the stop during it
 crates/finder/web/src/test/{planViews,imagePlan}.ts    US2  fixtures (approval 1)
 crates/finder/src/mcp/tools.rs, docs/console-tour.md   US2
 crates/finder/tests/mcp/imaging_plan_go_back.rs        US2  new; mod line in mcp/main.rs
@@ -68,7 +69,7 @@ crates/finder/tests/console/calibration_darks.rs       US3  approval 3; S3 to S6
 crates/finder/src/imaging/focus/aid.rs                 US4  the record reading
 crates/finder/src/imaging/focus/run.rs                 US4  note it; the field read's end; a new tile
 GLOSSARY.md, docs/console-tour.md                      US4
-crates/finder/tests/console/imaging_focus_*.rs, focus_tile_once.rs, setup_optics.rs   US4  approvals 4 to 7; S1 to S8
+crates/finder/tests/console/imaging_focus_*.rs, focus_tile_once.rs, setup_optics.rs   US4  approvals 4 to 7; S1 to S9
 crates/finder/src/imaging/cooler.rs                    US5  new: the watch
 crates/finder/src/imaging/mod.rs, status.rs            US5  feed it; the row
 crates/finder/tests/console/status_cooler.rs           US5  new; mod line in console/main.rs
@@ -97,65 +98,87 @@ crates/finder/README.md                                every story, each in its 
   `Live` and at most `pushto::LIVE_MAX_AGE_S` old, else `Unsolved`. `Script` answers `Lost` until
   `set_hold`.
 - **The state** (`crates/finder/src/imaging/plan.rs:460-493`): `go_back_after_push: bool`; `pushes: u32`, those
-  ridden out since the start; `push_wait: Option<f64>`, when the wait began; and in memory only the
-  stretch: when it began and when the last solve in it was. `Plan::set` makes all of them empty;
-  `Plan::start` empties `pushes` and `push_wait`, and `go_back_after_push` too when the plan it starts
-  had ended.
-- **The loop** (`crates/finder/src/imaging/plan.rs:1575-1671`), three changes:
-  1. In the observer branch (`:1621-1636`): reason `pushed_away`, setting on, `pushes < 3` → begin the
-     wait (`pushes += 1`, `push_wait = now`, stretch empty, `next` null, the first alert). The state
-     becomes `waiting`, or stays `paused` if it was and the run saved no stack; a retry that saved one
-     ends the pause exactly as `after_ending` does (`:1402-1411`). Otherwise `finish("pushed_away", …)`
-     as today.
-  2. Beside the night's end (`:1603-1615`): with `push_wait` set, `now >= night_end`, `now >= push_wait +
-     1800` or the setting off → `finish("pushed_away", PUSHED_MESSAGE)`, before the plain `night_end`.
-  3. Before anything is started (`:1645`): with `push_wait` set, read `hold()` once. `Lost`, or more than
-     30 s since the last solve, empties the stretch; `Solved` begins it or moves its last solve on; the
-     wait is over only at a `Solved` read 300 s or more after the stretch began: clear `push_wait`, push
-     the second alert, and fall through to the rule or the pause's tick in the same turn. Otherwise
-     sleep.
+  ridden out since the start; `push_wait: Option<f64>`, set during a wait and holding when the telescope was
+  last still (at first, when the plan read the run's end); and in memory only `stretch: Option<f64>`, when
+  the stretch it is in began, and whether the last poll was a `Solved` one. "Still" below means: no push
+  wait, or a `Solved` poll 300 s or more into the stretch. `Plan::set` makes all of them empty;
+  `Plan::start` empties `pushes` and `push_wait`, and `go_back_after_push` too when the plan it starts had
+  ended.
+- **The loop** (`crates/finder/src/imaging/plan.rs:1575-1671`), four changes:
+  1. Before the night's end is read (`:1603-1615`), with `push_wait` set, read `hold()` once. `Solved` begins
+     the stretch if there is none and moves `push_wait` to now; `Lost`, or 30 s past `push_wait`, ends the
+     stretch. Then, with the setting off or `now >= push_wait + 1800`, `finish("pushed_away",
+     PUSHED_MESSAGE)`.
+  2. In the observer branch (`:1621-1636`): reason `pushed_away`, setting on, `pushes < 3` → begin the
+     wait (`pushes += 1`, `push_wait = now`, the first alert) and go round the loop. The state becomes
+     `waiting`, or stays `paused` if it was and the run saved no stack; a retry that saved one ends the
+     pause exactly as `after_ending` does (`:1402-1411`). The branch does not call `after_ending`, which
+     would turn Track off in a pause. Otherwise `finish("pushed_away", …)` as today.
+  3. Before the rule or the pause's tick is read (`:1645`): not still → sleep and go round. Still → they run
+     as today, with `push_wait` left set: a rise or a mark that has not come is waited for, and the next
+     poll looks again.
+  4. In `start_run`, where the parts answer the start with a run: clear `push_wait` and push the second
+     alert. Not before: a refused start leaves the wait in force.
+- **The rest**, one rule in `begin_ending` (`crates/finder/src/imaging/plan.rs:528-556`), which every ending and
+  the plan's own stop pass: with `push_wait` set, an ending that would rest becomes `pushed_away`, with
+  `PUSHED_MESSAGE` and no rest, if the plan is not still or the reason is `plan_stopped`. It clears
+  `push_wait`.
 - **The setter**: `Plan::set_go_back_after_push(on)` beside `set_rest_at_end` (`:983-994`), same refusals. The
   route is `put_go_back_after_push` beside `put_rest_at_end` (`crates/finder/src/imaging/routes.rs:559-578`).
 - **The view**: `go_back_after_push: bool` and `push_wait: Option<PushWaitView>`, left out when none;
-  `PushWaitView { since, ends_at, goes_on_at: Option<f64> }`. While it waits `next` is null and `message` is
-  `Waiting after a push by hand.`
+  `PushWaitView { goes_on_at: Option<f64>, ends_at: Option<f64> }`. In a stretch `goes_on_at` is the later of
+  its beginning + 300 and the next start's time (the pause's next mark, the rule's `Wait`, or now); out of
+  one `ends_at` is `push_wait + 1800`.
 - **The file** (`crates/finder/src/imaging/plan/store.rs`): `go_back_after_push`, `pushes`, `push_wait`, each
   `#[serde(default)]`; the format stays `imaging-plan/1`.
 
 ### The page and MCP (US2)
 
-- `GoBackChoice` takes the plan's view and the same handlers as `RestChoice`
-  (`crates/finder/web/src/components/RestChoice.tsx`), with its own pending state; `PlanNight` shows it after
-  the rest choice wherever that shows. `PlanProgress`'s state line looks at `push_wait` first; `role="alert"`.
-  Times print as the page's other plan times do.
-- `get_imaging_plan` and `start_imaging_plan` (`crates/finder/src/mcp/tools.rs:1690-1830`) each gain the sentence
-  of US2-S5.
+- `GoBackChoice` takes the plan's view and the handlers `RestChoice` takes
+  (`crates/finder/web/src/components/RestChoice.tsx`), with its own pending state. It stands after
+  `RestChoice` in both places that draw it: `PlanNight` before the start
+  (`crates/finder/web/src/components/PlanNight.tsx:103-120`), where a change out holds Start, and
+  `PlanProgress` while the plan waits, runs or is paused
+  (`crates/finder/web/src/components/PlanProgress.tsx:144`), where it holds Stop, as `RestChoice` does.
+- `PlanProgress`'s state line looks at `push_wait` first; `role="alert"`. During a push wait Stop asks no
+  question about the rest: it sends the plan's `rest_at_end`. Times print as the page's other plan times do.
+- `get_imaging_plan`, `start_imaging_plan` and `stop_imaging_plan` (`crates/finder/src/mcp/tools.rs:1690-1830`)
+  gain the sentences of US2-S6.
 
 ### The dark test (US3)
 
-- `pub fn lit_samples(mosaic: &Mosaic, levels: &[Level]) -> u64`: the count and its hot-pixel test both use
-  the levels given (`crates/finder/src/imaging/calibration.rs:313`,
-  `crates/finder/src/imaging/calibration.rs:353`).
+- `pub fn lit_samples(mosaic: &Mosaic, noise: &[Level]) -> u64`: its levels are the mosaic's own medians with
+  the noises given, for the count and for its hot-pixel test
+  (`crates/finder/src/imaging/calibration.rs:313`, `crates/finder/src/imaging/calibration.rs:353`).
 - `collect_darks` (`crates/finder/src/imaging/calibration/service.rs:787-880`) counts the offset frame once, then
-  each dark, both against `levels(offset)`; `extra = dark.saturating_sub(offset)`; refuses at `extra > 8`
+  each dark, both with `levels(offset)`; `extra = dark.saturating_sub(offset)`; refuses at `extra > 8`
   and `extra > 0.0001 × samples` (`LIT_MIN`, `LIT_SHARE`, `:31-33`). Flat darks share the function.
 
 ### The record reading (US4)
 
-- `Step` gains `record: Option<f64>`; `Aid` a second list of readings, at most `RECORD_KEPT` 15, giving a median
-  from `RECORD_LEAST` 5 on, filled where the window is (`crates/finder/src/imaging/focus/aid.rs:263`) and
-  emptied in `drop_held` and by a new `Aid::another_tile()`, which the second search calls when it moves
-  to a new tile (`crates/finder/src/imaging/focus/run.rs:918-940`).
+- `Step` gains `record: Option<f64>`; `Aid` a second list of the last `RECORD_HELD` 5 readings, whose median is
+  the record reading once it is full, filled where the window is
+  (`crates/finder/src/imaging/focus/aid.rs:259`) and emptied in `drop_held` and by a new
+  `Aid::another_tile()`, which the second search calls when it moves to a new tile
+  (`crates/finder/src/imaging/focus/run.rs:918-940`).
 - `note()` (`crates/finder/src/imaging/focus/run.rs:1637-1710`) judges as today, then notes `step.record`.
-  `field_read` (`:1033-1088`) ends once a record reading exists.
+- `field_read` (`crates/finder/src/imaging/focus/run.rs:1033-1088`) ends once a record reading exists, at an
+  unmeasurable frame, or at `FIELD_FRAMES` 15. `note()` clears the verdict at a frame that does not settle,
+  so the run keeps what its last settled reading showed (median, verdict and reference), and a field read
+  that ends at fifteen shows that again. Checks keep `CHECK_FRAMES` 9.
 
 ### The cooler watch (US5)
 
-- `imaging/cooler.rs`: `Watch { set, nearest, since: Instant }` behind an `Option`; `note(now, cooler_on,
-  temp_c, set_temp_c)` and `not_holding(now) -> bool`. `poll_status` notes every read (2 s apart,
-  `crates/finder/src/imaging/mod.rs:43`); `drop_link` and a new connection clear it.
+- `imaging/cooler.rs`: `Watch { set, nearest, since, last }`; `note(now, cooler_on, power, temp_c, set_temp_c)`
+  and `not_holding(now) -> bool`. Off its set point means more than 3 °C above it, or more than 3 °C below
+  it with a power above 0. `note` clears the watch when the reading is not off, and starts it again when
+  there was none, the set point changed, the distance is a new smallest one, or the last read is more than
+  30 s old.
+- `poll_status` notes every read (2 s apart, `crates/finder/src/imaging/mod.rs:43`). `drop_link` and a new
+  connection leave the watch alone: a failed read reconnects within about 12 s
+  (`crates/finder/src/imaging/mod.rs:46-50`), and the 30 s settle the rest.
 - `ImagingFacts.cooler_power` (`crates/finder/src/status.rs:123`) becomes `cooler_not_holding: bool`; the rule at
-  `:493-502` reads it.
+  `:493-502` reads it, and flags nothing with the cooler off or no set point.
 
 ### GoTo (US6)
 
@@ -165,10 +188,10 @@ crates/finder/README.md                                every story, each in its 
 
 Read at 76ef5bb9: every file under § Project Structure, the tests that use them, specs 033, 034, 038, 053,
 066, 067, 071, 075, 077, 079, 092 and 093, and drafts 094 and 095. Nothing was built or run. The numbers of
-US3 and US4 were measured on the night's frames with Python copies of the arithmetic, which gave the
+US3 and US4 were measured on field nights' frames with Python copies of the arithmetic, which gave the
 console's own logged counts. These rest on reading alone:
 
-- `track.state` stays `tracking` while Track follows a push and while no solve comes (US1-S15).
+- `track.state` stays `tracking` while Track follows a push and while no solve comes (US1-S14).
 - The uncovered star field at 200 ms stays refused under US3's rule (US3-S5, a landed test).
 - The new counts in approvals 4 to 7.
 - A plan's own guards treat `waiting` with `push_wait` as they treat any wait (US1-S9, spec.md § Edge Cases).
@@ -194,50 +217,60 @@ console's own logged counts. These rest on reading alone:
 
    | Story | Code | Docs | Tests | Raw | % of the line |
    |---|---|---|---|---|---|
-   | US1 | 15 KB | 6 KB | 19 KB | 40 KB | 84 |
-   | US2 | 9 KB | 5 KB | 10 KB | 24 KB | 51 |
+   | US1 | 14 KB | 6 KB | 17 KB | 37 KB | 78 |
+   | US2 | 10 KB | 5 KB | 12 KB | 27 KB | 57 |
    | US3 | 4 KB | 4 KB | 9 KB | 17 KB | 36 |
-   | US4 | 6 KB | 7 KB | 14 KB | 27 KB | 57 |
-   | US5 | 7 KB | 1 KB | 14 KB | 22 KB | 46 |
+   | US4 | 7 KB | 7 KB | 15 KB | 29 KB | 61 |
+   | US5 | 7 KB | 1 KB | 16 KB | 24 KB | 51 |
    | US6 | 1 KB | 2 KB | 8 KB | 11 KB | 23 |
 
    US1 is the one to watch: share one rig between its tests, and write no test the spec does not name.
-2. **US1: nothing moves early.** The only way out of the wait towards a start is a `Solved` read. Not time
-   alone, not the pause's mark, not the rule.
-3. **US1: the stretch begins at a solve read during the wait**, never at the push or at a time in the file.
-4. **US1: `finish_requested` is read before the wait's rules**, as it is before every other step of the loop, so a
+2. **US1: nothing moves early.** During the wait the only way to a start or a rest is a still poll. Not time
+   alone, not the pause's mark, not a rise, not the night's end.
+3. **US1: the wait outlives the 5 minutes.** Don't clear `push_wait` when they are up: a plan can still wait
+   hours for a rise, and only the wait reads the hold. The start that a run answers clears it.
+4. **US1: the stretch begins at a solve read during the wait**, never at the push or at a time in the file.
+5. **US1: `finish_requested` is read before the wait's rules**, as it is before every other step of the loop, so a
    Stop pressed during the wait is a Stop.
-5. **US1: a mark of the pause that passes during the wait** is not a retry. The gate stands before
-   `paused_tick`, which then finds the mark passed and starts.
-6. **US1: `push_cancels_rest` does not read the setting.** A push during the end steps means the plan was
+6. **US1: a mark of the pause that passes while the telescope is not still** is not a retry. The gate stands
+   before `paused_tick`, which then finds the mark passed and starts.
+7. **US1: `push_cancels_rest` does not read the setting.** A push during the end steps means the plan was
    ending anyway.
-7. **US1**: `plan.rs` has `#![deny(missing_docs)]`: every new public name needs a doc comment.
-8. **US2**: `GoBackChoice` says what the telescope will do before the box is ticked. Don't hide the words behind
-   it. The words are the owner's safety rule on the page.
-9. **US3**: the offset frame's own bright samples are the yardstick. Don't subtract maps sample by sample; the
-   counts are enough and were what was measured.
-10. **US4: the change rule keeps its three-reading window.** Only the record reads the longer list. Judging a
+8. **US1**: `plan.rs` has `#![deny(missing_docs)]`: every new public name needs a doc comment.
+9. **US2**: `GoBackChoice` says what the telescope will do before the box is ticked. Don't hide the words behind
+   it: they are what the observer agrees to.
+10. **US3**: the noise comes from the offset frame, the median from the frame itself. With the offset frame's
+    median too, a capped dark one 4-count step higher is refused. Don't subtract maps sample by sample.
+11. **US4: the change rule keeps its three-reading window.** Only the record reads the longer list. Judging a
     reading comes before noting it, so the fifth reading makes the record and the sixth is judged by it.
-11. **US4**: the readings of a tile chosen for the time being must not reach the record of the tile found next
+12. **US4**: the readings of a tile chosen for the time being must not reach the record of the tile found next
     (US4-S4).
-12. **US5**: feed the watch from `poll_status`, not from `GET /api/status`: the page may be closed. `nearest` moves
+13. **US5**: feed the watch from `poll_status`, not from `GET /api/status`: the page may be closed. `nearest` moves
     only on a smaller distance, so a reading that drifts away or stands still both run the 180 s.
-13. **US6**: `crates/finder/tests/motion/goto/field.rs` holds the one landed test that waits the time out.
-14. **Page stories commit nothing in `crates/finder/web/dist`.**
-15. **README**: six stories write it. Each keeps to its section: § MCP clients (US2), § Status (US5), the API
+14. **US6**: `crates/finder/tests/motion/goto/field.rs` holds the one landed test that waits the time out.
+15. **Page stories commit nothing in `crates/finder/web/dist`.**
+16. **README**: six stories write it. Each keeps to its section: § MCP clients (US2), § Status (US5), the API
     table's plan row and § An imaging plan (US1), GoTo (US6), the focus record and field read (US4),
     calibration (US3). Reflow no paragraph you don't change.
 
 ## Risks
 
-- **Someone at the telescope who stands still for 5 minutes** sees it move by itself. That is what the setting
-  says; the page and the safety page say it too, Stop works throughout, and it is off again the next night.
+- **Someone at the telescope whom Track does not feel** sees it move by itself: a person who stands still for 5
+  minutes, a hand on the focuser, a push of 5′ or less, or any push while Track measures a backlash or is
+  not yet armed. The page and the safety page say so, Stop works throughout, and the setting is off for every new
+  list.
 - **A bump that moves the tripod or the base** makes the pointing model wrong while Track holds. The first
   solve after a push opens a new zero point, and the GoTo corrects on solves; the night's own GoTo back
   worked. A GoTo that fails ends that run `mount_failed`, and the breaker counts it.
-- **A focus record comes later**: 63 of 100 thirteen-reading stretches make one, where 91 do today. The aid's own
-  reading does not wait for it.
-- **A cooler 1 to 3 °C off at full power** is no longer flagged (D4).
+- **A plan that waits hours for a rise after a push** ends without it if Track reaches its own limit or the
+  console restarts meanwhile (D3).
+- **Glow in a dark longer than 12.5 s** was not measured and can still be refused; `anyway` is the way on. An
+  uncovered frame of 0.5 s through a narrowband filter reads like a capped one and is taken, as today.
+- **A focus record comes later**: 63 of 100 thirteen-reading stretches make one, where 91 do today. A field read
+  holds five steady readings within fifteen frames in 67 of 100 tries on subs' own star sizes; the others
+  show their verdict and note nothing. The aid's own reading does not wait for either.
+- **A cooler 1 to 3 °C above its set point at full power** is no longer flagged (D4). A camera that reports no
+  cooler power is not judged below its set point.
 
 ## Where 096 meets drafts 094 and 095
 
@@ -254,7 +287,7 @@ Neither is landed or flipped, and 096 depends on neither. Whichever lands second
 ## Prerequisites before this spec is flipped to `ready`
 
 1. The owner answers D1 to D4 and approvals 1 to 9.
-2. A review round, folded.
+2. Review round 1, folded: met (2026-12-21).
 
 ## Outside the factory
 
@@ -264,7 +297,8 @@ Neither is landed or flipped, and 096 depends on neither. Whichever lands second
 
 ## Refinement Record
 
-Drafted on 2026-12-21 against `main` at 76ef5bb9; nothing built or run. Each story that first writes an
+Drafted on 2026-12-21 against `main` at 76ef5bb9; review round 1 folded the
+same day; nothing built or run. Each story that first writes an
 existing file names the landed story that last wrote it (`merge_order`); two stories of this spec that
 write one file side by side name each other (`concurrent`), as spec.md § Work Graph does.
 
@@ -277,22 +311,22 @@ stories:
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "setting never set: a push at T+1000 ends the plan pushed_away, rested false, 092 words, only track_off and cooler_off called"
+        assertion: "setting on: waiting at T+1005, one of goes_on_at and ends_at at a time, both alerts word for word, nothing called until T+1308, start M42 by T+1313"
         decision: "spec.md:US1-S1"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "setting on: waiting at T+1005 with push_wait, both alerts word for word, nothing called until T+1308, start M42 by T+1313"
+        assertion: "a new push from T+1200 to T+1206 moves the next start to T+1504..1511 and ends_at to 30 minutes after the last still moment"
         decision: "spec.md:US1-S2"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "a new push from T+1200 to T+1206 moves the next start to T+1504..1511; ends_at stays T+2800"
+        assertion: "20 s without a solve forgiven (T+1308..1313), 40 s starts again (T+1538..1543), a gap at the end waits for a solve (T+1318..1323)"
         decision: "spec.md:US1-S3"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "20 s without a solve forgiven (T+1308..1313), 40 s starts again (T+1538..1543), a gap at the end waits for a solve (T+1318..1323)"
+        assertion: "a push 10 s before a retry mark or a rise delays that start by 5 still minutes; goes_on_at is the mark or the rise; the second alert only with the start"
         decision: "spec.md:US1-S4"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
@@ -307,57 +341,52 @@ stories:
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "the night ends during the wait: pushed_away, rested false"
+        assertion: "the night ends 100 s into the wait: pushed_away, rested false"
         decision: "spec.md:US1-S7"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "after a ridden-out push the night_end rest follows rest_at_end, true and false"
+        assertion: "after a ridden-out push the night_end rest follows rest_at_end, true and false; with nothing left the done rest waits for 5 still minutes"
         decision: "spec.md:US1-S8"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "during the wait: console Stop ends stopped, plan stop with rest rests, setting off ends pushed_away"
+        assertion: "during the wait: console Stop ends stopped; plan stop with rest true and the setting off each end pushed_away with nothing moved"
         decision: "spec.md:US1-S9"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "a push read while an asked ending saves still cancels the rest with the setting on"
+        assertion: "in the breaker pause: a saved stack ends the pause and starts 300 s on; no stack stays paused until the next mark, failures 2"
         decision: "spec.md:US1-S10"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "in the breaker pause: a saved stack ends the pause and starts 300 s on; no stack stays paused until the next mark, failures 2"
+        assertion: "a record loaded at T+1100 with push_wait T+1000 starts between T+1400 and T+1470 when Solved, ends pushed_away by T+2804 when Lost; without the keys the setting reads false"
         decision: "spec.md:US1-S11"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "a record loaded at T+1100 with push_wait T+1000 starts between T+1400 and T+1470 when Solved, ends pushed_away by T+2804 when Lost; without the keys the setting reads false"
+        assertion: "both refusals; never set reads false; kept from ready to started; false after a set list and after an ended plan is started"
         decision: "spec.md:US1-S12"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "both refusals; kept from ready to started; false after a set list and after an ended plan is started"
-        decision: "spec.md:US1-S13"
-      - path: crates/finder/tests/console/imaging_plan_go_back.rs
-        status: new
-        disposition: add
         assertion: "the route: 200 true, 400 for {} and a string, 403 foreign origin, 409 with no plan"
-        decision: "spec.md:US1-S14"
+        decision: "spec.md:US1-S13"
       - path: crates/finder/tests/motion/imaging_plan_hold.rs
         status: new
         disposition: add
         assertion: "the console parts read Solved, Lost while the push moves, Solved while following, Unsolved at 20 s frames, Lost with Track off"
-        decision: "spec.md:US1-S15"
+        decision: "spec.md:US1-S14"
       - path: crates/finder/tests/console/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "README row and section, safety and architecture pages say what the setting does"
-        decision: "spec.md:US1-S16"
+        assertion: "README row and section, safety and architecture pages say what the setting does and what Track does not feel"
+        decision: "spec.md:US1-S15"
     preserved_behavior:
       - "with go_back_after_push false every landed plan test passes unedited: 077, 079 and 092 endings, stops, restart and words"
       - "038 and the imaging run own ending on a push are unchanged; only what the plan does with it changes"
-      - "an ending under way when the push comes ends as 092 has it"
+      - "an ending under way when the push comes ends as 092 has it, and a plan stop outside a push wait rests as before"
     checks:
       development:
         - "cargo nextest run -p finder --test console imaging_plan"
@@ -412,22 +441,22 @@ stories:
         disposition: merge_order
         reason: "US3 of 093 last changed it (e10b9738)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US6
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
@@ -447,7 +476,7 @@ stories:
         disposition: merge_order
         reason: "US7 of 092 last changed it (61b7ccea)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "one mod line each, far apart"
@@ -462,7 +491,7 @@ stories:
       - path: crates/finder/web/src/components/GoBackChoice.test.tsx
         status: new
         disposition: add
-        assertion: "the checkbox after the rest choice with its words; one PUT with true; disabled while pending; ticked from the answer"
+        assertion: "the checkbox between the rest choice and Start with its words; one PUT with true; both disabled while pending; ticked from the answer"
         decision: "spec.md:US2-S1"
       - path: crates/finder/web/src/components/GoBackChoice.test.tsx
         status: new
@@ -472,23 +501,28 @@ stories:
       - path: crates/finder/web/src/components/GoBackChoice.test.tsx
         status: new
         disposition: add
-        assertion: "shown while running, waiting and paused; not while resting or ended"
+        assertion: "shown while running, waiting and paused, holding Stop while pending; the unticking words only with a push_wait; not while resting or ended"
         decision: "spec.md:US2-S3"
       - path: crates/finder/web/src/components/GoBackChoice.test.tsx
         status: new
         disposition: add
-        assertion: "the state line for push_wait with goes_on_at null and 21:15, waiting and paused"
+        assertion: "the state line for push_wait with ends_at 21:40 and goes_on_at 21:15, waiting and paused"
         decision: "spec.md:US2-S4"
-      - path: crates/finder/tests/mcp/imaging_plan_go_back.rs
+      - path: crates/finder/web/src/components/GoBackChoice.test.tsx
         status: new
         disposition: add
-        assertion: "54 tools, none takes go_back_after_push, two descriptions hold the ask-first sentence"
+        assertion: "Stop during a push wait asks nothing and sends rest true once; without one it asks first"
         decision: "spec.md:US2-S5"
       - path: crates/finder/tests/mcp/imaging_plan_go_back.rs
         status: new
         disposition: add
-        assertion: "README bullet and console tour name the setting"
+        assertion: "54 tools, none takes go_back_after_push, three descriptions hold their sentences"
         decision: "spec.md:US2-S6"
+      - path: crates/finder/tests/mcp/imaging_plan_go_back.rs
+        status: new
+        disposition: add
+        assertion: "README bullet and console tour name the setting"
+        decision: "spec.md:US2-S7"
     preserved_behavior:
       - "the rest choice, its words and its tests are unchanged"
       - "no MCP tool is added or takes a new argument"
@@ -551,22 +585,22 @@ stories:
         disposition: merge_order
         reason: "US6 of 077 last changed it (2799a1ca)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US6
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
@@ -576,7 +610,7 @@ stories:
         disposition: merge_order
         reason: "US3 of 093 last changed it (e10b9738)"
       - path: docs/console-tour.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "the imaging plan section and the focus section"
@@ -586,12 +620,17 @@ stories:
       - path: crates/finder/tests/console/calibration.rs
         status: existing
         disposition: replace
-        assertion: "the five landed counts 21, 0, 0, 9, 0 against the mosaic own levels; new: 40 against own and 0 against the offset frame levels"
+        assertion: "the five landed counts 21, 0, 0, 9, 0 with each mosaic own levels"
         decision: "spec.md:US3-S1"
       - path: crates/finder/tests/console/calibration.rs
         status: new
         disposition: add
-        assertion: "0 against own levels, 40 against the offset frame levels"
+        assertion: "40 with the dark own levels, 0 with the offset frame levels"
+        decision: "spec.md:US3-S1"
+      - path: crates/finder/tests/console/calibration.rs
+        status: new
+        disposition: add
+        assertion: "0 with own levels, exactly 40 with the offset frame levels though the dark level is 70 counts higher"
         decision: "spec.md:US3-S2"
       - path: crates/finder/tests/console/calibration_darks.rs
         status: new
@@ -611,7 +650,7 @@ stories:
       - path: crates/finder/tests/console/calibration_darks.rs
         status: new
         disposition: add
-        assertion: "README and hardware page"
+        assertion: "README and hardware page: the rule, 12.5 s, glow, short uncovered exposures"
         decision: "spec.md:US3-S6"
     preserved_behavior:
       - "the uncovered-camera and median refusals, their order, anyway, and the bad-pixel map (find_hot_pixels, repair) are unchanged"
@@ -642,27 +681,27 @@ stories:
         disposition: merge_order
         reason: "US10 of 034 last changed it (5b358092)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US1
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US2
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US6
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
@@ -687,7 +726,7 @@ stories:
       - path: crates/finder/tests/console/imaging_focus_arithmetic.rs
         status: new
         disposition: add
-        assertion: "record reading absent for four, 4.4 at five, 4.8 at seventeen"
+        assertion: "three each of 5.0, 4.6, 4.3, 4.1: record absent for four, 5.0 at five, 4.1 at twelve"
         decision: "spec.md:US4-S1"
       - path: crates/finder/tests/console/imaging_focus_arithmetic.rs
         status: new
@@ -697,7 +736,7 @@ stories:
       - path: crates/finder/tests/console/imaging_focus_aid.rs
         status: existing
         disposition: replace
-        assertion: "no tonight at three readings, 2.62 px at five with verdict no_record, good at six; 9 + 6 solver calls"
+        assertion: "no tonight at three readings, 5.696576 arcsec at five with verdict no_record, good at six; 9 + 6 solver calls; the script and other values unchanged"
         decision: "spec.md:US4-S3"
       - path: crates/finder/tests/console/imaging_focus_far_out.rs
         status: existing
@@ -709,21 +748,31 @@ stories:
         disposition: add
         assertion: "a field read takes at least five frames and its record is within 2 percent of the simulator size"
         decision: "spec.md:US4-S5"
-      - path: crates/finder/tests/console/imaging_focus_aid.rs
+      - path: crates/finder/tests/console/imaging_focus_star_run.rs
         status: new
         disposition: add
-        assertion: "readings turn and turn about: nine frames, unmeasurable, no record"
+        assertion: "nothing settles: fifteen frames, unmeasurable, no record"
         decision: "spec.md:US4-S6"
+      - path: crates/finder/tests/console/imaging_focus_star_run.rs
+        status: new
+        disposition: add
+        assertion: "readings settle but five are never held: fifteen frames, median 3.0, no_record and good, nothing noted"
+        decision: "spec.md:US4-S7"
+      - path: crates/finder/tests/console/imaging_focus_check.rs
+        status: new
+        disposition: add
+        assertion: "a check ends after 3 readings and notes nothing"
+        decision: "spec.md:US4-S8"
       - path: crates/finder/tests/console/imaging_focus_check.rs
         status: existing
         disposition: replace
-        assertion: "a check ends after 3 readings and notes nothing; the turned-focuser test steps 8 frames"
-        decision: "spec.md:US4-S7"
+        assertion: "the turned-focuser test steps 8 frames; its assertions unchanged"
+        decision: "spec.md:US4-S2"
       - path: crates/finder/tests/console/imaging_focus_arithmetic.rs
         status: new
         disposition: add
         assertion: "README and glossary"
-        decision: "spec.md:US4-S8"
+        decision: "spec.md:US4-S9"
       - path: crates/finder/tests/console/focus_tile_once.rs
         status: existing
         disposition: replace
@@ -771,27 +820,27 @@ stories:
         disposition: merge_order
         reason: "US1 of 091 last changed it (67924463)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US1
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US2
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US6
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
@@ -801,7 +850,7 @@ stories:
         disposition: merge_order
         reason: "US1 of 077 last changed it (340bf2ed)"
       - path: docs/console-tour.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US2
         disposition: concurrent
         reason: "the imaging plan section and the focus section"
@@ -863,15 +912,25 @@ stories:
         disposition: add
         assertion: "back near, cooler off, new set point: each up at once; the third looks again after 190 s"
         decision: "spec.md:US5-S4"
+      - path: crates/finder/tests/console/status_cooler.rs
+        status: new
+        disposition: add
+        assertion: "below at 0 percent power and below with no power reported: up; above with no power reported: look"
+        decision: "spec.md:US5-S5"
+      - path: crates/finder/tests/console/status_cooler.rs
+        status: new
+        disposition: add
+        assertion: "one failed status read does not start the 3 minutes again"
+        decision: "spec.md:US5-S6"
       - path: crates/finder/tests/console/status_docs.rs
         status: existing
         disposition: replace
         assertion: "the README Status table row"
-        decision: "spec.md:US5-S5"
+        decision: "spec.md:US5-S7"
       - path: crates/finder/tests/console/status_parts.rs
         status: existing
         disposition: replace
-        assertion: "the row table: the two full-power rows become not holding, the rest unchanged"
+        assertion: "the row table as spec.md approval 8 names it: one full-power row becomes not holding, three edges of the old rule dropped, four rows keep their words"
         decision: "spec.md:US5-S1"
     preserved_behavior:
       - "every other row and word of Status is unchanged"
@@ -904,32 +963,32 @@ stories:
         disposition: merge_order
         reason: "US5 of 073 last changed it (36677e02)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US1
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US2
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US6
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US1
         disposition: concurrent
         reason: "one mod line each, far apart"
@@ -996,27 +1055,27 @@ stories:
         disposition: merge_order
         reason: "US2 of 077 last changed it (8a6a4210)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US1
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US2
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US4
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
       - path: crates/finder/README.md
-        other_spec: 096-a-push-and-five-night-faults
+        other_spec: 096-a-push-and-four-night-faults
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 15)"
