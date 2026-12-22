@@ -20,7 +20,7 @@ const SHARES: [Share, string][] = [
   ["until_set", "Until it sets"],
   ["subs", "Subs"],
 ];
-const NEXT: Record<PanelShare, PanelShare> = { full: "half", half: "out", out: "full" };
+const NEXT: Record<PanelShare, PanelShare> = { full: "half", half: "stars", stars: "out", out: "full" };
 // The console's words for a mosaic it cannot space, and what the page says for them (095).
 const UNKNOWN_SIZE = "the imaging frame's size is not known yet: solve one imaging frame, or give step_arcmin";
 const SOLVE_FIRST = "Take and solve one imaging frame first: the panels are spaced by its size.";
@@ -37,11 +37,12 @@ function panelShares(columns: string, down: string, marks: Record<number, PanelS
 function mosaicRequest(columns: string, down: string, shares: PanelShare[] | null): PlanMosaicRequest | string {
   if (!shares) return "A mosaic takes columns and rows from 1 to 20, and at least 2 panels.";
   const numbers = (mark: PanelShare) => shares.flatMap((share, place) => (share === mark ? [place + 1] : []));
-  const [half, out] = [numbers("half"), numbers("out")];
+  const [half, stars, out] = [numbers("half"), numbers("stars"), numbers("out")];
   return {
     columns: Number(columns),
     rows: Number(down),
     ...(half.length > 0 ? { half } : {}),
+    ...(stars.length > 0 ? { stars_only: stars } : {}),
     ...(out.length > 0 ? { leave_out: out } : {}),
   };
 }
@@ -225,8 +226,8 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
               {shares && (
                 <>
                   <p className="quiet">
-                    North is up and east is left. Each panel gets the share below; press one for half of it, again to
-                    leave it out.
+                    North is up and east is left. Each panel gets the share below. Press one for half of it, again for a
+                    quarter, mainly for its stars, and again to leave it out, which can leave a gap, mostly at a corner.
                   </p>
                   <PanelMap
                     columns={Number(columns)}

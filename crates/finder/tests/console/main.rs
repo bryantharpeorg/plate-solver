@@ -54,6 +54,7 @@ mod imaging_plan_push;
 mod imaging_plan_restart;
 mod imaging_plan_rule;
 mod imaging_plan_run;
+mod imaging_plan_stars_only;
 mod imaging_plan_stops;
 mod imaging_plan_words;
 mod imaging_preview;

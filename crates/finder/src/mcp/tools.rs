@@ -104,7 +104,13 @@ struct PlanMosaicArguments {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<u32>")]
     half: Option<Vec<u32>>,
-    /// Numbers of the panels not imaged; no number is both here and in half.
+    /// Numbers of the panels imaged mainly for their stars, which take a quarter
+    /// of the share, at least 5 minutes; of subs, a quarter rounded up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<u32>")]
+    stars_only: Option<Vec<u32>>,
+    /// Numbers of the panels not imaged, which can leave a gap in the joined
+    /// picture. A number is in one of half, stars_only and leave_out, once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<u32>")]
     leave_out: Option<Vec<u32>>,

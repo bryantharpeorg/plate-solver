@@ -129,7 +129,8 @@ fn scenario_03_a_wrong_mosaic_is_refused_in_words() {
     const COUNT: &str = "items must be a list of at most 20 targets, a mosaic's panels counted";
     const SHARE: &str = "a mosaic's panels take duration_s or subs";
     const OBJECT: &str = "a mosaic's target must be a catalog object";
-    const NUMBERS: &str = "half and leave_out take panel numbers of the mosaic, each once";
+    const NUMBERS: &str =
+        "half, stars_only and leave_out take panel numbers of the mosaic, each once";
     const NONE_KEPT: &str = "a mosaic must keep at least one panel";
     const HALF: &str = "half a panel's duration_s must be at least 300";
     const STEP: &str = "step_arcmin must be a whole number from 1 to 60";
