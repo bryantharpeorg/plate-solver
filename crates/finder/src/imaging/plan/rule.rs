@@ -8,7 +8,8 @@ use crate::{
     targets::Target,
 };
 
-/// The least stacking a start must allow, in seconds.
+/// The least stacking a start must allow, in seconds; less when all that is left
+/// of a time share is less.
 pub const STRETCH_S: f64 = 300.0;
 /// A start's allowance before stacking, in seconds.
 pub const ALLOWANCE_S: f64 = 240.0;
@@ -177,10 +178,11 @@ pub enum Next {
     End,
 }
 
-/// Whether an item's share is spent (less than 300 s left, or no subs left).
+/// Whether an item's share is spent: less than 300 s of a time share left and
+/// less than half of it, or no subs left.
 pub fn done(item: &Item) -> bool {
     match item.share {
-        Share::Time(seconds) => seconds - item.stacked_s < STRETCH_S,
+        Share::Time(seconds) => seconds - item.stacked_s < STRETCH_S.min(seconds / 2.0),
         Share::Subs(subs) => item.stacked_subs >= u64::from(subs),
         Share::UntilSet => false,
     }
@@ -194,7 +196,7 @@ fn time_left(item: &Item) -> f64 {
 }
 
 fn has_stretch(item: &Item, time: f64, set: f64, night_end: f64) -> bool {
-    !done(item) && (set.min(night_end) - time - ALLOWANCE_S).min(time_left(item)) >= STRETCH_S
+    !done(item) && set.min(night_end) - time - ALLOWANCE_S >= STRETCH_S.min(time_left(item))
 }
 
 fn runnable_set(item: &Item, time: f64, night_end: f64) -> Option<f64> {

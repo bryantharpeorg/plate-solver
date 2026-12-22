@@ -3,15 +3,22 @@
 import { useId } from "react";
 import type { PanelState } from "../planWords";
 
-export type PanelShare = "full" | "half" | "out";
+export type PanelShare = "full" | "half" | "stars" | "out";
 
-// The fill is the share: all of the cell, its lower half, or a dashed outline with none.
+// The fill is the share: all of the cell, its lower half, its lower quarter, or a dashed outline
+// with none.
 const LOOK: Record<PanelShare, string> = {
   full: "border-ink bg-rule",
   half: "border-ink bg-linear-to-t from-rule from-50% to-transparent to-50%",
+  stars: "border-ink bg-linear-to-t from-rule from-25% to-transparent to-25%",
   out: "border-dashed border-ink-2 text-ink-2",
 };
-const WORDS: Record<PanelShare, string> = { full: "full share", half: "half the share", out: "left out" };
+const WORDS: Record<PanelShare, string> = {
+  full: "full share",
+  half: "half the share",
+  stars: "stars only",
+  out: "left out",
+};
 
 export function PanelMap({
   columns,

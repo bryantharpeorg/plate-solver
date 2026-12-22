@@ -71,12 +71,13 @@ describe("the Add form's Mosaic", () => {
     expect(button("Until it sets")).toBeTruthy();
   });
 
-  it("US4-S2: a press takes a panel from full to half to left out and round again", async () => {
+  it("US4-S2: a press takes a panel from full to half to stars only to left out and round again", async () => {
     imagePlan(null);
     await opened();
     fireEvent.click(button("Mosaic"));
     grid("3", "3");
     press(3);
+    press(7);
     press(7);
     press(7);
     expect(names()).toEqual([
@@ -114,6 +115,7 @@ describe("the Add form's Mosaic", () => {
     fireEvent.click(button("Mosaic"));
     grid("3", "3");
     press(3);
+    press(7);
     press(7);
     press(7);
     type(field("Minutes"), "20");

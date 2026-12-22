@@ -650,6 +650,8 @@ export interface PlanMosaicRequest {
   /** Arcminutes between panels; the page leaves it to the console, which measures the frame. */
   step_arcmin?: number;
   half?: number[];
+  /** Panels given a quarter of the share, mainly for their stars. */
+  stars_only?: number[];
   leave_out?: number[];
 }
 /** A mosaic of the plan's list, whose panels are among its items. */

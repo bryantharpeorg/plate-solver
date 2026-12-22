@@ -2596,9 +2596,13 @@ to do.
 
 The rule: a target is up when its altitude is at or above the lowest
 altitude, the session's minimum altitude plus GoTo's reach margin of 1°.
-A target can run when a span of it still to come lets a start stack at
-least 5 minutes (300 s) once a 4-minute allowance (240 s) before stacking
-is counted, and its share is not spent. When several can run, it starts the one that sets soonest, ties taken in
+A target can run when its share is not spent and a span of it still to come,
+and the night, let a start stack at least 5 minutes (300 s), or all that is
+left of its time share when that is less, once a 4-minute allowance (240 s)
+before stacking is counted. A time share is spent when what is left of it is
+less than 5 minutes and less than half of it, so a target with one is not done
+until at least half of its time has been spent.
+When several can run, it starts the one that sets soonest, ties taken in
 the order typed.
 A target whose run failed waits until every other target that can run has had a turn.
 When none can run, the plan waits for the next rise at which one can, or
@@ -2700,16 +2704,18 @@ larger than one imaging frame. The item takes `mosaic`, over the route or MCP's
 `set_imaging_plan` alike:
 
 ```json
-{"items":[{"target":"M42","mosaic":{"columns":3,"rows":3,"half":[3],"leave_out":[7]},
-  "duration_s":1200,"keep_subs":false}]}
+{"items":[{"target":"M42","mosaic":{"columns":3,"rows":3,"half":[3],"stars_only":[7],
+  "leave_out":[9]},"duration_s":1200,"keep_subs":false}]}
 ```
 
 - `columns` and `rows` are whole numbers from 1 to 20, with at least 2 panels between them.
 - The panels are numbered from the north-east corner: along each row from east to west, the
   north row first, as the sky is drawn with north up and east to the left.
 - The item's `duration_s` or `subs` is each panel's share; `until_set` is refused. `half` lists
-  the panels that take half of it (a count of subs rounded up, a time still at least 300 s)
-  and `leave_out` the panels not imaged, each number once across both.
+  the panels that take half of it (a count of subs rounded up, a time still at least 300 s),
+  `stars_only` those for stars only, which take a quarter of the share, at least 5 minutes
+  (of subs, a quarter rounded up, with no least), and `leave_out` the panels not imaged.
+  A number is in one of the three lists, once.
 - The target is a catalog object, not a planet or a sky position.
 
 Each panel kept becomes one target of the plan, a sky position such as `M42 19' W 19' N`
@@ -2732,7 +2738,9 @@ With the step worked out so, no gap is left between panels centred within the ru
 A panel that could not be centred can leave a gap: a run that cannot do better still stacks
 up to a quarter of the shorter side away, with a warning. Neighbouring panels overlap, but
 the outer half step of the field is mostly on one, so choose the share by the depth wanted at
-the edges, or add a ring of panels and crop.
+the edges, or add a ring of panels and crop. A panel left out can leave a gap in the joined
+picture, mostly at a corner, where fewest neighbours reach; a panel for stars only puts
+something there for less time.
 
 The view of a plan with a mosaic gives each of its panels' items `panel` (`mosaic`, the
 entry's index, and `number`) and lists `mosaics`, each with `name`, `columns`, `rows`,

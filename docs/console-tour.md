@@ -236,10 +236,12 @@ targets", or for example "3 targets · ready". Tap it to open it.
   each target's share and what it keeps, with **Remove**.
 - **Adding a mosaic.** For a picture larger than one imaging frame, type a catalog object,
   press **Mosaic** and give **Columns** and **Rows**. A map of the panels appears, north up and
-  east left, panel 1 at the north-east corner: press a panel to give it half the share, again to
-  leave it out. Give each panel's **Minutes** or **Subs** and press **Add target**. The list
-  shows the mosaic as one target with the sky it covers. The console makes it a grid of panels
-  spaced by the imaging frame's size, so solve one imaging frame first, on any night.
+  east left, panel 1 at the north-east corner: press a panel to give it half the share, again for
+  stars only (a quarter of the share, at least 5 minutes, mainly for its stars), and again to
+  leave it out, which can leave a gap, mostly at a corner. Give each panel's **Minutes** or
+  **Subs** and press **Add target**. The list shows the mosaic as one target with the sky it
+  covers. The console makes it a grid of panels spaced by the imaging frame's size, so solve one
+  imaging frame first, on any night.
 - **Before the start.** The block shows the night ahead: each expected run with its times,
   astronomical dawn and sunrise, any target that falls short of its share, and the disk space
   the night needs. **Rest the telescope when the plan ends** is on for a new plan.

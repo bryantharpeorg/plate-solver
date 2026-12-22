@@ -243,8 +243,8 @@ async fn scenario_03_carry_on_keeps_the_stacked_time_and_is_refused_when_all_is_
     assert_eq!(carried["state"], "running", "{carried}");
     assert_eq!(stacked_s(&carried), stacked, "{carried}");
 
-    // Less than 300 s of the 330 s share is left, so the target has had it.
-    let ended = rig.stop_once_stacked(35.0).await;
+    // Less than half of the 330 s share is left, so the target has had it.
+    let ended = rig.stop_once_stacked(170.0).await;
     assert_eq!(ended["items"][0]["done"], true, "{ended}");
     let result = rig
         .tool("start_imaging_plan", json!({"carry_on":true}))
