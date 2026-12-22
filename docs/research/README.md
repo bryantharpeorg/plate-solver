@@ -17,6 +17,8 @@ current state, see [known-good configurations](../hardware.md) and the [guides](
   Dobsonian: INDI, ASTAP, focus, rotation and stacking (specs 030 to 037).
 - [2026-12-13-imaging-scheduler.md](2026-12-13-imaging-scheduler.md): an imaging plan that runs
   several imaging targets while the observer is indoors.
+- [2026-12-21-mosaics.md](2026-12-21-mosaics.md): mosaics of several panels for targets larger
+  than the imaging frame, with field rotation on the alt-az mount.
 
 ## Known to be out of date
 
