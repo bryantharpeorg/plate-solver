@@ -242,7 +242,7 @@ console's own logged counts. These rest on reading alone:
    steady, as today. At most one more can start in the quarter second before the run sees `following`; it is
    placed by its own solve or dropped.
 6. **US1: an ending while away is a push first.** Left as `too_low` or `camera_failed`, a plan would start its next
-   target or rest the telescope seconds after someone touched it (`crates/finder/src/imaging/plan.rs:725-733`).
+   target or rest the telescope seconds after someone touched it (`crates/finder/src/imaging/plan.rs:747-752`).
    Track's own guard judges the place it follows, so a tube tipped below 15° ends Track within 50 ms, before
    the run has read `following`: that is what `moving_since` is kept for.
 7. **US1: before the stack, a push still comes back as `Ending::PushedAway`** from `guarded`, `steady` and the focus
@@ -287,18 +287,21 @@ console's own logged counts. These rest on reading alone:
 - **A cooler 1 to 3 °C above its set point at full power** is no longer flagged. A camera that reports no
   cooler power is not judged below its set point.
 
-## Where 096 meets 095
+## Where 096 meets 095 and 098
 
-095 is being built. It writes three files US1 or US6 also writes, in other places:
-`crates/finder/web/src/api.ts`, `crates/finder/README.md` (§ An imaging plan) and
-`crates/finder/tests/console/main.rs`; and US4 writes
-`crates/finder/src/imaging/mod.rs` after its US1. Nothing it changes is used here. Once it has landed, read
-those four again and set `reviewed_revision` before the flip.
+Both have landed, and what they changed was read at c8b73d0f. A plan still ends on a run that ended
+`pushed_away` (`crates/finder/src/imaging/plan.rs:747-752`). A run that goes back by itself keeps its id, so a
+mosaic's panel still names one run for it, and a plan that ended on a push can be carried on. They changed
+five files that this spec also writes, in other places: `crates/finder/web/src/api.ts`,
+`crates/finder/README.md` (§ An imaging plan), `crates/finder/tests/console/main.rs`, `GLOSSARY.md` and
+`docs/console-tour.md`.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner approves the test edits, approvals 1 to 9.
-2. 095 has landed, and § Where 096 meets 095 is done.
+All met on 2026-12-22:
+
+1. The owner approved the test edits, approvals 1 to 9.
+2. 095 and 098 have landed, and § Where 096 meets 095 and 098 was read again.
 3. Reviews: round 1 read the first draft and covers US2 to US5; round 2 read the rewritten US1. Both are folded.
 
 ## Outside the factory
@@ -310,13 +313,13 @@ those four again and set `reviewed_revision` before the flip.
 ## Refinement Record
 
 Drafted on 2026-12-21 against `main` at 76ef5bb9; review round 1 folded the same day; US1 rewritten on
-2026-12-22 against a0b30969, reviewed in round 2 and folded; nothing built or run. Each story that first writes an
+2026-12-22 against a0b30969, reviewed in round 2 and folded; checked again at c8b73d0f; nothing built or run. Each story that first writes an
 existing file names the landed story that last wrote it (`merge_order`); two stories of this spec that
 write one file side by side name each other (`concurrent`), as spec.md § Work Graph does.
 
 ```yaml
 version: 1
-reviewed_revision: a0b30969
+reviewed_revision: c8b73d0f83c7f2cfc9f70803ef4b3006021f1306
 stories:
   US1:
     tests:
@@ -434,10 +437,10 @@ stories:
         disposition: merge_order
         reason: "US5 of 074 last changed it (61506e8a)"
       - path: crates/finder/README.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
+        other_spec: 098-a-mosaic-panel-for-stars-only
+        other_story: US1
         disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
+        reason: "US1 of 098 last changed it (c8b73d0f)"
       - path: crates/finder/README.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US2
@@ -459,10 +462,10 @@ stories:
         disposition: concurrent
         reason: "each in its own section (plan.md trap 16)"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 095-an-imaging-plan-takes-a-mosaic
+        other_spec: 098-a-mosaic-panel-for-stars-only
         other_story: US1
         disposition: merge_order
-        reason: "US1 of 095 last changed it (a0b30969)"
+        reason: "US1 of 098 last changed it (c8b73d0f)"
       - path: crates/finder/tests/console/main.rs
         other_spec: 096-a-push-and-four-night-faults
         other_story: US4
@@ -689,10 +692,10 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: docs/console-tour.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
+        other_spec: 098-a-mosaic-panel-for-stars-only
+        other_story: US1
         disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
+        reason: "US1 of 098 last changed it (c8b73d0f)"
       - path: crates/finder/src/imaging/focus/aid.rs
         other_spec: 033-focus-reading-and-aid
         other_story: US4
@@ -724,10 +727,10 @@ stories:
         disposition: concurrent
         reason: "each in its own section (plan.md trap 16)"
       - path: GLOSSARY.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
+        other_spec: 095-an-imaging-plan-takes-a-mosaic
+        other_story: US3
         disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
+        reason: "US3 of 095 last changed it (d9ae9496)"
       - path: GLOSSARY.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US6
@@ -1003,10 +1006,10 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/web/src/api.ts
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US3
+        other_spec: 098-a-mosaic-panel-for-stars-only
+        other_story: US1
         disposition: merge_order
-        reason: "US3 of 094 last changed it (5535aaaf)"
+        reason: "US1 of 098 last changed it (c8b73d0f)"
       - path: crates/finder/web/src/components/ImagingRunBlock.tsx
         other_spec: 079-image-holds-the-imaging-plan
         other_story: US3
@@ -1023,10 +1026,10 @@ stories:
         disposition: merge_order
         reason: "US11 of 077 is the last story that changed it (7e1013f8)"
       - path: GLOSSARY.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
+        other_spec: 095-an-imaging-plan-takes-a-mosaic
+        other_story: US3
         disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
+        reason: "US3 of 095 last changed it (d9ae9496)"
       - path: GLOSSARY.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US3

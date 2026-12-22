@@ -1,12 +1,14 @@
 ---
-state: draft
-depends_on_landed: ["033-focus-reading-and-aid", "034-dark-and-flat-frames", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "053-second-sync-fits-base-tilt", "057-imaging-solve-centres-the-target", "066-one-focus-button-follows-a-star", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "071-console-reports-every-component", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic"]
+state: ready
+depends_on_landed: ["033-focus-reading-and-aid", "034-dark-and-flat-frames", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "053-second-sync-fits-base-tilt", "057-imaging-solve-centres-the-target", "066-one-focus-button-follows-a-star", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "071-console-reports-every-component", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "098-a-mosaic-panel-for-stars-only"]
 ---
 <!--
 Drafted 2026-12-21 against `main` at 76ef5bb9, from the field night of 2026-12-19 and the seat's
 measurements of its frames and logs. US1 rewritten 2026-12-22 on the owner's simpler rule, against
-`main` at a0b30969. Nothing was built or run for this draft; plan.md § What was read says which claims
-rest on reading alone.
+`main` at a0b30969. The owner approved the test edits and the build the same day. Every `path:line` was
+checked again at c8b73d0f, with 095 and 098 landed. Nothing was built or run for this spec; plan.md § What
+was read says which claims rest on reading alone. No story carries a `persona:` line: it takes the default
+builder.
 -->
 # Feature Specification: An Imaging Run That Goes Back After a Bump, and Four Night Faults
 
@@ -14,7 +16,7 @@ rest on reading alone.
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: Two field nights left five things to change. **A bump**: the telescope was bumped during an
 imaging run, Track followed the push, the run ended, and a GoTo a few minutes later worked. The owner
@@ -83,7 +85,8 @@ None is open. The owner's rule of 2026-12-22 settles US1.
 
 ## Owner approvals
 
-Landed tests this spec changes. Each keeps its meaning but approval 1, whose push now pauses the run.
+All nine were approved by the owner on 2026-12-22 ("Yes, both", of this spec and 097). Landed tests this
+spec changes. Each keeps its meaning but approval 1, whose push now pauses the run.
 
 1. **US1**: a push now pauses a run where it ended it.
    - `crates/finder/tests/motion/imaging_run.rs:394`: the run reads `going_back` within 60 s of the push, not
@@ -430,6 +433,8 @@ run before I work at it.
   dropped, as today.
 - **A target that sinks below the minimum altitude during the wait**: Track refuses it and the run ends
   `pushed_away`. A plan then ends too, though it may have had another target.
+- **The time away counts** toward the run's `duration_s`, and so toward a plan's share, as a wait for Track does
+  today. A short share, such as a mosaic's stars-only panel (098), can be used up by one bump.
 - **A console that restarts during the wait** ends the run, and a plan comes back as 077 brings back any
   interrupted run.
 - **Below 5 steady readings, the focus aid says nothing new**: the record waits, and `found`, the best and
