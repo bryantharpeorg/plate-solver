@@ -1604,9 +1604,9 @@ pub(crate) fn edit_session(state: &AppState, edit: SessionEdit) -> Result<Sessio
     if let Some(target) = &edit.target {
         if state.imaging_plan().is_some_and(|plan| plan.active()) {
             let current = state.session.snapshot(state.clock.now()).target;
-            let next = target.as_deref().and_then(crate::targets::find);
+            let next = target.as_deref().and_then(crate::targets::lookup);
             if current.as_ref().map(|target| target.id.as_str())
-                != next.map(|target| target.id.as_str())
+                != next.as_ref().map(|target| target.id.as_str())
             {
                 return Err(ApiError::new(
                     StatusCode::CONFLICT,
@@ -2154,9 +2154,15 @@ pub(crate) fn search(
     let session = state.session.snapshot(state.clock.now());
     let limit = limit.unwrap_or(20).clamp(1, 50);
     let typed = q.to_lowercase();
-    Ok(targets::planets()
+    // A query that is a sky position is answered with that position first (094).
+    let position = targets::position(q);
+    Ok(position
         .iter()
-        .filter(|planet| planet.id.to_lowercase().starts_with(&typed))
+        .chain(
+            targets::planets()
+                .iter()
+                .filter(|planet| planet.id.to_lowercase().starts_with(&typed)),
+        )
         .chain(targets::search(q, limit))
         .take(limit)
         .map(|object| SearchResult::at(object, session.site, session.min_alt_deg, session.time))
