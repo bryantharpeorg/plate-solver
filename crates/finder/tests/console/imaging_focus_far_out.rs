@@ -356,11 +356,21 @@ async fn the_tile_read_for_the_time_being_until_the_region_is_found() {
     assert_eq!(found["focus"]["region"]["col"], json!(2), "{found}");
     assert_eq!(found["focus"]["region"]["row"], json!(0), "{found}");
 
+    // Four readings of the new tile after three of the old: no record of
+    // either yet (096 US3-S4).
+    let fourth = wait_until(&rig.app, |view| {
+        view["focus"]["aid"]["readings"] == json!(9)
+    })
+    .await;
+    assert!(fourth["focus"].get("record").is_none(), "{fourth}");
+    let file = focus_file(&rig);
+    assert!(file.get("record").is_none(), "{file}");
+
     // The view before the stop: the history the run has drawn so far.
     let before = wait_until(&rig.app, |view| {
         view["focus"]["aid"]["readings"]
             .as_u64()
-            .is_some_and(|n| n >= 8)
+            .is_some_and(|n| n >= 10)
     })
     .await;
     let history = before["focus"]["aid"]["history"].as_array().unwrap();

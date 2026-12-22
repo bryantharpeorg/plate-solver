@@ -420,18 +420,36 @@ async fn a_start_finds_the_region_runs_and_is_stopped() {
     assert!(aid["cadence_ms"].as_f64().unwrap() >= 1000.0, "{aid}");
     assert_eq!(aid["verdict"], json!("no_record"), "{aid}");
     assert!(aid.get("reference").is_none(), "{aid}");
+    assert!(focus["record"].get("tonight").is_none(), "{focus}");
+
+    // At five readings the record is noted, after that reading was judged.
+    let fifth = wait_until(&rig.app, |view| {
+        view["focus"]["aid"]["readings"] == json!(5)
+    })
+    .await;
+    let focus = &fifth["focus"];
+    assert_eq!(focus["aid"]["verdict"], json!("no_record"), "{focus}");
     assert!(
         (focus["record"]["tonight"]["value"].as_f64().unwrap() - 5.696576).abs() < 1e-5,
         "{focus}"
     );
 
-    // The second view: the next settled readings judged against the first.
+    // The second view: the next settled reading judged against the record.
     let second = wait_until(&rig.app, |view| {
         view["focus"]["aid"]["readings"]
             .as_u64()
-            .is_some_and(|n| n >= 5)
+            .is_some_and(|n| n >= 6)
     })
     .await;
+    assert!(
+        (second["focus"]["record"]["tonight"]["value"]
+            .as_f64()
+            .unwrap()
+            - 5.696576)
+            .abs()
+            < 1e-5,
+        "{second}"
+    );
     let aid = &second["focus"]["aid"];
     assert_eq!(aid["verdict"], json!("good"), "{aid}");
     assert!(
@@ -463,7 +481,7 @@ async fn a_start_finds_the_region_runs_and_is_stopped() {
     // The solver's calls: nine tile measures of a whole frame at binning 1,
     // in row-major order, then whole-frame reads of the tile it chose.
     let calls = rig.solver.as_ref().expect("the solver").calls();
-    assert_eq!(calls.len(), 9 + 5);
+    assert_eq!(calls.len(), 9 + 6);
     let whole = Region {
         x: 0,
         y: 0,

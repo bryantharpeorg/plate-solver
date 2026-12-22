@@ -168,7 +168,10 @@ fn assert_calls(calls: &[Call], roi: Region) {
 async fn found(app: &Router) {
     until(app, IMAGING, |v| v["state"] == "ready").await;
     start(app, json!({"find":true})).await;
-    readings(app).await;
+    until(app, IMAGING, |v| {
+        v["focus"]["record"]["tonight"].is_object()
+    })
+    .await;
     let ended = stop(app).await;
     assert_found(&ended);
     assert!(

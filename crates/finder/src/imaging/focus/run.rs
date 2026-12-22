@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tokio::{sync::Notify, task::JoinHandle};
 
 use super::{
-    aid::{Aid, Sample},
+    aid::{Aid, Median, Sample, Step},
     carry, judge,
     star::{self, Plane, Running, Star},
     FocusReading, Kept, KeptRegion, Mark, Of, Read, Source, Tile, Unmeasurable, Verdict,
@@ -47,6 +47,9 @@ pub const ROUGH_BINNING: u32 = 2;
 pub const LOST_FRAMES: u32 = 3;
 /// A focus check ends after this many imaging frames at the latest (FR-026).
 pub const CHECK_FRAMES: u64 = 9;
+/// A field read ends after this many imaging frames at the latest (096
+/// FR-018).
+pub const FIELD_FRAMES: u64 = 15;
 /// A put-back the scope node refuses while the camera is `ready` is tried
 /// again after this long (054), as the scope node waits after its own aborts.
 pub const RESTORE_PAUSE: Duration = Duration::from_secs(1);
@@ -428,6 +431,11 @@ struct Run {
     /// The record the reference was carried from, its altitude and the
     /// reading's, when it was carried (054): the record's own size in pixels.
     carried: Option<(f64, f64, f64)>,
+    /// What the last settled reading showed.
+    shown: Option<Shown>,
+    /// The median shown in place of the readings held, once a field read has
+    /// run out of frames (096 FR-018).
+    median: Option<Median>,
     ended_reason: Option<&'static str>,
     error: Option<String>,
     restore_error: Option<String>,
@@ -466,6 +474,8 @@ impl Run {
             verdict: None,
             reference: None,
             carried: None,
+            shown: None,
+            median: None,
             ended_reason: None,
             error: None,
             restore_error: None,
@@ -477,6 +487,15 @@ impl Run {
     fn running(&self) -> bool {
         matches!(self.lifecycle, "starting" | "finding" | "running")
     }
+}
+
+/// A settled reading as the run showed it, its fields those of `Run`.
+#[derive(Debug, Clone, Copy)]
+struct Shown {
+    median: Median,
+    verdict: Verdict,
+    reference: Option<(f64, Of)>,
+    carried: Option<(f64, f64, f64)>,
 }
 
 /// One pick's window and measurements; a fresh pick starts a fresh `Running`.
@@ -907,7 +926,7 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         // f to h: one critical section, no await inside it. `at` is the middle
         // of the exposure, and `alt` the altitude Track's target had then (054).
         let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
-        let settled = note(imaging, &read, frame.id, at, altitude(imaging, at));
+        let settled = note(imaging, &read, frame.id, at, altitude(imaging, at)).settled;
         // i. A check ends by itself (FR-026): at its first settled reading,
         //    with that reading's verdict; at its first unmeasurable frame,
         //    with that frame's verdict; or after `CHECK_FRAMES` imaging frames
@@ -921,11 +940,15 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         //    search found a far-out tile, the aid goes on with the tile it had
         //    and never ends `no_region`. The `Aid` is not reset: the readings
         //    held carry over, and a reading on the new tile that differs by
-        //    more than 15% is a change like any other.
+        //    more than 15% is a change like any other. Only the readings held
+        //    for the record go when the tile moves (096 FR-016).
         if provisional && settled.is_some() {
             match search(imaging, lease, config, root, b0).await {
                 Ok(Found::Best(best, reading)) => {
                     keep_tile(imaging, KeptRegion::found(sensor, b0, best, &reading));
+                    if best != tile {
+                        another_tile(imaging);
+                    }
                     tile = best;
                     provisional = false;
                     set_provisional(imaging, None);
@@ -981,7 +1004,7 @@ async fn whole_sensor_check(
                 (read, frame.id, at)
             }
         };
-        let settled = note(imaging, &read, id, at, altitude(imaging, at));
+        let settled = note(imaging, &read, id, at, altitude(imaging, at)).settled;
         if check_ends(imaging, settled.is_some(), read.is_err()) {
             return Ended::done();
         }
@@ -1029,7 +1052,8 @@ async fn read_frame(
 
 /// The observer's Fine stop searches once for a best tile. A sparse field's
 /// whole reading is shown only; far-out tiles give no reading. A chosen tile
-/// ends at the same limits as a focus check (066 FR-017).
+/// is read until its first record reading, its first unmeasurable frame or
+/// `FIELD_FRAMES` frames (096 FR-018).
 async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Path) -> Ended {
     let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
     let sensor = Region {
@@ -1080,8 +1104,8 @@ async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
             return Ended::stopped();
         }
         let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
-        let settled = note(imaging, &read, frame.id, at, altitude(imaging, at));
-        if check_ends(imaging, settled.is_some(), read.is_err()) {
+        let record = note(imaging, &read, frame.id, at, altitude(imaging, at)).record;
+        if field_ends(imaging, record.is_some(), read.is_err()) {
             return Ended::done();
         }
     }
@@ -1526,6 +1550,15 @@ fn set_tile(imaging: &Arc<Imaging>, tile: Option<Tile>) {
     }
 }
 
+/// The run's tile moved: no reading of the old one counts toward the record
+/// (096 FR-016).
+fn another_tile(imaging: &Arc<Imaging>) {
+    let mut held = imaging.state.lock().expect("imaging state");
+    if let Some(run) = held.focus.run.as_mut() {
+        run.aid.another_tile();
+    }
+}
+
 /// Note in the run whether its tile is one read for the time being (FR-037),
 /// which the view shows as the region while the run is not `ended`.
 fn set_provisional(imaging: &Arc<Imaging>, tile: Option<Tile>) {
@@ -1630,18 +1663,17 @@ fn altitude(imaging: &Arc<Imaging>, at: f64) -> Option<f64> {
 
 /// Steps 4f to 4h (FR-023, FR-025): the sample pushed, the cadence and the
 /// last sample set, the reference read before the verdict is set, the verdict
-/// kept with it, and a settled reading noted. One critical section; no await
-/// falls inside it. Answers the settled reading, if this sample made one. `alt`
+/// kept with it, and a record reading noted (096 FR-017). One critical
+/// section; no await falls inside it. Answers what the sample did. `alt`
 /// is the altitude the frame was read at, when known (054): the reference is
 /// the record carried to it when the record's own altitude is known too.
-fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>) -> Option<f64> {
+fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>) -> Step {
     let mut guard = imaging.state.lock().expect("imaging state");
     let held: &mut Held = &mut guard;
     let now = imaging.clock.now();
     let run = held.focus.run.as_mut().expect("the run");
     // f. The sample, the cadence and the last sample.
     let step = run.aid.push(Sample::from(read));
-    let settled = step.settled;
     run.cadence_ms = run.sampled_at.map(|at| (now - at) * 1000.0);
     run.sampled_at = Some(now);
     let state = run
@@ -1679,18 +1711,28 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
         ),
         (found, _) => (found.map(|(px, of, _)| (px, of)), None),
     };
-    match (settled, read) {
+    match (step.settled, read) {
         (Some(m), _) => {
             let found =
                 run.aid.found() || run.star.as_ref().is_some_and(|star| star.running.found());
-            run.verdict = Some(judge(Ok(m), reference.map(|(px, _)| px)));
+            let verdict = judge(Ok(m), reference.map(|(px, _)| px));
+            run.verdict = Some(verdict);
             run.reference = reference;
             run.carried = carried;
-            // h. Noted with the aid's `found` of this moment — but never by a
-            //    check or a tile asked for: both are judged and change
-            //    nothing in the record (FR-025, FR-026, 075 FR-001).
-            if run.tile.is_none() && (!run.check || run.field) {
-                held.focus.kept.note_at(m, at, measured, found, alt);
+            run.shown = run.aid.median().map(|median| Shown {
+                median,
+                verdict,
+                reference,
+                carried,
+            });
+            // h. The record's reading, when there is one (096 FR-017), noted
+            //    with the aid's `found` of this moment — but never by a check
+            //    or a tile asked for: both are judged and change nothing in
+            //    the record (FR-025, FR-026, 075 FR-001).
+            if let Some(record) = step.record {
+                if run.tile.is_none() && (!run.check || run.field) {
+                    held.focus.kept.note_at(record, at, measured, found, alt);
+                }
             }
         }
         (None, Err(unmeasurable)) => {
@@ -1706,7 +1748,7 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
             run.carried = None;
         }
     }
-    settled
+    step
 }
 
 /// Step 4i (FR-026): whether a check ends at this frame — at once at its
@@ -1724,6 +1766,31 @@ fn check_ends(imaging: &Arc<Imaging>, settled: bool, unmeasurable: bool) -> bool
         return false;
     }
     run.verdict = Some(Verdict::Unmeasurable);
+    true
+}
+
+/// Whether the field read ends at this frame (096 FR-018): at once at its
+/// first record reading or unmeasurable frame, or at `FIELD_FRAMES` imaging
+/// frames. Out of frames it shows its last settled reading again, with that
+/// reading's verdict, and reads `unmeasurable` only when none settled.
+fn field_ends(imaging: &Arc<Imaging>, record: bool, unmeasurable: bool) -> bool {
+    let mut held = imaging.state.lock().expect("imaging state");
+    let run = held.focus.run.as_mut().expect("the run");
+    if record || unmeasurable {
+        return true;
+    }
+    if run.aid.readings() < FIELD_FRAMES {
+        return false;
+    }
+    match run.shown {
+        Some(shown) => {
+            run.median = Some(shown.median);
+            run.verdict = Some(shown.verdict);
+            run.reference = shown.reference;
+            run.carried = shown.carried;
+        }
+        None => run.verdict = Some(Verdict::Unmeasurable),
+    }
     true
 }
 
@@ -1955,10 +2022,13 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
                 value: last.value.map(|value| value * s),
                 ..last
             }),
-            median: run.aid.median().map(|median| MedianView {
-                value: median.px * s,
-                readings: median.readings,
-            }),
+            median: run
+                .median
+                .or_else(|| run.aid.median())
+                .map(|median| MedianView {
+                    value: median.px * s,
+                    readings: median.readings,
+                }),
             best: run.aid.best().map(|best| best * s),
             trend: run.aid.trend().map(|trend| trend.as_str()),
             found: run.aid.found(),

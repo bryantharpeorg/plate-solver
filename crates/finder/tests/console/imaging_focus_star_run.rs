@@ -2,7 +2,14 @@
 //! Oracles: the simulator's PSF gives H(e) = 2 sqrt(2 ln 2) sqrt(1.2² + e²),
 //! within 8%; the scenarios specify the exact settings, states and refusals.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use axum::{
     body::Body,
@@ -605,6 +612,116 @@ async fn field_read_on_stop_notes_the_solver_reading_and_restores_the_sensor() {
     assert_record(&end, 6.0);
     assert_eq!(end["settings"]["roi"]["width"], 1236);
     assert_eq!(end["frame"]["purpose"], "focus");
+}
+
+/// 096 US3-S5: the field read takes the five frames the record needs.
+/// Oracle: simulator H(6), within 2%.
+#[tokio::test(start_paused = true)]
+async fn field_read_takes_five_frames_before_it_notes_the_record() {
+    let scratch = Scratch::new("focus-star-field-five");
+    let rig = star_rig(&scratch.0);
+    rig.sim.set_focus_error(6.0);
+    following(&rig).await;
+    assert!(!scratch.0.join("focus.json").exists());
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK);
+    let aid = &end["focus"]["aid"];
+    assert_eq!(aid["ended_reason"], "done", "{aid}");
+    assert_eq!(aid["verdict"], "no_record", "{aid}");
+    // The history of a star run holds the field read's frames alone.
+    assert!(aid["history"].as_array().unwrap().len() >= 5, "{aid}");
+    assert_record(&end, 6.0);
+}
+
+/// A field whose every tile measures, while the focus region reads `sizes`,
+/// in sensor pixels, over and over.
+struct Turns {
+    sizes: &'static [f64],
+    reads: AtomicUsize,
+}
+
+impl ImagingSolver for Turns {
+    fn name(&self) -> &'static str {
+        "turns"
+    }
+
+    fn solve(&self, _frame: SolveFrame, _hint: SolveHint) -> SolveFuture<'_> {
+        panic!("the focus aid must never solve a frame")
+    }
+
+    fn measure(&self, _frame: SolveFrame, region: Option<Region>) -> MeasureFuture<'_> {
+        // The search names each tile; the focus region's own frames name none.
+        let half_flux_px = match region {
+            Some(_) => 3.0,
+            None => self.sizes[self.reads.fetch_add(1, Ordering::SeqCst) % self.sizes.len()],
+        };
+        Box::pin(async move {
+            Ok(StarMeasure {
+                half_flux_px,
+                stars: 12,
+            })
+        })
+    }
+}
+
+/// A star aid over `Turns` stopped into its field read, which takes fifteen
+/// frames: the view it ended in, and `focus.json`, which keeps the region.
+async fn fifteen_frames(root: &Path, sizes: &'static [f64]) -> (Value, Value) {
+    let reads = AtomicUsize::new(0);
+    let rig = star_rig_with_solver(root, Some(Arc::new(Turns { sizes, reads })));
+    following(&rig).await;
+    let (status, end) = support::request(&rig.app, "DELETE", FOCUS, json!(null)).await;
+    assert_eq!(status, StatusCode::OK, "{end}");
+    let aid = &end["focus"]["aid"];
+    assert_eq!(aid["ended_reason"], "done", "{aid}");
+    assert_eq!(aid["field"], true, "{aid}");
+    let history = aid["history"].as_array().unwrap();
+    assert_eq!(history.len(), 15, "{aid}");
+    assert_eq!(history[14], sizes[14 % sizes.len()], "{aid}");
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(root.join("focus.json")).unwrap()).unwrap();
+    assert_eq!(saved["region"]["source"], "found", "{saved}");
+    (end, saved)
+}
+
+/// 096 US3-S6: nothing settles in fifteen frames. Oracle: the scripted 3.0 and
+/// 4.0 turn and turn about, each more than 15% from the other.
+#[tokio::test(start_paused = true)]
+async fn field_read_where_nothing_settles_ends_unmeasurable_at_fifteen_frames() {
+    let scratch = Scratch::new("focus-star-field-unsettled");
+    let (end, saved) = fifteen_frames(&scratch.0, &[3.0, 4.0]).await;
+    assert_eq!(end["focus"]["aid"]["verdict"], "unmeasurable", "{end}");
+    assert!(end["focus"].get("record").is_none(), "{end}");
+    assert!(saved.get("record").is_none(), "{saved}");
+}
+
+/// 096 US3-S7: readings settle but five are never held, so the fifteenth frame
+/// ends the read on the last settled reading and nothing is noted. Oracle: the
+/// scripted sizes, and 3.0 against an earlier record of 3.0.
+#[tokio::test(start_paused = true)]
+async fn field_read_that_never_holds_five_shows_its_last_settled_reading() {
+    for (earlier, verdict) in [(false, "no_record"), (true, "good")] {
+        let scratch = Scratch::new("focus-star-field-four");
+        if earlier {
+            std::fs::write(
+                scratch.0.join("focus.json"),
+                json!({
+                    "format":"imaging-focus/1",
+                    "camera":{"model":"simulated imaging camera","serial":"SIM-0001",
+                        "width":1236,"height":822,"pixel_um":19.12},
+                    "record":{"earlier":{"px":3.0,"at":1768428000.0}}
+                })
+                .to_string(),
+            )
+            .unwrap();
+        }
+        let (end, saved) = fifteen_frames(&scratch.0, &[3.0, 3.0, 3.0, 3.0, 4.0]).await;
+        let aid = &end["focus"]["aid"];
+        assert_eq!(aid["median"]["value"], 3.0, "{aid}");
+        assert_eq!(aid["verdict"], verdict, "{aid}");
+        assert_eq!(aid["reference"]["value"] == 3.0, earlier, "{aid}");
+        assert!(saved["record"].get("tonight").is_none(), "{saved}");
+    }
 }
 
 /// US5-S2: only a return after a rise on both sides marks the record passed.

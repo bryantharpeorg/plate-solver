@@ -263,7 +263,7 @@ The part of the imaging camera's frame where focus readings are taken: the tile 
 _Avoid_: focus box, ROI (alone)
 
 **Focus record**:
-The smallest settled reading this imaging camera has given on this telescope: tonight's, and the earlier nights', each with the altitude it was read at when known. A reading is judged against tonight's part whenever tonight has one, else the earlier nights', carried to the reading's altitude when both altitudes are known; never against an absolute number; a pass through focus on the focus aid or the focus star marks tonight's part passed.
+The smallest reading noted for this imaging camera on this telescope: tonight's, and the earlier nights', each with the altitude it was read at when known. It is noted from the median of the last five readings held, once five are held, not from a settled reading. A reading is judged against tonight's part whenever tonight has one, else the earlier nights', carried to the reading's altitude when both altitudes are known; never against an absolute number; a pass through focus on the focus aid or the focus star marks tonight's part passed.
 _Avoid_: best focus, focus target
 
 **Focus aid**:
@@ -275,7 +275,7 @@ The one star the Focus button follows in a window. Its shown size is the middle 
 _Avoid_: guide star, focus reading (for this star's size)
 
 **Field read**:
-The one search and read of the focus region that ends a focus star's run the observer stops while Fine: search for the sharpest tile, then judge and note its settled focus reading. On a sparse field, show the whole frame's reading and keep nothing.
+The one search and read of the focus region that ends a focus star's run the observer stops while Fine: search for the sharpest tile, then read it for at most fifteen frames, judging each settled reading and noting in the focus record the median of the last five readings held, once five are held. With five never held, show the last settled reading and note nothing. On a sparse field, show the whole frame's reading and keep nothing.
 _Avoid_: focus check (which notes nothing)
 
 **Clock offset**:
@@ -372,7 +372,7 @@ Up to nine imaging frames of the focus region taken without the observer, ended 
 _Avoid_: autofocus (there is no motor), focus test
 
 **Settled reading**:
-The median of three focus readings taken one after another at one focuser position. The focus aid shows it, and only it can set the focus record.
+The median of three focus readings taken one after another at one focuser position. The focus aid shows it and judges it against the focus record; the record is noted instead from the median of the last five readings held, once five are held.
 _Avoid_: average, smoothed HFD
 
 **Status**:

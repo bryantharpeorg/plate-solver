@@ -1579,8 +1579,12 @@ unhelpful star.
 
 An observer's **Stop focus aid** while Fine waits for the field read: one
 search of the whole sensor for the sharpest tile, then that focus region read
-until settled, judged against the focus record and noted in it, as the focus
-aid notes a settled reading. On a sparse field with no suitable tile, a
+until five readings are held, each settled reading judged against the focus
+record and the median of the five noted in it, as the focus aid notes it. It
+takes at most fifteen frames, and ends sooner at a frame that cannot be
+measured. With five never held by the fifteenth, it shows the last settled
+reading with that reading's verdict and notes nothing, and reads `unmeasurable`
+only when no reading settled. On a sparse field with no suitable tile, a
 measurable whole frame is shown with its size and star count, with no verdict,
 record or region kept; far-out tiles give no reading. The field read ends `done` and puts the
 camera's settings back. A stop while Rough reads no field and ends `stopped`;
@@ -1616,14 +1620,16 @@ settled reading; sizes above the limit are rough, so such a tile is only a
 place to read a number to turn the focuser by.
 
 The focus record in `focus.json` is this camera's own history: tonight's
-smallest settled reading, and the smallest of the earlier nights'. A night is
-12 hours, counted from the night's first settled reading, so it needs no site
-and no time zone. Only a settled reading of the open focus aid sets the
-record, including the field read after following a star: a check's own reading
+smallest reading noted, and the smallest of the earlier nights'. It is noted
+from the median of the last five readings held, once five are held: five since
+the last turn of the focuser, all of one tile. A night is 12 hours, counted
+from the night's first reading noted, so it needs no site and no time zone.
+Only the open focus aid sets the record, including the field read after
+following a star, which takes at most fifteen frames: a check's own reading
 sets nothing, because the smallest of many single frames is biased low, and a
 check that set the record would be judged against itself the next time.
 Tonight's part judges every reading whenever tonight has one, and the earlier
-nights' part only before tonight's first settled reading: an earlier record may
+nights' part only before tonight's first reading noted: an earlier record may
 belong to other optics, and tonight's is what tonight's sky and optics allow.
 A pass through focus on the focus aid or the focus star marks tonight's part
 passed, which the setup checklist counts. The record is kept with the scale an
@@ -1681,8 +1687,9 @@ later check, and the next aid or check puts the whole sensor back rather than
 keep it.
 
 From the readings alone the aid works out what to tell a hand on the
-focuser: the median of the last three readings, a reading more than 15% from
-it as a turn of the focuser, the two frames set aside after each turn while
+focuser: the median of the last three readings, the median of the last five
+for the focus record, a reading more than 15% from the median of the three as a
+turn of the focuser, the two frames set aside after each turn while
 the telescope stops shaking, the trend of the last turn, the best of the last
 600 settled readings, and `found` once the reading has been far from the
 best, near it, far and near again. Turn the focuser one way until the reading
