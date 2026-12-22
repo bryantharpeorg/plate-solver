@@ -684,6 +684,8 @@ export interface PlanItem {
   /** Stacked by the night's end, its stacking so far included. */
   expected_s: number;
   short: boolean;
+  /** Runs counted with no ending seen, so maybe with no saved stack; absent with none. */
+  cut_runs?: string[];
   /** For a mosaic's panel: the mosaic's place in the view's `mosaics`, and the panel's number. */
   panel?: { mosaic: number; number: number };
 }
@@ -770,8 +772,9 @@ export async function putImagingPlanRestAtEnd(restAtEnd: boolean): Promise<PlanV
   return imagingPlanCall("/api/imaging/plan/rest_at_end", "PUT", { rest_at_end: restAtEnd });
 }
 
-export async function postImagingPlanStart(): Promise<PlanView> {
-  return imagingPlanCall("/api/imaging/plan/start", "POST", {});
+/** With `carryOn`, an ended plan goes on from what each target has stacked (095). */
+export async function postImagingPlanStart(carryOn = false): Promise<PlanView> {
+  return imagingPlanCall("/api/imaging/plan/start", "POST", carryOn ? { carry_on: true } : {});
 }
 
 /** null when no plan is set. */

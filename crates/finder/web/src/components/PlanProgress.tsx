@@ -1,15 +1,41 @@
-// The running imaging plan (079 US3): its state line, the table Progress, Alerts and the stop.
+// The running imaging plan (079 US3): its state line, the table Progress, Alerts and the stop. A
+// mosaic (095) is one row of the table, with the map of its panels under the table.
 import { useState, type ReactNode } from "react";
-import { postImagingPlanStop, type PlanItem, type PlanView } from "../api";
-import { At, shareWords, span } from "../planWords";
+import { postImagingPlanStop, type PlanItem, type PlanMosaic, type PlanView } from "../api";
+import {
+  At,
+  failedWords,
+  mosaicName,
+  panelCount,
+  panelState,
+  panelsOf,
+  panelWords,
+  rows,
+  shareWords,
+  span,
+} from "../planWords";
+import { PanelProgress } from "./PanelMap";
 import { RestChoice } from "./RestChoice";
+
+const CUT_WORDS =
+  "A run that was cut off keeps its subs but may have no stack: look in its folder, and stack the subs outside the console if there is none.";
+
+/** What the state line says is being imaged: a mosaic's panel, or a target by its place in the list. */
+function imagingWords(plan: PlanView, current: NonNullable<PlanView["current"]>): string {
+  const item = plan.items[current.item];
+  const mosaic = item?.panel && plan.mosaics?.[item.panel.mosaic];
+  if (mosaic) return `Imaging ${mosaic.name}, panel ${item.panel!.number} of ${mosaic.columns} × ${mosaic.rows}.`;
+  const listed = rows(plan);
+  const place = listed.findIndex((row) => "item" in row && row.item === item);
+  return `Imaging ${item?.name ?? current.target}, target ${place + 1} of ${listed.length}.`;
+}
 
 /** The state line (FR-015): its role, its text without times and its parts. */
 function stateLine(plan: PlanView): { role: "status" | "alert"; text: string; body: ReactNode } | null {
   const name = (index: number | undefined) => (index === undefined ? undefined : plan.items[index]?.name);
   const first = plan.expected[0];
   if (plan.state === "running" && plan.current) {
-    const head = `Imaging ${name(plan.current.item) ?? plan.current.target}, target ${plan.current.item + 1} of ${plan.items.length}.`;
+    const head = imagingWords(plan, plan.current);
     const until = first?.item === plan.current.item;
     return {
       role: "status",
@@ -63,8 +89,51 @@ function stackedWords(item: PlanItem): string {
 }
 
 function statusWords(item: PlanItem, current: boolean): string {
-  const failed = item.failures === 1 ? "1 failed run" : `${item.failures} failed runs`;
-  return [item.done && "done", current && "imaging now", item.failures > 0 && failed].filter(Boolean).join(" · ");
+  return [item.done && "done", current && "imaging now", item.failures > 0 && failedWords(item.failures)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** One ruled row of Progress; the target in progress is marked in ink, a heavier rule and weight. */
+function Row({
+  name,
+  share,
+  stacked,
+  status,
+  current,
+}: {
+  name: string;
+  share: string;
+  stacked: string;
+  status: string;
+  current: boolean;
+}) {
+  return (
+    <tr className="border-t border-ink" aria-current={current ? "true" : undefined}>
+      <td className={`border-l-4 py-2 pr-3 pl-2 break-words ${current ? "border-ink" : "border-transparent"}`}>
+        <div className="text-balance">{name}</div>
+        <div className="text-ink-2">{share}</div>
+      </td>
+      <td className="py-2 pr-3">{stacked}</td>
+      <td className={`py-2 ${current ? "font-semibold" : ""}`}>{status}</td>
+    </tr>
+  );
+}
+
+/** A mosaic's one row: how many of the panels kept are done. */
+function MosaicRow({ plan, mosaic }: { plan: PlanView; mosaic: PlanMosaic }) {
+  const kept = panelsOf(plan, mosaic).flatMap((panel) => (panel ? [panel] : []));
+  const done = kept.filter((panel) => panel.item.done).length;
+  const current = kept.some((panel) => panel.index === plan.current?.item);
+  return (
+    <Row
+      name={mosaicName(mosaic)}
+      share={`${shareWords(mosaic.request)} a panel`}
+      stacked={`${done} of ${panelCount(kept.length)} done`}
+      status={current ? "imaging now" : done === kept.length ? "done" : ""}
+      current={current}
+    />
+  );
 }
 
 export function PlanProgress({ plan, show }: { plan: PlanView; show: (plan: PlanView | null) => void }) {
@@ -78,6 +147,8 @@ export function PlanProgress({ plan, show }: { plan: PlanView; show: (plan: Plan
   const alerts = plan.alerts.filter((alert) => !line?.text.includes(alert.message)).reverse();
   const controls = plan.state === "waiting" || plan.state === "running" || plan.state === "paused";
   const busy = choosing || stopping;
+  const listed = rows(plan);
+  const cut = plan.items.some((item) => item.panel && item.cut_runs?.length);
 
   const stop = async (rest: boolean) => {
     setAsking(false);
@@ -110,23 +181,40 @@ export function PlanProgress({ plan, show }: { plan: PlanView; show: (plan: Plan
           </tr>
         </thead>
         <tbody>
-          {plan.items.map((item, index) => {
-            const current = plan.current?.item === index;
+          {listed.map((row, place) => {
+            if ("mosaic" in row) return <MosaicRow key={place} plan={plan} mosaic={row.mosaic} />;
+            const current = plan.current?.item === plan.items.indexOf(row.item);
             return (
-              <tr key={index} className="border-t border-ink" aria-current={current ? "true" : undefined}>
-                <td
-                  className={`border-l-4 py-2 pr-3 pl-2 break-words ${current ? "border-ink" : "border-transparent"}`}
-                >
-                  <div>{item.name}</div>
-                  <div className="text-ink-2">{shareWords(item)}</div>
-                </td>
-                <td className="py-2 pr-3">{stackedWords(item)}</td>
-                <td className={`py-2 ${current ? "font-semibold" : ""}`}>{statusWords(item, current)}</td>
-              </tr>
+              <Row
+                key={place}
+                name={row.item.name}
+                share={shareWords(row.item)}
+                stacked={stackedWords(row.item)}
+                status={statusWords(row.item, current)}
+                current={current}
+              />
             );
           })}
         </tbody>
       </table>
+      {listed.map(
+        (row, place) =>
+          "mosaic" in row && (
+            <PanelProgress
+              key={place}
+              name={row.mosaic.name}
+              columns={row.mosaic.columns}
+              panels={panelsOf(plan, row.mosaic).map((panel, at) => {
+                const current = panel !== null && panel.index === plan.current?.item;
+                return {
+                  state: panelState(panel?.item, current),
+                  words: panelWords(at + 1, panel?.item, current),
+                };
+              })}
+            />
+          ),
+      )}
+      {cut && <p className="text-sm">{CUT_WORDS}</p>}
       {alerts.length > 0 && (
         <ol aria-label="Alerts" className="space-y-1 text-sm">
           {alerts.map((alert, index) => (
