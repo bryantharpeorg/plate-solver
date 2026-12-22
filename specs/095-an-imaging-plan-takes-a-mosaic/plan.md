@@ -41,7 +41,7 @@ and US5 draw the group on the page: a map in the Add form, one row in the list, 
 crates/finder/src/imaging/plan/mosaic.rs                 US1: new: the request, the step rule, the panels
 crates/finder/src/imaging/plan.rs                        US1: items and view carry the mosaic; US2: carry on, saved runs
 crates/finder/src/imaging/plan/store.rs                  US1: the panel's keys; US2: saved_runs
-crates/finder/src/imaging/plan/console.rs                US1: the frame's shorter side
+crates/finder/src/imaging/plan/console.rs, relation.rs, mod.rs   US1: the frame's shorter side, kept or measured
 crates/finder/src/imaging/routes.rs                      US1: the plan's own check; US2: carry_on
 crates/finder/src/mcp/tools.rs                           US1: the plan's own check; US3: words, schema, carry_on
 crates/finder/tests/console/imaging_plan_mosaic.rs       US1: new
@@ -52,7 +52,8 @@ crates/finder/README.md, GLOSSARY.md, PRODUCT.md, docs/console-tour.md   US3
 crates/finder/web/src/api.ts, planWords.tsx              US4: types and words; US5: the start's body and progress words
 crates/finder/web/src/components/PanelMap.tsx            US4: new: the map; US5: its progress form
 crates/finder/web/src/components/ImagingPlanBlock.tsx    US4: the form and the list
-crates/finder/web/src/components/PlanProgress.tsx, PlanNight.tsx         US5
+crates/finder/web/src/components/PlanNight.tsx           US4: the list planned again; US5: the night ahead, Carry on
+crates/finder/web/src/components/PlanProgress.tsx        US5
 crates/finder/web/src/test/mosaicViews.ts                US4: new fixtures; US5 adds to them
 crates/finder/web/src/components/MosaicAdd.test.tsx, web/e2e/image-mosaic.spec.ts           US4: new
 crates/finder/web/src/components/MosaicProgress.test.tsx, web/e2e/image-mosaic-run.spec.ts  US5: new
@@ -79,8 +80,11 @@ DESIGN.md                                                US4, US5: the block's d
   that gives no step with US1-S5's words. The new `Plan::validate(&self, &Value)` passes the step
   worked out from the parts; the route and the MCP tool call it.
 - `PlanSteps::frame_shorter_arcmin(&self) -> Option<f64>`, defaulting to `None` as `wind` does, so
-  the landed implementations in tests compile. `ConsoleSteps` answers the sensor's shorter side
-  times the measured scale, as `crates/finder/src/imaging/run/console.rs:552-556` reads them.
+  the landed implementations in tests compile. `ConsoleSteps` answers the smaller of the camera's
+  `width` and `height` times the relation's kept `scale.arcsec_per_px`, which is per sensor pixel. With
+  no camera described it reads `relation.json`, whose `CameraId` has the size
+  (`crates/finder/src/imaging/relation.rs:64-110`). Do not use `scale_arcsec_per_px()`, which falls
+  back to a typed focal length, nor one solve's scale.
 - `ItemView` gains `panel` and (US2) `saved_runs`; `PlanView` gains `mosaics`; each is skipped when
   empty.
 - US2: `Plan::carry_on(self: &Arc<Self>, by: By)` beside `start`, both over one private function
@@ -88,7 +92,11 @@ DESIGN.md                                                US4, US5: the block's d
   items and resets `failures`, `last_start`, `failed_at` and `spans`, and the state's fail streak,
   retry, alerts and ending by building a new `State` around them.
 - US2: where a run is counted (`crates/finder/src/imaging/plan.rs:612`), a run with `saved_stack`
-  adds its id to the item's `saved_runs`.
+  adds its id to the item's `saved_runs`. `Record::restore` and `count_unended_run` add the id they
+  count to `cut_runs`; the file already holds it as `Current.run`, empty in an older file, and an
+  empty id is not added.
+- US2: `Plan::carry_on_refusal()` beside `start_refusal()`, which US3's setup warning asks when
+  `carry_on` is true (`crates/finder/src/mcp/tools.rs:589`).
 
 ### The page
 
@@ -135,7 +143,8 @@ failing landed test is an escalation with its exact output.
 1. **Size.** *Check:* each story's diff stays under 64 KiB. Estimates, not measured: US1 42 KB, US2
    22 KB, US3 18 KB, US4 38 KB, US5 38 KB.
 2. **`GET` then `PUT` must be a round trip.** Removing one target sends the others back. A mosaic
-   goes back as its `request`, once, never as its panels.
+   goes back as its `request`, once, never as its panels. *Plan this list again* in
+   `PlanNight.tsx` does the same; US4 changes both.
 3. **An index that moves.** `panel.mosaic` counts mosaics, and `mosaics[].panels` holds item
    indices. They are made when the view is, never stored.
 4. **The plan's file.** The panel's keys are optional on read. Do not raise the format's number: the
@@ -174,7 +183,8 @@ tests the plan under the sky, the spacing and the joining.
 
 ## Refinement Record
 
-Drafted on 2026-12-21 against `main` at 76ef5bb9 with 094's draft on top; nothing built or run. Each
+Drafted on 2026-12-21 against `main` at 76ef5bb9 with 094's draft on top, and folded the same day
+with cynical review round 1; nothing built or run. Each
 existing file a story writes names the landed or earlier story that last wrote it. US2 and US4 build
 side by side and share no file; so do US3 and US5.
 
@@ -202,12 +212,12 @@ stories:
     - path: crates/finder/tests/console/imaging_plan_mosaic.rs
       status: new
       disposition: add
-      assertion: shorter sides 30.1, 40.1 and 64 arcminutes answer steps 19, 25 and 40
+      assertion: shorter sides 30.1, 40.1, 64 and 180 arcminutes answer steps 19, 25, 40 and 60
       decision: spec.md:US1-S4
     - path: crates/finder/tests/console/imaging_plan_mosaic.rs
       status: new
       disposition: add
-      assertion: with no scale the route answers 400 with the words and sets no plan; with a 45.1 by 30.1 arcminute frame it answers 200 and step 19
+      assertion: with no scale the route answers 400 with the words and sets no plan; with a 45.1 by 30.1 arcminute frame it answers 200 and step 19; the same after a restart with no camera
       decision: spec.md:US1-S5
     - path: crates/finder/tests/console/imaging_plan_mosaic.rs
       status: new
@@ -246,6 +256,8 @@ stories:
     - crates/finder/src/mcp/tools.rs
     - crates/finder/tests/console/main.rs
     - crates/finder/tests/console/imaging_plan_mosaic.rs
+    - crates/finder/src/imaging/relation.rs
+    - crates/finder/src/imaging/mod.rs
     no_write_reason: ''
     shared_writes:
     - path: crates/finder/src/imaging/plan.rs
@@ -278,6 +290,16 @@ stories:
       other_story: US1
       disposition: merge_order
       reason: 095 depends_on_landed 094, whose US1 writes it
+    - path: crates/finder/src/imaging/relation.rs
+      other_spec: 091-optics-reset-keeps-the-focus-record
+      other_story: US1
+      disposition: merge_order
+      reason: 095 depends_on_landed 091, whose US1 last changed it (67924463)
+    - path: crates/finder/src/imaging/mod.rs
+      other_spec: 092-imaging-plan-safety-and-endings
+      other_story: US2
+      disposition: merge_order
+      reason: 095 depends_on_landed 092, whose US2 last changed it (cdefcd12)
     open_questions: []
   US2:
     tests:
@@ -304,13 +326,18 @@ stories:
     - path: crates/finder/tests/console/imaging_plan_carry_on.rs
       status: new
       disposition: add
-      assertion: saved_runs is b and c, survives carrying on with failures 0, and is absent for an item with none
+      assertion: saved_runs is run-2 and run-3, survives carrying on with failures 0, and is absent for an item with none
       decision: spec.md:US2-S5
     - path: crates/finder/tests/console/imaging_plan_carry_on.rs
       status: new
       disposition: add
       assertion: after an ending of failing, carrying on starts its first run at once
       decision: spec.md:US2-S6
+    - path: crates/finder/tests/console/imaging_plan_carry_on.rs
+      status: new
+      disposition: add
+      assertion: a run interrupted by a restart is counted as today and its id is in cut_runs, not saved_runs
+      decision: spec.md:US2-S7
     preserved_behavior:
     - 'a start without carry_on begins from zero: imaging_plan_run.rs passes unchanged'
     - a plan file without saved_runs is read as before
@@ -366,12 +393,12 @@ stories:
     - path: crates/finder/tests/mcp/imaging_plan_mosaic.rs
       status: new
       disposition: add
-      assertion: start_imaging_plan with carry_on and anyway runs and keeps the stacked time
+      assertion: start_imaging_plan with carry_on and anyway runs and keeps the stacked time; an all-done plan is refused before any setup warning
       decision: spec.md:US3-S3
     - path: crates/finder/tests/mcp/imaging_plan_mosaic.rs
       status: new
       disposition: add
-      assertion: the README's imaging plan section holds the six texts
+      assertion: the README's imaging plan section holds the seven texts
       decision: spec.md:US3-S4
     - path: crates/finder/tests/mcp/imaging_plan_mosaic.rs
       status: new
@@ -462,6 +489,11 @@ stories:
       disposition: add
       assertion: at 390 pixels the mosaic is added, the console holds two items and the page is no wider
       decision: spec.md:US4-S6
+    - path: crates/finder/web/src/components/MosaicAdd.test.tsx
+      status: new
+      disposition: add
+      assertion: Plan this list again sends the mosaic back as one item, its request
+      decision: spec.md:US4-S7
     preserved_behavior:
     - 'the Add form with One frame sends what it sent before: ImagingPlanAdd.test.tsx passes unchanged'
     - a plan with no mosaic is drawn as before
@@ -482,6 +514,7 @@ stories:
     - DESIGN.md
     - crates/finder/web/src/components/MosaicAdd.test.tsx
     - crates/finder/web/e2e/image-mosaic.spec.ts
+    - crates/finder/web/src/components/PlanNight.tsx
     no_write_reason: ''
     shared_writes:
     - path: crates/finder/web/src/api.ts
@@ -504,6 +537,11 @@ stories:
       other_story: US3
       disposition: merge_order
       reason: 095 depends_on_landed 093, whose US3 last changed it (e10b9738)
+    - path: crates/finder/web/src/components/PlanNight.tsx
+      other_spec: 079-image-holds-the-imaging-plan
+      other_story: US2
+      disposition: merge_order
+      reason: 095 depends_on_landed 079, whose US2 last changed it (29a9d129)
     open_questions: []
   US5:
     tests:
@@ -542,6 +580,11 @@ stories:
       disposition: add
       assertion: at 390 pixels the page is no wider, has over 10,000 pixels off red by day and none at night
       decision: spec.md:US5-S7
+    - path: crates/finder/web/src/components/MosaicProgress.test.tsx
+      status: new
+      disposition: add
+      assertion: a panel with a cut run says so, with the sentence about its subs
+      decision: spec.md:US5-S8
     preserved_behavior:
     - 'Start imaging plan and Plan this list again send what they sent before: PlanNight.test.tsx and PlanProgress.test.tsx pass unchanged'
     checks:

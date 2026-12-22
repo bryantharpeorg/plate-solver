@@ -1,6 +1,6 @@
 ---
 state: draft
-depends_on_landed: ["070-image-holds-the-run-first", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target"]
+depends_on_landed: ["070-image-holds-the-run-first", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target"]
 ---
 <!--
 Drafted 2026-12-21 by the plate-solver operator session at the owner's ask ("i want to be able to
@@ -8,7 +8,8 @@ register a mosaic run", "yes i intend to have you draft it", then "start draftin
 spec too. i want to understand how i start a mosaic run, where do i go to register it, how do i
 monitor its progress, etc."). It stands on spec 094, a draft that has not landed: a panel is a sky
 position. Read against `main` at 76ef5bb9 with 094's draft on top; every `path:line` was read
-there and is checked again once 094 has landed. Nothing was built or run. The owner has not
+there and is checked again once 094 has landed. Nothing was built or run. Folded the same day
+with cynical review round 1 (no blocker, 5 major, 9 minor, all taken). The owner has not
 answered D1 to D7. No story carries a `persona:` line: the builder is the owner's choice.
 -->
 # Feature Specification: An Imaging Plan Takes a Mosaic
@@ -26,7 +27,8 @@ answered D1 to D7. No story carries a `persona:` line: the builder is the owner'
 1. **Register it.** On the Image page, open **Imaging plan**, type `M42` in **Target**, press
    **Mosaic** and give the columns and rows, say 3 and 3. A small map of the nine panels appears.
    Tap a panel to give it half the time, tap again to leave it out. Give the minutes for a panel and
-   press **Add target**. It can be done by day, and other targets can share the list.
+   press **Add target**. It can be done by day, once the imaging camera has solved one frame on any
+   earlier night, and other targets can share the list.
 2. **See the night ahead.** The list shows one row for the mosaic with how much sky it covers, and
    the plan's own night ahead says which panels tonight has time for.
 3. **Start it.** At night, set up and focus as for any run and press **Start imaging plan**. The
@@ -54,11 +56,21 @@ answered D1 to D7. No story carries a `persona:` line: the builder is the owner'
   square leaves gaps. This spec spaces the panels so that they meet at any angle: every point of the
   field is within half the frame's shorter side of some panel's centre, less the 1.5′ a run may
   centre off by. For a 45.1′ × 30.1′ frame that is 19′ each way.
-- **That spacing costs little time.** Panels 19′ apart overlap a great deal: by calculation a point
-  inside the field is on 3.7 panels on average, and on at least two nearly everywhere. So a panel
-  needs a third to a half of the time that a barely overlapping one would, and the whole field gets
-  about the same light for the same hours. The cost is more runs, about 2.4 times as many, each
-  taking a few minutes to point, check focus and centre.
+- **How much light a point gets.** Panels 19′ apart overlap, so most of the field is on several
+  panels, but the outer half step is mostly on one. Calculated over the field each layout covers:
+
+  | Layout | Panels on a point, on average | Part of the field on one panel only |
+  |---|---|---|
+  | 2 × 2 | 2.2 | 22% |
+  | 3 × 3 | 2.7 | 12% |
+  | 4 × 3 | 2.8 | 10% |
+  | 5 × 3 | 2.9 | 8% |
+
+  So choose the minutes for a panel by the depth wanted at the edges, or add a ring of panels and
+  crop. A barely overlapping grid needs fewer and longer panels, for about the same hours.
+- **The promise of no gaps holds for panels centred within the run's tolerance**, 1.5′ here. A run
+  that cannot do better still stacks up to a quarter of the shorter side away, about 7.5′, with a
+  warning (`crates/finder/src/imaging/run/console.rs:40`). Panels that far off can leave small gaps.
 
   | Layout | Covers without gaps | Panels | Night at 20 min a panel, 4 min to set up each |
   |---|---|---|---|
@@ -72,8 +84,9 @@ answered D1 to D7. No story carries a `persona:` line: the builder is the owner'
 Seven, not yet answered. The trio is written for each recommendation.
 
 1. **D1: how panels are spaced.** (a) **Meet at any frame angle**, 19′ apart with today's camera
-   and telescope: no angle to give, no gaps, can be registered by day, works on any mount, and every
-   panel can be shorter. It takes about 2.4 times as many panels. (b) Barely overlapping panels, 25′ to 38′ apart at a fixed angle: fewer
+   and telescope: no angle to give, no gaps between well centred panels, can be registered by day,
+   and works on any mount. It takes about 2.4 times as many panels, each shorter, for about the same
+   hours, and the edges get less light than the middle. (b) Barely overlapping panels, 25′ to 38′ apart at a fixed angle: fewer
    panels, but each night must keep to one window of the sky and a panel taken at another angle
    leaves a gap. **Recommendation: (a).**
 2. **D2: where it is registered.** (a) **In the imaging plan's Add form**, beside a single target.
@@ -86,8 +99,8 @@ Seven, not yet answered. The trio is written for each recommendation.
 4. **D4: more than one night.** (a) **Carry on** starts an ended plan again with what each target
    has already stacked, for every kind of target. (b) A mosaic must fit one night.
    **Recommendation: (a).** Changing the list still starts the count again.
-5. **D5: how many panels.** (a) **The plan's limit of 20 items stays**, panels counted, so 5 × 4 is
-   the largest. (b) Raise it. **Recommendation: (a)** until one mosaic has been made.
+5. **D5: how many panels.** (a) **The plan's limit of 20 items stays**, counting the panels kept, so
+   5 × 4 is the largest full grid. (b) Raise it. **Recommendation: (a)** until one mosaic has been made.
 6. **D6: the focus check.** (a) **Every panel's run keeps its focus check**, as every run does. It
    costs a minute or so each and catches focus moving through the night. With nobody there a poor
    check waits 5 minutes, then goes on, which on a bad night is up to 5 minutes a panel. (b) Check
@@ -136,21 +149,22 @@ nine panels one after another.
 3. **Given** the plan's request check, **When** it reads an item whose `mosaic` is wrong, **Then**
    it is refused with the words given: 1 column and 1 row, or 0 columns, or 2.5 rows, with
    `a mosaic takes columns and rows from 1 to 20, and at least 2 panels`; 5 columns and 5 rows with
-   `items must be a list of at most 20 targets, a mosaic's panels counted`; `until_set` with
+   `items must be a list of at most 20 targets, a mosaic's panels counted`, while the same grid with five panels left out is taken; `until_set` with
    `a mosaic's panels take duration_s or subs`; `Saturn` or `05h33m -05d` as the target with
    `a mosaic's target must be a catalog object`; a panel number 10 of 9, or one both half and left
    out, with `half and leave_out take panel numbers of the mosaic, each once`; every panel left out
    with `a mosaic must keep at least one panel`; half of 500 seconds with
    `half a panel's duration_s must be at least 300`; a step of 0, 19.5 or 61 with
    `step_arcmin must be a whole number from 1 to 60`; and an unknown key `angle` with `unknown key angle`.
-4. **Given** the step rule, **When** it is given a frame whose shorter side is 30.1′, 40.1′ or 64′,
-   **Then** it answers 19′, 25′ and 40′.
+4. **Given** the step rule, **When** it is given a frame whose shorter side is 30.1′, 40.1′, 64′
+   or 180′, **Then** it answers 19′, 25′, 40′ and 60′.
 5. **Given** a console whose imaging camera has no measured scale yet, **When** a client puts a
    mosaic of M42 with no `step_arcmin` to `/api/imaging/plan`, **Then** the answer is 400 with
    `the imaging frame's size is not known yet: solve one imaging frame, or give step_arcmin`, and no
    plan is set. **Given** a console whose measured scale makes the imaging frame 45.1′ by 30.1′,
    **When** a client puts that same request, **Then** it answers 200 and the view's mosaic has
-   `step_arcmin` 19.
+   `step_arcmin` 19; and it answers the same after that console is started again on the same folder
+   with no imaging camera connected.
 6. **Given** a plan of `M45` for 3600 seconds and then `M42` as a mosaic of 3 columns and 1 row, a
    step of 19′, 1200 seconds and panel 1 left out, **When** its view is read, **Then** `items` has
    three items; the second and third have `panel` with `mosaic` 0, `number` 2 and 3; the first has
@@ -162,9 +176,10 @@ nine panels one after another.
    and left alone, **Then** the parts are asked to start `M42 9.5' E` for 600 seconds, then
    `M42 9.5' W` for 600 seconds, and nothing else; both items are done; and the plan ends `done` and
    rests the telescope.
-8. **Given** that same two-panel plan kept in a file, **When** the console restarts during the second
-   panel's run, **Then** the restored plan has the same `mosaics` entry, the first panel done, and it
-   goes on to start `M42 9.5' W` for the time it has left.
+8. **Given** that same two-panel plan kept in a file, **When** the console restarts after
+   200 seconds of stacking in the second panel's run, **Then** the restored plan has the same `mosaics`
+   entry, the first panel done, and it starts `M42 9.5' W` for 400 to 460 seconds, the file having
+   been written at least once a minute.
 
 ### User Story 2 - An ended plan carries on another night (Priority: P1)
 
@@ -190,11 +205,15 @@ Test**: `crates/finder/tests/console/imaging_plan_carry_on.rs`, new.
    `every target has had its share: plan the list again`, and nothing moves. A body with
    `"carry_on":"yes"` is refused with 400 and `carry_on must be true or false`.
 5. **Given** a plan whose first target had a failed run and then two runs that saved a stack, with
-   the run ids `a`, `b` and `c`, **When** the plan is ended and its view read, **Then** that item has
-   `saved_runs` `["b","c"]`; after `{"carry_on":true}` it still has them, with `failures` 0; and an
+   the run ids `run-1`, `run-2` and `run-3`, **When** the plan is ended and its view read, **Then** that
+   item has `saved_runs` `["run-2","run-3"]`; after `{"carry_on":true}` it still has them, with `failures` 0; and an
    item with no saved run has no `saved_runs`.
 6. **Given** a plan that had two failed runs in a row and ended `failing`, with a target not done,
    **When** it is carried on, **Then** its first new run starts at once, with no pause left over.
+7. **Given** a plan of M42 for 1200 seconds whose run `run-1` had stacked 1000 seconds when the
+   console was switched off, **When** the console starts again from the plan's file, **Then** the item
+   counts the seconds stacked, as today, and has `cut_runs` `["run-1"]` and no `saved_runs`; and an
+   item whose runs all ended has no `cut_runs`.
 
 ### User Story 3 - MCP and the documents say how to run a mosaic (Priority: P2)
 
@@ -217,12 +236,14 @@ from what the tools and the README say.
    `carry_on true starts an ended plan again with what each target has already stacked`.
 3. **Given** an ended plan with a target not done, **When** a client calls `start_imaging_plan` with
    `{"carry_on":true,"anyway":true}`, **Then** the plan is running and that target's stacked time is
-   what it was.
+   what it was. **Given** an ended plan whose every target is done and a setup step not done, **When**
+   a client calls it with `{"carry_on":true}`, **Then** it is refused with
+   `every target has had its share: plan the list again`, not with a setup warning.
 4. **Given** the README, **When** it is read, **Then** its section `## An imaging plan` contains
    `A mosaic is one item that becomes a grid of panels`,
    `spaced so that they meet whatever angle the frame is at`, `numbered from the north-east corner`,
-   `"carry_on":true`, `Changing the list starts the count again` and
-   `The console does not join the panels`.
+   `"carry_on":true`, `Changing the list starts the count again`,
+   `A panel that could not be centred can leave a gap` and `The console does not join the panels`.
 5. **Given** the glossary, **When** it is read, **Then** it has the entries `**Mosaic**:`, beginning
    `A picture larger than one imaging frame, made of panels.`, and `**Panel**:`, beginning
    `One imaging frame's place in a mosaic`, both after `**Imaging plan**:` and before `**Rest**:`;
@@ -242,7 +263,7 @@ both new.
 1. **Given** the imaging plan's Add form, **When** it opens, **Then** it has a group `Frames` with
    the buttons `One frame`, pressed, and `Mosaic`, not pressed, and no columns or rows; and **When**
    `Mosaic` is pressed, **Then** it has the number fields `Columns` and `Rows`, both 2, a group
-   `Panels` of four buttons, and no `Until it sets`.
+   `Panels` of four buttons, and no `Until it sets`; and if `Until it sets` was chosen, `Time` is now.
 2. **Given** that form with 3 columns and 3 rows, **When** the observer presses the third panel
    button once and the seventh twice, **Then** the third is named `Panel 3: half the share`, the
    seventh `Panel 7: left out`, the others `Panel 1: full share` and so on; and pressing the seventh
@@ -265,6 +286,9 @@ both new.
    **When** the observer adds M42 as a 2 by 1 mosaic of 20 minutes, **Then** the table Targets shows
    `M42 mosaic, 2 × 1`, `GET /api/imaging/plan` has two items, and the page is no wider than 390
    pixels.
+7. **Given** an ended plan that holds an M42 mosaic of 3 columns and 3 rows, **When** *Plan this list
+   again* is pressed, **Then** one request is sent whose `items` has one item, the mosaic's own
+   `request`, and not nine.
 
 ### User Story 5 - The page shows a mosaic's progress and carries it on (Priority: P1)
 
@@ -286,9 +310,10 @@ the mosaic has got.
    `1: waiting`.
 2. **Given** that plan with one failed run on panel 1, **When** the page shows it, **Then** the
    first entry reads `1: waiting, 1 failed run`.
-3. **Given** a ready plan whose night has room for six of a mosaic's nine panels, **When** the page
-   shows the night ahead, **Then** the runs of the mosaic are one line,
-   `M42 mosaic · 6 of 9 panels`, with the first run's start and the last run's end, and one sentence
+3. **Given** a ready plan of a 3 by 3 M42 mosaic whose night is expected to finish six panels, cut a
+   seventh short at dawn and not reach two, with M45 imaged between the third and the fourth, **When**
+   the page shows the night ahead, **Then** M45 has its own line and the runs of the mosaic are one line,
+   `M42 mosaic · 6 of 9 panels`, with its first run's start and its last run's end, and one sentence
    `M42 mosaic: 3 panels are left for another night.` stands in place of a line for each panel.
 4. **Given** an ended plan with a target not done, **When** the page shows it, **Then** it has the
    buttons `Carry on`, first, and `Plan this list again`, and the words
@@ -304,12 +329,18 @@ the mosaic has got.
    full-page screenshots are taken by day and in night mode, **Then** the page is no wider than 390
    pixels, the day one has more than 10,000 pixels with some green or blue, or red above 226, and the
    night one has none.
+8. **Given** an ended plan whose mosaic's panel 2 is done with one id in `cut_runs`, **When** the page
+   shows it, **Then** that panel reads `2: done, 1 run cut off`, and one sentence says
+   `A run that was cut off keeps its subs but has no stack: stack them outside the console.`
 
 ### Edge Cases
 
 - **A panel near the end of the night** starts only when it can stack for 5 minutes, as any target.
   A panel cut short by dawn keeps what it stacked and finishes when the plan is carried on; it then
   has two saved stacks, both listed.
+- **The console restarts during a panel's run.** Its time counts, as for any target today, because
+  its subs are on the disk, but no stack was saved. The plan names such a run in `cut_runs` and the
+  page says so, or a panel would read done with a stack missing and nobody told.
 - **A panel whose run fails** waits behind the other panels and is tried again. Two failures in a
   row pause the plan as they do today, whichever panels they were.
 - **Several nights and other targets.** Put every target of the campaign on one list and carry it
@@ -332,7 +363,7 @@ the mosaic has got.
   20 with at least 2 panels between them; optional `step_arcmin`, a whole number from 1 to 60; and optional `half`
   and `leave_out`, lists of panel numbers, each number once across both. Its `target` SHALL be a
   catalog object, and its share `duration_s` or `subs`, for each panel. A wrong one SHALL be refused
-  with the words of US1-S3, and the plan's limit of 20 items SHALL count panels (D5).
+  with the words of US1-S3, and the plan's limit of 20 items SHALL count the panels kept (D5).
 - **FR-002**: Each panel kept SHALL become one plan item, in number order, whose target is 094's
   offset from the object: columns run east to west and rows north to south, `step_arcmin` apart,
   centred on the object, the middle of an odd grid being the object itself. A half panel's share is
@@ -340,8 +371,9 @@ the mosaic has got.
   rule of the plan SHALL apply to a panel as to any item.
 - **FR-003**: Without `step_arcmin` the step SHALL be the whole number of arcminutes at or below
   (the imaging frame's shorter side less twice the run's centring tolerance) divided by √2, where the
-  tolerance is 1/20 of that side and at least 90″. The frame's size is the sensor's times the
-  measured scale. When it is not known the request SHALL be refused as US1-S5 says. The step used
+  tolerance is 1/20 of that side and at least 90″. The step SHALL be at least 1 and at most 60.
+  The frame's size is the sensor's times the measured scale, or, with no camera connected, the sensor
+  and scale last kept on disk. When neither is known the request SHALL be refused as US1-S5 says. The step used
   SHALL be kept with the mosaic.
 - **FR-004**: The plan's view SHALL give, when it holds a mosaic, `panel` (`mosaic`, the entry's
   index, and `number`) on each of its items, and `mosaics`, an entry for each with `name`,
@@ -350,13 +382,16 @@ the mosaic has got.
   same mosaic, its step included). The plan's file SHALL keep what these need, and a file without
   them SHALL be read as today.
 - **FR-005**: `POST /api/imaging/plan/start` SHALL take optional `carry_on`. With true it SHALL start
-  an ended plan keeping each item's stacked time, stacked subs, run count and saved runs, with its
+  an ended plan keeping each item's stacked time, stacked subs, run count, saved runs and cut runs, with its
   failures, turns, alerts, pause and spans begun anew and the rest choice as a start of an ended plan
-  sets it. It SHALL be refused, changing nothing, when no plan has ended or every item is done
-  (US2-S4), after today's refusal for a running plan and before the others. Without it, or with
+  sets it. It SHALL be refused, changing nothing, in this order: today's words for no plan set, then for a
+  plan under way, then US2-S4's for a plan that has not ended and for one all done, then today's
+  others. MCP SHALL give these before any setup warning. Without it, or with
   false, the start SHALL be today's.
 - **FR-006**: Each item SHALL keep and show `saved_runs`, the ids of its runs that ended with a saved
-  stack, in order, left out while there is none; a start from zero SHALL empty it.
+  stack, in order, and `cut_runs`, the ids of those counted with no ending seen, which are the run a
+  restart interrupted and one that never reported its end; each left out while empty and emptied by a
+  start from zero.
 - **FR-007**: MCP's `set_imaging_plan` SHALL take `mosaic` as the route does and
   `start_imaging_plan` SHALL take `carry_on`; no tool is added. Their descriptions, the README, the
   glossary, `PRODUCT.md` and the console tour SHALL say what US3 gives, and that joining panels is
@@ -364,11 +399,13 @@ the mosaic has got.
 - **FR-008**: The page's Add form SHALL offer `Mosaic` beside `One frame`, with columns, rows and a
   map of panels, a press on which goes from full to half to left out and round again; changing the
   columns or rows SHALL make every panel full. It sends no step, and says US4-S5's words when the
-  frame's size is not known. The list SHALL show a mosaic as one target.
+  frame's size is not known. The list SHALL show a mosaic as one target,
+  and *Remove* and *Plan this list again* SHALL send it back as its one `request`.
 - **FR-009**: The page SHALL show a mosaic in a plan under way or ended as one row and a map of its
   panels, each with its number and state (left out, waiting, imaging now, done) and, for one begun
-  and not done, its stacked time or subs, in words as well as by its look. The night ahead SHALL sum
-  a mosaic's runs in one line.
+  and not done, its stacked time or subs, in words as well as by its look, and any run cut off. The night
+  ahead SHALL sum a mosaic's runs in one line: the panels expected to finish out of those kept, every
+  other one being left for another night.
 - **FR-010**: The page SHALL offer `Carry on` on an ended plan with an item not done, asking about
   setup steps as *Start imaging plan* does.
 
@@ -386,7 +423,7 @@ the mosaic has got.
 - **SC-001**: The observer registers a 3 × 3 mosaic of M42 on a phone in under a minute, starts it
   with one press, and needs no other press until the telescope rests.
 - **SC-002**: A mosaic that needs two nights ends with every panel having had its share once.
-- **SC-003**: The panels' saved stacks, placed by their own solved positions, leave no gap in the
+- **SC-003**: When every panel was centred within the run's tolerance, the panels' saved stacks, placed by their own solved positions, leave no gap in the
   field the page said they cover.
 
 ## Assumptions

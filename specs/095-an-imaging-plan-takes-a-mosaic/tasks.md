@@ -30,16 +30,17 @@ description: "Task list for 095-an-imaging-plan-takes-a-mosaic: An Imaging Plan 
 - [ ] T003 [US1] In `crates/finder/src/imaging/plan.rs` let an item carry its panel, add
   `Plan::validate` and `PlanSteps::frame_shorter_arcmin`, and give `panel` and `mosaics` in the view
   (`ItemView` and `PlanView`, FR-004); keep them in `crates/finder/src/imaging/plan/store.rs`; answer the frame's shorter side in
-  `crates/finder/src/imaging/plan/console.rs`; and call `Plan::validate` from
+  `crates/finder/src/imaging/plan/console.rs`, from what `crates/finder/src/imaging/mod.rs` and
+  `crates/finder/src/imaging/relation.rs` measure or keep; and call `Plan::validate` from
   `crates/finder/src/imaging/routes.rs` and `crates/finder/src/mcp/tools.rs`.
 
 ## Phase 2: User Story 2 - An ended plan carries on another night (Priority: P1)
 
 - [ ] T004 [US2] Create `crates/finder/tests/console/imaging_plan_carry_on.rs` with one test for each of
-  US2-S1, US2-S2, US2-S3, US2-S4, US2-S5 and US2-S6, and add its `mod` line to
+  US2-S1, US2-S2, US2-S3, US2-S4, US2-S5, US2-S6 and US2-S7, and add its `mod` line to
   `crates/finder/tests/console/main.rs`.
-- [ ] T005 [US2] Add `Plan::carry_on` and each item's `saved_runs` in
-  `crates/finder/src/imaging/plan.rs`, keep `saved_runs` in
+- [ ] T005 [US2] Add `Plan::carry_on` and its refusal, and each item's `saved_runs` and `cut_runs` in
+  `crates/finder/src/imaging/plan.rs`, keep both in
   `crates/finder/src/imaging/plan/store.rs`, and read `carry_on` in
   `crates/finder/src/imaging/routes.rs` (FR-005, FR-006; plan.md § Plan traps 5 and 6).
 
@@ -49,25 +50,28 @@ description: "Task list for 095-an-imaging-plan-takes-a-mosaic: An Imaging Plan 
   US3-S1, US3-S2, US3-S3, US3-S4 and US3-S5, and add its `mod` line to
   `crates/finder/tests/mcp/main.rs`.
 - [ ] T007 [US3] In `crates/finder/src/mcp/tools.rs` describe `mosaic` in the plan item's schema and
-  words, and take `carry_on` in `start_imaging_plan` (FR-007).
+  words, and take `carry_on` in `start_imaging_plan`, asking the plan's carry-on refusal before the setup
+  warning (FR-005, FR-007).
 - [ ] T008 [US3] Write the mosaic and carrying on into `## An imaging plan` of
   `crates/finder/README.md`, `GLOSSARY.md`, `PRODUCT.md` and `docs/console-tour.md` (FR-007).
 
 ## Phase 4: User Story 4 - The page registers a mosaic (Priority: P1)
 
 - [ ] T009 [US4] Create `crates/finder/web/src/test/mosaicViews.ts`,
-  `crates/finder/web/src/components/MosaicAdd.test.tsx` for US4-S1, US4-S2, US4-S3, US4-S4 and US4-S5,
+  `crates/finder/web/src/components/MosaicAdd.test.tsx` for US4-S1, US4-S2, US4-S3, US4-S4, US4-S5 and
+  US4-S7,
   and `crates/finder/web/e2e/image-mosaic.spec.ts` for US4-S6 (plan.md § Plan traps 7).
 - [ ] T010 [US4] Add the types to `PlanItem` and `PlanView` in `crates/finder/web/src/api.ts` and the grouping and words to
   `crates/finder/web/src/planWords.tsx`; create `crates/finder/web/src/components/PanelMap.tsx`; add
   the choice, the map and the mosaic's row to
-  `crates/finder/web/src/components/ImagingPlanBlock.tsx` (FR-008); add them to the plan's section of
+  `crates/finder/web/src/components/ImagingPlanBlock.tsx`; send a mosaic back whole from *Plan this
+  list again* in `crates/finder/web/src/components/PlanNight.tsx` (FR-008); add them to the plan's section of
   `DESIGN.md`.
 
 ## Phase 5: User Story 5 - The page shows a mosaic's progress and carries it on (Priority: P1)
 
 - [ ] T011 [US5] Create `crates/finder/web/src/components/MosaicProgress.test.tsx` for US5-S1, US5-S2,
-  US5-S3, US5-S4, US5-S5 and US5-S6 and `crates/finder/web/e2e/image-mosaic-run.spec.ts` for US5-S7,
+  US5-S3, US5-S4, US5-S5, US5-S6 and US5-S8 and `crates/finder/web/e2e/image-mosaic-run.spec.ts` for US5-S7,
   adding its views to `crates/finder/web/src/test/mosaicViews.ts`.
 - [ ] T012 [US5] Draw a mosaic's progress in `crates/finder/web/src/components/PlanProgress.tsx` with
   `crates/finder/web/src/components/PanelMap.tsx` and words from
