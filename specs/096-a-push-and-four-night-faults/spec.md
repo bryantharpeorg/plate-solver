@@ -610,7 +610,7 @@ again.
 - **SC-001**: With the setting on, one bump costs an unattended plan about 5 minutes and the move back, not
   the night; with it off, nothing about a push changes.
 - **SC-002**: With the setting on, the plan never moves the telescope sooner than 5 minutes after Track last
-  reported a push (more than 5′, 038).
+  reported a push (more than 5′, 038), but for the console restart § Edge Cases names.
 - **SC-003**: Of the frames measured, all 20 capped darks and flat darks that pass the level test are taken, up
   to 12.5 s, and the four uncovered ones of 1 s and longer are refused. Two uncovered ones of 0.5 s through a
   narrowband filter still pass, as today.
