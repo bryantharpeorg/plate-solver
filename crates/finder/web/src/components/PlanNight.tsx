@@ -3,7 +3,7 @@
 // list again. The page runs no rule: every time, share and size is the console's.
 import { useState } from "react";
 import { getSetup, postImagingPlanStart, putImagingPlan, type PlanView } from "../api";
-import { requestItem, span, At } from "../planWords";
+import { rows, rowRequest, span, At } from "../planWords";
 import { RestChoice } from "./RestChoice";
 import { stepNames } from "./StartPage";
 
@@ -92,7 +92,7 @@ export function PlanNight({ plan, show }: { plan: PlanView; show: (plan: PlanVie
           type="button"
           className="button button-primary"
           disabled={pending}
-          onClick={() => void send(() => putImagingPlan(plan.items.map(requestItem)))}
+          onClick={() => void send(() => putImagingPlan(rows(plan).map(rowRequest)))}
         >
           Plan this list again
         </button>

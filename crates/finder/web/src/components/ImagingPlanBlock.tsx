@@ -1,14 +1,15 @@
 // One block for the console's imaging plan (079): a closed row until a plan starts, then its region.
 import { useLayoutEffect, useState } from "react";
-import { planActive, putImagingPlan, type PlanRequestItem, type PlanView } from "../api";
-import { keepsWords, requestItem, shareWords } from "../planWords";
+import { planActive, putImagingPlan, type PlanMosaicRequest, type PlanRequestItem, type PlanView } from "../api";
+import { coverWords, keepsWords, mosaicName, rowRequest, rows, shareWords } from "../planWords";
 import { ImageRow } from "./ImageRows";
 import { NumberField } from "./ImagingRunBlock";
+import { PanelMap, type PanelShare } from "./PanelMap";
 import { PlanNight } from "./PlanNight";
 import { PlanProgress } from "./PlanProgress";
 
 function rowState(plan: PlanView | null): string {
-  const count = plan?.items.length ?? 0;
+  const count = plan ? rows(plan).length : 0;
   if (count === 0) return "no targets";
   return `${count === 1 ? "1 target" : `${count} targets`} · ready`;
 }
@@ -19,6 +20,31 @@ const SHARES: [Share, string][] = [
   ["until_set", "Until it sets"],
   ["subs", "Subs"],
 ];
+const NEXT: Record<PanelShare, PanelShare> = { full: "half", half: "out", out: "full" };
+// The console's words for a mosaic it cannot space, and what the page says for them (095).
+const UNKNOWN_SIZE = "the imaging frame's size is not known yet: solve one imaging frame, or give step_arcmin";
+const SOLVE_FIRST = "Take and solve one imaging frame first: the panels are spaced by its size.";
+
+/** The panels of the grid the fields give, each with its share; null for a grid that cannot be drawn. */
+function panelShares(columns: string, down: string, marks: Record<number, PanelShare>): PanelShare[] | null {
+  const sides = [Number(columns), Number(down)];
+  if (!sides.every((side) => Number.isInteger(side) && side >= 1 && side <= 20)) return null;
+  const count = sides[0]! * sides[1]!;
+  return count < 2 ? null : Array.from({ length: count }, (_, place) => marks[place + 1] ?? "full");
+}
+
+/** The form's mosaic, or the words for a grid it cannot draw. */
+function mosaicRequest(columns: string, down: string, shares: PanelShare[] | null): PlanMosaicRequest | string {
+  if (!shares) return "A mosaic takes columns and rows from 1 to 20, and at least 2 panels.";
+  const numbers = (mark: PanelShare) => shares.flatMap((share, place) => (share === mark ? [place + 1] : []));
+  const [half, out] = [numbers("half"), numbers("out")];
+  return {
+    columns: Number(columns),
+    rows: Number(down),
+    ...(half.length > 0 ? { half } : {}),
+    ...(out.length > 0 ? { leave_out: out } : {}),
+  };
+}
 
 /** The request item the form describes, or the words for what is wrong with it. */
 function newItem(
@@ -27,19 +53,22 @@ function newItem(
   minutes: string,
   subs: string,
   keepSubs: boolean,
+  mosaic: PlanMosaicRequest | string | undefined,
 ): PlanRequestItem | string {
   const target = typed.trim();
   if (target === "")
     return "Give a target: a catalog id such as M42, a planet's name, or a sky position such as 05h33m -05d03m.";
-  if (share === "until_set") return { target, until_set: true, keep_subs: keepSubs };
+  if (typeof mosaic === "string") return mosaic;
+  const head = { target, ...(mosaic ? { mosaic } : {}) };
+  if (share === "until_set") return { ...head, until_set: true, keep_subs: keepSubs };
   if (share === "subs") {
     const count = subs.trim() === "" ? NaN : Number(subs);
     if (!Number.isInteger(count) || count < 1 || count > 100000) return "Subs must be a whole number from 1 to 100000.";
-    return { target, subs: count, keep_subs: keepSubs };
+    return { ...head, subs: count, keep_subs: keepSubs };
   }
   const length = minutes.trim() === "" ? NaN : Number(minutes);
   if (!(length >= 5 && length <= 720)) return "Minutes must be from 5 to 720.";
-  return { target, duration_s: Math.round(length * 60), keep_subs: keepSubs };
+  return { ...head, duration_s: Math.round(length * 60), keep_subs: keepSubs };
 }
 
 export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: (plan: PlanView | null) => void }) {
@@ -54,6 +83,13 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
   const [minutes, setMinutes] = useState("");
   const [subs, setSubs] = useState("");
   const [keepSubs, setKeepSubs] = useState(true);
+  const [mosaic, setMosaic] = useState(false);
+  const [columns, setColumns] = useState("2");
+  const [down, setDown] = useState("2");
+  // The panels not given the full share, by number.
+  const [marks, setMarks] = useState<Record<number, PanelShare>>({});
+  const shares = panelShares(columns, down, marks);
+  const listed = plan ? rows(plan) : [];
   // Kept in the block, so a list set again after an ending leaves the region open.
   useLayoutEffect(() => {
     if (active || ended) setOpen(true);
@@ -67,19 +103,31 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
       show(await putImagingPlan(items));
       return true;
     } catch (error) {
-      setRefusal(error instanceof Error ? error.message : "The imaging plan could not be changed.");
+      const words = error instanceof Error ? error.message : "The imaging plan could not be changed.";
+      setRefusal(words === UNKNOWN_SIZE ? SOLVE_FIRST : words);
       return false;
     } finally {
       setPending(false);
     }
   };
-  const remove = async (index: number) => {
-    if (plan) await write(plan.items.filter((_, place) => place !== index).map(requestItem));
+  const remove = async (place: number) => {
+    await write(listed.filter((_, other) => other !== place).map(rowRequest));
   };
   const add = async () => {
-    const item = newItem(typed, share, minutes, subs, keepSubs);
+    const grid = mosaic ? mosaicRequest(columns, down, shares) : undefined;
+    const item = newItem(typed, share, minutes, subs, keepSubs, grid);
     if (typeof item === "string") return setRefusal(item);
-    if (await write([...(plan?.items.map(requestItem) ?? []), item])) setTyped("");
+    if (await write([...listed.map(rowRequest), item])) setTyped("");
+  };
+  const chooseMosaic = (chosen: boolean) => {
+    setMosaic(chosen);
+    // A panel takes a time or a count of subs.
+    if (chosen && share === "until_set") setShare("time");
+  };
+  // A grid of another shape starts with every panel full.
+  const reshape = (setSide: (value: string) => void) => (value: string) => {
+    setSide(value);
+    setMarks({});
   };
 
   const bare = active || ended;
@@ -104,18 +152,29 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
             </tr>
           </thead>
           <tbody>
-            {plan.items.map((item, index) => (
-              <tr key={index} className="border-t border-ink">
-                <td className="py-1 pr-3 break-words">{item.name}</td>
-                <td className="py-1 pr-3">{shareWords(item)}</td>
-                <td className="py-1 pr-3">{keepsWords(item)}</td>
+            {listed.map((row, place) => (
+              <tr key={place} className="border-t border-ink">
+                <td className="py-1 pr-3 break-words">
+                  {"mosaic" in row ? (
+                    <>
+                      <div className="text-balance">{mosaicName(row.mosaic)}</div>
+                      <div className="text-ink-2">{coverWords(row.mosaic)}</div>
+                    </>
+                  ) : (
+                    row.item.name
+                  )}
+                </td>
+                <td className="py-1 pr-3">
+                  {"mosaic" in row ? `${shareWords(row.mosaic.request)} a panel` : shareWords(row.item)}
+                </td>
+                <td className="py-1 pr-3">{keepsWords("mosaic" in row ? row.mosaic.request : row.item)}</td>
                 <td className="py-1 text-right">
                   <button
                     type="button"
                     className="button"
-                    aria-label={`Remove ${item.name}`}
+                    aria-label={`Remove ${"mosaic" in row ? mosaicName(row.mosaic) : row.item.name}`}
                     disabled={pending}
-                    onClick={() => void remove(index)}
+                    onClick={() => void remove(place)}
                   >
                     Remove
                   </button>
@@ -144,8 +203,42 @@ export function ImagingPlanBlock({ plan, show }: { plan: PlanView | null; show: 
               className="h-11 w-full min-w-0 border border-ink bg-transparent px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             />
           </label>
+          <div role="group" aria-label="Frames" className="flex flex-wrap gap-3">
+            {[false, true].map((grid) => (
+              <button
+                key={String(grid)}
+                type="button"
+                aria-pressed={mosaic === grid}
+                className={mosaic === grid ? "button button-primary" : "button"}
+                onClick={() => chooseMosaic(grid)}
+              >
+                {grid ? "Mosaic" : "One frame"}
+              </button>
+            ))}
+          </div>
+          {mosaic && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label="Columns" value={columns} setValue={reshape(setColumns)} />
+                <NumberField label="Rows" value={down} setValue={reshape(setDown)} />
+              </div>
+              {shares && (
+                <>
+                  <p className="quiet">
+                    North is up and east is left. Each panel gets the share below; press one for half of it, again to
+                    leave it out.
+                  </p>
+                  <PanelMap
+                    columns={Number(columns)}
+                    shares={shares}
+                    press={(number) => setMarks((now) => ({ ...now, [number]: NEXT[now[number] ?? "full"] }))}
+                  />
+                </>
+              )}
+            </>
+          )}
           <div role="group" aria-label="Share" className="flex flex-wrap gap-3">
-            {SHARES.map(([value, label]) => (
+            {SHARES.filter(([value]) => !mosaic || value !== "until_set").map(([value, label]) => (
               <button
                 key={value}
                 type="button"
