@@ -1,13 +1,14 @@
 ---
 state: draft
-depends_on_landed: ["033-focus-reading-and-aid", "034-dark-and-flat-frames", "038-track-follows-a-push", "053-second-sync-fits-base-tilt", "066-one-focus-button-follows-a-star", "069-observe-shows-one-target-first", "071-console-reports-every-component", "073-faults-stop-safely-and-say-so", "075-focus-knows-tonights-optics", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim"]
+depends_on_landed: ["033-focus-reading-and-aid", "034-dark-and-flat-frames", "036-tracking-from-subs", "037-imaging-run", "038-track-follows-a-push", "040-stack-waits-for-steady", "041-imaging-run-on-the-rig", "042-imaging-run-page-and-mcp", "053-second-sync-fits-base-tilt", "057-imaging-solve-centres-the-target", "066-one-focus-button-follows-a-star", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "071-console-reports-every-component", "073-faults-stop-safely-and-say-so", "074-track-holds-the-imaging-camera-centre", "075-focus-knows-tonights-optics", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic"]
 ---
 <!--
 Drafted 2026-12-21 against `main` at 76ef5bb9, from the field night of 2026-12-19 and the seat's
-measurements of its frames and logs; review round 1 folded the same day. Every `path:line` here was
-read at that commit. Nothing was built or run for this draft; plan.md § What was read says which claims rest on reading alone.
+measurements of its frames and logs. US1 rewritten 2026-12-22 on the owner's simpler rule, against
+`main` at a0b30969. Nothing was built or run for this draft; plan.md § What was read says which claims
+rest on reading alone.
 -->
-# Feature Specification: A Plan That Can Ride Out a Bump, and Four Night Faults
+# Feature Specification: An Imaging Run That Goes Back After a Bump, and Four Night Faults
 
 **Feature Branch**: `096-a-push-and-four-night-faults`
 
@@ -16,52 +17,53 @@ read at that commit. Nothing was built or run for this draft; plan.md § What wa
 **Status**: Draft
 
 **Input**: Two field nights left five things to change. **A bump**: the telescope was bumped during an
-imaging run, Track followed the push, and a GoTo a few minutes later worked. Under an unattended
-imaging plan the same bump would have ended the night, because 092 ends the plan at any push. The
-owner wants a setting, off by default, that lets the plan go on by itself (US1, US2). And **four
-faults**: the dark test refused capped darks, because it takes the sensor's own noise for light (US3);
-three readings are too few for a focus record that judges the whole night (US4); the console showed
-`Ready` while the sensor read 14 °C from its set point and did not move (US5); and a GoTo gave up 30 s
-after settling, about 10 s before the frames solved again (US6).
+imaging run, Track followed the push, the run ended, and a GoTo a few minutes later worked. The owner
+wants an imaging run to go back to its target by itself (US1). And **four faults**: the dark test
+refused capped darks, because it takes the sensor's own noise for light (US2); three readings are too
+few for a focus record that judges the whole night (US3); the console showed `Ready` while the sensor
+read 14 °C from its set point and did not move (US4); and a GoTo gave up 30 s after settling, about 10 s
+before the frames solved again (US5).
 
 ## Clarifications
 
-### Session 2026-12-21 (the owner's call)
+### Session 2026-12-22 (the owner's rule)
 
-- Q: May a plan go on after a bump? → A: Yes, as a setting that is off by default.
+- Q: What happens when the telescope is bumped during an imaging run? → A: "As long as the imaging run is
+  still on it should correct itself", with a limit of 10 minutes. It pauses, goes back once the telescope
+  has been still for 1 minute, and carries on with the same stack. It is always so: there is no setting.
+  This replaces the owner's answer of 2026-12-21, a setting for a plan alone.
+- Q: And outside an imaging run? → A: Nothing changes. Track follows a push and goes back only when told
+  (038).
+
+### Session 2026-12-22 (settled while rewriting)
+
+- Q: Does it hold for the whole run or only while it stacks? → A: The whole run. A push before the stack
+  starts takes the run back to the target and then to its first step again.
+- Q: What is a push here? → A: What Track calls one: more than 5′ (038), seen as following, or as moving
+  for 10 s, as the run reads it today. Track corrects anything smaller, and the run never notices.
+- Q: How does the run know that the telescope is still? → A: Track has followed the place it was left at for
+  60 s, and the finder camera solved within the last 5 s. Track itself starts over at a new push.
+- Q: What counts toward the 10 minutes? → A: Everything from the push the run saw until Track tracks the
+  target steadily again. Each later push has its own 10 minutes; pushes are not counted.
+- Q: What does an imaging plan do? → A: Nothing new. Its runs go back by themselves. A run that could not
+  ends `pushed_away`, and the plan then ends as 092 has it.
+- Q: What if the run is stopped before it is back? → A: It ends `pushed_away`. A plan that stopped it for the
+  night's end then reads a push before its rest and moves nothing, as the owner settled in 092 D3.
+- Q: What is out of scope? → A: The bad-pixel map, a shroud, mosaics (095), phone alerts, a cooler alert
+  from the plan, Keep on Start's focus step, Track left on after a single run, and subs too short to solve.
+  Each is its own work.
 
 ### Session 2026-12-21 (settled while drafting and in review round 1)
 
-- Q: What is out of scope? → A: The bad-pixel map, a shroud, mosaics (drafts 094 and 095), phone alerts,
-  a cooler alert from the plan, Keep on Start's focus step, Track left on after a single run, and subs
-  too short to solve. Each is its own work.
-- Q: What is the setting called? → A: `go_back_after_push`. Draft 095 uses `carry_on` for something
-  else.
-- Q: How long does the plan watch for another push? → A: Until it really moves the telescope. The 5 still
-  minutes are checked right before that move, whatever set its time: the push, a target's rise or the
-  breaker's next retry. One rule covers all three.
-- Q: May a stop with `rest` true move the telescope while the plan waits after a push? → A: No. The
-  owner's answer to 092 D3 settles it: a push read before the rest cancels the rest, asked for or not,
-  because someone is at the telescope (`specs/092-imaging-plan-safety-and-endings/spec.md:171-178`).
-  The plan ends as a push ends it.
-- Q: May an agent set it over MCP? → A: No tool sets `rest_at_end` today: an agent reads it in the
-  plan's view, and the observer sets it on the page (`crates/finder/src/mcp/tools.rs:1690-1830`).
-  This setting is offered the same way, so the console keeps 54 tools.
-- Q: What state does the plan show while it waits? → A: `waiting`, or `paused` when the breaker had
-  paused it. Every rule that reads those two states (the stops, the guards, the camera's hold) then
-  holds during the wait with no change; a new key `push_wait` says why it waits.
-- Q: Does a second push during the wait count as another bump? → A: No. It starts the 5 minutes
-  again. A bump counted is an imaging run that a push ended.
-- Q: What if the setting is turned off during the wait? → A: The plan ends at once, as 092 ends it, and
-  the page says so beside the box.
-- Q: How long may solves be missing before the 5 minutes start again? → A: 30 s. On another night
-  solves were missing for 20 to 30 s and came back with nothing touched (US6's evidence).
 - Q: Which reading does Start's focus step wait for? → A: 075's step closes on the aid's verdict,
   which needs a record to judge against. With no record it closes today at the fourth steady reading
   and then at the sixth: five make the record, the next is judged. The page shows the reading from
   the first one and, until there is a record, `No focus record for this camera yet. Run the focus
   aid through focus to make one.` as today.
-- Q: Does one rule replace the cooler's full-power rule? → A: Yes (D4).
+- Q: Does one rule replace the cooler's full-power rule? → A: Yes. `at full power above its set point` also
+  shows during every normal cool-down. `not holding its set point` shows only when the sensor is more than
+  3 °C off and has come no nearer for 3 minutes. A cooler stuck 1 to 3 °C above its set point then shows no
+  fault.
 - Q: Who shares GoTo's wait? → A: The second sync and Track's first move share it, so all three wait
   60 s. A rest returns before it, and an imaging run and a plan put no time limit on a move
   (`crates/finder/src/goto.rs:1413-1416`, `crates/finder/src/goto.rs:1485`,
@@ -69,56 +71,46 @@ after settling, about 10 s before the frames solved again (US6).
 
 ## Owner decisions
 
-1. **D1: the three numbers.** (US1.) The plan moves the telescope only after **5 still minutes**; it
-   rides out **3 pushes a night** and ends at the fourth; it gives up once the telescope has not been
-   still for **30 minutes** on end. **Recommendation: take all three.** More than three in a night means
-   someone, or something, is at the telescope.
-2. **D2: off again by itself.** (US1.) (a) The setting is off for every new list, and off again whenever an
-   ended plan is started again. A list that was ticked but not started keeps its tick, even to another
-   evening; the box stands right above Start. (b) It stays until changed. **Recommendation: (a).**
-3. **D3: when Track is off during the wait.** (US1.) A console restart turns Track off, and Track can end
-   itself at its limits while the plan waits hours for a target to rise. "Still" then cannot be told.
-   (a) The plan ends as a push does, 30 minutes later, and nothing moves. (b) Judge stillness from the
-   finder camera's solves alone, with a second rule for a telescope that stands still while the sky
-   turns. **Recommendation: (a)**: both are rare, and it needs no second rule.
-4. **D4: one cooler rule.** (US5.) (a) `not holding its set point` replaces today's `at full power above
-   its set point`, which also shows during every normal cool-down: more than 3 °C above the set point,
-   or more than 3 °C below it while the cooler draws power, and no nearer for 3 minutes. A cooler stuck
-   1 to 3 °C above its set point then shows no fault. (b) Keep both. **Recommendation: (a).**
+None is open. The owner's rule of 2026-12-22 settles US1.
 
 ## Owner approvals
 
-Landed tests this spec changes. Each keeps its meaning.
+Landed tests this spec changes. Each keeps its meaning but approval 1, whose push now pauses the run.
 
-1. **US2**: the page's fixtures gain the new key, `go_back_after_push: false`
-   (`crates/finder/web/src/test/planViews.ts:42`), and the new route in the list of allowed writes
-   (`crates/finder/web/src/test/imagePlan.ts:27-32`).
-2. **US3**: the five `lit_samples` calls in `crates/finder/tests/console/calibration.rs:636-642` pass
+1. **US1**: a push now pauses a run where it ended it.
+   - `crates/finder/tests/motion/imaging_run.rs:394`: the run reads `going_back` within 60 s of the push, not
+     `ended`; Track still follows. `:411`: under a push that never stops, the run reads `going_back` after 10
+     to 15 s, not `ended`; Track still reads `moving`.
+   - `crates/finder/tests/motion/centre_doubt.rs:225`: a real push while stacking is still read as one: the
+     run reads `going_back` within 10 s.
+   - `crates/finder/tests/console/imaging_run_words.rs:15` gains the state `going_back`, and `:68` with
+     `crates/finder/tests/console/imaging_run_steps.rs:596` the new sentence of `pushed_away`.
+2. **US2**: the five `lit_samples` calls in `crates/finder/tests/console/calibration.rs:636-642` pass
    the mosaic's own levels; the expected counts 21, 0, 0, 9 and 0 stay.
-3. **US3**: `crates/finder/tests/console/calibration_darks.rs:490` expects the new ending of the
+3. **US2**: `crates/finder/tests/console/calibration_darks.rs:490` expects the new ending of the
    refusal; its `Script` (`:51`) gains one field, absent for every landed test.
-4. **US4**: `crates/finder/tests/console/imaging_focus_aid.rs`: the first view, at three readings, has no
+4. **US3**: `crates/finder/tests/console/imaging_focus_aid.rs`: the first view, at three readings, has no
    record (`:422-426`); the second waits for six readings, not five (`:432`), and also expects the
    record's 5.696576″; and there are 9 + 6 solver calls, not 9 + 5 (`:466`). Its script and every other
    value stay.
-5. **US4**: `crates/finder/tests/console/imaging_focus_far_out.rs:363`: the view before the stop waits
+5. **US3**: `crates/finder/tests/console/imaging_focus_far_out.rs:363`: the view before the stop waits
    for 10 readings, not 8, so the new tile has five.
-6. **US4**: `crates/finder/tests/console/imaging_focus_check.rs:595`: 8 frames a step, not 6 (two are
+6. **US3**: `crates/finder/tests/console/imaging_focus_check.rs:595`: 8 frames a step, not 6 (two are
    set aside after each turn).
-7. **US4**: `crates/finder/tests/console/focus_tile_once.rs:171` and
+7. **US3**: `crates/finder/tests/console/focus_tile_once.rs:171` and
    `crates/finder/tests/console/setup_optics.rs:179` wait for tonight's record before they stop the
    aid.
-8. **US5**: the table of `crates/finder/tests/console/status_parts.rs:328-401`, whose fourth column, the
+8. **US4**: the table of `crates/finder/tests/console/status_parts.rs:328-401`, whose fourth column, the
    cooler's power, becomes whether the watch says the cooler is not holding (`:278`, `:407`):
    - 18.2 °C with the cooler off (`:329`) and -10.0 °C at 45 % (`:338`): false, still `up`;
    - -8.9 °C at 100 % (`:347`), the full-power row: becomes -24.2 °C, true, `look` with the new words;
    - -9.0 °C at 100 %, -8.9 °C at 99.9 % and at 101 % (`:356`, `:365`, `:374`), the edges of the old rule:
-     **dropped**; the new rule's edges are US5-S3 and US5-S5;
+     **dropped**; the new rule's edges are US4-S3 and US4-S5;
    - -8.9 °C with the cooler off (`:383`) and with no set point (`:392`): true, still `up` with their
      words, so neither can ever be flagged.
 
    `crates/finder/tests/console/status_docs.rs:44` expects the README's new row.
-9. **US6**: `crates/finder/tests/motion/goto/field.rs:141` expects 60 to 65 s, not at most 35 s;
+9. **US5**: `crates/finder/tests/motion/goto/field.rs:141` expects 60 to 65 s, not at most 35 s;
    `crates/finder/tests/console/model_docs.rs:27` expects `When 60 s pass`.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -126,191 +118,92 @@ Landed tests this spec changes. Each keeps its meaning.
 Tests run under the gates' `cargo nextest run --workspace --all-targets --all-features --locked` and
 the page's `npm test`, all in paused time. T is console time 1,768,528,800 (Unix seconds).
 
-- **The scripted plan**: `Plan` over `imaging::plan::script::Script`, as
-  `crates/finder/tests/console/imaging_plan_push.rs` builds it. The plan polls every second, its
-  night ends at T + 30,000, and every target is up all night unless a scenario says otherwise. "The
-  calls" are the parts' own record of what they were asked. The parts' hold is `Solved` (Track holds
-  its place and the finder camera has just solved), `Unsolved` (Track holds, no recent solve) or
-  `Lost` (Track off, or a push still moving).
+- **The scripted run**: `Runner` over `imaging::run::script::Script`, as
+  `crates/finder/tests/console/imaging_run_steps.rs` builds it. P is the time its mount first answers a
+  push. "The calls" are the parts' own record of what they were asked. "Slewing", "steady" and "a push that
+  is still" are what the scripted mount answers.
+- **The simulated telescope**: the rig of `crates/finder/tests/motion/imaging_run.rs`, whose mount can be pushed;
+  US1-S7 the rig of `crates/finder/tests/motion/centre.rs`, which has a real stack.
 - Expected values come from literals, the scripts' records, the simulator's own mount and the
   committed pages, never from the code under test.
 
-### User Story 1 - An imaging plan can go on by itself after a push by hand (Priority: P1)
+### User Story 1 - An imaging run goes back to its target after a push by hand (Priority: P1)
 
-As the observer who leaves the telescope to an imaging plan, I want to choose that a bump does not end
-the night: the plan waits until the telescope has been still for 5 minutes, then goes on.
+As the observer, I want an imaging run to survive a bump: it pauses, goes back to its target by itself
+once the telescope is still, and carries on with the same stack.
 
-**Why this priority**: Under an unattended plan the night's bump would have ended the imaging, though a GoTo
-worked again 4 minutes later.
+**Why this priority**: A bump ended a run on the field night of 2026-12-19, though a GoTo worked again 4
+minutes later. Under an unattended plan it would have ended the night.
 
-**Independent Test**: `crates/finder/tests/console/imaging_plan_go_back.rs` and
-`crates/finder/tests/motion/imaging_plan_hold.rs`, both new.
-
-**Acceptance Scenarios**:
-
-1. **Given** a scripted plan of `M42` for 3600 s set with `go_back_after_push` true and started at T, its
-   run stacking from T + 120, whose parts' hold is `Lost` until T + 1010 and `Solved` from then on,
-   **When** the run ends `pushed_away` with its stack saved at T + 1000, **Then** at T + 1005 the view's
-   `state` is `waiting`, `ended` is null, `items[0].failures` is 0, `items[0].stacked_s` is 880 within
-   2, `push_wait.goes_on_at` is null and `push_wait.ends_at` is T + 2800 within 2, and the newest alert
-   is of kind `pushed` and says `The telescope was pushed by hand during the run on M42. The imaging
-   plan goes on: the telescope moves by itself to its next run, once it has been still for 5
-   minutes.`; at T + 1100 `push_wait.goes_on_at` is T + 1310 within 2 and `push_wait.ends_at` is null;
-   the parts are asked for nothing until T + 1308; and by T + 1313 their next call begins `start M42`,
-   the view has no `push_wait` and its `state` is `running`, and the newest alert is of kind `pushed`
-   and says `The telescope has been still for 5 minutes since the push: the imaging plan goes on, and
-   moves it by itself.`, each proven by a committed test.
-2. **Given** a scripted plan of `M42` with `go_back_after_push` true whose run a push ended at T + 1000, and
-   whose parts' hold is `Solved` from T + 1010, `Lost` from T + 1200 to T + 1206 as a new push moves the
-   telescope, and `Solved` again after that, **When** the plan waits, **Then** at T + 1203
-   `push_wait.goes_on_at` is null and `push_wait.ends_at` is T + 3000 within 3, 30 minutes after the
-   telescope was last still; and the next `start` comes between T + 1504 and T + 1511.
-3. **Given** three scripted plans of `M42` with `go_back_after_push` true, each with a run a push ended at
-   T + 1000 and a hold that is `Solved` from T + 1010 except that it is `Unsolved` in the first from
-   T + 1200 to T + 1220, in the second from T + 1200 to T + 1240 and in the third from T + 1300 to
-   T + 1320, **When** each waits, **Then** the first plan's next `start` comes between T + 1308 and
-   T + 1313 (20 s without a solve is forgiven), the second's between T + 1538 and T + 1543 (40 s starts
-   the 5 minutes again) and the third's between T + 1318 and T + 1323 (it moves only on a solve).
-4. **Given** two scripted plans with `go_back_after_push` true whose next start has to wait for its time:
-   the first `paused` at P after two runs that saved no stack, its first retry, at P + 900, ended by a
-   push at P + 1000 with no stack; the second of `M42`, up from T to T + 1200 and again from T + 4000,
-   its run ended by a push at T + 1000; each with a hold that is always `Solved` but for the 6 s from
-   P + 1790 in the first and from T + 3990 in the second, when a new push moves the telescope,
-   **When** each waits, **Then** at P + 1700 the first is `paused` with `push_wait.goes_on_at` at P + 1800
-   within 2, and at T + 3900 the second is `waiting` with `push_wait.goes_on_at` at T + 4000 within 2;
-   nothing is called at P + 1800 or at T + 4000; the first plan's next `start` comes between P + 2094 and
-   P + 2101 and the second's between T + 4294 and T + 4301; and no alert says `The telescope has been
-   still for 5 minutes since the push` before that `start`.
-5. **Given** a scripted plan of `M42` for 40,000 s with `go_back_after_push` and `rest_at_end` true, its
-   parts' hold always `Solved`, **When** four runs in turn each end `pushed_away` 500 s after their
-   start, **Then** after each of the first three the plan waits and the next `start` comes 298 to 305 s
-   after the push; and within 3 s of the fourth the plan is `ended` with reason `pushed_away` and
-   `rested` false, the calls hold four that begin `start M42`, and the only calls after the fourth of
-   them are `track_off` and `cooler_off`.
-6. **Given** a scripted plan of `M42` with `go_back_after_push` and `rest_at_end` true, whose parts' hold
-   is always `Lost`, **When** a push ends its run at T + 1000, **Then** at T + 2795 its `state` is
-   `waiting` and nothing has been called since the start, and by T + 2804 it is `ended` with reason
-   `pushed_away`, `rested` false and the message `The plan ended because the telescope was pushed by
-   hand. It has not been rested: cap it before sunrise.`, the only calls since the start being
-   `track_off` and `cooler_off`, each proven by a committed test.
-7. **Given** a scripted plan of `M42` for 40,000 s with `go_back_after_push` and `rest_at_end` true, whose
-   night ends at T + 30,000 and whose parts' hold is always `Solved`, **When** a push ends its run at
-   T + 29,900, **Then** by T + 30,003 the plan is `ended` with reason `pushed_away` and `rested` false,
-   and the only calls after the start are `track_off` and `cooler_off`.
-8. **Given** three scripted plans of `M42` with `go_back_after_push` true, their parts' hold always
-   `Solved` and their night ending at T + 30,000: two of 40,000 s, the first with `rest_at_end` true and
-   the second with it false, and a third of 3600 s with `rest_at_end` true, **When** a push ends the
-   first run of the first two at T + 1000 and their second run stacks until the night ends, and a push
-   ends the third's run after 3500 s of stacking, so that nothing is left to image, **Then** the first
-   two end with reason `night_end`, the first with a call that begins `rest` and `ended.rested` true, the
-   second with no such call; and the third asks for nothing in the 298 s after its push and within 305 s
-   of it is `ended` with reason `done` and `rested` true.
-9. **Given** three scripted plans of `M42` with `go_back_after_push` and `rest_at_end` true, each waiting
-   since a push ended its run at T + 1000, their hold always `Solved`, **When** at T + 1100 the first gets
-   the console's Stop, the second the plan's own stop with `rest` true and the third
-   `go_back_after_push` false, **Then** by T + 1103 the first is `ended` with reason `stopped` and only
-   `cooler_off` called since the start; and the second and the third are each `ended` with reason
-   `pushed_away`, `rested` false and the message `The plan ended because the telescope was pushed by
-   hand. It has not been rested: cap it before sunrise.`, with only `track_off` and `cooler_off` called
-   since the start, each proven by a committed test.
-10. **Given** two scripted plans with `go_back_after_push` true and the hold always `Solved`, each `paused`
-    at P after two runs that saved no stack, so that a retry starts at P + 900, **When** a push ends
-    the first plan's retry at P + 1400 with its stack saved and the second's at P + 1000 with no stack,
-    **Then** the first plan is `waiting`, no longer `paused`, and its next `start` comes between
-    P + 1698 and P + 1705; the second stays `paused` with a `push_wait`, its next `start` comes
-    between P + 1798 and P + 1805, its item's `failures` stays 2, and nothing is called between the
-    push and that `start`.
-11. **Given** the saved record of a plan of `M42` for 3600 s in format `imaging-plan/1`, `state`
-    `waiting`, with `go_back_after_push` true, `pushes` 1 and `push_wait` T + 1000, **When** a console
-    loads it at T + 1100, **Then** with its parts' hold always `Solved` no `start` is called before
-    T + 1400 and one is by T + 1470; with the hold always `Lost` the plan is `ended` with reason
-    `pushed_away` by T + 2804 and only `track_off` and `cooler_off` were called; and the same record
-    without those three keys loads, reads `go_back_after_push` false with no `push_wait`, and its next
-    `start` is called by T + 1170.
-12. **Given** a scripted plan, **Then** `set_go_back_after_push` answers `no imaging plan is set` before a
-    list is set and `the imaging plan is ending or has ended` once it has ended; a plan whose setting was
-    never set reads `go_back_after_push` false; a value of true set on a `ready` plan still reads true
-    after the plan is started, reads false after its list is set again, and reads false after an ended
-    plan that had it true is started again.
-13. **Given** the simulated console with an imaging plan set and ready, **Then** `PUT
-    /api/imaging/plan/go_back_after_push` with `{"go_back_after_push":true}` answers 200 with the plan's
-    view reading `go_back_after_push` true; with `{}` and with `{"go_back_after_push":"yes"}` it answers
-    400 with `go_back_after_push must be true or false`, and `GET /api/imaging/plan` still reads true;
-    and with a foreign `Origin` it answers 403 and changes nothing. With no plan set it answers 409 with
-    `no imaging plan is set`.
-14. **Given** the simulated telescope with Track settled on `M42` and the finder camera solving, **When**
-    the mount is pushed 2° down, **Then** the console's own parts read the hold `Solved` before the
-    push, `Lost` while the session's `track.push.state` is `moving`, and `Solved` again within 10 s of
-    it reading `following`; `Unsolved` once star frames come 20 s apart and the last solve is more than
-    5 s old; and `Lost` after Track is turned off.
-15. **Given** the committed pages, **Then** `crates/finder/README.md` has a table row that begins `| `PUT
-    /api/imaging/plan/go_back_after_push` |` and, under `## An imaging plan`, says that with
-    `go_back_after_push` true the plan moves the telescope by itself once it has been still for 5
-    minutes, that it rides out three pushes a night, that it ends once the telescope has not been still
-    for 30 minutes, that a stop with `rest` true during the wait moves nothing, and that the setting is
-    off for every new list and whenever an ended plan is started again;
-    `docs/safety-and-security.md` says `With go_back_after_push set, a push by hand does not end the
-    plan: the telescope moves by itself once it has been still for 5 minutes, with nobody at it.` and
-    that a push of 5 arcminutes or less, or a hand on the focuser, is not seen; and
-    `docs/architecture.md` says a push ends the plan unless it is set to go on.
-
----
-
-### User Story 2 - The page and MCP show the setting (Priority: P1)
-
-As the observer, I want the choice beside the rest choice, in words that say the telescope will move by
-itself, and to see what the plan is waiting for. As an agent, I want to be told that only the observer
-sets it.
-
-**Why this priority**: Without the page nobody at the telescope can turn US1 on.
-
-**Independent Test**: `crates/finder/web/src/components/GoBackChoice.test.tsx` and
-`crates/finder/tests/mcp/imaging_plan_go_back.rs`, both new.
+**Independent Test**: `crates/finder/tests/console/imaging_run_go_back.rs` and
+`crates/finder/tests/motion/imaging_run_go_back.rs`, both new.
 
 **Acceptance Scenarios**:
 
-1. **Given** the Image page's imaging plan block with a `ready` plan whose view reads
-   `go_back_after_push` false, **Then** between the checkbox `Rest the telescope when the plan ends` and
-   the button `Start imaging plan` it shows an unticked checkbox named `After a push by hand, go on by
-   itself` and the words `The telescope then moves by itself, with nobody at it, once it has been still
-   for 5 minutes. It can't feel a hand on the focuser, or a push of 5 arcminutes or less. Off again for
-   every new list, and whenever an ended plan is started again.`; **When** the checkbox is pressed,
-   **Then** the page sends `PUT /api/imaging/plan/go_back_after_push` with the body
-   `{"go_back_after_push":true}` once, the checkbox and `Start imaging plan` are disabled until the
-   answer, and the answered view is shown, ticked, each proven by a committed test.
-2. **Given** the same block, **When** the console answers that press with 409 and `the imaging plan is
-   ending or has ended`, **Then** the page shows those words as an alert and the checkbox stays
-   unticked.
-3. **Given** plan views whose `state` is `running`, `waiting` and `paused`, **Then** the block shows the
-   checkbox `After a push by hand, go on by itself` in each, and while a press of it waits for its
-   answer the button `Stop imaging plan` is disabled; with a `push_wait` in the view it also shows
-   `Unticking this now ends the imaging plan at once.`, and without one it does not; and with `state`
-   `resting` or `ended` it shows no such checkbox, each proven by a committed test.
-4. **Given** a plan view whose `state` is `waiting` with a `push_wait` whose `goes_on_at` is null and whose
-   `ends_at` is 21:40 on the page's clock, **Then** the block's state line is an alert that reads
-   `Waiting after a push by hand: the telescope moves by itself once it has been still for 5 minutes.
-   If it is not by 21:40, the imaging plan ends.`; with `goes_on_at` 21:15 and `ends_at` null it reads
-   `Waiting after a push by hand: if it stays still, the telescope moves by itself at 21:15.`; and a
-   `paused` view with a `push_wait` reads the same words in place of the pause's, each proven by a
-   committed test.
-5. **Given** a `waiting` plan view with `rest_at_end` true and a `push_wait`, **When** `Stop imaging plan` is
-   pressed, **Then** the page does not ask `Still rest the telescope?` and sends `POST
-   /api/imaging/plan/stop` with the body `{"rest":true}` once; and the same view without a `push_wait`
-   still asks first and sends nothing until the answer.
-6. **Given** the tools the MCP door lists, **Then** there are 54, no tool's input schema has a property
-   `go_back_after_push`, the descriptions of `get_imaging_plan` and `start_imaging_plan` both say
-   `With go_back_after_push true the telescope moves by itself after a push by hand, with nobody at it:
-   only the observer sets it, on the page, so ask them first.`, and the description of
-   `stop_imaging_plan` says `While the plan waits after a push by hand (push_wait), rest true moves
-   nothing.`, each proven by a committed test.
-7. **Given** the committed pages, **Then** the README's `get_imaging_plan` bullet names
-   `go_back_after_push` and `push_wait` and says only the observer sets it, and `docs/console-tour.md`
-   § The imaging plan names the checkbox `After a push by hand, go on by itself` and says it is off for
-   every new list and whenever an ended plan is started again.
+1. **Given** a scripted run of `M42` stacking with 12 subs stacked, **When** at P its mount answers a
+   push that is not still, from P + 65 one that is still, slewing from the go-back's ask until P + 90, and
+   steady tracking after that, **Then** by P + 1 the run's `state` is `going_back` and its `message` is
+   `The telescope was pushed by hand. It goes back to M42 by itself once it has been still for 1 minute.
+   12 stacked so far.`; the mount is asked for nothing until P + 65 and exactly once, for a re-point, by
+   P + 66; while it slews the message is `Going back to M42 after a push by hand. 12 stacked so far.`; and
+   by P + 91 the state is `stacking`, the calls hold one `stack.start M42`, one `stack.pause` before the
+   re-point, one `stack.resume` after it and no `stack.stop`, and `warnings` holds `The telescope was
+   pushed by hand, and went back to M42 by itself.` once, each proven by a committed test.
+2. **Given** four scripted runs of `M42`, each stacking when a push comes at P, **When** the first is never
+   still, the second is still from P + 595 and slews from then on, the third is back at P + 90 and pushed
+   again at P + 500, never still, and the fourth's push reads as gone at P + 5 with the mount steady,
+   **Then** the first ends between P + 600 and P + 602 with reason `pushed_away`, its stack saved, the
+   mount asked for nothing, and the message `Ended: the telescope was pushed away from M42 and is not back
+   on it. Start a new imaging run to go back to M42.`; the second ends the same way in the same 2 s, with
+   one re-point and then one `mount.stop`; the third ends between P + 1100 and P + 1102; and the fourth is
+   `stacking` by P + 6 with no re-point and no new warning.
+3. **Given** a scripted run of `M42` whose first re-point, at P + 65, is followed by a mount that answers
+   that Track ended for a fault, **When** that lasts, **Then** the run stays `going_back`, asks for a
+   second re-point between P + 125 and P + 127, and for one more each minute until it ends `pushed_away`
+   between P + 600 and P + 602; and **Given** another whose re-point is refused with `the mount is already
+   moving`, **Then** it ends `mount_failed` with those words, as a refused re-centre does.
+4. **Given** five scripted runs of `M42` pushed at P before they stack, each while one step is held: the
+   first frame, the focus check, the focus pause, a solve and a re-centre's solve, **When** each is still
+   from P + 65 and steady again at P + 90, **Then** each reads `going_back` by P + 1, an exposure under way
+   is aborted and a focus aid that was open is closed, the message ends `0 stacked so far.`; and after
+   P + 90 each begins its steps again with a first frame, checks focus, solves and reaches `stacking` with
+   one `stack.start M42`; and a sixth, never still, ends `pushed_away` by P + 602 with no stack.
+5. **Given** scripted runs of `M42` that are `going_back`, **When** a stop of the run comes while it waits,
+   **Then** it ends `pushed_away` with no `mount.stop`; when it comes while the mount slews back, it ends
+   `pushed_away` after one `mount.stop`; when the mount answers the console's Stop, a changed target or the
+   Sun guard, it ends `stopped`, `target_changed` or `sun_up`; when the stack ends by itself with a camera
+   fault, `camera_failed`; and when the run's duration or its last sub is reached during the wait, it goes
+   on waiting and ends `duration_limit` or `count_limit` only once it is back, each proven by a committed
+   test.
+6. **Given** the simulated telescope tracking `M42` with an imaging run stacking on it and the finder camera
+   solving, **When** the mount is pushed 2° down, **Then** the run reads `going_back` within 15 s, the
+   simulator's own direction stays within 1′ of the place it was pushed to until 60 s after the session
+   read `following`, the direction is within 2′ of `M42` and the same run is `stacking` within 5 minutes of
+   the push; a second push of 1°, 30 s after `following`, starts the 60 s again; and with the finder
+   camera's frames stopped once Track follows, the telescope stays at the place it was left at and the
+   run ends `pushed_away` 600 to 620 s after the push, each proven by a committed test.
+7. **Given** the simulated rig with a real stack, **When** a run's telescope is pushed 10′ and Track follows,
+   **Then** no more than one exposure starts from then until the run is `stacking` again, the stack's `id`
+   is the one it had, and `stacked` then grows; and a stack started by hand, with no run, goes on taking
+   exposures while Track follows the same push, as today, each proven by a committed test.
+8. **Given** an imaging plan of `M42` whose run is `stacking` on the simulated telescope, **When** the mount is
+   pushed 2° and left, **Then** the plan stays `running` with that run, its item's `failures` is 0, it holds
+   no `waiting_for_track` alert, and the run is `stacking` again within 5 minutes, proven by a committed
+   test; and **When** instead the mount, once pushed 2°, is moved 6′ to and fro every 2 s, **Then** within
+   10 minutes and 30 s the plan has ended `pushed_away` with the words 092 gave that ending and nothing
+   moved, proven by a committed test.
+9. **Given** the Image page with a run whose `state` is `going_back`, **Then** the run's message is shown as an
+   alert, with no `Run stages` list and with `Stop imaging run`; and the start form says `After a push by
+   hand, the run goes back to its target by itself once the telescope has been still for 1 minute. Stop the
+   run before you move the telescope.`; and the committed pages say it: `crates/finder/README.md` § An
+   imaging run has a row for `going_back` and the 10 minutes, `docs/safety-and-security.md` says `During an
+   imaging run the telescope goes back to its target by itself after a push by hand, once it has been still
+   for 1 minute. Stop the run before you move it by hand, or work at it.`, and `docs/architecture.md` and
+   `GLOSSARY.md` say that a followed push ends when an imaging run goes back.
 
 ---
 
-### User Story 3 - The dark test takes its noise from the set's own offset frame (Priority: P2)
+### User Story 2 - The dark test takes its noise from the set's own offset frame (Priority: P2)
 
 As the observer with the telescope capped, I want darks to be taken, so that I don't learn to press
 Take them anyway.
@@ -354,7 +247,7 @@ uncovered ones. The count it makes is mostly the sensor's own noise.
 
 ---
 
-### User Story 4 - The focus record needs five steady readings (Priority: P2)
+### User Story 3 - The focus record needs five steady readings (Priority: P2)
 
 As the observer, I want the focus record set only by a reading worth judging the night against, so that
 a lucky three frames do not make every later focus read soft.
@@ -406,7 +299,7 @@ a lucky three frames do not make every later focus read soft.
 
 ---
 
-### User Story 5 - Status says when the cooler is not holding its set point (Priority: P3)
+### User Story 4 - Status says when the cooler is not holding its set point (Priority: P3)
 
 As the observer, I want Status to flag a cooler that has left its set point, so that I don't take an
 hour of subs at the wrong temperature.
@@ -448,7 +341,7 @@ hour of subs at the wrong temperature.
 
 ---
 
-### User Story 6 - A GoTo waits 60 s for its first solve after settling (Priority: P3)
+### User Story 5 - A GoTo waits 60 s for its first solve after settling (Priority: P3)
 
 As the observer, I want a GoTo to outlast a short gap in the solves, so that a run does not end over one
 that heals itself.
@@ -478,14 +371,21 @@ again.
 
 ### Edge Cases
 
-- **Track turned off during the wait**, by the observer, by a fault or at its own limit: the hold stays
-  `Lost`, so the plan ends as a push 30 minutes later and nothing moves (D3). Turning Track on during the
-  wait, Recenter and a change of target are refused, as during any wait of a plan (077 FR-039).
-- **A retry mark at which nothing can run** turns Track off, as 077 has it; the line above then holds.
-- **Someone moves the telescope during the wait** and leaves it: a push starts the 5 minutes again, and
-  the plan then leaves from the new place, as a GoTo from any place does.
-- **A push the console never reads**, because it restarts between the push and the run's end (up to 10 s,
-  and the save): the plan comes back as 077 brings back any interrupted run.
+- **Someone is still at the telescope** when it goes back: the page's alert and the start form say that it
+  will move, and Stop works throughout. A hand on the focuser, or a push of 5′ or less, is not seen.
+- **The observer goes back first**, with Track on or Recenter: Track then holds the target, and the run goes
+  on without asking for anything.
+- **A push during the focus pause** closes the aid. Once back, the run checks focus again, and pauses again
+  when it is still out.
+- **Cloud, or a covered finder camera, after a push**: nothing solves, so nothing moves, and the run ends at
+  10 minutes.
+- **A bump that turned the finder camera on the tube**: Track goes back by the finder camera, so the target
+  can be off the sensor's centre. Accepted subs then steer it in, and a sub more than half a frame off is
+  dropped, as today.
+- **A plan whose target runs out during the wait** goes on to its next target at once, as it does today when
+  a run is pushed while it is being stopped.
+- **A console that restarts during the wait** ends the run, and a plan comes back as 077 brings back any
+  interrupted run.
 - **Below 5 steady readings, the focus aid says nothing new**: the record waits, and `found`, the best and
   the trend read as before.
 - **A field read that settles but never holds five readings** keeps its last settled reading and that
@@ -500,58 +400,29 @@ again.
 
 ### Functional Requirements
 
-**The plan after a push (US1)**
+**The run after a push (US1)**
 
-- **FR-001**: The plan SHALL carry `go_back_after_push`, false for every new list and at every start of an
-  ended plan, kept when a ready plan is started and across a console restart. While it is false, 092
-  FR-005 ("A run that ends `pushed_away` when the plan did not ask for the ending and there was no
-  console Stop SHALL end the plan with reason `pushed_away`") stands unchanged (D2).
-- **FR-002**: `PUT /api/imaging/plan/go_back_after_push` SHALL take
-  `{"go_back_after_push":true|false}` under the guards of `PUT /api/imaging/plan/rest_at_end`, answer
-  the plan's view, refuse anything else with 400 `go_back_after_push must be true or false`, and
-  otherwise refuse as `rest_at_end` does (077 FR-038).
-- **FR-003**: With `go_back_after_push` true, a run that ends `pushed_away` when the plan did not ask for the
-  ending, there was no console Stop and fewer than three such runs have been ridden out since the plan
-  was started, SHALL NOT end the plan: the plan SHALL start a push wait. The run counts as 092 has it:
-  its stacking counts, it is not failed, and a stack it saved clears the breaker's count and ends the
-  breaker's pause as any run's does. Track and the cooler are left as they are. This changes 077 FR-016,
-  "the endings `stopped`, `target_changed` and `pushed_away` SHALL end the plan with reason `observer`",
-  as 092 FR-005 left it (D1).
-- **FR-004**: A push wait SHALL last until the plan starts a run or ends. While it lasts the plan SHALL move
-  the telescope, to a run or to its rest, only at a solve that comes at least 300 s after the first solve
-  of a stretch in which Track held one place, no push was moving, and no two solves were more than 30 s
-  apart; anything else ends the stretch. What the plan does then, and when, stays its rule's and its
-  breaker's: a start whose time has not come is waited for, and the stretch is watched until it does. The
-  stretch is not saved, so a restarted console counts it from nothing (D3).
-- **FR-005**: During a push wait the plan SHALL end as 092 FR-005 ends it, with its words, no rest, Track off
-  and the cooler off, when 1800 s pass since the telescope was last in a stretch, or since the plan read
-  the run's end if it has not been in one; when the plan's own stop asks for a rest; when an ending set
-  to rest comes without the 300 s of FR-004; and when `go_back_after_push` is set false. A fourth run
-  that ends `pushed_away` SHALL end the plan the same way (D1; 092 D3).
-- **FR-006**: The console's Stop, and the plan's own stop without the rest, SHALL end the plan during a push
-  wait as during any other wait. A `pushed_away` run read during the end steps SHALL still cancel the
-  rest (092 FR-005 and D3), whatever `go_back_after_push` says.
-- **FR-007**: The plan's view SHALL hold `go_back_after_push` always and, during a push wait only,
-  `push_wait` with `goes_on_at` and `ends_at`, console times of which one is null: in a stretch,
-  `goes_on_at`, the later of 300 s into it and the time of the next start; out of one, `ends_at`. An alert
-  of kind `pushed` SHALL say when a wait begins, and another, just as the run starts, that the plan goes
-  on, in the words of US1-S1.
-- **FR-008**: The plan's file SHALL keep `go_back_after_push`, the number of pushes ridden out and when the
-  telescope was last still in the wait; a file without them SHALL load as false, 0 and no wait.
-- **FR-009**: The README, the safety page and the architecture page SHALL say what the setting does
-  (US1-S15), and keep the sentences landed tests pin.
+- **FR-001**: While an imaging run is on, a push that Track follows, or that has read `moving` for 10 s, SHALL
+  put the run in the state `going_back` instead of ending it. This changes 037's ending `pushed_away`, "A
+  push by hand settled away from the target or lasted too long", to a push the run is not back from.
+- **FR-002**: The run SHALL ask Track for its target again once Track has followed one place for 60 s and the
+  finder camera's last live solve is at most 5 s old, and, when Track ends for a fault on the way, once
+  more each 60 s. A refused ask ends the run as a refused re-centre does.
+- **FR-003**: `going_back` SHALL end when Track tracks the target steadily. A stacking run then goes on with
+  the same stack; an earlier one begins its steps again with its first frame.
+- **FR-004**: A run not back 600 s after it saw the push SHALL end `pushed_away`, its stack saved, and stop the
+  mount if it is slewing. So SHALL a run that is stopped while it is `going_back`. The endings of the mount
+  and of the stack itself stay as they are; the run's own limits wait until it is back.
+- **FR-005**: From the push the run saw until it is back, its stack SHALL start no exposure. A stack with no run
+  SHALL go on as today.
+- **FR-006**: The run's message SHALL say that the telescope will move by itself and when, then that it is
+  going back; a run that went back by itself SHALL keep one warning that says so (US1-S1).
+- **FR-007**: The Image page SHALL show that message as an alert and say the rule on the start form (US1-S9).
+- **FR-008**: The README, the safety page, the architecture page and the glossary SHALL say the rule (US1-S9).
 
-**Showing it (US2)**
+FR-009 to FR-012 are not used.
 
-- **FR-010**: The page SHALL show the setting beside the rest choice, before the start and while the plan
-  runs, in the words of US2-S1 and US2-S3; hold Start and Stop while a change of it is out; say what a
-  push wait waits for in the words of US2-S4; and not offer a rest during one (US2-S5).
-- **FR-011**: MCP SHALL show the setting in the plan's view and say in its descriptions that only the
-  observer sets it, and that a stop during a push wait moves nothing; no tool SHALL take it, and the
-  number of tools stays 54.
-- **FR-012**: The README's MCP bullets and the console tour SHALL name it (US2-S7).
-
-**The dark test (US3)**
+**The dark test (US2)**
 
 - **FR-013**: `lit_samples` SHALL take levels and use their noises, with the mosaic's own medians, both for the
   count and to set hot samples aside. This changes 034 FR-040, "how many samples of a mosaic stand more
@@ -562,9 +433,9 @@ again.
   than the offset frame; cover the telescope`. This changes 034 FR-025's third refusal, "when any dark's
   `lit_samples`, n, is above 8 and above one in 10,000 of its samples". The other two refusals, their
   order and `anyway` stay.
-- **FR-015**: The README and the hardware page SHALL say so, with what was and was not measured (US3-S6).
+- **FR-015**: The README and the hardware page SHALL say so, with what was and was not measured (US2-S6).
 
-**The focus record (US4)**
+**The focus record (US3)**
 
 - **FR-016**: The focus aid SHALL give a record reading once at least five readings are held since the last
   change: the median of the last five. What drops the readings held (033 FR-016) drops these too, and so
@@ -578,39 +449,37 @@ again.
   fifteen frames. At fifteen it SHALL keep its last settled reading with that reading's verdict and note
   nothing, and read `unmeasurable` only when no reading settled. This changes 066 FR-017, "until its
   first settled reading, first unmeasurable frame or nine frames".
-- **FR-019**: The README, the glossary and the console tour SHALL say so (US4-S9).
+- **FR-019**: The README, the glossary and the console tour SHALL say so (US3-S9).
 
-**Status (US5)**
+**Status (US4)**
 
 - **FR-020**: The imaging camera's row SHALL read `look` with `· not holding its set point of <s> °C` and the
   short word `cooler not holding` when the camera is ready, its cooler is on, and for 180 s its reading
   has come no nearer to the set point than it had already been while more than 3 °C above it, or more
   than 3 °C below it with a cooler power above 0 reported. Any read of which that is not true, a change
   of the set point, and 30 s without a read each start the 180 s again; a single failed read does not.
-  This replaces 071 FR-014's "`look` with `· at full power above its set point`" (D4).
-- **FR-021**: The README's Status table SHALL say so (US5-S7).
+  This replaces 071 FR-014's "`look` with `· at full power above its set point`".
+- **FR-021**: The README's Status table SHALL say so (US4-S7).
 
-**GoTo (US6)**
+**GoTo (US5)**
 
 - **FR-022**: A GoTo and a second sync SHALL wait 60 s, not 30 s, after settling for a solve the model takes
   as a sync. This changes 053 FR-004's "wait on within the same 30 s", FR-006's "When the 30 s pass" and
   FR-010's "the 30 s wait", and 067 FR-004's; the reasons they end with stay.
-- **FR-023**: The README SHALL say 60 s (US6-S5).
+- **FR-023**: The README SHALL say 60 s (US5-S5).
 
 ### Key Entities
 
-- **Push wait**: the time from a push that ended an imaging run until the plan starts its next run or ends:
-  when it goes on if the telescope stays still, or when it gives up.
-- **Hold**: what the plan's parts say of the telescope at one moment: Track holds a place and the finder
-  camera has just solved, Track holds with no recent solve, or it does not hold.
+- **Going back**: a run's state from the push it saw until Track tracks its target steadily again: a wait until
+  the telescope is still, then a GoTo. At most 10 minutes.
 - **Record reading**: the median the focus record is noted from: the last five steady readings.
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: With the setting on, one bump costs an unattended plan about 5 minutes and the move back, not
-  the night; with it off, nothing about a push changes.
-- **SC-002**: With the setting on, the plan never moves the telescope sooner than 5 minutes after Track last
-  reported a push (more than 5′, 038), but for the console restart § Edge Cases names.
+- **SC-001**: One bump during an imaging run costs about 2 minutes, not the run, and under a plan not the
+  night.
+- **SC-002**: After a push of more than 5′ during a run, the telescope never moves by itself until Track has
+  followed one place for 60 s, but for the end of a plan's target named in § Edge Cases.
 - **SC-003**: Of the frames measured, all 20 capped darks and flat darks that pass the level test are taken, up
   to 12.5 s, and the four uncovered ones of 1 s and longer are refused. Two uncovered ones of 0.5 s through a
   narrowband filter still pass, as today.
@@ -621,12 +490,11 @@ again.
 
 ## Assumptions
 
-- A push means more than 5′ (038). A smaller bump is corrected by Track and ends no run.
 - After a push Track holds the new place, and a GoTo from there works: seen once, on the night.
-- A push is not pulled back unless the observer tells the console to (038); turning the setting on is that
-  telling, for one plan.
-- Whether anyone stands at the telescope is not measured: 5 still minutes stand in for it, and the page's
-  words say what they cannot see.
+- One still minute stands in for "nobody is touching it". It is not measured, and the pages say what they
+  cannot see.
+- The stack takes subs from before and after a push together, because it places each sub by its own solve
+  (`crates/finder/src/imaging/stack/service.rs:1380`).
 
 ## Work Graph
 
@@ -634,36 +502,29 @@ again.
 US1:
   depends_on: []
   consumes: {}
-  implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009]
-  concurrent_with: [US3, US4, US5, US6]
+  implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008]
+  concurrent_with: [US2, US3, US4, US5]
 US2:
-  depends_on: []
-  depends_on_merged: [US1]
-  consumes: {US1: [crates/finder/src/imaging/plan.rs::PushWaitView, crates/finder/src/imaging/routes.rs::put_go_back_after_push]}
-  implements: [FR-010, FR-011, FR-012]
-  concurrent_with: [US3, US4, US5, US6]
-US3:
   depends_on: []
   consumes: {}
   implements: [FR-013, FR-014, FR-015]
-  concurrent_with: [US1, US2, US4, US5, US6]
-US4:
+  concurrent_with: [US1, US3, US4, US5]
+US3:
   depends_on: []
   consumes: {}
   implements: [FR-016, FR-017, FR-018, FR-019]
-  concurrent_with: [US1, US2, US3, US5, US6]
-US5:
+  concurrent_with: [US1, US2, US4, US5]
+US4:
   depends_on: []
   consumes: {}
   implements: [FR-020, FR-021]
-  concurrent_with: [US1, US2, US3, US4, US6]
-US6:
+  concurrent_with: [US1, US2, US3, US5]
+US5:
   depends_on: []
   consumes: {}
   implements: [FR-022, FR-023]
-  concurrent_with: [US1, US2, US3, US4, US5]
+  concurrent_with: [US1, US2, US3, US4]
 ```
 
-Six stories, five roots, longest chain 2 (US1 → US2). US2 needs the route and the view US1 makes. The
-others share only the README, two pages of docs and a test binary's module list, each in its own
-section or line (plan.md § Refinement Record).
+Five stories, all roots. They share only the README, the glossary and a test binary's module list, each
+in its own section or line (plan.md § Refinement Record).
