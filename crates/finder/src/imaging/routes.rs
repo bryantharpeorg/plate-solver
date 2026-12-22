@@ -522,14 +522,24 @@ async fn start_plan(
 ) -> Result<Json<PlanView>, ApiError> {
     let plan = imaging_plan(&state)?;
     let body = sim_json(body)?;
-    if let Some(key) = body.keys().next() {
+    if let Some(key) = body.keys().find(|key| *key != "carry_on") {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             format!("unknown key {key}"),
         ));
     }
-    plan.start(By::Page)
-        .await
+    let carry_on = match body.get("carry_on") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            ApiError::new(StatusCode::BAD_REQUEST, "carry_on must be true or false")
+        })?,
+    };
+    let started = if carry_on {
+        plan.carry_on(By::Page).await
+    } else {
+        plan.start(By::Page).await
+    };
+    started
         .map(Json)
         .map_err(|refusal| ApiError::new(refusal.status, refusal.message))
 }
