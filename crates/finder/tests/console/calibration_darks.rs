@@ -54,6 +54,8 @@ pub(crate) struct Script {
     pub temp: Option<Carried>,
     pub exposure: Option<Carried>,
     pub fail: Option<usize>,
+    /// How many of a frame's first samples read 400 instead of `level`.
+    pub bright: Option<Carried>,
 }
 
 impl Script {
@@ -64,6 +66,7 @@ impl Script {
             temp: None,
             exposure: None,
             fail: None,
+            bright: None,
         }
     }
 }
@@ -108,7 +111,9 @@ impl ImagingCamera for ScriptedCamera {
             let sample = (self.script.level)(n, exposure.exposure_ms)
                 .round()
                 .clamp(0.0, 65535.0) as u16;
-            for bytes in frame.samples.as_chunks_mut::<2>().0 {
+            let bright = self.script.bright.as_ref().map_or(0, |f| f(n) as usize);
+            for (i, bytes) in frame.samples.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let sample = if i < bright { 400 } else { sample };
                 bytes.copy_from_slice(&sample.to_le_bytes());
             }
             if let Some(f) = &self.script.gain {
@@ -487,7 +492,7 @@ async fn uncovered_sky_stars_and_panel_each_fail_the_dark_test() {
             assert!(error.ends_with(if case == 0 {
                 "; cover the telescope"
             } else {
-                " bright samples that are not hot pixels; cover the telescope"
+                " more bright samples than the offset frame; cover the telescope"
             }));
         }
         assert_eq!(
@@ -975,4 +980,91 @@ async fn the_sets_lease_refuses_other_takers_and_honours_a_foreign_holder() {
     let path = format!("{CAL}/{}", answer["set"]["id"].as_str().unwrap());
     request(&rig.app, "DELETE", &path, Value::Null, None).await;
     finish(&rig.app, "stopped").await;
+}
+
+/// Offset frame and darks read 160; the first `offset` samples of the offset
+/// frame and the first `dark` of each dark read 400.
+fn bright_darks(offset: u32, dark: u32) -> Script {
+    let mut script = Script::new(|_, _| 160.0);
+    script.bright = Some(Arc::new(move |n| {
+        f64::from(if n == 1 { offset } else { dark })
+    }));
+    script
+}
+
+/// 096 US2-S3: 28 bright samples are above 8, but only 8 more than the 20 of
+/// the offset frame.
+#[tokio::test(start_paused = true)]
+async fn bright_samples_the_offset_frame_holds_do_not_refuse_a_dark() {
+    let scratch = Scratch::new("darks-offset-bright");
+    let (rig, _) = scripted_rig(&scratch.0.join("imaging"), bright_darks(20, 28));
+    ready(&rig.app).await;
+    start(&rig.app, json!({"count":3})).await;
+    let done = finish(&rig.app, "done").await;
+    assert_eq!(done["set"]["taken"], 3);
+    assert_eq!(done["masters"][0]["checked"], true);
+}
+
+/// 096 US2-S4: 29 less 20 is 9, above both 8 and one in 10,000 of 3072.
+#[tokio::test(start_paused = true)]
+async fn nine_more_bright_samples_than_the_offset_frame_refuse_a_dark() {
+    for anyway in [false, true] {
+        let scratch = Scratch::new("darks-offset-more");
+        let (rig, _) = scripted_rig(&scratch.0.join("imaging"), bright_darks(20, 29));
+        ready(&rig.app).await;
+        start(&rig.app, json!({"count":3,"anyway":anyway})).await;
+        let result = finish(&rig.app, if anyway { "done" } else { "failed" }).await;
+        if anyway {
+            assert_eq!(result["masters"][0]["checked"], false);
+        } else {
+            let set = &result["set"];
+            assert_eq!(set["taken"], 0);
+            assert_eq!(set["not_dark"], true);
+            assert_eq!(result["masters"], json!([]));
+            assert_eq!(
+                set["error"],
+                "the darks are not dark: one holds 9 more bright samples than the offset frame; cover the telescope"
+            );
+        }
+    }
+}
+
+/// 096 US2-S6: what the committed pages say of the third refusal.
+#[test]
+fn readme_and_hardware_page_say_what_the_bright_sample_count_was_measured_on() {
+    let page =
+        |path: &str| fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap();
+    let readme = page("README.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let test = readme
+        .split_once("The dark test refuses in this order:")
+        .unwrap()
+        .1
+        .split_once("Every dark, including the offset frame")
+        .unwrap()
+        .0;
+    for words in [
+        "samples brighter than that dark's own median by more than 8 times the offset frame's noise",
+        "less those the offset frame holds",
+        "one holds <n> more bright samples than the offset frame",
+        "measured on capped darks up to 12.5 s",
+        "Sensor glow in a longer dark can still be refused",
+        "A very short exposure of an uncovered telescope can still pass",
+    ] {
+        assert!(test.contains(words), "README lacks: {words}");
+    }
+    let hardware = page("../../docs/hardware.md");
+    let row = hardware
+        .lines()
+        .find(|line| line.starts_with("| **The dark check can read sensor glow as light** |"))
+        .unwrap();
+    for words in [
+        "measured on capped darks up to 12.5 s",
+        "Sensor glow in a longer dark can still be refused",
+        "Take them anyway",
+    ] {
+        assert!(row.contains(words), "hardware page lacks: {words}");
+    }
 }

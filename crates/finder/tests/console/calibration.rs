@@ -631,15 +631,20 @@ fn touching_light_keeps_sharp_stars_and_distinguishes_pairs_from_triples() {
     assert!(find_hot_pixels(&triple).is_empty());
 }
 
+/// `lit_samples` counted with the mosaic's own noises.
+fn own_lit(mosaic: &Mosaic) -> u64 {
+    lit_samples(mosaic, &levels(mosaic))
+}
+
 #[test]
 fn lit_samples_counts_light_and_excludes_hot_samples() {
-    assert_eq!(lit_samples(&star(0.8)), 21);
+    assert_eq!(own_lit(&star(0.8)), 21);
     let mut isolated = background(16);
     put(&mut isolated, 6, 6, 400.0);
-    assert_eq!(lit_samples(&isolated), 0);
-    assert_eq!(lit_samples(&pair()), 0);
-    assert_eq!(lit_samples(&ratio_examples()), 9);
-    assert_eq!(lit_samples(&uniform(16, 16, 160.0)), 0);
+    assert_eq!(own_lit(&isolated), 0);
+    assert_eq!(own_lit(&pair()), 0);
+    assert_eq!(own_lit(&ratio_examples()), 9);
+    assert_eq!(own_lit(&uniform(16, 16, 160.0)), 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -673,4 +678,49 @@ async fn binned_simulator_star_survives_repair_of_the_three_hot_pixels() {
         report("missing", "missing", "sub", 3)
     );
     assert_eq!(sub.samples[index], largest);
+}
+
+/// 64 by 64 at `level` but for every fourth column of 2 x 2 cells, at `low`: one
+/// in four of each colour.
+fn quartered(level: f32, low: f32) -> Mosaic {
+    let mut mosaic = uniform(64, 64, level);
+    for y in 0..64 {
+        for x in (0..64).filter(|x| (x / 2) % 4 == 0) {
+            put(&mut mosaic, x, y, low);
+        }
+    }
+    mosaic
+}
+
+/// Ten separate 2 by 2 blocks, clear of the low columns: 40 samples.
+fn add_blocks(mosaic: &mut Mosaic, value: f32) {
+    for n in 0..10 {
+        let (x, y) = (4 + 8 * (n % 5), 8 + 16 * (n / 5));
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            put(mosaic, x + dx, y + dy, value);
+        }
+    }
+}
+
+/// 096 US2-S1: by hand, the dark's noise is 100 - 96 = 4, so a block 60 above its
+/// median is past 8 x 4; the offset frame's is 100 - 88 = 12, and 60 is under 96.
+#[test]
+fn lit_samples_takes_the_noise_it_is_given() {
+    let mut dark = quartered(100.0, 96.0);
+    add_blocks(&mut dark, 160.0);
+    let offset = quartered(100.0, 88.0);
+    assert_eq!(lit_samples(&dark, &levels(&dark)), 40);
+    assert_eq!(lit_samples(&dark, &levels(&offset)), 0);
+}
+
+/// 096 US2-S2: by hand, the dark's own threshold is 8 x 20 = 160 and the offset
+/// frame's 8 x 8 = 64; the blocks stand 100 above the dark's median. The median
+/// stays the dark's own, 70 above the offset frame's, so the rest is not light.
+#[test]
+fn lit_samples_stands_on_the_mosaics_own_median() {
+    let mut dark = quartered(170.0, 150.0);
+    add_blocks(&mut dark, 270.0);
+    let offset = quartered(100.0, 92.0);
+    assert_eq!(lit_samples(&dark, &levels(&dark)), 0);
+    assert_eq!(lit_samples(&dark, &levels(&offset)), 40);
 }

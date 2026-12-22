@@ -349,9 +349,18 @@ fn hot_pixels(mosaic: &Mosaic, levels: &[Level]) -> Vec<(u32, u32)> {
 }
 
 /// How many samples stand more than `HOT_SIGMAS` noises above their colour's
-/// median without being hot pixels: light that reached the sensor.
-pub fn lit_samples(mosaic: &Mosaic) -> u64 {
-    let levels = levels(mosaic);
+/// median without being hot pixels: light that reached the sensor. The medians
+/// are the mosaic's own; the noises, one a colour, are those of `noise`, for the
+/// count and for the hot-pixel test.
+pub fn lit_samples(mosaic: &Mosaic, noise: &[Level]) -> u64 {
+    let levels: Vec<_> = levels(mosaic)
+        .into_iter()
+        .zip(noise)
+        .map(|(own, given)| Level {
+            noise: given.noise,
+            ..own
+        })
+        .collect();
     let hot: HashSet<_> = hot_pixels(mosaic, &levels).into_iter().collect();
     let mut count = 0;
     for y in 0..mosaic.height {

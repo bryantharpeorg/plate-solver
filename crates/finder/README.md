@@ -1950,14 +1950,19 @@ The dark test refuses in this order:
   `the camera is not covered: its shortest exposure reads <level> of <full scale>`.
 - Any dark's median more than twice the offset frame's noise above the offset
   level: `the darks are not dark: one reads <level> against an offset level of <offset level>; cover the telescope`.
-- Any dark with more than eight bright samples and more than one in 10,000
-  of its samples bright, excluding hot pixels:
-  `the darks are not dark: one holds <n> bright samples that are not hot pixels; cover the telescope`.
+- Any dark with more than eight bright samples, and more than one in 10,000
+  of its samples, beyond those the offset frame holds. In each dark the count
+  takes the samples brighter than that dark's own median by more than 8 times
+  the offset frame's noise, colour by colour and excluding hot pixels, less
+  those the offset frame holds:
+  `the darks are not dark: one holds <n> more bright samples than the offset frame; cover the telescope`.
 
 These failures add no master and put `not_dark: true` in `set`. A covered
 warm sensor, a long exposure or sensor glow can read above the line; a
-field with almost no stars can pass despite being uncovered. The test's
-constants have not been measured on the real camera. Only when the
+field with almost no stars can pass despite being uncovered. The third
+refusal's count was measured on capped darks up to 12.5 s. Sensor glow in
+a longer dark can still be refused: it was not measured. A very short
+exposure of an uncovered telescope can still pass. Only when the
 telescope is covered, `{"count":20,"anyway":true}` takes and averages the
 darks whatever these three tests say. The resulting master's `checked` is
 false and its FITS card `DARKTEST` is F; otherwise they are true and T.
