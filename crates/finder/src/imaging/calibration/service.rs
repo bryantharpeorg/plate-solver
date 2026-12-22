@@ -28,7 +28,8 @@ pub const MAX_SET_FRAMES: u32 = 64;
 pub const DARK_RISE_SIGMAS: f64 = 2.0;
 /// An offset level above this share of full scale means the camera is uncovered.
 pub const COVER_SHARE: f64 = 0.2;
-/// Allowed share of bright samples that are not hot pixels, with a minimum.
+/// Allowed share of bright samples a dark may hold beyond the offset frame's,
+/// with a minimum.
 pub const LIT_SHARE: f64 = 0.0001;
 pub const LIT_MIN: u64 = 8;
 /// The name under which a set holds the imaging camera's lease.
@@ -793,17 +794,27 @@ impl Calibration {
         let offset = self
             .set_frame(lease, &run.stop, run.shortest_ms, flat_key, "dark")
             .await?;
-        let (first, level, noise, full_scale) = tokio::task::spawn_blocking(move || {
-            let level = f64::from(percentile(&offset.mosaic.samples, 0.5).unwrap_or(0.0));
-            let noise = f64::from(
-                (level as f32 - percentile(&offset.mosaic.samples, 0.16).unwrap_or(0.0))
-                    .max(NOISE_FLOOR),
-            );
-            let full_scale = 2.0f64.powi(offset.key.bits as i32) - 1.0;
-            (offset.key, level, noise, full_scale)
-        })
-        .await
-        .map_err(SetEnd::dark)?;
+        let anyway = run.anyway;
+        let (first, level, noise, full_scale, levels, offset_lit) =
+            tokio::task::spawn_blocking(move || {
+                let level = f64::from(percentile(&offset.mosaic.samples, 0.5).unwrap_or(0.0));
+                let noise = f64::from(
+                    (level as f32 - percentile(&offset.mosaic.samples, 0.16).unwrap_or(0.0))
+                        .max(NOISE_FLOOR),
+                );
+                let full_scale = 2.0f64.powi(offset.key.bits as i32) - 1.0;
+                // The offset frame's noise judges every frame of the set: counted
+                // with a capped dark's own, the sensor's noise reads as light.
+                let levels = levels(&offset.mosaic);
+                let lit = if anyway {
+                    0
+                } else {
+                    lit_samples(&offset.mosaic, &levels)
+                };
+                (offset.key, level, noise, full_scale, levels, lit)
+            })
+            .await
+            .map_err(SetEnd::dark)?;
         self.update_set(|set| set.offset_level = Some(level));
         if !run.anyway && level > COVER_SHARE * full_scale {
             return Err(SetEnd::not_dark(format!(
@@ -837,15 +848,15 @@ impl Calibration {
                     "dark",
                 )
                 .await?;
-            let anyway = run.anyway;
-            let (frame, median, lit) = tokio::task::spawn_blocking(move || {
+            let levels = levels.clone();
+            let (frame, median, extra) = tokio::task::spawn_blocking(move || {
                 let median = f64::from(percentile(&frame.mosaic.samples, 0.5).unwrap_or(0.0));
-                let lit = if anyway || median > level + DARK_RISE_SIGMAS * noise {
+                let extra = if anyway || median > level + DARK_RISE_SIGMAS * noise {
                     0
                 } else {
-                    lit_samples(&frame.mosaic)
+                    lit_samples(&frame.mosaic, &levels).saturating_sub(offset_lit)
                 };
-                (frame, median, lit)
+                (frame, median, extra)
             })
             .await
             .map_err(SetEnd::dark)?;
@@ -854,8 +865,8 @@ impl Calibration {
                 if median > level + DARK_RISE_SIGMAS * noise {
                     return Err(SetEnd::not_dark(format!("the darks are not dark: one reads {median} against an offset level of {level}; cover the telescope")));
                 }
-                if lit > LIT_MIN && lit as f64 > LIT_SHARE * frame.mosaic.samples.len() as f64 {
-                    return Err(SetEnd::not_dark(format!("the darks are not dark: one holds {lit} bright samples that are not hot pixels; cover the telescope")));
+                if extra > LIT_MIN && extra as f64 > LIT_SHARE * frame.mosaic.samples.len() as f64 {
+                    return Err(SetEnd::not_dark(format!("the darks are not dark: one holds {extra} more bright samples than the offset frame; cover the telescope")));
                 }
             }
             temperature = temperature.zip(frame.key.temp_c).map(|(sum, t)| sum + t);
