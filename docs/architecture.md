@@ -160,7 +160,8 @@ another solver.
 2. Axis rates come from the pointing model. Live finder solves correct them through a feedback
    loop, with a keyhole near the zenith that an alt-az mount cannot follow.
 3. A push by hand of more than 5′ is followed, not fought. Track holds the new place until you
-   send it back.
+   send it back. A followed push also ends when an imaging run goes back: the run returns to
+   its target by itself once the telescope has been still for 1 minute.
 4. During an imaging run with steering on, each sub's own solve measures the tracking error and
    steers Track. Corrections happen only between exposures.
 5. Track ends safely and says why: Stop, the Sun guard, the minimum altitude, or a lost link.
@@ -196,7 +197,8 @@ night. The console runs it:
 4. **End.** When no target can run again, or at astronomical dawn, the plan stops the run in
    progress (saving its stack), turns Track off, moves the telescope to its rest toward the
    visible pole and turns the cooler off. A plan set not to rest leaves the telescope where it
-   points. Stop or a push by hand ends the plan with nothing moved.
+   points. Stop, or a push by hand that the run is not back from, ends the plan with nothing
+   moved.
 
 ## Safety in the design
 

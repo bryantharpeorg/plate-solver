@@ -54,10 +54,14 @@ Pi as the node, so a Wi-Fi drop no longer stops the mount: Track and an imaging 
 under the console's own guards. An imaging plan carries on with no page connected: the console
 keeps it in its state folder with GoTo's cable wind and resumes it after a restart.
 
+During an imaging run the telescope goes back to its target by itself after a push by hand,
+once it has been still for 1 minute. Stop the run before you move it by hand, or work at it.
+
 A running imaging plan moves the telescope by itself: a GoTo for each run, and the rest at
 dawn or after any ending but Stop and a push by hand, unless the plan is set not to rest.
-Stop ends the plan with nothing moved. A push by hand also ends the plan with nothing moved:
-Track and the cooler go off, and the ending says to cap the tube. A console restarted before
+Stop ends the plan with nothing moved. A push by hand also ends the plan with nothing moved
+when the run is not back from it within 10 minutes, or ends before it is back. Track and the
+cooler go off, and the ending says to cap the tube. A console restarted before
 sunrise carries the plan on by itself: an ending under way goes on at once, its rest
 included, and a running plan starts its next run about a minute later. That needs no one at
 the console.

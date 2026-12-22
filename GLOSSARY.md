@@ -109,7 +109,7 @@ How far the sky at the set point is from the target, as east and north arcsecond
 _Avoid_: guide error, guiding, drift (that is how far the target moves during one sub)
 
 **Followed push**:
-A push by hand of more than the push threshold while Track is on, after which Track holds the place the telescope was left at until the observer turns Track on for the target again. For a planet, that place moves on with the planet.
+A push by hand of more than the push threshold while Track is on, after which Track holds the place the telescope was left at until the observer turns Track on for the target again, or an imaging run goes back to its target by itself once the telescope has been still for 1 minute. For a planet, that place moves on with the planet.
 _Avoid_: drift, pushed target
 
 **Aim point**:

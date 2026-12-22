@@ -67,6 +67,7 @@ mod imaging_run_docs;
 mod imaging_run_focus;
 mod imaging_run_focus_restore;
 mod imaging_run_go_back;
+mod imaging_run_go_back_docs;
 mod imaging_run_limits;
 mod imaging_run_routes;
 mod imaging_run_script;
