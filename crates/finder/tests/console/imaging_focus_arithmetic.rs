@@ -9,7 +9,9 @@
 //! sequences of `found` (far from the best 2.8 is 3.36 or more and near is
 //! 3.08 or less). Every size is compared to within 1e-9.
 
-use finder::imaging::focus::aid::{self, Aid, Phase, Sample, Trend};
+use std::path::Path;
+
+use finder::imaging::focus::aid::{self, Aid, Phase, Sample, Step, Trend};
 
 /// One measurable sample (the shared setup): a reading of `px` among stars.
 fn reading(px: f64) -> Sample {
@@ -555,4 +557,72 @@ fn found_needs_far_near_far_near_against_the_best() {
         "2.8 is within 10% of the new best 2.7, so the earlier pass counts"
     );
     assert_px(aid.best(), Some(2.7), "the best of the third sequence");
+}
+
+/// 096 US3-S1: the record's reading is the median of the last five readings
+/// held, absent until five are, while the settled reading comes from the third
+/// on. Oracle: the literals, three readings each as a focuser turns slowly.
+#[test]
+fn the_record_s_reading_is_the_median_of_the_last_five() {
+    let mut aid = Aid::new();
+    let steps: Vec<Step> = [5.0, 4.6, 4.3, 4.1]
+        .iter()
+        .flat_map(|&px| [px; 3])
+        .map(|px| aid.push(reading(px)))
+        .collect();
+    for (n, step) in steps.iter().enumerate() {
+        let sample = n + 1;
+        assert_eq!(step.settled.is_some(), sample >= 3, "settled at {sample}");
+        assert_eq!(step.record.is_some(), sample >= 5, "record at {sample}");
+    }
+    assert_px(steps[4].record, Some(5.0), "the record's reading at 5");
+    assert_px(steps[11].record, Some(4.1), "the record's reading at 12");
+}
+
+/// 096 US3-S2: a change drops the readings held for the record too. Oracle:
+/// the literals; 6.0 is more than 15% from 4.0.
+#[test]
+fn a_change_drops_the_readings_held_for_the_record() {
+    let mut aid = Aid::new();
+    let six: Vec<Step> = (0..6).map(|_| aid.push(reading(4.0))).collect();
+    assert_px(six[5].record, Some(4.0), "before the change");
+    // The change, the frame set aside after it and the first four held.
+    for n in 1..=6 {
+        assert_eq!(aid.push(reading(6.0)).record, None, "6.0 number {n}");
+    }
+    assert_px(aid.push(reading(6.0)).record, Some(6.0), "the fifth held");
+}
+
+/// 096 US3-S9: the committed pages say what the record is noted from and how
+/// long a field read can take. Oracle: the scenario's own words.
+#[test]
+fn the_pages_say_how_the_record_is_noted() {
+    // The paragraph of `page` that starts with `start`, on one line.
+    let paragraph = |page: &str, start: &str| -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(page);
+        let text = std::fs::read_to_string(path).expect("a committed page");
+        let found = text
+            .split("\n\n")
+            .find(|paragraph| paragraph.trim_start().starts_with(start))
+            .unwrap_or_else(|| panic!("{page} has no paragraph starting {start}"));
+        found.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let noted = "the median of the last five readings held, once five are held";
+    let longest = "at most fifteen frames";
+    let readme = paragraph("README.md", "The focus record in `focus.json`");
+    assert!(readme.contains(noted), "{readme}");
+    assert!(readme.contains(longest), "{readme}");
+    for (term, words) in [
+        ("**Focus record**:", &[noted][..]),
+        ("**Field read**:", &[noted, longest]),
+        ("**Settled reading**:", &[noted]),
+    ] {
+        let entry = paragraph("../../GLOSSARY.md", term);
+        for words in words {
+            assert!(entry.contains(words), "{words}: {entry}");
+        }
+    }
+    let tour = paragraph("../../docs/console-tour.md", "- **Focus.**");
+    assert!(tour.contains(noted), "{tour}");
+    assert!(tour.contains(longest), "{tour}");
 }

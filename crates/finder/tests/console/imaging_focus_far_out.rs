@@ -356,11 +356,21 @@ async fn the_tile_read_for_the_time_being_until_the_region_is_found() {
     assert_eq!(found["focus"]["region"]["col"], json!(2), "{found}");
     assert_eq!(found["focus"]["region"]["row"], json!(0), "{found}");
 
+    // Four readings of the new tile after three of the old: no record of
+    // either yet (096 US3-S4).
+    let fourth = wait_until(&rig.app, |view| {
+        view["focus"]["aid"]["readings"] == json!(9)
+    })
+    .await;
+    assert!(fourth["focus"].get("record").is_none(), "{fourth}");
+    let file = focus_file(&rig);
+    assert!(file.get("record").is_none(), "{file}");
+
     // The view before the stop: the history the run has drawn so far.
     let before = wait_until(&rig.app, |view| {
         view["focus"]["aid"]["readings"]
             .as_u64()
-            .is_some_and(|n| n >= 8)
+            .is_some_and(|n| n >= 10)
     })
     .await;
     let history = before["focus"]["aid"]["history"].as_array().unwrap();
@@ -427,6 +437,8 @@ async fn the_tile_read_for_the_time_being_until_the_region_is_found() {
 /// far-out one, goes on with the tile it had instead of ending `no_region`,
 /// and the tile read for the time being is shown only while the aid runs and
 /// never kept (oracle: the rules of FR-037 and FR-029, and the stated calls).
+/// No region is kept and five readings are never held, so no record is noted
+/// (096 FR-016) and no `focus.json` is written.
 #[tokio::test(start_paused = true)]
 async fn a_second_search_with_no_best_keeps_the_tile_it_had() {
     let scratch = crate::support::Scratch::new("imaging-focus-far-out-again");
@@ -492,8 +504,7 @@ async fn a_second_search_with_no_best_keeps_the_tile_it_had() {
         "{answer}"
     );
     assert!(answer["focus"].get("region").is_none(), "{answer}");
-    let file = focus_file(&rig);
-    assert!(file.get("region").is_none(), "{file}");
+    assert!(!root(&rig).join("focus.json").exists());
 }
 
 /// US9-S2: a frame an imaging solve is running on when its turn to be removed

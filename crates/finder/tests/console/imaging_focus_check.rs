@@ -378,6 +378,21 @@ async fn a_check_judges_the_first_settled_reading_and_notes_nothing() {
     assert!(file["record"]["tonight"].get("passed").is_none(), "{file}");
 }
 
+/// 096 US3-S8: a check settles at three readings, too few for the record, and
+/// notes nothing. Oracle: the scripted 3.0 sensor pixels.
+#[tokio::test(start_paused = true)]
+async fn a_check_ends_at_three_readings_and_notes_nothing() {
+    let scratch = crate::support::Scratch::new("imaging-focus-check-three");
+    let rig_root = scratch.0.join("imaging");
+    let (rig, view) = run_check(&rig_root, None, vec![(3.0, 12)]).await;
+    let aid = &view["focus"]["aid"];
+    assert_eq!(aid["ended_reason"], json!("done"), "{aid}");
+    assert_eq!(aid["readings"], json!(3), "{aid}");
+    assert_eq!(aid["verdict"], json!("no_record"), "{aid}");
+    let file = focus_file(&rig);
+    assert!(file.get("record").is_none(), "{file}");
+}
+
 /// US8-S1: the check's verdict against every shape of the record (oracle: the
 /// worked example's ratios 1.143, 1.333 and 1.000, and the hand-written
 /// files, compared exactly).
@@ -592,7 +607,7 @@ async fn the_focuser_turned_through_focus_and_back() {
     let steps = [3.0, 2.0, 1.0, 0.0, -1.0, -2.0, -1.0, 0.0];
     for (n, error) in steps.iter().enumerate() {
         rig.sim.set_focus_error(*error);
-        readings += 6;
+        readings += 8;
         let view = wait_until(&rig.app, |view| {
             view["focus"]["aid"]["readings"].as_u64() == Some(readings)
         })

@@ -8,6 +8,9 @@ use super::{Read, Unmeasurable};
 /// The readings a settled reading is the median of (FR-015): the reading
 /// itself with one, the mean of two, the middle of three sorted.
 pub const WINDOW: usize = 3;
+/// The readings the record's reading is the median of (096 FR-016): there is
+/// none until this many are held.
+pub const RECORD_HELD: usize = 5;
 /// A focus reading more than this fraction from the median of the readings
 /// held is a change (FR-016).
 pub const CHANGE_FRACTION: f64 = 0.15;
@@ -103,10 +106,13 @@ pub struct Median {
     pub readings: usize,
 }
 
-/// What one sample did (FR-015): the settled reading it gave, if it gave one.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// What one sample did (FR-015): the settled reading it gave, if it gave one,
+/// and the record's reading (096 FR-016), the median of the last
+/// `RECORD_HELD` readings, once that many are held since the last change.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Step {
     pub settled: Option<f64>,
+    pub record: Option<f64>,
 }
 
 /// The focus aid's arithmetic (FR-015 to FR-019): from the readings alone, the
@@ -118,6 +124,9 @@ pub struct Step {
 pub struct Aid {
     /// The readings held, at most `WINDOW`, oldest first.
     window: Vec<f64>,
+    /// The last readings held, at most `RECORD_HELD`, oldest first: only the
+    /// record's reading is made from them (096 FR-016).
+    record_held: Vec<f64>,
     /// Frames still to set aside after a change (FR-016).
     skip: u32,
     /// The settled reading the trend's level follows (FR-017).
@@ -144,6 +153,7 @@ impl Aid {
     pub fn new() -> Self {
         Self {
             window: Vec::new(),
+            record_held: Vec::new(),
             skip: 0,
             level: None,
             before: None,
@@ -182,13 +192,20 @@ impl Aid {
             // too few stars.
             Sample::TooFewStars { .. } => {
                 self.drop_held(Phase::TooFewStars);
-                Step { settled: None }
+                Step::default()
             }
             Sample::FarOut { .. } => {
                 self.drop_held(Phase::FarOut);
-                Step { settled: None }
+                Step::default()
             }
         }
+    }
+
+    /// The samples from now on are of another tile (096 FR-016): the readings
+    /// held for the record go. Those a settled reading is made from carry
+    /// over, and a change among them is judged as any other.
+    pub fn another_tile(&mut self) {
+        self.record_held.clear();
     }
 
     /// Samples pushed (FR-019): every one, an unmeasurable frame included.
@@ -244,7 +261,7 @@ impl Aid {
         if self.skip > 0 {
             self.skip -= 1;
             self.phase = Some(Phase::Settling);
-            return Step { settled: None };
+            return Step::default();
         }
         // A reading more than `CHANGE_FRACTION` from the median of the
         // readings held is a change: the readings held are dropped, and this
@@ -253,16 +270,20 @@ impl Aid {
             if (px - m).abs() > CHANGE_FRACTION * m {
                 self.drop_held(Phase::Settling);
                 self.skip = SETTLE_FRAMES - 1;
-                return Step { settled: None };
+                return Step::default();
             }
         }
         self.window.push(px);
         if self.window.len() > WINDOW {
             self.window.remove(0);
         }
+        self.record_held.push(px);
+        if self.record_held.len() > RECORD_HELD {
+            self.record_held.remove(0);
+        }
         self.phase = Some(Phase::Reading);
         if self.window.len() < WINDOW {
-            return Step { settled: None };
+            return Step::default();
         }
         // With three readings held the median is a settled reading (FR-015).
         let m = Self::median_of(&self.window).expect("three readings are held");
@@ -292,17 +313,22 @@ impl Aid {
         }
         self.last_settled = Some(m);
         self.found = self.found_again();
-        Step { settled: Some(m) }
+        Step {
+            settled: Some(m),
+            record: Self::median_of(&self.record_held)
+                .filter(|_| self.record_held.len() == RECORD_HELD),
+        }
     }
 
-    /// Drop the readings held (FR-016): the window, the frames still to set
-    /// aside and the level, while the trend compares with the last settled
-    /// reading from now on.
+    /// Drop the readings held (FR-016): the window, the record's readings, the
+    /// frames still to set aside and the level, while the trend compares with
+    /// the last settled reading from now on.
     fn drop_held(&mut self, phase: Phase) {
         if let Some(last) = self.last_settled {
             self.before = Some(last);
         }
         self.window.clear();
+        self.record_held.clear();
         self.skip = 0;
         self.level = None;
         self.phase = Some(phase);

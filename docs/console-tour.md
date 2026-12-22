@@ -189,8 +189,9 @@ Then a list of rows, each with a one-line state. Tap a row to open it:
   - **Focus** follows one star: Rough shows the whole frame and a close-up until a star can be
     picked; Fine follows it in a window and shows the middle of its last five sizes.
   - **Pick another star** picks a different star and starts its history and best again.
-  - **Stop focus aid** while Fine reads the field once, judging and noting a settled focus
-    reading against the focus record, then puts the camera's settings back. A region fixed by
+  - **Stop focus aid** while Fine reads the field once, for at most fifteen frames, judging
+    each settled reading against the focus record and noting in it the median of the last five
+    readings held, once five are held, then puts the camera's settings back. A region fixed by
     hand stays fixed; a sparse field shows a whole-frame size and keeps nothing. Stopping while
     Rough reads no field.
   - The star's size is never judged and never the record; compare it with its own best.

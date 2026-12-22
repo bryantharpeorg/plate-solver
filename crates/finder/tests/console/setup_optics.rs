@@ -177,6 +177,10 @@ async fn the_optics_reset_reopens_both_steps_and_forgets_tonight_and_the_scale()
     let app = &console.app;
     ok(app, "POST", FOCUS, json!({"find":true})).await;
     until(app, IMAGING, |v| v["focus"]["aid"]["verdict"] == "good").await;
+    until(app, IMAGING, |v| {
+        v["focus"]["record"]["tonight"].is_object()
+    })
+    .await;
     ok(app, "DELETE", FOCUS, Value::Null).await;
     until(app, IMAGING, |v| v["focus"]["aid"]["state"] == "ended").await;
     assert!(get(app, IMAGING).await["focus"]["record"]["tonight"].is_object());
