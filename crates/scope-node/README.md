@@ -454,16 +454,13 @@ cameras is a logarithmic scale: its steps are fine near 1 and coarse near the to
 with no star it takes four frames from 1 to 64. A star frame's start is the moment the
 device reports the exposure under way, and its end that plus the exposure.
 
-When the INDI server restarts, an exposure in flight is tried once more a second later
-on a new connection; when that fails too, the node logs `camera capture failed: ` and
-the reason and tries again every second until the server answers. An exposure the
-camera took at a gain other than the one the node sent (the first on a freshly
-started device program, which has its own gain) is not sent as a star frame: the
-node logs it the same way and sends the gain again with the next exposure. The
-imaging camera's exposure in flight is tried once more the same way, but it and the
-exposures after it run at the device program's own settings (on the ASI071, gain 0 and
-the cooler off) until its settings are applied again: on a new connection the node
-sends it only its `neutral` controls.
+When the INDI server or the camera's device program restarts, an exposure in flight is
+tried once more a second later on a new connection; when that fails too, the node logs
+`camera capture failed: ` and the reason and tries again every second until the server
+answers. The gain the node last sent is sent again on the new connection, before the
+exposure (see [The imaging camera](#the-imaging-camera)). An exposure the camera still
+took at another gain is not sent as a star frame: the node logs it the same way and
+sends the gain again with the next exposure.
 
 ## The imaging camera
 
@@ -489,10 +486,20 @@ the device the table names or, with none named, the first whose `DRIVER_INTERFAC
 the camera bit; connects it; and switches compression off, the transfer format to FITS
 and upload to the client, for each the device defines. The camera's own ranges — gain,
 offset, binning, exposure, temperature — are read from the camera at run time; nothing
-is keyed to a camera model. The adapter sets the camera's settings on each connection,
-so a power-cycled camera is set again when it is next reached. After the table changes,
-the node must be rebuilt and restarted, because its binary builds the adapter the table
-names.
+is keyed to a camera model. After the table changes, the node must be rebuilt and
+restarted, because its binary builds the adapter the table names.
+
+On each connection the adapter sets the `neutral` controls and then, before any
+exposure, sends again the settings the camera took since the node started and no longer
+reports. So a device program that restarted, or a camera that was power-cycled, goes on
+with the settings it had. A camera that refuses one of them, or does not answer, fails
+the connection, so no exposure is taken at other settings. While it keeps refusing,
+restart the scope node: that forgets the settings, and stops the mount. A camera with
+another device name is sent none of these. A node that restarted has none to send, and
+the camera stays at the settings its device program has. Set them once more for them to
+be kept. The cooler starts again from the sensor's present temperature, and no exposure
+waits for it. Switch the cooler off before you unplug a camera, or it cools again when
+it is back.
 
 `neutral` is how a camera's white balance is made neutral. On a camera whose
 white-balance controls scale the raw samples, the table names them with their neutral
