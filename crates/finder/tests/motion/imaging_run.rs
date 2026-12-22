@@ -28,21 +28,21 @@ use crate::support::{
 const RUN: &str = "/api/imaging/run";
 const TICK: Duration = Duration::from_millis(100);
 
-struct Rig {
-    app: Router,
-    state: AppState,
-    sim: Simulator,
-    mount: SimMount,
-    script: Arc<Script>,
-    scratch: Scratch,
+pub(super) struct Rig {
+    pub(super) app: Router,
+    pub(super) state: AppState,
+    pub(super) sim: Simulator,
+    pub(super) mount: SimMount,
+    pub(super) script: Arc<Script>,
+    pub(super) scratch: Scratch,
 }
 
 impl Rig {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::at(support::START, "M42").await
     }
 
-    async fn at(start: f64, target: &str) -> Self {
+    pub(super) async fn at(start: f64, target: &str) -> Self {
         let scratch = Scratch::new("run-parts");
         let sim = Simulator::new(
             support::DB.clone(),
@@ -121,21 +121,21 @@ impl Rig {
         rig
     }
 
-    fn now(&self) -> f64 {
+    pub(super) fn now(&self) -> f64 {
         self.sim.clock().now()
     }
-    async fn send(&self, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+    pub(super) async fn send(&self, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
         support::request(&self.app, method, path, body).await
     }
-    async fn ok(&self, method: &str, path: &str, body: Value) -> Value {
+    pub(super) async fn ok(&self, method: &str, path: &str, body: Value) -> Value {
         let (status, answer) = self.send(method, path, body).await;
         assert_eq!(status, 200, "{answer}");
         answer
     }
-    async fn get(&self, path: &str) -> Value {
+    pub(super) async fn get(&self, path: &str) -> Value {
         self.ok("GET", path, Value::Null).await
     }
-    async fn wait(&self, path: &str, check: impl Fn(&Value) -> bool) -> Value {
+    pub(super) async fn wait(&self, path: &str, check: impl Fn(&Value) -> bool) -> Value {
         for _ in 0..9000 {
             let view = self.get(path).await;
             if check(&view) {
@@ -145,15 +145,15 @@ impl Rig {
         }
         panic!("{path} did not reach its state: {}", self.get(path).await);
     }
-    async fn edit(&self, edit: Value) -> Value {
+    pub(super) async fn edit(&self, edit: Value) -> Value {
         self.ok("PUT", "/api/session", edit).await
     }
-    async fn start(&self) -> Value {
+    pub(super) async fn start(&self) -> Value {
         let view = self.ok("POST", RUN, json!({})).await;
         assert_eq!(view["run"]["state"], "slewing");
         view
     }
-    async fn stacking(&self) -> Value {
+    pub(super) async fn stacking(&self) -> Value {
         self.start().await;
         let view = self
             .wait("/api/imaging", |v| {
@@ -163,7 +163,7 @@ impl Rig {
         assert_eq!(view["run"]["state"], "stacking", "{view}");
         view
     }
-    async fn ended(&self, reason: &str) -> Value {
+    pub(super) async fn ended(&self, reason: &str) -> Value {
         let view = self
             .wait("/api/imaging", |v| v["run"]["state"] == "ended")
             .await;
@@ -171,7 +171,7 @@ impl Rig {
         view
     }
     /// Great-circle simulator truth, independent of the console's solve and model.
-    fn true_offset(&self, name: &str) -> f64 {
+    pub(super) fn true_offset(&self, name: &str) -> f64 {
         let t = finder::targets::find(name).unwrap();
         let p = self.sim.telescope().eyepiece;
         angular_distance(
@@ -183,7 +183,7 @@ impl Rig {
     }
     /// Begin 2 s after Stop, then check both the mount port and physical truth
     /// at every 100 ms for 10 s. Rest permits no physical movement (1e-6 degrees).
-    async fn rest_after(&self, stopped: f64) {
+    pub(super) async fn rest_after(&self, stopped: f64) {
         while self.now() < stopped + 2.0 {
             tokio::time::sleep(TICK).await;
         }
@@ -197,7 +197,7 @@ impl Rig {
             tokio::time::sleep(TICK).await;
         }
     }
-    async fn steady(&self, part: &Arc<dyn MountSteps>, seconds: usize) {
+    pub(super) async fn steady(&self, part: &Arc<dyn MountSteps>, seconds: usize) {
         for _ in 0..seconds * 10 {
             let read = part.state();
             if read == (MountState::Tracking { steady: true }) {
@@ -208,7 +208,7 @@ impl Rig {
         }
         panic!("mount never steady: {:?}", part.state());
     }
-    async fn no_start(&self, words: &str, contains: bool) {
+    pub(super) async fn no_start(&self, words: &str, contains: bool) {
         let (status, view) = self.send("POST", RUN, json!({})).await;
         assert_eq!(status, 409, "{view}");
         if contains {
@@ -221,11 +221,11 @@ impl Rig {
         assert!(self.get("/api/imaging").await.get("run").is_none());
         assert!(!self.scratch.0.join("imaging/runs").exists());
     }
-    async fn frame_saved(&self) {
+    pub(super) async fn frame_saved(&self) {
         self.wait("/api/imaging", |v| v["frame"]["state"] == "saved")
             .await;
     }
-    async fn frame_route(&self) {
+    pub(super) async fn frame_route(&self) {
         self.ok("POST", "/api/imaging/frame", Value::Null).await;
         self.frame_saved().await;
     }
@@ -391,12 +391,13 @@ async fn target_edit_ends_run_and_leaves_track_on_its_original_target() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn lasting_push_ends_run_while_track_follows_the_push() {
+async fn lasting_push_pauses_run_while_track_follows_the_push() {
     let rig = Rig::new().await;
     rig.stacking().await;
     let first = rig.now();
     rig.mount.push_by(0.0, -2.0);
-    rig.ended("pushed_away").await;
+    rig.wait("/api/imaging", |v| v["run"]["state"] == "going_back")
+        .await;
     assert!(rig.now() - first <= 60.0);
     let s = rig.get("/api/session").await;
     assert_eq!(s["track"]["state"], "tracking");
@@ -408,11 +409,11 @@ async fn lasting_push_ends_run_while_track_follows_the_push() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn continuously_moving_push_ends_after_ten_seconds_of_grace() {
+async fn continuously_moving_push_pauses_after_ten_seconds_of_grace() {
     let rig = Rig::new().await;
     rig.stacking().await;
     let first = rig.now();
-    let mut ended = false;
+    let mut going_back = false;
     let mut moving = false;
     for _ in 0..20 {
         rig.mount.push_by(0.0, -0.1);
@@ -421,19 +422,19 @@ async fn continuously_moving_push_ends_after_ten_seconds_of_grace() {
             let s = rig.get("/api/session").await;
             moving |= s["track"]["push"]["state"] == "moving";
             let v = rig.get("/api/imaging").await;
-            if v["run"]["state"] == "ended" {
-                assert_eq!(v["run"]["ended"]["reason"], "pushed_away");
+            assert_ne!(v["run"]["state"], "ended", "{v}");
+            if v["run"]["state"] == "going_back" {
                 assert_eq!(s["track"]["state"], "tracking");
                 assert_eq!(s["track"]["push"]["state"], "moving");
-                ended = true;
+                going_back = true;
                 break;
             }
         }
-        if ended {
+        if going_back {
             break;
         }
     }
-    assert!(ended && moving);
+    assert!(going_back && moving);
     assert!(
         (10.0..=15.0).contains(&(rig.now() - first)),
         "elapsed {}",

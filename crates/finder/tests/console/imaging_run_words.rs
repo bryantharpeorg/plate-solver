@@ -23,6 +23,7 @@ async fn every_ending_has_its_reason_and_literal_sentence() {
             "centring",
             "stacking",
             "paused_by_tracker",
+            "going_back",
             "ended",
         ]
     );
@@ -65,7 +66,7 @@ async fn every_ending_has_its_reason_and_literal_sentence() {
         (Ending::LinkLost, "link_lost", "Ended: the mount or the scope link stopped answering. Check the scope node and the mount's cable, then start again."),
         (Ending::MountFailed("failed after 5 corrections".into()), "mount_failed", "Ended: Track ended and the run with it: failed after 5 corrections. Check the mount, then start again."),
         (Ending::TargetChanged, "target_changed", "Ended: the target was changed. Start a new imaging run for the new target."),
-        (Ending::PushedAway, "pushed_away", "Ended: the telescope was pushed away from M42. Track follows where it is left. Start a new imaging run to go back to M42."),
+        (Ending::PushedAway, "pushed_away", "Ended: the telescope was pushed away from M42, and the run ended before it was back on it. Start a new imaging run to go back to M42."),
         (Ending::CameraFailed("boom".into()), "camera_failed", "Ended: the imaging camera failed: boom."),
         (Ending::SolverUnavailable("no star database".into()), "solver_unavailable", "Ended: the imaging solver cannot run: no star database."),
         (Ending::SolverFailing("no solution".into()), "solver_failing", "Ended: 3 imaging frames in a row could not be solved: no solution. Check for cloud, dew and focus."),

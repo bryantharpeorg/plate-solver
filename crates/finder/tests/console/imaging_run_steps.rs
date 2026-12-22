@@ -593,7 +593,7 @@ async fn preserved_seven_mount_endings_stop_the_stack_and_keep_their_words() {
         (Ending::LinkLost, "link_lost", "Ended: the mount or the scope link stopped answering. Check the scope node and the mount's cable, then start again.", false),
         (Ending::MountFailed("failed after 5 corrections".into()), "mount_failed", "Ended: Track ended and the run with it: failed after 5 corrections. Check the mount, then start again.", false),
         (Ending::TargetChanged, "target_changed", "Ended: the target was changed. Start a new imaging run for the new target.", true),
-        (Ending::PushedAway, "pushed_away", "Ended: the telescope was pushed away from M42. Track follows where it is left. Start a new imaging run to go back to M42.", true),
+        (Ending::PushedAway, "pushed_away", "Ended: the telescope was pushed away from M42, and the run ended before it was back on it. Start a new imaging run to go back to M42.", true),
     ] {
         let (script, runner) = scripted_run();
         start(&runner).await;

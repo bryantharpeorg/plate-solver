@@ -2386,8 +2386,9 @@ The imaging camera is held throughout, by the run, the focus aid or the stack
 in turn. A single imaging frame, a focus aid, a set of darks or flats, or a
 stack asked for meanwhile is refused with the holder's name. The run moves
 the mount only by asking Track. It stops the mount only when the run itself
-is stopped while it still slews; after a run, Track is still on unless a
-guard or Stop ended the motion. A run cannot outlast Track.
+is stopped while it still slews, or while it slews back after a push by hand
+and is stopped or reaches its 10 minutes; after a run, Track is still on
+unless a guard or Stop ended the motion. A run cannot outlast Track.
 
 The state words are the same on the page, in the imaging view's `run` and over
 MCP. In the messages below, angle brackets stand for the target or a reading.
@@ -2403,6 +2404,7 @@ MCP. In the messages below, angle brackets stand for the target or a reading.
 | `centring` | Track is asked again using the measured aim point: `Centring <target>: <offset> from the sensor's centre, try <n> of 3.` Without a new aim point it says `no new aim point yet.` |
 | `stacking` | The stack takes subs: `Stacking <target>: <n> stacked, <n> dropped.` |
 | `paused_by_tracker` | The stack waits for steady tracking or a usable exposure limit: `Exposures paused: <n> stacked so far. They resume by themselves.` After Track ends for a link or mount fault: `Exposures paused: Track ended: <why>. <advice> <n> stacked so far.` Turn Track on to go on; the same run resumes once Track tracks steadily again. |
+| `going_back` | A push by hand took the telescope off the target; no exposure starts. `The telescope was pushed by hand. It goes back to <target> by itself once it has been still for 1 minute. <n> stacked so far.` Then `Going back to <target> after a push by hand. <n> stacked so far.`, or, when Track ended: `The telescope was pushed by hand and could not go back to <target> by itself. Turn Track on to go back. <n> stacked so far.` |
 | `ended` | The run is over. Its message says why, followed by whether anything was stacked and saved, and the folder. A new run starts from the beginning. |
 
 At a focus pause, turn the focuser while watching the aid, then press
@@ -2433,7 +2435,7 @@ Track indication and the mount itself, especially after a lost link.
 | `link_lost` | The mount or scope link stopped answering. A stacking run pauses instead and resumes with the same run when Track tracks again; an independent camera failure still ends it `camera_failed`. | Track off; the node's watchdog stops the mount when the link is lost. Check that it is at rest. | Check the scope node and the mount's cable, then start again. |
 | `mount_failed` | Track or GoTo ended for a reason of its own, a guard's among them; the message carries its words. A stacking run pauses instead for a mount fault and resumes with the same run once Track tracks steadily again; Sun, minimum-altitude and observer stops still end it. | Track ended; after a re-centre that Track refused, Track is off. | Check the mount and the reason in the message, then start again. |
 | `target_changed` | The observing session's target changed during the run. | Track may still be on; it is off when the target changed during a re-centre. | Start a new run for the new target; call `stop` first if the mount should rest. |
-| `pushed_away` | A push by hand settled away from the target or lasted too long. | Track follows where the telescope is left. | Start a new run to return to the target, or call `stop`. |
+| `pushed_away` | The run was not back from a push within 10 minutes, or ended before it was. | Track follows where the telescope is left; a mount still slewing back is stopped. A guard or Stop that ended it leaves Track off. | Start a new run to return to the target, or call `stop`. |
 | `camera_failed` | The imaging camera failed; the message gives its words. A link lost while stacking may read this or `link_lost`. | Track on unless the lost link or another guard ended it. | Check the camera and scope link, then start again; call `stop` if necessary. |
 | `solver_unavailable` | The imaging solver cannot run. | Track on. | Check ASTAP and its database, then start again; call `stop` to rest the mount. |
 | `solver_failing` | Three imaging frames in a row could not be solved. | Track on. | Check for cloud, dew and focus, then start again; call `stop` if finished. |
@@ -2472,8 +2474,18 @@ process (`behind` and `unprocessed`) do not count towards that failure rule.
 A re-centre waits up to 5 s after its Track off for a fresh finder camera
 pointing. Before every imaging frame of its own, the run waits for the tracker
 to have been steady for 10 s or the imaging exposure, whichever is longer.
-A push by hand has 10 s to spring back; if it settles away, Track follows the
-place left instead and the run ends.
+
+During an imaging run, after a push by hand the telescope goes back to the
+target by itself once it has been still for 1 minute. It is always so: there
+is no setting. A push is what Track follows, more than 5′, or a move that
+lasts 10 s. The run holds its stack's exposures, asks Track for the target
+once for each push, when Track is steady and the finder camera has solved in
+the last 5 s, and then goes on with the same stack; a run that was not yet
+stacking begins its steps again with its first frame. It has 10 minutes from
+the push: a run not back by then, stopped before it is back, refused by Track
+or ended by the mount or the stack ends `pushed_away`, keeping any cause as a
+warning; only the console's Stop and a changed target keep their own ending.
+Its duration and sub limits wait until it is back.
 
 Set the imaging exposure at least as long as the finder camera's exposure,
 so that a finder solve falls inside each imaging frame; without that overlap
@@ -2618,6 +2630,8 @@ saying which ending it saw, and rests as it is set to. A run that ends
 `pushed_away` without the plan asking means someone is at the telescope:
 the plan ends with reason `pushed_away`, turns Track and the cooler off
 and moves nothing, whatever `rest_at_end` says, and the run is not failed.
+A run goes back from a push by itself, so this is a push it was not back from
+in 10 minutes (§ An imaging run).
 A push read while the plan waits for its own stopped run to save, before
 the rest, ends it the same way. The ending says `The plan ended because
 the telescope was pushed by hand. It has not been rested: cap it before

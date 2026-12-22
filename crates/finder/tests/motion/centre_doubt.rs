@@ -220,9 +220,9 @@ async fn slow_finder_frames_with_a_doubted_aim_still_stack() {
     assert_stacked(&watched, 180.0);
 }
 
-// S5: a real push while stacking still ends the run.
+// S5: a real push while stacking is still read as one (096: the run goes back).
 #[tokio::test(start_paused = true)]
-async fn a_real_push_while_stacking_still_ends_the_run_pushed_away() {
+async fn a_real_push_while_stacking_is_still_read_as_one() {
     let rig = Rig::new(17.0).await;
     doubted(&rig, 0.0, 30.0).await;
     let watched = watch(&rig, 120.0).await;
@@ -232,13 +232,12 @@ async fn a_real_push_while_stacking_still_ends_the_run_pushed_away() {
     let pushed = rig.now();
     let run = loop {
         let run = rig.get("/api/imaging").await["run"].clone();
-        if run["state"] == "ended" || rig.now() - pushed > 10.0 {
+        if run["state"] == "going_back" || rig.now() - pushed > 10.0 {
             break run;
         }
         rig.sleep(0.1).await;
     };
-    assert_eq!(run["state"], "ended", "{run}");
-    assert_eq!(run["ended"]["reason"], "pushed_away", "{run}");
+    assert_eq!(run["state"], "going_back", "{run}");
 }
 
 /// The mount part of a scripted run: counts its `centre` calls and answers `Ok(true)`,
