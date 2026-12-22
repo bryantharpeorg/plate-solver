@@ -16,7 +16,7 @@ use crate::{
         align::AlignAsk,
         calibration::service::{CalibrationView, DarksRequest, FlatsRequest},
         focus::run::{FocusAsk, PickAsk},
-        plan::{self, Plan, PlanView},
+        plan::{Plan, PlanView},
         run::{By, RunRequest, Runner},
         stack::service::StartRequest,
         steering::{rate_share_checked, smear_checked, step_share_checked},
@@ -507,7 +507,8 @@ async fn put_plan(
     body: Result<Json<serde_json::Value>, JsonRejection>,
 ) -> Result<Json<Option<PlanView>>, ApiError> {
     let plan = imaging_plan(&state)?;
-    let items = plan::validate(&sim_json(body)?)
+    let items = plan
+        .validate(&sim_json(body)?)
         .map_err(|words| ApiError::new(StatusCode::BAD_REQUEST, words))?;
     plan.set(items)
         .map(Json)
@@ -521,14 +522,24 @@ async fn start_plan(
 ) -> Result<Json<PlanView>, ApiError> {
     let plan = imaging_plan(&state)?;
     let body = sim_json(body)?;
-    if let Some(key) = body.keys().next() {
+    if let Some(key) = body.keys().find(|key| *key != "carry_on") {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             format!("unknown key {key}"),
         ));
     }
-    plan.start(By::Page)
-        .await
+    let carry_on = match body.get("carry_on") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            ApiError::new(StatusCode::BAD_REQUEST, "carry_on must be true or false")
+        })?,
+    };
+    let started = if carry_on {
+        plan.carry_on(By::Page).await
+    } else {
+        plan.start(By::Page).await
+    };
+    started
         .map(Json)
         .map_err(|refusal| ApiError::new(refusal.status, refusal.message))
 }

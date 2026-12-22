@@ -136,6 +136,14 @@ _Avoid_: session (that is the observing session), sequence, capture, job
 An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest.
 _Avoid_: night plan, schedule, sequence, queue
 
+**Mosaic**:
+A picture larger than one imaging frame, made of panels. In the imaging plan it is one item that becomes a grid of panels around a catalog object, each imaged by its own imaging runs; the console does not join the panels, whose stacks are joined outside it.
+_Avoid_: panorama, mosaic (for the sensor's colour pattern: that is the Bayer mosaic)
+
+**Panel**:
+One imaging frame's place in a mosaic, numbered from the north-east corner; in the imaging plan it is one target, a sky position offset from the mosaic's object.
+_Avoid_: tile, pane
+
 **Rest**:
 The direction where an imaging plan leaves the telescope at its end, toward the visible pole, with Track off, before sunrise.
 _Avoid_: park
@@ -195,7 +203,7 @@ An imaging frame taken only to be looked at, while the observer focuses or frame
 _Avoid_: live view, snapshot, test frame
 
 **Crop** (of a preview frame):
-The 200 × 200 cells of a preview frame around its brightest part, one picture pixel a 2 × 2 cell of the mosaic or one sample of a mono frame, for the eye to judge focus on.
+The 200 × 200 cells of a preview frame around its brightest part, one picture pixel a 2 × 2 cell of the Bayer mosaic or one sample of a mono frame, for the eye to judge focus on.
 _Avoid_: zoom, close-up, full-resolution preview, region of interest (that is the camera's)
 
 **Sub**:

@@ -260,6 +260,10 @@ impl PlanSteps for ConsoleSteps {
         }
     }
 
+    fn frame_shorter_arcmin(&self) -> Option<f64> {
+        self.state.imaging()?.frame_shorter_arcmin()
+    }
+
     fn wind(&self) -> Option<Value> {
         self.state
             .goto()

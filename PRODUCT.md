@@ -99,6 +99,10 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
   Rule.
 - Imaging plan (077, 079, 092): a list of imaging targets for one night, which starts one
   imaging run at a time.
+- Mosaics (095): one item of the imaging plan becomes a grid of panels around a catalog
+  object, spaced to meet whatever angle the frame is at. An ended plan can carry on another
+  night with what is stacked (`carry_on`, over MCP and the route). The console does not join
+  the panels: their saved stacks are joined outside it.
 - Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them.
 - Sky positions (094): J2000 coordinates, or an offset from a catalog object, are a target that
   GoTo, Track and the imaging plan take.
