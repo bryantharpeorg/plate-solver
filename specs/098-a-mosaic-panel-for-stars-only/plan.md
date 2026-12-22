@@ -71,7 +71,7 @@ crates/finder/web/src/components/MosaicStarsOnly.test.tsx   new
 ## What was read and what was not run
 
 Read at 61c30dee: the mosaic, the rule, the plan's store and task, the run's limits, the page's form
-and map, their tests; and the open pull requests of 095's US3 and US5. Not run: no build and no test.
+and map, their tests; and 095's US3 and US5, again once landed at d9ae9496. Not run: no build and no test.
 
 ## Shapes that existing tests pin
 
@@ -106,19 +106,19 @@ Run the new tests first, then the record's `development` checks, then both gates
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. 095 has landed, all five stories.
-2. The owner answers D1 and D2: met on 2026-12-22, (b) and (a). The owner approves the four test edits.
-3. Every `path:line` is checked again on `main` with 095 landed.
+1. 095 has landed, all five stories: met at d9ae9496.
+2. The owner answers D1 and D2: met on 2026-12-22, (b) and (a). The owner approves the four test edits:
+   met the same day.
+3. Every `path:line` is checked again on `main` with 095 landed: done at d9ae9496; repeat it if `main` moves.
 
 ## Refinement Record
 
 Drafted on 2026-12-22 against `main` at 61c30dee; review round 1 folded the same day; nothing built or run. One story, so no concurrent
-pair. Each existing file it writes names the story that last wrote it, those of 095's US3 and US5 as
-their pull requests have it.
+pair. Each existing file it writes names the story that last wrote it, read again at d9ae9496.
 
 ```yaml
 version: 1
-reviewed_revision: 61c30deee3ba804be2b7bf9fa3873155ca41c669
+reviewed_revision: d9ae9496bba63ba16102dd17cf133af79760583e
 stories:
   US1:
     tests:

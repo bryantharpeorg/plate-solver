@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["077-imaging-plan-runs-the-night", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic"]
 ---
 <!--
@@ -9,7 +9,8 @@ be there in the skipped panels", then "yes, draft the stars only panel spec"). R
 61c30dee, with 095's US1, US2 and US4 landed, and against the open pull requests of its US3 and US5.
 Nothing was built or run. Folded the same day with review
 round 1 (1 blocker, 3 major, 4 minor, all taken). The owner
-answered D1 (b) and D2 (a) the same day, folded here. No story carries a `persona:` line: it takes the default builder.
+answered D1 (b) and D2 (a) the same day, folded here, and approved the four
+test edits. Every `path:line` was checked again at d9ae9496, with all of 095 landed. No story carries a `persona:` line: it takes the default builder.
 -->
 # Feature Specification: A Mosaic Panel for Stars Only
 
@@ -17,7 +18,7 @@ answered D1 (b) and D2 (a) the same day, folded here. No story carries a `person
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner's asks of 2026-12-22, quoted above.
 
@@ -79,7 +80,7 @@ Two, answered by the owner on 2026-12-22 with the figures above in hand. The tri
 
 ## Owner approvals
 
-Marking this spec `ready` approves these edits to four landed tests of 095. Each keeps what it
+The owner approved these edits to four landed tests of 095 on 2026-12-22. Each keeps what it
 checks.
 
 1. `crates/finder/tests/console/imaging_plan_mosaic.rs:132`, in
@@ -204,7 +205,7 @@ and the night goes to the panels that matter.
 
 ## Assumptions
 
-- 095 lands as written, its US3 and US5 included.
+- 095 has landed, all five stories (d9ae9496).
 - An imaging run takes any length from 1 second (`crates/finder/src/imaging/run.rs:790-795`), so the
   150 to 299 seconds left of a short share are a run it accepts.
 
