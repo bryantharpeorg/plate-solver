@@ -166,7 +166,7 @@ failing landed test is an escalation with its exact output.
 
 ## Builders
 
-No story carries a `persona:` line: the builder is the owner's choice, named before dispatch.
+No story carries a `persona:` line: all five take the default builder, as the owner chose on 2026-12-22.
 
 ## Prerequisites before this spec is flipped to `ready`
 

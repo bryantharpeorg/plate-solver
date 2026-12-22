@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["070-image-holds-the-run-first", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "091-optics-reset-keeps-the-focus-record", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim", "094-a-sky-position-is-a-target"]
 ---
 <!--
@@ -10,7 +10,7 @@ monitor its progress, etc."). It stands on spec 094, landed 2026-12-22: a panel 
 position. Read against `main` at 76ef5bb9 with 094's draft on top; every `path:line` was checked
 again at d149fd0c, with 094 landed. Nothing was built or run. Folded the same day
 with cynical review round 1 (no blocker, 5 major, 9 minor, all taken). The owner
-answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `persona:` line: the builder is the owner's choice.
+answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `persona:` line: all five take the default builder, the owner's choice.
 -->
 # Feature Specification: An Imaging Plan Takes a Mosaic
 
@@ -18,7 +18,7 @@ answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `person
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner's asks of 2026-12-21, quoted above.
 
