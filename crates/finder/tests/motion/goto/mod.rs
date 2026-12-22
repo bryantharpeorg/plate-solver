@@ -10,3 +10,4 @@ mod second_sync;
 mod sim;
 mod target;
 mod tilt;
+mod wait;

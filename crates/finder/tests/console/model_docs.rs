@@ -24,7 +24,7 @@ fn readme_and_glossary_explain_how_the_second_sync_fits_the_base_tilt() {
          one starts, retaining its result until the next GoTo or a change of target; `frame_id` is the star frame
          whose sync gave `error_arcsec` or ended the second sync, and `frame_time` its
          mid-exposure, so its age is the session's `time` less `frame_time`.",
-        "When 30 s pass after settling with frames solved but none taken as a sync, the GoTo
+        "When 60 s pass after settling with frames solved but none taken as a sync, the GoTo
          or second sync ends `failed` with `frame <id> solved but was not taken as a sync`,
          naming the last; with no frame solved, `no frame solved after settling`.",
         "It looks first between 30° and 60° up, as the model predicts the altitude, and only
@@ -47,6 +47,7 @@ fn readme_and_glossary_explain_how_the_second_sync_fits_the_base_tilt() {
         let sentence = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(readme.contains(&sentence), "README missing {sentence:?}");
     }
+    assert!(!readme.contains("When 30 s pass after settling"));
 
     for sentence in [
         "Fitted once two syncs of one zero-point epoch lie at least 90° apart on the azimuth
