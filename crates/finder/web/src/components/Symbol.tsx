@@ -1,6 +1,7 @@
 // Deep-sky symbols in the star-atlas convention every observer reads: square for a diffuse
 // nebula, dotted circle for an open cluster, crossed circle for a globular, ellipse for a
-// galaxy, rayed circle for a planetary nebula, and a disc crossed by a line for a planet.
+// galaxy, rayed circle for a planetary nebula, a disc crossed by a line for a planet, and a
+// plus for a sky position.
 
 import type { Family } from "../api";
 
@@ -70,6 +71,8 @@ export function FamilyShape({ family, r }: { family: Family; r: number }) {
           <path d={`M${-r} ${(3 * r) / 10}L${r} ${(-3 * r) / 10}`} />
         </g>
       );
+    case "position":
+      return <path d={`M${-r} 0H${r}M0 ${-r}V${r}`} {...common} />;
   }
 }
 
@@ -82,4 +85,5 @@ export const FAMILY_LABEL: Record<Family, string> = {
   galaxy: "Galaxy",
   star: "Star group",
   planet: "Planet",
+  position: "Position",
 };

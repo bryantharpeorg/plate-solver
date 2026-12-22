@@ -29,7 +29,8 @@ function newItem(
   keepSubs: boolean,
 ): PlanRequestItem | string {
   const target = typed.trim();
-  if (target === "") return "Give a target: a catalog id such as M42, or a planet's name.";
+  if (target === "")
+    return "Give a target: a catalog id such as M42, a planet's name, or a sky position such as 05h33m -05d03m.";
   if (share === "until_set") return { target, until_set: true, keep_subs: keepSubs };
   if (share === "subs") {
     const count = subs.trim() === "" ? NaN : Number(subs);
