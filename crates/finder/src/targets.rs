@@ -1,4 +1,5 @@
-//! The offline OpenNGC target catalog and its exact-id and common-name search.
+//! The offline OpenNGC target catalog and its exact-id and common-name search, and
+//! [`lookup`], which reads target text: a catalog object, a planet or a sky position.
 //!
 //! The pinned extract and its CC BY-SA 4.0 provenance are described in `data/README.md`.
 //! Objects and duplicate aliases are loaded once from data compiled into the binary.
@@ -19,7 +20,8 @@ use crate::session::Site;
 /// One search result, classed at the console's time for the observing session.
 #[derive(Debug, Serialize)]
 pub struct SearchResult {
-    /// The canonical catalog object, a planet where it stands at the read's time (060).
+    /// The canonical catalog object, a planet where it stands at the read's time (060),
+    /// or the sky position the query says (094).
     #[serde(flatten)]
     pub object: Target,
     /// Pointability now, with the same precedence as the session guidance.
@@ -28,7 +30,7 @@ pub struct SearchResult {
 
 impl SearchResult {
     /// Class one result using the site, minimum altitude and time of a single read.
-    pub fn at(object: &'static Target, site: Option<Site>, min_alt_deg: f64, time: f64) -> Self {
+    pub fn at(object: &Target, site: Option<Site>, min_alt_deg: f64, time: f64) -> Self {
         Self {
             object: object.at(time),
             class: pushto::class(object, site, min_alt_deg, time),
@@ -312,7 +314,9 @@ pub fn all() -> &'static [Target] {
 /// Find a planet by its name, or a Messier, NGC, IC or addendum id,
 /// including duplicate aliases.
 ///
-/// Case, the space before the number and its leading zeros do not matter.
+/// Case, the space before the number and its leading zeros do not matter. This answers
+/// the planet's or the catalog's own entry, and the object an offset is measured from;
+/// text that a person or a program typed goes through [`lookup`].
 pub fn find(id: &str) -> Option<&'static Target> {
     if let Some(body) = Body::named(id) {
         return planets().iter().find(|planet| planet.body == Some(body));
@@ -322,6 +326,287 @@ pub fn find(id: &str) -> Option<&'static Target> {
         .ids
         .get(&normalize(id))
         .map(|&index| &catalog.objects[index])
+}
+
+/// The target that target text names: a planet or catalog object as [`find`] answers
+/// it, then a sky position, as coordinates or as an offset from a catalog object (094).
+/// Every reader of target text uses it.
+pub fn lookup(text: &str) -> Option<Target> {
+    find(text).cloned().or_else(|| position(text))
+}
+
+/// The sky position that the whole of `text` says, J2000: coordinates, as
+/// `05h33m -05d03m`, then an offset from a catalog object, as `M42 34' W 20' N`.
+/// Its id is its canonical text, which reads back as the same place.
+pub fn position(text: &str) -> Option<Target> {
+    coordinates(text).or_else(|| offset(text))
+}
+
+const DEGREE_UNITS: &str = "d°";
+const MINUTE_UNITS: &str = "m'’′";
+const SECOND_UNITS: &str = "s\"”″";
+
+/// What is left to read of a sky position's text.
+#[derive(Clone, Copy)]
+struct Scanner<'a>(&'a str);
+
+/// A number, and whether it was written with a decimal fraction.
+type Number = (f64, bool);
+
+impl Scanner<'_> {
+    /// Skip any spaces, and say whether there were some.
+    fn spaces(&mut self) -> bool {
+        let rest = self.0.trim_start();
+        let moved = rest.len() < self.0.len();
+        self.0 = rest;
+        moved
+    }
+
+    /// Skip any spaces and commas.
+    fn gap(&mut self) {
+        self.0 = self
+            .0
+            .trim_start_matches(|c: char| c.is_whitespace() || c == ',');
+    }
+
+    /// Read the next character when it is one of `any`, whatever its case, and answer
+    /// it in lower case.
+    fn take(&mut self, any: &str) -> Option<char> {
+        let next = self.0.chars().next()?;
+        let lower = next.to_ascii_lowercase();
+        if !any.contains(lower) {
+            return None;
+        }
+        self.0 = &self.0[next.len_utf8()..];
+        Some(lower)
+    }
+
+    /// Read unsigned digits, with or without a decimal point and more digits.
+    fn number(&mut self) -> Option<Number> {
+        let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+        let whole = digits(self.0);
+        if whole == 0 {
+            return None;
+        }
+        let fraction = self.0[whole..].strip_prefix('.').map_or(0, digits);
+        let end = whole + if fraction > 0 { 1 + fraction } else { 0 };
+        let value = self.0[..end].parse().ok()?;
+        self.0 = &self.0[end..];
+        Some((value, fraction > 0))
+    }
+
+    /// The one or two further numbers that colons join to `first`.
+    fn colons(&mut self, first: Number) -> Option<Vec<Number>> {
+        let mut parts = vec![first];
+        while parts.len() < 3 && self.take(":").is_some() {
+            parts.push(self.number()?);
+        }
+        (parts.len() > 1).then_some(parts)
+    }
+
+    /// The minutes and then the seconds, each with its unit, that follow `first`.
+    fn minutes_and_seconds(&mut self, first: Number, units: [&str; 2]) -> Vec<Number> {
+        let mut parts = vec![first];
+        for unit in units {
+            let mut next = *self;
+            next.spaces();
+            let Some(number) = next.number() else { break };
+            next.spaces();
+            if next.take(unit).is_none() {
+                break;
+            }
+            parts.push(number);
+            *self = next;
+        }
+        parts
+    }
+}
+
+/// An hour or a degree and its minutes and seconds, in seconds of that unit. Minutes
+/// and seconds are under 60, and only the last part has a fraction.
+fn sexagesimal(parts: &[Number]) -> Option<f64> {
+    let (_, earlier) = parts.split_last()?;
+    if earlier.iter().any(|&(_, fraction)| fraction)
+        || parts.iter().skip(1).any(|&(value, _)| value >= 60.0)
+    {
+        return None;
+    }
+    Some(
+        parts
+            .iter()
+            .zip([3600.0, 60.0, 1.0])
+            .map(|(&(value, _), seconds)| value * seconds)
+            .sum(),
+    )
+}
+
+/// A right ascension in seconds of time, under 24 h, and whether a unit ends it.
+fn right_ascension(scanner: &mut Scanner) -> Option<(f64, bool)> {
+    let first = scanner.number()?;
+    let (seconds, unit_ends) = if scanner.0.starts_with(':') {
+        (sexagesimal(&scanner.colons(first)?)?, false)
+    } else {
+        scanner.spaces();
+        let seconds = if scanner.take("hd°")? == 'h' {
+            sexagesimal(&scanner.minutes_and_seconds(first, ["m", "s"]))?
+        } else {
+            // A degree of right ascension is 240 seconds of time.
+            first.0 * 240.0
+        };
+        (seconds, true)
+    };
+    (seconds < 86_400.0).then_some((seconds, unit_ends))
+}
+
+/// A declination without its sign, in seconds of arc, at most 90°.
+fn declination(scanner: &mut Scanner) -> Option<f64> {
+    let first = scanner.number()?;
+    let parts = if scanner.0.starts_with(':') {
+        scanner.colons(first)?
+    } else {
+        scanner.spaces();
+        scanner.take(DEGREE_UNITS)?;
+        scanner.minutes_and_seconds(first, [MINUTE_UNITS, SECOND_UNITS])
+    };
+    sexagesimal(&parts).filter(|&arcsec| arcsec <= 324_000.0)
+}
+
+/// Coordinates: a right ascension and then a declination (094 FR-002).
+fn coordinates(text: &str) -> Option<Target> {
+    let mut scanner = Scanner(text.trim());
+    let (seconds, unit_ends) = right_ascension(&mut scanner)?;
+    let mut separated = scanner.spaces();
+    if scanner.take(",").is_some() {
+        scanner.spaces();
+        separated = true;
+    }
+    if !separated && !unit_ends {
+        return None;
+    }
+    let south = matches!(scanner.take("+-\u{2212}"), Some('-' | '\u{2212}'));
+    let arcsec = declination(&mut scanner)?;
+    if !scanner.0.is_empty() {
+        return None;
+    }
+    // Rounded once, to whole tenths of a second of time and whole seconds of arc: the
+    // id is printed from these and the place worked out from them, so they agree.
+    let tenths = (seconds * 10.0).round() as u32 % 864_000;
+    let arcsec = arcsec.round() as u32;
+    let (sign, side) = if south && arcsec > 0 {
+        ('-', -1.0)
+    } else {
+        ('+', 1.0)
+    };
+    let id = format!(
+        "{:02}h{:02}m{:02}.{}s {sign}{:02}d{:02}m{:02}s",
+        tenths / 36_000,
+        tenths / 600 % 60,
+        tenths / 10 % 60,
+        tenths % 10,
+        arcsec / 3600,
+        arcsec / 60 % 60,
+        arcsec % 60,
+    );
+    Some(sky_position(
+        id,
+        f64::from(tenths) / 2400.0,
+        side * f64::from(arcsec) / 3600.0,
+    ))
+}
+
+/// The one or two distances of an offset, east and north, in tenths of an arcminute.
+fn distances(text: &str) -> Option<(i32, i32)> {
+    let mut scanner = Scanner(text);
+    let (mut east, mut north) = (None, None);
+    loop {
+        scanner.gap();
+        if scanner.0.is_empty() {
+            break;
+        }
+        let (value, _) = scanner.number()?;
+        scanner.gap();
+        // Tenths of an arcminute in one of the unit that follows.
+        let per_unit = if scanner.take(MINUTE_UNITS).is_some() {
+            10.0
+        } else {
+            scanner.take(DEGREE_UNITS)?;
+            600.0
+        };
+        scanner.gap();
+        let direction = scanner.take("nsew")?;
+        let tenths = (value * per_unit).round();
+        if tenths > 6000.0 {
+            return None;
+        }
+        let (axis, side) = match direction {
+            'e' => (&mut east, 1),
+            'w' => (&mut east, -1),
+            'n' => (&mut north, 1),
+            _ => (&mut north, -1),
+        };
+        if axis.replace(side * tenths as i32).is_some() {
+            return None;
+        }
+    }
+    let (east, north) = (east.unwrap_or(0), north.unwrap_or(0));
+    (east != 0 || north != 0).then_some((east, north))
+}
+
+/// An offset from a catalog object: its id, a space or comma, then the distances
+/// (094 FR-004). A planet moves, so nothing is measured from it.
+fn offset(text: &str) -> Option<Target> {
+    let text = text.trim();
+    let separator = |c: char| c.is_whitespace() || c == ',';
+    text.match_indices(separator)
+        .map(|(at, _)| at)
+        // Where each run of separators begins. An id is at most three words, as
+        // `IC 80 NED01`, which also bounds the work on a long text.
+        .filter(|&at| !text[..at].ends_with(separator))
+        .take(3)
+        .find_map(|at| {
+            let object = find(&text[..at]).filter(|object| object.body.is_none())?;
+            let (east, north) = distances(&text[at..])?;
+            Some(offset_from(object, east, north))
+        })
+}
+
+/// The position these tenths of an arcminute east and north of `object`, on the plane
+/// that touches the sky there (094 FR-005).
+fn offset_from(object: &Target, east: i32, north: i32) -> Target {
+    let mut id = object.messier.as_ref().unwrap_or(&object.id).clone();
+    for (tenths, positive, negative) in [(east, 'E', 'W'), (north, 'N', 'S')] {
+        if tenths != 0 {
+            let direction = if tenths > 0 { positive } else { negative };
+            let arcmin = f64::from(tenths.unsigned_abs()) / 10.0;
+            id.push_str(&format!(" {arcmin}' {direction}"));
+        }
+    }
+    let [x, y] = [east, north].map(|tenths| (f64::from(tenths) / 600.0).to_radians().tan());
+    let (sin_dec, cos_dec) = object.dec_deg.to_radians().sin_cos();
+    let ra_deg = object.ra_deg + x.atan2(cos_dec - y * sin_dec).to_degrees();
+    let dec = ((sin_dec + y * cos_dec) / (1.0 + x * x + y * y).sqrt()).asin();
+    sky_position(id, ra_deg.rem_euclid(360.0), dec.to_degrees())
+}
+
+/// The target at a sky position: a place that does not move with time (094 FR-006).
+fn sky_position(id: String, ra_deg: f64, dec_deg: f64) -> Target {
+    Target {
+        id,
+        messier: None,
+        common_names: Vec::new(),
+        code: "Position".to_string(),
+        kind: "Sky position",
+        family: Family::Position,
+        ra_deg,
+        dec_deg,
+        constellation: constellation::containing(ra_deg, dec_deg).abbr.to_string(),
+        major_arcmin: None,
+        minor_arcmin: None,
+        pa_deg: None,
+        mag: None,
+        body: None,
+        at: 0.0,
+    }
 }
 
 /// Exact ids first, then common names in brightness order.

@@ -104,6 +104,7 @@ mod setup_solving;
 mod setup_solving_record;
 mod setup_steps;
 mod setup_switch;
+mod sky_positions;
 mod stack_accumulate;
 mod stack_camera;
 mod stack_colour;

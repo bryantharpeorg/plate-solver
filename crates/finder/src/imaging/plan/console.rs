@@ -54,9 +54,9 @@ impl PlanSteps for ConsoleSteps {
 
     fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
         let session = self.state.session().snapshot(self.state.clock.now());
-        match (targets::find(target), session.site) {
+        match (targets::lookup(target), session.site) {
             (Some(target), Some(site)) => rule::target_spans(
-                target,
+                &target,
                 site,
                 session.min_alt_deg + REACH_MARGIN_DEG,
                 from,

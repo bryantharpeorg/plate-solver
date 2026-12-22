@@ -39,7 +39,7 @@ Always visible, left to right:
 | Control | What it does | When it shows |
 |---|---|---|
 | **Finder** | Home: the Start page. | Always |
-| **Target** | Opens **Choose a target**: search Messier, NGC, IC and common names from OpenNGC, or a planet's name. Each result says whether it is pointable now, below the horizon, too low, inside the Sun guard, or needs a site. | Always |
+| **Target** | Opens **Choose a target**: search Messier, NGC, IC and common names from OpenNGC, or a planet's name, or type a sky position such as `05h33m -05d03m`. Each result says whether it is pointable now, below the horizon, too low, inside the Sun guard, or needs a site. | Always |
 | Site chip | Goes to Start, to set the site. | Until a session kind is chosen |
 | **Settings** | Opens Settings. | Always |
 | Page bar | **Start**, with how many steps are done (such as 3/6), **Observe** and **Image**. | Start always; Observe once a session kind is chosen; Image in an Imaging session with a scope node paired |
@@ -230,10 +230,10 @@ the targets up now, the console starts the one that sets soonest.
 Under the imaging run, while no run is in progress, a closed **Imaging plan** row reads "no
 targets", or for example "3 targets · ready". Tap it to open it.
 
-- **Adding targets.** Type a catalog id such as M42, or a planet's name, in **Target**. Choose
-  its share: **Time** (with **Minutes**, 5 to 720), **Until it sets** or **Subs**. Set
-  **Keep every sub** and press **Add target**. The list shows each target's share and what it
-  keeps, with **Remove**.
+- **Adding targets.** Type a catalog id such as M42, a planet's name, or a sky position such
+  as `M42 34' W 20' N`, in **Target**. Choose its share: **Time** (with **Minutes**, 5 to 720),
+  **Until it sets** or **Subs**. Set **Keep every sub** and press **Add target**. The list shows
+  each target's share and what it keeps, with **Remove**.
 - **Before the start.** The block shows the night ahead: each expected run with its times,
   astronomical dawn and sunrise, any target that falls short of its share, and the disk space
   the night needs. **Rest the telescope when the plan ends** is on for a new plan.
