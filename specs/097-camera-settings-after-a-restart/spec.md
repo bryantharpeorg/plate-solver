@@ -7,7 +7,7 @@ Drafted 2026-12-22 by a spec session started from the plate-solver operator seat
 word: the follow-up that 045's owner decision 6 left open. Read against `main` at c7a85c68; every
 `path:line` here was opened there. A throwaway copy outside the repository ran the change, the
 new tests and the edited ones, to get the times and the size right; none of it is committed.
-Not reviewed yet. No story carries a `persona:` line: it takes the default builder.
+Review round 1 folded the same day. No story carries a `persona:` line: it takes the default builder.
 -->
 # Feature Specification: The Camera's Settings Come Back After a Restart
 
@@ -22,9 +22,10 @@ owner's follow-up spec". When the camera's INDI server or device program restart
 camera comes back at the device program's own settings, on the ASI071 gain 0 with the cooler off.
 Nothing sends the settings again, and the console can go on showing the old ones.
 
-**The rule**: while the scope node runs, a camera's settings are the ones it was last given. Each
-time the node connects to the camera it sends them again, after the `neutral` controls and before
-any call or exposure goes on. If the camera does not take them, the connection fails.
+**The rule**: while the scope node runs, a camera's settings are the ones it last took. Each time
+the node connects to the camera it sends the ones that the camera no longer reports, after the
+`neutral` controls and before any exposure goes on. If the camera does not take them, the
+connection fails.
 
 ## Clarifications
 
@@ -42,13 +43,14 @@ any call or exposure goes on. If the camera does not take them, the connection f
   (`crates/finder/src/imaging/mod.rs:1234-1259`); its status poll does not
   (`crates/finder/src/imaging/mod.rs:1286-1323`).
 - Q: What does a restarted device program come back with? → A:
-  - *Measured on the ASI071* (bench of 2026-11-20, each run its own server): gain 0, offset 8,
-    cooler off, binning 1, the sensor at room temperature, also after runs that had set another
-    gain and offset, binning 2 and the cooler.
-  - *Measured in the field* (2026-12-07, the server restarted twice): the finder camera's first
-    frame after the restart came at gain 50, not the 100 sent, and was refused by 045's rule. The
-    night does not show the imaging camera's own loss: its gain was already 0 before one restart,
-    and no imaging frame was taken between the other and the next change.
+  - *Not measured on the ASI071.* On the bench of 2026-11-20 each run found gain 0, offset 8, cooler
+    off and binning 1, but each run had put those back itself before its server stopped. A server
+    that restarts while the camera keeps its power may find the settings still there.
+  - *Measured in the field* (2026-12-07, the cameras unplugged and the server restarted): the
+    finder camera's first frame after the restart came at gain 50, not the 100 sent, and was
+    refused by 045's rule. The night does not show the imaging camera's own loss: its gain was
+    already 0 before one restart, and no imaging frame was taken between the other and the next
+    change.
   - *Measured on INDI's camera simulator* (libindi 1.9.9): after a restart the gain, offset,
     binning, region and cooler are all back at its own values, and it answers every settings
     vector, also one that changes nothing.
@@ -67,15 +69,26 @@ any call or exposure goes on. If the camera does not take them, the connection f
   065's answer rule judges each (`crates/scope-node/src/imaging/indi/mod.rs:1454-1503`). The kept
   settings go through it as one change (FR-002), so each setting is described once.
 - Q: Which settings are kept? → A: The ones a change has named, no others: the node never sends a
-  setting nobody gave it, as today. Each is kept at the value the camera last answered, because a
-  camera rounds a region and changes it with the binning.
+  setting nobody gave it, as today. Each is kept at the value the camera last answered to a change,
+  because a camera rounds a region and changes it with the binning.
+- Q: Are all of them sent on each connection? → A: No, only those that differ from what the camera
+  reports then. A camera that lost its settings gets them all back. One that still has them is not
+  sent vectors that change nothing, which nobody has tried on the ASI071 but for the binning, and
+  not in the middle of an exposure it may still be making. Two cases are sent without a
+  difference: the region with a binning, because the camera moves its region with it, and the set
+  temperature, because the camera does not report it.
+- Q: Does the console wait for all this? → A: Its status poll does not: `status` is answered while
+  the settings go out. The poll gives up after 5 s, and a stack of short exposures then ends
+  (`crates/finder/src/imaging/mod.rs:1177-1193`,
+  `crates/finder/src/imaging/stack/service.rs:916-921`).
 - Q: What if another camera answers? → A: Settings are kept by the camera's device name, which
   INDI gives by model. Another model is sent none of them, and the first gets its own back when
   it returns.
 - Q: What if the scope node itself restarts? → A: It has no memory of the settings, and this spec
   adds none. If only the node restarted, the camera still has them. If both did, the camera is at
   the device program's own. Either way the console connects again and shows what the camera
-  answers (`crates/finder/src/imaging/mod.rs:1238-1247`).
+  answers (`crates/finder/src/imaging/mod.rs:1238-1247`). It sends no settings, so a camera that
+  loses them after that gets none back until they are set once more.
 - Q: Does an exposure wait for the cooler to get cold again? → A: No. The cooler starts again from
   the sensor's present temperature, and a frame's recorded temperature says what it was.
 
@@ -95,7 +108,11 @@ for a temperature; the udev rule that restarts the server.
 
 ## Owner decisions
 
-None. The rule is the owner's, and the details follow from it.
+- **D1. The camera refuses, after a restart, a setting it took before.** (a) No picture is taken
+  until it takes the setting, or the scope node is restarted, which stops the mount. (b) Pictures
+  go on at whatever the camera has, with a warning. *Recommended: (a)*, written here. A night at
+  gain 0 is lost either way, and (a) says so at once. It needs a camera that refuses a value it
+  took before, which has not been seen.
 
 ## Owner approvals
 
@@ -155,8 +172,8 @@ camera goes on at the gain, offset, binning, region and cooling I gave it, and n
 taken at any other.
 
 **Why this priority**: today one restart in an unattended night leaves the exposures after it at
-gain 0 with the cooler off until a change sets them, and the console may not show it. **Independent Test**:
-`crates/scope-node/tests/indi_restart.rs`, new, under `cargo nextest run`
+gain 0 with the cooler off until a change sets them, and the console may not show it.
+**Independent Test**: `crates/scope-node/tests/indi_restart.rs`, new, under `cargo nextest run`
 (`-p scope-node --test indi_restart`).
 
 **Acceptance Scenarios**:
@@ -165,27 +182,30 @@ gain 0 with the cooler off until a change sets them, and the console may not sho
    over two connections to a fresh device program, and on the first one an `apply` of set
    temperature −10 while the cooler is off, then one of gain 120, offset 30, binning 2, the region
    x 8, y 8, 1001 × 999 and cooler on, whose region the camera answers as 1000 × 998, **When** the
-   first connection closes and the test calls `status()`, **Then** the first `apply` had sent the
-   camera nothing and answered set temperature −10; the second connection is sent these vectors and
-   no others after `enableBLOB`, each after the answer to the one before: `CCD_CONTROLS` Gain 90, Offset
-   20, WB_R 50, WB_B 50; `CCD_BINNING` 2 and 2; `CCD_FRAME` 8, 8, 1000, 998; `CCD_CONTROLS` Gain
-   120, Offset 30, WB_R 50, WB_B 50; `CCD_COOLER` `COOLER_ON`; `CCD_TEMPERATURE` −10; `status()`
-   answers set temperature −10, 2,700 ms after the call (200 ms to settle and 500 ms for each of
-   the five answers after the neutral one); and an empty `apply` then answers the same settings
-   as the second `apply` did.
+   first connection closes and the test calls `status()` and `describe()` together, **Then** the
+   first `apply` had sent the camera nothing and answered set temperature −10; the second
+   connection is sent these vectors and no others after `enableBLOB`, each after the answer to the
+   one before: `CCD_CONTROLS` Gain 90, Offset 20, WB_R 50, WB_B 50; `CCD_BINNING` 2 and 2;
+   `CCD_FRAME` 8, 8, 1000, 998; `CCD_CONTROLS` Gain 120, Offset 30, WB_R 50, WB_B 50; `CCD_COOLER`
+   `COOLER_ON`; `CCD_TEMPERATURE` −10; `status()` answers set temperature −10 after 200 ms, the
+   time to settle, and `describe()` after 2,700 ms, 500 ms more for each of the five answers after
+   the neutral one; and an empty `apply` then answers the same settings as the second `apply` did.
 2. **Given** a camera over two connections to a fresh device program at gain 90, with gain 120
-   applied on the first, **When** a 500 ms exposure is asked for and the server closes the
-   connection 100 ms later, **Then** the second connection is sent `CCD_CONTROLS` Gain 120, Offset
+   applied on the first, and which reports an exposure `Busy` 200 ms after it is asked and sends its
+   frame 500 ms later, **When** a 500 ms exposure is asked for and the server closes the connection
+   100 ms later, **Then** the second connection is sent `CCD_CONTROLS` Gain 120, Offset
    20, WB_R 52, WB_B 95 and, only after its answer, `CCD_FRAME_TYPE` `FRAME_LIGHT` and
    `CCD_EXPOSURE` 0.5; the exposure answers a frame whose `gain` is 120, 2,500 ms after it was
    asked for; and two connections were made.
 3. **Given** a camera over two connections to a fresh device program at gain 90, with gain 120
-   applied on the first, **When** a 500 ms exposure is asked for and 100 ms later the server
-   sends `<delProperty device="ZWO CCD ASI071MC Pro"/>` and keeps the connection open, as it does
-   when only the device program restarts, **Then** the adapter makes a second connection, which
-   is sent `CONNECT`, then `CCD_CONTROLS` Gain 120, Offset 20, WB_R 52, WB_B 95 and, only after
-   its answer, `CCD_FRAME_TYPE` `FRAME_LIGHT` and `CCD_EXPOSURE` 0.5; and the exposure answers a
-   frame whose `gain` is 120, 2,500 ms after it was asked for.
+   applied on the first, and the same times for an exposure, **When** a 500 ms exposure is asked
+   for, and 100 ms later the server sends `<delProperty device="Telescope Simulator"/>`,
+   `<delProperty device="ZWO CCD ASI071MC Pro" name="CCD_COOLER_POWER"/>` and then, still at 100
+   ms, `<delProperty device="ZWO CCD ASI071MC Pro"/>`, and keeps the connection open, as it does
+   when only the device program restarts, **Then** the adapter makes a second connection, which is
+   sent `CONNECT`, then `CCD_CONTROLS` Gain 120, Offset 20, WB_R 52, WB_B 95 and, only after its
+   answer, `CCD_FRAME_TYPE` `FRAME_LIGHT` and `CCD_EXPOSURE` 0.5; and the exposure answers a frame
+   whose `gain` is 120, 2,500 ms after it was asked for.
 4. **Given** a camera over four connections to a fresh device program at gain 90, with gain 120
    applied on the first, where the second answers the gain sent again with `Alert` and the
    message `control failed`, the third never answers it and the fourth takes it, **When** a
@@ -219,21 +239,35 @@ gain 0 with the cooler off until a change sets them, and the console may not sho
 8. **Given** `crates/scope-node/README.md`, **When** a test reads it with every run of whitespace
    as one space, **Then** its section `## The imaging camera` holds these three sentences: "On
    each connection the adapter sets the `neutral` controls and then, before any exposure, sends
-   again every setting the camera was given since the node started, at the value the camera last
-   answered."; "A camera that refuses one of them, or does not answer, fails the connection, so
-   no exposure is taken at other settings."; and "A node that restarted has none to send, and the
-   camera stays at the settings its device program has."; and the README no longer holds "sends
-   it only its `neutral` controls".
+   again the settings the camera took since the node started and no longer reports."; "A camera
+   that refuses one of them, or does not answer, fails the connection, so no exposure is taken at
+   other settings."; and "A node that restarted has none to send, and the camera stays at the
+   settings its device program has."; and the README no longer holds "sends it only its `neutral`
+   controls".
+9. **Given** two cameras, each over two connections, whose second connection finds the camera as the
+   first left it: one with gain 120, the other with gain 120, cooler on and set temperature −10,
+   applied on the first, **When** the first connection closes and the test calls `describe()`,
+   **Then** the first camera is sent no settings vector and `describe()` answers after 200 ms; and
+   the second is sent `CCD_TEMPERATURE` −10 alone.
+10. **Given** a camera over two connections, with gain 120 applied on the first and a second whose
+    `CCD_CONTROLS` has no `Gain`, and which has no `CCD_GAIN`, **When** the first connection closes
+    and an exposure is asked for, **Then** it fails with `this camera has no gain control` and the
+    second connection is sent no `CCD_EXPOSURE`; and **Given** a camera that answers the gain sent
+    again on its second connection with `Ok` and gain 100, **When** that connection closes too,
+    **Then** the third connection, again at gain 90, is sent Gain 120.
 
 ### Edge Cases
 
 - **Nothing was applied yet**: nothing is sent after the neutral controls, as today.
-- **The cooler was switched off by a change**: `COOLER_OFF` is sent again. A set temperature given
-  while it is off is remembered and not sent, as today.
+- **The cooler was switched off by a change**: `COOLER_OFF` is sent again to a camera that reports
+  its cooler on. A set temperature given while it is off is remembered and not sent, as today.
 - **The camera has no control for a kept setting**: the connection fails with the words a change
   would get, such as `this camera has no gain control`.
-- **The camera keeps refusing**: every call answers the refusal and the next one connects and
-  tries again, as with a refused neutral control. Restarting the node forgets the settings.
+- **The camera keeps refusing** (D1): every call answers the refusal, a settings change included,
+  and the next one connects and tries again, as with a refused neutral control. Restarting the
+  node forgets the settings, and stops the mount.
+- **The whole camera is dropped while the node is still connecting to it**: the calls that wait
+  fail with the lost connection, and the next one connects again.
 - **A change is in flight when the connection is lost**: it fails, as today, and is not kept.
 - **A change comes while the settings are being sent**: it waits for the connection and then goes
   on, as a change made while connecting does today.
@@ -245,14 +279,17 @@ gain 0 with the cooler off until a change sets them, and the console may not sho
 - **FR-001**: For each camera, by its INDI device name, the INDI adapter SHALL keep every setting
   a settings change has named since the node started. When a change that names a setting succeeds,
   each kept setting SHALL take the value the camera then answers; the set temperature, which the
-  camera does not report, SHALL take the value asked for. A change that fails SHALL change nothing
-  that is kept. The set temperature that `status` and `apply` answer SHALL be the kept one of the
-  camera connected. **Refs**: tightens 030 FR-023; replaces the one remembered set temperature
+  camera does not report, SHALL take the value asked for. A change that fails, and the change a
+  connection makes by itself (FR-002), SHALL change nothing that is kept. The set temperature that
+  `status` and `apply` answer SHALL be the kept one of the camera connected. **Refs**: tightens 030
+  FR-023; replaces the one remembered set temperature
   (`crates/scope-node/src/imaging/indi/mod.rs:530-532`).
 - **FR-002**: On each new connection, after the last `neutral` control is answered and before any
-  waiting call or exposure goes on, the adapter SHALL send the connected camera's kept settings as
-  one settings change, with the checks, vectors, order and answer rule of `apply` (030 FR-024, 065
-  FR-001). With none kept it SHALL send nothing. **Refs**: tightens 030 FR-021.
+  waiting settings change, description or exposure goes on, the adapter SHALL send, as one settings
+  change with the checks, vectors, order and answer rule of `apply` (030 FR-024, 065 FR-001), the
+  connected camera's kept settings that differ from what it reports; the region also whenever the
+  binning is sent; and the set temperature always. With none to send it SHALL send nothing. While
+  they go out, `status` SHALL be answered. **Refs**: tightens 030 FR-021.
 - **FR-003**: When that change is refused, not answered or not valid for the camera, the connection
   SHALL fail with the words `apply` would answer, as it does for a refused neutral control, so that
   the next call connects and sends the settings again. **Refs**: 030 FR-021.
@@ -275,23 +312,25 @@ gain 0 with the cooler off until a change sets them, and the console may not sho
 
 ### Measurable Outcomes
 
-- **SC-001**: With gain and cooler set, restarting the INDI server leaves the next imaging frame at
-  the same gain, with the cooler on, with no hand at the console.
-- **SC-002**: Once a gain was given, no imaging frame is saved at the device program's own gain
-  after a restart.
+- **SC-001**: With gain and cooler set since the node started, restarting the INDI server leaves
+  the next imaging frame at the same gain, with the cooler on, with no hand at the console.
+- **SC-002**: Once a gain was given since the node started, no imaging frame is saved at the
+  device program's own gain after a restart.
 
 ## Assumptions
 
 - **The finder camera gets the rule too.** Both cameras use this adapter
   (`crates/scope-node/src/main.rs:107`, `crates/scope-node/src/main.rs:199`). After a restart its
   gain is back before the retried exposure, so one frame fewer is thrown away.
-- **A new connection takes about half a second longer for each setting sent**, 2.5 s for all five,
+- **A new connection takes about half a second longer for each vector sent**, 2.5 s for all five,
   by 065's answer rule. The console waits 150 s and twice the exposure for a frame
-  (`crates/finder/src/imaging/frames.rs:27-34`). A status poll that passes its 5 s shows the camera
-  as not answering until the next try 5 s later, as in any slow reconnection today
-  (`crates/finder/src/imaging/mod.rs:43-50`).
-- **A dropped connection with the device program still running** gets the same values again, which
-  changes nothing.
+  (`crates/finder/src/imaging/frames.rs:27-34`), and its status poll is answered meanwhile (FR-002).
+- **A camera that kept its settings** is sent nothing but its set temperature, when it is cooling.
+- **A camera plugged in again while the node still runs is cooled again**, even the next day: the
+  console's status poll connects by itself. The README says to switch the cooler off before
+  unplugging it.
+- **The regions in the scenarios are the simulated camera's.** The ASI071 rounds a binned region
+  to other numbers (065).
 - **A setting another INDI program changed** is put back on the next connection, if a change ever
   named it here.
 - **Two cameras of one model** share a name only if INDI gives them one; the settings then fit both.

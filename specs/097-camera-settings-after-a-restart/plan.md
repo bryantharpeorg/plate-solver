@@ -5,10 +5,10 @@
 ## Summary
 
 One story in the INDI adapter. It keeps, for each camera by name, the settings changes have named,
-at the values the camera last answered (FR-001). Connecting gains one last step: those settings go
-out as one settings change through `apply`'s own path (FR-002), and a failure fails the connection
-(FR-003). A camera the server drops counts as a lost connection (FR-004). The README says so
-(FR-005). Eight scenarios in one new test file; four existing tests change by owner approval.
+at the values the camera last answered (FR-001). Connecting gains one last step: those that the camera
+no longer reports go out as one settings change through `apply`'s own path (FR-002), and a failure
+fails the connection (FR-003). A camera the server drops counts as a lost connection (FR-004). The README says so
+(FR-005). Ten scenarios in one new test file; four existing tests change by owner approval.
 
 ## Technical Context
 
@@ -35,7 +35,7 @@ out as one settings change through `apply`'s own path (FR-002), and a failure fa
 
 ```text
 crates/scope-node/src/imaging/indi/mod.rs     the kept settings, step 8, the dropped camera (FR-001 to FR-004)
-crates/scope-node/tests/indi_restart.rs       new: US1-S1 to US1-S8
+crates/scope-node/tests/indi_restart.rs       new: US1-S1 to US1-S10
 crates/scope-node/tests/indi_settings.rs      owner approval 1
 crates/scope-node/tests/indi_finder.rs        owner approval 2
 crates/scope-node/tests/indi_finder_node.rs   owner approvals 3 and 4
@@ -53,10 +53,14 @@ All private to `crates/scope-node/src/imaging/indi/mod.rs`. The port does not ch
 - **`keep(&mut self, edit: &ImagingSettings)`**, called when a change succeeds. For an edit that
   names a setting: every field the edit or the entry names takes the value `in_force()` now gives,
   and the set temperature takes the edit's or stays. An empty edit does nothing.
+- **`to_send(&self) -> Option<ImagingSettings>`**: the chosen camera's entry with every field dropped
+  that equals `in_force()`'s, but for the region when the binning stays, and the set temperature.
+  `None` when nothing is left. `apply`'s own rule still holds a set temperature back while the
+  cooler is off (`crates/scope-node/src/imaging/indi/mod.rs:1411-1428`).
 - **`send_settings(&mut self, edit: ImagingSettings) -> Result<bool, ImagingError>`** is the second
   half of today's `apply` (`crates/scope-node/src/imaging/indi/mod.rs:1326-1448`): `describe`,
   `check_settings`, the vectors in today's order, the first write, the flight. `true` when a vector
-  was sent and is awaited; `false` when the change needs none and is done, after `keep`. The set
+  was sent and is awaited; `false` when the change needs none and is done; `apply` then calls `keep`, `step_8` does not. The set
   temperature it sends is the merged settings' (`check_settings` lays the edit over `in_force`).
 - **`apply`** keeps its two `Busy` checks
   (`crates/scope-node/src/imaging/indi/mod.rs:1315-1325`), calls `send_settings` and then either
@@ -67,15 +71,19 @@ All private to `crates/scope-node/src/imaging/indi/mod.rs`. The port does not ch
 - **`settings_done(&mut self, flight, outcome: Result<(), String>)`** is the one end of a change.
   It is called where `apply_judge` and `deadline_fired` answer today
   (`crates/scope-node/src/imaging/indi/mod.rs:887-896`,
-  `crates/scope-node/src/imaging/indi/mod.rs:1470-1503`). On success it calls `keep`. With a reply
-  it answers as today; without one it makes the connection ready, or calls `fail` with the words.
+  `crates/scope-node/src/imaging/indi/mod.rs:1470-1503`). With a reply it calls `keep` on success and
+  answers as today; without one it keeps nothing and makes the connection ready, or calls `fail`
+  with the words.
 - **`Phase::Settings`** and **`step_8`**, after step 7. The three places where step 7 becomes ready
   (`crates/scope-node/src/imaging/indi/mod.rs:956-961`,
   `crates/scope-node/src/imaging/indi/mod.rs:987-992`,
-  `crates/scope-node/src/imaging/indi/mod.rs:1022-1027`) call `step_8`: with nothing kept for the
-  chosen camera it becomes ready as they do now; otherwise it calls `send_settings` and enters
-  `Phase::Settings`, or becomes ready on `false`, or calls `fail` on an error. In `element`,
-  `Phase::Settings` takes the `Ready` arm (`crates/scope-node/src/imaging/indi/mod.rs:753-762`).
+  `crates/scope-node/src/imaging/indi/mod.rs:1022-1027`) call `step_8`: when `to_send` is
+  `None` it becomes ready as they do now; otherwise it calls `send_settings` and enters
+  `Phase::Settings`, or becomes ready on `false`, or calls `fail` on an error. On entering
+  `Phase::Settings` the waiting `status` calls are answered, and `command`
+  (`crates/scope-node/src/imaging/indi/mod.rs:1092-1099`) answers a new one there; every other call
+  waits, in its order. In `element`, `Phase::Settings` takes the `Ready` arm
+  (`crates/scope-node/src/imaging/indi/mod.rs:753-762`).
 - **The dropped camera.** At the top of `element` (`crates/scope-node/src/imaging/indi/mod.rs:723`):
   a `delProperty` with no `name` whose `device` is the chosen one calls `stream_ended`
   (`crates/scope-node/src/imaging/indi/mod.rs:671-688`) and returns. A `delProperty` that names a
@@ -96,13 +104,14 @@ In `## The imaging camera`, the sentence at `crates/scope-node/README.md:492-493
 the camera's settings on each connection, …") goes, and a new paragraph follows that one:
 
 > On each connection the adapter sets the `neutral` controls and then, before any exposure, sends
-> again every setting the camera was given since the node started, at the value the camera last
-> answered. So a device program that restarted, or a camera that was power-cycled, goes on with the
-> settings it had. A camera that refuses one of them, or does not answer, fails the connection, so no
-> exposure is taken at other settings. A settings change that failed is not sent again, and a camera
-> with another device name is sent none of these. A node that restarted has none to send, and the
-> camera stays at the settings its device program has. The cooler starts again from the sensor's
-> present temperature, and no exposure waits for it.
+> again the settings the camera took since the node started and no longer reports. So a device
+> program that restarted, or a camera that was power-cycled, goes on with the settings it had. A
+> camera that refuses one of them, or does not answer, fails the connection, so no exposure is taken
+> at other settings. While it keeps refusing, restart the scope node: that forgets the settings, and
+> stops the mount. A camera with another device name is sent none of these. A node that restarted has
+> none to send, and the camera stays at the settings its device program has: set them once more for
+> them to be kept. The cooler starts again from the sensor's present temperature, and no exposure
+> waits for it. Switch the cooler off before you unplug a camera, or it cools again when it is back.
 
 ### The test file: `crates/scope-node/tests/indi_restart.rs`
 
@@ -122,9 +131,10 @@ file that uses it, the README, 030, 045 and 065's requirements, the ASI071 bench
 Run, outside the repository, with no camera attached:
 - INDI's camera simulator (libindi 1.9.9): the whole server restarted, and the device program alone
   killed (spec.md § Clarifications).
-- A throwaway copy of this change: `cargo nextest run -p scope-node` passed with the eight new tests
-  and the four edited ones, and those four were the only existing tests that failed before their
-  edits. The new tests for US1-S1 to US1-S7 fail on the unchanged adapter. The workspace gates were
+- A throwaway copy of the first draft of this change, which sent every kept setting: `cargo nextest
+  run -p scope-node` passed with its eight new tests and the four edited ones, and those four were
+  the only existing tests that failed before their edits. The rule of sending only what differs,
+  `status` while the settings go out, US1-S9 and US1-S10 came after it and were not run. The new tests for US1-S1 to US1-S7 fail on the unchanged adapter. The workspace gates were
   not run.
 
 Not run: the change against a real camera.
@@ -144,36 +154,40 @@ Not run: the change against a real camera.
 4. **No async cycle.** `answer_waiting` can reach `apply`, and `apply` reaches `send_settings`, so
    `send_settings` must not reach `answer_waiting`. That is why it returns `bool` and lets its
    caller go on.
-5. **A connection with nothing kept must not call `describe`.** A camera with an unsupported sample
+5. **A connection with nothing to send must not call `describe`.** A camera with an unsupported sample
    size connects today and answers `describe` with that error; it must go on doing so.
 6. **`fail` and `drop_connection` take the flight too.** With `reply` `None` they only drop it.
 7. **US1-S3 is empty if the script closes the connection.** The adapter must leave by itself.
 8. **The size line.** The throwaway copy's whole diff was 39.3 KB raw: the adapter 14.9, the new test
-   file 14.4, the three edited test files 6.5, the README 3.5. The limit is about 47 KB. Copy no
-   helper the eight tests do not call.
+   file 14.4, the three edited test files 6.5, the README 3.5. What came after it adds about 4 KB. The
+   limit is about 47 KB. Copy no helper the ten tests do not call.
+9. **Compare before you send, not after.** `to_send` reads what the camera reports after the neutral
+   answer. Compared with an older reading, a restarted camera would look as if it still had its
+   settings (US1-S1, US1-S9).
 
 ## Risks
 
 | Risk | What answers it |
 |---|---|
-| The ASI071 does not answer a vector that changes nothing | 065 read in the driver that it answers an unchanged binning, and the simulator answers all. If one is not answered, the connection fails with that property's name, and no frame is taken. The bench check below looks for it. |
-| A camera that refuses for good blocks every call | The same as a refused neutral control today; the console shows the words. |
+| The ASI071 does not answer a vector that changes nothing | Only the set temperature, and a region sent with a binning, can go out unchanged. If one is not answered, the connection fails with that property's name, and no frame is taken. The bench check below looks for it. |
+| A camera that refuses for good blocks every call | The same as a refused neutral control today; the console shows the words, and the README the way out (D1). |
 
 ## Outside the factory
 
 At the next bench check with the ASI071: set gain 120, cooler on and −10 °C, take a frame, restart
 the INDI server, take another. Its gain must be 120 and the cooler on. Then kill only the device
-program and do it again.
+program and do it again, and then unplug the camera and plug it in again. Each time write down what
+the camera reports before the settings are sent, and how long it takes to open.
 
 ## Prerequisites before this spec is flipped to `ready`
 
 1. Every spec in `depends_on_landed` has landed on `main`: met at c7a85c68.
-2. The owner approves the four test edits (spec.md § Owner approvals).
-3. A cynical review of this draft, folded.
+2. The owner answers D1 and approves the four test edits (spec.md § Owner approvals).
+3. A cynical review of this draft, folded: round 1, 2026-12-22.
 
 ## Refinement Record
 
-Drafted on 2026-12-22 against `main` at c7a85c68. One story, so no edge and no concurrent pair.
+Drafted on 2026-12-22 against `main` at c7a85c68; review round 1 folded the same day. One story, so no edge and no concurrent pair.
 Each existing file it writes names the landed spec story that last wrote it.
 
 ```yaml
@@ -185,7 +199,7 @@ stories:
       - path: crates/scope-node/tests/indi_restart.rs
         status: new
         disposition: add
-        assertion: "second connection sent, in order and nothing else after enableBLOB: CCD_CONTROLS 90 20 50 50, CCD_BINNING 2 2, CCD_FRAME 8 8 1000 998, CCD_CONTROLS 120 30 50 50, COOLER_ON, CCD_TEMPERATURE -10; status set temperature -10 after 2,700 ms; an empty apply equals the second apply's answer; the first, set temperature -10 with the cooler off, sent nothing"
+        assertion: "second connection sent, in order and nothing else after enableBLOB: CCD_CONTROLS 90 20 50 50, CCD_BINNING 2 2, CCD_FRAME 8 8 1000 998, CCD_CONTROLS 120 30 50 50, COOLER_ON, CCD_TEMPERATURE -10; status set temperature -10 after 200 ms, describe after 2,700 ms; an empty apply equals the second apply's answer; the first, set temperature -10 with the cooler off, sent nothing"
         decision: "spec.md:US1-S1"
       - path: crates/scope-node/tests/indi_restart.rs
         status: new
@@ -195,7 +209,7 @@ stories:
       - path: crates/scope-node/tests/indi_restart.rs
         status: new
         disposition: add
-        assertion: "delProperty of the whole device with the connection left open: the adapter connects again, sends CONNECT, CCD_CONTROLS Gain 120, then FRAME_LIGHT and CCD_EXPOSURE 0.5; frame gain 120 after 2,500 ms"
+        assertion: "delProperty of another device and of one property: nothing; of the whole device with the connection left open: the adapter connects again, sends CONNECT, CCD_CONTROLS Gain 120, then FRAME_LIGHT and CCD_EXPOSURE 0.5; frame gain 120 after 2,500 ms"
         decision: "spec.md:US1-S3"
       - path: crates/scope-node/tests/indi_restart.rs
         status: new
@@ -222,6 +236,16 @@ stories:
         disposition: add
         assertion: "README section The imaging camera holds the three sentences of US1-S8; the README no longer holds: sends it only its `neutral` controls"
         decision: "spec.md:US1-S8"
+      - path: crates/scope-node/tests/indi_restart.rs
+        status: new
+        disposition: add
+        assertion: "a camera found at gain 120 is sent no settings vector and describe answers after 200 ms; one also cooling at -10 is sent CCD_TEMPERATURE -10 alone"
+        decision: "spec.md:US1-S9"
+      - path: crates/scope-node/tests/indi_restart.rs
+        status: new
+        disposition: add
+        assertion: "a second connection with no gain control: this camera has no gain control, and no CCD_EXPOSURE; a resend answered Ok at gain 100 leaves 120 kept: the third connection is sent Gain 120"
+        decision: "spec.md:US1-S10"
       - path: crates/scope-node/tests/indi_settings.rs
         status: existing
         disposition: replace
