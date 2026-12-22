@@ -66,7 +66,8 @@ thing over MCP with `stars_only`, a list of panel numbers.
 
 ## Owner decisions
 
-Two, both as the owner was shown them before asking for this draft.
+Two. The owner asked for this draft after seeing (a) for both. They were told then that a panel left out
+is blank; the figures above correct that, and the owner answers both with them in hand.
 
 1. **D1: how long.** (a) **Always 5 minutes**, whatever the other panels take, also when their share
    is a count of subs. (b) A quarter of the share. **Recommendation: (a)**: the panel is there to fill
