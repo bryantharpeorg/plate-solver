@@ -7,12 +7,16 @@ The vocabulary of plate-solver: the solver that works out where a camera points 
 ### Observing
 
 **Target**:
-The one object the observer has chosen to go to next: a catalog object or a planet. Objects the console proposes are suggestions until one is chosen.
+The one object the observer has chosen to go to next: a catalog object, a planet or a sky position. Objects the console proposes are suggestions until one is chosen.
 _Avoid_: desired object, goal
 
 **Planet**:
 One of the seven planets, Mercury to Neptune, as a target: chosen by its name, with a place the console works out at each moment, since it moves against the stars.
 _Avoid_: solar-system object, body (except in code), wanderer
+
+**Sky position**:
+A place on the sky given as J2000 coordinates, or as an offset from a catalog object, as a target. It does not move, and it is known by its canonical text, such as `05h33m00.0s -05d03m22s` or `M42 34' W 20' N`.
+_Avoid_: custom target, waypoint, coordinate target
 
 **Site**:
 Where the telescope stands on Earth, as latitude and longitude (east positive).

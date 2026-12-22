@@ -207,6 +207,7 @@ The 54 tools fall into six groups:
 | Setup checklist (10) | `setup_status`, `setup_next_step`, `get_overrides`, `set_session_kind`, `set_setup_step`, `reset_setup`, `set_override`, `clear_override`, `set_aim_point`, `start_second_sync` |
 
 A planet is a target by its name: `set_target` takes `Saturn` as it takes `M42`.
+A sky position is a target too: `set_target` takes `M42 34' W 20' N`.
 
 The crate reference's [MCP clients](../../crates/finder/README.md#mcp-clients) section describes
 each tool's arguments and answers.

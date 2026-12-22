@@ -51,9 +51,9 @@ const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanItem {
-    /// Catalog id or planet's name, kept as typed for lookup and calls.
+    /// Catalog id, planet's name or sky position, kept as typed for lookup and calls.
     pub target: String,
-    /// Messier id when present, otherwise the catalog id.
+    /// Messier id when present, otherwise the catalog id or a position's canonical text.
     pub name: String,
     /// Its requested share of the night.
     pub share: Share,
@@ -65,7 +65,7 @@ pub struct PlanItem {
 /// An empty list is accepted as a request to clear the imaging plan.
 pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
     const ITEMS: &str = "items must be a list of at most 20 targets";
-    const TARGET: &str = "target must be a catalog id or a planet's name";
+    const TARGET: &str = "target must be a catalog id, a planet's name or a sky position";
     const SHARE: &str = "each item takes one of duration_s, until_set or subs";
     const DURATION: &str = "duration_s must be from 300 to 43200";
     const SUBS: &str = "subs must be from 1 to 100000";
@@ -219,9 +219,10 @@ pub struct Disk {
 /// One imaging target's request and progress, as the plan's view shows them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ItemView {
-    /// The target as typed: a catalog id or a planet's name.
+    /// The target as typed: a catalog id, a planet's name or a sky position.
     pub target: String,
-    /// The target's Messier id when it has one, otherwise its catalog id.
+    /// The target's Messier id when it has one, otherwise its catalog id or a position's
+    /// canonical text.
     pub name: String,
     /// The target's share as seconds of stacking, when its share is a time.
     #[serde(skip_serializing_if = "Option::is_none")]
