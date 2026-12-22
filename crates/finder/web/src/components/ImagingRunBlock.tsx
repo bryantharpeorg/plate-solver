@@ -182,7 +182,7 @@ export function ImagingRunBlock({
       )}
       {active ? (
         <>
-          <p role={run.state === "focus_pause" ? "alert" : "status"}>{run.message}</p>
+          <p role={run.state === "focus_pause" || run.state === "going_back" ? "alert" : "status"}>{run.message}</p>
           <RunStages run={run} />
           {run.state === "focus_pause" && run.focus?.reading != null && run.focus.record != null && (
             <p>{`Stars ${focusReading(run.focus.reading, run.focus)} · best tonight ${focusReading(run.focus.record, run.focus)}`}</p>
@@ -253,6 +253,10 @@ export function ImagingRunBlock({
           <button type="button" className="button button-primary" disabled={disabled} onClick={start}>
             {pending === "start" ? "Starting…" : "Start imaging run"}
           </button>
+          <p className="quiet">
+            After a push by hand, the run goes back to its target by itself once the telescope has been still for 1
+            minute. Stop the run before you move the telescope.
+          </p>
         </>
       )}
       {active && (

@@ -576,6 +576,7 @@ export interface ImagingRun {
     | "centring"
     | "stacking"
     | "paused_by_tracker"
+    | "going_back"
     | "ended";
   by: "page" | "mcp" | "plan";
   target: { id: string; name: string; ra_deg: number; dec_deg: number };
