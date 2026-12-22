@@ -181,18 +181,21 @@ the camera reports before the settings are sent, and how long it takes to open.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. Every spec in `depends_on_landed` has landed on `main`: met at c7a85c68.
-2. The owner answers D1 and approves the four test edits (spec.md § Owner approvals).
+All met on 2026-12-22:
+
+1. Every spec in `depends_on_landed` has landed on `main`.
+2. The owner took D1 (a) and approved the four test edits (spec.md § Owner approvals).
 3. A cynical review of this draft, folded: round 1, 2026-12-22.
 
 ## Refinement Record
 
-Drafted on 2026-12-22 against `main` at c7a85c68; review round 1 folded the same day. One story, so no edge and no concurrent pair.
+Drafted on 2026-12-22 against `main` at c7a85c68; review round 1 folded the same day,
+and checked again at c8b73d0f. One story, so no edge and no concurrent pair.
 Each existing file it writes names the landed spec story that last wrote it.
 
 ```yaml
 version: 1
-reviewed_revision: c7a85c6850dcee39c99f040a9dd46f1584d9b3f4
+reviewed_revision: c8b73d0f83c7f2cfc9f70803ef4b3006021f1306
 stories:
   US1:
     tests:

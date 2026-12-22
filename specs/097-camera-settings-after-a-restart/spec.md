@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["030-imaging-camera-link", "045-node-runs-finder-over-indi", "065-node-answers-the-region-it-set", "076-small-faults-need-no-hand"]
 ---
 <!--
@@ -7,7 +7,9 @@ Drafted 2026-12-22 by a spec session started from the plate-solver operator seat
 word: the follow-up that 045's owner decision 6 left open. Read against `main` at c7a85c68; every
 `path:line` here was opened there. A throwaway copy outside the repository ran the change, the
 new tests and the edited ones, to get the times and the size right; none of it is committed.
-Review round 1 folded the same day. No story carries a `persona:` line: it takes the default builder.
+Review round 1 folded the same day. The owner approved D1 (a), the four test edits and the build the
+same day. Every `path:line` was checked again at c8b73d0f. No story carries a `persona:` line: it
+takes the default builder.
 -->
 # Feature Specification: The Camera's Settings Come Back After a Restart
 
@@ -15,7 +17,7 @@ Review round 1 folded the same day. No story carries a `persona:` line: it takes
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: 045's owner decision 6: "the imaging camera's settings after a reconnection are the
 owner's follow-up spec". When the camera's INDI server or device program restarts, the imaging
@@ -40,8 +42,8 @@ connection fails.
   (`crates/scope-node/src/imaging/indi/mod.rs:1341-1343`), sent only with a change that names it
   or switches the cooler on (`crates/scope-node/src/imaging/indi/mod.rs:1411-1428`). The console
   reads the settings back only when it connects itself
-  (`crates/finder/src/imaging/mod.rs:1234-1259`); its status poll does not
-  (`crates/finder/src/imaging/mod.rs:1286-1323`).
+  (`crates/finder/src/imaging/mod.rs:1243-1268`); its status poll does not
+  (`crates/finder/src/imaging/mod.rs:1295-1332`).
 - Q: What does a restarted device program come back with? → A:
   - *Not measured on the ASI071.* On the bench of 2026-11-20 each run found gain 0, offset 8, cooler
     off and binning 1, but each run had put those back itself before its server stopped. A server
@@ -79,7 +81,7 @@ connection fails.
   temperature, because the camera does not report it.
 - Q: Does the console wait for all this? → A: Its status poll does not: `status` is answered while
   the settings go out. The poll gives up after 5 s, and a stack of short exposures then ends
-  (`crates/finder/src/imaging/mod.rs:1177-1193`,
+  (`crates/finder/src/imaging/mod.rs:1186-1202`,
   `crates/finder/src/imaging/stack/service.rs:916-921`).
 - Q: What if another camera answers? → A: Settings are kept by the camera's device name, which
   INDI gives by model. Another model is sent none of them, and the first gets its own back when
@@ -87,7 +89,7 @@ connection fails.
 - Q: What if the scope node itself restarts? → A: It has no memory of the settings, and this spec
   adds none. If only the node restarted, the camera still has them. If both did, the camera is at
   the device program's own. Either way the console connects again and shows what the camera
-  answers (`crates/finder/src/imaging/mod.rs:1238-1247`). It sends no settings, so a camera that
+  answers (`crates/finder/src/imaging/mod.rs:1247-1256`). It sends no settings, so a camera that
   loses them after that gets none back until they are set once more.
 - Q: Does an exposure wait for the cooler to get cold again? → A: No. The cooler starts again from
   the sensor's present temperature, and a frame's recorded temperature says what it was.
@@ -110,14 +112,14 @@ for a temperature; the udev rule that restarts the server.
 
 - **D1. The camera refuses, after a restart, a setting it took before.** (a) No picture is taken
   until it takes the setting, or the scope node is restarted, which stops the mount. (b) Pictures
-  go on at whatever the camera has, with a warning. *Recommended: (a)*, written here. A night at
-  gain 0 is lost either way, and (a) says so at once. It needs a camera that refuses a value it
-  took before, which has not been seen.
+  go on at whatever the camera has, with a warning. **The owner took (a) on 2026-12-22**, as
+  recommended, and it is written here. A night at gain 0 is lost either way, and (a) says so at
+  once. It needs a camera that refuses a value it took before, which has not been seen.
 
 ## Owner approvals
 
-Flipping this spec to `ready` approves these. Four existing tests play a second connection to a
-fresh device program and expect today's silence there. Each keeps what it checks. No golden,
+All four were approved by the owner on 2026-12-22 ("Yes, both", of this spec and 096). Four existing
+tests play a second connection to a fresh device program and expect today's silence there. Each keeps what it checks. No golden,
 fixture, `scripts/ci/`, `.github/`, `deny.toml`, `ergane.yaml`, `Cargo.toml` or `Cargo.lock`
 changes.
 

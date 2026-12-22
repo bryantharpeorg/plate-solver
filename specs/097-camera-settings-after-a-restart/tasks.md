@@ -5,8 +5,8 @@ description: "Task list for 097-camera-settings-after-a-restart: The Camera's Se
 # Tasks: The Camera's Settings Come Back After a Restart
 
 **Prerequisites** (plan.md § Prerequisites):
-- every spec in `depends_on_landed` has landed on `main`: met at c7a85c68;
-- the owner answers D1 and approves the four test edits in spec.md § Owner approvals.
+- every spec in `depends_on_landed` has landed on `main`: met;
+- the owner took D1 (a) and approved the four test edits in spec.md § Owner approvals: met.
 
 **Rules for the story:**
 - Edit no existing test but the four the owner approvals name, as they say. Never edit a golden,
