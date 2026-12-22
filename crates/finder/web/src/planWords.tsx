@@ -62,7 +62,55 @@ export function mosaicName(mosaic: PlanMosaic): string {
 export function coverWords(mosaic: PlanMosaic): string {
   const kept = mosaic.panels.filter((place) => place !== null).length;
   const [east, north] = mosaic.covers_arcmin;
-  return `${kept === 1 ? "1 panel covers" : `${kept} panels cover`} ${east}′ × ${north}′`;
+  return `${panelCount(kept)} ${kept === 1 ? "covers" : "cover"} ${east}′ × ${north}′`;
+}
+
+/** A mosaic's panels in number order: each one's item and its place in `items`, or null left out. */
+export function panelsOf(plan: PlanView, mosaic: PlanMosaic): ({ item: PlanItem; index: number } | null)[] {
+  return mosaic.panels.map((index) => (index === null ? null : { item: plan.items[index]!, index }));
+}
+
+/** `1 panel` or `8 panels` */
+export function panelCount(count: number): string {
+  return count === 1 ? "1 panel" : `${count} panels`;
+}
+
+/** What a panel begun has stacked of its share: `12 of 20 min` or `40 of 101 subs`. */
+function begunWords(item: PlanItem): string {
+  if (item.duration_s == null) return `${item.stacked_subs} of ${item.subs ?? 0} subs`;
+  return `${Math.floor(item.stacked_s / 60)} of ${Math.floor(item.duration_s / 60)} min`;
+}
+
+export type PanelState = "out" | "waiting" | "now" | "done";
+const STATE_WORDS: Record<PanelState, string> = {
+  out: "left out",
+  waiting: "waiting",
+  now: "imaging now",
+  done: "done",
+};
+
+export function panelState(item: PlanItem | undefined, current: boolean): PanelState {
+  if (!item) return "out";
+  if (current) return "now";
+  return item.done ? "done" : "waiting";
+}
+
+export function failedWords(failures: number): string {
+  return failures === 1 ? "1 failed run" : `${failures} failed runs`;
+}
+
+/** A panel's entry in the map of a mosaic's progress: `9: imaging now, 12 of 20 min`. */
+export function panelWords(number: number, item: PlanItem | undefined, current: boolean): string {
+  const state = panelState(item, current);
+  const words = [`${number}: ${STATE_WORDS[state]}`];
+  if (item) {
+    const begun = current || item.stacked_s > 0 || item.stacked_subs > 0;
+    const cut = item.cut_runs?.length ?? 0;
+    if (!item.done && begun) words.push(begunWords(item));
+    if (item.failures > 0) words.push(failedWords(item.failures));
+    if (cut > 0) words.push(`${cut === 1 ? "1 run" : `${cut} runs`} cut off`);
+  }
+  return words.join(", ");
 }
 
 /** A time the console gave, as the page draws every time: a `time` element by its ISO string. */
