@@ -138,7 +138,8 @@ async fn goto_times_out_naming_the_last_solve_not_taken_as_a_sync() {
         id <= latest && latest - id <= 3,
         "named {id}, latest {latest}"
     );
-    assert!(rig.now() - solving_at.unwrap() <= 35.0);
+    let waited = rig.now() - solving_at.unwrap();
+    assert!((60.0..=65.0).contains(&waited), "{waited}");
     assert!(last["error_arcsec"].is_null());
     assert_eq!(rig.state.session().model(rig.now()).epochs.len(), epochs);
 }

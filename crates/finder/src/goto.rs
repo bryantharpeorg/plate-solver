@@ -32,6 +32,9 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// How much later than the estimate a move may end and still be measured by
 /// the frame it aimed at (067).
 const MARGIN: Duration = Duration::from_millis(250);
+/// The longest a GoTo or second sync waits, after settling, for a solve the
+/// model takes as a sync (096): long enough to outlast a short gap in the solves.
+const SOLVE_WAIT: Duration = Duration::from_secs(60);
 /// The done line, on the sky: the least the follow check allows the counts to
 /// turn an axis without the telescope (067).
 const FOLLOW_FLOOR_ARCSEC: f64 = 60.0;
@@ -1482,12 +1485,12 @@ impl GoTo {
                     }
                 }
             };
-            error = tokio::time::timeout(Duration::from_secs(30), solve)
-                .await
-                .map_err(|_| match passed_over {
+            error = tokio::time::timeout(SOLVE_WAIT, solve).await.map_err(
+                |_| match passed_over {
                     Some(frame) => format!("frame {frame} solved but was not taken as a sync"),
                     None => "no frame solved after settling".into(),
-                })??;
+                },
+            )??;
             self.update(generation, "solving", correction, error, None);
             if let (Some(before), Some(after)) = (&before, &taken) {
                 eprintln!("GoTo move {correction}: checked against the telescope");

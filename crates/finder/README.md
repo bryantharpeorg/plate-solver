@@ -1009,7 +1009,7 @@ one second reports a lost link; sunrise reports the Sun guard. A change in the
 scope node's watchdog stop count during a GoTo reports
 `halted by the scope node's watchdog`. Every halt stops both axes and cancels
 further motion. Stop remains available while planning, solving or another request
-is pending. When 30 s pass after settling with frames solved but none taken as a sync,
+is pending. When 60 s pass after settling with frames solved but none taken as a sync,
 the GoTo or second sync ends `failed` with `frame <id> solved but was not taken as a sync`,
 naming the last; with no frame solved, `no frame solved after settling`.
 
