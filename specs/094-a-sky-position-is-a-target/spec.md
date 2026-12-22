@@ -8,7 +8,8 @@ something to allow navigation to an arbitrary sky position. seems that would be 
 places", then "start drafting the sky position spec now as well"). It came out of the mosaic
 research: panel 3 of a mosaic of M42 is a place with no catalog entry, so today nothing can go
 there. Read against `main` at 76ef5bb9; every `path:line` here was read there. Nothing was built
-or run. Folded the same day with cynical review round 1. The owner has not answered D1 to D5 or the approvals. No story carries a `persona:` line:
+or run. Folded the same day with cynical review round 1. The owner answered
+D1 to D5 and approvals 1 to 6 on 2026-12-22, each as recommended. No story carries a `persona:` line:
 the builder is the owner's choice.
 -->
 # Feature Specification: A Sky Position Is a Target
@@ -50,7 +51,7 @@ the builder is the owner's choice.
 
 ## Owner decisions
 
-Five, not yet answered. The trio is written for each recommendation.
+Five, each answered (a) by the owner on 2026-12-22, as recommended. The trio is written for them.
 
 1. **D1: which ways of typing coordinates count.** (a) **With units or colons:** `05h33m -05d03m`,
    `05h 33m 00s −05° 03′ 22″` (the page's own style), `05:33:00 -05:03:22.0`, or
@@ -71,8 +72,7 @@ Five, not yet answered. The trio is written for each recommendation.
 
 ## Owner approvals
 
-Not yet answered. Flipping this spec to `ready` approves D1 to D5 as answered and these edits of
-landed tests. Each changes pinned words only, because the words now have a third kind of target to
+All six approved by the owner on 2026-12-22: these edits of landed tests, and no others. Each changes pinned words only, because the words now have a third kind of target to
 name. No assertion is dropped, and no golden or fixture changes.
 
 1. **MCP's `set_target` description** (US2), `crates/finder/tests/mcp/planets.rs:86`.
