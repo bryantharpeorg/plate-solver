@@ -16,7 +16,7 @@ use scope_node::{
     Camera, CameraInfo, Settings,
 };
 use std::time::Duration;
-use support::{colour, mono, Scripts, COLOUR_DEVICE, MONO_DEVICE};
+use support::{colour, mono, set_number, Scripts, COLOUR_DEVICE, MONO_DEVICE};
 
 /// US1-S1: all description fields come from the named camera's properties,
 /// including the exposure answer's replacement range and positive gain floor.
@@ -190,14 +190,28 @@ async fn a_missing_named_device_fails_after_five_seconds() {
     scripts.finish().await;
 }
 
-/// US1-S7: the client's in-flight retry runs on a fresh device at gain 0.
-/// That frame fails; the following exposure sends gain 30 again.
+/// US1-S7: the client's in-flight retry runs on a fresh device, which is sent
+/// gain 30 again (097) and then reports gain 0 by itself while the retried
+/// exposure runs. That frame fails; the following exposure sends gain 30 again.
 #[tokio::test(start_paused = true)]
 async fn a_retried_frame_at_a_reset_gain_fails_then_the_gain_is_sent_again() {
     let image = worked_frame();
     let first =
         finder(0.0) + &gain_step(30.0) + &exposure(0.5, &image) + &light_request(0.5) + "@ close\n";
-    let second = finder(0.0) + &exposure(0.5, &image) + &gain_step(30.0) + &exposure(0.5, &image);
+    let reset = set_number(
+        DEVICE,
+        "CCD_CONTROLS",
+        "Ok",
+        None,
+        &[("Gain", 0.0), ("Offset", 10.0)],
+    );
+    let second = finder(0.0)
+        + &gain_step(30.0)
+        + &light_request(0.5)
+        + &format!("@ send\n{reset}\n")
+        + &answers(DEVICE, 0.5, &image)
+        + &gain_step(30.0)
+        + &exposure(0.5, &image);
     let scripts = Scripts::new(vec![first, second]);
     let mut rig = IndiFinder::discover(camera(&scripts, DEVICE), CameraMode::Auto)
         .await

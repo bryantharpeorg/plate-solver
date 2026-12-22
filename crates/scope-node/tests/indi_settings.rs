@@ -391,15 +391,15 @@ fn neutral_answer() -> String {
 /// every element of the property in its defined order, the named ones at
 /// their values and the rest as reported — and a later apply keeps the
 /// neutral values. A closed connection is set again by the next call, which
-/// plays the second script to its end too.
+/// plays the second script to its end too: the neutral vector, then the gain
+/// applied on the first connection (097), since the fresh device program
+/// reports its own.
 #[tokio::test(start_paused = true)]
 async fn the_neutral_controls_are_set_on_each_connection() {
     let neutral_part = colour() + NEUTRAL_EXPECT + &neutral_answer();
-    // The first script ends after the apply's answer, closing the
-    // connection; the second is played for the next one.
-    let first = neutral_part.clone()
-        + "@ expect newNumberVector CCD_CONTROLS Gain=120 Offset=20 WB_R=50 WB_B=50\n\
-           @ send\n"
+    let gain_part = "@ expect newNumberVector CCD_CONTROLS Gain=120 Offset=20 WB_R=50 WB_B=50\n\
+                     @ send\n"
+        .to_string()
         + &set_number(
             COLOUR_DEVICE,
             "CCD_CONTROLS",
@@ -411,9 +411,11 @@ async fn the_neutral_controls_are_set_on_each_connection() {
                 ("WB_R", 50.0),
                 ("WB_B", 50.0),
             ],
-        )
-        + "\n@ send after 550\n@ close\n";
-    let second = neutral_part;
+        );
+    // The first script ends after the apply's answer, closing the
+    // connection; the second is played for the next one.
+    let first = neutral_part.clone() + &gain_part + "\n@ send after 550\n@ close\n";
+    let second = neutral_part + &gain_part + "\n";
     let scripts = Scripts::new(vec![first, second]);
     let camera = camera(&scripts, white_balance());
 

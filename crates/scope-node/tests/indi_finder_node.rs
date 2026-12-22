@@ -408,13 +408,18 @@ impl ServiceRig {
 }
 
 /// US2-S7: three refused dials recover on the fifth, with ids continuing
-/// and the gain resent before the first accepted exposure after recovery.
+/// and the gain resent before the first accepted exposure after recovery:
+/// once by the new connection itself (097), then by the capture loop.
 #[tokio::test(start_paused = true)]
 async fn s7_the_service_recovers_after_three_refused_reconnections() {
     let image = flat(7);
     let first =
         finder(0.0) + &gain_step(30.0) + &exposure(0.5, &image) + &light_request(0.5) + "@ close\n";
-    let second = finder(0.0) + &gain_step(30.0) + &exposure(0.5, &image) + &light_request(0.5);
+    let second = finder(0.0)
+        + &gain_step(30.0)
+        + &gain_step(30.0)
+        + &exposure(0.5, &image)
+        + &light_request(0.5);
     let scripts = Scripts::new(vec![first, second]);
     let dials = Arc::new(AtomicUsize::new(0));
     let count = dials.clone();
@@ -459,7 +464,7 @@ async fn s7_the_service_recovers_after_three_refused_reconnections() {
     );
     assert_eq!(
         (second.id, second.gain, second.start_s),
-        (2, 30.0, reading(6300))
+        (2, 30.0, reading(6900))
     );
     assert_eq!(dials.load(Ordering::SeqCst), 5);
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -490,8 +495,9 @@ async fn s8_automatic_gain_climbs_and_holds_at_the_camera_limit() {
     scripts.finish().await;
 }
 
-/// US2-S9: a fresh device's gain-0 retry is discarded; the next star
-/// frame retains automatic gain 1 and costs exactly one capture-loop retry.
+/// US2-S9: a fresh device is sent automatic gain 1 before the retried
+/// exposure (097), so the retry's frame is the next star frame and the capture
+/// loop makes no retry of its own.
 #[tokio::test(start_paused = true)]
 async fn s9_automatic_gain_recovers_from_a_server_restart_over_stars() {
     // US2-S9 needs immediate gain answers and Busy after 200 ms; US1's helpers wait 100 ms for each.
@@ -537,11 +543,7 @@ async fn s9_automatic_gain_recovers_from_a_server_restart_over_stars() {
     let image = fits(field.width, field.height, 8, &field.pixels);
     let first =
         finder(0.0) + &gain_step(1.0) + &exposure(0.5, &image) + &light_request(0.5) + "@ close\n";
-    let second = finder(0.0)
-        + &exposure(0.5, &image)
-        + &gain_step(1.0)
-        + &exposure(0.5, &image)
-        + &light_request(0.5);
+    let second = finder(0.0) + &gain_step(1.0) + &exposure(0.5, &image) + &light_request(0.5);
     let scripts = Scripts::new(vec![first, second]);
     let camera = IndiFinder::discover(camera(&scripts, DEVICE), CameraMode::Auto)
         .await
@@ -572,7 +574,7 @@ async fn s9_automatic_gain_recovers_from_a_server_restart_over_stars() {
     );
     assert_eq!(
         (second.id, second.gain, second.start_s),
-        (2, 1.0, reading(5000))
+        (2, 1.0, reading(3300))
     );
     tokio::time::sleep(Duration::from_millis(100)).await;
     scripts.finish().await;

@@ -432,6 +432,9 @@ enum Phase {
     Settling,
     /// Step 7: the neutral controls' vectors are being answered.
     Neutral,
+    /// Step 8: the kept settings' vectors are being answered; only `status`
+    /// is answered meanwhile (097).
+    Settings,
     /// Connected: answers come from what the adapter holds.
     Ready,
 }
@@ -442,10 +445,12 @@ impl Phase {
     }
 }
 
-/// The apply in flight: the reply, the property whose answer is awaited and
-/// the vectors still to send after it.
+/// The settings change in flight: the reply, what it asked for, the property
+/// whose answer is awaited and the vectors still to send after it.
 struct ApplyFlight {
-    reply: oneshot::Sender<Result<ImagingSettings, ImagingError>>,
+    /// `None` marks the change a connection makes by itself (097).
+    reply: Option<oneshot::Sender<Result<ImagingSettings, ImagingError>>>,
+    edit: ImagingSettings,
     wait: String,
     rest: VecDeque<(String, String)>,
     /// The end of the awaited vector's `ANSWER_WAIT`, from its write.
@@ -527,9 +532,10 @@ struct Adapter {
     applying: Option<ApplyFlight>,
     /// The exposure in flight, when one is (US6).
     exposing: Option<Flight>,
-    /// The set temperature the adapter was last asked for, sent when the
-    /// cooler is on and remembered when it is not.
-    set_temp_c: Option<f64>,
+    /// For each camera, by device name, the settings changes have named, at
+    /// the values it last answered; the set temperature at the value asked
+    /// for. A lost connection leaves them alone (097).
+    kept: HashMap<String, ImagingSettings>,
 }
 
 /// The error of a lost connection, whatever the phase.
@@ -610,10 +616,8 @@ impl Adapter {
     /// connects again when the pause is out; a connecting failure answers
     /// its own error first.
     fn drop_connection(&mut self) {
-        if let Some(flight) = self.applying.take() {
-            let _ = flight
-                .reply
-                .send(Err(ImagingError::Failed(CLOSED.to_string())));
+        if let Some(reply) = self.applying.take().and_then(|flight| flight.reply) {
+            let _ = reply.send(Err(ImagingError::Failed(CLOSED.to_string())));
         }
         self.writer = None;
         self.elements = None;
@@ -634,8 +638,8 @@ impl Adapter {
     /// failed-twice words around it (plan.md § The INDI adapter, **When it
     /// goes wrong**).
     fn fail(&mut self, text: String) {
-        if let Some(flight) = self.applying.take() {
-            let _ = flight.reply.send(Err(ImagingError::Failed(text.clone())));
+        if let Some(reply) = self.applying.take().and_then(|flight| flight.reply) {
+            let _ = reply.send(Err(ImagingError::Failed(text.clone())));
         }
         if let Some(flight) = self.exposing.take() {
             let _ = flight.reply.send(Err(ImagingError::Failed(format!(
@@ -721,6 +725,17 @@ impl Adapter {
 
     /// One whole element from the server.
     async fn element(&mut self, element: protocol::Element) {
+        // The whole chosen device deleted: its device program stopped, though
+        // the server keeps the connection. The camera is lost, as when the
+        // server closes it (097).
+        if element.tag == "delProperty"
+            && element.attr("name").is_none()
+            && self.chosen.is_some()
+            && element.attr("device") == self.chosen.as_deref()
+        {
+            self.stream_ended().await;
+            return;
+        }
         match self.phase {
             Phase::Idle | Phase::Dialing => {}
             Phase::Choosing => {
@@ -750,7 +765,7 @@ impl Adapter {
                     }
                 }
             }
-            Phase::Ready => {
+            Phase::Ready | Phase::Settings => {
                 self.devices.record(&element);
                 let wait = self.applying.as_ref().map(|flight| flight.wait.clone());
                 if let Some(wait) = wait {
@@ -889,10 +904,8 @@ impl Adapter {
             if flight.last.is_some() {
                 self.apply_judge(flight).await;
             } else {
-                let _ = flight.reply.send(Err(ImagingError::Failed(format!(
-                    "the camera did not answer {} within 5 s",
-                    flight.wait
-                ))));
+                let words = format!("the camera did not answer {} within 5 s", flight.wait);
+                self.settings_done(flight, Err(words)).await;
             }
         } else if matches!(self.phase, Phase::Choosing) {
             let text = match &self.device {
@@ -954,9 +967,7 @@ impl Adapter {
             return;
         };
         if self.neutral.is_empty() {
-            self.phase = Phase::Ready;
-            self.deadline = None;
-            self.answer_waiting().await;
+            self.step_8().await;
             return;
         }
         for (property, element, _) in &self.neutral {
@@ -985,9 +996,7 @@ impl Adapter {
             ));
         }
         let Some((property, xml)) = rest.pop_front() else {
-            self.phase = Phase::Ready;
-            self.deadline = None;
-            self.answer_waiting().await;
+            self.step_8().await;
             return;
         };
         if self.write(&xml).await.is_err() {
@@ -1021,11 +1030,97 @@ impl Adapter {
             }
             None => {
                 self.neutral_wait = None;
-                self.phase = Phase::Ready;
-                self.deadline = None;
-                self.answer_waiting().await;
+                self.step_8().await;
             }
         }
+    }
+
+    /// Step 8: send again, as one settings change, the kept settings the
+    /// camera no longer reports, before any waiting call goes on (097). A
+    /// failure fails the connection, so the next call sends them again.
+    async fn step_8(&mut self) {
+        if let Some(edit) = self.to_send() {
+            match self.send_settings(edit).await {
+                Ok(true) => {
+                    self.phase = Phase::Settings;
+                    // Only `status` does not wait for them.
+                    for cmd in std::mem::take(&mut self.waiting) {
+                        match cmd {
+                            Command::Status(reply) => {
+                                let _ = reply.send(Ok(self.status()));
+                            }
+                            cmd => self.waiting.push_back(cmd),
+                        }
+                    }
+                    return;
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    self.fail(error.to_string());
+                    return;
+                }
+            }
+        }
+        self.become_ready().await;
+    }
+
+    /// The connection is made: the waiting calls go on.
+    async fn become_ready(&mut self) {
+        self.phase = Phase::Ready;
+        self.deadline = None;
+        self.answer_waiting().await;
+    }
+
+    /// The set temperature kept for the camera connected.
+    fn kept_set_temp(&self) -> Option<f64> {
+        self.kept.get(self.chosen.as_ref()?)?.set_temp_c
+    }
+
+    /// Keep what a change that succeeded named (097): every setting it or an
+    /// earlier one named takes the value the camera now answers, and the set
+    /// temperature, which the camera does not report, the value asked for.
+    fn keep(&mut self, edit: &ImagingSettings) {
+        if *edit == ImagingSettings::default() {
+            return;
+        }
+        let Some(device) = self.chosen.clone() else {
+            return;
+        };
+        let now = self.in_force();
+        let kept = self.kept.entry(device).or_default();
+        *kept = ImagingSettings {
+            gain: edit.gain.or(kept.gain).and(now.gain),
+            offset: edit.offset.or(kept.offset).and(now.offset),
+            binning: edit.binning.or(kept.binning).and(now.binning),
+            roi: edit.roi.or(kept.roi).and(now.roi),
+            cooler_on: edit.cooler_on.or(kept.cooler_on).and(now.cooler_on),
+            set_temp_c: edit.set_temp_c.or(kept.set_temp_c),
+        };
+    }
+
+    /// The camera's kept settings that differ from what it reports; the region
+    /// also with a binning, since the camera moves it, and the set temperature
+    /// always (097). `None` when there is nothing to send.
+    fn to_send(&self) -> Option<ImagingSettings> {
+        fn differing<T: PartialEq>(kept: Option<T>, now: Option<T>) -> Option<T> {
+            kept.filter(|kept| now.as_ref() != Some(kept))
+        }
+        let kept = self.kept.get(self.chosen.as_ref()?)?;
+        let now = self.in_force();
+        let binning = differing(kept.binning, now.binning);
+        let edit = ImagingSettings {
+            gain: differing(kept.gain, now.gain),
+            offset: differing(kept.offset, now.offset),
+            binning,
+            roi: if binning.is_some() {
+                kept.roi
+            } else {
+                differing(kept.roi, now.roi)
+            },
+            cooler_on: differing(kept.cooler_on, now.cooler_on),
+            set_temp_c: kept.set_temp_c,
+        };
+        (edit != ImagingSettings::default()).then_some(edit)
     }
 
     /// Whether the device has defined this number element.
@@ -1093,6 +1188,12 @@ impl Adapter {
         if self.phase.is_ready() {
             self.answer(cmd).await;
             return;
+        }
+        if matches!(self.phase, Phase::Settings) {
+            if let Command::Status(reply) = cmd {
+                let _ = reply.send(Ok(self.status()));
+                return;
+            }
         }
         self.start_dial();
         self.waiting.push_back(cmd);
@@ -1201,7 +1302,7 @@ impl Adapter {
     }
 
     /// The latest `CCD_TEMPERATURE` and `CCD_COOLER_POWER` the device sent,
-    /// the set temperature the adapter was last asked for, and whether an
+    /// the set temperature kept for this camera, and whether an
     /// exposure waits. Once connected this never waits on the device.
     fn status(&self) -> ImagingStatus {
         let world = self
@@ -1214,7 +1315,7 @@ impl Adapter {
         ImagingStatus {
             temp_c: number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE"),
             cooler_power: number("CCD_COOLER_POWER", "CCD_COOLER_VALUE"),
-            set_temp_c: self.set_temp_c,
+            set_temp_c: self.kept_set_temp(),
             exposing: self.exposing.is_some(),
         }
     }
@@ -1253,7 +1354,7 @@ impl Adapter {
             binning: number("CCD_BINNING", "HOR_BIN").map(|value| value as u32),
             roi,
             cooler_on: world.and_then(|world| world.switch_on("CCD_COOLER", "COOLER_ON")),
-            set_temp_c: self.set_temp_c,
+            set_temp_c: self.kept_set_temp(),
         }
     }
 
@@ -1323,27 +1424,29 @@ impl Adapter {
             let _ = reply.send(Err(ImagingError::Busy));
             return;
         }
-        let info = match self.describe() {
-            Ok(info) => info,
+        match self.send_settings(edit.clone()).await {
+            Ok(true) => {
+                if let Some(flight) = self.applying.as_mut() {
+                    flight.reply = Some(reply);
+                }
+            }
+            Ok(false) => {
+                self.keep(&edit);
+                let _ = reply.send(Ok(self.in_force()));
+            }
             Err(error) => {
                 let _ = reply.send(Err(error));
-                return;
             }
-        };
-        let in_force = self.in_force();
-        let merged = match check_settings(&info, &in_force, &edit) {
-            Ok(merged) => merged,
-            Err(error) => {
-                let _ = reply.send(Err(error));
-                return;
-            }
-        };
-        if let Some(temp) = edit.set_temp_c {
-            self.set_temp_c = Some(temp);
         }
+    }
+
+    /// Check a change and send its first vector. `true` when it is awaited,
+    /// in a flight with no reply yet; `false` when the change needs none.
+    async fn send_settings(&mut self, edit: ImagingSettings) -> Result<bool, ImagingError> {
+        let info = self.describe()?;
+        let merged = check_settings(&info, &self.in_force(), &edit)?;
         let Some(device) = self.chosen.clone() else {
-            let _ = reply.send(Err(ImagingError::Failed(CLOSED.to_string())));
-            return;
+            return Err(ImagingError::Failed(CLOSED.to_string()));
         };
         let mut steps: VecDeque<(String, String)> = VecDeque::new();
         if let Some(binning) = edit.binning {
@@ -1407,8 +1510,8 @@ impl Adapter {
             ));
         }
         // The set temperature, sent only while the cooler is on: the edit's,
-        // or the remembered one when the cooler is switched on.
-        if let Some(temp) = self.set_temp_c {
+        // or the kept one when the cooler is switched on.
+        if let Some(temp) = merged.set_temp_c {
             let cooler_on = merged.cooler_on == Some(true);
             let asked = edit.set_temp_c.is_some();
             let switched_on = edit.cooler_on == Some(true);
@@ -1426,26 +1529,23 @@ impl Adapter {
                 ));
             }
         }
-        match steps.pop_front() {
-            None => {
-                let _ = reply.send(Ok(self.in_force()));
-            }
-            Some((property, xml)) => {
-                if self.write(&xml).await.is_err() {
-                    let _ = reply.send(Err(ImagingError::Failed(CLOSED.to_string())));
-                    return;
-                }
-                let until = Instant::now() + ANSWER_WAIT;
-                self.applying = Some(ApplyFlight {
-                    reply,
-                    wait: property,
-                    rest: steps,
-                    until,
-                    last: None,
-                });
-                self.deadline = Some(until);
-            }
+        let Some((property, xml)) = steps.pop_front() else {
+            return Ok(false);
+        };
+        if self.write(&xml).await.is_err() {
+            return Err(ImagingError::Failed(CLOSED.to_string()));
         }
+        let until = Instant::now() + ANSWER_WAIT;
+        self.applying = Some(ApplyFlight {
+            reply: None,
+            edit,
+            wait: property,
+            rest: steps,
+            until,
+            last: None,
+        });
+        self.deadline = Some(until);
+        Ok(true)
     }
 
     /// A message of the property an apply awaits: it is kept as the latest, and
@@ -1466,40 +1566,51 @@ impl Adapter {
     /// The awaited property has gone quiet, or the vector's `ANSWER_WAIT` has run
     /// out after it sent something: its last message is the device's answer to the vector. An
     /// `Alert` fails the apply with the camera's message, any other answer sends the next
-    /// vector or answers the settings in force.
+    /// vector or ends the change.
     async fn apply_judge(&mut self, mut flight: ApplyFlight) {
         if let Some(Err(words)) = flight.last.take() {
-            self.deadline = None;
-            let _ = flight.reply.send(Err(ImagingError::Failed(format!(
-                "the camera refused {}: {words}",
-                flight.wait
-            ))));
+            let words = format!("the camera refused {}: {words}", flight.wait);
+            self.settings_done(flight, Err(words)).await;
             return;
         }
         match flight.rest.pop_front() {
             Some((next, xml)) => {
                 if self.write(&xml).await.is_err() {
-                    self.deadline = None;
-                    let _ = flight
-                        .reply
-                        .send(Err(ImagingError::Failed(CLOSED.to_string())));
+                    self.settings_done(flight, Err(CLOSED.to_string())).await;
                     return;
                 }
                 let until = Instant::now() + ANSWER_WAIT;
                 self.applying = Some(ApplyFlight {
-                    reply: flight.reply,
                     wait: next,
-                    rest: flight.rest,
                     until,
                     last: None,
+                    ..flight
                 });
                 self.deadline = Some(until);
             }
-            None => {
-                self.deadline = None;
-                let _ = flight.reply.send(Ok(self.in_force()));
-            }
+            None => self.settings_done(flight, Ok(())).await,
         }
+    }
+
+    /// The end of a settings change. A caller's is kept when it succeeded, and
+    /// answered. A connection's own keeps nothing: it makes the connection
+    /// ready, or fails it with the words `apply` would answer (097).
+    async fn settings_done(&mut self, flight: ApplyFlight, outcome: Result<(), String>) {
+        self.deadline = None;
+        let Some(reply) = flight.reply else {
+            match outcome {
+                Ok(()) => self.become_ready().await,
+                Err(words) => self.fail(words),
+            }
+            return;
+        };
+        if outcome.is_ok() {
+            self.keep(&flight.edit);
+        }
+        let answer = outcome
+            .map(|()| self.in_force())
+            .map_err(ImagingError::Failed);
+        let _ = reply.send(answer);
     }
 
     /// One element of the connected device while an exposure is in flight:
@@ -1879,7 +1990,7 @@ impl IndiCamera {
                 neutral_rest: VecDeque::new(),
                 applying: None,
                 exposing: None,
-                set_temp_c: None,
+                kept: HashMap::new(),
             }
             .run(),
         );
