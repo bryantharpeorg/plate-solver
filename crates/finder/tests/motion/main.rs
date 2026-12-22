@@ -22,6 +22,7 @@ mod imaging_plan_kept;
 mod imaging_plan_stop_first;
 mod imaging_run;
 mod imaging_run_centring;
+mod imaging_run_go_back;
 mod imaging_run_stack;
 mod imaging_track;
 mod model;

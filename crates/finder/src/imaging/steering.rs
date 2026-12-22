@@ -274,6 +274,8 @@ struct State {
     session: Option<Weak<Session>>,
     span_s: Option<f64>,
     dropped_not_steady: u64,
+    /// A run a push took off its target holds its stack's exposures (096).
+    held_back: bool,
 }
 
 impl State {
@@ -396,6 +398,13 @@ impl Steering {
         let session = {
             let mut state = self.state.lock().expect("steering state");
             state.paused = None;
+            // Held by the run: a wait for Track, whatever Track does meanwhile.
+            if state.held_back {
+                state.waiting = true;
+                state.steady = false;
+                state.pause = Some("waiting_for_track");
+                return true;
+            }
             if !state.taken.back().is_some_and(|taken| taken.with_track) {
                 return false;
             }
@@ -441,10 +450,16 @@ impl Steering {
             let mut state = self.state.lock().expect("steering state");
             state.holds += 1;
             state.dropped_not_steady = 0;
+            state.held_back = false;
         }
         Hold {
             steering: self.clone(),
         }
+    }
+
+    /// Start no exposure until told to, or until this stack ends (096 FR-005).
+    pub fn hold_exposures(&self, hold: bool) {
+        self.state.lock().expect("steering state").held_back = hold;
     }
 
     /// In the gap, before every exposure. Remember only when the answer is ready.
@@ -704,6 +719,7 @@ impl Steering {
             state.pause = None;
             state.paused = None;
             state.span_s = None;
+            state.held_back = false;
             state.tracker.take()
         };
         if let Some(tracker) = tracker.and_then(|weak| weak.upgrade()) {

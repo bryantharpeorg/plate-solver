@@ -1,7 +1,8 @@
 //! The imaging run (037): one procedure from a chosen target to a saved stack, carried
 //! through five parts the console hands it. It moves the mount only by asking its mount
 //! part for Track, and asks nothing of the mount when it ends, but a Stop when it is
-//! stopped while it still slews.
+//! stopped while it still slews, or slews back after a push by hand at the end of the
+//! time it has for that (096).
 
 pub mod console;
 pub mod script;
@@ -35,7 +36,7 @@ pub const MAX_DURATION_S: f64 = 43_200.0;
 pub const MAX_SUBS: u32 = 100_000;
 
 /// The state words, in the order a run can pass through them.
-pub const STATES: [&str; 10] = [
+pub const STATES: [&str; 11] = [
     "slewing",
     "tracking",
     "first_frame",
@@ -45,6 +46,7 @@ pub const STATES: [&str; 10] = [
     "centring",
     "stacking",
     "paused_by_tracker",
+    "going_back",
     "ended",
 ];
 /// The ending reasons.
@@ -107,7 +109,7 @@ pub enum Ending {
     /// With the words Track or GoTo gave.
     MountFailed(String),
     TargetChanged,
-    /// 038's Track view shows a push by hand that settled or lasted.
+    /// The run ended before it was back from a push by hand (096).
     PushedAway,
     CameraFailed(String),
     SolverUnavailable(String),
@@ -169,7 +171,7 @@ impl Ending {
             Self::LinkLost => "Ended: the mount or the scope link stopped answering. Check the scope node and the mount's cable, then start again.".into(),
             Self::MountFailed(words) => format!("Ended: Track ended and the run with it: {words}. Check the mount, then start again."),
             Self::TargetChanged => "Ended: the target was changed. Start a new imaging run for the new target.".into(),
-            Self::PushedAway => format!("Ended: the telescope was pushed away from {name}. Track follows where it is left. Start a new imaging run to go back to {name}."),
+            Self::PushedAway => format!("Ended: the telescope was pushed away from {name}, and the run ended before it was back on it. Start a new imaging run to go back to {name}."),
             Self::CameraFailed(words) => format!("Ended: the imaging camera failed: {words}."),
             Self::SolverUnavailable(words) => format!("Ended: the imaging solver cannot run: {words}."),
             Self::SolverFailing(words) => format!("Ended: 3 imaging frames in a row could not be solved: {words}. Check for cloud, dew and focus."),
@@ -241,6 +243,9 @@ pub enum MountState {
     /// A Track fault pauses an existing stack; earlier run steps still end.
     /// `words` holds the Track sentence and advice, without the stacked count.
     Paused { reason: String, words: String },
+    /// A push by hand took Track off the target, until the run's own re-point (096).
+    /// `still` says that the telescope has been still long enough to go back.
+    Pushed { still: bool },
     /// The motion is over, and why.
     Ended(Ending),
 }
@@ -250,6 +255,7 @@ impl MountState {
     fn ending(self) -> Option<Ending> {
         match self {
             Self::Ended(ending) => Some(ending),
+            Self::Pushed { .. } => Some(Ending::PushedAway),
             Self::Paused { reason, .. } => Some(match reason.as_str() {
                 "link_lost" | "halted by a lost link" => Ending::LinkLost,
                 _ => Ending::MountFailed(reason),
@@ -418,12 +424,17 @@ pub trait StackSteps: Send + Sync {
     fn progress(&self) -> StackProgress;
     /// Stop taking subs and save the stack; with `keep_subs` false, then remove the subs.
     fn stop(&self, keep_subs: bool) -> StepFuture<'_, Result<(), Failure>>;
+    /// Start no exposure until `resume`: a push took the run off its target (096).
+    fn pause(&self) {}
+    /// Take exposures again.
+    fn resume(&self) {}
 }
 
 /// The five parts. The five traits and this struct are complete from US12: no later
 /// story or spec adds a method or a field, because the script implements them all, but
-/// `MountSteps::centre` (057), whose default makes no step, and `SolveSteps::idle_limit`
-/// (093), whose default is `CENTRE_IDLE`.
+/// `MountSteps::centre` (057), whose default makes no step, `SolveSteps::idle_limit`
+/// (093), whose default is `CENTRE_IDLE`, and `StackSteps::pause` and `resume` (096),
+/// whose defaults do nothing.
 #[derive(Clone)]
 pub struct Steps {
     pub mount: Arc<dyn MountSteps>,
@@ -561,8 +572,19 @@ pub enum Warning {
     StackUnclean(String),
     SubsKept,
     RecordUnsaved(String),
-    OffCentre { offset_arcsec: f64, measured: bool },
+    OffCentre {
+        offset_arcsec: f64,
+        measured: bool,
+    },
     TrackerNotSteady,
+    /// The run went back to its target by itself after a push by hand (096).
+    WentBack,
+    /// Why the way back was refused.
+    NotSentBack(String),
+    /// Track's words when it ended while the run was away from its target.
+    TrackEnded(String),
+    /// The sentence of an ending that came while the run was away from its target.
+    Away(String),
 }
 
 impl Warning {
@@ -595,6 +617,20 @@ impl Warning {
                 format!("{name} is {offset} from the sensor's centre {after}; {steering}.")
             }
             Self::TrackerNotSteady => "The tracker was not steady during the focus check.".into(),
+            Self::WentBack => {
+                format!("The telescope was pushed by hand, and went back to {name} by itself.")
+            }
+            Self::NotSentBack(words) => {
+                format!("The telescope was not sent back to {name}: {words}.")
+            }
+            Self::TrackEnded(words) => words.clone(),
+            Self::Away(sentence) => {
+                let mut words = sentence.trim_start_matches("Ended: ").to_owned();
+                if !words.starts_with(name) {
+                    words[..1].make_ascii_lowercase();
+                }
+                format!("While the telescope was away from {name}: {words}")
+            }
         }
     }
 }
@@ -605,6 +641,18 @@ fn offset_words(offset_arcsec: f64) -> String {
     } else {
         format!("{:.1}′", offset_arcsec / 60.0)
     }
+}
+
+/// What a run that is `going_back` says of its way back.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+enum Going {
+    /// It moves by itself once the telescope is still.
+    #[default]
+    Waits,
+    /// It is going back.
+    Returns,
+    /// Track ended: it cannot go back by itself.
+    Failed,
 }
 
 /// `run` in the imaging view. Absent values and empty warnings are omitted;
@@ -636,6 +684,8 @@ pub struct RunView {
     pub message: String,
     #[serde(skip)]
     tracker_words: Option<String>,
+    #[serde(skip)]
+    going: Going,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -692,6 +742,14 @@ impl RunView {
                     )
                 },
             ),
+            "going_back" => {
+                let stacked = self.subs.stacked;
+                match self.going {
+                    Going::Waits => format!("The telescope was pushed by hand. It goes back to {name} by itself once it has been still for 1 minute. {stacked} stacked so far."),
+                    Going::Returns => format!("Going back to {name} after a push by hand. {stacked} stacked so far."),
+                    Going::Failed => format!("The telescope was pushed by hand and could not go back to {name} by itself. Turn Track on to go back. {stacked} stacked so far."),
+                }
+            }
             "ended" => self
                 .ended
                 .as_ref()
@@ -837,6 +895,7 @@ impl Runner {
             pause_ends_at: None,
             message: String::new(),
             tracker_words: None,
+            going: Going::default(),
             warnings: Vec::new(),
             ended: None,
             folder: None,
@@ -941,6 +1000,29 @@ impl Runner {
     }
 }
 
+/// A run that a push by hand took off its target.
+struct GoBack {
+    /// When the run saw the push.
+    since: Instant,
+    /// Whether the run has asked for its way back, and Track has not failed it since.
+    asked: bool,
+}
+
+/// Why the stack itself is over, when it is.
+fn stack_end(progress: &StackProgress) -> Option<Ending> {
+    if let Some(failure) = &progress.failed {
+        return Some(match failure.clone() {
+            Failure::Stopped => Ending::Stopped,
+            Failure::Camera(words) => Ending::CameraFailed(words),
+            Failure::Save(words) => Ending::SaveFailed(words),
+            Failure::SolverUnavailable(words) => Ending::SolverUnavailable(words),
+            Failure::NotSolved(words) => Ending::SolverFailing(words),
+            failure => Ending::StackFailed(failure.words().into()),
+        });
+    }
+    (!progress.running).then_some(Ending::StackStopped)
+}
+
 struct RunTask {
     steps: Steps,
     clock: Arc<dyn Clock>,
@@ -1039,6 +1121,130 @@ impl RunTask {
         });
     }
 
+    /// The ending of a run that something ends while it is away from its target: a
+    /// stop and a changed target stay as they are; anything else is kept as a warning
+    /// and the push ends the run, so that nothing else moves after a hand.
+    fn away(&self, ending: Ending) -> Ending {
+        if matches!(ending.reason(), "stopped" | "target_changed") {
+            return ending;
+        }
+        if ending != Ending::PushedAway {
+            let sentence = {
+                let inner = self.inner.lock().unwrap();
+                let view = &inner.as_ref().unwrap().view;
+                ending.message(&view.target.name, &view.settings)
+            };
+            self.warn(Warning::Away(sentence));
+        }
+        Ending::PushedAway
+    }
+
+    fn show_going_back(&self, going: Going) -> Result<(), Ending> {
+        self.update(|run| run.view.going = going);
+        self.set_state("going_back")
+            .map_err(|ending| self.away(ending))
+    }
+
+    /// One poll of a run that a push took off its target. `Ok(true)`: still going back.
+    async fn go_back(&self, back: &mut Option<GoBack>) -> Result<bool, Ending> {
+        let state = self.steps.mount.state();
+        if let MountState::Ended(ending) = state {
+            return Err(match back {
+                None => ending,
+                Some(_) => self.away(ending),
+            });
+        }
+        if back.is_none() {
+            if !matches!(state, MountState::Pushed { .. }) {
+                return Ok(false);
+            }
+            if self.stack_started {
+                self.steps.stack.pause();
+            }
+        }
+        // The time to get back starts once, when the push is first seen.
+        let go = back.get_or_insert_with(|| GoBack {
+            since: Instant::now(),
+            asked: false,
+        });
+        if *self.stopped.borrow() || go.since.elapsed() >= GO_BACK_LIMIT {
+            if state == MountState::Slewing {
+                self.steps.mount.stop().await;
+            }
+            return Err(Ending::PushedAway);
+        }
+        let going = match state {
+            MountState::Tracking { steady: true } => {
+                if go.asked {
+                    self.warn(Warning::WentBack);
+                }
+                if self.stack_started {
+                    self.steps.stack.resume();
+                }
+                *back = None;
+                return Ok(false);
+            }
+            // The mount part forgets the push as Track starts, so this asks once for
+            // each push.
+            MountState::Pushed { still: true } => {
+                go.asked = true;
+                self.show_going_back(Going::Returns)?;
+                return match self.steps.mount.repoint().await {
+                    Ok(()) => Ok(true),
+                    Err(Failure::Stopped) => Err(Ending::Stopped),
+                    Err(failure) => {
+                        self.warn(Warning::NotSentBack(failure.words().into()));
+                        Err(Ending::PushedAway)
+                    }
+                };
+            }
+            MountState::Paused { words, .. } => {
+                go.asked = false;
+                self.warn(Warning::TrackEnded(words));
+                Going::Failed
+            }
+            MountState::Slewing => Going::Returns,
+            MountState::Tracking { .. } if go.asked => Going::Returns,
+            _ => Going::Waits,
+        };
+        self.show_going_back(going)?;
+        Ok(true)
+    }
+
+    /// Until the next poll, or the run's stop.
+    async fn next_poll(&self) {
+        let mut stopped = self.stopped.clone();
+        tokio::select! {
+            biased;
+            _ = stopped.wait_for(|stop| *stop) => {},
+            _ = time::sleep(POLL) => {},
+        }
+    }
+
+    /// A push by hand before the stack: give up what is under way, then wait until the
+    /// run is back on its target.
+    async fn return_before_stack(&mut self) -> Result<(), Ending> {
+        if self.abandoned_check || self.focus_paused {
+            self.steps.focus.close_aid().await;
+        }
+        self.abandoned_check = false;
+        self.focus_paused = false;
+        self.update(|run| run.view.pause_ends_at = None);
+        // The push is already seen: what ends the run from here ends it as a push.
+        let mut back = Some(GoBack {
+            since: Instant::now(),
+            asked: false,
+        });
+        self.steps
+            .camera
+            .hold()
+            .map_err(|words| self.away(Ending::CameraFailed(words)))?;
+        while self.go_back(&mut back).await? {
+            self.next_poll().await;
+        }
+        Ok(())
+    }
+
     /// Poll the mount even while a part's future is held. Callers put the part
     /// call inside an async block so stop and motion endings are checked first.
     async fn guarded<T>(&self, step: impl Future<Output = T>) -> Result<T, Ending> {
@@ -1071,7 +1277,9 @@ impl RunTask {
                 return Err(Ending::RunStopped);
             }
             match self.steps.mount.state() {
-                state @ (MountState::Ended(_) | MountState::Paused { .. }) => {
+                state @ (MountState::Ended(_)
+                | MountState::Paused { .. }
+                | MountState::Pushed { .. }) => {
                     return Err(state.ending().expect("mount ending"));
                 }
                 MountState::Tracking { steady: true } => {
@@ -1256,6 +1464,27 @@ impl RunTask {
     }
 
     async fn procedure(&mut self) -> Result<(), Ending> {
+        let target = self
+            .inner
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .view
+            .target
+            .clone();
+        // A push before the stack takes the run back, and then to its first step again.
+        while let Err(ending) = self.before_stack(&target).await {
+            if ending != Ending::PushedAway {
+                return Err(ending);
+            }
+            self.return_before_stack().await?;
+        }
+        self.stack_on(&target).await
+    }
+
+    /// Every step from the slew to a centred target.
+    async fn before_stack(&mut self, target: &RunTarget) -> Result<(), Ending> {
         self.steady(Some(("slewing", "tracking"))).await?;
         self.set_state("first_frame")?;
         self.frame().await?;
@@ -1267,15 +1496,6 @@ impl RunTask {
         self.steps.camera.hold().map_err(Ending::CameraFailed)?;
 
         self.set_state("solving")?;
-        let target = self
-            .inner
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .view
-            .target
-            .clone();
         let mut failures = 0;
         let mut tries = 0;
         let mut idle = 0;
@@ -1285,7 +1505,7 @@ impl RunTask {
         loop {
             let frame = self.frame().await?;
             let centre = match self
-                .guarded(async { self.steps.solver.solve(&frame, &target).await })
+                .guarded(async { self.steps.solver.solve(&frame, target).await })
                 .await?
             {
                 Ok(centre) => centre,
@@ -1327,6 +1547,9 @@ impl RunTask {
                 blank = 0;
                 self.update(|run| run.view.centring.as_mut().unwrap().tries = tries);
                 self.set_state("centring")?;
+                // No move of the run's own until Track is steady, so that a push in
+                // its first 10 s is seen before the telescope moves (096).
+                self.steady(None).await?;
                 // Complete the Track off/on hand-over before acting on a stop.
                 // frame() checks it again before asking for another exposure.
                 match self.steps.mount.repoint().await {
@@ -1337,6 +1560,10 @@ impl RunTask {
                 continue;
             }
             if !centre.aim_moved && !doubted && tries < CENTRE_TRIES {
+                if self.steps.mount.state() != (MountState::Tracking { steady: true }) {
+                    self.set_state("centring")?;
+                }
+                self.steady(None).await?;
                 match self.steps.mount.centre().await {
                     Ok(true) => {
                         tries += 1;
@@ -1382,9 +1609,14 @@ impl RunTask {
             });
         }
 
+        Ok(())
+    }
+
+    /// Stack on the centred target until the run ends.
+    async fn stack_on(&mut self, target: &RunTarget) -> Result<(), Ending> {
         self.set_state("stacking")?;
         self.steps.camera.release();
-        let folder = match self.steps.stack.start(&target).await {
+        let folder = match self.steps.stack.start(target).await {
             Ok(folder) => folder,
             Err(Failure::Stopped) => return Err(Ending::Stopped),
             Err(Failure::Camera(words)) => return Err(Ending::CameraFailed(words)),
@@ -1419,8 +1651,19 @@ impl RunTask {
         let mut quiet = Duration::ZERO;
         let mut stacked = 0;
         let mut dropped = BTreeMap::<String, u64>::new();
+        let mut back = None;
         loop {
             let progress = self.read_stack_counts();
+            // While a push has the run away, only the stack's own end counts: the
+            // run's limits wait until it is back.
+            if self.go_back(&mut back).await? {
+                if let Some(ending) = stack_end(&progress) {
+                    return Err(self.away(ending));
+                }
+                previous_poll = Instant::now();
+                self.next_poll().await;
+                continue;
+            }
             // Actual endings still take precedence over a simultaneous stop.
             let tracker_words = match self.steps.mount.state() {
                 MountState::Ended(ending) => return Err(ending),
@@ -1436,18 +1679,8 @@ impl RunTask {
             if *stopped.borrow() {
                 return Err(Ending::RunStopped);
             }
-            if let Some(failure) = progress.failed {
-                return Err(match failure {
-                    Failure::Stopped => Ending::Stopped,
-                    Failure::Camera(words) => Ending::CameraFailed(words),
-                    Failure::Save(words) => Ending::SaveFailed(words),
-                    Failure::SolverUnavailable(words) => Ending::SolverUnavailable(words),
-                    Failure::NotSolved(words) => Ending::SolverFailing(words),
-                    failure => Ending::StackFailed(failure.words().into()),
-                });
-            }
-            if !progress.running {
-                return Err(Ending::StackStopped);
+            if let Some(ending) = stack_end(&progress) {
+                return Err(ending);
             }
             if settings
                 .subs
@@ -1591,6 +1824,8 @@ pub const CENTRE_TRIES: u32 = 3;
 /// that gave it none (093 FR-005). This is the default: the observing session's
 /// `centre_idle` sets the limit a run reads after each solve (093 FR-008, FR-009).
 pub const CENTRE_IDLE: u32 = 4;
+/// How long a run has to get back to its target after a push by hand it saw (096).
+pub const GO_BACK_LIMIT: Duration = Duration::from_secs(600);
 /// How long a focus pause may last.
 pub const FOCUS_PAUSE_LIMIT: Duration = Duration::from_secs(900);
 /// Stacking time with a failed sub and none stacked that ends a run.

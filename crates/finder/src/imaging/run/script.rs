@@ -421,4 +421,12 @@ impl StackSteps for Script {
             }
         })
     }
+
+    fn pause(&self) {
+        self.called("stack.pause");
+    }
+
+    fn resume(&self) {
+        self.called("stack.resume");
+    }
 }

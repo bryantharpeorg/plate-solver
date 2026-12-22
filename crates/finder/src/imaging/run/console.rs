@@ -24,7 +24,8 @@ use crate::{
         Lease,
     },
     model::separation,
-    session::track_words,
+    pushto::LIVE_MAX_AGE_S,
+    session::{track_words, PointingSource},
     targets, AppState,
 };
 
@@ -35,8 +36,10 @@ pub const CENTRE_FLOOR_ARCSEC: f64 = 90.0;
 /// Polls a re-centre waits, at most, after its own Track off, for the finder
 /// camera's next live pointing: 5 s at `POLL`.
 pub const FRESH_POLLS: u32 = 20;
-/// How long 038's push may read `moving` before it ends a run.
+/// How long 038's push may read `moving` before it takes a run off its target.
 pub const PUSH_GRACE: Duration = Duration::from_secs(10);
+/// How long Track has to hold the place a push left before the run goes back (096).
+pub const GO_BACK_STILL: Duration = Duration::from_secs(60);
 /// Share of the shorter side within which an uncentred target may still be stacked.
 pub const CENTRE_NEAR_SHARE: f64 = 0.25;
 /// The name a run holds the imaging camera's lease under.
@@ -67,6 +70,8 @@ pub fn mount(state: &AppState) -> Arc<dyn MountSteps> {
             by: By::Page,
             repointing: false,
             moving_since: None,
+            followed: false,
+            held_since: None,
         }),
     })
 }
@@ -107,6 +112,20 @@ struct Motion {
     by: By,
     repointing: bool,
     moving_since: Option<Instant>,
+    /// Track has followed a push: the telescope is away from the target, whatever the
+    /// push view says next, until the run's own `point` or `repoint` starts Track.
+    followed: bool,
+    /// Since when, with the telescope away, Track has tracked and seen no push move.
+    held_since: Option<Instant>,
+}
+
+impl Motion {
+    /// Track has started for the run's target: an earlier push is over.
+    fn forget_push(&mut self) {
+        self.moving_since = None;
+        self.followed = false;
+        self.held_since = None;
+    }
 }
 
 struct ConsoleMount {
@@ -169,7 +188,7 @@ impl MountSteps for ConsoleMount {
             memory.by = by;
             // Keep the id read before Track was asked, even if the session changed.
             memory.target = Some(target.id.clone());
-            memory.moving_since = None;
+            memory.forget_push();
             Ok(())
         })
     }
@@ -200,21 +219,44 @@ impl MountSteps for ConsoleMount {
             .as_ref()
             .map(|push| serde_json::to_value(push).expect("push view"));
         let push = push.as_ref().and_then(|push| push["state"].as_str());
-        if push.is_none() {
+        // A Track that is off shows no push; a move seen just before is kept, for the
+        // minimum altitude below.
+        if push.is_none() && track.state != "off" {
             memory.moving_since = None;
         }
         if !memory.repointing {
-            match push {
-                Some("following") => return MountState::Ended(Ending::PushedAway),
-                Some("moving") => {
-                    let since = memory.moving_since.get_or_insert_with(Instant::now);
-                    return if since.elapsed() >= PUSH_GRACE {
-                        MountState::Ended(Ending::PushedAway)
-                    } else {
-                        MountState::Tracking { steady: false }
-                    };
+            let moving = push == Some("moving");
+            let lasted = moving
+                && memory
+                    .moving_since
+                    .get_or_insert_with(Instant::now)
+                    .elapsed()
+                    >= PUSH_GRACE;
+            memory.followed |= push == Some("following");
+            if track.state != "off" && (memory.followed || lasted) {
+                if moving || track.state != "tracking" {
+                    memory.held_since = None;
+                } else {
+                    memory.held_since.get_or_insert_with(Instant::now);
                 }
-                _ => {}
+                let held = memory
+                    .held_since
+                    .is_some_and(|since| since.elapsed() >= GO_BACK_STILL);
+                drop(memory);
+                let still = held
+                    && self
+                        .state
+                        .session()
+                        .steered()
+                        .is_some_and(|tracker| tracker.steady())
+                    && view.pointing.as_ref().is_some_and(|pointing| {
+                        pointing.source == PointingSource::Live
+                            && now - pointing.time <= LIVE_MAX_AGE_S
+                    });
+                return MountState::Pushed { still };
+            }
+            if moving {
+                return MountState::Tracking { steady: false };
             }
         }
         match track.state {
@@ -229,6 +271,10 @@ impl MountSteps for ConsoleMount {
                     Some("too_low") => Ending::TooLow,
                     _ => Ending::MountFailed(reason.unwrap_or("tracking ended").into()),
                 };
+                // A tube tipped too low by hand is a push first: a plan moves nothing.
+                if ending == Ending::TooLow && (memory.followed || memory.moving_since.is_some()) {
+                    return MountState::Ended(Ending::PushedAway);
+                }
                 if matches!(ending, Ending::LinkLost | Ending::MountFailed(_)) {
                     let reason = reason.unwrap_or("tracking ended");
                     let (why, advice) = track_words(reason, track.ended_detail.as_deref());
@@ -324,7 +370,9 @@ impl MountSteps for ConsoleMount {
                 api::halt(&self.state).await;
                 return Err(Failure::Stopped);
             }
-            asked.map_err(|error| Failure::Mount(error.message))
+            asked.map_err(|error| Failure::Mount(error.message))?;
+            self.memory.lock().unwrap().forget_push();
+            Ok(())
         })
     }
 
@@ -817,6 +865,21 @@ impl StackSteps for ConsoleStack {
             }
             Ok(())
         })
+    }
+
+    fn pause(&self) {
+        self.hold_exposures(true);
+    }
+
+    fn resume(&self) {
+        self.hold_exposures(false);
+    }
+}
+
+impl ConsoleStack {
+    fn hold_exposures(&self, hold: bool) {
+        let imaging = self.state.imaging().expect("console imaging part");
+        imaging.steering().hold_exposures(hold);
     }
 }
 
