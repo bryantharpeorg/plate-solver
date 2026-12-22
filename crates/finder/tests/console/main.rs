@@ -48,6 +48,7 @@ mod imaging_lease;
 mod imaging_plan_docs;
 mod imaging_plan_endings;
 mod imaging_plan_failing;
+mod imaging_plan_mosaic;
 mod imaging_plan_push;
 mod imaging_plan_restart;
 mod imaging_plan_rule;

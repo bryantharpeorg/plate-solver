@@ -640,17 +640,35 @@ impl Relation {
     /// unreadable or of another format is left as it is, and none is made. A
     /// failed write is printed to standard error as `save` prints it.
     fn in_the_file(&self, change: impl FnOnce(&mut Stored)) {
-        let Some(mut stored) = std::fs::read(&self.path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
-            .filter(|stored| stored.format == FORMAT)
-        else {
+        let Some(mut stored) = self.read_file() else {
             return;
         };
         change(&mut stored);
         if let Err(error) = save(&self.path, &stored) {
             eprintln!("could not save the imaging relation: {error}");
         }
+    }
+
+    /// The file as it stands, whatever camera it names; `None` when it is
+    /// missing, unreadable or of another format.
+    fn read_file(&self) -> Option<Stored> {
+        std::fs::read(&self.path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
+            .filter(|stored| stored.format == FORMAT)
+    }
+
+    /// The sensor's shorter side on the sky in arcseconds, its pixels times the
+    /// kept scale (095 FR-003); `None` with no scale kept. With no camera
+    /// described, the sensor and scale are those last kept in the file.
+    pub fn shorter_side_arcsec(&self) -> Option<f64> {
+        let (camera, scale) = match &self.camera {
+            Some(camera) => (camera.clone(), self.scale),
+            None => self
+                .read_file()
+                .map(|stored| (stored.camera, stored.scale))?,
+        };
+        Some(f64::from(camera.width.min(camera.height)) * scale?.arcsec_per_px)
     }
 
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
