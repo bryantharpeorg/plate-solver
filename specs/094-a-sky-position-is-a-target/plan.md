@@ -168,14 +168,14 @@ failing landed test that no approval names is an escalation with its exact outpu
 
 ## Builders
 
-No story carries a `persona:` line: the builder is the owner's choice, named before dispatch.
+No story carries a `persona:` line: the default builder builds all three.
 
 ## Prerequisites before this spec is flipped to `ready`
 
 1. The owner answers D1 to D5 and owner approvals 1 to 6: met on 2026-12-22, each as recommended.
-2. Cynical review with no blocker or major finding left.
+2. Cynical review with no blocker or major finding left: met on 2026-12-21.
 3. Every spec in `depends_on_landed` has landed: met at 76ef5bb9.
-4. A check of every `path:line` against `main` at the flip.
+4. A check of every `path:line` against `main` at the flip: `main` is still 76ef5bb9, where they were read.
 
 ## Outside the factory
 

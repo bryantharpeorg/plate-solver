@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["060-goto-and-track-follow-a-planet", "063-console-pages-share-a-frame", "069-observe-shows-one-target-first", "070-image-holds-the-run-first", "077-imaging-plan-runs-the-night", "079-image-holds-the-imaging-plan", "092-imaging-plan-safety-and-endings", "093-reversal-and-doubted-aim"]
 ---
 <!--
@@ -9,8 +9,8 @@ places", then "start drafting the sky position spec now as well"). It came out o
 research: panel 3 of a mosaic of M42 is a place with no catalog entry, so today nothing can go
 there. Read against `main` at 76ef5bb9; every `path:line` here was read there. Nothing was built
 or run. Folded the same day with cynical review round 1. The owner answered
-D1 to D5 and approvals 1 to 6 on 2026-12-22, each as recommended. No story carries a `persona:` line:
-the builder is the owner's choice.
+D1 to D5 and approvals 1 to 6 on 2026-12-22, each as recommended. The owner flipped it to
+`ready` the same day. No story carries a `persona:` line: the default builder builds all three.
 -->
 # Feature Specification: A Sky Position Is a Target
 
@@ -18,7 +18,7 @@ the builder is the owner's choice.
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner's asks of 2026-12-21, quoted above.
 
