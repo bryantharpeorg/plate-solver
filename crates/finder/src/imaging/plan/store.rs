@@ -5,13 +5,14 @@ use std::{
     fs::{self, OpenOptions},
     io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::{
+    mosaic::{Mosaic, Panel},
     Alert, Ended, Item, NextView, NightView, PlanItem, PlanSteps, RestOutcome, Share, State,
 };
 
@@ -79,6 +80,15 @@ struct SavedItem {
     failures: u64,
     last_start: Option<u64>,
     failed_at: Option<u64>,
+    /// The panel of one of the record's mosaics that this item is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    panel: Option<SavedPanel>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SavedPanel {
+    mosaic: usize,
+    number: u32,
 }
 
 impl SavedItem {
@@ -98,21 +108,36 @@ impl SavedItem {
             failures: view.failures,
             last_start: item.progress.last_start,
             failed_at: item.progress.failed_at,
+            panel: item.request.panel.as_ref().map(|panel| SavedPanel {
+                mosaic: panel.index,
+                number: panel.number,
+            }),
         }
     }
 
-    fn restore(self) -> io::Result<Item> {
+    fn restore(self, mosaics: &[Arc<Mosaic>]) -> io::Result<Item> {
         let share = match (self.duration_s, self.until_set, self.subs) {
             (Some(s), None, None) if (300.0..=43_200.0).contains(&s) => Share::Time(s),
             (None, Some(true), None) => Share::UntilSet,
             (None, None, Some(n)) if (1..=100_000).contains(&n) => Share::Subs(n),
             _ => return Err(invalid("invalid imaging plan share")),
         };
+        let panel = self.panel.map(|saved| {
+            mosaics
+                .get(saved.mosaic)
+                .map(|of| Panel {
+                    of: of.clone(),
+                    index: saved.mosaic,
+                    number: saved.number,
+                })
+                .ok_or_else(|| invalid("invalid imaging plan panel"))
+        });
         let mut item = Item::new(PlanItem {
             target: self.target,
             name: self.name,
             share,
             keep_subs: self.keep_subs,
+            panel: panel.transpose()?,
         });
         item.progress.spans = self.spans;
         item.progress.stacked_s = self.stacked_s;
@@ -140,6 +165,9 @@ pub(super) struct Record {
     format: String,
     state: String,
     items: Vec<SavedItem>,
+    /// The request of each mosaic among the items, as the view gives it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mosaics: Vec<Value>,
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
@@ -187,6 +215,10 @@ impl Record {
             format: FORMAT.into(),
             state: state.state.into(),
             items: state.items.iter().map(SavedItem::capture).collect(),
+            mosaics: super::mosaics(&state.items)
+                .iter()
+                .map(|mosaic| mosaic.request())
+                .collect(),
             rest_at_end: state.rest_at_end,
             stop_marked: state.stop_marked,
             stop_rest: state.stop_rest,
@@ -218,12 +250,17 @@ impl Record {
             "ended" => "ended",
             _ => return Err(invalid("unknown imaging plan state")),
         };
+        let mosaics = self
+            .mosaics
+            .iter()
+            .map(restore_mosaic)
+            .collect::<io::Result<Vec<_>>>()?;
         let mut state = State::new(Vec::new());
         state.state = status;
         state.items = self
             .items
             .into_iter()
-            .map(SavedItem::restore)
+            .map(|item| item.restore(&mosaics))
             .collect::<io::Result<_>>()?;
         state.rest_at_end = self.rest_at_end;
         state.stop_marked = self.stop_marked;
@@ -271,6 +308,15 @@ impl Record {
         }
         Ok(state)
     }
+}
+
+/// A mosaic's saved request, read as the plan reads any request.
+fn restore_mosaic(request: &Value) -> io::Result<Arc<Mosaic>> {
+    super::validate(&json!({ "items": [request] }))
+        .ok()
+        .and_then(|items| items.into_iter().next()?.panel)
+        .map(|panel| panel.of)
+        .ok_or_else(|| invalid("invalid imaging plan mosaic"))
 }
 
 struct Checkpoint {

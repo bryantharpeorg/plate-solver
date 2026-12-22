@@ -65,14 +65,14 @@ struct ImagingRunContinueArguments {
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
-#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
 struct SetImagingPlanArguments {
     /// The plan's targets, each with its share.
     items: Vec<PlanItemArguments>,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
-#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
 struct PlanItemArguments {
     /// A catalog id, a planet's name or a sky position.
     target: String,
@@ -1750,7 +1750,7 @@ impl Console {
         let result: Result<Value, String> = async {
             let plan = imaging_plan(&self.state)?;
             self.state.limit_move()?;
-            let items = plan::validate(&Value::Object(arguments.clone()))?;
+            let items = plan.validate(&Value::Object(arguments.clone()))?;
             let view = plan.set(items).map_err(|refusal| refusal.message)?;
             Ok(json!({"plan": view}))
         }

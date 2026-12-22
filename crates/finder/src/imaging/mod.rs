@@ -484,6 +484,15 @@ impl Imaging {
             .forget_scale();
     }
 
+    /// The imaging frame's shorter side on the sky in arcminutes, from the
+    /// measured scale: never the typed focal length (095 FR-003).
+    pub(crate) fn frame_shorter_arcmin(&self) -> Option<f64> {
+        let held = self.state.lock().expect("imaging state");
+        held.relation
+            .shorter_side_arcsec()
+            .map(|arcsec| arcsec / 60.0)
+    }
+
     /// Read the focus record and aim readings as saved, without exposing private
     /// parts or holding an imaging guard while reading the files.
     pub(crate) fn checklist_reads(&self) -> ChecklistReads {
