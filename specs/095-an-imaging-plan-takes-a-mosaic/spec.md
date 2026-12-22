@@ -109,8 +109,9 @@ trio is written for each recommendation.
    bad night costs up to 5 minutes a panel. That is how the plan treats every run today (077 FR-025),
    and this spec does not change it. (b) Check only at the first panel. **Recommendation: (a).**
    **Open.** The owner asked on 2026-12-22 for something in between: "Why not check and if not good
-   then notify me". (a) does that for an observer with the console open. An alert that reaches a
-   phone with the console closed is not in this spec; it is for a later one on phone alerts.
+   then ntfy me". The check and the alert are (a). Sending the alert to a phone through ntfy is spec
+   078's, for every alert the plan records (077 § Clarifications), and 078 is not drafted: it waits
+   for the one-night ntfy trial. Until it lands the alert is on the Image page and in MCP only.
 7. **D7: joining the panels.** (a) **By hand in Siril now**, and by the console in a later spec
    after 080 has landed. (b) Wait and build both together. **Recommendation: (a)**: whether Siril
    takes the console's stacks as they are is untested, and the first mosaic will show it.
