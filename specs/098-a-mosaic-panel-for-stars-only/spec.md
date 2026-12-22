@@ -8,7 +8,8 @@ seems like it'll look weird in the image. Shouldn't we have some base data for r
 be there in the skipped panels", then "yes, draft the stars only panel spec"). Read against `main` at
 61c30dee, with 095's US1, US2 and US4 landed, and against the open pull requests of its US3 and US5.
 Nothing was built or run. Folded the same day with review
-round 1 (1 blocker, 3 major, 4 minor, all taken). No story carries a `persona:` line: it takes the default builder.
+round 1 (1 blocker, 3 major, 4 minor, all taken). The owner
+answered D1 (b) and D2 (a) the same day, folded here. No story carries a `persona:` line: it takes the default builder.
 -->
 # Feature Specification: A Mosaic Panel for Stars Only
 
@@ -50,14 +51,13 @@ thing over MCP with `stars_only`, a list of panel numbers.
   `step_arcmin` leaves more.
 - **Why not half?** Half is the least a panel can take today, and half of 20 minutes is still 10
   (`crates/finder/src/imaging/plan/mosaic.rs:178-184`).
-- **Why 5 minutes?** It is the shortest time the plan gives a target
-  (`crates/finder/src/imaging/plan.rs:80`), and at a 10 s exposure it is up to 30 subs. Grain goes as
-  one over the square root of the time, so 5 minutes against 20 is twice as grainy, much
-  less where neighbouring panels overlap it. This is a calculation, not a measurement.
+- **Why at least 5 minutes?** It is the shortest time the plan gives a target
+  (`crates/finder/src/imaging/plan.rs:80`), so a quarter of a share under 20 minutes is raised to it.
+  Grain goes as one over the square root of the time, so a quarter is twice as grainy, much less where neighbouring panels overlap it. This is a calculation, not a measurement.
 - **What it saves.** The plan allows 4 minutes to set up each run. At 20 minutes a panel a full panel
-  takes about 24 minutes of the night, a half one 14 and a stars only one 9. Longer panels save more.
+  takes about 24 minutes of the night, a half one 14 and a stars only one 9; at an hour a panel, 64, 34 and 19.
 - **A fault this would meet.** The plan calls a time share done when less than 5 minutes of it is left
-  (`crates/finder/src/imaging/plan/rule.rs:181-187`). For a share of 5 minutes that is true after the
+  (`crates/finder/src/imaging/plan/rule.rs:181-187`). For a share of 5 minutes, a quarter of 20, that is true after the
   first second of stacking, so a run cut off by a fault or a restart would leave the panel with
   almost nothing and marked done. It is so today for any target of 5 minutes, and for half of a 10 minute
   panel. FR-003 mends it: a share is not done until at least half of its
@@ -66,15 +66,16 @@ thing over MCP with `stars_only`, a list of panel numbers.
 
 ## Owner decisions
 
-Two. The owner asked for this draft after seeing (a) for both. They were told then that a panel left out
-is blank; the figures above correct that, and the owner answers both with them in hand.
+Two, answered by the owner on 2026-12-22 with the figures above in hand. The trio is written for them.
 
 1. **D1: how long.** (a) **Always 5 minutes**, whatever the other panels take, also when their share
    is a count of subs. (b) A quarter of the share. **Recommendation: (a)**: the panel is there to fill
-   the picture, which needs no more on a night of long panels.
+   the picture, which needs no more on a night of long panels. **Answered (b)**: a quiet panel then
+   keeps the same grain against its neighbours however long they are. A time is at least 5 minutes, the
+   plan's own least; a count of subs is a quarter, rounded up.
 2. **D2: does *left out* stay?** (a) **Yes, as the last press**, and the form says it can
    leave a gap: it suits a panel in the middle, which its neighbours cover, or a picture to be cropped. (b) Remove it.
-   **Recommendation: (a).**
+   **Recommendation: (a). Answered (a).**
 
 ## Owner approvals
 
@@ -102,7 +103,7 @@ checks.
 
 ### User Story 1 - A quiet panel gets just its stars (Priority: P1)
 
-As the observer, I give a panel with nothing much in it 5 minutes, so the picture has no blank there
+As the observer, I give a panel with nothing much in it a quarter of the time, so the picture has no blank there
 and the night goes to the panels that matter.
 
 **Why this priority**: it is the whole feature. **Independent Test**:
@@ -115,9 +116,10 @@ and the night goes to the panels that matter.
 1. **Given** the plan's request check, **When** it reads `M42` as a mosaic of 3 columns, 3 rows and a
    step of 19′ with 1200 seconds, panel 3 half, panel 7 stars only and panel 9 left out, **Then** it
    answers eight items: `M42 19' W 19' N` with 600 seconds, `M42 19' E 19' S` with 300 seconds, the
-   other six with 1200, and none named `M42 19' W 19' S`; and **When** it reads `NGC 7000` as 2
+   other six with 1200, and none named `M42 19' W 19' S`; the same request with 3600 seconds answers
+   `M42 19' E 19' S` with 900, and with 900 seconds answers it with 300; and **When** it reads `NGC 7000` as 2
    columns and 1 row, a step of 19′, 101 subs and panel 2 stars only, **Then** it answers
-   `NGC 7000 9.5' E` with 101 subs and `NGC 7000 9.5' W` with a time of 300 seconds.
+   `NGC 7000 9.5' E` with 101 subs and `NGC 7000 9.5' W` with 26 subs.
 2. **Given** the plan's request check, **When** it reads a 3 by 3 mosaic with a step of 19′ whose `stars_only` is `[10]`,
    `[2,2]`, `7`, or `[2]` beside a `half` or a `leave_out` of `[2]`, **Then** each is refused with
    `half, stars_only and leave_out take panel numbers of the mosaic, each once`; and one of 300
@@ -144,14 +146,14 @@ and the night goes to the panels that matter.
    the seventh panel once, twice, three times and four times, **Then** it is named in turn
    `Panel 7: half the share`, `Panel 7: stars only`, `Panel 7: left out` and `Panel 7: full share`;
    and the form reads
-   `North is up and east is left. Each panel gets the share below. Press one for half of it, again for 5 minutes, mainly for its stars, and again to leave it out, which can leave a gap, mostly at a corner.`
+   `North is up and east is left. Each panel gets the share below. Press one for half of it, again for a quarter, mainly for its stars, and again to leave it out, which can leave a gap, mostly at a corner.`
 8. **Given** that form with the target `M42`, panel 3 half, panel 7 stars only, panel 9 left out, 20
    minutes and `Keep every sub` cleared, **When** *Add target* is pressed on an empty plan, **Then**
    one request is sent with the body
    `{"items":[{"target":"M42","mosaic":{"columns":3,"rows":3,"half":[3],"stars_only":[7],"leave_out":[9]},"duration_s":1200,"keep_subs":false}]}`.
 9. **Given** the MCP tools and the README, **When** they are read, **Then** the schema of
    `set_imaging_plan` describes the mosaic's `stars_only`; and the README's section
-   `## An imaging plan` contains `stars_only`, `always 5 minutes`,
+   `## An imaging plan` contains `stars_only`, `a quarter of the share, at least 5 minutes`,
    `A panel left out can leave a gap in the joined picture`,
    `not done until at least half of its time has been spent` and
    `or all that is left of its time share when that is less`, and no longer says that `leave_out` and
@@ -159,16 +161,16 @@ and the night goes to the panels that matter.
 
 ### Edge Cases
 
-- **A share of 5 minutes a panel**: full and stars only are then the same.
-- **A share in subs shorter than 5 minutes**: a stars only panel then takes longer than a full one.
-  The page does not forbid it.
-- **A stars only panel cut off past its halfway point** is done, with 2.5 to 5 minutes stacked. Its
+- **A share under 20 minutes a panel**: stars only is then 5 minutes, more than a quarter. At 10 minutes
+  it is the same as half, and at 5 the same as full.
+- **A stars only panel cut off past its halfway point** is done, when its share is under 10 minutes; a longer one
+  is done with less than 5 minutes left, as today. Its
   stack may have been lost with the run; the plan names the run in `cut_runs`, as 095 has it.
 - **Cloud or a pause of the tracker** uses up a panel's time, as it does any time share's: the plan
   counts the time since stacking began, not the subs. Five minutes of cloud leave a stars only panel
   done with no stack. It then reads `1 failed run`. A longer panel is more likely to have time left.
-- **Its progress** is shown as any panel's: `7: imaging now, 2 of 5 min`. Once past half its time the
-  plan counts it done, so the page drops the count, as it does in a long panel's last 5 minutes.
+- **Its progress** is shown as any panel's: `7: imaging now, 2 of 5 min`. Once the plan
+  counts it done, past half of a 5 minute share, the page drops the count, as it does in a long panel's last 5 minutes.
 - **Putting an older console back** with such a plan on disk: it does not know `stars_only` and does
   not read the plan's file. Clear the plan first.
 
@@ -180,8 +182,8 @@ and the night goes to the panels that matter.
   appear once across `half`, `stars_only` and `leave_out`, and a wrong one SHALL be refused with
   US1-S2's words. It SHALL be in the mosaic's `request` when it is not empty, and so in the plan's
   view and its file.
-- **FR-002**: A stars only panel's share SHALL be a time of 300 seconds, whether the item's share is a
-  time or a count of subs. Every other rule of the plan SHALL apply to it as to any item.
+- **FR-002**: A stars only panel's share SHALL be a quarter of the item's: of a time, at least 300
+  seconds; of a count of subs, rounded up. Every other rule of the plan SHALL apply to it as to any item.
 - **FR-003**: A time share SHALL be done when what is left of it is less than 300 seconds and less
   than half of it. An item not done SHALL be able to start when its span and the night leave room,
   after the 240 second allowance, for 300 seconds of stacking or for all that is left of its time

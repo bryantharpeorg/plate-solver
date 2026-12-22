@@ -4,8 +4,8 @@
 
 ## Summary
 
-A third list of panel numbers beside 095's `half` and `leave_out`, whose panels take a time share of
-300 seconds. The plan's rule stops calling such a short share done after its first second. The page's
+A third list of panel numbers beside 095's `half` and `leave_out`, whose panels take a quarter of the
+share, a time at least 300 seconds. The plan's rule stops calling such a short share done after its first second. The page's
 map gains one press.
 
 ## Technical Context
@@ -49,8 +49,9 @@ crates/finder/web/src/components/MosaicStarsOnly.test.tsx   new
 
 - `Mosaic` gains `pub stars_only: Vec<u32>`, read by the same `numbers` closure between `half` and
   `leave_out`, which already refuses a number seen before.
-- In `panels()` a number in `stars_only` answers `Share::Time(rule::STRETCH_S)`, before the item's own
-  share is looked at.
+- In `panels()` a number in `stars_only` answers `Share::Time((seconds / 4.0).max(rule::STRETCH_S))` or
+  `Share::Subs(subs.div_ceil(4))`, beside the halving. A time under 1200 seconds is not refused, unlike
+  half's under 600: it is raised to 300.
 - `request()` gives `stars_only` when it is not empty, as it does `half`.
 
 ### `crates/finder/src/imaging/plan/rule.rs`
@@ -95,19 +96,18 @@ Run the new tests first, then the record's `development` checks, then both gates
    as it is, it would contradict FR-003.
 2. **Size.** Estimated at 20 KB, not measured, under the judge's 64 KiB.
 3. **The rule is for every item**, not only for panels: do not pass the rule a mosaic.
-4. **The share is a time even when the item's is in subs.** The page's progress words read each item's
-   own share already.
+4. **The least of 300 seconds is for a time only.** A count of subs has none, as for half.
 5. **`DESIGN.md` and the tour name the presses**: change the words there, do not add a second account.
 
 ## Risks
 
-- That 5 minutes is enough to match a panel to its neighbours when they are joined is not tried yet.
-  Siril joins by the panels' solved positions, which 5 minutes of stars gives; the first mosaic will show it.
+- That a quarter, or 5 minutes, is enough to match a panel to its neighbours when they are joined is not tried yet.
+  Siril joins by the panels' solved positions, which its stars give; the first mosaic will show it.
 
 ## Prerequisites before this spec is flipped to `ready`
 
 1. 095 has landed, all five stories.
-2. The owner approves the four test edits.
+2. The owner answers D1 and D2: met on 2026-12-22, (b) and (a). The owner approves the four test edits.
 3. Every `path:line` is checked again on `main` with 095 landed.
 
 ## Refinement Record
@@ -125,7 +125,7 @@ stories:
     - path: crates/finder/tests/console/imaging_plan_stars_only.rs
       status: new
       disposition: add
-      assertion: 'eight items with panel 3 at 600 s, panel 7 at 300 s, six at 1200 s and none for panel 9; beside 101 subs, a time of 300 s'
+      assertion: 'eight items with panel 3 at 600 s, panel 7 at 300 s, six at 1200 s and none for panel 9; of 3600 s it is 900 s, of 900 s it is 300 s, of 101 subs 26'
       decision: spec.md:US1-S1
     - path: crates/finder/tests/console/imaging_plan_stars_only.rs
       status: new
