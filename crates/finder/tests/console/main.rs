@@ -123,6 +123,7 @@ mod stack_save;
 mod stack_unmeasured;
 mod star_detected;
 mod status;
+mod status_cooler;
 mod status_counts;
 mod status_docs;
 mod status_faults;

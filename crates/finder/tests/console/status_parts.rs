@@ -275,7 +275,7 @@ fn us6_s3_imaging_camera_states_temperature_and_cooler() {
         temp_c: None,
         cooler_on: false,
         set_temp_c: None,
-        cooler_power: None,
+        cooler_not_holding: false,
         ..Default::default()
     };
     assert!(judge(&connected()).row("imaging_camera").is_none());
@@ -325,12 +325,12 @@ fn us6_s3_imaging_camera_states_temperature_and_cooler() {
             Some("ZWO CCD ASI071MC Pro")
         );
     }
-    for (temp_c, cooler_on, set_temp_c, cooler_power, state, words, short) in [
+    for (temp_c, cooler_on, set_temp_c, cooler_not_holding, state, words, short) in [
         (
             18.24,
             false,
             None,
-            None,
+            false,
             State::Up,
             "Ready · 18.2 °C, cooler off",
             None,
@@ -339,52 +339,25 @@ fn us6_s3_imaging_camera_states_temperature_and_cooler() {
             -10.0,
             true,
             Some(-10.0),
-            Some(45.0),
+            false,
             State::Up,
             "Ready · -10.0 °C, cooler on",
             None,
         ),
         (
-            -8.9,
+            -24.2,
             true,
             Some(-10.0),
-            Some(100.0),
+            true,
             State::Look,
-            "Ready · -8.9 °C, cooler on · at full power above its set point",
-            Some("cooler at full power"),
-        ),
-        (
-            -9.0,
-            true,
-            Some(-10.0),
-            Some(100.0),
-            State::Up,
-            "Ready · -9.0 °C, cooler on",
-            None,
-        ),
-        (
-            -8.9,
-            true,
-            Some(-10.0),
-            Some(99.9),
-            State::Up,
-            "Ready · -8.9 °C, cooler on",
-            None,
-        ),
-        (
-            -8.9,
-            true,
-            Some(-10.0),
-            Some(101.0),
-            State::Look,
-            "Ready · -8.9 °C, cooler on · at full power above its set point",
-            Some("cooler at full power"),
+            "Ready · -24.2 °C, cooler on · not holding its set point of -10.0 °C",
+            Some("cooler not holding"),
         ),
         (
             -8.9,
             false,
             Some(-10.0),
-            Some(100.0),
+            true,
             State::Up,
             "Ready · -8.9 °C, cooler off",
             None,
@@ -393,7 +366,7 @@ fn us6_s3_imaging_camera_states_temperature_and_cooler() {
             -8.9,
             true,
             None,
-            Some(100.0),
+            true,
             State::Up,
             "Ready · -8.9 °C, cooler on",
             None,
@@ -404,7 +377,7 @@ fn us6_s3_imaging_camera_states_temperature_and_cooler() {
                 temp_c: Some(temp_c),
                 cooler_on,
                 set_temp_c,
-                cooler_power,
+                cooler_not_holding,
                 ..camera.clone()
             }),
             ..connected()

@@ -5,6 +5,7 @@
 pub mod align;
 pub mod astap;
 pub mod calibration;
+mod cooler;
 pub mod fits;
 pub mod focus;
 pub mod frames;
@@ -325,6 +326,8 @@ struct Held {
     error: Option<String>,
     camera: Option<CameraView>,
     status: Option<StatusView>,
+    /// Outlives a dropped link and a new connection (096 FR-020).
+    cooler: cooler::Watch,
     settings: Option<SettingsView>,
     client: Option<ImagingClient>,
     exposure_ms: f64,
@@ -381,6 +384,7 @@ impl Default for Held {
             error: None,
             camera: None,
             status: None,
+            cooler: cooler::Watch::default(),
             settings: None,
             client: None,
             exposure_ms: DEFAULT_EXPOSURE_MS,
@@ -482,6 +486,13 @@ impl Imaging {
             .expect("imaging state")
             .relation
             .forget_scale();
+    }
+
+    /// Whether the cooler has stopped bringing the sensor to its set point
+    /// (096 FR-020).
+    pub(crate) fn cooler_not_holding(&self) -> bool {
+        let held = self.state.lock().expect("imaging state");
+        held.cooler.not_holding(time::Instant::now())
     }
 
     /// The imaging frame's shorter side on the sky in arcminutes, from the
@@ -1320,7 +1331,16 @@ async fn poll_status(
         }
         result = poll => match result {
             Ok(view) => {
-                held.lock().expect("imaging state").status = Some(view);
+                let mut held = held.lock().expect("imaging state");
+                let cooler_on = held.settings.as_ref().is_some_and(|s| s.cooler_on);
+                held.cooler.note(
+                    time::Instant::now(),
+                    cooler_on,
+                    view.cooler_power,
+                    view.temp_c,
+                    view.set_temp_c,
+                );
+                held.status = Some(view);
                 Some(Phase::Ready(time::Instant::now() + STATUS_PERIOD))
             }
             Err(failure) => {

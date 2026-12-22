@@ -120,7 +120,7 @@ pub struct ImagingFacts {
     pub temp_c: Option<f64>,
     pub cooler_on: bool,
     pub set_temp_c: Option<f64>,
-    pub cooler_power: Option<f64>,
+    pub cooler_not_holding: bool,
     pub frame_bytes: Option<u64>,
     pub exposure_s: Option<f64>,
 }
@@ -490,15 +490,12 @@ fn imaging_camera(camera: &ImagingFacts, node: &NodeFacts) -> Option<Row> {
                 if camera.cooler_on { "on" } else { "off" }
             ));
         }
-        let at_full_power = camera.cooler_on
-            && camera.cooler_power.is_some_and(|power| power >= 100.0)
-            && camera
-                .temp_c
-                .zip(camera.set_temp_c)
-                .is_some_and(|(temp, set)| temp > set + 1.0);
-        if at_full_power {
-            words.push_str(" · at full power above its set point");
-            (State::Look, words, Some("cooler at full power"))
+        let missed_set_point = camera
+            .set_temp_c
+            .filter(|_| camera.cooler_on && camera.cooler_not_holding);
+        if let Some(set) = missed_set_point {
+            words.push_str(&format!(" · not holding its set point of {set:.1} °C"));
+            (State::Look, words, Some("cooler not holding"))
         } else {
             (State::Up, words, None)
         }
@@ -858,7 +855,7 @@ pub async fn read(state: &AppState, viewer: Viewer) -> StatusView {
                 .as_ref()
                 .is_some_and(|settings| settings.cooler_on),
             set_temp_c: view.status.as_ref().and_then(|status| status.set_temp_c),
-            cooler_power: view.status.as_ref().and_then(|status| status.cooler_power),
+            cooler_not_holding: imaging.cooler_not_holding(),
             frame_bytes,
             exposure_s: view
                 .settings

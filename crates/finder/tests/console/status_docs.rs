@@ -41,7 +41,7 @@ fn readmes_and_glossary_say_what_the_status_reads() {
             "| Mount | reset since the scope node started | not answering |",
             "| Finder camera | a setting outside its range | no star frame for its exposure and 5 s |",
             "| Star database | no solve for 30 s, or a field outside 5 % of the database in use's range | never |",
-            "| Imaging camera | its cooler at full power and more than 1 °C above its set point | not answering |",
+            "| Imaging camera | its cooler on, and its reading no nearer for 3 minutes while more than 3 °C above the set point, or that far below it with the cooler drawing power | not answering |",
             "| Imaging solver | none set up | its program or its database not found |",
             "| MCP | its latest request refused | never |",
             "| This device | a round trip of 500 ms or more | never |",
