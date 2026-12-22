@@ -91,7 +91,7 @@ DESIGN.md                                                US4, US5: the block's d
   that takes the state to begin with. `start` keeps its signature. Carrying on takes the ended
   items and resets `failures`, `last_start`, `failed_at` and `spans`, and the state's fail streak,
   retry, alerts and ending by building a new `State` around them.
-- US2: where a run is counted (`crates/finder/src/imaging/plan.rs:612`), a run with `saved_stack`
+- US2: where a run is counted (`crates/finder/src/imaging/plan.rs:614`), a run with `saved_stack`
   adds its id to the item's `saved_runs`. `Record::restore` and `count_unended_run` add the id they
   count to `cut_runs`; the file already holds it as `Current.run`, empty in an older file, and an
   empty id is not added.
@@ -110,7 +110,7 @@ DESIGN.md                                                US4, US5: the block's d
 
 ## What was read and what was not run
 
-Read at 76ef5bb9 with 094's draft: the plan, its rule, store, script and console parts, the plan's
+Read at 76ef5bb9 with 094's draft, and what 094 changed read again at d149fd0c: the plan, its rule, store, script and console parts, the plan's
 routes and MCP tools, the page's plan block, night, progress and words with their tests, and the
 README, glossary and tour. Not run: no build, no test, and nothing under the sky. The overlap
 figures come from a calculation over random frame angles and centring errors.
@@ -154,7 +154,7 @@ failing landed test is an escalation with its exact output.
 6. **The task's old stop flag.** `start` clears it before the new state runs; the shared function
    must do the same for both.
 7. **The browser tests' project.** `image-*.spec.ts` runs on the simulated console already
-   (`crates/finder/web/playwright.config.ts:63`), so the config is not written. Solve a frame in the
+   (`crates/finder/web/playwright.config.ts:93`), so the config is not written. Solve a frame in the
    test itself, as `crates/finder/web/e2e/tools.spec.ts` does, and clear the plan at the end.
 
 ## Risks
@@ -171,26 +171,26 @@ No story carries a `persona:` line: the builder is the owner's choice, named bef
 ## Prerequisites before this spec is flipped to `ready`
 
 1. The owner answers D1 to D7: met on 2026-12-22, each as recommended.
-2. 094 has landed.
-3. Cynical review with no blocker or major finding left.
-4. A check of every `path:line` against `main` at the flip.
+2. 094 has landed: met at d149fd0c.
+3. Cynical review with no blocker or major finding left: met on 2026-12-21.
+4. A check of every `path:line` against `main` at the flip: done at d149fd0c; repeat it if `main` moves.
 
 ## Outside the factory
 
-On the next field night, and possible before any of this is built once 094 has landed: a list of two
+On the next field night, and possible before any of this is built, since 094 has landed: a list of two
 targets, `M42 9.5' E` and `M42 9.5' W`, run as an imaging plan, then joined in Siril by hand. It
 tests the plan under the sky, the spacing and the joining.
 
 ## Refinement Record
 
-Drafted on 2026-12-21 against `main` at 76ef5bb9 with 094's draft on top, and folded the same day
+Re-anchored on 2026-12-22 at d149fd0c, with 094 landed. Drafted on 2026-12-21 against `main` at 76ef5bb9 with 094's draft on top, and folded the same day
 with cynical review round 1; nothing built or run. Each
 existing file a story writes names the landed or earlier story that last wrote it. US2 and US4 build
 side by side and share no file; so do US3 and US5.
 
 ```yaml
 version: 1
-reviewed_revision: 76ef5bb981c1bccdfd20b0b5468ed986c876d4c2
+reviewed_revision: d149fd0c91fca7ef4b49c522ea35d6844d9d6dd7
 stories:
   US1:
     tests:
@@ -264,7 +264,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: crates/finder/src/imaging/plan/store.rs
       other_spec: 077-imaging-plan-runs-the-night
       other_story: US7
@@ -274,7 +274,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US1
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US1 writes it
+      reason: 095 depends_on_landed 094, whose US1 last changed it (bb2ac423)
     - path: crates/finder/src/imaging/routes.rs
       other_spec: 092-imaging-plan-safety-and-endings
       other_story: US2
@@ -284,12 +284,12 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: crates/finder/tests/console/main.rs
       other_spec: 094-a-sky-position-is-a-target
       other_story: US1
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US1 writes it
+      reason: 095 depends_on_landed 094, whose US1 last changed it (bb2ac423)
     - path: crates/finder/src/imaging/relation.rs
       other_spec: 091-optics-reset-keeps-the-focus-record
       other_story: US1
@@ -361,7 +361,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: crates/finder/src/imaging/plan/store.rs
       other_spec: 077-imaging-plan-runs-the-night
       other_story: US7
@@ -376,7 +376,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US1
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US1 writes it
+      reason: 095 depends_on_landed 094, whose US1 last changed it (bb2ac423)
     open_questions: []
   US3:
     tests:
@@ -430,32 +430,32 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: crates/finder/README.md
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: GLOSSARY.md
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: PRODUCT.md
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: docs/console-tour.md
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     - path: crates/finder/tests/mcp/main.rs
       other_spec: 094-a-sky-position-is-a-target
       other_story: US2
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US2 writes it
+      reason: 095 depends_on_landed 094, whose US2 last changed it (d149fd0c)
     open_questions: []
   US4:
     tests:
@@ -521,7 +521,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US3
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US3 writes it
+      reason: 095 depends_on_landed 094, whose US3 last changed it (5535aaaf)
     - path: crates/finder/web/src/planWords.tsx
       other_spec: 079-image-holds-the-imaging-plan
       other_story: US1
@@ -531,7 +531,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US3
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US3 writes it
+      reason: 095 depends_on_landed 094, whose US3 last changed it (5535aaaf)
     - path: DESIGN.md
       other_spec: 093-reversal-and-doubted-aim
       other_story: US3
@@ -611,7 +611,7 @@ stories:
       other_spec: 094-a-sky-position-is-a-target
       other_story: US3
       disposition: merge_order
-      reason: 095 depends_on_landed 094, whose US3 writes it
+      reason: 095 depends_on_landed 094, whose US3 last changed it (5535aaaf)
     - path: crates/finder/web/src/planWords.tsx
       other_spec: 079-image-holds-the-imaging-plan
       other_story: US1

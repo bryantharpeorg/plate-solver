@@ -6,9 +6,9 @@ depends_on_landed: ["070-image-holds-the-run-first", "077-imaging-plan-runs-the-
 Drafted 2026-12-21 by the plate-solver operator session at the owner's ask ("i want to be able to
 register a mosaic run", "yes i intend to have you draft it", then "start drafting the mosaic run
 spec too. i want to understand how i start a mosaic run, where do i go to register it, how do i
-monitor its progress, etc."). It stands on spec 094, a draft that has not landed: a panel is a sky
-position. Read against `main` at 76ef5bb9 with 094's draft on top; every `path:line` was read
-there and is checked again once 094 has landed. Nothing was built or run. Folded the same day
+monitor its progress, etc."). It stands on spec 094, landed 2026-12-22: a panel is a sky
+position. Read against `main` at 76ef5bb9 with 094's draft on top; every `path:line` was checked
+again at d149fd0c, with 094 landed. Nothing was built or run. Folded the same day
 with cynical review round 1 (no blocker, 5 major, 9 minor, all taken). The owner
 answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `persona:` line: the builder is the owner's choice.
 -->
@@ -47,9 +47,9 @@ answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `person
   rests the telescope at dawn. Each panel becomes one of its items: a sky position (094) such as
   `M42 19' W 19' N` with its own share. The rule that chooses the next run does not change, so the
   panels that set first are imaged first.
-- **What the plan lacks at 76ef5bb9.** Its items are catalog ids
-  (`crates/finder/src/imaging/plan.rs:97`); nothing makes a grid; the page would show nine separate
-  rows; and starting an ended plan begins from zero (`crates/finder/src/imaging/plan.rs:852-869`),
+- **What the plan lacks at d149fd0c.** Each item names one target, a sky position included
+  (`crates/finder/src/imaging/plan.rs:98`); nothing makes a grid; the page would show nine separate
+  rows; and starting an ended plan begins from zero (`crates/finder/src/imaging/plan.rs:854-871`),
   so a mosaic that needs a second night would image its first panels again.
 - **Spacing without a camera angle.** On this kind of mount the frame turns on the sky through the
   night, so panels taken hours apart sit at different angles. A grid spaced for a frame that lies
@@ -442,7 +442,7 @@ the mosaic has got.
 
 ## Assumptions
 
-- 094 lands first, and its offsets stay as drafted: canonical text to 0.1′, up to 600′.
+- 094's offsets stay as landed: canonical text to 0.1′, up to 600′.
 - The centring tolerance is the run's own (`crates/finder/src/imaging/run/console.rs:31-34`).
 - The depth figures under Clarifications are calculations with random frame angles and 1.5′ of
   centring error each way, not measurements.
