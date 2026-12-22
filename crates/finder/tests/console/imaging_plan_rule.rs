@@ -315,7 +315,7 @@ fn scenario_19_validates_each_request_in_the_declared_order() {
     refused(json!({"items":[42]}), "each item must be an object");
     refused(
         json!({"items":[{"target":42,"duration_s":3600}]}),
-        "target must be a catalog id or a planet's name",
+        "target must be a catalog id, a planet's name or a sky position",
     );
     for item in [
         json!({"target":"M42","duration_s":3600,"subs":200}),
@@ -530,7 +530,7 @@ fn validation_keeps_typed_aliases_and_planets_and_rejects_wrong_value_kinds() {
     }
     refused(
         json!({"items":[{}]}),
-        "target must be a catalog id or a planet's name",
+        "target must be a catalog id, a planet's name or a sky position",
     );
     for value in [Value::Null, json!(true), json!("300")] {
         refused(
