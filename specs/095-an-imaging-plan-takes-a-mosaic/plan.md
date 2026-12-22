@@ -170,7 +170,7 @@ No story carries a `persona:` line: the builder is the owner's choice, named bef
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers D1 to D7.
+1. The owner answers D1 to D7: D1 to D5 and D7 met on 2026-12-22, each as recommended; D6 is open.
 2. 094 has landed.
 3. Cynical review with no blocker or major finding left.
 4. A check of every `path:line` against `main` at the flip.
