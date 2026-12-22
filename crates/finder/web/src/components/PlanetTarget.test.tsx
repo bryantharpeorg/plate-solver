@@ -48,7 +48,7 @@ describe("a planet as the session's target", () => {
     const close = vi.fn();
     render(<Sheet close={close} />);
     expect(screen.getByRole("status").textContent).toBe(
-      "Search by name, NGC, IC or Messier number, or a planet's name.",
+      "Search by name, NGC, IC or Messier number, a planet's name, or a sky position such as 05h33m -05d03m.",
     );
     fireEvent.change(screen.getByRole("searchbox", { name: "Search catalog" }), {
       target: { value: "jup" },
