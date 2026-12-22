@@ -18,7 +18,7 @@ rest on reading alone.
 
 **Input**: Two field nights left five things to change. **A bump**: the telescope was bumped during an
 imaging run, Track followed the push, the run ended, and a GoTo a few minutes later worked. The owner
-wants an imaging run to go back to its target by itself (US1). And **four faults**: the dark test
+wants an imaging run to go back to its target by itself (US1), and the page to say so (US6). And **four faults**: the dark test
 refused capped darks, because it takes the sensor's own noise for light (US2); three readings are too
 few for a focus record that judges the whole night (US3); the console showed `Ready` while the sensor
 read 14 °C from its set point and did not move (US4); and a GoTo gave up 30 s after settling, about 10 s
@@ -41,14 +41,22 @@ before the frames solved again (US5).
   starts takes the run back to the target and then to its first step again.
 - Q: What is a push here? → A: What Track calls one: more than 5′ (038), seen as following, or as moving
   for 10 s, as the run reads it today. Track corrects anything smaller, and the run never notices.
-- Q: How does the run know that the telescope is still? → A: Track has followed the place it was left at for
-  60 s, and the finder camera solved within the last 5 s. Track itself starts over at a new push.
+- Q: How does the run know that the telescope is still? → A: Track has held the place it was left at for 60 s
+  with no move that Track calls a push, Track is steady, and the finder camera solved within the last 5 s.
+- Q: When is it back? → A: When Track is steady on the target after the run's own GoTo. A push that ends near
+  the place Track followed is not back, though Track then shows no push. A push undone within Track's 5′,
+  before Track followed it, is.
+- Q: What if the way back fails? → A: The run asks once for each push. With Track off nobody sees a hand on the
+  tube, and a held tube is one thing that makes a GoTo fail. The run then waits for someone to turn Track
+  on, and ends at 10 minutes.
+- Q: What if something else goes wrong while it is away? → A: The run ends `pushed_away` and keeps what went
+  wrong as a warning, so that a plan moves nothing. Only a stop, or a changed target, keeps its own ending.
 - Q: What counts toward the 10 minutes? → A: Everything from the push the run saw until Track tracks the
   target steadily again. Each later push has its own 10 minutes; pushes are not counted.
 - Q: What does an imaging plan do? → A: Nothing new. Its runs go back by themselves. A run that could not
   ends `pushed_away`, and the plan then ends as 092 has it.
-- Q: What if the run is stopped before it is back? → A: It ends `pushed_away`. A plan that stopped it for the
-  night's end then reads a push before its rest and moves nothing, as the owner settled in 092 D3.
+- Q: What if the run itself is stopped before it is back? → A: It ends `pushed_away` too. A plan that stopped it
+  for the night's end then reads a push before its rest and moves nothing, as the owner settled in 092 D3.
 - Q: What is out of scope? → A: The bad-pixel map, a shroud, mosaics (095), phone alerts, a cooler alert
   from the plan, Keep on Start's focus step, Track left on after a single run, and subs too short to solve.
   Each is its own work.
@@ -80,7 +88,8 @@ Landed tests this spec changes. Each keeps its meaning but approval 1, whose pus
 1. **US1**: a push now pauses a run where it ended it.
    - `crates/finder/tests/motion/imaging_run.rs:394`: the run reads `going_back` within 60 s of the push, not
      `ended`; Track still follows. `:411`: under a push that never stops, the run reads `going_back` after 10
-     to 15 s, not `ended`; Track still reads `moving`.
+     to 15 s, not `ended`; Track still reads `moving`. The file's `Rig` (`:31`), its fields and its methods
+     become `pub(super)`, so that the new tests share it.
    - `crates/finder/tests/motion/centre_doubt.rs:225`: a real push while stacking is still read as one: the
      run reads `going_back` within 10 s.
    - `crates/finder/tests/console/imaging_run_words.rs:15` gains the state `going_back`, and `:68` with
@@ -136,7 +145,7 @@ once the telescope is still, and carries on with the same stack.
 minutes later. Under an unattended plan it would have ended the night.
 
 **Independent Test**: `crates/finder/tests/console/imaging_run_go_back.rs` and
-`crates/finder/tests/motion/imaging_run_go_back.rs`, both new.
+`crates/finder/tests/motion/imaging_run_go_back.rs`, both new. US6 holds the page and the safety pages.
 
 **Acceptance Scenarios**:
 
@@ -153,53 +162,61 @@ minutes later. Under an unattended plan it would have ended the night.
    still, the second is still from P + 595 and slews from then on, the third is back at P + 90 and pushed
    again at P + 500, never still, and the fourth's push reads as gone at P + 5 with the mount steady,
    **Then** the first ends between P + 600 and P + 602 with reason `pushed_away`, its stack saved, the
-   mount asked for nothing, and the message `Ended: the telescope was pushed away from M42 and is not back
-   on it. Start a new imaging run to go back to M42.`; the second ends the same way in the same 2 s, with
-   one re-point and then one `mount.stop`; the third ends between P + 1100 and P + 1102; and the fourth is
-   `stacking` by P + 6 with no re-point and no new warning.
-3. **Given** a scripted run of `M42` whose first re-point, at P + 65, is followed by a mount that answers
-   that Track ended for a fault, **When** that lasts, **Then** the run stays `going_back`, asks for a
-   second re-point between P + 125 and P + 127, and for one more each minute until it ends `pushed_away`
-   between P + 600 and P + 602; and **Given** another whose re-point is refused with `the mount is already
-   moving`, **Then** it ends `mount_failed` with those words, as a refused re-centre does.
+   mount asked for nothing, and the message `Ended: the telescope was pushed away from M42, and the run
+   ended before it was back on it. Start a new imaging run to go back to M42.`; the second ends the same
+   way in the same 2 s, with one re-point and then one `mount.stop`; the third ends between P + 1100 and
+   P + 1102; and the fourth is `stacking` by P + 6 with no re-point and no new warning.
+3. **Given** three scripted runs of `M42` that ask for a re-point at P + 65, **When** the first's mount then
+   answers that Track ended with the words `Track ended: failed after 5 corrections. Turn Track on to go
+   on.` for good, the second's the same until it is steady at P + 200, and the third's re-point is refused
+   with `M42 is below the minimum altitude`, **Then** the first asks for no second re-point, keeps those
+   words as a warning, says `The telescope was pushed by hand and could not go back to M42 by itself. Turn
+   Track on to go back. 0 stacked so far.` and ends `pushed_away` between P + 600 and P + 602; the second
+   is `stacking` by P + 201; and the third ends `pushed_away` by P + 67 with the warning `The telescope was
+   not sent back to M42: M42 is below the minimum altitude.`, each proven by a committed test.
 4. **Given** five scripted runs of `M42` pushed at P before they stack, each while one step is held: the
    first frame, the focus check, the focus pause, a solve and a re-centre's solve, **When** each is still
    from P + 65 and steady again at P + 90, **Then** each reads `going_back` by P + 1, an exposure under way
-   is aborted and a focus aid that was open is closed, the message ends `0 stacked so far.`; and after
-   P + 90 each begins its steps again with a first frame, checks focus, solves and reaches `stacking` with
-   one `stack.start M42`; and a sixth, never still, ends `pushed_away` by P + 602 with no stack.
+   is aborted, a focus aid that was open is closed and no `pause_ends_at` is left; after P + 90 each begins
+   its steps again with a first frame, checks focus, solves and reaches `stacking` with one `stack.start
+   M42`; a sixth, never still, ends `pushed_away` by P + 602 with no stack; and a seventh, whose solve asks
+   for a re-centre while its mount tracks but is not steady, and is pushed 5 s later, asks for no re-point
+   before that push is still.
 5. **Given** scripted runs of `M42` that are `going_back`, **When** a stop of the run comes while it waits,
    **Then** it ends `pushed_away` with no `mount.stop`; when it comes while the mount slews back, it ends
-   `pushed_away` after one `mount.stop`; when the mount answers the console's Stop, a changed target or the
-   Sun guard, it ends `stopped`, `target_changed` or `sun_up`; when the stack ends by itself with a camera
-   fault, `camera_failed`; and when the run's duration or its last sub is reached during the wait, it goes
-   on waiting and ends `duration_limit` or `count_limit` only once it is back, each proven by a committed
-   test.
+   `pushed_away` after one `mount.stop`; when the mount answers the console's Stop, it ends `stopped`; when
+   the mount answers `too_low`, it ends `pushed_away` with the warning `While the telescope was away from
+   M42: M42 is below the minimum altitude.`; when the stack ends by itself because the camera failed with
+   `the exposure failed twice`, `pushed_away` with `While the telescope was away from M42: the imaging
+   camera failed: the exposure failed twice.`; and when the run's duration or its last sub is reached
+   during the wait, it goes on waiting and ends `duration_limit` or `count_limit` only once it is back,
+   each proven by a committed test.
 6. **Given** the simulated telescope tracking `M42` with an imaging run stacking on it and the finder camera
    solving, **When** the mount is pushed 2° down, **Then** the run reads `going_back` within 15 s, the
    simulator's own direction stays within 1′ of the place it was pushed to until 60 s after the session
-   read `following`, the direction is within 2′ of `M42` and the same run is `stacking` within 5 minutes of
-   the push; a second push of 1°, 30 s after `following`, starts the 60 s again; and with the finder
-   camera's frames stopped once Track follows, the telescope stays at the place it was left at and the
-   run ends `pushed_away` 600 to 620 s after the push, each proven by a committed test.
+   read `following`, and the direction is within 2′ of `M42` and the same run is `stacking` within 5
+   minutes of the push; when the mount is pushed 2′ more, 3 s after `following`, the run is `going_back`
+   without a break until the direction is within 2′ of `M42`, and no GoTo starts in the 60 s after that
+   second push; and with the finder camera's frames stopped once Track follows, the telescope stays at the
+   place it was left at and the run ends `pushed_away` 600 to 620 s after the push, each proven by a
+   committed test.
 7. **Given** the simulated rig with a real stack, **When** a run's telescope is pushed 10′ and Track follows,
    **Then** no more than one exposure starts from then until the run is `stacking` again, the stack's `id`
-   is the one it had, and `stacked` then grows; and a stack started by hand, with no run, goes on taking
-   exposures while Track follows the same push, as today, each proven by a committed test.
-8. **Given** an imaging plan of `M42` whose run is `stacking` on the simulated telescope, **When** the mount is
-   pushed 2° and left, **Then** the plan stays `running` with that run, its item's `failures` is 0, it holds
-   no `waiting_for_track` alert, and the run is `stacking` again within 5 minutes, proven by a committed
-   test; and **When** instead the mount, once pushed 2°, is moved 6′ to and fro every 2 s, **Then** within
-   10 minutes and 30 s the plan has ended `pushed_away` with the words 092 gave that ending and nothing
-   moved, proven by a committed test.
-9. **Given** the Image page with a run whose `state` is `going_back`, **Then** the run's message is shown as an
-   alert, with no `Run stages` list and with `Stop imaging run`; and the start form says `After a push by
-   hand, the run goes back to its target by itself once the telescope has been still for 1 minute. Stop the
-   run before you move the telescope.`; and the committed pages say it: `crates/finder/README.md` § An
-   imaging run has a row for `going_back` and the 10 minutes, `docs/safety-and-security.md` says `During an
-   imaging run the telescope goes back to its target by itself after a push by hand, once it has been still
-   for 1 minute. Stop the run before you move it by hand, or work at it.`, and `docs/architecture.md` and
-   `GLOSSARY.md` say that a followed push ends when an imaging run goes back.
+   is the one it had, and `stacked` then grows; a stack started by hand, with no run, goes on taking
+   exposures while Track follows the same push, as today; and a stack started after exposures were left
+   held by the one before it takes its first exposure, each proven by a committed test.
+8. **Given** an imaging plan of `M42` alone whose run is `stacking` on the simulated telescope, **When** the
+   mount is pushed 2° and left, **Then** the plan stays `running` with that run, its item's `failures` is 0,
+   it holds no `waiting_for_track` alert, and the run is `stacking` again within 5 minutes, proven by a
+   committed test; and **When** instead the mount is pushed down to an altitude of 10°, below the minimum of
+   15°, **Then** within 30 s the plan has ended `pushed_away` with `The plan ended because the telescope was
+   pushed by hand.`, and the simulator's mount does not turn in the 5 minutes after, proven by a committed
+   test.
+9. **Given** the committed `crates/finder/README.md`, **Then** § An imaging run has a table row for the state
+   `going_back`, its row of `pushed_away` says that the run was not back from a push within 10 minutes or
+   ended before it was, and the section says `During an imaging run, after a push by hand the telescope goes
+   back to the target by itself once it has been still for 1 minute.` and no longer says `Track follows the
+   place left instead and the run ends`.
 
 ---
 
@@ -369,21 +386,50 @@ again.
    frames solved but none taken as a sync, the GoTo or second sync ends` and nowhere says `When 30 s
    pass after settling`.
 
+---
+
+### User Story 6 - The page and the safety pages say that the telescope goes back by itself (Priority: P1)
+
+As the observer, I want the page to say when the telescope is about to move by itself, so that I stop the
+run before I work at it.
+
+**Why this priority**: US1 moves the telescope a minute after someone touched it.
+
+**Independent Test**: `crates/finder/web/src/components/ImagingRunGoBack.test.tsx` and
+`crates/finder/tests/console/imaging_run_go_back_docs.rs`, both new.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Image page with a run whose `state` is `going_back`, **Then** the run's message is shown as an
+   alert, with no `Run stages` list and with `Stop imaging run`; and **Given** the page with no run, **Then**
+   below `Start imaging run` it says `After a push by hand, the run goes back to its target by itself once
+   the telescope has been still for 1 minute. Stop the run before you move the telescope.`, each proven by a
+   committed test.
+2. **Given** the committed pages, **Then** `docs/safety-and-security.md` says `During an imaging run the
+   telescope goes back to its target by itself after a push by hand, once it has been still for 1 minute.
+   Stop the run before you move it by hand, or work at it.` and still says `A push by hand also ends the
+   plan with nothing moved`, now of a push the run is not back from; and `docs/architecture.md` and
+   `GLOSSARY.md` say that a followed push ends when an imaging run goes back.
+
 ### Edge Cases
 
 - **Someone is still at the telescope** when it goes back: the page's alert and the start form say that it
-  will move, and Stop works throughout. A hand on the focuser, or a push of 5′ or less, is not seen.
-- **The observer goes back first**, with Track on or Recenter: Track then holds the target, and the run goes
-  on without asking for anything.
+  will move, and the console's Stop works throughout. A hand on the focuser, or a push of 5′ or less, is
+  not seen and does not start the minute again.
+- **The observer goes back first**, with Track on or Recenter: the telescope goes at once, and the run goes on
+  after its minute, or ends `stopped` with its stack saved if it reads Track off in between. Under a plan the
+  press is refused, as every move is: stop the plan first.
+- **Track ends for a fault before the run has asked**: the run does not ask. It waits for Track to be turned
+  on, and ends at 10 minutes.
 - **A push during the focus pause** closes the aid. Once back, the run checks focus again, and pauses again
   when it is still out.
-- **Cloud, or a covered finder camera, after a push**: nothing solves, so nothing moves, and the run ends at
-  10 minutes.
+- **Cloud, or a covered finder camera, after a push**: with no solve the run does not ask, so nothing moves, and
+  it ends at 10 minutes.
 - **A bump that turned the finder camera on the tube**: Track goes back by the finder camera, so the target
   can be off the sensor's centre. Accepted subs then steer it in, and a sub more than half a frame off is
   dropped, as today.
-- **A plan whose target runs out during the wait** goes on to its next target at once, as it does today when
-  a run is pushed while it is being stopped.
+- **A target that sinks below the minimum altitude during the wait**: Track refuses it and the run ends
+  `pushed_away`. A plan then ends too, though it may have had another target.
 - **A console that restarts during the wait** ends the run, and a plan comes back as 077 brings back any
   interrupted run.
 - **Below 5 steady readings, the focus aid says nothing new**: the record waits, and `found`, the best and
@@ -405,22 +451,31 @@ again.
 - **FR-001**: While an imaging run is on, a push that Track follows, or that has read `moving` for 10 s, SHALL
   put the run in the state `going_back` instead of ending it. This changes 037's ending `pushed_away`, "A
   push by hand settled away from the target or lasted too long", to a push the run is not back from.
-- **FR-002**: The run SHALL ask Track for its target again once Track has followed one place for 60 s and the
-  finder camera's last live solve is at most 5 s old, and, when Track ends for a fault on the way, once
-  more each 60 s. A refused ask ends the run as a refused re-centre does.
-- **FR-003**: `going_back` SHALL end when Track tracks the target steadily. A stacking run then goes on with
-  the same stack; an earlier one begins its steps again with its first frame.
-- **FR-004**: A run not back 600 s after it saw the push SHALL end `pushed_away`, its stack saved, and stop the
-  mount if it is slewing. So SHALL a run that is stopped while it is `going_back`. The endings of the mount
-  and of the stack itself stay as they are; the run's own limits wait until it is back.
+- **FR-002**: The run SHALL ask Track for its target once for each push, when Track has held the place it was
+  left at for 60 s with no push seen in them, is steady, and the finder camera's last live solve is at most
+  5 s old. It SHALL not ask again when that way back fails.
+- **FR-003**: `going_back` SHALL end only when Track tracks the target steadily after that ask, or when a push
+  ended within 5′ of the target before Track followed it. A stacking run then goes on with the same stack; an
+  earlier one begins its steps again with its first frame.
+- **FR-004**: A run that is `going_back` SHALL end `pushed_away`, its stack saved, 600 s after it saw the push,
+  when it is stopped, when its ask is refused, and when the mount or the stack ends it; all but the first two
+  keep the cause as a warning. An ending whose reason is `stopped` or `target_changed`, other than the run's
+  own stop, stays as it is. A mount that is slewing back at the 600 s or at the run's stop SHALL be stopped.
+  The run's own limits wait until it is back. A push whose place is below the minimum altitude SHALL end the
+  run `pushed_away`, not `too_low`.
 - **FR-005**: From the push the run saw until it is back, its stack SHALL start no exposure. A stack with no run
-  SHALL go on as today.
+  SHALL go on as today, and no stack SHALL inherit the hold of one before it.
 - **FR-006**: The run's message SHALL say that the telescope will move by itself and when, then that it is
-  going back; a run that went back by itself SHALL keep one warning that says so (US1-S1).
-- **FR-007**: The Image page SHALL show that message as an alert and say the rule on the start form (US1-S9).
-- **FR-008**: The README, the safety page, the architecture page and the glossary SHALL say the rule (US1-S9).
+  going back, or that it could not; a run that went back by itself SHALL keep one warning that says so
+  (US1-S1, US1-S3).
+- **FR-007**: The Image page SHALL show that message as an alert and say the rule on the start form, below its
+  button (US6-S1).
+- **FR-008**: The README SHALL say the rule (US1-S9).
+- **FR-009**: Before the stack, the run SHALL ask for a re-point or a centring only when Track is steady, so that
+  a push in its first 10 s is seen before the telescope moves (US1-S4).
+- **FR-010**: The safety page, the architecture page and the glossary SHALL say the rule (US6-S2).
 
-FR-009 to FR-012 are not used.
+FR-011 and FR-012 are not used.
 
 **The dark test (US2)**
 
@@ -478,8 +533,8 @@ FR-009 to FR-012 are not used.
 
 - **SC-001**: One bump during an imaging run costs about 2 minutes, not the run, and under a plan not the
   night.
-- **SC-002**: After a push of more than 5′ during a run, the telescope never moves by itself until Track has
-  followed one place for 60 s, but for the end of a plan's target named in § Edge Cases.
+- **SC-002**: After a push that Track followed during a run, the telescope never moves by itself until Track has
+  held one place for 60 s, and never once that run has ended.
 - **SC-003**: Of the frames measured, all 20 capped darks and flat darks that pass the level test are taken, up
   to 12.5 s, and the four uncovered ones of 1 s and longer are refused. Two uncovered ones of 0.5 s through a
   narrowband filter still pass, as today.
@@ -502,29 +557,36 @@ FR-009 to FR-012 are not used.
 US1:
   depends_on: []
   consumes: {}
-  implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008]
+  implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-008, FR-009]
   concurrent_with: [US2, US3, US4, US5]
 US2:
   depends_on: []
   consumes: {}
   implements: [FR-013, FR-014, FR-015]
-  concurrent_with: [US1, US3, US4, US5]
+  concurrent_with: [US1, US3, US4, US5, US6]
 US3:
   depends_on: []
   consumes: {}
   implements: [FR-016, FR-017, FR-018, FR-019]
-  concurrent_with: [US1, US2, US4, US5]
+  concurrent_with: [US1, US2, US4, US5, US6]
 US4:
   depends_on: []
   consumes: {}
   implements: [FR-020, FR-021]
-  concurrent_with: [US1, US2, US3, US5]
+  concurrent_with: [US1, US2, US3, US5, US6]
 US5:
   depends_on: []
   consumes: {}
   implements: [FR-022, FR-023]
-  concurrent_with: [US1, US2, US3, US4]
+  concurrent_with: [US1, US2, US3, US4, US6]
+US6:
+  depends_on: []
+  depends_on_merged: [US1]
+  consumes: {US1: [crates/finder/src/imaging/run.rs::STATES]}
+  implements: [FR-007, FR-010]
+  concurrent_with: [US2, US3, US4, US5]
 ```
 
-Five stories, all roots. They share only the README, the glossary and a test binary's module list, each
-in its own section or line (plan.md § Refinement Record).
+Six stories, five of them roots. US6 follows US1, whose state word its page shows. The roots share only the
+README, the glossary and a test binary's module list, each in its own section or line (plan.md § Refinement
+Record).

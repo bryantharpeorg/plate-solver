@@ -4,22 +4,23 @@
 
 ## Summary
 
-Five independent stories:
+Six stories, five of them independent:
 
-1. **US1**: the run's mount part answers a new state, `Pushed`, where it answered an ending. One small helper
-   turns it into a wait, one re-point through the call the run already uses to centre, and a 10-minute
-   limit. The stack is told to hold its exposures meanwhile and then goes on. No setting, no route, no change
-   to the plan.
+1. **US1**: the run's mount part answers a new state, `Pushed`, from the push until the run's own re-point. One
+   small helper turns it into a wait, one re-point through the call the run already uses to centre, and a
+   10-minute limit; whatever else ends the run meanwhile ends it `pushed_away`. The stack is told to hold its
+   exposures and then goes on. No setting, no route, no change to the plan.
 2. **US2**: `lit_samples` takes the noise to count with, each frame about its own median; a set of darks
    passes its offset frame's and refuses on the difference.
 3. **US3**: the focus aid keeps five readings beside its three and gives their median as a record reading;
    only the record uses it. A field read may take fifteen frames.
 4. **US4**: one small watch over the cooler's readings replaces the full-power rule in Status.
 5. **US5**: 30 becomes 60 in one line of `goto.rs`.
+6. **US6**: the Image page, the safety and architecture pages and the glossary say what US1 does.
 
 ## Technical Context
 
-- **Language**: Rust in `crates/finder`; US1 also TypeScript and React in `crates/finder/web/src`.
+- **Language**: Rust in `crates/finder`; US6 is TypeScript and React in `crates/finder/web/src`.
 - **Gates** (`ergane.yaml` at 76ef5bb9): `lint` = `cargo fmt --all --check`, `cargo clippy --workspace
   --all-targets --all-features --locked -- -D warnings` and two `cargo doc` runs with `-D warnings`;
   `test` = the page's `npm ci` and build, `cargo nextest run --workspace --all-targets --all-features
@@ -48,10 +49,6 @@ crates/finder/src/imaging/run.rs                       US1  `Pushed`, `going_bac
 crates/finder/src/imaging/run/console.rs               US1  what counts as a push and as still; the stack's hold
 crates/finder/src/imaging/run/script.rs                US1  records `stack.pause` and `stack.resume`
 crates/finder/src/imaging/steering.rs                  US1  one flag that holds a stack's exposures
-crates/finder/web/src/api.ts                           US1  the state word
-crates/finder/web/src/components/ImagingRunBlock.tsx   US1  the alert, the start form's sentence
-crates/finder/web/src/components/ImagingRunGoBack.test.tsx  US1  new (S9)
-docs/safety-and-security.md, docs/architecture.md, GLOSSARY.md   US1
 crates/finder/tests/console/imaging_run_go_back.rs     US1  new (S1 to S5, S9); mod line in console/main.rs
 crates/finder/tests/motion/imaging_run_go_back.rs      US1  new (S6 to S8); mod line in motion/main.rs
 crates/finder/tests/console/imaging_run_{words,steps}.rs, crates/finder/tests/motion/{imaging_run,centre_doubt}.rs   US1  approval 1
@@ -71,7 +68,12 @@ crates/finder/tests/console/status_{parts,docs}.rs     US4  approval 8
 crates/finder/src/goto.rs                              US5  30 to 60
 crates/finder/tests/motion/goto/wait.rs                US5  new; mod line in goto/mod.rs
 crates/finder/tests/motion/goto/field.rs, crates/finder/tests/console/model_docs.rs   US5  approval 9
-crates/finder/README.md                                every story, each in its own section
+crates/finder/web/src/api.ts                           US6  the state word
+crates/finder/web/src/components/ImagingRunBlock.tsx   US6  the alert, the start form's sentence
+crates/finder/web/src/components/ImagingRunGoBack.test.tsx  US6  new (S1)
+docs/safety-and-security.md, docs/architecture.md, GLOSSARY.md   US6
+crates/finder/tests/console/imaging_run_go_back_docs.rs  US6  new (S2); mod line in console/main.rs
+crates/finder/README.md                                US1 to US5, each in its own section
 ```
 
 ## Interfaces
@@ -79,14 +81,21 @@ crates/finder/README.md                                every story, each in its 
 ### The run after a push (US1)
 
 - **The mount part's answer.** `MountState` (`crates/finder/src/imaging/run.rs:236`) gains `Pushed { still: bool }`,
-  and `MountState::ending` (`:250`) maps it to `Ending::PushedAway`, so every step before the stack still
-  stops on a push as it does today. In `ConsoleMount::state` (`crates/finder/src/imaging/run/console.rs:177-217`)
-  the two `Ended(PushedAway)` answers become `Pushed`: `moving` for `PUSH_GRACE` gives `still: false`;
-  `following` gives `still: true` when `now - push.at >= GO_BACK_STILL_S` (60) and the session's pointing is
-  live and at most `pushto::LIVE_MAX_AGE_S` old. `moving` for less than the grace stays
-  `Tracking { steady: false }`, and `memory.repointing` still hides the push.
-- **The helper**, on `RunTask`, for both callers. `GoBack { since: Instant, asked: Option<Instant> }` is a local of
-  each caller:
+  and `MountState::ending` (`crates/finder/src/imaging/run.rs:250`) maps it to `Ending::PushedAway`, so every
+  step before the stack still stops on a push as it does today. `Motion`
+  (`crates/finder/src/imaging/run/console.rs`) gains `followed: bool` and `held_since: Option<Instant>`. In
+  `ConsoleMount::state` (`crates/finder/src/imaging/run/console.rs:177-217`), unless `repointing`:
+  1. A push that reads `following` sets `followed`. From then on the telescope is away, whatever the push view
+     says next, until `point` or `repoint` starts Track: both clear `followed`, `held_since` and
+     `moving_since`.
+  2. Away, or `moving` for `PUSH_GRACE`: `held_since` is empty while the push reads `moving` or Track is in any
+     state but `tracking`, and otherwise the time of the first poll that found it so. The answer is
+     `Pushed { still }`; `still` = `held_since` at least `GO_BACK_STILL` (60 s) ago, the tracker `steady()` now,
+     and the session's pointing live and at most `pushto::LIVE_MAX_AGE_S` old.
+  3. `moving` for less than the grace stays `Tracking { steady: false }`.
+  4. Track `off` keeps today's answers, but `too_low` while away or while `moving_since` is set answers
+     `Ended(PushedAway)`. For that, `moving_since` is no longer cleared when Track is off.
+- **The helper**, on `RunTask`, for both callers. `GoBack { since: Instant, asked: bool }` is a local of each caller:
 
   ```rust
   /// One poll of a run that a push took off its target. `Ok(true)`: still going back.
@@ -94,37 +103,49 @@ crates/finder/README.md                                every story, each in its 
   ```
 
   In this order, on one `mount.state()`:
-  1. `Ended(ending)` → that ending.
+  1. `Ended(ending)`: without a `back`, that ending. With one, `self.away(ending)`: the ending itself when its
+     reason is `stopped` or `target_changed`, else a warning with its words and `Ending::PushedAway` (no
+     warning when it is `PushedAway` already).
   2. No `back`: `Pushed` starts one, calls `stack.pause()` when the stack has started, and goes on; anything
      else → `Ok(false)`.
   3. The run's stop, or `since` 600 s or more ago → `mount.stop()` if the state is `Slewing`, then
      `Ending::PushedAway`.
-  4. `Tracking { steady: true }` → `stack.resume()`, the warning if anything was asked, `back = None`,
+  4. `Tracking { steady: true }` → `stack.resume()`, the warning of US1-S1 if `asked`, `back = None`,
      `Ok(false)`.
-  5. `Pushed { still: true }`, or `Paused` with the last ask 60 s or more ago → `asked = now`, set the state and
-     its words, `mount.repoint()`. `Err(Stopped)` → `Ending::Stopped`; another error →
-     `Ending::MountFailed`, as the re-centre has it (`crates/finder/src/imaging/run.rs:1332-1336`).
-  6. Set the state `going_back` with its words; `Ok(true)`. Each caller then sleeps `POLL` and asks again.
+  5. `Pushed { still: true }` → `asked = true`, the state and its words, `mount.repoint()`. The mount part forgets
+     the push as Track starts, so this can come again only after a new push. `Err(Stopped)` →
+     `Ending::Stopped`; another error → its warning and `Ending::PushedAway`.
+  6. `Paused { words }` → `words` as a warning, once. No second ask.
+  7. Set the state `going_back` with its words (US1-S1's two, or US1-S3's while `Paused`); `Ok(true)`. Each caller
+     then sleeps `POLL` and asks again.
 - **Before the stack.** `procedure` (`crates/finder/src/imaging/run.rs:1258`) is split at `set_state("stacking")`
-  (`crates/finder/src/imaging/run.rs:1385`): what comes before is one function. When it returns `Ending::PushedAway`, the caller closes the aid if `abandoned_check` or
-  `focus_paused` is set and clears both, polls `go_back` until it is false, takes the camera's hold again
-  (`camera.hold()`, which is a no-op when held) and calls the function again. A mount that is back before
-  the first poll costs a new start of the steps and nothing else.
+  (`crates/finder/src/imaging/run.rs:1385`): what comes before is one function. When it returns
+  `Ending::PushedAway`, the caller closes the aid if `abandoned_check` or `focus_paused` is set, clears both and
+  `pause_ends_at`, takes the camera's hold again (`camera.hold()`, a no-op when held), polls `go_back` until it
+  is false and calls the function again. A mount that is back before the first poll costs a new start of the
+  steps and nothing else.
+- **Before a move of its own**: `self.steady(None).await?` before `repoint` and before `centre` in the centring loop
+  (`crates/finder/src/imaging/run.rs:1332`, `crates/finder/src/imaging/run.rs:1341`).
 - **While it stacks.** In the stacking loop (`crates/finder/src/imaging/run.rs:1422-1495`), right after the counts are
   read: poll `go_back`. While it is true, look only at the stack's own end (`failed`, `running`), set
-  `previous_poll` to now, then sleep and go round; neither the limits nor the quiet time are counted. The stop
-  is read inside the helper.
+  `previous_poll` to now, then sleep and go round; neither the limits nor the quiet time are counted. An ending
+  of the stack goes through `self.away` too. The stop is read inside the helper.
 - **The stack's hold.** `StackSteps` gains `fn pause(&self) {}` and `fn resume(&self) {}`, with those empty
   defaults so that a wrapper in a test needs no edit. The console's set one flag on `Steering`,
   `hold_exposures(bool)`; `before_exposure` (`crates/finder/src/imaging/steering.rs:451`) treats it as it treats
   a wait for Track, at both places that ask (`:464`, `:511`): `waiting` true, `pause` `waiting_for_track`.
-  `release` clears it. A flag is needed because Track off by the re-point's own stop reads as the observer's
-  off, which lets exposures go (`TrackPause::Released`).
+  `release` clears it, and so does `hold` (`crates/finder/src/imaging/steering.rs:439`): a push in the seconds
+  after a stack's last exposure comes after `release`. A flag is needed because Track off by the re-point's own
+  stop reads as the observer's off, which lets exposures go (`TrackPause::Released`).
 - **The words.** `RunView::state_message` gets the state `going_back`; `STATES` holds it after
-  `paused_by_tracker`. `Ending::PushedAway`'s sentence loses `Track follows where it is left`, which is no
-  longer always so.
-- **The page.** `ImagingRunBlock` shows `going_back` with `role="alert"`; `RUN_STAGE` leaves it out, so no stage list
-  is drawn. The start form's new sentence is its own paragraph, because a landed test pins the first.
+  `paused_by_tracker`. `Ending::PushedAway`'s sentence is US1-S2's, true whatever kept the run from coming back.
+  `Warning` gains the three of US1-S1, US1-S3 and US1-S5; the last is `While the telescope was away from <name>: `
+  and the ending's own sentence without its `Ended: `, first letter lower case unless it is the target's name.
+
+### The page (US6)
+
+- `ImagingRunBlock` shows `going_back` with `role="alert"`; `RUN_STAGE` leaves it out, so no stage list is drawn. The
+  start form's new sentence is its own `quiet` paragraph below the start button (§ Shapes).
 
 ### The dark test (US2)
 
@@ -188,7 +209,11 @@ console's own logged counts. These rest on reading alone:
 - `crates/finder/tests/console/imaging_run_docs.rs` wants a README table row for each state and ending word.
 - `crates/finder/tests/motion/imaging_run.rs:499-529`: a push of 6′ taken back within the grace leaves the run
   `stacking` or `paused_by_tracker`. The grace stays.
-- `crates/finder/web/src/components/ImagingRunBlock.test.tsx:116` pins the start form's first paragraph.
+- `crates/finder/web/src/components/ImagingRunBlock.test.tsx:116` pins the start form's first paragraph, and
+  `crates/finder/web/e2e/image-phone.spec.ts:23-36` wants `Start imaging run` above the page bar on two phones: put
+  nothing above that button.
+- `crates/finder/src/imaging/steering.rs` and the plan are read by `track_pause.rs` and `imaging_plan_*.rs`, which
+  pass unedited.
 - `crates/finder/tests/layout/main.rs:121-134` pins `tests/support`: no story adds a file there.
 
 ## Plan traps
@@ -197,31 +222,40 @@ console's own logged counts. These rest on reading alone:
 
    | Story | Code | Docs | Tests | Raw | % of the line |
    |---|---|---|---|---|---|
-   | US1 | 12 KB | 5 KB | 19 KB | 36 KB | 76 |
+   | US1 | 13 KB | 2 KB | 25 KB | 40 KB | 84 |
    | US2 | 4 KB | 4 KB | 9 KB | 17 KB | 36 |
    | US3 | 7 KB | 7 KB | 15 KB | 29 KB | 61 |
    | US4 | 7 KB | 1 KB | 16 KB | 24 KB | 51 |
    | US5 | 1 KB | 2 KB | 8 KB | 11 KB | 23 |
+   | US6 | 1 KB | 3 KB | 5 KB | 9 KB | 19 |
 
-   US1 is the one to watch: share one rig between its scripted tests, and write no test the spec does not name.
-2. **US1: only two things ask for the re-point**: `Pushed { still: true }`, and a Track fault a minute after an ask.
-   Not time alone, and never `Pushed { still: false }`.
-3. **US1: the 10 minutes start once**, when the run sees the push. A new push during the wait changes `still`, not
+   US1 is the one to watch: use the `Rig` that approval 1 opens, share one helper between the scripted tests, and
+   write no test the spec does not name.
+2. **US1: Track's push view is not the run's.** After a follow, the place Track holds is the pushed one: a second
+   touch that ends within 5′ of it clears the push (`crates/finder/src/session.rs:1748-1755`), and Track then reads
+   `tracking` and steady, degrees from the target. Only `followed` tells the run that it is still away (US1-S6).
+3. **US1: one ask for each push.** Only `Pushed { still: true }` asks, never time alone and never a Track fault:
+   with Track off no push is seen, and a tube held by hand is one thing that makes a GoTo fail.
+4. **US1: the 10 minutes start once**, when the run sees the push. A new push during the wait changes `still`, not
    `since`.
-4. **US1: pause the stack before the wait, resume it last.** A sub under way when the push comes is dropped as not
+5. **US1: pause the stack before the wait, resume it last.** A sub under way when the push comes is dropped as not
    steady, as today. At most one more can start in the quarter second before the run sees `following`; it is
    placed by its own solve or dropped.
-5. **US1: `Ended` comes first** in the helper: the console's Stop, the Sun guard, the minimum altitude and a
-   changed target end the run during the wait as at any other time.
-6. **US1: `repoint` can take 7 s** and answers a stop itself. Don't wrap it in `guarded`: a dropped call would leave
-   `repointing` set and hide every later push.
+6. **US1: an ending while away is a push first.** Left as `too_low` or `camera_failed`, a plan would start its next
+   target or rest the telescope seconds after someone touched it (`crates/finder/src/imaging/plan.rs:725-733`).
+   Track's own guard judges the place it follows, so a tube tipped below 15° ends Track within 50 ms, before
+   the run has read `following`: that is what `moving_since` is kept for.
 7. **US1: before the stack, a push still comes back as `Ending::PushedAway`** from `guarded`, `steady` and the focus
    pause. Only the caller of the split function may take that for a push; the helper returns the same ending
-   for the limit, and that one ends the run.
-8. **US1**: `run.rs` says that no later story adds a method to the five traits but the two it names
-   (`crates/finder/src/imaging/run.rs:424-428`). Name the new pair there.
-9. **US1**: the state is `going_back`, not `paused_by_tracker`: a plan reads the second with Track off as a Track fault
-   and raises an alert (`crates/finder/src/imaging/plan.rs`, `waiting_for_track`).
+   for the end of the run. The helper must return an `Ended` even with no `back`, or the caller goes round for
+   ever.
+8. **US1: `repoint` can take 7 s.** The console's Stop ends it; the run's own stop is read at the next poll, when the
+   mount slews and is stopped. Don't wrap it in `guarded`: a dropped call would leave `repointing` set and hide
+   every later push.
+9. **US1**: `run.rs` says that no later story adds a method to the five traits but the two it names
+   (`crates/finder/src/imaging/run.rs:424-428`): name the new pair there. And the state is `going_back`, not
+   `paused_by_tracker`: a plan reads the second with Track off as a Track fault and raises an alert
+   (`crates/finder/src/imaging/plan.rs`, `waiting_for_track`).
 10. **US2**: the noise comes from the offset frame, the median from the frame itself. With the offset frame's
     median too, a capped dark one 4-count step higher is refused. Don't subtract maps sample by sample.
 11. **US3: the change rule keeps its three-reading window.** Only the record reads the longer list. Judging a
@@ -239,11 +273,12 @@ console's own logged counts. These rest on reading alone:
 ## Risks
 
 - **Someone at the telescope sees it move by itself** a minute after the last push. The page and the safety
-  page say so, the start form says to stop the run first, and Stop works throughout. The owner chose this for
-  every run.
+  page say so, the start form says to stop the run first, and the console's Stop works throughout. The owner
+  chose this for every run.
 - **A bump that moves the tripod or the base** makes the pointing model wrong while Track holds. The first
   solve after a push opens a new zero point, and the GoTo corrects on solves; the night's own GoTo back
-  worked. A GoTo that fails is asked again each minute until the 10 minutes are up.
+  worked. A GoTo that fails is not asked again: the run waits for someone to turn Track on and ends at 10
+  minutes, and a plan with it.
 - **Glow in a dark longer than 12.5 s** was not measured and can still be refused; `anyway` is the way on. An
   uncovered frame of 0.5 s through a narrowband filter reads like a capped one and is taken, as today.
 - **A focus record comes later**: 63 of 100 thirteen-reading stretches make one, where 91 do today. A field read
@@ -254,8 +289,9 @@ console's own logged counts. These rest on reading alone:
 
 ## Where 096 meets 095
 
-095 is being built. It writes three files US1 also writes, in other places: `crates/finder/web/src/api.ts`,
-`crates/finder/README.md` (§ An imaging plan) and `crates/finder/tests/console/main.rs`; and US4 writes
+095 is being built. It writes three files US1 or US6 also writes, in other places:
+`crates/finder/web/src/api.ts`, `crates/finder/README.md` (§ An imaging plan) and
+`crates/finder/tests/console/main.rs`; and US4 writes
 `crates/finder/src/imaging/mod.rs` after its US1. Nothing it changes is used here. Once it has landed, read
 those four again and set `reviewed_revision` before the flip.
 
@@ -263,7 +299,7 @@ those four again and set `reviewed_revision` before the flip.
 
 1. The owner approves the test edits, approvals 1 to 9.
 2. 095 has landed, and § Where 096 meets 095 is done.
-3. A review of the rewritten US1, folded. (Round 1 read the draft before it and covers US2 to US5.)
+3. Reviews: round 1 read the first draft and covers US2 to US5; round 2 read the rewritten US1. Both are folded.
 
 ## Outside the factory
 
@@ -274,7 +310,7 @@ those four again and set `reviewed_revision` before the flip.
 ## Refinement Record
 
 Drafted on 2026-12-21 against `main` at 76ef5bb9; review round 1 folded the same day; US1 rewritten on
-2026-12-22 and the whole read again against a0b30969; nothing built or run. Each story that first writes an
+2026-12-22 against a0b30969, reviewed in round 2 and folded; nothing built or run. Each story that first writes an
 existing file names the landed story that last wrote it (`merge_order`); two stories of this spec that
 write one file side by side name each other (`concurrent`), as spec.md § Work Graph does.
 
@@ -297,27 +333,27 @@ stories:
       - path: crates/finder/tests/console/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "a Track fault after the re-point: asked again P+125..127 and each minute, pushed_away P+600..602; a refused re-point ends mount_failed with its words"
+        assertion: "a way back that fails: no second ask, its words kept, the message that it could not, pushed_away P+600..602; steady at P+200: stacking by P+201; a refused ask: pushed_away by P+67 with its warning"
         decision: "spec.md:US1-S3"
       - path: crates/finder/tests/console/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "a push in each of five steps before the stack: exposure aborted, aid closed, then a first frame again and one stack.start; never still: pushed_away with no stack"
+        assertion: "a push in each of five steps before the stack: exposure aborted, aid closed, then a first frame again and one stack.start; never still: pushed_away with no stack; no re-point while Track is not steady"
         decision: "spec.md:US1-S4"
       - path: crates/finder/tests/console/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "stops while waiting and while slewing, Stop, target change, Sun, a camera fault; duration and count limits wait until it is back"
+        assertion: "stops while waiting and while slewing; Stop stays stopped; too_low and a camera fault end pushed_away with their warnings; duration and count limits wait until it is back"
         decision: "spec.md:US1-S5"
       - path: crates/finder/tests/motion/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "2 degrees down: within 1 arcminute of the pushed place until following + 60 s, then within 2 arcminutes of M42 and stacking within 5 minutes; a second push restarts the 60 s; no frames: no move, pushed_away"
+        assertion: "2 degrees down: within 1 arcminute of the pushed place until following + 60 s, then within 2 arcminutes of M42 and stacking within 5 minutes; 2 arcminutes more after 3 s: never stacking before it is back; no frames: no move, pushed_away"
         decision: "spec.md:US1-S6"
       - path: crates/finder/tests/motion/imaging_run.rs
         status: existing
         disposition: replace
-        assertion: "a lasting push: going_back within 60 s while Track follows; a push that never stops: going_back after 10 to 15 s while moving"
+        assertion: "a lasting push: going_back within 60 s while Track follows; a push that never stops: going_back after 10 to 15 s while moving; the Rig is pub(super)"
         decision: "spec.md:US1-S6"
       - path: crates/finder/tests/motion/centre_doubt.rs
         status: existing
@@ -327,22 +363,17 @@ stories:
       - path: crates/finder/tests/motion/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "real stack: at most one exposure from following until stacking, same id, stacked grows; a hand-started stack goes on through the same push"
+        assertion: "real stack: at most one exposure from following until stacking, same id, stacked grows; a hand-started stack goes on through the same push; a stack after one left held exposes"
         decision: "spec.md:US1-S7"
       - path: crates/finder/tests/motion/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "a plan stays running with the same run and no waiting_for_track alert; moved to and fro for 10 minutes it ends pushed_away with 092 words and nothing moved"
+        assertion: "a plan stays running with the same run and no waiting_for_track alert; pushed below the minimum altitude it ends pushed_away with its sentence and the mount does not turn for 5 minutes"
         decision: "spec.md:US1-S8"
-      - path: crates/finder/web/src/components/ImagingRunGoBack.test.tsx
-        status: new
-        disposition: add
-        assertion: "going_back is an alert with Stop imaging run and no stage list; the start form sentence"
-        decision: "spec.md:US1-S9"
       - path: crates/finder/tests/console/imaging_run_go_back.rs
         status: new
         disposition: add
-        assertion: "README row and 10 minutes, safety, architecture and glossary sentences"
+        assertion: "README: the going_back and pushed_away rows, the rule, and the old sentence gone"
         decision: "spec.md:US1-S9"
       - path: crates/finder/tests/console/imaging_run_words.rs
         status: existing
@@ -362,7 +393,6 @@ stories:
       development:
         - "cargo nextest run -p finder --test console imaging_run"
         - "cargo nextest run -p finder --test motion imaging_run centre_doubt steering track_pause"
-        - "npm --prefix crates/finder/web test -- ImagingRun"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -372,13 +402,7 @@ stories:
       - crates/finder/src/imaging/run/console.rs
       - crates/finder/src/imaging/run/script.rs
       - crates/finder/src/imaging/steering.rs
-      - crates/finder/web/src/api.ts
-      - crates/finder/web/src/components/ImagingRunBlock.tsx
-      - crates/finder/web/src/components/ImagingRunGoBack.test.tsx
       - crates/finder/README.md
-      - docs/safety-and-security.md
-      - docs/architecture.md
-      - GLOSSARY.md
       - crates/finder/tests/console/imaging_run_go_back.rs
       - crates/finder/tests/console/main.rs
       - crates/finder/tests/motion/imaging_run_go_back.rs
@@ -409,16 +433,6 @@ stories:
         other_story: US5
         disposition: merge_order
         reason: "US5 of 074 last changed it (61506e8a)"
-      - path: crates/finder/web/src/api.ts
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US3
-        disposition: merge_order
-        reason: "US3 of 094 last changed it (5535aaaf)"
-      - path: crates/finder/web/src/components/ImagingRunBlock.tsx
-        other_spec: 079-image-holds-the-imaging-plan
-        other_story: US3
-        disposition: merge_order
-        reason: "US3 of 079 last changed it (c2280a09)"
       - path: crates/finder/README.md
         other_spec: 094-a-sky-position-is-a-target
         other_story: US2
@@ -444,26 +458,6 @@ stories:
         other_story: US5
         disposition: concurrent
         reason: "each in its own section (plan.md trap 16)"
-      - path: docs/safety-and-security.md
-        other_spec: 092-imaging-plan-safety-and-endings
-        other_story: US3
-        disposition: merge_order
-        reason: "US3 of 092 is the last story that changed it (c269bcf4)"
-      - path: docs/architecture.md
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US11
-        disposition: merge_order
-        reason: "US11 of 077 is the last story that changed it (7e1013f8)"
-      - path: GLOSSARY.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
-        disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
-      - path: GLOSSARY.md
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US3
-        disposition: concurrent
-        reason: "Followed push here; Focus record, Field read and Settled reading there"
       - path: crates/finder/tests/console/main.rs
         other_spec: 095-an-imaging-plan-takes-a-mosaic
         other_story: US1
@@ -499,6 +493,11 @@ stories:
         other_story: US2
         disposition: merge_order
         reason: "US2 of 093 last changed it (617823b8)"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 096-a-push-and-four-night-faults
+        other_story: US6
+        disposition: merge_order
+        reason: "US6 depends on US1 and adds its mod line after it"
     open_questions: []
   US2:
     tests:
@@ -725,10 +724,15 @@ stories:
         disposition: concurrent
         reason: "each in its own section (plan.md trap 16)"
       - path: GLOSSARY.md
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US1
+        other_spec: 094-a-sky-position-is-a-target
+        other_story: US2
         disposition: merge_order
-        reason: "US1 of 077 last changed it (340bf2ed)"
+        reason: "US2 of 094 last changed it (d149fd0c)"
+      - path: GLOSSARY.md
+        other_spec: 096-a-push-and-four-night-faults
+        other_story: US6
+        disposition: concurrent
+        reason: "Followed push there; Focus record, Field read and Settled reading here"
       - path: crates/finder/tests/console/imaging_focus_arithmetic.rs
         other_spec: 033-focus-reading-and-aid
         other_story: US4
@@ -862,6 +866,11 @@ stories:
         other_story: US1
         disposition: concurrent
         reason: "one mod line each, far apart"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 096-a-push-and-four-night-faults
+        other_story: US6
+        disposition: concurrent
+        reason: "one mod line each, far apart"
       - path: crates/finder/tests/console/status_parts.rs
         other_spec: 073-faults-stop-safely-and-say-so
         other_story: US5
@@ -959,5 +968,74 @@ stories:
         other_story: US9
         disposition: merge_order
         reason: "US9 of 069 last changed it (a81a7261)"
+    open_questions: []
+  US6:
+    tests:
+      - path: crates/finder/web/src/components/ImagingRunGoBack.test.tsx
+        status: new
+        disposition: add
+        assertion: "going_back is an alert with Stop imaging run and no stage list; the start form sentence below the start button"
+        decision: "spec.md:US6-S1"
+      - path: crates/finder/tests/console/imaging_run_go_back_docs.rs
+        status: new
+        disposition: add
+        assertion: "the safety, architecture and glossary sentences; the pinned plan sentence stays"
+        decision: "spec.md:US6-S2"
+    preserved_behavior:
+      - "every other state of a run is shown as before: ImagingRunBlock.test.tsx and image-phone.spec.ts pass unedited"
+    checks:
+      development:
+        - "npm --prefix crates/finder/web test -- ImagingRun"
+        - "cargo nextest run -p finder --test console imaging_run_go_back_docs"
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
+    writes:
+      - crates/finder/web/src/api.ts
+      - crates/finder/web/src/components/ImagingRunBlock.tsx
+      - crates/finder/web/src/components/ImagingRunGoBack.test.tsx
+      - docs/safety-and-security.md
+      - docs/architecture.md
+      - GLOSSARY.md
+      - crates/finder/tests/console/imaging_run_go_back_docs.rs
+      - crates/finder/tests/console/main.rs
+    no_write_reason: ""
+    shared_writes:
+      - path: crates/finder/web/src/api.ts
+        other_spec: 094-a-sky-position-is-a-target
+        other_story: US3
+        disposition: merge_order
+        reason: "US3 of 094 last changed it (5535aaaf)"
+      - path: crates/finder/web/src/components/ImagingRunBlock.tsx
+        other_spec: 079-image-holds-the-imaging-plan
+        other_story: US3
+        disposition: merge_order
+        reason: "US3 of 079 last changed it (c2280a09)"
+      - path: docs/safety-and-security.md
+        other_spec: 092-imaging-plan-safety-and-endings
+        other_story: US3
+        disposition: merge_order
+        reason: "US3 of 092 is the last story that changed it (c269bcf4)"
+      - path: docs/architecture.md
+        other_spec: 077-imaging-plan-runs-the-night
+        other_story: US11
+        disposition: merge_order
+        reason: "US11 of 077 is the last story that changed it (7e1013f8)"
+      - path: GLOSSARY.md
+        other_spec: 094-a-sky-position-is-a-target
+        other_story: US2
+        disposition: merge_order
+        reason: "US2 of 094 last changed it (d149fd0c)"
+      - path: GLOSSARY.md
+        other_spec: 096-a-push-and-four-night-faults
+        other_story: US3
+        disposition: concurrent
+        reason: "Followed push here; Focus record, Field read and Settled reading there"
+      - path: crates/finder/tests/console/main.rs
+        other_spec: 096-a-push-and-four-night-faults
+        other_story: US4
+        disposition: concurrent
+        reason: "one mod line each, far apart"
     open_questions: []
 ```

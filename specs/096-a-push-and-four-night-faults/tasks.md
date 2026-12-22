@@ -24,30 +24,32 @@ description: "Tasks for 096: an imaging run that goes back after a bump, and fou
 ### Tests first
 
 - [ ] T001 [US1] Create `crates/finder/tests/console/imaging_run_go_back.rs` with one test for each of US1-S1, US1-S2,
-  US1-S3, US1-S4 and US1-S5 on `imaging::run::script::Script`, and one that reads the committed pages (US1-S9). Add
+  US1-S3, US1-S4 and US1-S5 on `imaging::run::script::Script`, and one that reads the README (US1-S9). Add
   `mod imaging_run_go_back;` to `crates/finder/tests/console/main.rs` after `mod imaging_run_focus_restore;`. One
   helper plays the mount: it sets the scripted state at given times. Before T004 they do not compile:
   `MountState::Pushed` does not exist.
-- [ ] T002 [US1] Create `crates/finder/tests/motion/imaging_run_go_back.rs` with US1-S6 on a rig built as the one in
-  `imaging_run.rs`, US1-S7 on `super::centre::Rig` and US1-S8 with the imaging plan added to the first. Add
-  `mod imaging_run_go_back;` to `crates/finder/tests/motion/main.rs` after `mod imaging_run_centring;`. Read the
-  mount's place from the simulator, never from the console.
-- [ ] T003 [US1] Create `crates/finder/web/src/components/ImagingRunGoBack.test.tsx` with US1-S9's page half, and make
-  the edits of approval 1 in `imaging_run_words.rs`, `imaging_run_steps.rs`, `imaging_run.rs` and `centre_doubt.rs`.
+- [ ] T002 [US1] Create `crates/finder/tests/motion/imaging_run_go_back.rs` with US1-S6 on `super::imaging_run::Rig`,
+  US1-S7 on `super::centre::Rig` and US1-S8 on the first with an imaging plan. Add `mod imaging_run_go_back;` to
+  `crates/finder/tests/motion/main.rs` after `mod imaging_run_centring;`. Read the mount's place from the
+  simulator, never from the console.
+- [ ] T003 [US1] Make the edits of approval 1 in `imaging_run_words.rs`, `imaging_run_steps.rs`,
+  `crates/finder/tests/motion/imaging_run.rs` and `centre_doubt.rs`.
 
 ### Implementation
 
-- [ ] T004 [US1] `crates/finder/src/imaging/run.rs`: `MountState::Pushed`, the state `going_back` and its words,
-  `Ending::PushedAway`'s sentence, `StackSteps::pause` and `resume`, the helper `go_back`, `procedure` split
-  before the stack, and the stacking loop (FR-001 to FR-006). Read plan traps 2 to 9 before and after.
+- [ ] T004 [US1] `crates/finder/src/imaging/run.rs`: `MountState::Pushed`, the state `going_back` in `STATES`
+  and its words, `Ending::PushedAway`'s sentence, the three warnings, `StackSteps::pause` and `resume`, `go_back` and `away`,
+  `procedure` split before the stack, the two waits for a steady Track before a move, and the stacking loop
+  (FR-001 to FR-006, FR-009). Read plan traps 2 to 9 before and after.
 - [ ] T005 [US1] `crates/finder/src/imaging/run/console.rs`: what the mount part answers for a push, and the stack
   part's `pause` and `resume`; `crates/finder/src/imaging/run/script.rs`: both recorded as calls;
-  `crates/finder/src/imaging/steering.rs`: `hold_exposures` (FR-002, FR-005).
-- [ ] T006 [US1] `crates/finder/web/src/api.ts` and `crates/finder/web/src/components/ImagingRunBlock.tsx` (FR-007).
-- [ ] T007 [US1] `crates/finder/README.md` (§ An imaging run: the row of `going_back`, the row of `pushed_away`, a
-  paragraph with the rule; § An imaging plan: one sentence), `docs/safety-and-security.md`,
-  `docs/architecture.md` and `GLOSSARY.md` (Followed push) (FR-008). Keep every sentence plan.md § Shapes names.
-- [ ] T008 [US1] Run the commands of plan.md's record for US1, then the gates.
+  `crates/finder/src/imaging/steering.rs`: `hold_exposures`, cleared by `hold` and `release` (FR-002, FR-004,
+  FR-005).
+- [ ] T006 [US1] `crates/finder/README.md` (FR-008): § An imaging run: the row of `going_back`, the row of
+  `pushed_away`, US1-S9's sentence in place of `if it settles away, Track follows the place left instead and the
+  run ends`, and that the run stops a slewing mount also at the 10 minutes; § An imaging plan: one sentence. Keep
+  every sentence plan.md § Shapes names.
+- [ ] T007 [US1] Run the commands of plan.md's record for US1, then the gates.
 
 ---
 
@@ -137,3 +139,23 @@ description: "Tasks for 096: an imaging run that goes back after a bump, and fou
   (FR-023).
 - [ ] T028 [US5] Run `cargo nextest run -p finder --test motion goto` and `--test console model_docs`, then the
   gates.
+
+---
+
+## Phase 6: User Story 6 - The page and the safety pages say that the telescope goes back by itself (Priority: P1)
+
+After US1 has landed.
+
+### Tests first
+
+- [ ] T029 [US6] Create `crates/finder/web/src/components/ImagingRunGoBack.test.tsx` with US6-S1.
+- [ ] T030 [US6] Create `crates/finder/tests/console/imaging_run_go_back_docs.rs` with US6-S2; add
+  `mod imaging_run_go_back_docs;` to `crates/finder/tests/console/main.rs` after `mod imaging_run_go_back;`.
+
+### Implementation
+
+- [ ] T031 [US6] `crates/finder/web/src/api.ts` and `crates/finder/web/src/components/ImagingRunBlock.tsx` (FR-007):
+  nothing new above the start button.
+- [ ] T032 [US6] `docs/safety-and-security.md`, `docs/architecture.md` and `GLOSSARY.md` (Followed push) (FR-010). Keep
+  every sentence plan.md § Shapes names.
+- [ ] T033 [US6] Run the commands of plan.md's record for US6, then the gates.
