@@ -76,8 +76,8 @@ description: "Task list for 095-an-imaging-plan-takes-a-mosaic: An Imaging Plan 
 - [ ] T012 [US5] Draw a mosaic's progress in `crates/finder/web/src/components/PlanProgress.tsx` with
   `crates/finder/web/src/components/PanelMap.tsx` and words from
   `crates/finder/web/src/planWords.tsx` (FR-009); sum its runs and add *Carry on* in
-  `crates/finder/web/src/components/PlanNight.tsx`, with the start's body in
-  `crates/finder/web/src/api.ts` (FR-010); add both to `DESIGN.md`.
+  `crates/finder/web/src/components/PlanNight.tsx`, with the start's body and
+  `PlanItem.cut_runs?` in `crates/finder/web/src/api.ts` (FR-010); add both to `DESIGN.md`.
 
 ## Dependencies
 

@@ -40,7 +40,7 @@ and US5 draw the group on the page: a map in the Add form, one row in the list, 
 ```text
 crates/finder/src/imaging/plan/mosaic.rs                 US1: new: the request, the step rule, the panels
 crates/finder/src/imaging/plan.rs                        US1: items and view carry the mosaic; US2: carry on, saved runs
-crates/finder/src/imaging/plan/store.rs                  US1: the panel's keys; US2: saved_runs
+crates/finder/src/imaging/plan/store.rs                  US1: the panel's keys; US2: saved_runs, cut_runs
 crates/finder/src/imaging/plan/console.rs, relation.rs, mod.rs   US1: the frame's shorter side, kept or measured
 crates/finder/src/imaging/routes.rs                      US1: the plan's own check; US2: carry_on
 crates/finder/src/mcp/tools.rs                           US1: the plan's own check; US3: words, schema, carry_on
@@ -76,7 +76,7 @@ DESIGN.md                                                US4, US5: the block's d
 ### `crates/finder/src/imaging/plan.rs`
 
 - `PlanItem` gains `panel: Option<mosaic::Panel>`.
-- `validate(&Value)` keeps its signature, which seven landed test files call, and refuses a mosaic
+- `validate(&Value)` keeps its signature, which ten landed test files call, and refuses a mosaic
   that gives no step with US1-S5's words. The new `Plan::validate(&self, &Value)` passes the step
   worked out from the parts; the route and the MCP tool call it.
 - `PlanSteps::frame_shorter_arcmin(&self) -> Option<f64>`, defaulting to `None` as `wind` does, so
@@ -85,7 +85,7 @@ DESIGN.md                                                US4, US5: the block's d
   no camera described it reads `relation.json`, whose `CameraId` has the size
   (`crates/finder/src/imaging/relation.rs:64-110`). Do not use `scale_arcsec_per_px()`, which falls
   back to a typed focal length, nor one solve's scale.
-- `ItemView` gains `panel` and (US2) `saved_runs`; `PlanView` gains `mosaics`; each is skipped when
+- `ItemView` gains `panel` and (US2) `saved_runs` and `cut_runs`; `PlanView` gains `mosaics`; each is skipped when
   empty.
 - US2: `Plan::carry_on(self: &Arc<Self>, by: By)` beside `start`, both over one private function
   that takes the state to begin with. `start` keeps its signature. Carrying on takes the ended
@@ -100,7 +100,7 @@ DESIGN.md                                                US4, US5: the block's d
 
 ### The page
 
-- `PlanView.mosaics?` and `PlanItem.panel?` in `crates/finder/web/src/api.ts`. `planWords.tsx`
+- `PlanView.mosaics?` and `PlanItem.panel?`, and in US5 `PlanItem.cut_runs?`, in `crates/finder/web/src/api.ts`. `planWords.tsx`
   gains `rows(plan)`, which groups items into plain targets and mosaics; the list, the closed row,
   the night ahead and the progress table all draw from it.
 - `PanelMap` is a grid with `grid-template-columns` from the columns, and each cell at least 44
@@ -340,7 +340,7 @@ stories:
       decision: spec.md:US2-S7
     preserved_behavior:
     - 'a start without carry_on begins from zero: imaging_plan_run.rs passes unchanged'
-    - a plan file without saved_runs is read as before
+    - a plan file without saved_runs or cut_runs is read as before
     checks:
       development:
       - cargo nextest run -p finder --test console imaging_plan

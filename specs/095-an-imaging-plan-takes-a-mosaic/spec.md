@@ -37,8 +37,8 @@ answered D1 to D7. No story carries a `persona:` line: the builder is the owner'
    stacked time, from any phone on the console. MCP's `get_imaging_plan` says the same.
 5. **Carry on another night.** When the plan has ended with panels unfinished, **Carry on** starts
    it again where it left off.
-6. **Join the panels.** Each panel's stack is saved as any run's is, and the plan lists which runs
-   belong to which panel. Joining them into one picture is done by hand in Siril for now (D7).
+6. **Join the panels.** Each panel's stack is saved as any run's is, and `GET /api/imaging/plan` and MCP list
+   which runs belong to which panel. Joining them into one picture is done by hand in Siril for now (D7).
 
 ## Clarifications
 
@@ -85,8 +85,8 @@ Seven, not yet answered. The trio is written for each recommendation.
 
 1. **D1: how panels are spaced.** (a) **Meet at any frame angle**, 19′ apart with today's camera
    and telescope: no angle to give, no gaps between well centred panels, can be registered by day,
-   and works on any mount. It takes about 2.4 times as many panels, each shorter, for about the same
-   hours, and the edges get less light than the middle. (b) Barely overlapping panels, 25′ to 38′ apart at a fixed angle: fewer
+   and works on any mount. It takes about 2.4 times as many panels as a 20% overlap would, each
+   shorter, for about the same hours, and the edges get less light than the middle. (b) Barely overlapping panels, 25′ to 38′ apart at a fixed angle: fewer
    panels, but each night must keep to one window of the sky and a panel taken at another angle
    leaves a gap. **Recommendation: (a).**
 2. **D2: where it is registered.** (a) **In the imaging plan's Add form**, beside a single target.
@@ -111,8 +111,9 @@ Seven, not yet answered. The trio is written for each recommendation.
 
 ## Owner approvals
 
-None is needed: no landed test, golden or fixture changes. New keys in the plan's answer appear only
-when a mosaic, a carried-on plan's saved runs, or both are there.
+None is needed: no landed test, golden or fixture changes. `mosaics` and `panel` appear in
+the plan's answer only with a mosaic; `saved_runs` and `cut_runs` also appear on a plan with none,
+once a run has saved a stack or been cut off.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -176,7 +177,8 @@ nine panels one after another.
    and left alone, **Then** the parts are asked to start `M42 9.5' E` for 600 seconds, then
    `M42 9.5' W` for 600 seconds, and nothing else; both items are done; and the plan ends `done` and
    rests the telescope.
-8. **Given** that same two-panel plan kept in a file, **When** the console restarts after
+8. **Given** a plan of `M42` as a mosaic of 2 columns and 1 row, a step of 19′ and
+   600 seconds a panel, kept in a file, with the first panel done, **When** the console restarts after
    200 seconds of stacking in the second panel's run, **Then** the restored plan has the same `mosaics`
    entry, the first panel done, and it starts `M42 9.5' W` for 400 to 460 seconds, the file having
    been written at least once a minute.
@@ -195,9 +197,11 @@ Test**: `crates/finder/tests/console/imaging_plan_carry_on.rs`, new.
    with 1200, that ended when it was stopped, **When** it is started with `{"carry_on":true}`,
    **Then** the view shows it running with 3600 and 1200 seconds stacked, no ending and no alerts,
    and the parts are asked to start `M45` for 2400 seconds and never `M42`.
-2. **Given** that same ended plan, **When** it is started with `{}`, **Then** both targets have 0
+2. **Given** an ended plan of two targets of 3600 seconds each, `M42` with 3600 seconds stacked and
+   `M45` with 1200, **When** it is started with `{}`, **Then** both targets have 0
    seconds stacked and the parts are asked to start `M42` for 3600 seconds, as today.
-3. **Given** that same ended plan kept in a file, **When** the console restarts and the plan is then
+3. **Given** an ended plan of two targets of 3600 seconds each, `M42` with 3600 seconds stacked and
+   `M45` with 1200, kept in a file, **When** the console restarts and the plan is then
    started with `{"carry_on":true}`, **Then** the parts are asked to start `M45` for 2400 seconds.
 4. **Given** a plan that has never been started, and an ended plan whose every target is done,
    **When** each is started with `{"carry_on":true}`, **Then** the first is refused with 409 and
@@ -236,7 +240,8 @@ from what the tools and the README say.
    `carry_on true starts an ended plan again with what each target has already stacked`.
 3. **Given** an ended plan with a target not done, **When** a client calls `start_imaging_plan` with
    `{"carry_on":true,"anyway":true}`, **Then** the plan is running and that target's stacked time is
-   what it was. **Given** an ended plan whose every target is done and a setup step not done, **When**
+   what it was. **Given** a session of the kind imaging whose `line_up` step is not done, and an
+   ended plan whose every target is done, **When**
    a client calls it with `{"carry_on":true}`, **Then** it is refused with
    `every target has had its share: plan the list again`, not with a setup warning.
 4. **Given** the README, **When** it is read, **Then** its section `## An imaging plan` contains
@@ -308,13 +313,17 @@ the mosaic has got.
    `Panels of M42` has nine entries in three rows, the ninth marked as current with
    `9: imaging now, 12 of 20 min`, the third `3: done`, the seventh `7: left out` and the first
    `1: waiting`.
-2. **Given** that plan with one failed run on panel 1, **When** the page shows it, **Then** the
-   first entry reads `1: waiting, 1 failed run`.
+2. **Given** a running plan of a 3 by 3 M42 mosaic whose panel 1 is waiting with one failed run and
+   whose panel 2 is waiting with one failed run and two ids in `cut_runs`, **When** the page shows it,
+   **Then** the first entry reads `1: waiting, 1 failed run` and the second
+   `2: waiting, 1 failed run, 2 runs cut off`.
 3. **Given** a ready plan of a 3 by 3 M42 mosaic whose night is expected to finish six panels, cut a
    seventh short at dawn and not reach two, with M45 imaged between the third and the fourth, **When**
    the page shows the night ahead, **Then** M45 has its own line and the runs of the mosaic are one line,
    `M42 mosaic · 6 of 9 panels`, with its first run's start and its last run's end, and one sentence
    `M42 mosaic: 3 panels are left for another night.` stands in place of a line for each panel.
+   With one panel left it reads `M42 mosaic: 1 panel is left for another night.`, and with none it is
+   absent.
 4. **Given** an ended plan with a target not done, **When** the page shows it, **Then** it has the
    buttons `Carry on`, first, and `Plan this list again`, and the words
    `Carry on keeps what is stacked. Planning the list again, or changing it, starts the count again; saved stacks stay.`;
@@ -331,15 +340,15 @@ the mosaic has got.
    night one has none.
 8. **Given** an ended plan whose mosaic's panel 2 is done with one id in `cut_runs`, **When** the page
    shows it, **Then** that panel reads `2: done, 1 run cut off`, and one sentence says
-   `A run that was cut off keeps its subs but has no stack: stack them outside the console.`
+   `A run that was cut off keeps its subs but may have no stack: look in its folder, and stack the subs outside the console if there is none.`
 
 ### Edge Cases
 
 - **A panel near the end of the night** starts only when it can stack for 5 minutes, as any target.
   A panel cut short by dawn keeps what it stacked and finishes when the plan is carried on; it then
-  has two saved stacks, both listed.
+  has two saved stacks, both in the item's `saved_runs`.
 - **The console restarts during a panel's run.** Its time counts, as for any target today, because
-  its subs are on the disk, but no stack was saved. The plan names such a run in `cut_runs` and the
+  its subs are on the disk, but its stack may not have been saved. The plan names such a run in `cut_runs` and the
   page says so, or a panel would read done with a stack missing and nobody told.
 - **A panel whose run fails** waits behind the other panels and is tried again. Two failures in a
   row pause the plan as they do today, whichever panels they were.
