@@ -83,11 +83,11 @@ async fn set_target_and_search_targets_carry_the_planets_as_the_routes_do() {
     };
     assert_eq!(
         named("set_target")["description"],
-        "Set or clear only the observing session's target: a catalog id, or a planet's name such as Saturn."
+        "Set or clear only the observing session's target: a catalog id, a planet's name such as Saturn, or a sky position: coordinates such as 05h33m -05d03m, or an offset from a catalog object such as M42 34' W 20' N."
     );
     assert_eq!(
         named("search_targets")["description"],
-        "Search the target catalog by name or catalog id. The planets whose name the query begins come first, each at its place now."
+        "Search the target catalog by name or catalog id. The planets whose name the query begins come first, each at its place now. A query that is a sky position is answered first with that position."
     );
 }
 
@@ -141,8 +141,8 @@ fn the_readme_and_the_glossary_say_what_a_planet_target_is() {
     assert!(
         glossary.contains(
             "**Target**:\nThe one object the observer has chosen to go to next: a catalog \
-             object or a planet. Objects the console proposes are suggestions until one is \
-             chosen."
+             object, a planet or a sky position. Objects the console proposes are suggestions \
+             until one is chosen."
         ),
         "the Target entry must hold FR-013's words"
     );

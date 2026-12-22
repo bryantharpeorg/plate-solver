@@ -167,7 +167,8 @@ export type Family =
   | "globular_cluster"
   | "galaxy"
   | "star"
-  | "planet";
+  | "planet"
+  | "position";
 
 export interface Constellation {
   abbr: string;

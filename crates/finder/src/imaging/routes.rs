@@ -16,7 +16,7 @@ use crate::{
         align::AlignAsk,
         calibration::service::{CalibrationView, DarksRequest, FlatsRequest},
         focus::run::{FocusAsk, PickAsk},
-        plan::{self, Plan, PlanView},
+        plan::{Plan, PlanView},
         run::{By, RunRequest, Runner},
         stack::service::StartRequest,
         steering::{rate_share_checked, smear_checked, step_share_checked},
@@ -507,7 +507,8 @@ async fn put_plan(
     body: Result<Json<serde_json::Value>, JsonRejection>,
 ) -> Result<Json<Option<PlanView>>, ApiError> {
     let plan = imaging_plan(&state)?;
-    let items = plan::validate(&sim_json(body)?)
+    let items = plan
+        .validate(&sim_json(body)?)
         .map_err(|words| ApiError::new(StatusCode::BAD_REQUEST, words))?;
     plan.set(items)
         .map(Json)

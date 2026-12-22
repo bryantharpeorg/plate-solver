@@ -65,16 +65,16 @@ struct ImagingRunContinueArguments {
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
-#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
 struct SetImagingPlanArguments {
     /// The plan's targets, each with its share.
     items: Vec<PlanItemArguments>,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
-#[expect(dead_code, reason = "schema only; plan::validate parses the arguments")]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
 struct PlanItemArguments {
-    /// A catalog id or a planet's name.
+    /// A catalog id, a planet's name or a sky position.
     target: String,
     duration_s: Option<f64>,
     until_set: Option<bool>,
@@ -978,7 +978,7 @@ impl Console {
         )
     }
 
-    #[tool(description = "Set or clear only the observing session's target: a catalog id, or a planet's name such as Saturn.",
+    #[tool(description = "Set or clear only the observing session's target: a catalog id, a planet's name such as Saturn, or a sky position: coordinates such as 05h33m -05d03m, or an offset from a catalog object such as M42 34' W 20' N.",
         input_schema = rmcp::handler::server::common::schema_for_input::<TargetArguments>().expect("target schema"),
         output_schema = object_schema())]
     async fn set_target(&self, arguments: JsonObject) -> CallToolResult {
@@ -1071,7 +1071,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Search the target catalog by name or catalog id. The planets whose name the query begins come first, each at its place now.",
+    #[tool(description = "Search the target catalog by name or catalog id. The planets whose name the query begins come first, each at its place now. A query that is a sky position is answered first with that position.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn search_targets(
         &self,
@@ -1743,14 +1743,14 @@ impl Console {
         field_result("run", serde_json::to_value(run).expect("imaging run JSON"))
     }
 
-    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id or a planet's name with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
+    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id, a planet's name or a sky position with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
         input_schema = rmcp::handler::server::common::schema_for_input::<SetImagingPlanArguments>().expect("imaging plan set schema"),
         output_schema = object_schema())]
     async fn set_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
         let result: Result<Value, String> = async {
             let plan = imaging_plan(&self.state)?;
             self.state.limit_move()?;
-            let items = plan::validate(&Value::Object(arguments.clone()))?;
+            let items = plan.validate(&Value::Object(arguments.clone()))?;
             let view = plan.set(items).map_err(|refusal| refusal.message)?;
             Ok(json!({"plan": view}))
         }

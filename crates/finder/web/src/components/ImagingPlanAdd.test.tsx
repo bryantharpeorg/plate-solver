@@ -101,7 +101,9 @@ describe("the Add form", () => {
       expect((await region().findAllByRole("alert")).map((item) => item.textContent)).toEqual([words]);
       expect(sent(rig)).toHaveLength(0);
     };
-    await refused("Give a target: a catalog id such as M42, or a planet's name.");
+    await refused(
+      "Give a target: a catalog id such as M42, a planet's name, or a sky position such as 05h33m -05d03m.",
+    );
     type(target(), "M33");
     type(field("Minutes"), "4");
     await refused("Minutes must be from 5 to 720.");

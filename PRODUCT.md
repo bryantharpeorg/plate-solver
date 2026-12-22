@@ -100,11 +100,13 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
 - Imaging plan (077, 079, 092): a list of imaging targets for one night, which starts one
   imaging run at a time.
 - Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them.
+- Sky positions (094): J2000 coordinates, or an offset from a catalog object, are a target that
+  GoTo, Track and the imaging plan take.
 - A simulated scope node (`finder --simulate`) stands in for the telescope at the desk and in
   CI.
-- Still out: typed RA/Dec, named stars and the Moon as targets; a horizon that varies by
-  direction; a field derotator (Track reports the longest exposure instead); SkySafari,
-  voice mode, the mobile app.
+- Still out: named stars and the Moon as targets; a horizon that varies by direction; a field
+  derotator (Track reports the longest exposure instead); SkySafari, voice mode, the mobile
+  app.
 
 ## Brand Commitments
 

@@ -609,7 +609,8 @@ pub struct SessionEdit {
     /// Run-only centring idle limit, a whole number from 2 to 12; null is invalid.
     #[serde(default, deserialize_with = "present_number")]
     pub centre_idle: Option<f64>,
-    /// A catalog id, or explicit null to clear the target.
+    /// A catalog id, a planet's name or a sky position, as [`targets::lookup`] reads it,
+    /// or explicit null to clear the target.
     #[serde(default, deserialize_with = "present_nullable")]
     pub target: Option<Option<String>>,
     /// Partial pairing edit, or null to clear the address and token.
@@ -921,7 +922,7 @@ struct Values {
     dead_zone: f64,
     /// Run-only: never written to session.json.
     centre_idle: u32,
-    target: Option<&'static Target>,
+    target: Option<Target>,
     pointing: Option<Pointing>,
     node: Option<NodeSettings>,
     camera_settings: Option<CameraSettings>,
@@ -1072,7 +1073,7 @@ impl Values {
             dead_zone: (self.dead_zone != tracking::DEAD_ZONE).then_some(self.dead_zone),
             centre_idle: (self.centre_idle != crate::imaging::run::CENTRE_IDLE)
                 .then_some(self.centre_idle),
-            target: self.target.map(|target| target.at(time)),
+            target: self.target.as_ref().map(|target| target.at(time)),
             pointing: self.pointing.clone().map(|pointing| LatestPointing {
                 up_deg: self.site.and_then(|site| {
                     pushto::up_deg(
@@ -1126,7 +1127,7 @@ impl Values {
                 }
             }),
             camera_settings: self.camera_settings.clone(),
-            guidance: self.target.map(|target| {
+            guidance: self.target.as_ref().map(|target| {
                 pushto::guidance_with_source(
                     target,
                     self.site,
@@ -1176,7 +1177,7 @@ impl Drop for TrackingOwner {
 pub enum SessionError {
     /// An invalid site or minimum altitude.
     Invalid(String),
-    /// The target id does not exist in the catalog.
+    /// The text names no target.
     UnknownTarget(String),
     /// The state file could not be written.
     Storage(io::Error),
@@ -2690,7 +2691,7 @@ impl Values {
         let target = edit
             .target
             .map(|id| {
-                id.map(|id| targets::find(&id).ok_or(SessionError::UnknownTarget(id)))
+                id.map(|id| targets::lookup(&id).ok_or(SessionError::UnknownTarget(id)))
                     .transpose()
             })
             .transpose()?;
@@ -2951,7 +2952,7 @@ fn write_state(path: &Path, values: &Values) -> io::Result<()> {
             model: (values.model.view().is_some()).then(|| values.model.clone()),
             site: values.site,
             min_alt_deg: values.min_alt_deg,
-            target: values.target.map(|target| target.id.clone()),
+            target: values.target.as_ref().map(|target| target.id.clone()),
             node: values.node.clone(),
             camera_settings: values.camera_settings.clone(),
             aim: values.aim,

@@ -54,9 +54,9 @@ impl PlanSteps for ConsoleSteps {
 
     fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
         let session = self.state.session().snapshot(self.state.clock.now());
-        match (targets::find(target), session.site) {
+        match (targets::lookup(target), session.site) {
             (Some(target), Some(site)) => rule::target_spans(
-                target,
+                &target,
                 site,
                 session.min_alt_deg + REACH_MARGIN_DEG,
                 from,
@@ -258,6 +258,10 @@ impl PlanSteps for ConsoleSteps {
                 .and_then(|imaging| rustix::fs::statvfs(imaging.root()).ok())
                 .map(|space| space.f_bavail.saturating_mul(space.f_frsize)),
         }
+    }
+
+    fn frame_shorter_arcmin(&self) -> Option<f64> {
+        self.state.imaging()?.frame_shorter_arcmin()
     }
 
     fn wind(&self) -> Option<Value> {

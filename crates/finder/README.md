@@ -236,6 +236,11 @@ as they take `M42`, `search_targets` lists the planets whose name the query
 begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a planet
 as any target, at its place at the moment (§ Planets).
 
+A sky position is a target too: `set_target` and `set_session` take
+`05h33m -05d03m` or `M42 34' W 20' N`, as does a `set_imaging_plan` item's
+`target`, and `search_targets` answers such a query with that position first
+(§ Sky positions).
+
 The setup checklist has ten tools:
 
 - `setup_status` reads the kind, steps, next step, counts and named resets,
@@ -515,7 +520,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `DELETE /api/imaging/run` | No body. End the imaging run as `stopped` and save its stack; answers 200 with the imaging view once it has ended. It stops the mount only while the run still slews: `POST /api/stop` stops it at any time, and ends the run too. Same-origin writes only. |
 | `POST /api/imaging/run/continue` | JSON `{"anyway":false}` or `{"anyway":true}`. From a focus pause, check focus again, or go on unchecked; 409 with a JSON `error` when no run is paused. Same-origin writes only. |
 | `GET /api/imaging/plan` | The imaging plan's view, or `null` before any plan: its state, `by`, items with their progress, the current run, the rest, the next run, the night, the expected runs, `disk` with `need_bytes` and `free_bytes` (free space on the imaging folder) and the alerts; 409 with `this console runs no imaging plan` when the console has no plan. |
-| `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id or planet's name with one of `duration_s`, `until_set` or `subs` and optional `keep_subs`; an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
+| `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id, a planet's name or a sky position with one of `duration_s`, `until_set` or `subs` and optional `keep_subs`; an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
 | `POST /api/imaging/plan/start` | JSON `{}`; any key answers 400 with `unknown key <key>`. Start the plan on its own targets, not the session's; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
 | `POST /api/imaging/plan/stop` | JSON `{"rest":true}` or `{"rest":false}`, required, else 400 `rest must be true or false`. Stop the plan; with `rest` true it also rests the telescope, and with `rest` false nothing more moves. Answers 200 with the view at once, or `null` when no plan is set. Same-origin writes only. |
 | `PUT /api/imaging/plan/rest_at_end` | JSON `{"rest_at_end":true}` or `{"rest_at_end":false}`, required, else 400 `rest_at_end must be true or false`. Set whether the plan rests the telescope at its end; answers 200 with the view, 409 `no imaging plan is set` with no plan or `the imaging plan is ending or has ended` while the plan ends, and 409 `this console runs no imaging plan` on a console built without a plan. Same-origin writes only. |
@@ -797,6 +802,57 @@ camera's gain in Settings, then its exposure up to 4 s.
 A live stack registers its subs on the stars, so a planet smears across it by its
 own motion: at the imaging camera's 0.55″ a pixel, Saturn up to 36 pixels an hour,
 Jupiter 66 and Venus 343. Single frames hold it where Track holds it.
+
+## Sky positions
+
+A sky position is a target too: a place with no catalog entry, such as a comet's place
+tonight or one panel of a mosaic. Type it where you would type `M42`: in the page's target
+search, in the imaging plan's Target field, or as the target in `PUT /api/session`, in
+`PUT /api/imaging/plan` and in MCP's tools.
+
+Coordinates are a right ascension and then a declination, J2000, separated by spaces, a
+comma, or nothing where a unit ends the first. These all say the target
+`05h33m00.0s -05d03m22s`:
+
+- `5h33m -5d3m22s`, or `05h 33m 00s −05° 03′ 22″` as the page prints it;
+- `05:33:00 -05:03:22.0`;
+- `83.25d -5.0561d`, degrees marked as degrees.
+
+Right ascension is hours with optional minutes and seconds (`h`, `m`, `s`), two or three
+numbers joined by colons, or degrees with `d` or `°`; it takes no sign and is from 0 to
+under 24 h (360°). Declination is an optional sign (`+`, `-` or `−`), then degrees with
+optional minutes and seconds (`d` or `°`; `m`, `'`, `’` or `′`; `s`, `"`, `”` or `″`), or two
+or three numbers joined by colons; it is from −90° to +90°, and no sign means north. Case
+does not matter, minutes and seconds are under 60, seconds need minutes, and only the last
+part of each may have a decimal fraction. Bare numbers are refused, because they could be
+hours or degrees: `83.25 -5.0561` is an unknown target.
+
+An offset is a catalog object's id, a space or comma, then one or two distances:
+`M42 34' W 20' N` is 34′ west and 20′ north of M42. Each distance is a number with a unit
+(`'`, `’`, `′` or `m` for arcminutes, `d` or `°` for degrees) and a direction `N`, `S`, `E`
+or `W`, at most one east or west and one north or south, in either order. They are true
+distances on the sky, on the plane that touches it at the object, so they hold near a pole.
+They go at most 600′ each way, and one at least is not zero. An offset from a planet is
+refused, since the planet moves.
+
+The target's id is the canonical text, and its place is the one that text says, so every
+spelling of the same coordinates, or of the same offset, is the same target, and a restart
+finds it again. Coordinates become `HHhMMmSS.Ss ±DDdMMmSSs`, rounded to 0.1 s and 1″. An
+offset keeps the object's Messier number, or its id without one, then the east or west
+distance and the north or south one in arcminutes, rounded to 0.1′:
+`ngc1976 20’ n, 34m w` becomes `M42 34' W 20' N`.
+
+A sky position does not move: a comet's place typed tonight serves only while the comet
+stays in the frame. Its target carries `"kind":"Sky position"`, `"code":"Position"`,
+`"family":"position"` and the constellation that holds it, and no magnitude or size.
+`GET /api/targets` answers a query that is a sky position with that position first, with
+its class now, then what it answers otherwise, within the same `limit`. GoTo, Track,
+centring, imaging runs and the imaging plan take it as they take a catalog object, with the
+same checks and refusals, which name it by its text.
+
+An older console does not know a stored sky position, and sets the whole session file
+aside as `.bad`, losing the site and the pointing model with it: choose a catalog object
+before putting an older console back.
 
 ## Setup checklist
 

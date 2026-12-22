@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 
 pub mod console;
+pub mod mosaic;
 pub mod rule;
 pub mod script;
 pub mod store;
@@ -51,21 +52,30 @@ const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanItem {
-    /// Catalog id or planet's name, kept as typed for lookup and calls.
+    /// Catalog id, planet's name or sky position, kept as typed for lookup and calls.
     pub target: String,
-    /// Messier id when present, otherwise the catalog id.
+    /// Messier id when present, otherwise the catalog id or a position's canonical text.
     pub name: String,
     /// Its requested share of the night.
     pub share: Share,
     /// Whether its runs keep their subs after saving the stack.
     pub keep_subs: bool,
+    /// The mosaic's panel this target is, for one that is.
+    pub panel: Option<mosaic::Panel>,
 }
 
 /// Validate the body's keys, then each item's keys, target and share, in order.
-/// An empty list is accepted as a request to clear the imaging plan.
+/// An empty list is accepted as a request to clear the imaging plan. An item
+/// with a `mosaic` answers one target for each panel it keeps; one that gives
+/// no step is refused, as `Plan::validate` alone knows the frame's size.
 pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
+    validate_with(body, &|| None)
+}
+
+fn validate_with(body: &Value, step: &dyn Fn() -> Option<u32>) -> Result<Vec<PlanItem>, String> {
     const ITEMS: &str = "items must be a list of at most 20 targets";
-    const TARGET: &str = "target must be a catalog id or a planet's name";
+    const PANELS: &str = "items must be a list of at most 20 targets, a mosaic's panels counted";
+    const TARGET: &str = "target must be a catalog id, a planet's name or a sky position";
     const SHARE: &str = "each item takes one of duration_s, until_set or subs";
     const DURATION: &str = "duration_s must be from 300 to 43200";
     const SUBS: &str = "subs must be from 1 to 100000";
@@ -76,61 +86,88 @@ pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
             return Err(format!("unknown key {key}"));
         }
     }
-    let items = body
-        .get("items")
-        .and_then(Value::as_array)
-        .filter(|items| items.len() <= 20)
-        .ok_or(ITEMS)?;
-    items
-        .iter()
-        .map(|item| {
-            let item = item.as_object().ok_or("each item must be an object")?;
-            for key in item.keys() {
-                if !matches!(
-                    key.as_str(),
-                    "target" | "duration_s" | "until_set" | "subs" | "keep_subs"
-                ) {
-                    return Err(format!("unknown key {key}"));
-                }
+    let items = body.get("items").and_then(Value::as_array).ok_or(ITEMS)?;
+    // The limit counts a mosaic's panels, and says so for a list that has one.
+    let too_many = if items.iter().any(|item| item.get("mosaic").is_some()) {
+        PANELS
+    } else {
+        ITEMS
+    };
+    if items.len() > 20 {
+        return Err(too_many.into());
+    }
+    let mut list = Vec::new();
+    let mut mosaics = 0;
+    for item in items {
+        let item = item.as_object().ok_or("each item must be an object")?;
+        for key in item.keys() {
+            if !matches!(
+                key.as_str(),
+                "target" | "duration_s" | "until_set" | "subs" | "keep_subs" | "mosaic"
+            ) {
+                return Err(format!("unknown key {key}"));
             }
-            let typed = item.get("target").and_then(Value::as_str).ok_or(TARGET)?;
-            let target = targets::find(typed).ok_or_else(|| format!("unknown target {typed:?}"))?;
-            let shares = ["duration_s", "until_set", "subs"];
-            if shares.iter().filter(|key| item.contains_key(**key)).count() != 1 {
-                return Err(SHARE.into());
+        }
+        let typed = item.get("target").and_then(Value::as_str).ok_or(TARGET)?;
+        let target = targets::lookup(typed).ok_or_else(|| format!("unknown target {typed:?}"))?;
+        let shares = ["duration_s", "until_set", "subs"];
+        if shares.iter().filter(|key| item.contains_key(**key)).count() != 1 {
+            return Err(SHARE.into());
+        }
+        let share = if let Some(duration) = item.get("duration_s") {
+            Share::Time(
+                duration
+                    .as_f64()
+                    .filter(|seconds| (300.0..=43_200.0).contains(seconds))
+                    .ok_or(DURATION)?,
+            )
+        } else if let Some(until_set) = item.get("until_set") {
+            if until_set.as_bool() != Some(true) {
+                return Err("until_set must be true".into());
             }
-            let share = if let Some(duration) = item.get("duration_s") {
-                Share::Time(
-                    duration
-                        .as_f64()
-                        .filter(|seconds| (300.0..=43_200.0).contains(seconds))
-                        .ok_or(DURATION)?,
-                )
-            } else if let Some(until_set) = item.get("until_set") {
-                if until_set.as_bool() != Some(true) {
-                    return Err("until_set must be true".into());
-                }
-                Share::UntilSet
-            } else {
-                Share::Subs(
-                    item["subs"]
-                        .as_u64()
-                        .filter(|subs| (1..=100_000).contains(subs))
-                        .ok_or(SUBS)? as u32,
-                )
-            };
-            let keep_subs = match item.get("keep_subs") {
-                Some(value) => value.as_bool().ok_or("keep_subs must be a boolean")?,
-                None => true,
-            };
-            Ok(PlanItem {
+            Share::UntilSet
+        } else {
+            Share::Subs(
+                item["subs"]
+                    .as_u64()
+                    .filter(|subs| (1..=100_000).contains(subs))
+                    .ok_or(SUBS)? as u32,
+            )
+        };
+        let keep_subs = match item.get("keep_subs") {
+            Some(value) => value.as_bool().ok_or("keep_subs must be a boolean")?,
+            None => true,
+        };
+        if let Some(mosaic) = item.get("mosaic") {
+            let of = Arc::new(mosaic::Mosaic::read(mosaic, typed, share, keep_subs, step)?);
+            for (number, target, share) in of.panels() {
+                list.push(PlanItem {
+                    name: target.clone(),
+                    target,
+                    share,
+                    keep_subs,
+                    panel: Some(mosaic::Panel {
+                        of: of.clone(),
+                        index: mosaics,
+                        number,
+                    }),
+                });
+            }
+            mosaics += 1;
+        } else {
+            list.push(PlanItem {
                 target: typed.to_string(),
                 name: target.messier.clone().unwrap_or_else(|| target.id.clone()),
                 share,
                 keep_subs,
-            })
-        })
-        .collect()
+                panel: None,
+            });
+        }
+        if list.len() > 20 {
+            return Err(too_many.into());
+        }
+    }
+    Ok(list)
 }
 
 /// The console's parts. Tests supply the same contract through `script`.
@@ -165,6 +202,11 @@ pub trait PlanSteps: Send + Sync {
     fn cooler_off(&self) -> StepFuture<'_, Result<(), String>>;
     /// What the parts know of an exposure and the imaging folder's space.
     fn disk(&self) -> Disk;
+    /// The imaging frame's shorter side on the sky in arcminutes, which spaces
+    /// a mosaic's panels, or `None` while it is not known.
+    fn frame_shorter_arcmin(&self) -> Option<f64> {
+        None
+    }
     /// The parts' cable wind, kept without interpreting its other fields.
     fn wind(&self) -> Option<Value> {
         None
@@ -218,9 +260,10 @@ pub struct Disk {
 /// One imaging target's request and progress, as the plan's view shows them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ItemView {
-    /// The target as typed: a catalog id or a planet's name.
+    /// The target as typed: a catalog id, a planet's name or a sky position.
     pub target: String,
-    /// The target's Messier id when it has one, otherwise its catalog id.
+    /// The target's Messier id when it has one, otherwise its catalog id or a position's
+    /// canonical text.
     pub name: String,
     /// The target's share as seconds of stacking, when its share is a time.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -247,6 +290,38 @@ pub struct ItemView {
     pub expected_s: f64,
     /// Whether the expected stacking falls short of the target's share.
     pub short: bool,
+    /// The mosaic's panel this target is, for one that is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel: Option<PanelView>,
+}
+
+/// Which panel of which mosaic a target is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct PanelView {
+    /// The mosaic's place in the view's `mosaics`.
+    pub mosaic: usize,
+    /// Counted from 1 along each row, the north row first, from its east end.
+    pub number: u32,
+}
+
+/// One mosaic of the plan's list.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MosaicView {
+    /// The object's Messier id when it has one, otherwise its catalog id.
+    pub name: String,
+    /// Panels in a row, from east to west.
+    pub columns: u32,
+    /// Rows of panels, from north to south.
+    pub rows: u32,
+    /// Arcminutes between neighbouring panels.
+    pub step_arcmin: u32,
+    /// The sky covered, east to west and north to south: columns and rows times
+    /// the step.
+    pub covers_arcmin: [u32; 2],
+    /// Each panel number's place in `items`, in turn; `None` for one left out.
+    pub panels: Vec<Option<usize>>,
+    /// The item that makes the same mosaic, its step included.
+    pub request: Value,
 }
 
 /// The imaging run the plan has started and not yet counted.
@@ -370,6 +445,9 @@ pub struct PlanView {
     pub by: Option<&'static str>,
     /// Each target with its share and progress, in typed order.
     pub items: Vec<ItemView>,
+    /// The mosaics whose panels are among the targets, in typed order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mosaics: Vec<MosaicView>,
     /// The run the plan has started and not yet counted.
     pub current: Option<CurrentView>,
     /// Where the plan leaves the telescope at its end.
@@ -438,8 +516,49 @@ impl Item {
             done: rule::done(&self.progress),
             expected_s: 0.0,
             short: false,
+            panel: self.request.panel.as_ref().map(|panel| PanelView {
+                mosaic: panel.index,
+                number: panel.number,
+            }),
         }
     }
+}
+
+/// The mosaics whose panels are among `items`, in the list's order.
+fn mosaics(items: &[Item]) -> Vec<Arc<mosaic::Mosaic>> {
+    let mut mosaics = Vec::new();
+    for panel in items.iter().filter_map(|item| item.request.panel.as_ref()) {
+        // Each mosaic keeps a panel, and its panels stand together.
+        if panel.index == mosaics.len() {
+            mosaics.push(panel.of.clone());
+        }
+    }
+    mosaics
+}
+
+fn mosaic_views(items: &[Item]) -> Vec<MosaicView> {
+    mosaics(items)
+        .into_iter()
+        .enumerate()
+        .map(|(index, of)| MosaicView {
+            name: of.name.clone(),
+            columns: of.columns,
+            rows: of.rows,
+            step_arcmin: of.step_arcmin,
+            covers_arcmin: [of.columns * of.step_arcmin, of.rows * of.step_arcmin],
+            panels: (1..=of.columns * of.rows)
+                .map(|number| {
+                    items.iter().position(|item| {
+                        item.request
+                            .panel
+                            .as_ref()
+                            .is_some_and(|panel| panel.index == index && panel.number == number)
+                    })
+                })
+                .collect(),
+            request: of.request(),
+        })
+        .collect()
 }
 
 /// A focus pause seen on the current run.
@@ -779,6 +898,14 @@ impl Plan {
         plan
     }
 
+    /// `validate`, with the step of a mosaic that gives none worked out from
+    /// the imaging frame the parts know.
+    pub fn validate(&self, body: &Value) -> Result<Vec<PlanItem>, String> {
+        validate_with(body, &|| {
+            self.steps.frame_shorter_arcmin().map(mosaic::step_arcmin)
+        })
+    }
+
     fn save(&self, state: Option<&State>) {
         if let Some(store) = &self.store {
             store.checkpoint(state, &*self.steps, self.clock.now());
@@ -1070,6 +1197,7 @@ impl Plan {
             state: state.state,
             by: state.by,
             items,
+            mosaics: mosaic_views(&state.items),
             current,
             rest: RestView {
                 alt_deg: self.steps.lowest_alt_deg(),

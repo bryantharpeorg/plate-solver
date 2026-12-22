@@ -31,6 +31,7 @@ mod session_tools;
 mod setup_actions;
 mod setup_tools;
 mod sim_tools;
+mod sky_positions;
 mod stack;
 mod stack_count;
 mod status;
