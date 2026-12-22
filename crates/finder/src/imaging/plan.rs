@@ -94,7 +94,8 @@ pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
                 }
             }
             let typed = item.get("target").and_then(Value::as_str).ok_or(TARGET)?;
-            let target = targets::find(typed).ok_or_else(|| format!("unknown target {typed:?}"))?;
+            let target =
+                targets::lookup(typed).ok_or_else(|| format!("unknown target {typed:?}"))?;
             let shares = ["duration_s", "until_set", "subs"];
             if shares.iter().filter(|key| item.contains_key(**key)).count() != 1 {
                 return Err(SHARE.into());

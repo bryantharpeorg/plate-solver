@@ -41,6 +41,7 @@ mod setup_goto;
 mod sim_hands;
 mod sim_power_cycle;
 mod simulate;
+mod sky_positions;
 mod steering;
 mod steering_cap;
 mod steering_claim;

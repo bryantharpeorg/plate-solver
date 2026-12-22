@@ -36,6 +36,8 @@ pub enum Family {
     Star,
     /// The planets (060), never in the catalogs.
     Planet,
+    /// A place given as coordinates or an offset (094), never in the catalogs.
+    Position,
 }
 
 impl Family {
@@ -64,6 +66,7 @@ impl Family {
             Self::Galaxy => &[Self::Galaxy],
             Self::Star => &[Self::Star],
             Self::Planet => &[Self::Planet],
+            Self::Position => &[Self::Position],
         }
     }
 
@@ -78,6 +81,7 @@ impl Family {
             Self::Galaxy => "galaxies",
             Self::Star => "stars and asterisms",
             Self::Planet => "planets",
+            Self::Position => "sky positions",
         }
     }
 }
