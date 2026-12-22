@@ -10,7 +10,7 @@ monitor its progress, etc."). It stands on spec 094, a draft that has not landed
 position. Read against `main` at 76ef5bb9 with 094's draft on top; every `path:line` was read
 there and is checked again once 094 has landed. Nothing was built or run. Folded the same day
 with cynical review round 1 (no blocker, 5 major, 9 minor, all taken). The owner
-answered D1 to D5 and D7 on 2026-12-22, each as recommended; D6 is open. No story carries a `persona:` line: the builder is the owner's choice.
+answered D1 to D7 on 2026-12-22, each as recommended. No story carries a `persona:` line: the builder is the owner's choice.
 -->
 # Feature Specification: An Imaging Plan Takes a Mosaic
 
@@ -81,8 +81,7 @@ answered D1 to D5 and D7 on 2026-12-22, each as recommended; D6 is open. No stor
 
 ## Owner decisions
 
-Seven. The owner answered D1 to D5 and D7 on 2026-12-22, each (a) as recommended. D6 is open. The
-trio is written for each recommendation.
+Seven, each answered (a) by the owner on 2026-12-22, as recommended. The trio is written for them.
 
 1. **D1: how panels are spaced.** (a) **Meet at any frame angle**, 19′ apart with today's camera
    and telescope: no angle to give, no gaps between well centred panels, can be registered by day,
@@ -108,10 +107,9 @@ trio is written for each recommendation.
    Image page and in MCP's `get_imaging_plan`, and goes on after 5 minutes if nobody answers, so a
    bad night costs up to 5 minutes a panel. That is how the plan treats every run today (077 FR-025),
    and this spec does not change it. (b) Check only at the first panel. **Recommendation: (a).**
-   **Open.** The owner asked on 2026-12-22 for something in between: "Why not check and if not good
-   then ntfy me". The check and the alert are (a). Sending the alert to a phone through ntfy is spec
-   078's, for every alert the plan records (077 § Clarifications), and 078 is not drafted: it waits
-   for the one-night ntfy trial. Until it lands the alert is on the Image page and in MCP only.
+   **Answered (a)**, with the alert sent to a phone through ntfy by spec 078, which covers every
+   alert the plan records (077 § Clarifications). 078 is not drafted: it waits for the one-night ntfy
+   trial. Until it lands the alert is on the Image page and in MCP only.
 7. **D7: joining the panels.** (a) **By hand in Siril now**, and by the console in a later spec
    after 080 has landed. (b) Wait and build both together. **Recommendation: (a)**: whether Siril
    takes the console's stacks as they are is untested, and the first mosaic will show it.
