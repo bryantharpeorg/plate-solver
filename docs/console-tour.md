@@ -234,6 +234,14 @@ targets", or for example "3 targets · ready". Tap it to open it.
   as `M42 34' W 20' N`, in **Target**. Choose its share: **Time** (with **Minutes**, 5 to 720),
   **Until it sets** or **Subs**. Set **Keep every sub** and press **Add target**. The list shows
   each target's share and what it keeps, with **Remove**.
+- **Adding a mosaic.** For a picture larger than one imaging frame, type a catalog object,
+  press **Mosaic** and give **Columns** and **Rows**. A map of the panels appears, north up and
+  east left, panel 1 at the north-east corner: press a panel to give it half the share, again for
+  stars only (a quarter of the share, at least 5 minutes, mainly for its stars), and again to
+  leave it out, which can leave a gap, mostly at a corner. Give each panel's **Minutes** or
+  **Subs** and press **Add target**. The list shows the mosaic as one target with the sky it
+  covers. The console makes it a grid of panels spaced by the imaging frame's size, so solve one
+  imaging frame first, on any night.
 - **Before the start.** The block shows the night ahead: each expected run with its times,
   astronomical dawn and sunrise, any target that falls short of its share, and the disk space
   the night needs. **Rest the telescope when the plan ends** is on for a new plan.
@@ -255,6 +263,13 @@ targets", or for example "3 targets · ready". Tap it to open it.
   points with Track off: cap the tube before sunrise.
 - **After it ends**, the block keeps the ending's words and the progress.
   **Plan this list again** sets the same list again, ready to start.
+- **Carrying on.** A start begins every target from zero. To image only what is left of an
+  ended plan, as for a mosaic that needs another night, start it with `carry_on` true: MCP's
+  `start_imaging_plan`, or `POST /api/imaging/plan/start` with `{"carry_on":true}`. Changing
+  the list, or planning it again, starts the count again; saved stacks stay.
+- **Joining a mosaic.** The console does not join the panels. Each panel's runs save their own
+  stacks, which the plan lists in `saved_runs`; join them outside the console, for example in
+  Siril.
 
 ## Settings
 

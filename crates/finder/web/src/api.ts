@@ -642,7 +642,31 @@ export async function postImagingRunContinue(anyway: boolean): Promise<ImagingVi
 // The console's imaging plan (077): a list of targets imaged in turn through one night.
 export type PlanState = "ready" | "waiting" | "running" | "paused" | "resting" | "ended";
 export type PlanShare = { duration_s: number } | { until_set: true } | { subs: number };
-export type PlanRequestItem = { target: string; keep_subs: boolean } & PlanShare;
+export type PlanRequestItem = { target: string; mosaic?: PlanMosaicRequest; keep_subs: boolean } & PlanShare;
+/** A request item that is a grid of panels around its target (095); the share is each panel's. */
+export interface PlanMosaicRequest {
+  columns: number;
+  rows: number;
+  /** Arcminutes between panels; the page leaves it to the console, which measures the frame. */
+  step_arcmin?: number;
+  half?: number[];
+  /** Panels given a quarter of the share, mainly for their stars. */
+  stars_only?: number[];
+  leave_out?: number[];
+}
+/** A mosaic of the plan's list, whose panels are among its items. */
+export interface PlanMosaic {
+  name: string;
+  columns: number;
+  rows: number;
+  step_arcmin: number;
+  /** East to west and north to south. */
+  covers_arcmin: [number, number];
+  /** Each panel number's place in `items`, in turn; null for one left out. */
+  panels: (number | null)[];
+  /** The item that makes the same mosaic, to send back as it is. */
+  request: PlanRequestItem;
+}
 
 export interface PlanItem {
   target: string;
@@ -662,6 +686,10 @@ export interface PlanItem {
   /** Stacked by the night's end, its stacking so far included. */
   expected_s: number;
   short: boolean;
+  /** Runs counted with no ending seen, so maybe with no saved stack; absent with none. */
+  cut_runs?: string[];
+  /** For a mosaic's panel: the mosaic's place in the view's `mosaics`, and the panel's number. */
+  panel?: { mosaic: number; number: number };
 }
 
 export interface PlanExpectedRun {
@@ -683,6 +711,8 @@ export interface PlanView {
   /** Who started it; the page does not read it. */
   by: "page" | "mcp" | null;
   items: PlanItem[];
+  /** Absent when the list holds no mosaic. */
+  mosaics?: PlanMosaic[];
   current: { item: number; target: string; run: string; stacking_since: number | null } | null;
   rest: { alt_deg: number; az_deg: number };
   rest_at_end: boolean;
@@ -744,8 +774,9 @@ export async function putImagingPlanRestAtEnd(restAtEnd: boolean): Promise<PlanV
   return imagingPlanCall("/api/imaging/plan/rest_at_end", "PUT", { rest_at_end: restAtEnd });
 }
 
-export async function postImagingPlanStart(): Promise<PlanView> {
-  return imagingPlanCall("/api/imaging/plan/start", "POST", {});
+/** With `carryOn`, an ended plan goes on from what each target has stacked (095). */
+export async function postImagingPlanStart(carryOn = false): Promise<PlanView> {
+  return imagingPlanCall("/api/imaging/plan/start", "POST", carryOn ? { carry_on: true } : {});
 }
 
 /** null when no plan is set. */

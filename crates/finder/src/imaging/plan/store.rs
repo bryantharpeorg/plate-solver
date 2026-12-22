@@ -80,6 +80,10 @@ struct SavedItem {
     failures: u64,
     last_start: Option<u64>,
     failed_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    saved_runs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cut_runs: Vec<String>,
     /// The panel of one of the record's mosaics that this item is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     panel: Option<SavedPanel>,
@@ -108,6 +112,8 @@ impl SavedItem {
             failures: view.failures,
             last_start: item.progress.last_start,
             failed_at: item.progress.failed_at,
+            saved_runs: view.saved_runs,
+            cut_runs: view.cut_runs,
             panel: item.request.panel.as_ref().map(|panel| SavedPanel {
                 mosaic: panel.index,
                 number: panel.number,
@@ -146,6 +152,8 @@ impl SavedItem {
         item.progress.failed_at = self.failed_at;
         item.runs = self.runs;
         item.failures = self.failures;
+        item.saved_runs = self.saved_runs;
+        item.cut_runs = self.cut_runs;
         Ok(item)
     }
 }
@@ -304,6 +312,10 @@ impl Record {
                 item.progress.stacked_subs += current.stacked_subs;
                 item.progress.failed_at = None;
                 item.runs += 1;
+                // An older file names no run.
+                if !current.run.is_empty() {
+                    item.cut_runs.push(current.run);
+                }
             }
         }
         Ok(state)

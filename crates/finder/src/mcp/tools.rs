@@ -80,6 +80,40 @@ struct PlanItemArguments {
     until_set: Option<bool>,
     subs: Option<u32>,
     keep_subs: Option<bool>,
+    /// Makes the item a grid of panels around its target, a catalog object; its
+    /// duration_s or subs are each panel's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "PlanMosaicArguments")]
+    mosaic: Option<PlanMosaicArguments>,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
+struct PlanMosaicArguments {
+    /// Panels in a row, from east to west: 1 to 20, with at least 2 panels in all.
+    columns: u32,
+    /// Rows of panels, from north to south: 1 to 20.
+    rows: u32,
+    /// Whole arcminutes from 1 to 60 between neighbouring panels; left out, it is
+    /// worked out from the imaging frame's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u32")]
+    step_arcmin: Option<u32>,
+    /// Numbers of the panels given half the share, counted from 1 along each row,
+    /// the north row first, from its east end. Half a duration_s must be at least 300.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<u32>")]
+    half: Option<Vec<u32>>,
+    /// Numbers of the panels imaged mainly for their stars, which take a quarter
+    /// of the share, at least 5 minutes; of subs, a quarter rounded up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<u32>")]
+    stars_only: Option<Vec<u32>>,
+    /// Numbers of the panels not imaged, which can leave a gap in the joined
+    /// picture. A number is in one of half, stars_only and leave_out, once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<u32>")]
+    leave_out: Option<Vec<u32>>,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -90,6 +124,9 @@ struct PlanItemArguments {
 struct StartImagingPlanArguments {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     anyway: bool,
+    /// Start an ended plan again with what each target has already stacked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    carry_on: bool,
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -419,12 +456,16 @@ fn tool_result(result: Result<Value, String>) -> CallToolResult {
 }
 
 /// Object tools retain their tool-error contract, including an explicit null.
-fn anyway(arguments: &JsonObject) -> Result<bool, String> {
-    arguments.get("anyway").map_or(Ok(false), |value| {
+fn flag(arguments: &JsonObject, key: &str) -> Result<bool, String> {
+    arguments.get(key).map_or(Ok(false), |value| {
         value
             .as_bool()
-            .ok_or_else(|| "anyway must be true or false".to_owned())
+            .ok_or_else(|| format!("{key} must be true or false"))
     })
+}
+
+fn anyway(arguments: &JsonObject) -> Result<bool, String> {
+    flag(arguments, "anyway")
 }
 
 /// The console's imaging plan, or the routes' words when it runs none: the plan
@@ -580,13 +621,20 @@ impl Console {
     }
 
     /// The plan start's own checklist check (FR-033): after the plan's own
-    /// refusals (`Plan::start_refusal`, 092 FR-016), the steps it needs are asked
-    /// once. Read eligibility; never start to discover it.
-    async fn plan_setup_warning(&self, anyway: bool) -> Option<Value> {
+    /// refusals (`Plan::start_refusal`, 092 FR-016, or `Plan::carry_on_refusal`
+    /// when carrying on, 095 FR-005), the steps it needs are asked once. Read
+    /// eligibility; never start to discover it.
+    async fn plan_setup_warning(&self, anyway: bool, carry_on: bool) -> Option<Value> {
         if anyway || self.state.session().setup_record().kind.is_none() {
             return None;
         }
-        if self.state.imaging_plan()?.start_refusal().is_some() {
+        let plan = self.state.imaging_plan()?;
+        let refusal = if carry_on {
+            plan.carry_on_refusal()
+        } else {
+            plan.start_refusal()
+        };
+        if refusal.is_some() {
             return None;
         }
         use crate::setup::StepId::{DarksFlats, ImagingFocus, LineUp};
@@ -1743,7 +1791,7 @@ impl Console {
         field_result("run", serde_json::to_value(run).expect("imaging run JSON"))
     }
 
-    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id, a planet's name or a sky position with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
+    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id, a planet's name or a sky position with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Optional mosaic makes an item a grid of panels around a catalog object, for a picture larger than one imaging frame, spaced to meet at any frame angle: each panel kept is a target of the plan with its own duration_s or subs, and the limit of 20 counts them. The view's mosaics lists each one; to set a list again send a mosaic once, as its mosaics entry's request, never as its panels. The console does not join the panels: each saves its own stacks, so join them outside it. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
         input_schema = rmcp::handler::server::common::schema_for_input::<SetImagingPlanArguments>().expect("imaging plan set schema"),
         output_schema = object_schema())]
     async fn set_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
@@ -1762,7 +1810,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
+    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. A start begins every target from zero, but carry_on true starts an ended plan again with what each target has already stacked, so that only what is left is imaged, as for a mosaic that needs another night; it is refused for a plan that has not ended or has every target done. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         input_schema = rmcp::handler::server::common::schema_for_input::<StartImagingPlanArguments>().expect("imaging plan start schema"),
         output_schema = object_schema())]
     async fn start_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
@@ -1770,18 +1818,20 @@ impl Console {
             let plan = imaging_plan(&self.state)?;
             self.state.limit_move()?;
             let anyway = anyway(&arguments)?;
-            let mut route_body = arguments.clone();
-            route_body.remove("anyway");
-            if let Some(key) = route_body.keys().next() {
+            let carry_on = flag(&arguments, "carry_on")?;
+            let known = |key: &&String| matches!(key.as_str(), "anyway" | "carry_on");
+            if let Some(key) = arguments.keys().find(|key| !known(key)) {
                 return Err(format!("unknown key {key}"));
             }
-            if let Some(warning) = self.plan_setup_warning(anyway).await {
+            if let Some(warning) = self.plan_setup_warning(anyway, carry_on).await {
                 return Ok(warning);
             }
-            let view = plan
-                .start(By::Mcp)
-                .await
-                .map_err(|refusal| refusal.message)?;
+            let started = if carry_on {
+                plan.carry_on(By::Mcp).await
+            } else {
+                plan.start(By::Mcp).await
+            };
+            let view = started.map_err(|refusal| refusal.message)?;
             Ok(json!({"plan": view}))
         }
         .await;
@@ -1821,7 +1871,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
+    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. With a mosaic, each of its items says which panel it is and mosaics lists the mosaics; an item's saved_runs are its runs that saved a stack, to be joined outside the console, and cut_runs those cut off, which may have none. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn get_imaging_plan(&self) -> CallToolResult {
         let result = imaging_plan(&self.state).map(|plan| plan.view());

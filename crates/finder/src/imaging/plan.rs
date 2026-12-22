@@ -284,6 +284,13 @@ pub struct ItemView {
     pub runs: u64,
     /// How many of those runs failed.
     pub failures: u64,
+    /// The ids of the runs that ended with a saved stack, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved_runs: Vec<String>,
+    /// The ids of the runs counted with no ending seen, in order: one a console
+    /// restart interrupted, and one that never reported its end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cut_runs: Vec<String>,
     /// Whether the target has had its share.
     pub done: bool,
     /// Seconds the rule expects the target to have stacked by the night's end.
@@ -475,6 +482,8 @@ struct Item {
     progress: rule::Item,
     runs: u64,
     failures: u64,
+    saved_runs: Vec<String>,
+    cut_runs: Vec<String>,
 }
 
 impl Item {
@@ -492,7 +501,18 @@ impl Item {
             request,
             runs: 0,
             failures: 0,
+            saved_runs: Vec::new(),
+            cut_runs: Vec::new(),
         }
+    }
+
+    /// The item as a carried-on plan begins with it: its stacking and its runs
+    /// are kept, its failures and turns are forgotten.
+    fn carried(mut self) -> Self {
+        self.progress.last_start = None;
+        self.progress.failed_at = None;
+        self.failures = 0;
+        self
     }
 
     fn view(&self) -> ItemView {
@@ -513,6 +533,8 @@ impl Item {
             stacked_subs: self.progress.stacked_subs,
             runs: self.runs,
             failures: self.failures,
+            saved_runs: self.saved_runs.clone(),
+            cut_runs: self.cut_runs.clone(),
             done: rule::done(&self.progress),
             expected_s: 0.0,
             short: false,
@@ -729,6 +751,9 @@ impl State {
                 "stopped" | "target_changed" | "pushed_away"
             );
         let saved_stack = end.saved && report.stacked > 0;
+        if saved_stack {
+            item.saved_runs.push(current.run);
+        }
         let too_low = end.reason == "too_low";
         let failed = track_stopped || (!asked && !observer && !too_low && !saved_stack);
         // A too-low run with no stack neither fails nor breaks the count.
@@ -970,6 +995,31 @@ impl Plan {
         self.steps.night(now).map_err(Refusal::conflict)
     }
 
+    /// The refusal `carry_on` would give now, in its order; it changes nothing.
+    pub fn carry_on_refusal(&self) -> Option<Refusal> {
+        let inner = self.inner.lock().unwrap();
+        self.check_carry_on(inner.as_ref(), self.clock.now()).err()
+    }
+
+    /// The refusals of carrying on, in 095 FR-005's order: `check_start`'s first
+    /// two, a plan that has not ended, one with every item done, then the rest of
+    /// `check_start`'s. Answers the night.
+    fn check_carry_on(&self, state: Option<&State>, now: f64) -> Result<rule::Night, Refusal> {
+        if let Some(state) = state.filter(|state| !state.active()) {
+            if state.state != "ended" {
+                return Err(Refusal::conflict(
+                    "there is no ended imaging plan to carry on",
+                ));
+            }
+            if state.items.iter().all(|item| rule::done(&item.progress)) {
+                return Err(Refusal::conflict(
+                    "every target has had its share: plan the list again",
+                ));
+            }
+        }
+        self.check_start(state, now)
+    }
+
     /// Refuse before changing progress or moving anything, then start the same
     /// list from zero. The returned view is running or waiting, even if the first
     /// run will subsequently refuse in the task.
@@ -987,10 +1037,41 @@ impl Plan {
             .collect();
         // A ready plan keeps its rest choice; an ended one starts resting again.
         // The last night's alerts are dropped (092 FR-008, FR-023).
-        let rest_at_end = state.state == "ended" || state.rest_at_end;
-        *state = State::new(requests);
+        let mut fresh = State::new(requests);
+        fresh.rest_at_end = state.state == "ended" || state.rest_at_end;
+        Ok(self.begin(state, fresh, by, night, now))
+    }
+
+    /// Refuse before changing anything, then start an ended plan again with what
+    /// each item has stacked and the runs it has had. Its failures, turns, alerts,
+    /// pause and spans begin anew, and it rests at its end.
+    pub async fn carry_on(self: &Arc<Self>, by: By) -> Result<PlanView, Refusal> {
+        let mut inner = self.inner.lock().unwrap();
+        let now = self.clock.now();
+        let night = self.check_carry_on(inner.as_ref(), now)?;
+        let state = inner
+            .as_mut()
+            .ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
+        let mut fresh = State::new(Vec::new());
+        fresh.items = std::mem::take(&mut state.items)
+            .into_iter()
+            .map(Item::carried)
+            .collect();
+        Ok(self.begin(state, fresh, by, night, now))
+    }
+
+    /// Put `fresh` in the plan's place and start its task, the console's old Stop
+    /// cleared before the new state runs.
+    fn begin(
+        self: &Arc<Self>,
+        state: &mut State,
+        fresh: State,
+        by: By,
+        night: rule::Night,
+        now: f64,
+    ) -> PlanView {
+        *state = fresh;
         self.stop_flag.store(false, Ordering::SeqCst);
-        state.rest_at_end = rest_at_end;
         state.night = Some(night);
         state.by = Some(by.as_str());
         for item in &mut state.items {
@@ -1005,7 +1086,7 @@ impl Plan {
         let view = self.make_view(state);
         let task = self.make_task();
         *self.task.lock().unwrap() = Some(tokio::spawn(task.run()));
-        Ok(view)
+        view
     }
 
     /// Whether the plan is waiting, running, paused or ending.
@@ -1948,6 +2029,7 @@ impl PlanTask {
         item.progress.stacked_s += since.map_or(0.0, |since| (through - since).max(0.0));
         item.progress.stacked_subs += report.map_or(0, |report| report.stacked);
         item.progress.failed_at = None;
+        item.cut_runs.push(current.run);
         let name = item.request.name.clone();
         state.focus = None;
         state.track_wait = None;

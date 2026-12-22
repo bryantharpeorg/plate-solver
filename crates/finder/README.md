@@ -276,18 +276,20 @@ The setup checklist has ten tools:
 
 The imaging plan has tools of its own:
 
-- `set_imaging_plan` takes `items`, as `PUT /api/imaging/plan` does, and answers
-  `{"plan": ...}`; an empty list clears the plan and answers `{"plan": null}`. It
-  is rate-limited and logged.
+- `set_imaging_plan` takes `items`, as `PUT /api/imaging/plan` does, a `mosaic`
+  included (§ A mosaic), and answers `{"plan": ...}`; an empty list clears the plan
+  and answers `{"plan": null}`. It is rate-limited and logged.
 - `get_imaging_plan` takes no arguments and reads `{"plan": ...}`, or null before
   any plan, as `GET /api/imaging/plan` does. While a plan runs, `stop_imaging_run`
   ends it and rests the telescope if the plan is set to rest at its end
   (`rest_at_end`), `set_stacking` off is refused, and `stop` ends it with nothing
   moved.
 - `start_imaging_plan` starts the plan as `POST /api/imaging/plan/start` does,
-  with an optional `anyway`; with a session kind set and a setup step it needs
-  not done, it first answers `started` false with warnings and starts nothing,
-  and call it again with `anyway` true to go on. It is rate-limited and logged.
+  with an optional `anyway` and an optional `carry_on`, which starts an ended plan
+  again with what is stacked (§ Carrying on); with a session kind set and a setup
+  step it needs not done, it first answers `started` false with warnings and starts
+  nothing, and call it again with `anyway` true to go on, `carry_on` as before.
+  What refuses the start comes before any warning. It is rate-limited and logged.
   While a plan runs, `stop_imaging_run` ends it and rests the telescope if the
   plan is set to rest at its end (`rest_at_end`), `set_stacking` off is refused,
   and `stop` ends it with nothing moved.
@@ -519,9 +521,9 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/imaging/run` | JSON with optional `subs` (1 to 100000), `duration_s` (1 to 43200, default 7200) and `keep_subs` (default true). Start an imaging run on the session's target: GoTo, tracking, a first imaging frame, a focus check, centring on the imaging camera's sensor and stacking. Answers 200 with the imaging view, whose `run` says where it has got to; 400 or 409 with a JSON `error`. Same-origin writes only. |
 | `DELETE /api/imaging/run` | No body. End the imaging run as `stopped` and save its stack; answers 200 with the imaging view once it has ended. It stops the mount only while the run still slews: `POST /api/stop` stops it at any time, and ends the run too. Same-origin writes only. |
 | `POST /api/imaging/run/continue` | JSON `{"anyway":false}` or `{"anyway":true}`. From a focus pause, check focus again, or go on unchecked; 409 with a JSON `error` when no run is paused. Same-origin writes only. |
-| `GET /api/imaging/plan` | The imaging plan's view, or `null` before any plan: its state, `by`, items with their progress, the current run, the rest, the next run, the night, the expected runs, `disk` with `need_bytes` and `free_bytes` (free space on the imaging folder) and the alerts; 409 with `this console runs no imaging plan` when the console has no plan. |
-| `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id, a planet's name or a sky position with one of `duration_s`, `until_set` or `subs` and optional `keep_subs`; an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
-| `POST /api/imaging/plan/start` | JSON `{}`; any key answers 400 with `unknown key <key>`. Start the plan on its own targets, not the session's; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
+| `GET /api/imaging/plan` | The imaging plan's view, or `null` before any plan: its state, `by`, items with their progress, `mosaics` when it holds one (§ A mosaic), the current run, the rest, the next run, the night, the expected runs, `disk` with `need_bytes` and `free_bytes` (free space on the imaging folder) and the alerts; 409 with `this console runs no imaging plan` when the console has no plan. |
+| `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id, a planet's name or a sky position with one of `duration_s`, `until_set` or `subs` and optional `keep_subs` and `mosaic` (§ A mosaic); an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
+| `POST /api/imaging/plan/start` | JSON `{}`, or `{"carry_on":true}` to start an ended plan again with what is stacked (§ Carrying on); any other key answers 400 with `unknown key <key>`. Start the plan on its own targets, not the session's; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
 | `POST /api/imaging/plan/stop` | JSON `{"rest":true}` or `{"rest":false}`, required, else 400 `rest must be true or false`. Stop the plan; with `rest` true it also rests the telescope, and with `rest` false nothing more moves. Answers 200 with the view at once, or `null` when no plan is set. Same-origin writes only. |
 | `PUT /api/imaging/plan/rest_at_end` | JSON `{"rest_at_end":true}` or `{"rest_at_end":false}`, required, else 400 `rest_at_end must be true or false`. Set whether the plan rests the telescope at its end; answers 200 with the view, 409 `no imaging plan is set` with no plan or `the imaging plan is ending or has ended` while the plan ends, and 409 `this console runs no imaging plan` on a console built without a plan. Same-origin writes only. |
 | `POST /api/imaging/centre` | JSON `{}`, or `{"frame_id":N,"x":X,"y":Y}` with X and Y a pixel of imaging frame N. Bring the session's target, or that pixel's place, to the sensor's centre from the latest imaging solve, with Track on; answers 200 with `frame_id`, `offset_arcsec` (how far that place was from the sky at the sensor's centre) and `moved` (`track`), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
@@ -2594,9 +2596,13 @@ to do.
 
 The rule: a target is up when its altitude is at or above the lowest
 altitude, the session's minimum altitude plus GoTo's reach margin of 1°.
-A target can run when a span of it still to come lets a start stack at
-least 5 minutes (300 s) once a 4-minute allowance (240 s) before stacking
-is counted, and its share is not spent. When several can run, it starts the one that sets soonest, ties taken in
+A target can run when its share is not spent and a span of it still to come,
+and the night, let a start stack at least 5 minutes (300 s), or all that is
+left of its time share when that is less, once a 4-minute allowance (240 s)
+before stacking is counted. A time share is spent when what is left of it is
+less than 5 minutes and less than half of it, so a target with one is not done
+until at least half of its time has been spent.
+When several can run, it starts the one that sets soonest, ties taken in
 the order typed.
 A target whose run failed waits until every other target that can run has had a turn.
 When none can run, the plan waits for the next rise at which one can, or
@@ -2690,3 +2696,82 @@ A plan whose console Stop was saved comes back ending with nothing moved and onl
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest
 choice while a plan is set, and is refused while the plan is ending or has ended.
+
+### A mosaic
+
+A mosaic is one item that becomes a grid of panels around a catalog object, for a picture
+larger than one imaging frame. The item takes `mosaic`, over the route or MCP's
+`set_imaging_plan` alike:
+
+```json
+{"items":[{"target":"M42","mosaic":{"columns":3,"rows":3,"half":[3],"stars_only":[7],
+  "leave_out":[9]},"duration_s":1200,"keep_subs":false}]}
+```
+
+- `columns` and `rows` are whole numbers from 1 to 20, with at least 2 panels between them.
+- The panels are numbered from the north-east corner: along each row from east to west, the
+  north row first, as the sky is drawn with north up and east to the left.
+- The item's `duration_s` or `subs` is each panel's share; `until_set` is refused. `half` lists
+  the panels that take half of it (a count of subs rounded up, a time still at least 300 s),
+  `stars_only` those for stars only, which take a quarter of the share, at least 5 minutes
+  (of subs, a quarter rounded up, with no least), and `leave_out` the panels not imaged.
+  A number is in one of the three lists, once.
+- The target is a catalog object, not a planet or a sky position.
+
+Each panel kept becomes one target of the plan, a sky position such as `M42 19' W 19' N`
+(§ Sky positions), the middle panel of an odd grid being the object itself. The limit of 20
+counts the panels kept, and every other rule of the plan applies to a panel as to any
+target, so the panels that set first are imaged first, and each panel's run has its own
+focus check and saves its own stack.
+
+`step_arcmin`, a whole number from 1 to 60, sets how far apart the panels are. Left out, it
+is worked out from the imaging frame's size (the sensor times the measured scale). The frame
+turns on the sky through the night, so the panels are
+spaced so that they meet whatever angle the frame is at: the frame's shorter side, less
+twice the run's centring tolerance (1/20 of that side, at least 90″), divided by √2, rounded
+down, and from 1′ to 60′. A 45.1′ × 30.1′ frame gives 19′. Until an imaging frame has been
+solved the size is not known, and the request is refused with `the imaging frame's size is
+not known yet: solve one imaging frame, or give step_arcmin`. The step is kept with the
+mosaic, so the grid stays where it was if the camera or telescope changes.
+
+With the step worked out so, no gap is left between panels centred within the run's tolerance.
+A panel that could not be centred can leave a gap: a run that cannot do better still stacks
+up to a quarter of the shorter side away, with a warning. Neighbouring panels overlap, but
+the outer half step of the field is mostly on one, so choose the share by the depth wanted at
+the edges, or add a ring of panels and crop. A panel left out can leave a gap in the joined
+picture, mostly at a corner, where fewest neighbours reach; a panel for stars only puts
+something there for less time.
+
+The view of a plan with a mosaic gives each of its panels' items `panel` (`mosaic`, the
+entry's index, and `number`) and lists `mosaics`, each with `name`, `columns`, `rows`,
+`step_arcmin`, `covers_arcmin` (columns and rows times the step, east to west and north to
+south), `panels` (each number's index in `items`, null for one left out) and `request`. To
+set a list again, send a mosaic once, as its `request`, never as its panels.
+
+The console does not join the panels. An item's `saved_runs` are the ids of its runs that
+ended with a saved stack; that stack is in the folder under `runs/` whose `run.json` has
+the `id`. Its `cut_runs` are runs counted with no ending seen, such as one a console restart
+interrupted: the subs are kept but there may be no stack, so a panel can be done with a stack
+missing. Join the stacks outside the console, for example in Siril, which has not been tried
+with them yet.
+
+### Carrying on
+
+A start begins every target from zero. `POST /api/imaging/plan/start` with
+`{"carry_on":true}`, or MCP's `start_imaging_plan` with `carry_on` true, instead starts an
+ended plan again with what each target has already stacked, so only what is left is imaged:
+a mosaic too large for one night is finished on another. Each target keeps its stacked time,
+stacked subs, run count, `saved_runs` and `cut_runs`; failures, alerts and any pause begin
+anew, and `rest_at_end` is true again, as for any start of an ended plan.
+Changing the list starts the count again, though every saved stack stays on disk, so put
+every target of a campaign on one list before the first start.
+
+Carrying on is refused with 409, changing nothing, with the first of these that applies:
+
+- `no imaging plan is set`;
+- `an imaging plan is running: stop it first`;
+- `there is no ended imaging plan to carry on`, for a plan that has not ended;
+- `every target has had its share: plan the list again`;
+- the refusals of any start.
+
+A `carry_on` that is not true or false is refused with `carry_on must be true or false`.

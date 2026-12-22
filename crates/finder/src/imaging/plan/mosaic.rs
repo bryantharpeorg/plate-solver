@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use super::Share;
+use super::{rule, Share};
 use crate::{
     imaging::run::console::{CENTRE_FLOOR_ARCSEC, CENTRE_SHARE},
     targets,
@@ -15,7 +15,7 @@ use crate::{
 const SIZE: &str = "a mosaic takes columns and rows from 1 to 20, and at least 2 panels";
 const OBJECT: &str = "a mosaic's target must be a catalog object";
 const SHARE: &str = "a mosaic's panels take duration_s or subs";
-const NUMBERS: &str = "half and leave_out take panel numbers of the mosaic, each once";
+const NUMBERS: &str = "half, stars_only and leave_out take panel numbers of the mosaic, each once";
 const NONE_KEPT: &str = "a mosaic must keep at least one panel";
 const HALF: &str = "half a panel's duration_s must be at least 300";
 const STEP: &str = "step_arcmin must be a whole number from 1 to 60";
@@ -37,9 +37,12 @@ pub struct Mosaic {
     pub step_arcmin: u32,
     /// The numbers of the panels given half the share.
     pub half: Vec<u32>,
+    /// The numbers of the panels given a quarter of the share, mainly for their
+    /// stars: of a time, at least 300 s.
+    pub stars_only: Vec<u32>,
     /// The numbers of the panels not imaged.
     pub leave_out: Vec<u32>,
-    /// A panel's share, before any halving.
+    /// A panel's share, before any halving or quartering.
     pub share: Share,
     /// Whether the panels' runs keep their subs.
     pub keep_subs: bool,
@@ -80,7 +83,7 @@ impl Mosaic {
         for key in mosaic.keys() {
             if !matches!(
                 key.as_str(),
-                "columns" | "rows" | "step_arcmin" | "half" | "leave_out"
+                "columns" | "rows" | "step_arcmin" | "half" | "stars_only" | "leave_out"
             ) {
                 return Err(format!("unknown key {key}"));
             }
@@ -125,7 +128,9 @@ impl Mosaic {
                 })
                 .collect()
         };
-        let (half, leave_out) = (numbers("half")?, numbers("leave_out")?);
+        let half = numbers("half")?;
+        let stars_only = numbers("stars_only")?;
+        let leave_out = numbers("leave_out")?;
         if leave_out.len() == count as usize {
             return Err(NONE_KEPT.into());
         }
@@ -146,6 +151,7 @@ impl Mosaic {
             rows,
             step_arcmin,
             half,
+            stars_only,
             leave_out,
             share,
             keep_subs,
@@ -176,11 +182,16 @@ impl Mosaic {
                         target.push_str(&format!(" {arcmin}' {direction}"));
                     }
                 }
+                let half = self.half.contains(&number);
+                let stars = self.stars_only.contains(&number);
                 let share = match self.share {
-                    share if !self.half.contains(&number) => share,
-                    Share::Time(seconds) => Share::Time(seconds / 2.0),
-                    Share::Subs(subs) => Share::Subs(subs.div_ceil(2)),
-                    Share::UntilSet => Share::UntilSet,
+                    Share::Time(seconds) if half => Share::Time(seconds / 2.0),
+                    Share::Time(seconds) if stars => {
+                        Share::Time((seconds / 4.0).max(rule::STRETCH_S))
+                    }
+                    Share::Subs(subs) if half => Share::Subs(subs.div_ceil(2)),
+                    Share::Subs(subs) if stars => Share::Subs(subs.div_ceil(4)),
+                    share => share,
                 };
                 (number, target, share)
             })
@@ -194,7 +205,11 @@ impl Mosaic {
             "rows": self.rows,
             "step_arcmin": self.step_arcmin,
         });
-        for (key, numbers) in [("half", &self.half), ("leave_out", &self.leave_out)] {
+        for (key, numbers) in [
+            ("half", &self.half),
+            ("stars_only", &self.stars_only),
+            ("leave_out", &self.leave_out),
+        ] {
             if !numbers.is_empty() {
                 mosaic[key] = json!(numbers);
             }
