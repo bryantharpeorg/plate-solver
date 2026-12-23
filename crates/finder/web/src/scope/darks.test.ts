@@ -8,6 +8,7 @@ import {
   flatFor,
   lastLength,
   paced,
+  pictured,
   setNews,
   sideOf,
   standing,
@@ -289,6 +290,47 @@ describe("while they are taken", () => {
     expect(takingWords(setOf("flat", "flat_darks", { taken: 20, darks_taken: 4 }))).toBe(
       "Darks for the flats, 4 of 20",
     );
+  });
+});
+
+describe("the camera's last photo", () => {
+  const frame = (id: number, purpose: string, preview?: string) => ({
+    id,
+    purpose,
+    preview,
+    state: "saved",
+    exposure_ms: 1,
+  });
+  const seen = (id: number, purpose: string) => ({ id, src: `/api/imaging/frames/${id}/preview.jpg`, purpose });
+  const with_ = (set: CalibrationSet | undefined, id: number, purpose: string, there = false) =>
+    facts([], (v) => {
+      v.frame = frame(id, purpose, there ? seen(id, purpose).src : undefined) as ImagingView["frame"];
+      if (set != null) v.calibration!.set = set;
+    });
+
+  it("is the one before that which is being taken", () => {
+    expect(pictured(with_(undefined, 40, "light", true), null)).toEqual(seen(40, "light"));
+    expect(pictured(with_(setOf("dark", "frames", { taken: 3 }), 45, "dark"), null)).toEqual(seen(44, "dark"));
+    expect(pictured(with_(setOf("dark", "done", { taken: 20 }), 61, "dark", true), null)).toEqual(seen(61, "dark"));
+    const theirs = setOf("flat", "flat_darks", { taken: 20, darks_taken: 1 });
+    expect(pictured(with_(theirs, 90, "dark"), null)).toEqual(seen(89, "dark"));
+  });
+
+  it("stays while there is none yet, for as long as the console keeps it", () => {
+    const before = seen(40, "light");
+    expect(pictured(with_(setOf("dark", "offset"), 41, "dark"), before)).toBe(before);
+    expect(pictured(with_(setOf("dark", "frames"), 47, "dark"), before)).toBe(before);
+    expect(pictured(with_(setOf("dark", "frames"), 48, "dark"), before)).toBeNull();
+    // The console counts from the beginning again after it was switched off.
+    expect(pictured(with_(undefined, 2, "light"), before)).toBeNull();
+    expect(pictured(with_(setOf("dark", "offset"), 41, "dark"), null)).toBeNull();
+  });
+
+  it("is none of the star that is being focused", () => {
+    const f = with_(undefined, 41, "focus", true);
+    f.imaging!.focus = { unit: "px", aid: { state: "running", check: false } } as unknown as ImagingView["focus"];
+    expect(pictured(f, null)).toBeNull();
+    expect(pictured(f, seen(40, "light"))).toEqual(seen(40, "light"));
   });
 });
 

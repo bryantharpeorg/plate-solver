@@ -1,8 +1,8 @@
 // Darks and flats. A line that says what to do with the cover and the light, one button, and then a few minutes of waiting
 // for the camera, with the edge as the time that takes.
 import type { Night } from "../console";
-import { course, darkFor, darksView, flatFor, sideOf, standing, type Side } from "../darks";
-import { focusing, taking } from "../guide";
+import { course, darkFor, darksView, flatFor, pictured, sideOf, standing, type Pictured, type Side } from "../darks";
+import { taking } from "../guide";
 import type { Slots } from "../look/Frame";
 import { cover, Photo } from "../look/Photo";
 import { FinderView, LiveSince } from "../parts/Finder";
@@ -11,17 +11,15 @@ import { setUi, type Ui } from "../ui";
 import { clock } from "../words";
 import { EachPhoto } from "./Choose";
 
-/** The camera's last photo. While it takes the next one the console has none to give, and this one stays. */
-let photo: { src: string; purpose: string } | null = null;
+/** The camera's last photo, which stays until there is another. */
+let photo: Pictured | null = null;
 
 export function darksSlots(n: Night, ui: Ui): Slots {
   const v = n.imaging;
   const set = taking(n);
   const side = sideOf(n, ui.side);
   const at = course(n);
-  // Of the star that is being focused it has no picture to give, only the promise of one.
-  if (v?.frame?.preview != null && focusing(n, false) == null)
-    photo = { src: v.frame.preview, purpose: v.frame.purpose };
+  photo = pictured(n, photo);
   // Flats that wait for their darks come first, and until they have them nothing else can be taken.
   const waits = v?.calibration?.set?.state === "needs_darks";
   const picks = set == null && !waits && v?.state === "ready";

@@ -3,7 +3,19 @@
 // every photo they suit. Here is which of them do, how far a set of them has got, and what is said of both. Pure, like
 // the guide.
 import type { CalibrationMaster, CalibrationSet, ImagingView } from "../api";
-import { atWork, chill, lately, next, taking, warm, type Act, type Facts, type Pace, type View } from "./guide";
+import {
+  atWork,
+  chill,
+  focusing,
+  lately,
+  next,
+  taking,
+  warm,
+  type Act,
+  type Facts,
+  type Pace,
+  type View,
+} from "./guide";
 import { degrees, sentence, span, whenKept } from "./words";
 
 export type Side = CalibrationMaster["kind"];
@@ -134,6 +146,31 @@ export function course(f: Facts): { from: number; to: number } | null {
   const rest = set.wanted - n;
   const left = Math.max(0, (rest - 1) * each, rest * each - (f.now - at));
   return { from: at - n * each, to: f.now + left };
+}
+
+/** How many photos the console keeps the pictures of. */
+const KEPT = 8;
+
+export interface Pictured {
+  id: number;
+  src: string;
+  purpose: string;
+}
+
+/**
+ * The camera's last photo that there is a picture of, where `before` is what it was a moment ago. During a set the
+ * console names only the one it is taking, and the last one is the one before that. Of a star that is being focused it
+ * has none to give, only the promise of one.
+ */
+export function pictured(f: Facts, before: Pictured | null): Pictured | null {
+  const { frame } = f.imaging ?? {};
+  const set = taking(f);
+  if (frame == null) return null;
+  const { id, preview, purpose } = frame;
+  if (preview != null && focusing(f, false) == null) return { id, src: preview, purpose };
+  if (preview == null && set != null && set.state !== "search" && taken(set) > 0)
+    return { id: id - 1, src: `/api/imaging/frames/${id - 1}/preview.jpg`, purpose };
+  return before != null && id >= before.id && id - before.id < KEPT ? before : null;
 }
 
 /** The camera is on its way to the temperature it is kept at. Until then the console takes neither. */

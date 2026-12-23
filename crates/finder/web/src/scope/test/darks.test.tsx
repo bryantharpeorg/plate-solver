@@ -154,6 +154,7 @@ describe("taking darks", () => {
     ]);
     await step({ state: "frames", taken: 7 });
     await waitFor(() => expect(line()).toBe("7 of 20 darks. Keep it covered."));
+    expect(screen.getByText("The camera's last photo")).toBeTruthy();
     expect(headline()).toMatch(/^\d+ s left$/);
     expect(screen.getByText(/^Done \d+:\d\d/)).toBeTruthy();
     // Nothing else can be set meanwhile.
@@ -366,16 +367,13 @@ describe("darks and flats there are", () => {
       unit: "px",
       aid: { state: "running", check: false, since: T, readings: 4, history: [] },
     };
-    at.now.imaging["frame"] = {
-      ...(at.now.imaging["frame"] as Body),
-      purpose: "focus",
-      preview: "/api/imaging/frames/83/preview.jpg",
-    };
+    // By now it has taken a dozen of that corner, and there is no picture of those to be had.
+    const frame = at.now.imaging["frame"] as Body & { id: number };
+    at.now.imaging["frame"] = { ...frame, id: frame.id + 12, purpose: "focus" };
     await look();
     expect(headline()).toBe("Darks from Sunday");
     expect(line()).toBe("For 1 s photos at gain 120 and −10 °C.");
-    // The console only promises that picture.
-    expect(document.querySelector('img[src*="frames/83"]')).toBeNull();
+    expect(screen.queryByText("The camera's last photo")).toBeNull();
   });
 
   it("are taken for the length of the last photos, and the camera is set back", async () => {
@@ -436,6 +434,28 @@ describe("where darks belong in a night", () => {
     expect(headline()).toBe(title);
     await waitFor(() => expect(away()?.textContent).toBe("Taking darks, 2 of 20"));
     expect(offered()).not.toContain("Take darks");
+  });
+
+  it("are no picture of the sky, wherever else the camera's last photo is shown", async () => {
+    const { at, step } = await begin();
+    await tap("Focus");
+    expect(screen.getByText("The camera's last photo")).toBeTruthy();
+    await tap("More");
+    await tap(/^Darks and flats/);
+    await tap("Take darks");
+    const frame = at.now.imaging["frame"] as Body & { id: number };
+    at.now.imaging["frame"] = {
+      ...frame,
+      id: frame.id + 21,
+      purpose: "dark",
+      preview: "/api/imaging/frames/103/preview.jpg",
+    };
+    await step({ state: "done", taken: 20 }, master("dark", { made_at: T + 60 }));
+    await waitFor(() => expect(headline()).toBe("Darks are done"));
+    expect(screen.getByText("The camera's last photo")).toBeTruthy();
+    await tap("Focus");
+    expect(headline()).toBe("In focus");
+    expect(screen.queryByText("The camera's last photo")).toBeNull();
   });
 
   it("have no place on an eyepiece night", async () => {

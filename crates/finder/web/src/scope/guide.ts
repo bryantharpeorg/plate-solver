@@ -6,6 +6,7 @@ import {
   planActive,
   type CalibrationSet,
   type GoToProgress,
+  type ImagingFrame,
   type ImagingRun,
   type ImagingView,
   type LiveReport,
@@ -326,6 +327,12 @@ export const lately = (f: Facts, set: CalibrationSet) =>
 export const halfDone = (f: Facts): CalibrationSet | null => {
   const set = f.imaging?.calibration?.set;
   return set?.state === "needs_darks" && lately(f, set) ? set : null;
+};
+
+/** The camera's last photo, if it is one of the sky. Darks and flats show nothing of that. */
+export const lastPhoto = (f: Facts): ImagingFrame | undefined => {
+  const frame = f.imaging?.frame;
+  return frame?.purpose === "dark" || frame?.purpose === "flat" ? undefined : frame;
 };
 
 /** Which focuser is being turned right now, if any. */

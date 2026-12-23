@@ -4,6 +4,7 @@ import type { ImagingRun, PlanView } from "../../api";
 import { brighten, photograph } from "../actions";
 import type { Night } from "../console";
 import {
+  lastPhoto,
   lead,
   moving,
   panelOf,
@@ -87,7 +88,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   const sight = target != null ? choiceOf(n) : null;
   const hill = sight != null && site != null ? hillOf(sight, site, n.now) : null;
   const frame = frameOf(n);
-  const shot = run != null && mine ? n.imaging?.frame?.preview : undefined;
+  const shot = run != null && mine ? lastPhoto(n)?.preview : undefined;
   const floor = (box: Box) => (hill != null ? hill.edge(box.w / 2, box) : 0);
   // Before it starts, the button says for how long. What it asks for is then just that.
   const length = !mine && view.main?.deed === "run.start" && sight != null ? lasting(n, ui, sight).picked : undefined;
@@ -171,7 +172,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const exposure = (n.imaging?.settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
-  const photo = stackUrl(n) ?? n.imaging?.frame?.preview;
+  const photo = stackUrl(n) ?? lastPhoto(n)?.preview;
   const alone = slots.scene.startsWith("frame ");
   const large = ui.panels || alone;
   const corner = (box: Box) => {

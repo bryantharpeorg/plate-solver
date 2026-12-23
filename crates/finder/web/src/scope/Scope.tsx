@@ -1,7 +1,7 @@
 // The page. It follows the night by itself: whatever is true right now decides the screen,
 // and a tap on a step only looks somewhere else for a while.
 import { useEffect } from "react";
-import { dismiss, forget, halt, listed, settle, useDoing, toDarks } from "./actions";
+import { dismiss, forget, halt, listed, settle, toDarks, useDoing } from "./actions";
 import { finderAid, getNight, refresh, start, useNight, type Night } from "./console";
 import { setNews, sideOf, takingWords } from "./darks";
 import {
@@ -9,6 +9,7 @@ import {
   cutOff,
   finderFocusView,
   focusing,
+  halfDone,
   justEnded,
   moveView,
   moving,
@@ -21,7 +22,6 @@ import {
   stageNow,
   stirring,
   taking,
-  halfDone,
   underWay,
   type Stage,
   type Stop,
