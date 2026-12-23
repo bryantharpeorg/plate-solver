@@ -129,21 +129,25 @@ function mosaicView(
   const title = named ? { title: sight.name, tag: sight.id } : { title: sight.id };
   const marks = Object.values(grid!.less);
   const all = panels(grid!);
+  const begun = marks.includes("done");
   const out = marks.filter((less) => less === "out").length;
   // Left out, a corner is the first thing one sees missing.
   const gap = out > 0 ? `${out > 1 ? `${out} left out` : "One left out"} can leave a gap. ` : "";
-  const which = marks.includes("done") ? `he ${all} left` : out > 0 ? `he other ${all}` : `he ${all}`;
-  const done = `are done by ${clock(end ?? 0)}.`;
+  const by = `done by ${clock(end ?? 0)}.`;
   const line =
     start == null
       ? low
         ? "It's too low for the rest of tonight."
         : "The others on tonight's list leave no time for it."
-      : fit < all
-        ? `${gap}${fit} of t${which} fit tonight. The rest can wait for another night.`
-        : gap !== ""
-          ? `${gap}T${which} ${done}`
-          : `${marks.includes("done") ? `T${which}` : `All ${all}`} ${done} Tap one to give it less time, or to leave it out.`;
+      : fit === 0
+        ? `${gap}There isn't time for a whole panel tonight. Give each of them less.`
+        : fit < all
+          ? `${gap}${fit} of the ${all}${begun ? " left" : ""} ${fit > 1 ? "fit" : "fits"} tonight. The rest can wait for another night.`
+          : all === 1
+            ? `${gap}The ${begun ? "last" : "other"} one is ${by}`
+            : gap !== ""
+              ? `${gap}The ${begun ? `${all} left` : `other ${all}`} are ${by}`
+              : `${begun ? `The ${all} left` : `All ${all}`} are ${by} Tap one to give it less time, or to leave it out.`;
   return {
     ...title,
     line,

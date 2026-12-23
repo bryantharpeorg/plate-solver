@@ -169,6 +169,17 @@ describe("choosing a mosaic's panels", () => {
     expect(button("One row less").hasAttribute("disabled")).toBe(true);
   });
 
+  it("says how many of them fit when not all do, and what to do when not even one does", async () => {
+    // M42 is low in three quarters of an hour.
+    history.replaceState(null, "", "/#mosaic/M42");
+    await begin(evening(undefined, T + 6.5 * H));
+    await waitFor(() => expect(line()).toMatch(/^[45] of the 9 fit tonight\. The rest can wait for another night\.$/));
+    for (let i = 0; i < 9 && !/^There/.test(line()!); i++) await tap("More time for each");
+    expect(line()).toBe("There isn't time for a whole panel tonight. Give each of them less.");
+    await tap("Less time for each");
+    expect(line()).toBe("1 of the 9 fits tonight. The rest can wait for another night.");
+  });
+
   it("goes back to one frame, and finds the panels as they were", async () => {
     await chosen();
     await press(panel(3));
@@ -492,6 +503,15 @@ describe("a mosaic that takes more than a night", () => {
     // It means to put the telescope away then, and had been told not to.
     await waitFor(() => expect(at.told.at(-1)).toBe('PUT /api/imaging/plan/rest_at_end {"rest_at_end":false}'));
     expect(at.told.some((t) => t.startsWith("PUT /api/imaging/plan {"))).toBe(false);
+  });
+
+  it("speaks of the last one when that is all there is left of it", async () => {
+    const plan = left();
+    for (const item of (plan["items"] as Body[]).slice(1, 9)) item["done"] = true;
+    history.replaceState(null, "", "/#mosaic/M42");
+    await begin(evening(undefined, NEXT), plan);
+    await waitFor(() => expect(line()).toMatch(/^The last one is done by \d+:\d\d\s[AP]M\.$/));
+    expect(document.querySelectorAll(".panels [data-as=done]").length).toBe(8);
   });
 
   it("leaves the telescope where it is told to, as on any other night", async () => {
