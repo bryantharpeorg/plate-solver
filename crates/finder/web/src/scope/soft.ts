@@ -23,6 +23,8 @@ export interface Turned {
   light: number[];
   /** Every width so far, whoever read it. */
   all: number[];
+  /** How many of those at its end are the console's own. */
+  own: number;
   /** The best of the console's own, each the middle of three frames. */
   best: number;
   /** What all of them come to. */
@@ -45,6 +47,7 @@ export const UNTURNED: Turned = {
   soft: [],
   light: [],
   all: [],
+  own: 0,
   best: Infinity,
   so: null,
   told: [],
@@ -88,6 +91,7 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
     since,
     frames,
     all: longer(before.all, more),
+    own: before.own + more.length,
     best: Math.min(before.best, aid.best ?? Infinity),
     glare: !good && (last?.detected ?? 0) > 40 ? before.glare + 1 : 0,
     blind: good ? 0 : before.blind,
@@ -123,7 +127,10 @@ export function byPicture(
     picture,
     soft: [...was.soft.slice(from), width],
     light: [...was.light.slice(from), light],
-    all: measures || was.glare > 0 || width == null ? was.all : longer(was.all, [width]),
+    // Too wide for the console: once that can measure it again, it is on its way back, whatever was said before.
+    ...(measures || was.glare > 0 || width == null
+      ? {}
+      : { all: longer(was.all, [width]), own: 0, so: "back", told: [] }),
     counts: [...was.counts.slice(-2), stars],
     blind: dim && stars < 3 ? was.blind + 1 : 0,
   };
@@ -175,7 +182,7 @@ export const settling = (f: Parameters<typeof matches>[0], run: Run) =>
  * Whoever does just what the page says turns round each time it says so, and cannot know that two of its sentences mean
  * the same turn. So a star that has come down to its best and grows is no reason to turn yet: soon it is `past` it.
  */
-function comesTo({ all, so: was, told }: Turned, cadence_ms: number): Pick<Turned, "so" | "told"> {
+function comesTo({ all, own, so: was, told }: Turned, cadence_ms: number): Pick<Turned, "so" | "told"> {
   const air = Math.max(swing(all), swing(all, 120));
   const shown = evened(all, air > 0.03 ? 5 : 3);
   const [best, now] = [narrowest({}, shown), shown.at(-1)];
@@ -185,8 +192,9 @@ function comesTo({ all, so: was, told }: Turned, cadence_ms: number): Pick<Turne
   const deeper = way === "smaller" && ago < 1 && now < 0.96 * (narrowest({}, shown.slice(0, -5)) ?? 0);
   if ((home || (was === "there" && !out)) && !deeper) return { so: "there", told: [] };
   if (told.length > 0 && !deeper) return follows(was, [...told.slice(-240), now], air);
-  if (past) return { so: "past", told: [now] };
-  const lately = (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
+  if (past) return { so: was === "back" ? "back" : "past", told: [now] };
+  // A picture takes five seconds, so what was plain before the last one was not lately.
+  const lately = ago < own && (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
   return { so: came && !(way === "smaller" && lately) ? "came" : lately ? way : null, told: [] };
 }
 

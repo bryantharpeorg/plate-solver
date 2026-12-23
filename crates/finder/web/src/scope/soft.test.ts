@@ -220,13 +220,17 @@ describe("the words", () => {
     expect((said["In focus"] ?? 0) / all).toBeLessThan(0.15);
   });
 
-  /** What is said one after the other as these widths come in. */
-  const heard = (...widths: number[]) => {
+  /** What is said one after the other as the console measures these. One in brackets was too wide, and is from a picture. */
+  const heard = (...widths: (number | [number])[]) => {
     let turned = UNTURNED;
-    const words = widths.map((_, i) => {
-      const history = widths.slice(0, i + 1);
-      turned = byConsole(turned, run({ readings: i + 1, history, best: Math.min(...history) }));
-      const { title, line } = finderFocusView(facts(turned), run({ readings: i + 1, history }));
+    const history: number[] = [];
+    const words = widths.map((width, i) => {
+      if (typeof width !== "number") turned = byPicture(turned, i, width[0], 0, false, 30);
+      else history.push(width);
+      const best = Math.min(...history);
+      const aid = run({ readings: history.length, history: typeof width === "number" ? [...history] : [null], best });
+      turned = byConsole(turned, aid);
+      const { title, line } = finderFocusView(facts(turned), aid);
       return (title === "Keep going" ? `${title}: ${line}` : title).replace(/[\d.]+ px/, "# px");
     });
     return words.filter((said, i) => said !== words[i - 1]);
@@ -272,6 +276,20 @@ describe("the words", () => {
     let turned = byConsole(UNTURNED, run({ readings: 17, history, best: 3 }));
     for (let i = 1; i <= 12; i += 1) turned = byConsole(turned, run({ readings: 17 + i, history: [...history, null] }));
     expect(turned.told.length).toBeLessThan(3);
+  });
+
+  it("ask for no turn that a picture has already seen, once the console can measure the star again", () => {
+    // Too wide just after it was told to turn, and in again.
+    const begun = heard(6, 6.6, 7.3, 8.1, 9, 10, [13], 10.5, 9.4, 8.3, 7.2);
+    expect(begun.filter((said) => said === "Turn the other way")).toHaveLength(1);
+    // Far out on the other side, where the pictures send it back. The second time it was on its way back before.
+    const out: [number][] = [[14], [19], [15]];
+    for (const before of [inwards, [...inwards, ...past, 4.9, 4.4, 3.9]])
+      expect(heard(...before, ...out, 11, 9.8, 8.6, 7.4).slice(-3)).toEqual([
+        "Turn the other way",
+        "Keep going: Getting smaller. Not far now.",
+        "Keep going: Slowly, back to # px.",
+      ]);
   });
 
   it("do not call it sharp on its way in, though the hand wavers", () => {
