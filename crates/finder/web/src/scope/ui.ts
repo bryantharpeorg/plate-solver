@@ -1,6 +1,7 @@
 // What someone has touched on this phone and the console has no need to know: which target's
 // picture is on show, how long they want, which light the page is in.
 import { useSyncExternalStore } from "react";
+import type { Side } from "./darks";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 
@@ -37,6 +38,12 @@ export interface Ui {
   panels: boolean;
   /** Which ending has been looked at. The next one is news again. */
   seen: string | null;
+  /** Darks or flats, whichever was picked, or null for the one that is missing. */
+  side: Side | null;
+  /** The last of those whose end has been looked at. */
+  sideSeen: string | null;
+  /** How long the camera's photos were, before they were set to the length of the last ones to take darks for them. */
+  before: number | null;
 }
 
 const KEEP = "finder.keep";
@@ -65,6 +72,9 @@ let ui: Ui = {
   away: null,
   panels: false,
   seen: null,
+  side: null,
+  sideSeen: null,
+  before: null,
 };
 const watchers = new Set<() => void>();
 

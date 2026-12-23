@@ -31,7 +31,7 @@ import { Framed, Portrait, Thumb } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
-import { across, Hours, NowDot } from "../parts/scale";
+import { Timeline } from "../parts/scale";
 import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
@@ -347,7 +347,7 @@ function growing(n: Night, waiting: Waiting): Slots {
   const live = run.state === "stacking";
   return {
     scene: url != null ? "photo" : waiting.scene,
-    sheet: plan == null ? "low" : roomFor(plan, over && view.more.length > 0),
+    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, over && view.more.length > 0),
     turn: over || view.main != null ? "you" : "scope",
     loud: stirring(n),
     view: live
@@ -405,32 +405,6 @@ function growing(n: Night, waiting: Waiting): Slots {
       </>
     ),
   };
-}
-
-/** How much of the time has gone, and when it will be done. */
-function Timeline({
-  box,
-  from,
-  to,
-  now,
-  last,
-}: {
-  box: Box;
-  from: number;
-  to: number;
-  now: number;
-  /** What is written at its end. */
-  last: string | undefined;
-}) {
-  const x = across(from, to, box);
-  const at = x(Math.min(now, to));
-  return (
-    <>
-      <Hours from={from} to={to} box={box} last={last} />
-      <path className="plan" d={`M${tidy(box.m)} ${box.h}H${tidy(at)}`} />
-      <NowDot x={at} box={box} />
-    </>
-  );
 }
 
 /**

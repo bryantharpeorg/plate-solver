@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { dismiss, forget, halt, listed, settle, useDoing } from "./actions";
 import { finderAid, getNight, refresh, start, useNight, type Night } from "./console";
+import { setNews, takingWords } from "./darks";
 import {
   camera,
   cutOff,
@@ -19,6 +20,8 @@ import {
   shootView,
   stageNow,
   stirring,
+  taking,
+  uncapped,
   underWay,
   type Stage,
   type Stop,
@@ -34,6 +37,7 @@ import { begin, hasBegun, usePlace, visit, type Place } from "./place";
 import { few } from "./several";
 import { alignSlots } from "./stages/Align";
 import { chooseSlots } from "./stages/Choose";
+import { darksSlots } from "./stages/Darks";
 import { focusSlots } from "./stages/Focus";
 import { lookSlots } from "./stages/Look";
 import { mosaicSlots } from "./stages/Mosaic";
@@ -55,6 +59,7 @@ const HERE: Record<Stage, Stop["id"]> = {
   move: "finish",
   look: "finish",
   shoot: "finish",
+  darks: "darks",
 };
 
 /** Something is happening that a person should be brought back to. */
@@ -68,8 +73,11 @@ export function stageFor(n: Night, place: Place): Stage {
   const plans = place.stage === "add" || place.stage === "night" || place.stage === "mosaic";
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
+  if (place.stage === "darks" && !camera(n)) return stageNow(n, finderAid(n));
   if (place.stage != null) return place.stage;
-  return begun(n) || hasBegun(n.now) ? stageNow(n, finderAid(n)) : "start";
+  // Darks can be taken on any afternoon, and are no beginning of a night.
+  const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || uncapped(n) != null));
+  return going ? stageNow(n, finderAid(n)) : "start";
 }
 
 function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean): Slots {
@@ -93,6 +101,8 @@ function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean):
       return lookSlots(n, ui);
     case "shoot":
       return shootSlots(n, ui);
+    case "darks":
+      return darksSlots(n, ui);
   }
 }
 
@@ -109,7 +119,17 @@ const news = (n: Night) =>
           : null;
 
 /** What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. */
-function elsewhere(n: Night, stage: Stage, seen: string | null): string | null {
+function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: string; to: Stage | null } | null {
+  const words = nightElsewhere(n, stage, seen);
+  if (words != null) return { words, to: null };
+  if (!camera(n) || stage === "darks") return null;
+  const [set, ended] = [taking(n), setNews(n)];
+  if (set != null) return { words: takingWords(set), to: "darks" };
+  if (uncapped(n) != null) return { words: "The flats still need their darks", to: "darks" };
+  return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
+}
+
+function nightElsewhere(n: Night, stage: Stage, seen: string | null): string | null {
   const now = stageNow(n, finderAid(n));
   if (HERE[stage] !== "finish" && news(n) != null && news(n) !== seen) return shootView(n).title;
   if (!busy(n) || HERE[now] === HERE[stage]) return null;
@@ -159,18 +179,29 @@ export function Scope() {
   useEffect(() => {
     if (ended != null) setUi({ seen: ended });
   }, [ended]);
+  const set = n.online && stage === "darks" ? setNews(n)?.id : null;
+  useEffect(() => {
+    if (set != null) setUi({ sideSeen: set });
+  }, [set]);
   // Nobody has to answer a question about something that has ended by itself.
   useEffect(() => {
     if (question?.open != null && !question.open(getNight())) dismiss();
   }, [question, n]);
   // Why something was refused goes with the screen it was asked for on.
-  useEffect(forget, [stage, place.target, ui.picked, n.imaging?.run?.state]);
+  useEffect(forget, [
+    stage,
+    place.target,
+    ui.picked,
+    ui.side,
+    n.imaging?.run?.state,
+    n.imaging?.calibration?.set?.state,
+  ]);
   // Tonight's list may have been changed in the chat since it was last asked for.
   const list = stage === "add" || stage === "night" || stage === "mosaic";
   useEffect(() => {
     if (list) refresh();
   }, [list]);
-  const away = n.paired && n.online ? elsewhere(n, stage, ui.seen) : null;
+  const away = n.paired && n.online ? elsewhere(n, stage, ui) : null;
   const slots: Slots = !n.paired
     ? { scene: "sky", turn: "you", view: unpaired, picture: (box) => <SkyView box={box} look={lookAt(180, box)} /> }
     : slotsFor(stage, n, ui, place, away != null);
@@ -204,8 +235,8 @@ export function Scope() {
         banner={
           (away != null || waiting.length > 0) && (
             <div className="away">
-              <button onClick={() => visit(away == null ? "night" : null)}>
-                <span>{away ?? `Tonight: ${few(waiting)}`}</span>
+              <button onClick={() => visit(away == null ? "night" : away.to)}>
+                <span>{away?.words ?? `Tonight: ${few(waiting)}`}</span>
                 <Icon name="next" />
               </button>
               {/* Whatever someone is looking at meanwhile, the telescope can be stopped in one press. */}

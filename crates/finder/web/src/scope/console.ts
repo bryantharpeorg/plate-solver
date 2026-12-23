@@ -14,8 +14,9 @@ import {
   type SetupView,
   type StatusView,
 } from "../api";
+import { paced } from "./darks";
 import { recalled } from "./finished";
-import { camera, focusing, gearUp, moving, planning, running, type Facts } from "./guide";
+import { atWork, camera, focusing, gearUp, moving, planning, running, taking, type Facts } from "./guide";
 import { getPlace, remember, remembered } from "./place";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
 import { photoByPhoto, UNSEEN } from "./width";
@@ -95,7 +96,12 @@ interface Question {
 
 const active = (n: Night) => {
   const aid = n.imaging?.focus?.aid;
-  return running(n) != null || (aid != null && aid.state !== "ended") || n.imaging?.stack?.state === "stacking";
+  return (
+    running(n) != null ||
+    (aid != null && aid.state !== "ended") ||
+    n.imaging?.stack?.state === "stacking" ||
+    taking(n) != null
+  );
 };
 const waking = (n: Night) => n.setup == null || !gearUp(n) || Object.keys(n.missed ?? {}).length > 0;
 
@@ -129,11 +135,16 @@ const QUESTIONS: Question[] = [
     // A star being focused is worth every frame; an eyepiece night only needs to know the camera is off.
     every: (n) => (focusing(n, false) ? 350 : active(n) ? 1000 : camera(n) ? 3000 : 8000),
     take: (body) => {
-      const imaging = body as ImagingView;
+      const imaging = asSet(body as ImagingView);
       const { state, pause_ends_at: pause } = imaging.run ?? {};
       const same = state === "focus_pause" && (pause == null || pause === night.answered);
       star = photoByPhoto(star, imaging.focus?.aid);
-      return { imaging, carriedOn: night.carriedOn === true && same, widths: star.widths };
+      return {
+        imaging,
+        carriedOn: night.carriedOn === true && same,
+        widths: star.widths,
+        pace: paced(night.pace, imaging.calibration?.set, night.now),
+      };
     },
   },
   SETUP,
@@ -215,6 +226,20 @@ function next(q: Question) {
 }
 
 let star = UNSEEN;
+
+/**
+ * While the camera is being focused, or takes darks or flats, the console sets it as that needs. It lets nobody change it
+ * then, and puts it back at the end. What somebody set it to is what counts everywhere else on the page.
+ */
+export function asSet(view: ImagingView): ImagingView {
+  const set = atWork(view.calibration?.set);
+  const aid = view.focus?.aid;
+  if (view.settings == null || (set == null && (aid == null || aid.state === "ended"))) return view;
+  const settings = night.imaging?.settings ?? view.settings;
+  // Whoever opens the page in the middle of it can go by this at least.
+  const known = set != null && (set.kind === "dark" || set.state === "search");
+  return { ...view, settings: known ? { ...settings, exposure_ms: set.exposure_ms } : settings };
+}
 
 let ringsOf = { since: 0, frame: 0 };
 

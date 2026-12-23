@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { act, also, dismiss, halt, keepPhotos, listed, setCamera, useDoing, yes, type Question } from "../actions";
 import { useNight, type Night } from "../console";
-import { camera, chill, located, stackOf, step } from "../guide";
+import { darksNote } from "../darks";
+import { camera, chill, located, stackOf, step, taking } from "../guide";
 import { chooseGround, useGround, type Ground } from "../look/ground";
 import { across } from "../look/Photo";
 import { lay, usePlace, visit } from "../place";
@@ -120,9 +121,19 @@ function Menu() {
         <button onClick={go(() => void act("finder.start"))}>
           Focus the finder camera <small>If it can't match stars</small>
         </button>
-        {camera(n) && (
+        {camera(n) && taking(n) == null && (
           <button onClick={() => setUi({ over: "camera" })}>
             Camera <small>Photo length, gain, cooling</small>
+          </button>
+        )}
+        {camera(n) && (
+          <button
+            onClick={go(() => {
+              setUi({ side: null });
+              visit("darks");
+            })}
+          >
+            Darks and flats <small>Take out specks and dark corners</small>
           </button>
         )}
         {site != null && (
@@ -141,7 +152,7 @@ function Menu() {
           </button>
         )}
         <a href="/">
-          All the controls <small>Darks, flats, recording</small>
+          All the controls <small>Recording, and a picture's colours</small>
         </a>
         <button className="halt" onClick={go(() => void halt())}>
           Stop the telescope <small>Both motors</small>
@@ -191,6 +202,7 @@ function Camera() {
   const s = n.imaging?.settings;
   const info = n.imaging?.camera;
   const longest = n.session?.track?.readout?.longest_exposure_s;
+  const note = n.imaging != null ? darksNote(n.imaging) : undefined;
   if (s == null) return null;
   const at = s.exposure_ms / 1000;
   const fits = SECONDS.filter(
@@ -265,13 +277,15 @@ function Camera() {
           {refusal}
         </p>
       ) : (
-        typeof longest === "number" &&
-        at > longest * 1.02 && (
-          <p>
-            Stars at the edges start to smear past {longest < 10 ? longest.toFixed(1) : Math.round(longest)} s here,
-            because the picture turns.
-          </p>
-        )
+        <>
+          {typeof longest === "number" && at > longest * 1.02 && (
+            <p>
+              Stars at the edges start to smear past {longest < 10 ? longest.toFixed(1) : Math.round(longest)} s here,
+              because the picture turns.
+            </p>
+          )}
+          {note != null && <p>{note}</p>}
+        </>
       )}
       <div className="buttons">
         <button onClick={close}>Done</button>
@@ -363,7 +377,7 @@ function Closer({ url }: { url: string }) {
 /** What lies over the page right now. The camera's settings and the photograph can go while they are open. */
 export function covering(n: Night, over: Ui["over"], question: Question | null): "question" | Ui["over"] {
   if (question != null) return "question";
-  if (over === "camera" && n.imaging?.settings == null) return null;
+  if (over === "camera" && (n.imaging?.settings == null || taking(n) != null)) return null;
   if (over === "picture" && stackUrl(n) == null) return null;
   return over;
 }

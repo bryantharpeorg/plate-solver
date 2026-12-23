@@ -4,6 +4,7 @@
 // here talks to the network or draws.
 import {
   planActive,
+  type CalibrationSet,
   type GoToProgress,
   type ImagingRun,
   type ImagingView,
@@ -51,14 +52,24 @@ export interface Facts {
   finderTurned?: Turned;
   /** The finder camera is finding itself another exposure, and nothing is measured meanwhile. */
   relit?: "shorter" | "longer" | null;
+  /** How fast the photos of the darks or flats that are being taken come in, as far as this phone has seen. */
+  pace?: Pace | null;
+}
+
+/** The first and the last of a set of photos that this phone has seen come in: how many there were, and when. */
+export interface Pace {
+  of: string;
+  first: [photos: number, at: number];
+  last: [photos: number, at: number];
 }
 
 /**
  * The parts of a night, in order. `mosaic` is for the panels round one target. `add` and `night` are for several
  * targets in one night: picking them, and how the night is shared out. `move` and `look` / `shoot` are the end of
- * the road.
+ * the road. `darks` is for darks and flats, which can be taken at any time.
  */
-export type Stage = "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "shoot";
+export type Stage =
+  "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "shoot" | "darks";
 
 /** Everything a button can do. The page's actions module carries each one out. */
 export type Deed =
@@ -67,6 +78,8 @@ export type Deed =
   | "go.align"
   | "go.choose"
   | "go.shoot"
+  | "go.darks"
+  | "go.flats"
   | "focus.start"
   | "focus.finish"
   | "focus.another"
@@ -86,6 +99,16 @@ export type Deed =
   | "run.anyway"
   | "plan.on"
   | "night.trim"
+  | "darks.take"
+  | "darks.anyway"
+  | "darks.match"
+  | "darks.remove"
+  | "flats.take"
+  | "flats.darks"
+  | "flats.anyway"
+  | "flats.drop"
+  | "flats.remove"
+  | "set.stop"
   | "camera.cool"
   | "camera.warm"
   | "gear.open"
@@ -282,6 +305,28 @@ export const planning = (f: Facts): PlanView | null => (camera(f) && planActive(
 /** A run is waiting for someone to put its focus right. */
 export const paused = (f: Facts) => running(f)?.state === "focus_pause";
 
+/** A set of darks or flats that is being taken. It has the camera to itself until it is done. */
+export const atWork = (set: CalibrationSet | undefined): CalibrationSet | null =>
+  set != null && ["offset", "frames", "search", "flat_darks"].includes(set.state) ? set : null;
+export const taking = (f: Facts) => atWork(f.imaging?.calibration?.set);
+
+/** When a set of darks or flats was begun, which is in its name: flat-20261224T010037Z. */
+function begunAt({ id }: CalibrationSet): number {
+  const [day, time] = /(\d{8})T(\d{6})Z/.exec(id)?.slice(1) ?? [];
+  if (day == null || time == null) return 0;
+  const [date, clock] = [day.replace(/(....)(..)(..)/, "$1-$2-$3"), time.replace(/(..)(..)(..)/, "$1:$2:$3")];
+  return Date.parse(`${date}T${clock}Z`) / 1000;
+}
+
+/** The console names the last set until it is switched off. For an hour what became of it is news. */
+export const lately = (f: Facts, set: CalibrationSet) => f.now - begunAt(set) < 3600;
+
+/** Flats are of no use until they have darks of their own, and those are not taken yet. */
+export const uncapped = (f: Facts): CalibrationSet | null => {
+  const set = f.imaging?.calibration?.set;
+  return set?.state === "needs_darks" && lately(f, set) ? set : null;
+};
+
 /** Which focuser is being turned right now, if any. */
 export function focusing(f: Facts, finderAid: boolean): "camera" | "finder" | null {
   const aid = f.imaging?.focus?.aid;
@@ -424,6 +469,13 @@ export function stageNow(f: Facts, finderAid = false): Stage {
   if (planning(f)) return "shoot";
   if (moving(f)) return "move";
   if (focusing(f, finderAid)) return "focus";
+  if (camera(f) && (taking(f) != null || uncapped(f) != null)) return "darks";
+  return nightNow(f);
+}
+
+/** Where the night has got to, also while darks or flats are taken: they have nothing to do with it. */
+function nightNow(f: Facts): Stage {
+  if (f.setup == null || f.session == null) return "start";
   if (f.setup.needs_kind || f.session.site == null) return "start";
   // What has happened comes before what was left undone: a night can be begun by hand, or from a chat. It also
   // comes before a part that has gone quiet: what became of the photograph is the first thing to say.
@@ -439,8 +491,10 @@ export function stageNow(f: Facts, finderAid = false): Stage {
 // ---------------------------------------------------------------- the road
 
 export interface Stop {
-  id: "start" | "focus" | "align" | "choose" | "finish";
+  id: "start" | "focus" | "align" | "choose" | "finish" | "darks";
   label: string;
+  /** Where a tap on it leads, or null for wherever the night has got to. */
+  to: Stage | null;
   state: "done" | "here" | "ahead";
   /** There is nothing behind it yet. */
   idle?: boolean;
@@ -457,10 +511,11 @@ const PLACE: Record<Stage, Stop["id"]> = {
   move: "finish",
   look: "finish",
   shoot: "finish",
+  darks: "darks",
 };
 
 /**
- * The stops of a night and which are behind. Lining up, and an eyepiece night's focus, are on
+ * The stops of a night and which are behind. Lining up, an eyepiece night's focus, and darks and flats are on
  * the road only when they are needed or someone has gone there: most nights nobody has to know
  * they exist.
  */
@@ -468,23 +523,29 @@ export function road(f: Facts, at: Stage): Stop[] {
   const here = PLACE[at];
   const ready = gearUp(f);
   const aligned = located(f) && linedUp(f);
+  const now = stageNow(f);
+  // Whoever waits for darks to be done can look at the photograph meanwhile.
+  const end = now === "darks" ? nightNow(f) : now;
   const stops: (Omit<Stop, "state"> & { done: boolean; hidden?: boolean })[] = [
-    { id: "start", label: "Start", done: ready },
-    { id: "focus", label: "Focus", done: focused(f) && ready, hidden: !camera(f) },
+    { id: "start", to: "start", label: "Start", done: ready },
+    { id: "focus", to: "focus", label: "Focus", done: focused(f) && ready, hidden: !camera(f) },
     {
       id: "align",
+      to: "align",
       label: "Align",
       done: aligned,
-      // While nothing has been seen yet it may still turn out not to be needed.
-      hidden: aligned || !focused(f) || (!located(f) && (camera(f) ? !ready : !lost(f))),
+      // While nothing has been seen yet it may still turn out not to be needed. Darks need nothing lined up.
+      hidden: aligned || !focused(f) || (!located(f) && (camera(f) ? !ready : !lost(f))) || here === "darks",
     },
-    { id: "choose", label: "Choose", done: f.session?.target != null && here === "finish" },
+    { id: "choose", to: "choose", label: "Choose", done: f.session?.target != null && here === "finish" },
     {
       id: "finish",
+      to: end === now ? null : end,
       label: camera(f) ? "Shoot" : "Look",
       done: false,
-      ...(here !== "finish" && PLACE[stageNow(f)] !== "finish" && { idle: true }),
+      ...(here !== "finish" && PLACE[end] !== "finish" && { idle: true }),
     },
+    { id: "darks", to: "darks", label: "Darks", done: false, hidden: true },
   ];
   return stops
     .filter((stop) => !stop.hidden || stop.id === here)
@@ -977,7 +1038,7 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
 
 const join = (...said: (string | undefined)[]) => said.filter(Boolean).join(" ");
 
-function next(f: Facts): Act {
+export function next(f: Facts): Act {
   const a = after(f);
   return a.deed === "focus.start" ? { deed: "go.choose", label: "Choose a target" } : a;
 }
@@ -1638,6 +1699,16 @@ const PLAN_ENDED: Record<string, { title: string; line?: string; tone: View["ton
 
 const unbegun = (plan: PlanView) => plan.items.every((i) => i.runs === 0);
 
+/**
+ * What the last photo went without, and those to come need not. Darks can be taken there and then. Flats take an even
+ * light, and by `day` there is one.
+ */
+function lacking(f: Facts, day: boolean): Act[] {
+  const missing = taking(f) == null ? (f.imaging?.calibration?.match?.missing ?? []) : [];
+  if (missing.includes("dark")) return [{ deed: "go.darks", label: "Take darks" }];
+  return day && missing.includes("flat") ? [{ deed: "go.flats", label: "Take flats" }] : [];
+}
+
 /** Why the console would not begin the next photograph, out of the message it puts that in. */
 function turnedDown(plan: PlanView): string | undefined {
   const why = /run was refused: (.+?)\.* The imaging plan ended/.exec(plan.ended?.message ?? plan.message)?.[1];
@@ -1686,7 +1757,7 @@ function overView(f: Facts, plan: PlanView): View {
     line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, where),
     tone: failed ? "warn" : known.tone,
     main: on && !byHand ? again : other,
-    more: on ? [byHand ? again : other] : [],
+    more: [...(on ? [byHand ? again : other] : []), ...lacking(f, night != null && f.now > night.end)],
   };
 }
 
@@ -1789,7 +1860,8 @@ export function shootView(f: Facts): View {
         deed: "run.start",
         label: run.subs.stacked === 0 ? "Try again" : undone ? `Photograph ${name} again` : "Shoot again",
       };
-      return { ...e, main: undone ? again : other, more: [undone ? other : again] };
+      const sets = lacking(f, run.ended?.reason === "sun_up");
+      return { ...e, main: undone ? again : other, more: [undone ? other : again, ...sets] };
     }
     default: {
       // A console newer than this page may have a word for it that the page has not learnt.

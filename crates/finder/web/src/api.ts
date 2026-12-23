@@ -805,6 +805,15 @@ export interface CalibrationMaster {
   bad_pixels: number | null;
   label: string | null;
   imaging_angle_deg: number | null;
+  /** The camera it was made with, and the part of the sensor that was read, in binned pixels. */
+  model?: string;
+  serial?: string | null;
+  width?: number;
+  height?: number;
+  origin_x?: number;
+  origin_y?: number;
+  bits?: number;
+  bayer?: string | null;
 }
 
 export interface CalibrationMatch {
