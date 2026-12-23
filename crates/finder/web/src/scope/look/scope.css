@@ -1124,12 +1124,15 @@ figure {
 .tune .step b {
   white-space: nowrap;
 }
-/* A mosaic's panels are changed on a page of their own. The way there has a line to itself. */
+/* A mosaic's panels are changed on a page of their own. The way there takes what is left of the second line. */
 .tune:has(> :nth-child(3)) {
   flex-wrap: wrap;
 }
-.tune > :nth-child(3) {
-  flex: 1 1 100%;
+.tune:has(> :nth-child(3)) > :is(:first-child, :nth-child(3)) {
+  flex: 1 1 auto;
+}
+.tune:has(> :nth-child(3)) > .step b {
+  flex: 1;
 }
 .list .rows {
   padding: 4px 8px 0;

@@ -347,6 +347,31 @@ describe("following a mosaic", () => {
     expect(button("Show all panels")).toBeTruthy();
   });
 
+  it("shows the panels by themselves until there is a picture of the one that is on", async () => {
+    const plan = under(2);
+    const first = onIt(plan);
+    first.imaging["stack"] = null;
+    first.imaging["frame"] = null;
+    await begin(first, plan);
+    await waitFor(() => expect(screen.getByRole("group", { name: "Panels" })).toBeTruthy());
+    expect(headline()).toMatch(/^M42, panel 3 of 9/);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+  });
+
+  it("is not offered as the next target between two of its panels", async () => {
+    const plan = { ...under(2), current: null };
+    const first = onIt(under(2));
+    Object.assign(first.imaging["run"] as Body, {
+      state: "ended",
+      ended: { reason: "time_limit", at: T - 5, message: "", saved: true, track_on: true },
+    });
+    history.replaceState(null, "", "/#choose");
+    await begin(first, plan);
+    await waitFor(() => expect(button(/^Choose /)).toBeTruthy());
+    expect(row(/^Orion Nebula/)).toBeTruthy();
+    expect(button(/^Choose /).textContent).not.toBe("Choose M42");
+  });
+
   it("is named the same from the other steps, and when the night is to be ended", async () => {
     const plan = under(4);
     await begin(onIt(plan), plan);

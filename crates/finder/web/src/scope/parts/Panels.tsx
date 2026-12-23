@@ -51,7 +51,7 @@ export function Panels({
   sight: Sight;
   box: Box;
   floor: number;
-  beside?: [x: number, y: number];
+  beside?: [x: number, y: number] | undefined;
   square: (number: number) => Square;
   onTap?: (number: number) => void;
 }) {

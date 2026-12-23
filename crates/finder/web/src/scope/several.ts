@@ -325,7 +325,6 @@ export function nightView(
     sharp = true,
     late = false,
     low = [],
-    names = turns.map((t) => t.id),
   }: {
     /** The telescope puts itself away at the end. */
     away: boolean;
@@ -340,13 +339,11 @@ export function nightView(
     late?: boolean;
     /** Those that are too low for the rest of the night. */
     low?: string[];
-    /** The targets as people count them. */
-    names?: string[];
   },
 ): View {
-  const several = names.length > 1;
+  const several = turns.length > 1;
   const end = Math.max(0, ...turns.map((t) => t.end ?? 0));
-  const title = `${several ? count(names.length, "target") : names[0]}${end > 0 ? `, until ${clock(end)}` : ""}`;
+  const title = `${several ? count(turns.length, "target") : turns[0]!.id}${end > 0 ? `, until ${clock(end)}` : ""}`;
   if (late)
     return {
       title,

@@ -164,7 +164,8 @@ function find(id: string | null, n: Night, ui: Ui): Choice | null {
 /** What the telescope is at, or has just finished with: whoever comes from there wants another one. */
 function doneWith(n: Night): string | null {
   const run = running(n) ?? (justEnded(n) ? n.imaging?.run : null);
-  return run != null ? onMap(n, run.target.name) : n.session?.track?.wanted ? short(held(n)) : null;
+  const at = run?.target.name ?? (n.session?.track?.wanted ? short(held(n)) : null);
+  return at != null ? onMap(n, at) : null;
 }
 
 const FILTERS: { name: Filter; kinds: Kind[] }[] = [

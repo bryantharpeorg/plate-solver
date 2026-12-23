@@ -86,6 +86,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
       <Sides
         grid={grid}
         each={each}
+        words={turn.subs != null ? count(turn.subs, "photo") : span(each)}
         room={room(list, id)}
         onGrid={(columns, rows) => change({ ...made, grid: sized(grid, columns, rows) })}
         onEach={(own) => {
@@ -193,6 +194,7 @@ function Tonight({
 function Sides({
   grid,
   each,
+  words,
   room,
   onGrid,
   onEach,
@@ -200,6 +202,8 @@ function Sides({
 }: {
   grid: Grid;
   each: number;
+  /** The same as it is said: it may have been asked for by its number of photos. */
+  words: string;
   room: number;
   onGrid: (columns: number, rows: number) => void;
   onEach: (seconds: number) => void;
@@ -226,7 +230,7 @@ function Sides({
         onMore={to(columns, rows + 1)}
       />
       <Step
-        now={`${span(each)} each`}
+        now={`${words} each`}
         less="Less time for each"
         more="More time for each"
         onLess={less == null ? null : () => onEach(less)}

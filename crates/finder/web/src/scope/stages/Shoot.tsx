@@ -143,15 +143,21 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   });
 }
 
-/** How far the sheet has to come up for the whole of a night's list. */
-const roomFor = (plan: PlanView) => {
+/**
+ * How far the sheet has to come up for the whole of a night's list. `more`: it offers something besides what can be
+ * done with the picture, and that takes a second line of small buttons.
+ */
+const roomFor = (plan: PlanView, more = false) => {
   const { length } = tonightsRows(plan);
-  return length > 2 ? "tall" : length > 1 ? "pair" : plan.items.length > 1 ? "rows" : "low";
+  if (length > 2) return "tall";
+  if (more) return undefined;
+  return length > 1 ? "pair" : plan.items.length > 1 ? "rows" : "low";
 };
 
 /**
  * All of a mosaic's panels, small, in a corner of the picture of one of them: how far it has got, at a glance. A tap
- * puts the two in each other's place, and then each panel says what it has.
+ * puts the two in each other's place, and then each panel says what it has. While there is no picture of that one yet
+ * they fill the window by themselves.
  */
 function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const run = n.imaging?.run;
@@ -163,7 +169,8 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
   const photo = stackUrl(n) ?? n.imaging?.frame?.preview;
-  const large = ui.panels;
+  const alone = slots.scene.startsWith("frame ");
+  const large = ui.panels || alone;
   const corner = (box: Box) => {
     const side = box.wide ? 132 : 84;
     // The picture is as wide as it is high there, whatever the mosaic is.
@@ -187,7 +194,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
                 sight={sight}
                 box={box}
                 floor={highest(edge, box)}
-                beside={[x, y]}
+                beside={alone ? undefined : [x, y]}
                 square={(i) => squareFor(all[i - 1]!)}
               />
               <Keeper n={n} />
@@ -195,20 +202,22 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
           ) : (
             slots.picture(box)
           )}
-          <button
-            className="swap"
-            aria-label={large ? "Show the picture" : "Show all panels"}
-            style={{ left: tidy(x), top: tidy(y), width: tidy(w), height: tidy(h) }}
-            onClick={() => setUi({ panels: !large })}
-          >
-            {!large ? (
-              <Little columns={grid.columns} rows={grid.rows} panels={all} />
-            ) : photo != null ? (
-              <img src={photo} alt="" />
-            ) : (
-              <Thumb sight={sight} size={w} />
-            )}
-          </button>
+          {!alone && (
+            <button
+              className="swap"
+              aria-label={large ? "Show the picture" : "Show all panels"}
+              style={{ left: tidy(x), top: tidy(y), width: tidy(w), height: tidy(h) }}
+              onClick={() => setUi({ panels: !large })}
+            >
+              {!large ? (
+                <Little columns={grid.columns} rows={grid.rows} panels={all} />
+              ) : photo != null ? (
+                <img src={photo} alt="" />
+              ) : (
+                <Thumb sight={sight} size={w} />
+              )}
+            </button>
+          )}
         </>
       );
     },
@@ -326,7 +335,7 @@ function growing(n: Night, waiting: Waiting): Slots {
   const live = run.state === "stacking";
   return {
     scene: url != null ? "photo" : waiting.scene,
-    sheet: plan == null ? "low" : roomFor(plan),
+    sheet: plan == null ? "low" : roomFor(plan, over && view.more.length > 0),
     turn: over || view.main != null ? "you" : "scope",
     loud: stirring(n),
     view: live
