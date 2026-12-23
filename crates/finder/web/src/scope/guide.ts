@@ -17,7 +17,7 @@ import {
   type StatusView,
 } from "../api";
 import { nameOf } from "./several";
-import { bestOf, between, isFarOut, matches, measured, settling, softest, UNTURNED, type Turned } from "./soft";
+import { bestOf, between, isFarOut, matches, settling, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
 import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
 
@@ -918,7 +918,7 @@ export function finderFocusView(
         ? { line: "The stars are sharp and bright now, so it sets a shorter exposure.", main: done, more: [] }
         : { line: "Too little shows here, so it tries a longer exposure.", more: [stopIt] }),
     };
-  const width = measured(aid);
+  const width = widthNow(turned, aid);
   if (width == null && settling(f, aid))
     return { title: "Hold still", line: "Measuring the stars.", tone: "busy", main: done, more: [] };
   if (width == null) return farOut(f, matches(f, aid) ? done : null, stopIt);

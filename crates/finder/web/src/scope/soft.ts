@@ -166,6 +166,20 @@ export function measured({ median, history = [], last }: Run): number | null {
   return middle(seen(history.slice(-10)).slice(-3));
 }
 
+/** What is said of stars that have been sharper before. */
+const PAST: So[] = ["past", "back", "away", "again", "bigger"];
+
+/**
+ * The width to go by. Turned on until the console loses them, the stars are wider than it can measure, and the next
+ * picture shows how wide. That takes up to ten seconds, and until then what was last said of them holds.
+ */
+export function widthNow({ so, soft }: Turned, run: Run): number | null {
+  const width = measured(run);
+  if (width != null || !PAST.includes(so) || softest(soft) != null) return width;
+  const { history = [], cadence_ms = 1000 } = run;
+  return seen(history.slice(-Math.ceil(10_000 / cadence_ms))).at(-1) ?? null;
+}
+
 /** The sharpest so far, and the first frames of all already have one. */
 export const bestOf = ({ best }: Turned, run: { best?: number }, width: number) => Math.min(best, run.best ?? width);
 
@@ -189,9 +203,12 @@ export const settling = (f: Parameters<typeof matches>[0], run: Run) =>
 function comesTo({ all, own, so: was, told }: Turned, cadence_ms: number): Pick<Turned, "so" | "told"> {
   const air = Math.max(swing(all), swing(all, 120));
   const shown = evened(all, air > 0.03 ? 5 : 3);
-  const [best, now] = [narrowest({}, shown), shown.at(-1)];
-  if (best == null || now == null) return { so: null, told };
-  const { came, past, home, out } = course(shown, all, best, air);
+  const best = narrowest({}, shown);
+  if (best == null) return { so: null, told };
+  // A quick hand is far past it before the middle of the last few is. Two in a row so much wider are not the air's doing.
+  const two = Math.min(...all.slice(-2));
+  const now = Math.max(shown.at(-1)!, two > (1.4 + 2 * air) * best ? two : 0);
+  const { came, past, home, out } = course([...shown, now], all, best, air);
   const plain = heading(all);
   // One that the console has got back from the pictures has come in, until it plainly goes another way.
   const { way, ago } = plain.ago < own ? plain : { way: "smaller" as const, ago: own };

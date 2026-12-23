@@ -322,6 +322,59 @@ describe("the words", () => {
       ]);
   });
 
+  /** The console measures these, one a second, and then finds no more stars at all. Another picture comes every five seconds. */
+  const lost = (...widths: number[]) => {
+    let turned = UNTURNED;
+    const answer = (i: number) => {
+      const history = [...widths.slice(0, i), ...Array(Math.max(0, i - widths.length)).fill(null)];
+      const stars = i > widths.length ? 0 : 12;
+      const last = { frame_id: i, state: stars > 0 ? "reading" : "too_few_stars", stars, detected: stars } as const;
+      const aid = run({ readings: i, history, best: Math.min(...widths), last });
+      turned = byConsole(turned, aid);
+      return aid;
+    };
+    // The pictures so far were of stars too small to be read from them.
+    widths.forEach((_, i) => {
+      answer(i + 1);
+      if (i % 5 === 0) turned = byPicture(turned, i, null, 12, true);
+    });
+    const says = (i: number, matched: number) => finderFocusView(facts(turned, { matched }), answer(widths.length + i));
+    return { says, shows: (width: number | null) => (turned = byPicture(turned, 99, width, 0, false)) };
+  };
+  const [sharp, wide] = [
+    [9, 7.4, 6, 4.8, 3.8, 3.2, 3, 3, 3, 3],
+    [3.3, 3.9, 4.7, 5.6, 6.7, 8, 9.5, 11],
+  ];
+
+  it("notice a quick hand before the console loses the stars, also where the air is bad", () => {
+    const shaky = [9, 7.1, 6.3, 4.9, 3.9, 3.1, 3.2, 2.9, 3.15, 2.95, 3.2, 3, 3.1];
+    expect(heard(...shaky).at(-1)).toMatch(/^Keep going/);
+    expect(heard(...shaky, 5.3, 9.4).at(-1)).toBe("Back to # px");
+    // A knock does that to one frame.
+    expect(heard(...shaky, 9.4, 3.1, 3)).toEqual(heard(...shaky));
+  });
+
+  it("go on asking for the way back until a picture shows how far out it is", () => {
+    const { says, shows } = lost(...sharp, ...wide);
+    const back = { title: "Back to 3.0 px", line: "You've gone past the sharpest point.", main: { label: "Done" } };
+    expect(says(1, 100)).toMatchObject(back);
+    // Four frames without a star, though it matched them a moment ago, and then no longer.
+    expect(says(4, 98)).toMatchObject(back);
+    expect(says(5, 96)).toMatchObject(back);
+    shows(14);
+    expect(says(6, 95)).toMatchObject({ title: "Make the star smaller", more: [{ label: "Stop focusing" }] });
+  });
+
+  it("ask for it no longer once no picture shows a star either", () => {
+    const { says, shows } = lost(...sharp, ...wide);
+    shows(null);
+    expect(says(9, 100).title).toBe("Back to 3.0 px");
+    expect(says(10, 100).title).toBe("Sharp enough");
+    expect(says(11, 90).title).toBe("Point at more stars");
+    // Nor where they were sharp when they were lost: there are only too few of them here.
+    expect(lost(...sharp, 3.1, 3, 3.1).says(4, 100).title).toBe("Sharp enough");
+  });
+
   it("do not call it sharp on its way in, though the hand wavers", () => {
     const seen = [9, 8, 7, 6, 5.5, 5.3, 6, 6.8, 7, 6.6, 6, 5.4, 5, 4.6, 4.2, 3.9, 3.6, 3.3, 3];
     let turned = UNTURNED;

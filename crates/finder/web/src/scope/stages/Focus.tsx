@@ -10,7 +10,7 @@ import { finderSize, FinderView, LiveSince, softScale, SoftView } from "../parts
 import { labelY, NowDot } from "../parts/scale";
 import { lastRough, reach, RoughView, spanFor, starAt, StarView } from "../parts/Star";
 import { toggleSound, useSound } from "../parts/sound";
-import { bestOf, measured, settling, softest } from "../soft";
+import { bestOf, settling, softest, widthNow } from "../soft";
 import { course, narrowest, shownOf, widthsOf, type Widths } from "../width";
 import { span as length } from "../words";
 
@@ -113,7 +113,7 @@ export function focusSlots(n: Night): Slots {
 /** The finder camera's own focuser: rarely needed, the same screen. */
 function finderSlots(n: Night): Slots {
   const aid = finderAid(n) ? n.finder : null;
-  const px = aid != null ? measured(aid) : null;
+  const px = aid != null ? widthNow(n.finderTurned, aid) : null;
   const values = aid != null ? n.finderTurned.all : [];
   const drawn = values.length > 1;
   // The ground is only at its lowest once the stars are as small as this lens makes them, so its height is the way to go.
