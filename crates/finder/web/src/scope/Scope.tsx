@@ -1,0 +1,219 @@
+// The page. It follows the night by itself: whatever is true right now decides the screen,
+// and a tap on a step only looks somewhere else for a while.
+import { useEffect } from "react";
+import { dismiss, forget, halt, listed, settle, useDoing } from "./actions";
+import { finderAid, getNight, refresh, start, useNight, type Night } from "./console";
+import {
+  camera,
+  cutOff,
+  finderFocusView,
+  focusing,
+  justEnded,
+  moveView,
+  moving,
+  planning,
+  planOver,
+  road,
+  running,
+  shootView,
+  stageNow,
+  stirring,
+  underWay,
+  type Stage,
+  type Stop,
+  type View,
+} from "./guide";
+import { Frame, type Slots } from "./look/Frame";
+import { useShade } from "./look/ground";
+import { Icon } from "./look/icons";
+import { siteOf } from "./parts/hill";
+import { covering, Over } from "./parts/Over";
+import { lookAt, SkyView } from "./parts/Sky";
+import { begin, hasBegun, usePlace, visit, type Place } from "./place";
+import { counted, few } from "./several";
+import { alignSlots } from "./stages/Align";
+import { chooseSlots } from "./stages/Choose";
+import { focusSlots } from "./stages/Focus";
+import { lookSlots } from "./stages/Look";
+import { moveSlots } from "./stages/Move";
+import { nightSlots } from "./stages/Night";
+import { shootSlots } from "./stages/Shoot";
+import { startSlots } from "./stages/Start";
+import { setUi, useUi, type Ui } from "./ui";
+import { clock } from "./words";
+
+const HERE: Record<Stage, Stop["id"]> = {
+  start: "start",
+  focus: "focus",
+  align: "align",
+  choose: "choose",
+  add: "choose",
+  night: "choose",
+  move: "finish",
+  look: "finish",
+  shoot: "finish",
+};
+
+/** Something is happening that a person should be brought back to. */
+const busy = (n: Night) => running(n) != null || planning(n) != null || moving(n) || focusing(n, finderAid(n)) != null;
+
+/** The night is plainly under way, whoever started it. */
+const begun = (n: Night) => busy(n) || underWay(n);
+
+export function stageFor(n: Night, place: Place): Stage {
+  if (!n.online || n.setup == null || n.session == null) return "start";
+  const plans = place.stage === "add" || place.stage === "night";
+  // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
+  if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
+  if (place.stage != null) return place.stage;
+  return begun(n) || hasBegun(n.now) ? stageNow(n, finderAid(n)) : "start";
+}
+
+function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean): Slots {
+  switch (stage) {
+    case "start":
+      return startSlots(n, ui);
+    case "focus":
+      return focusSlots(n);
+    case "align":
+      return alignSlots(n, ui);
+    case "choose":
+    case "add":
+      return chooseSlots(n, ui, place, taken);
+    case "night":
+      return nightSlots(n, ui);
+    case "move":
+      return moveSlots(n);
+    case "look":
+      return lookSlots(n, ui);
+    case "shoot":
+      return shootSlots(n, ui);
+  }
+}
+
+/** What has come to an end and may not have been noticed: a photograph, a night plan, or one cut short. */
+const news = (n: Night) =>
+  !camera(n) || busy(n)
+    ? null
+    : planOver(n) != null
+      ? `night ${planOver(n)!.ended!.at}`
+      : justEnded(n)
+        ? n.imaging!.run!.id
+        : cutOff(n) != null
+          ? n.imaging!.unfinished_run!
+          : null;
+
+/** What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. */
+function elsewhere(n: Night, stage: Stage, seen: string | null): string | null {
+  const now = stageNow(n, finderAid(n));
+  if (HERE[stage] !== "finish" && news(n) != null && news(n) !== seen) return shootView(n).title;
+  if (!busy(n) || HERE[now] === HERE[stage]) return null;
+  const run = running(n);
+  if (run != null) {
+    const { title, tone } = shootView(n);
+    const { name } = run.target;
+    return tone === "warn" || title.includes(name) ? title : `${name}: ${title[0]!.toLowerCase()}${title.slice(1)}`;
+  }
+  if (planning(n) != null) return shootView(n).title;
+  if (moving(n)) return moveView(n).title;
+  // Lining up is where the finder is focused, and that screen says so itself.
+  if (finderAid(n)) return stage === "align" ? null : finderFocusView(n, n.finder).title;
+  return "Still focusing";
+}
+
+const unpaired: View = {
+  title: "Pair this device again",
+  line: "The telescope no longer knows it. Open the page once more to get a new pairing code.",
+  tone: "warn",
+  main: { deed: "retry", label: "Open it again" },
+  more: [],
+};
+
+export function Scope() {
+  const n = useNight();
+  const place = usePlace();
+  const ui = useUi();
+  useEffect(start, []);
+  useShade(siteOf(n.session?.site), n.now);
+  // Whatever it was busy with is not forgotten when it ends.
+  const going = n.online && begun(n);
+  useEffect(() => {
+    if (going && !hasBegun(getNight().now)) begin(getNight().now);
+  }, [going]);
+
+  // A Stop the mount has not confirmed stays on the screen until a later reading shows it at rest.
+  const { doubt, question } = useDoing();
+  useEffect(() => {
+    const { session } = getNight();
+    if (session?.mount?.connected === true && session.mount.moving === false && !moving(getNight())) settle();
+  }, [n.session]);
+
+  const stage = stageFor(n, place);
+  // How a photograph ended is news until its own screen has been up.
+  const ended = n.online && HERE[stage] === "finish" ? news(n) : null;
+  useEffect(() => {
+    if (ended != null) setUi({ seen: ended });
+  }, [ended]);
+  // Nobody has to answer a question about something that has ended by itself.
+  useEffect(() => {
+    if (question?.open != null && !question.open(getNight())) dismiss();
+  }, [question, n]);
+  // Why something was refused goes with the screen it was asked for on.
+  useEffect(forget, [stage, place.target, ui.picked, n.imaging?.run?.state]);
+  // Tonight's list may have been changed in the chat since it was last asked for.
+  const list = stage === "add" || stage === "night";
+  useEffect(() => {
+    if (list) refresh();
+  }, [list]);
+  const away = n.paired && n.online ? elsewhere(n, stage, ui.seen) : null;
+  const slots: Slots = !n.paired
+    ? { scene: "sky", turn: "you", view: unpaired, picture: (box) => <SkyView box={box} look={lookAt(180, box)} /> }
+    : slotsFor(stage, n, ui, place, away != null);
+  // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
+  const waiting =
+    away == null && stage === "choose" && place.target == null && camera(n) ? counted(listed(n), n.plan) : [];
+  // Losing touch is not the night ending: what the telescope was doing, it still does.
+  const lost = n.paired && !n.online;
+  const still = !lost
+    ? null
+    : running(n) != null
+      ? "If only the Wi-Fi is gone, it carries on photographing. Trying again."
+      : moving(n)
+        ? "It keeps moving on its own. Trying again."
+        : null;
+  const view: View =
+    doubt != null
+      ? { title: lost ? slots.view.title : "It may still be moving", line: doubt, tone: "warn", more: [] }
+      : still != null
+        ? { ...slots.view, line: still }
+        : slots.view;
+  return (
+    <>
+      <Frame
+        slots={{ ...slots, view, loud: slots.loud === true || doubt != null || (lost && moving(n)) }}
+        road={road(n, stage)}
+        here={HERE[stage]}
+        clock={clock(n.now)}
+        covered={covering(n, ui.over, question) != null}
+        onMore={() => setUi({ over: "menu" })}
+        banner={
+          (away != null || waiting.length > 0) && (
+            <div className="away">
+              <button onClick={() => visit(away == null ? "night" : null)}>
+                <span>{away ?? `Tonight: ${few(waiting)}`}</span>
+                <Icon name="next" />
+              </button>
+              {/* Whatever someone is looking at meanwhile, the telescope can be stopped in one press. */}
+              {stirring(n) && doubt == null && (
+                <button className="halt" aria-label="Stop the telescope" onClick={() => void halt()}>
+                  Stop
+                </button>
+              )}
+            </div>
+          )
+        }
+      />
+      <Over />
+    </>
+  );
+}

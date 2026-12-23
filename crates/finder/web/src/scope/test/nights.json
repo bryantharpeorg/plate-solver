@@ -1,0 +1,5773 @@
+{
+  "noKind": {
+    "setup": {
+      "counts": { "done": 0, "of": 0 },
+      "needs_kind": true,
+      "next": null,
+      "simulated": true,
+      "steps": [],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            {
+              "key": "site",
+              "name": "Site",
+              "short": "site not set",
+              "state": "look",
+              "words": "Not set · set it on Start"
+            },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 s · version 0.1.0" }
+          ],
+          "short": "site not set",
+          "state": "look"
+        }
+      ],
+      "look": 1,
+      "state": "look",
+      "summary": "8 up · 1 to look at · nothing down",
+      "up": 8
+    },
+    "session": {
+      "mount": { "connected": true, "board": null, "firmware": null, "moving": false },
+      "site": null,
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 7,
+        "ra_deg": 68.86859,
+        "dec_deg": -5.05381,
+        "time": 1797996601.61826,
+        "source": "live",
+        "frame_id": 7
+      },
+      "time": 1797996601.91951,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.14842,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99978,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "noSite": {
+    "setup": {
+      "counts": { "done": 0, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797996601.92452,
+      "needs_kind": false,
+      "next": "equipment",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": ["site"],
+          "reason": "Not set · set it on Start",
+          "state": "not_done",
+          "unavailable": "Not set · set it on Start"
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        {
+          "id": "first_solve",
+          "reason": "No push-to; no GoTo.",
+          "state": "not_done",
+          "unavailable": "No push-to; no GoTo."
+        },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            {
+              "key": "site",
+              "name": "Site",
+              "short": "site not set",
+              "state": "look",
+              "words": "Not set · set it on Start"
+            },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 s · version 0.1.0" }
+          ],
+          "short": "site not set",
+          "state": "look"
+        }
+      ],
+      "look": 1,
+      "state": "look",
+      "summary": "8 up · 1 to look at · nothing down",
+      "up": 8
+    },
+    "session": {
+      "mount": { "connected": true, "board": null, "firmware": null, "moving": false },
+      "site": null,
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 7,
+        "ra_deg": 68.86859,
+        "dec_deg": -5.05381,
+        "time": 1797996601.61826,
+        "source": "live",
+        "frame_id": 7
+      },
+      "time": 1797996601.93112,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.16004,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99978,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "siteSet": {
+    "setup": {
+      "counts": { "done": 1, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        {
+          "id": "first_solve",
+          "reason": "No push-to; no GoTo.",
+          "state": "not_done",
+          "unavailable": "No push-to; no GoTo."
+        },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "mount": { "connected": true, "board": null, "firmware": null, "moving": false },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 7,
+        "ra_deg": 68.86859,
+        "dec_deg": -5.05381,
+        "alt_deg": 45.7934,
+        "az_deg": 150.7472,
+        "time": 1797991814.61826,
+        "source": "live",
+        "frame_id": 7,
+        "up_deg": 23.69094
+      },
+      "time": 1797991814.93684,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.16575,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99978,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "rough": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 2 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 1, "epoch": 1, "ia": -150.74707, "ie": 45.80979, "rms_arcsec": 0.0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.79367,
+          "az_deg": 150.74707,
+          "ra_deg": 68.87146,
+          "dec_deg": -5.05352,
+          "time": 1797991815.31238
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 9,
+        "ra_deg": 68.87078,
+        "dec_deg": -5.0538,
+        "alt_deg": 45.79337,
+        "az_deg": 150.74707,
+        "time": 1797991815.1207,
+        "source": "live",
+        "frame_id": 9,
+        "up_deg": 23.69113
+      },
+      "time": 1797991815.34499,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.07387,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99997,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 500,
+        "gain": 120,
+        "offset": 10,
+        "binning": 2,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 1,
+        "state": "exposing",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991815.34367,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 }
+      },
+      "focus": {
+        "unit": "px",
+        "aid": {
+          "state": "finding",
+          "check": false,
+          "stage": "rough",
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 0,
+          "found": false,
+          "history": []
+        }
+      }
+    }
+  },
+  "star": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 4 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 1, "epoch": 1, "ia": -150.74723, "ie": 45.80975, "rms_arcsec": 0.0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.79363,
+          "az_deg": 150.74723,
+          "ra_deg": 68.87975,
+          "dec_deg": -5.05358,
+          "time": 1797991817.31757
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 17,
+        "ra_deg": 68.87907,
+        "dec_deg": -5.05386,
+        "alt_deg": 45.79333,
+        "az_deg": 150.74723,
+        "time": 1797991817.12603,
+        "source": "live",
+        "frame_id": 17,
+        "up_deg": 23.69113
+      },
+      "time": 1797991817.43351,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.1571,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99949,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 500,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 384, "y": 128, "width": 256, "height": 256 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 5,
+        "state": "exposing",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991817.3856,
+        "roi": { "x": 384, "y": 128, "width": 256, "height": 256 }
+      },
+      "focus": {
+        "unit": "px",
+        "aid": {
+          "state": "running",
+          "check": false,
+          "stage": "fine",
+          "star": {
+            "window": { "x": 384, "y": 128, "width": 256, "height": 256 },
+            "x": 500.94876,
+            "y": 284.31574,
+            "last_px": 3.88941,
+            "px": 3.83486,
+            "held": 3,
+            "best_px": 3.73386,
+            "passed": false,
+            "found": false,
+            "saturated": false,
+            "lost": 0,
+            "picks": 1,
+            "history": [3.83486, 3.73386, 3.83486],
+            "frame_id": 4
+          },
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 4,
+          "cadence_ms": 503.58295,
+          "found": false,
+          "history": []
+        }
+      }
+    }
+  },
+  "passed": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 6 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 1, "epoch": 1, "ia": -150.74724, "ie": 45.80986, "rms_arcsec": 0.0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.79374,
+          "az_deg": 150.74724,
+          "ra_deg": 68.888,
+          "dec_deg": -5.05347,
+          "time": 1797991819.30309
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 25,
+        "ra_deg": 68.88744,
+        "dec_deg": -5.05374,
+        "alt_deg": 45.79344,
+        "az_deg": 150.74724,
+        "time": 1797991819.13935,
+        "source": "live",
+        "frame_id": 25,
+        "up_deg": 23.69126
+      },
+      "time": 1797991819.54166,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.25055,
+        "offset_s": -1797995599.99998,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99982,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 500,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 384, "y": 128, "width": 256, "height": 256 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 9,
+        "state": "exposing",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991819.40374,
+        "roi": { "x": 384, "y": 128, "width": 256, "height": 256 }
+      },
+      "focus": {
+        "unit": "px",
+        "aid": {
+          "state": "running",
+          "check": false,
+          "stage": "fine",
+          "star": {
+            "window": { "x": 384, "y": 128, "width": 256, "height": 256 },
+            "x": 512.96747,
+            "y": 288.07841,
+            "last_px": 20.08793,
+            "px": 20.07825,
+            "held": 5,
+            "best_px": 3.73386,
+            "passed": true,
+            "found": false,
+            "saturated": false,
+            "lost": 0,
+            "picks": 1,
+            "history": [3.83486, 3.73386, 3.83486, 3.73386, 3.83486, 3.88941, 20.07825],
+            "frame_id": 8
+          },
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 8,
+          "cadence_ms": 503.92008,
+          "found": false,
+          "history": []
+        }
+      }
+    }
+  },
+  "found": {
+    "setup": {
+      "counts": { "done": 3, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1797991843.5087,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 30 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 31 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 38 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 1, "epoch": 1, "ia": -150.74749, "ie": 45.80986, "rms_arcsec": 0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.79374,
+          "az_deg": 150.74749,
+          "ra_deg": 69.02133,
+          "dec_deg": -5.05321,
+          "time": 1797991851.25229
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 152,
+        "ra_deg": 69.02068,
+        "dec_deg": -5.05348,
+        "alt_deg": 45.79344,
+        "az_deg": 150.74749,
+        "time": 1797991851.06634,
+        "source": "live",
+        "frame_id": 152,
+        "up_deg": 23.69195
+      },
+      "time": 1797991851.3696,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.14968,
+        "offset_s": -1797995599.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 31,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 12.00026,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 500,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 576, "y": 192, "width": 256, "height": 256 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 72,
+        "state": "exposing",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991851.22776,
+        "roi": { "x": 576, "y": 192, "width": 256, "height": 256 }
+      },
+      "focus": {
+        "unit": "px",
+        "aid": {
+          "state": "running",
+          "check": false,
+          "stage": "fine",
+          "star": {
+            "window": { "x": 576, "y": 192, "width": 256, "height": 256 },
+            "x": 723.28397,
+            "y": 352.19798,
+            "last_px": 3.68212,
+            "px": 3.68212,
+            "held": 5,
+            "best_px": 3.67256,
+            "passed": false,
+            "found": true,
+            "saturated": false,
+            "lost": 0,
+            "picks": 1,
+            "history": [
+              3.83486, 3.73386, 3.83486, 3.73386, 3.83486, 3.88941, 20.07825, 20.08793, 20.11179, 20.12617, 20.11179,
+              20.15143, 20.15143, 20.12816, 20.10057, 20.10057, 10.14816, 10.13621, 10.13621, 10.13621, 10.13621,
+              10.12018, 10.11499, 10.11499, 10.12317, 10.0937, 10.07164, 6.04114, 5.99187, 5.91566, 5.99187, 5.91566,
+              5.99187, 5.91566, 6.01038, 5.87653, 5.87653, 4.40204, 4.35586, 4.31592, 4.35586, 4.31592, 4.35586,
+              4.34979, 4.44659, 4.34979, 4.34979, 4.32779, 3.71415, 3.68434, 3.67256, 3.67256, 3.68434, 3.67256,
+              3.69506, 3.69506, 3.70629, 3.81672, 5.11029, 5.11029, 5.16367, 5.11029, 5.17951, 5.0884, 5.09582, 4.99385,
+              5.08935, 4.97084, 4.9276, 3.68212
+            ],
+            "frame_id": 71
+          },
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 71,
+          "cadence_ms": 504.22406,
+          "found": false,
+          "history": []
+        }
+      }
+    }
+  },
+  "focused": {
+    "setup": {
+      "counts": { "done": 4, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1797991843.5087,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "note": "Read with Track off: judged without its altitude",
+          "reason": null,
+          "state": "done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 40 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 31 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 43 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 1, "epoch": 1, "ia": -150.74732, "ie": 45.80994, "rms_arcsec": 0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.79382,
+          "az_deg": 150.74732,
+          "ra_deg": 69.04342,
+          "dec_deg": -5.05303,
+          "time": 1797991856.51819
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": null,
+      "pointing": {
+        "seq": 173,
+        "ra_deg": 69.04286,
+        "dec_deg": -5.05331,
+        "alt_deg": 45.79352,
+        "az_deg": 150.74732,
+        "time": 1797991856.35602,
+        "source": "live",
+        "frame_id": 173,
+        "up_deg": 23.6901
+      },
+      "time": 1797991856.66241,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.15618,
+        "offset_s": -1797995600.0,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 31,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99979,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 82,
+        "state": "saved",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991856.15431,
+        "roi": { "x": 412, "y": 274, "width": 412, "height": 274 },
+        "width": 412,
+        "height": 274,
+        "bits": 16,
+        "bayer": "RGGB",
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "temp_c": 20,
+        "start": 1797991856.15449,
+        "date_obs": "2026-12-23T03:30:43.154",
+        "bytes": 225776,
+        "received": 225776,
+        "received_at": 1797991856.6579,
+        "saved_at": 1797991856.65971,
+        "file": "frames/2026-12-23/000082.fits",
+        "preview": "/api/imaging/frames/82/preview.jpg"
+      },
+      "focus": {
+        "unit": "px",
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "record": { "tonight": { "value": 3.09498, "at": 1797991856.40449 } },
+        "aid": {
+          "state": "ended",
+          "check": false,
+          "field": true,
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 80,
+          "cadence_ms": 506.63495,
+          "last": { "frame_id": 82, "at": 1797991856.40449, "state": "reading", "value": 3.09976, "stars": 16 },
+          "median": { "value": 3.09498, "readings": 3 },
+          "best": 3.09498,
+          "found": false,
+          "verdict": "no_record",
+          "history": [3.09498, 3.0352, 3.09976],
+          "ended_reason": "done"
+        }
+      }
+    }
+  },
+  "swing": {
+    "setup": {
+      "counts": { "done": 3, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 28 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 0 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": { "syncs": 4, "epoch": 3, "ia": 179.99967, "ie": 45.01709, "rms_arcsec": 0, "needs": 16 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.00052,
+          "az_deg": 180.00033,
+          "ra_deg": 48.87051,
+          "dec_deg": -10.09794,
+          "time": 1797991813.29384
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 1,
+        "ra_deg": 48.8697,
+        "dec_deg": -10.09825,
+        "alt_deg": 45.00021,
+        "az_deg": 180.00033,
+        "time": 1797991813.10002,
+        "source": "live",
+        "frame_id": 1,
+        "up_deg": 359.99913
+      },
+      "time": 1797991813.431,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -46.31674,
+        "tilt_deg": -7.06844,
+        "separation_deg": 34.92859,
+        "placement": { "on_frame": false, "direction_deg": 274.9552, "distance_deg": 34.92859 }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.13744,
+        "offset_s": -1797995599.99993,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 28,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99987,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": { "state": "slewing", "correction": 0, "error_arcsec": null, "reason": null },
+      "motion": { "by": "page", "tool": "second_sync", "since": 1797991813.42206 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "swung": {
+    "setup": {
+      "counts": { "done": 4, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "line_up",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": null,
+          "state": "done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 30 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 38 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 31 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": {
+        "syncs": 5,
+        "epoch": 3,
+        "ia": 179.50218,
+        "ie": 45.54319,
+        "base_tilt": { "deg": 0.7803, "toward_deg": 131.69466 },
+        "rms_arcsec": 3059.30727,
+        "needs": 15
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 46.64299,
+          "az_deg": 273.56356,
+          "ra_deg": 358.79128,
+          "dec_deg": 26.72173,
+          "time": 1797991844.00217
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 123,
+        "ra_deg": 358.84019,
+        "dec_deg": 26.64872,
+        "alt_deg": 46.655,
+        "az_deg": 273.43984,
+        "time": 1797991843.65093,
+        "source": "live",
+        "frame_id": 123,
+        "up_deg": 0.00058
+      },
+      "time": 1797991844.05224,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -139.62631,
+        "tilt_deg": -8.64752,
+        "separation_deg": 87.95083,
+        "placement": { "on_frame": false, "direction_deg": 329.28922, "distance_deg": 87.95083 }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0,
+        "offset_s": -1797995599.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 38,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 12.0004,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": {
+        "state": "done",
+        "correction": 0,
+        "error_arcsec": null,
+        "reason": null,
+        "frame_id": 123,
+        "frame_time": 1797991843.65093
+      }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "going": {
+    "setup": {
+      "counts": { "done": 4, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "line_up",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": null,
+          "state": "done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 30 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 38 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 31 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "armed",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        }
+      },
+      "model": {
+        "syncs": 5,
+        "epoch": 3,
+        "ia": 179.5116,
+        "ie": 45.55403,
+        "base_tilt": { "deg": 0.78058, "toward_deg": 132.74026 },
+        "rms_arcsec": 3061.16758,
+        "needs": 15
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 46.64508,
+          "az_deg": 273.54197,
+          "ra_deg": 358.80026,
+          "dec_deg": 26.70898,
+          "time": 1797991844.05263
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 124,
+        "ra_deg": 358.84115,
+        "dec_deg": 26.64868,
+        "alt_deg": 46.65492,
+        "az_deg": 273.43983,
+        "time": 1797991843.90119,
+        "source": "live",
+        "frame_id": 124,
+        "up_deg": 0.00015
+      },
+      "time": 1797991844.10785,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -139.62607,
+        "tilt_deg": -8.6473,
+        "separation_deg": 87.94997,
+        "placement": { "on_frame": false, "direction_deg": 329.28831, "distance_deg": 87.94997 }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.05561,
+        "offset_s": -1797995599.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 38,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 12.00014,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": {
+        "state": "slewing",
+        "correction": 0,
+        "error_arcsec": null,
+        "reason": null,
+        "target_id": "NGC 1976",
+        "destination": { "alt_deg": 38.11743, "az_deg": 134.00241, "to_go_deg": 87.82901 }
+      },
+      "motion": { "by": "page", "tool": "track", "since": 1797991844.10643 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "solving": {
+    "setup": {
+      "counts": { "done": 4, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "line_up",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": null,
+          "state": "done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 1 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 34 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "armed",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        }
+      },
+      "model": {
+        "syncs": 6,
+        "epoch": 4,
+        "ia": 180.27625,
+        "ie": 45.73485,
+        "base_tilt": { "deg": 0.78058, "toward_deg": 132.74026 },
+        "rms_arcsec": 2794.45089,
+        "needs": 14
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 38.29823,
+          "az_deg": 133.24598,
+          "ra_deg": 84.18474,
+          "dec_deg": -4.88919,
+          "time": 1797991887.54697
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 301,
+        "ra_deg": 84.18994,
+        "dec_deg": -4.89102,
+        "alt_deg": 38.29328,
+        "az_deg": 133.24147,
+        "time": 1797991887.39832,
+        "source": "live",
+        "frame_id": 301,
+        "up_deg": 0.00032
+      },
+      "time": 1797991887.64994,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.75756,
+        "tilt_deg": -0.1783,
+        "separation_deg": 0.6208,
+        "placement": {
+          "on_frame": true,
+          "x": 799.95952,
+          "y": 565.33838,
+          "axes": [90.66775, 60.44516],
+          "angle": 323.09099
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.14408,
+        "offset_s": -1797995600.0,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 34,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99992,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": {
+        "state": "solving",
+        "correction": 0,
+        "error_arcsec": null,
+        "reason": null,
+        "target_id": "NGC 1976",
+        "destination": { "alt_deg": 38.11743, "az_deg": 134.00241, "to_go_deg": 0.62128 }
+      },
+      "motion": { "by": "page", "tool": "track", "since": 1797991844.10643 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "there": {
+    "setup": {
+      "counts": { "done": 4, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "line_up",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": null,
+          "state": "done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 1 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 31 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "tracking",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "readout": {
+          "rms_arcsec": 33.34142,
+          "distance_arcsec": 33.34142,
+          "scatter_arcsec": 0,
+          "dead_zone_arcsec": 1.6,
+          "tracking_offset": [0, 0],
+          "field_rotation_deg_per_min": 0.18138
+        }
+      },
+      "model": {
+        "syncs": 6,
+        "epoch": 4,
+        "ia": 180.26406,
+        "ie": 45.73238,
+        "base_tilt": { "deg": 0.78058, "toward_deg": 132.74026 },
+        "rms_arcsec": 2794.45089,
+        "needs": 14
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 38.11779,
+          "az_deg": 134.02262,
+          "ra_deg": 83.81705,
+          "dec_deg": -5.3984,
+          "time": 1797991891.25193
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 319,
+        "ra_deg": 83.81712,
+        "dec_deg": -5.3988,
+        "alt_deg": 38.11684,
+        "az_deg": 134.02185,
+        "time": 1797991891.01709,
+        "source": "live",
+        "frame_id": 319,
+        "up_deg": 0.00012
+      },
+      "time": 1797991891.27047,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -0.00739,
+        "tilt_deg": 0.00705,
+        "separation_deg": 0.00926,
+        "placement": {
+          "on_frame": true,
+          "x": 727.19411,
+          "y": 543.2227,
+          "axes": [90.66742, 60.44495],
+          "angle": 323.57642
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.14472,
+        "offset_s": -1797995599.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 31,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99996,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 33.80719,
+        "error_east_arcsec": -2.45688,
+        "error_north_arcsec": -33.7178,
+        "reason": null,
+        "frame_id": 318,
+        "frame_time": 1797991890.81626,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "track", "since": 1797991844.10643 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" },
+      "steering": {
+        "source": "tracker",
+        "subs": 0,
+        "holding": false,
+        "smear_px": 6,
+        "on": true,
+        "step_share": 0.5,
+        "rate_share": 0.3,
+        "limited": false,
+        "longest_exposure_s": 153.22531,
+        "over_limit": false,
+        "would_take_s": 1,
+        "steady": true,
+        "waiting": false,
+        "dropped_not_steady": 0
+      }
+    }
+  },
+  "halted": {
+    "setup": {
+      "counts": { "done": 4, "of": 5 },
+      "kind": "visual",
+      "kind_set_at": 1797991813.40451,
+      "needs_kind": false,
+      "next": "line_up",
+      "simulated": true,
+      "solving_at": 1797991843.51106,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": null,
+          "state": "done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 1 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 32 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": false,
+        "state": "off",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "ended_reason": "stopped"
+      },
+      "model": {
+        "syncs": 6,
+        "epoch": 4,
+        "ia": 180.26258,
+        "ie": 45.73222,
+        "base_tilt": { "deg": 0.78058, "toward_deg": 132.74026 },
+        "rms_arcsec": 2794.45089,
+        "needs": 14
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 38.21415,
+          "az_deg": 134.05107,
+          "ra_deg": 83.78047,
+          "dec_deg": -5.33402,
+          "time": 1797991900.57519
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 366,
+        "ra_deg": 83.78058,
+        "dec_deg": -5.33435,
+        "alt_deg": 38.21355,
+        "az_deg": 134.05074,
+        "time": 1797991900.46641,
+        "source": "live",
+        "frame_id": 366,
+        "up_deg": 0.00017
+      },
+      "time": 1797991900.62617,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.00361,
+        "tilt_deg": -0.06663,
+        "separation_deg": 0.06706,
+        "placement": {
+          "on_frame": true,
+          "x": 728.27862,
+          "y": 552.10287,
+          "axes": [90.6684, 60.4456],
+          "angle": 323.59803
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.05125,
+        "offset_s": -1797995599.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 32,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99983,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "visual",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 33.80719,
+        "error_east_arcsec": -2.45688,
+        "error_north_arcsec": -33.7178,
+        "reason": null,
+        "frame_id": 318,
+        "frame_time": 1797991890.81626,
+        "target_id": "NGC 1976"
+      },
+      "axis_move": { "tool": "nudge", "state": "done" }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" }
+    }
+  },
+  "failed": {
+    "setup": {
+      "counts": { "done": 4, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797991814.92452,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1797991843.5087,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "The second sync failed: the altitude axis turned 7.4° but the telescope moved 3.0°: check the mount for a snag or a slipping clutch",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "note": "Read with Track off: judged without its altitude",
+          "reason": null,
+          "state": "done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 2 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 33 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 2 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "armed",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        }
+      },
+      "model": { "syncs": 4, "epoch": 4, "ia": -151.46507, "ie": 41.01218, "rms_arcsec": 0.0, "needs": 16 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 42.71312,
+          "az_deg": 135.43018,
+          "ra_deg": 80.52016,
+          "dec_deg": -2.29973,
+          "time": 1797991956.01039
+        }
+      },
+      "site": { "lat_deg": 35, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 603,
+        "ra_deg": 80.51989,
+        "dec_deg": -2.30001,
+        "alt_deg": 42.71279,
+        "az_deg": 135.43018,
+        "time": 1797991955.90034,
+        "source": "live",
+        "frame_id": 603,
+        "up_deg": 22.78213
+      },
+      "time": 1797991956.03518,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -1.139,
+        "tilt_deg": -4.42986,
+        "separation_deg": 4.51402,
+        "placement": {
+          "on_frame": true,
+          "x": 420.45328,
+          "y": 996.14946,
+          "axes": [90.66878, 60.44586],
+          "angle": 347.37945
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.02814,
+        "offset_s": -1797995600.0,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 33,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99978,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "failed",
+        "correction": 1,
+        "error_arcsec": 16247.30034,
+        "error_east_arcsec": -11818.77077,
+        "error_north_arcsec": 11122.78614,
+        "reason": "the altitude axis turned 7.4° but the telescope moved 3.0°: check the mount for a snag or a slipping clutch",
+        "frame_id": 603,
+        "frame_time": 1797991955.90034,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1797991927.71118 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 82,
+        "state": "saved",
+        "purpose": "focus",
+        "exposure_ms": 500,
+        "requested_at": 1797991856.15431,
+        "roi": { "x": 412, "y": 274, "width": 412, "height": 274 },
+        "width": 412,
+        "height": 274,
+        "bits": 16,
+        "bayer": "RGGB",
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "temp_c": 20,
+        "start": 1797991856.15449,
+        "date_obs": "2026-12-23T03:30:43.154",
+        "bytes": 225776,
+        "received": 225776,
+        "received_at": 1797991856.6579,
+        "saved_at": 1797991856.65971,
+        "file": "frames/2026-12-23/000082.fits",
+        "preview": "/api/imaging/frames/82/preview.jpg"
+      },
+      "focus": {
+        "unit": "px",
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "record": { "tonight": { "value": 3.09498, "at": 1797991856.40449 } },
+        "aid": {
+          "state": "ended",
+          "check": false,
+          "field": true,
+          "since": 1797991815.34348,
+          "exposure_ms": 500,
+          "readings": 80,
+          "cadence_ms": 506.63495,
+          "last": { "frame_id": 82, "at": 1797991856.40449, "state": "reading", "value": 3.09976, "stars": 16 },
+          "median": { "value": 3.09498, "readings": 3 },
+          "best": 3.09498,
+          "found": false,
+          "verdict": "no_record",
+          "history": [3.09498, 3.0352, 3.09976],
+          "ended_reason": "done"
+        }
+      },
+      "run": {
+        "id": "2026-12-23T03-31-54Z-M42",
+        "state": "slewing",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1797991927.71148,
+        "elapsed_s": 28.32369,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 0, "dropped": {} },
+        "message": "Slewing to M42."
+      }
+    }
+  },
+  "runSlewing": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 0 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 34 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 0 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "armed",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        }
+      },
+      "model": { "syncs": 1, "epoch": 1, "ia": -180.0, "ie": 45.01686, "rms_arcsec": 0, "needs": 19 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.00029,
+          "az_deg": 180.0,
+          "ra_deg": 70.20932,
+          "dec_deg": -5.04841,
+          "time": 1768528800.78678
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 3,
+        "ra_deg": 70.20858,
+        "dec_deg": -5.04872,
+        "alt_deg": 44.99998,
+        "az_deg": 180.0,
+        "time": 1768528800.60932,
+        "source": "live",
+        "frame_id": 3,
+        "up_deg": 359.99979
+      },
+      "time": 1768528800.78732,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -18.6569,
+        "tilt_deg": -2.07335,
+        "separation_deg": 13.55766,
+        "placement": { "on_frame": false, "direction_deg": 267.80656, "distance_deg": 13.55766 }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.02635,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 34,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.99997,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "slewing",
+        "correction": 0,
+        "error_arcsec": null,
+        "reason": null,
+        "target_id": "NGC 1976",
+        "destination": { "alt_deg": 42.93572, "az_deg": 161.39089, "to_go_deg": 13.52078 }
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1768528800.78602 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "slewing",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 0.00249,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 0, "dropped": {} },
+        "message": "Slewing to M42."
+      }
+    }
+  },
+  "runTracking": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 10 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 29 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 11 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "tracking",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "readout": {
+          "rms_arcsec": 3.74145,
+          "distance_arcsec": 3.74145,
+          "scatter_arcsec": 0,
+          "dead_zone_arcsec": 1.6,
+          "tracking_offset": [0, 0],
+          "field_rotation_deg_per_min": 0.24862
+        }
+      },
+      "model": { "syncs": 2, "epoch": 1, "ia": -179.97464, "ie": 44.99093, "rms_arcsec": 515.07206, "needs": 18 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 43.10411,
+          "az_deg": 161.55619,
+          "ra_deg": 83.66879,
+          "dec_deg": -5.2561,
+          "time": 1768528811.75205
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 54,
+        "ra_deg": 83.81774,
+        "dec_deg": -5.39014,
+        "alt_deg": 42.93757,
+        "az_deg": 161.40456,
+        "time": 1768528811.69609,
+        "source": "live",
+        "frame_id": 54,
+        "up_deg": 0.00058
+      },
+      "time": 1768528811.83321,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": -0.00063,
+        "tilt_deg": 0.00036,
+        "separation_deg": 0.00104,
+        "placement": {
+          "on_frame": true,
+          "x": 727.87722,
+          "y": 543.97331,
+          "axes": [90.66587, 60.44392],
+          "angle": 345.65268
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.02742,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 29,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 12.00016,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 3.83434,
+        "error_east_arcsec": -3.57422,
+        "error_north_arcsec": -1.3882,
+        "reason": null,
+        "frame_id": 53,
+        "frame_time": 1768528811.49542,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1768528800.78602 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": { "unit": "px" },
+      "steering": {
+        "source": "tracker",
+        "subs": 0,
+        "holding": false,
+        "smear_px": 6,
+        "on": true,
+        "step_share": 0.5,
+        "rate_share": 0.3,
+        "limited": false,
+        "longest_exposure_s": 111.78474,
+        "over_limit": false,
+        "would_take_s": 1,
+        "steady": true,
+        "waiting": false,
+        "dropped_not_steady": 0
+      },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "tracking",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 11.04665,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 0, "dropped": {} },
+        "message": "Tracking M42. Waiting for the mount to settle; nothing to do."
+      }
+    }
+  },
+  "runFocusPause": {
+    "setup": {
+      "counts": { "done": 2, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 20 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 29 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 29 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "tracking",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "readout": {
+          "rms_arcsec": 3.75079,
+          "distance_arcsec": 0.18353,
+          "scatter_arcsec": 3.74629,
+          "noise_arcsec": 0.68384,
+          "dead_zone_arcsec": 2.05152,
+          "tracking_offset": [0.07729, -0.16631],
+          "field_rotation_deg_per_min": 0.24883
+        }
+      },
+      "model": { "syncs": 2, "epoch": 1, "ia": -179.96893, "ie": 44.985, "rms_arcsec": 499.78508, "needs": 18 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 43.11664,
+          "az_deg": 161.64382,
+          "ra_deg": 83.67596,
+          "dec_deg": -5.25947,
+          "time": 1768528829.11327
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 140,
+        "ra_deg": 83.81924,
+        "dec_deg": -5.38902,
+        "alt_deg": 42.95589,
+        "az_deg": 161.49755,
+        "time": 1768528829.00205,
+        "source": "live",
+        "frame_id": 140,
+        "up_deg": 0.00067
+      },
+      "time": 1768528829.14626,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.00177,
+        "tilt_deg": -0.00034,
+        "separation_deg": 0.00086,
+        "placement": {
+          "on_frame": true,
+          "x": 728.08606,
+          "y": 544.05864,
+          "axes": [90.66486, 60.44324],
+          "angle": 345.7229
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.03336,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 29,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 12.0003,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 3.83434,
+        "error_east_arcsec": -3.57422,
+        "error_north_arcsec": -1.3882,
+        "reason": null,
+        "frame_id": 53,
+        "frame_time": 1768528811.49542,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1768528800.78602 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 2,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 6,
+        "state": "exposing",
+        "purpose": "focus",
+        "exposure_ms": 1000,
+        "requested_at": 1768528828.97679,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 }
+      },
+      "focus": {
+        "unit": "px",
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "aid": {
+          "state": "finding",
+          "check": false,
+          "stage": "rough",
+          "since": 1768528828.97666,
+          "exposure_ms": 1000,
+          "readings": 0,
+          "found": false,
+          "history": []
+        }
+      },
+      "steering": {
+        "source": "tracker",
+        "subs": 0,
+        "holding": false,
+        "smear_px": 6,
+        "on": true,
+        "step_share": 0.5,
+        "rate_share": 0.3,
+        "limited": false,
+        "longest_exposure_s": 223.38064,
+        "over_limit": false,
+        "would_take_s": 1,
+        "steady": true,
+        "waiting": false,
+        "dropped_not_steady": 0
+      },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "focus_pause",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 28.3598,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 0, "dropped": {} },
+        "focus": { "verdict": "no_record", "reading": 3.09498, "unit": "px" },
+        "pause_ends_at": 1768529728.97665,
+        "message": "There is no focus record for this camera yet. Focus with the focus aid, then check focus again or go on anyway."
+      }
+    }
+  },
+  "runCentring": {
+    "setup": {
+      "counts": { "done": 3, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1768528830.50963,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 30 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 29 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 37 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": false,
+        "state": "off",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "ended_reason": "stopped"
+      },
+      "model": { "syncs": 2, "epoch": 1, "ia": -179.91747, "ie": 45.15097, "rms_arcsec": 1968.58322, "needs": 18 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 43.29072,
+          "az_deg": 161.64036,
+          "ra_deg": 83.6711,
+          "dec_deg": -5.08997,
+          "time": 1768528837.59836
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 182,
+        "ra_deg": 83.78951,
+        "dec_deg": -4.339,
+        "alt_deg": 43.98906,
+        "az_deg": 161.22499,
+        "time": 1768528837.44584,
+        "source": "live",
+        "frame_id": 182,
+        "up_deg": 0.2185
+      },
+      "time": 1768528837.67408,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.32134,
+        "tilt_deg": -1.02486,
+        "separation_deg": 1.05107,
+        "placement": {
+          "on_frame": true,
+          "x": 727.91683,
+          "y": 543.99723,
+          "axes": [90.66756, 60.44504],
+          "angle": 345.75828
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.11801,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 29,
+        "out_of_range": []
+      },
+      "aim": { "x": 700.0751, "y": 420.01542, "source": "measured" },
+      "field": {
+        "fov_deg": 11.99994,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 3.83434,
+        "error_east_arcsec": -3.57422,
+        "error_north_arcsec": -1.3882,
+        "reason": null,
+        "frame_id": 53,
+        "frame_time": 1768528811.49542,
+        "target_id": "NGC 1976"
+      }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 14,
+        "state": "saved",
+        "purpose": "run",
+        "exposure_ms": 1000,
+        "requested_at": 1768528836.44001,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "width": 1236,
+        "height": 822,
+        "bits": 16,
+        "bayer": "RGGB",
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "temp_c": 20,
+        "start": 1768528836.44007,
+        "date_obs": "2026-01-16T02:00:36.440",
+        "bytes": 2031984,
+        "received": 2031984,
+        "received_at": 1768528837.45519,
+        "saved_at": 1768528837.47239,
+        "file": "frames/2026-01-16/000014.fits",
+        "preview": "/api/imaging/frames/14/preview.jpg"
+      },
+      "solve": {
+        "frame_id": 14,
+        "state": "solved",
+        "requested_at": 1768528837.47245,
+        "solver": "simulated",
+        "hint": { "source": "pointing", "ra_deg": 83.81896, "dec_deg": -5.3895, "radius_deg": 3 },
+        "ra_deg": 83.79048,
+        "dec_deg": -4.33861,
+        "up_east_of_north_deg": 2.75635,
+        "arcsec_per_px": 2.1845,
+        "mirrored": false,
+        "cd_deg": [
+          [-0.00061, -3e-5],
+          [3e-5, -0.00061]
+        ],
+        "stars": 136,
+        "took_ms": 0,
+        "file": "frames/2026-01-16/000014.solve.json"
+      },
+      "relation": {
+        "scale": { "arcsec_per_px": 2.1845, "frame_id": 14, "at": 1768528837.47363 },
+        "aim": { "x": 700.0751, "y": 420.01542 },
+        "angle_deg": 17.00229,
+        "mirrored": false,
+        "readings": 1,
+        "set_aside": 0,
+        "last": { "frame_id": 14, "outcome": "measured" },
+        "field": { "width_arcsec": 2700.03855, "height_arcsec": 1795.65671 }
+      },
+      "focus": {
+        "unit": "arcsec",
+        "arcsec_per_px": 2.1845,
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "aid": {
+          "state": "ended",
+          "check": false,
+          "since": 1768528828.97666,
+          "exposure_ms": 1000,
+          "readings": 7,
+          "cadence_ms": 1004.32372,
+          "found": false,
+          "history": [],
+          "ended_reason": "stopped"
+        }
+      },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "centring",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 36.88751,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 0, "dropped": {} },
+        "focus": { "verdict": "no_record", "reading": 3.09498, "unit": "px" },
+        "centring": { "tries": 1, "offset_arcsec": 3785.16251, "tolerance_arcsec": 90 },
+        "message": "Centring M42: 63.1′ from the sensor's centre, try 1 of 3.",
+        "warnings": ["Focus was not checked again: the observer went on anyway."]
+      }
+    }
+  },
+  "runStacking": {
+    "setup": {
+      "counts": { "done": 3, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1768528830.50963,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 1 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 25 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "tracking",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "readout": {
+          "rms_arcsec": 3.06082,
+          "distance_arcsec": 0.94725,
+          "scatter_arcsec": 2.91056,
+          "noise_arcsec": 0.57639,
+          "dead_zone_arcsec": 1.72916,
+          "tracking_offset": [0.45981, -0.15018],
+          "field_rotation_deg_per_min": 0.24924
+        }
+      },
+      "model": { "syncs": 2, "epoch": 1, "ia": -179.92915, "ie": 45.12872, "rms_arcsec": 2023.46625, "needs": 18 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 42.26872,
+          "az_deg": 162.11493,
+          "ra_deg": 83.68727,
+          "dec_deg": -6.16561,
+          "time": 1768528863.30096
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 310,
+        "ra_deg": 83.81815,
+        "dec_deg": -5.39015,
+        "alt_deg": 42.98962,
+        "az_deg": 161.6879,
+        "time": 1768528863.18936,
+        "source": "live",
+        "frame_id": 310,
+        "up_deg": 0.21225
+      },
+      "time": 1768528863.43475,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.00051,
+        "tilt_deg": 0.00059,
+        "separation_deg": 0.0007,
+        "placement": {
+          "on_frame": true,
+          "x": 700.00076,
+          "y": 419.97407,
+          "axes": [90.6612, 60.4408],
+          "angle": 346.07975
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.1343,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 25,
+        "out_of_range": []
+      },
+      "aim": { "x": 700.0751, "y": 420.01542, "source": "measured" },
+      "field": {
+        "fov_deg": 12.00078,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 1.74299,
+        "error_east_arcsec": -0.92902,
+        "error_north_arcsec": 1.47477,
+        "reason": null,
+        "frame_id": 213,
+        "frame_time": 1768528843.67905,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1768528837.75798 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": true },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 21,
+        "state": "exposing",
+        "purpose": "sub",
+        "exposure_ms": 1000,
+        "requested_at": 1768528863.3606,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 }
+      },
+      "solve": {
+        "frame_id": 15,
+        "state": "solved",
+        "requested_at": 1768528857.13633,
+        "solver": "simulated",
+        "hint": {
+          "source": "pointing",
+          "ra_deg": 83.8201,
+          "dec_deg": -5.38883,
+          "radius_deg": 0.90073,
+          "fov_deg": 0.49879
+        },
+        "ra_deg": 83.82029,
+        "dec_deg": -5.38881,
+        "up_east_of_north_deg": 3.04713,
+        "arcsec_per_px": 2.1845,
+        "mirrored": false,
+        "cd_deg": [
+          [-0.00061, -3e-5],
+          [3e-5, -0.00061]
+        ],
+        "stars": 128,
+        "took_ms": 0,
+        "file": "frames/2026-01-16/000015.solve.json"
+      },
+      "relation": {
+        "scale": { "arcsec_per_px": 2.1845, "frame_id": 15, "at": 1768528857.13746 },
+        "aim": { "x": 700.11344, "y": 420.02491 },
+        "angle_deg": 17.00091,
+        "mirrored": false,
+        "readings": 5,
+        "set_aside": 0,
+        "last": { "frame_id": 20, "outcome": "measured" },
+        "field": { "width_arcsec": 2700.03855, "height_arcsec": 1795.65671 }
+      },
+      "focus": {
+        "unit": "arcsec",
+        "arcsec_per_px": 2.1845,
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "aid": {
+          "state": "ended",
+          "check": false,
+          "since": 1768528828.97666,
+          "exposure_ms": 1000,
+          "readings": 7,
+          "cadence_ms": 1004.32372,
+          "found": false,
+          "history": [],
+          "ended_reason": "stopped"
+        }
+      },
+      "stack": {
+        "state": "stacking",
+        "id": "2026-01-16T02-00-57Z-M42",
+        "started_at": 1768528857.13772,
+        "options": { "reject": true, "focus_gate": true, "gains": [1, 1, 1], "stretch": 10 },
+        "taken": 5,
+        "stacked": 5,
+        "queued": 0,
+        "dropped": {
+          "not_solved": 0,
+          "too_few_stars": 0,
+          "solver_failed": 0,
+          "soft": 0,
+          "off_field": 0,
+          "solve_differs": 0,
+          "settings": 0,
+          "frame_failed": 0,
+          "unreadable": 0,
+          "behind": 0,
+          "unprocessed": 0,
+          "not_steady": 0
+        },
+        "exposure_s": 5,
+        "reference": {
+          "frame_id": 16,
+          "width": 1236,
+          "height": 822,
+          "ra_deg": 83.8202,
+          "dec_deg": -5.38894,
+          "up_east_of_north_deg": 3.05173,
+          "arcsec_per_px": 2.1845,
+          "exposure_ms": 1000
+        },
+        "last": {
+          "frame_id": 20,
+          "outcome": "stacked",
+          "turn_deg": 0.02333,
+          "shift_px": [2.69687, 1.72176],
+          "rejected_px": 0,
+          "focus_arcsec": 6.73889,
+          "took_ms": 41.03475
+        },
+        "missing": ["dark", "flat", "bad_pixels"],
+        "focus_median_arcsec": 6.73889,
+        "preview": "/api/imaging/stack/preview.jpg?n=4"
+      },
+      "steering": {
+        "source": "subs",
+        "subs": 5,
+        "last": { "time": 1768528862.82693, "east_arcsec": -0.58365, "north_arcsec": -0.82325 },
+        "holding": true,
+        "smear_px": 6,
+        "on": true,
+        "step_share": 0.5,
+        "rate_share": 0.3,
+        "exposure_s": 1,
+        "limited": false,
+        "longest_exposure_s": 111.50488,
+        "over_limit": false,
+        "would_take_s": 1,
+        "steady": true,
+        "waiting": false,
+        "dropped_not_steady": 0,
+        "error_rms_arcsec": 3.7781,
+        "error_rms_px": 1.7295,
+        "drift_arcsec": 0.59919,
+        "drift_px": 0.27429
+      },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "stacking",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 62.64821,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 4, "dropped": {} },
+        "focus": { "verdict": "no_record", "reading": 3.09498, "unit": "px" },
+        "centring": { "tries": 1, "offset_arcsec": 6.58509, "tolerance_arcsec": 90 },
+        "stacking_since": 1768528857.14157,
+        "limit_at": 1768529457.14157,
+        "message": "Stacking M42: 4 stacked, 0 dropped.",
+        "warnings": ["Focus was not checked again: the observer went on anyway."],
+        "folder": "runs/2026-01-16T02-00-57Z-M42"
+      }
+    }
+  },
+  "runEnded": {
+    "setup": {
+      "counts": { "done": 3, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1768528800.40708,
+      "needs_kind": false,
+      "next": "improve_goto",
+      "simulated": true,
+      "solving_at": 1768528830.50963,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        {
+          "id": "finder_focus",
+          "note": "Good enough · focus anyway?",
+          "reason": null,
+          "state": "done",
+          "unavailable": "Solves may fail."
+        },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "id": "imaging_focus",
+          "reason": "The imaging run's focus check will pause.",
+          "state": "not_done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ],
+      "resets": []
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 1 min" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 25 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 1 min · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "track": {
+        "wanted": true,
+        "state": "tracking",
+        "target": {
+          "id": "NGC 1976",
+          "messier": "M42",
+          "common_names": ["Great Orion Nebula", "Orion Nebula"],
+          "code": "Cl+N",
+          "kind": "Nebula with cluster",
+          "family": "nebula",
+          "ra_deg": 83.81867,
+          "dec_deg": -5.38967,
+          "constellation": "Ori",
+          "major_arcmin": 90,
+          "minor_arcmin": 60,
+          "pa_deg": null,
+          "mag": 4
+        },
+        "readout": {
+          "rms_arcsec": 3.05696,
+          "distance_arcsec": 0.2723,
+          "scatter_arcsec": 3.04481,
+          "noise_arcsec": 0.37572,
+          "dead_zone_arcsec": 1.6,
+          "tracking_offset": [0.13389, -0.03826],
+          "field_rotation_deg_per_min": 0.24929
+        }
+      },
+      "model": { "syncs": 2, "epoch": 1, "ia": -179.91933, "ie": 45.14444, "rms_arcsec": 1987.96154, "needs": 18 },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": true,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 42.28868,
+          "az_deg": 162.12867,
+          "ra_deg": 83.69023,
+          "dec_deg": -6.14861,
+          "time": 1768528867.53276
+        }
+      },
+      "site": { "lat_deg": 40, "lon_deg": -75 },
+      "min_alt_deg": 15,
+      "target": {
+        "id": "NGC 1976",
+        "messier": "M42",
+        "common_names": ["Great Orion Nebula", "Orion Nebula"],
+        "code": "Cl+N",
+        "kind": "Nebula with cluster",
+        "family": "nebula",
+        "ra_deg": 83.81867,
+        "dec_deg": -5.38967,
+        "constellation": "Ori",
+        "major_arcmin": 90,
+        "minor_arcmin": 60,
+        "pa_deg": null,
+        "mag": 4
+      },
+      "pointing": {
+        "seq": 331,
+        "ra_deg": 83.81799,
+        "dec_deg": -5.39006,
+        "alt_deg": 42.994,
+        "az_deg": 161.71145,
+        "time": 1768528867.4219,
+        "source": "live",
+        "frame_id": 331,
+        "up_deg": 0.21144
+      },
+      "time": 1768528867.67006,
+      "guidance": {
+        "class": "pointable",
+        "turn_deg": 0.00034,
+        "tilt_deg": 0.00046,
+        "separation_deg": 0.00079,
+        "placement": {
+          "on_frame": true,
+          "x": 699.98374,
+          "y": 419.98929,
+          "axes": [90.67085, 60.44723],
+          "angle": 346.09689
+        }
+      },
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.13779,
+        "offset_s": -1768527799.99999,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1, "max": 2000 },
+          "gain": { "min": 1, "max": 16 }
+        },
+        "stars": 25,
+        "out_of_range": []
+      },
+      "aim": { "x": 700.0751, "y": 420.01542, "source": "measured" },
+      "field": {
+        "fov_deg": 11.99951,
+        "db_min_fov_deg": 10,
+        "db_max_fov_deg": 30,
+        "unsolved_s": 0,
+        "database": { "name": "default_database", "min_fov_deg": 10, "max_fov_deg": 30, "reason": "only" }
+      },
+      "session_kind": "imaging",
+      "goto": {
+        "state": "done",
+        "correction": 1,
+        "error_arcsec": 1.74299,
+        "error_east_arcsec": -0.92902,
+        "error_north_arcsec": 1.47477,
+        "reason": null,
+        "frame_id": 213,
+        "frame_time": 1768528843.67905,
+        "target_id": "NGC 1976"
+      },
+      "motion": { "by": "page", "tool": "imaging_run", "since": 1768528837.75798 }
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1, "max": 3600000 },
+        "gain": { "min": 0, "max": 300 },
+        "offset": { "min": 0, "max": 100 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20, "cooler_power": 0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000,
+        "gain": 120,
+        "offset": 10,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "frame": {
+        "id": 24,
+        "state": "aborted",
+        "purpose": "sub",
+        "exposure_ms": 1000,
+        "requested_at": 1768528867.12021,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 }
+      },
+      "solve": {
+        "frame_id": 15,
+        "state": "solved",
+        "requested_at": 1768528857.13633,
+        "solver": "simulated",
+        "hint": {
+          "source": "pointing",
+          "ra_deg": 83.8201,
+          "dec_deg": -5.38883,
+          "radius_deg": 0.90073,
+          "fov_deg": 0.49879
+        },
+        "ra_deg": 83.82029,
+        "dec_deg": -5.38881,
+        "up_east_of_north_deg": 3.04713,
+        "arcsec_per_px": 2.1845,
+        "mirrored": false,
+        "cd_deg": [
+          [-0.00061, -3e-5],
+          [3e-5, -0.00061]
+        ],
+        "stars": 128,
+        "took_ms": 0,
+        "file": "frames/2026-01-16/000015.solve.json"
+      },
+      "relation": {
+        "scale": { "arcsec_per_px": 2.1845, "frame_id": 15, "at": 1768528857.13746 },
+        "aim": { "x": 700.05534, "y": 420.02318 },
+        "angle_deg": 17.00091,
+        "mirrored": false,
+        "readings": 5,
+        "set_aside": 0,
+        "last": { "frame_id": 23, "outcome": "measured" },
+        "field": { "width_arcsec": 2700.03855, "height_arcsec": 1795.65671 }
+      },
+      "focus": {
+        "unit": "arcsec",
+        "arcsec_per_px": 2.1845,
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "aid": {
+          "state": "ended",
+          "check": false,
+          "since": 1768528828.97666,
+          "exposure_ms": 1000,
+          "readings": 7,
+          "cadence_ms": 1004.32372,
+          "found": false,
+          "history": [],
+          "ended_reason": "stopped"
+        }
+      },
+      "stack": {
+        "state": "ended",
+        "id": "2026-01-16T02-00-57Z-M42",
+        "started_at": 1768528857.13772,
+        "options": { "reject": true, "focus_gate": true, "gains": [1, 1, 1], "stretch": 10 },
+        "taken": 8,
+        "stacked": 8,
+        "queued": 0,
+        "dropped": {
+          "not_solved": 0,
+          "too_few_stars": 0,
+          "solver_failed": 0,
+          "soft": 0,
+          "off_field": 0,
+          "solve_differs": 0,
+          "settings": 0,
+          "frame_failed": 0,
+          "unreadable": 0,
+          "behind": 0,
+          "unprocessed": 0,
+          "not_steady": 0
+        },
+        "exposure_s": 8,
+        "reference": {
+          "frame_id": 16,
+          "width": 1236,
+          "height": 822,
+          "ra_deg": 83.8202,
+          "dec_deg": -5.38894,
+          "up_east_of_north_deg": 3.05173,
+          "arcsec_per_px": 2.1845,
+          "exposure_ms": 1000
+        },
+        "last": {
+          "frame_id": 23,
+          "outcome": "stacked",
+          "turn_deg": 0.03861,
+          "shift_px": [2.869, 2.00181],
+          "rejected_px": 0,
+          "focus_arcsec": 6.77964,
+          "took_ms": 41.09221
+        },
+        "missing": ["dark", "flat", "bad_pixels"],
+        "focus_median_arcsec": 6.75527,
+        "preview": "/api/imaging/stack/preview.jpg?n=8",
+        "ended_at": 1768528867.3166,
+        "ended_reason": "stopped",
+        "files": {
+          "fits": "runs/2026-01-16T02-00-57Z-M42/stack.fits",
+          "png": "runs/2026-01-16T02-00-57Z-M42/stack.png",
+          "json": "runs/2026-01-16T02-00-57Z-M42/stack.json"
+        }
+      },
+      "steering": {
+        "source": "tracker",
+        "subs": 0,
+        "holding": false,
+        "smear_px": 6,
+        "on": true,
+        "step_share": 0.5,
+        "rate_share": 0.3,
+        "limited": false,
+        "longest_exposure_s": 111.48212,
+        "over_limit": false,
+        "would_take_s": 1,
+        "steady": true,
+        "waiting": false,
+        "dropped_not_steady": 0
+      },
+      "run": {
+        "id": "2026-01-16T02-00-00Z-M42",
+        "state": "ended",
+        "by": "page",
+        "target": { "id": "NGC 1976", "name": "M42", "ra_deg": 83.81867, "dec_deg": -5.38967 },
+        "started_at": 1768528800.78656,
+        "elapsed_s": 66.76207,
+        "settings": { "subs": 8, "duration_s": 600, "keep_subs": false },
+        "subs": { "stacked": 8, "dropped": {} },
+        "focus": { "verdict": "no_record", "reading": 3.09498, "unit": "px" },
+        "centring": { "tries": 1, "offset_arcsec": 6.58509, "tolerance_arcsec": 90 },
+        "stacking_since": 1768528857.14157,
+        "limit_at": 1768529457.14157,
+        "message": "Finished: the 8 subs asked for are stacked.",
+        "warnings": ["Focus was not checked again: the observer went on anyway."],
+        "ended": {
+          "reason": "count_limit",
+          "at": 1768528867.54862,
+          "message": "Finished: the 8 subs asked for are stacked.",
+          "saved": true,
+          "track_on": true
+        },
+        "folder": "runs/2026-01-16T02-00-57Z-M42"
+      }
+    }
+  },
+  "nextNight": {
+    "setup": {
+      "counts": { "done": 3, "of": 6 },
+      "kind": "imaging",
+      "kind_set_at": 1797992870.020573,
+      "needs_kind": false,
+      "next": "finder_focus",
+      "resets": [
+        { "clears": "Re-opens every step. Clears nothing.", "name": "Start setup again", "what": "setup" },
+        { "clears": "Clears the aim point and its aim readings.", "name": "Forget aim point", "what": "aim_point" },
+        {
+          "clears": "Re-opens the focus and line-up steps, sets aside their kept results, and forgets tonight's focus record and the imaging scale.",
+          "name": "I changed the optics",
+          "what": "optics"
+        },
+        {
+          "clears": "Clears tonight's syncs, zero points and base tilt.",
+          "name": "Reset night's model",
+          "what": "night"
+        },
+        { "clears": "Clears the mount's fixed terms and backlash.", "name": "Reset fixed terms", "what": "fixed" }
+      ],
+      "simulated": true,
+      "steps": [
+        {
+          "checks": ["Covers off", "Level the base", "12 V before USB", "Imaging camera on before INDI starts"],
+          "id": "equipment",
+          "kept": { "from": 1797992870.4371674, "what": "site" },
+          "missing": [],
+          "reason": null,
+          "state": "done",
+          "unavailable": null
+        },
+        { "id": "finder_focus", "reason": "Solves may fail.", "state": "not_done", "unavailable": "Solves may fail." },
+        { "id": "first_solve", "reason": null, "state": "done", "unavailable": "No push-to; no GoTo." },
+        {
+          "id": "improve_goto",
+          "reason": "GoTos land a few degrees off before they correct.",
+          "state": "not_done",
+          "unavailable": "GoTos land a few degrees off before they correct."
+        },
+        {
+          "check": "Same optics as when this was kept? If not, choose I changed the optics.",
+          "id": "imaging_focus",
+          "kept": { "from": 1797992914.6256025, "what": "focus_record" },
+          "reason": null,
+          "state": "done",
+          "unavailable": "The imaging run's focus check will pause."
+        },
+        {
+          "id": "line_up",
+          "reason": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target.",
+          "state": "not_done",
+          "unavailable": "Moves bring the finder camera's centre, not the eyepiece's or the sensor's, onto the target."
+        },
+        {
+          "id": "darks_flats",
+          "optional": true,
+          "reason": "Subs stack uncalibrated.",
+          "state": "not_done",
+          "unavailable": "Subs stack uncalibrated."
+        }
+      ]
+    },
+    "status": {
+      "down": 0,
+      "groups": [
+        {
+          "name": "Scope node",
+          "rows": [{ "key": "scope_node", "name": "Scope node", "state": "up", "words": "Up 10 s" }],
+          "state": "up"
+        },
+        {
+          "name": "Mount",
+          "rows": [{ "key": "mount", "name": "Mount", "state": "up", "words": "Connected" }],
+          "state": "up"
+        },
+        {
+          "name": "Finder camera",
+          "rows": [
+            {
+              "key": "finder_camera",
+              "model": "simulator",
+              "name": "Finder camera",
+              "state": "up",
+              "words": "Live · 27 stars"
+            },
+            { "key": "star_database", "name": "Star database", "state": "up", "words": "Fits the 12.00° field" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "Imaging camera",
+          "rows": [
+            {
+              "key": "imaging_camera",
+              "model": "simulated imaging camera",
+              "name": "Imaging camera",
+              "state": "up",
+              "words": "Ready · 20.0 °C, cooler off"
+            },
+            { "key": "imaging_solver", "name": "Imaging solver", "state": "up", "words": "Simulated" }
+          ],
+          "state": "up"
+        },
+        {
+          "name": "MCP",
+          "rows": [{ "key": "mcp", "name": "MCP", "state": "up", "words": "On · no call yet" }],
+          "state": "up"
+        },
+        {
+          "name": "Console",
+          "rows": [
+            { "key": "site", "name": "Site", "state": "up", "words": "Set" },
+            { "key": "console", "name": "Console", "state": "up", "words": "Up 14 s · version 0.1.0" }
+          ],
+          "state": "up"
+        }
+      ],
+      "look": 0,
+      "state": "up",
+      "summary": "9 up · nothing to look at · nothing down",
+      "up": 9
+    },
+    "session": {
+      "model": {
+        "syncs": 1,
+        "epoch": 1,
+        "ia": -179.99995821715896,
+        "ie": 45.016912713179835,
+        "rms_arcsec": 0.0,
+        "needs": 19
+      },
+      "mount": {
+        "connected": true,
+        "board": null,
+        "firmware": null,
+        "moving": false,
+        "counted": {
+          "source": "counts",
+          "alt_deg": 45.000341670402435,
+          "az_deg": 179.99995821715896,
+          "ra_deg": 47.34517586532858,
+          "dec_deg": -5.101099900541828,
+          "time": 1798077614.8214939
+        }
+      },
+      "site": { "lat_deg": 40.0, "lon_deg": -75.0 },
+      "min_alt_deg": 15.0,
+      "target": null,
+      "pointing": {
+        "seq": 58,
+        "frame": {
+          "rotation": [
+            [0.6749042646248967, 0.7325282817581821, -0.08891878325490471],
+            [-0.7353248195611197, 0.677712164032074, 0.0019059014585957048],
+            [0.061657467743445944, 0.06409788723014606, 0.9960370563006666]
+          ],
+          "camera": { "width": 1456.0, "height": 1088.0, "fov": 0.2094344341132702 },
+          "distortion": 5.0237945906630475e-5,
+          "center": [0.6749042646248967, 0.7325282817581821, -0.08891878325490471]
+        },
+        "ra_deg": 47.34453154449247,
+        "dec_deg": -5.101408544589581,
+        "alt_deg": 45.00003427230848,
+        "az_deg": 179.99995821715896,
+        "time": 1798077614.6671615,
+        "source": "live",
+        "frame_id": 58,
+        "up_deg": 0.001583119661600094
+      },
+      "time": 1798077614.8368053,
+      "node": {
+        "address": null,
+        "token_set": false,
+        "connected": true,
+        "last_frame_age_s": 0.015664100646972656,
+        "offset_s": -1798076599.999997,
+        "camera": {
+          "model": "simulator",
+          "width": 1456,
+          "height": 1088,
+          "exposure_ms": { "min": 1.0, "max": 2000.0 },
+          "gain": { "min": 1.0, "max": 16.0 }
+        },
+        "stars": 27,
+        "out_of_range": []
+      },
+      "field": {
+        "fov_deg": 11.999709159401096,
+        "db_min_fov_deg": 10.0,
+        "db_max_fov_deg": 30.0,
+        "unsolved_s": 0.0,
+        "database": { "name": "default_database", "min_fov_deg": 10.0, "max_fov_deg": 30.0, "reason": "only" },
+        "databases": [{ "name": "default_database", "min_fov_deg": 10.0, "max_fov_deg": 30.0 }]
+      },
+      "session_kind": "imaging",
+      "imaging": {
+        "state": "ready",
+        "camera": {
+          "model": "simulated imaging camera",
+          "serial": "SIM-0001",
+          "width": 1236,
+          "height": 822,
+          "pixel_um": 19.12,
+          "bits": 16,
+          "bayer": "RGGB",
+          "exposure_ms": { "min": 1.0, "max": 3600000.0 },
+          "gain": { "min": 0.0, "max": 300.0 },
+          "offset": { "min": 0.0, "max": 100.0 },
+          "binnings": [1, 2],
+          "cooler": true
+        },
+        "status": { "temp_c": 20.0, "cooler_power": 0.0, "set_temp_c": null, "exposing": false },
+        "settings": {
+          "exposure_ms": 1000.0,
+          "gain": 120.0,
+          "offset": 10.0,
+          "binning": 1,
+          "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+          "cooler_on": false,
+          "set_temp_c": null,
+          "forward_kib_per_s": null,
+          "save_at_node": false
+        },
+        "focus": {
+          "unit": "px",
+          "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+          "record": { "earlier": { "value": 3.094981778289292, "at": 1797992914.6256025 } }
+        },
+        "calibration": { "masters": [] }
+      },
+      "goto_refusal": "no target is selected"
+    },
+    "imaging": {
+      "state": "ready",
+      "camera": {
+        "model": "simulated imaging camera",
+        "serial": "SIM-0001",
+        "width": 1236,
+        "height": 822,
+        "pixel_um": 19.12,
+        "bits": 16,
+        "bayer": "RGGB",
+        "exposure_ms": { "min": 1.0, "max": 3600000.0 },
+        "gain": { "min": 0.0, "max": 300.0 },
+        "offset": { "min": 0.0, "max": 100.0 },
+        "binnings": [1, 2],
+        "cooler": true
+      },
+      "status": { "temp_c": 20.0, "cooler_power": 0.0, "set_temp_c": null, "exposing": false },
+      "settings": {
+        "exposure_ms": 1000.0,
+        "gain": 120.0,
+        "offset": 10.0,
+        "binning": 1,
+        "roi": { "x": 0, "y": 0, "width": 1236, "height": 822 },
+        "cooler_on": false,
+        "set_temp_c": null,
+        "forward_kib_per_s": null,
+        "save_at_node": false
+      },
+      "focus": {
+        "unit": "px",
+        "region": { "col": 1, "row": 1, "x": 412, "y": 274, "width": 412, "height": 274, "source": "found" },
+        "record": { "earlier": { "value": 3.094981778289292, "at": 1797992914.6256025 } }
+      },
+      "calibration": { "masters": [] }
+    }
+  }
+}

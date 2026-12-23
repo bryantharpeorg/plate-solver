@@ -484,6 +484,8 @@ export interface ImagingFrame {
   purpose: string;
   exposure_ms: number;
   start?: number;
+  /** The part of the sensor this frame reads out. */
+  roi?: ImagingSettings["roi"];
   /** The frame's size in its own pixels, from the header on (057): a centring's pixel is in these. */
   width?: number;
   height?: number;
@@ -964,6 +966,8 @@ export interface ImagingFocusSized {
   at: number;
   // The altitude the size was read at, when known (054).
   alt_deg?: number;
+  /** An earlier night's part, kept but out of use after Redo (075 FR-012). */
+  set_aside?: boolean;
 }
 
 export interface ImagingFocusAid {
@@ -1549,8 +1553,8 @@ export interface StopReply {
 }
 
 /** Stop deliberately carries no bearer token. */
-export async function postStop(): Promise<StopReply> {
-  return json(await fetch("/api/stop", { method: "POST" }));
+export async function postStop(signal?: AbortSignal): Promise<StopReply> {
+  return json(await fetch("/api/stop", { method: "POST", ...(signal && { signal }) }));
 }
 
 export async function resetModel(what: "night" | "fixed"): Promise<void> {

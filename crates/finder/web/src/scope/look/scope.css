@@ -1,0 +1,1723 @@
+/* One dark window over one plain sheet. The sheet's top edge is always the live graph of
+   whatever matters: the star shrinking, the target climbing, the photograph filling up.
+   Everything under it is ordinary and small: a line that says what is going on, rows, a
+   choice, one button. Nothing is set as a headline, and the only colour is what is live. */
+
+@font-face {
+  font-family: Archivo;
+  src: url("@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+}
+
+:root {
+  --sheet: #f4f6f6;
+  --ink: #15181a;
+  --ink-2: #576066;
+  --rule: #d8dddf;
+  --wash: #e3e7e9;
+  /* What is picked in a choice stands up from it. */
+  --pick: #fff;
+  --pick-ink: #15181a;
+  --go: #15181a;
+  --go-ink: #fff;
+  --go-line: transparent;
+  --stop: #c8102e;
+  --stop-ink: #fff;
+  /* Under a finger. */
+  --press: #ccd3d6;
+  --go-press: #454d52;
+  --stop-press: #960a20;
+  /* What tells a button from words where its own shade is too close to the page's. */
+  --rim: transparent;
+  --on-sky: #fff;
+  --on-sky-2: rgba(255, 255, 255, 0.62);
+  --mark: #ffc61a;
+  --cut: transparent;
+  --warn: #a81f00;
+
+  --m: 18px;
+  --r: 12px;
+  --tap: 54px;
+  --strip: 30px;
+  --note: 13.5px;
+  --note-lh: 18px;
+  --body: 16px;
+  --body-lh: 22px;
+  --small: 15px;
+  --label: 16.5px;
+  --action: 17px;
+  --head: 19px;
+  --head-lh: 25px;
+  --window: clamp(196px, calc(100dvh - 392px), 58dvh);
+  color-scheme: light;
+}
+[data-sheet="low"] {
+  --window: clamp(236px, calc(100dvh - 264px), 74dvh);
+}
+[data-sheet="rows"] {
+  --window: clamp(216px, calc(100dvh - 312px), 70dvh);
+}
+/* Something is wrong: what to do about it, with the whole list still under it. */
+[data-sheet="tall"] {
+  --window: clamp(150px, calc(100dvh - 476px), 50dvh);
+}
+/* A list to go through, more than a picture to look at. */
+[data-sheet="list"] {
+  --window: clamp(170px, calc(100dvh - 566px), 40dvh);
+}
+/* Nothing is printed under the edge, so the sheet's words move up to it. */
+[data-bare] {
+  --strip: 12px;
+}
+
+/* After dusk the sheet goes dark by itself, so the page is never the brightest thing in the yard. */
+[data-theme="dark"] {
+  --sheet: #121517;
+  --ink: #e8ebeb;
+  --ink-2: #98a1a6;
+  --rule: #2a3033;
+  --wash: #22282b;
+  --pick: #434c51;
+  --pick-ink: #fff;
+  --go: #e2e5e5;
+  --go-ink: #121517;
+  --stop: #d3142c;
+  --press: #434c51;
+  --go-press: #a9b0b2;
+  --stop-press: #970d1e;
+  --cut: #4b555a;
+  --warn: #ff9a7a;
+  color-scheme: dark;
+}
+/* Red light: only the red channel, nothing brighter than #e00000, so eyes stay ready for the dark. */
+[data-theme="red"] {
+  --sheet: #000;
+  --ink: #e00000;
+  --ink-2: #cc0000;
+  --rule: #4a0000;
+  --wash: #260000;
+  --pick: #400000;
+  --pick-ink: #e00000;
+  --go: #330000;
+  --go-ink: #e00000;
+  --go-line: #a00000;
+  --stop: #e00000;
+  --stop-ink: #000;
+  --press: #560000;
+  --go-press: #800000;
+  --stop-press: #960000;
+  --rim: #7a0000;
+  --on-sky: #e00000;
+  --on-sky-2: #c80000;
+  --mark: #e00000;
+  --cut: #a00000;
+  --warn: #e00000;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+html,
+body {
+  background: var(--sheet);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+/* What the browser draws by itself keeps to the page's colours too: none of it may be white or blue in the red light. */
+html {
+  scrollbar-color: var(--rule) transparent;
+}
+::selection {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+body {
+  font:
+    430 var(--body) / var(--body-lh) Archivo,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  text-align: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:disabled {
+  cursor: default;
+}
+ul,
+ol,
+p,
+h1,
+h2,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.window :focus-visible,
+.steps :focus-visible {
+  outline-color: var(--on-sky);
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ------------------------------------------------------------ the frame */
+.app {
+  position: relative;
+  height: 100dvh;
+  min-height: 460px;
+  overflow: hidden;
+  background: var(--sheet);
+  transition: background-color 1.2s;
+}
+.window {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--window);
+  background: #000;
+  overflow: hidden;
+}
+.window::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 112px;
+  background: linear-gradient(rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.5) 56%, transparent);
+  pointer-events: none;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.24s ease-out;
+}
+.layer[data-gone] {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-theme="red"] .layer,
+[data-theme="red"] .thumb {
+  filter: url(#red-light);
+}
+.photo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  will-change: transform;
+  -webkit-user-drag: none;
+}
+.photo[data-smooth] {
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* The console stretches a close-up until its faint skirt shows. The width is measured at half
+   the light, so the skirt and the grain around it are taken back down. */
+.photo[data-star] {
+  filter: contrast(1.55) saturate(0.5);
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.marks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(var(--window) + var(--strip));
+  overflow: hidden;
+  pointer-events: none;
+}
+.marks .touch {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.edge {
+  fill: var(--sheet);
+  stroke: var(--cut);
+  stroke-width: 1.5;
+  transition:
+    d 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+    fill 1.2s;
+}
+.drawn {
+  animation: appear 0.25s 0.12s ease-out backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.sheet {
+  position: absolute;
+  inset: calc(var(--window) + var(--strip)) 0 0 0;
+  padding: 4px var(--m) calc(var(--m) + env(safe-area-inset-bottom) * 0.6);
+  display: flex;
+  flex-direction: column;
+}
+.work {
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+/* What does not fit scrolls. It never ends up under the button. */
+.work:not(:has(.list)) {
+  overflow: hidden auto;
+  scrollbar-width: none;
+  /* Room for the ring around whatever has the keyboard. */
+  margin: 6px -6px -4px;
+  padding: 4px 6px;
+}
+.act {
+  flex: none;
+  margin-top: 12px;
+}
+
+@media (orientation: portrait) and (max-width: 899px) {
+  .app[data-raised] {
+    --window: 196px;
+  }
+}
+/* What the telescope is doing meanwhile, with the way back to it; and Stop, while it moves. */
+.away {
+  flex: none;
+  display: flex;
+  min-height: 44px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--wash);
+  font-size: var(--body);
+  font-weight: 580;
+}
+.away button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 0 14px;
+  border-radius: 10px;
+}
+.away .halt {
+  flex: none;
+  padding: 0 20px;
+  background: var(--stop);
+  color: var(--stop-ink);
+  font-weight: 620;
+}
+.away .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+.away span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ what is printed on the picture and along the edge */
+.tx {
+  font-size: var(--note);
+  font-weight: 480;
+  fill: var(--ink-2);
+}
+.tx.ink {
+  fill: var(--ink);
+}
+.tx.strong {
+  font-weight: 580;
+  fill: var(--ink);
+}
+.tx.big {
+  font-size: calc(var(--note) * 1.12);
+  font-weight: 600;
+  fill: var(--ink);
+}
+.tx.sky {
+  fill: var(--on-sky);
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 3px;
+}
+.base {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.span {
+  stroke: var(--ink-2);
+  stroke-width: 2;
+}
+.tick {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.now {
+  fill: var(--mark);
+  stroke: #000;
+  stroke-width: 2.5;
+}
+.plan {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.fine {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 1.25;
+}
+.corner {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+}
+.dash {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.route {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.ground {
+  fill: #000;
+}
+.goal {
+  font-size: calc(var(--note) * 1.25);
+  font-weight: 620;
+  fill: var(--mark);
+  paint-order: stroke;
+  stroke: #000;
+  stroke-width: 5px;
+}
+.tube {
+  transition: transform 0.55s linear;
+}
+.ring {
+  fill: none;
+  stroke: var(--on-sky);
+  stroke-width: 1.25;
+}
+
+/* ------------------------------------------------------------ the steps of the night */
+.steps {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 52px;
+  padding: 2px 4px 0 var(--m);
+  display: flex;
+  align-items: center;
+  color: var(--on-sky);
+}
+.steps ol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+/* With a fifth step the lines between them give way, not the words. */
+.steps li + li {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.steps li + li::before {
+  content: "";
+  width: 20px;
+  flex: 0 1 auto;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.steps li button {
+  height: 48px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  font-size: 14px;
+  font-weight: 480;
+  color: var(--on-sky-2);
+}
+.steps li[data-state="done"] button {
+  color: var(--on-sky);
+}
+.steps li[data-here] button {
+  color: var(--on-sky);
+  font-weight: 660;
+}
+.dots {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+.dots .icon {
+  fill: currentColor;
+  stroke: none;
+}
+.clock {
+  display: none;
+}
+.plate {
+  position: absolute;
+  left: var(--m);
+  right: var(--m);
+  top: 50px;
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  font-weight: 450;
+  color: var(--on-sky-2);
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ what is going on, in a line or two */
+.say {
+  flex: none;
+}
+.say h1 {
+  font-size: var(--head);
+  line-height: var(--head-lh);
+  font-weight: 620;
+  letter-spacing: -0.004em;
+  text-wrap: pretty;
+}
+.say h1 i {
+  font-style: normal;
+  font-weight: 440;
+  color: var(--ink-2);
+}
+.say p {
+  margin-top: 2px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+/* How far it still has to turn is what someone watches for. */
+[data-loud] .say p:not(.refused) {
+  font-size: var(--action);
+  color: var(--ink);
+}
+.say p.refused {
+  color: var(--warn);
+  font-weight: 540;
+}
+[data-tone="busy"] h1::after {
+  content: "";
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  /* It takes no room of its own, so it never ends up alone on the next line. */
+  margin: 0 -1.2em 0 0.45em;
+  border: 2px solid var(--rule);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  vertical-align: -0.04em;
+  animation: turn 0.9s linear infinite;
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ------------------------------------------------------------ the one thing to do next, and Stop in its place while the tube moves */
+.go,
+.stop {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--tap);
+  border-radius: var(--r);
+  font-size: var(--action);
+  font-weight: 620;
+  text-align: center;
+}
+.go {
+  background: var(--go);
+  color: var(--go-ink);
+  box-shadow: inset 0 0 0 1.5px var(--go-line);
+}
+.go[data-quiet] {
+  background: var(--wash);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.stop {
+  height: calc(var(--tap) + 8px);
+  background: var(--stop);
+  color: var(--stop-ink);
+}
+/* Everything answers a finger at once: nobody should have to wonder whether a press was felt. */
+.go:active,
+.over .buttons button:first-child:active {
+  background: var(--go-press);
+}
+.stop:active,
+.away .halt:active {
+  background: var(--stop-press);
+}
+.go[data-quiet]:active,
+.over .buttons button:not(:first-child):active,
+:is(
+  .row,
+  .head button,
+  .choice button,
+  .gear button,
+  .findbox button,
+  .away button,
+  .answers button,
+  .step button
+):active {
+  background: var(--press);
+}
+/* These have no shape of their own, so what lights up reaches a little past the words. */
+:is(.rows button, .near button, .tabs button, .settings > button, .settings > a):active {
+  background: var(--press);
+  box-shadow:
+    -6px 0 0 var(--press),
+    6px 0 0 var(--press);
+}
+:is(.steps button, .dots):active {
+  opacity: 0.5;
+}
+.go {
+  transition: opacity 0.15s;
+}
+.go[aria-busy="true"] {
+  opacity: 0.6;
+}
+.go[data-late="stop"] {
+  opacity: 0.35;
+}
+/* Small actions of the step's own. */
+.others {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: 540;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.quiet .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.quiet[aria-pressed="true"] {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.quiet:active {
+  background: var(--press);
+}
+.quiet:disabled {
+  opacity: 0.5;
+}
+/* Only one thing in a column may push the rest down to the foot, and a long list comes down to it. */
+:is(.foot, .figure, .beside, .lengths, .list) ~ .others {
+  margin-top: 10px;
+}
+
+/* ------------------------------------------------------------ pieces the steps use */
+.choice {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--wash);
+}
+.choice button {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--body);
+  line-height: 19px;
+  font-weight: 540;
+  text-align: center;
+}
+.choice button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.choice small {
+  display: block;
+  font-size: var(--note);
+  line-height: 16px;
+  font-weight: 430;
+  opacity: 0.72;
+}
+.choice [aria-pressed="true"] {
+  background: var(--pick);
+  color: var(--pick-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+[data-theme="red"] .choice [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--go-line);
+}
+[data-theme="red"] .choice small {
+  opacity: 1;
+}
+.lengths {
+  margin-top: auto;
+}
+.lengths button {
+  min-height: 50px;
+}
+.gear {
+  flex: none;
+}
+.gear li {
+  display: grid;
+  grid-template-columns: 9px auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--rule);
+}
+.gear b {
+  font-weight: 540;
+}
+.gear span {
+  text-align: right;
+  color: var(--ink-2);
+}
+.gear button {
+  position: relative;
+  justify-self: end;
+  min-height: 32px;
+  margin: 4px 0;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  font-weight: 540;
+}
+/* It takes a finger's worth of room without making the row taller. */
+.gear button::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.gear .icon {
+  width: 9px;
+  height: 9px;
+  stroke-width: 2.5;
+}
+/* Waking up. */
+.turning {
+  transform-origin: 6px 6px;
+  animation: turn 1.1s linear infinite;
+}
+.gear li:last-child {
+  border-bottom: 0;
+}
+.gear [data-state="ahead"] b {
+  font-weight: 460;
+  color: var(--ink-2);
+}
+/* A night's list. A long one scrolls by itself, so that what can be done stays under it. */
+.night {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 84px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.night ~ .others {
+  padding-top: 10px;
+}
+/* The times are what it is read for: a long name gives way to them. */
+.night li {
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+}
+.night b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.night i {
+  font-style: normal;
+  font-weight: 430;
+  color: var(--ink-2);
+}
+/* A setting: what it is, what it is set to, and a tap to change it. */
+.rows button {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 540;
+}
+.rows span {
+  margin-left: auto;
+  font-weight: 430;
+  color: var(--ink-2);
+}
+.rows .icon {
+  width: 17px;
+  height: 17px;
+  margin-right: -4px;
+  color: var(--ink-2);
+}
+.foot {
+  margin-top: auto;
+  margin-bottom: 8px;
+}
+.foot + .others {
+  margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------ the star's size, to be read from the focuser */
+.figure {
+  margin: auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 18px 6px;
+  /* As big as leaves the words their place on the same line: what they take, and the numeral's width in ems. */
+  --words: 74px;
+  --wide: 1.67;
+  --under: 52px;
+  font-size: min(120px, (100cqh - var(--under)) / 0.8, (100cqw - var(--words)) / var(--wide));
+  font-weight: 500;
+  font-stretch: 86%;
+  line-height: 0.8;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+/* In a photograph's pause for focus there are two rows of small buttons under it. */
+.figure:has(~ .others > :nth-child(4)) {
+  --under: 104px;
+}
+.figure b {
+  font-weight: inherit;
+}
+.figure.about {
+  --words: 134px;
+  --wide: 1.45;
+}
+/* A big numeral has room on its left inside its own box. */
+.figure b:first-child {
+  margin-left: -0.045em;
+}
+.togo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--m);
+  color: var(--ink-2);
+  font-size: var(--action);
+  white-space: nowrap;
+}
+.togo b {
+  font-size: 44px;
+  line-height: 52px;
+  font-weight: 500;
+  font-stretch: 86%;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.figure span {
+  font-size: 20px;
+  font-weight: 440;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------ choosing */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 44px;
+  margin-top: -8px;
+  flex: none;
+}
+.tabs button {
+  height: 44px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  font-weight: 480;
+  color: var(--ink-2);
+}
+/* The first has the margin of the sheet to itself: a finger needs more than its three letters. */
+.tabs button:first-child {
+  padding-left: 16px;
+  margin-left: -16px;
+}
+.tabs [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 640;
+}
+.tabs .find {
+  margin-left: auto;
+  width: 44px;
+  padding: 0;
+  margin-right: -11px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.findbox {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 12px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.findbox .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+.findbox input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  outline: 0;
+  font-size: 16px;
+}
+.findbox input::-webkit-search-cancel-button {
+  display: none;
+}
+.findbox button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 2px calc(var(--m) * -1) 0;
+  padding: 0 calc(var(--m) - 8px);
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+.list h2 {
+  padding: 12px 8px 4px;
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  font-weight: 480;
+  color: var(--ink-2);
+}
+/* A heading with something to press at its end, which takes a finger's room and none of its own. */
+.list .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.head button {
+  height: 44px;
+  margin: -5px 0;
+  padding: 4px 8px 0;
+  border-radius: 10px;
+  font-size: var(--small);
+  font-weight: 540;
+}
+.list > p {
+  padding: 10px 8px;
+  color: var(--ink-2);
+}
+.row {
+  width: 100%;
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 12px;
+  padding: 7px 10px 7px 8px;
+  border-radius: 12px;
+}
+.row[aria-current="true"] {
+  background: var(--wash);
+}
+.thumb {
+  grid-row: 1/3;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #000;
+  overflow: hidden;
+  position: relative;
+  align-self: center;
+}
+[data-theme="dark"] .thumb {
+  box-shadow: 0 0 0 1px var(--rule);
+}
+[data-theme="red"] .thumb {
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.row b {
+  font-size: var(--label);
+  line-height: 21px;
+  font-weight: 560;
+}
+.row i {
+  font-style: normal;
+  font-size: var(--small);
+  line-height: 21px;
+  color: var(--ink-2);
+}
+/* On the list or not. The room for it is there either way, so nothing moves when it changes. */
+.row[aria-pressed] i {
+  grid-area: 1/3;
+  padding-right: 30px;
+}
+.row .check {
+  grid-area: 1/3;
+  justify-self: end;
+  height: 21px;
+  color: var(--ink);
+}
+.row .when {
+  grid-column: 2/4;
+  font-size: var(--small);
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+
+/* One of tonight's targets, and while it is picked, how long it gets. */
+.turn[data-on] {
+  border-radius: 12px;
+  background: var(--wash);
+}
+.turn .row[aria-current="true"] {
+  background: none;
+}
+.tune {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 8px 64px;
+}
+.tune :is(.step, .quiet) {
+  background: var(--sheet);
+}
+.list .rows {
+  padding: 4px 8px 0;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font-weight: 540;
+}
+.setting .choice button {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ looking */
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px;
+  margin: auto 0;
+  align-items: center;
+}
+.near h2 {
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  font-weight: 480;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+.near button {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--rule);
+  font-weight: 540;
+  white-space: nowrap;
+  gap: 8px;
+  overflow: hidden;
+}
+.near span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.near i {
+  font-style: normal;
+  font-size: var(--small);
+  font-weight: 430;
+  color: var(--ink-2);
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 50px);
+  grid-template-rows: repeat(3, 50px);
+  gap: 3px;
+}
+.pad button {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.pad [data-way="up"] {
+  grid-area: 1/2;
+}
+.pad [data-way="left"] {
+  grid-area: 2/1;
+}
+.pad [data-way="right"] {
+  grid-area: 2/3;
+}
+.pad [data-way="down"] {
+  grid-area: 3/2;
+}
+.pad button[data-on],
+.pad button:active {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.pad button:disabled {
+  opacity: 0.45;
+}
+
+/* ------------------------------------------------------------ the first question of a night, and forms */
+.answers {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+}
+.answers button {
+  min-height: 66px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: var(--r);
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  font-size: var(--label);
+  font-weight: 580;
+}
+.answers small {
+  display: block;
+  font-size: var(--small);
+  line-height: 20px;
+  font-weight: 430;
+  color: var(--ink-2);
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+.fields label {
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  color: var(--ink-2);
+}
+.fields input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-top: 5px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--wash);
+  font-size: 17px;
+  font-weight: 540;
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------ things that come over the page */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  animation: appear 0.16s ease-out;
+}
+.over {
+  background: var(--sheet);
+  box-shadow: 0 -1px 0 var(--cut);
+  border-radius: 18px 18px 0 0;
+  padding: 18px var(--m) calc(var(--m) + env(safe-area-inset-bottom) * 0.6);
+  max-height: 88dvh;
+  overflow-y: auto;
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.over:focus-visible {
+  outline: 0;
+}
+@keyframes rise {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
+}
+.over h2 {
+  font-size: var(--head);
+  line-height: var(--head-lh);
+  font-weight: 620;
+  text-wrap: pretty;
+}
+.over p {
+  margin-top: 4px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.over .buttons {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.over .buttons button {
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--r);
+  font-size: var(--action);
+  font-weight: 600;
+  text-align: center;
+  background: var(--wash);
+}
+.over .buttons button:first-child {
+  background: var(--go);
+  color: var(--go-ink);
+  box-shadow: inset 0 0 0 1.5px var(--go-line);
+}
+.settings {
+  margin-top: 6px;
+}
+.settings:first-child {
+  margin-top: -6px;
+}
+.settings > * {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--rule);
+  font-size: var(--label);
+  font-weight: 540;
+  color: inherit;
+  text-decoration: none;
+}
+.settings > :first-child {
+  border-top: 0;
+}
+.settings > :is(button, a) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-height: 58px;
+  line-height: 21px;
+}
+.settings > .halt {
+  color: var(--warn);
+}
+.settings small {
+  font-size: var(--small);
+  line-height: 20px;
+  font-weight: 430;
+  color: var(--ink-2);
+}
+.settings .choice {
+  min-width: 176px;
+}
+.settings .choice button {
+  min-height: 38px;
+}
+.step {
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+  background: var(--wash);
+}
+.step button {
+  width: 48px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  font-size: 22px;
+  font-weight: 460;
+}
+.step button:disabled {
+  opacity: 0.35;
+}
+.step b {
+  min-width: 80px;
+  text-align: center;
+  font-weight: 580;
+}
+.over p.refused {
+  color: var(--warn);
+}
+.closer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: #000;
+  touch-action: none;
+  overflow: hidden;
+}
+.closer:focus-visible {
+  outline: 0;
+}
+.closer img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  transform-origin: 0 0;
+}
+.closer .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 40px var(--m) calc(var(--m) + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+}
+.closer .quiet {
+  background: rgba(38, 44, 47, 0.92);
+  color: #e8ebeb;
+}
+.closer .quiet:last-child {
+  margin-left: auto;
+}
+[data-theme="red"] .closer img {
+  filter: url(#red-light);
+}
+[data-theme="red"] .closer .quiet {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------ a tablet or a laptop: the sheet stands beside the window */
+@media (min-width: 900px) and (min-height: 560px) {
+  :root,
+  [data-sheet] {
+    --col: clamp(392px, 30vw, 430px);
+    --m: 28px;
+    --tap: 58px;
+    --strip: 44px;
+    --note: 14.5px;
+    --note-lh: 19px;
+    --small: 16px;
+    --body: 17px;
+    --body-lh: 24px;
+    --label: 17.5px;
+    --action: 18.5px;
+    --head: 23px;
+    --head-lh: 30px;
+    --window: calc(100dvh - var(--strip));
+  }
+  [data-bare] {
+    --strip: 0px;
+    --window: 100dvh;
+  }
+  .window,
+  .marks,
+  .steps {
+    width: calc(100% - var(--col));
+    right: auto;
+  }
+  .sheet {
+    inset: 0 0 0 auto;
+    width: var(--col);
+    padding: 24px var(--m) var(--m);
+    box-shadow: -1.5px 0 0 var(--cut);
+    /* Words, settings and the button are read and pressed together, so they stand together at the foot. */
+    justify-content: flex-end;
+  }
+  .away {
+    margin-bottom: auto;
+  }
+  .work:not(:has(.list)) {
+    flex: 0 1 auto;
+    container-type: inline-size;
+    margin-top: 14px;
+  }
+  .work:empty {
+    margin-top: 6px;
+  }
+  .others,
+  .lengths,
+  .foot,
+  .answers {
+    margin-top: 22px;
+  }
+  .steps {
+    top: 8px;
+    padding: 0 18px 0 var(--m);
+  }
+  .steps li button {
+    font-size: 16px;
+  }
+  .clock {
+    display: block;
+    margin-left: auto;
+    margin-right: 4px;
+    font-size: 16px;
+    font-weight: 480;
+  }
+  .plate {
+    right: auto;
+    top: 58px;
+  }
+  .say p {
+    margin-top: 5px;
+  }
+  .work:has(.list) {
+    margin-top: 18px;
+  }
+  .gear li {
+    min-height: 50px;
+  }
+  .choice button {
+    min-height: 46px;
+  }
+  .lengths button {
+    min-height: 56px;
+  }
+  .quiet {
+    padding: 0 12px;
+  }
+  .figure {
+    --words: 95px;
+    margin-block: 34px 20px;
+    font-size: min(178px, (100cqw - var(--words)) / var(--wide));
+  }
+  .figure.about {
+    --words: 171px;
+  }
+  .togo b {
+    font-size: 62px;
+    line-height: 74px;
+  }
+  .figure span {
+    font-size: 26px;
+  }
+  .row {
+    min-height: 68px;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+  .thumb {
+    width: 52px;
+    height: 52px;
+  }
+  .row b {
+    line-height: 24px;
+  }
+  .row i,
+  .row .when {
+    line-height: 22px;
+  }
+  .beside {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    margin: 0;
+  }
+  .near button {
+    height: 48px;
+  }
+  .pad {
+    grid-template-columns: repeat(3, 60px);
+    grid-template-rows: repeat(3, 60px);
+    justify-content: center;
+  }
+  .veil {
+    align-items: flex-end;
+  }
+  .over {
+    width: var(--col);
+    border-radius: 18px 0 0 0;
+    padding: 24px var(--m) var(--m);
+  }
+}
+/* A short phone: the picture gives way before the controls do. */
+@media (max-height: 700px) and (max-width: 899px) and (orientation: portrait) {
+  :root {
+    --window: clamp(170px, calc(100dvh - 384px), 46dvh);
+  }
+}
+@media (max-width: 379px) {
+  .lengths button {
+    padding: 0 4px;
+    font-size: 14.5px;
+  }
+  .lengths small {
+    font-size: 11.5px;
+  }
+  .quiet {
+    padding: 0 10px;
+    font-size: 14.5px;
+  }
+}
+/* A phone set to show everything larger is a narrow phone: here too the picture gives way first. */
+@media (max-width: 339px) and (orientation: portrait) {
+  .tune {
+    padding-left: 8px;
+  }
+  .tune .step button {
+    width: 44px;
+  }
+  :root {
+    --window: clamp(150px, calc(100dvh - 446px), 46dvh);
+  }
+  [data-sheet="low"] {
+    --window: clamp(170px, calc(100dvh - 330px), 74dvh);
+  }
+  [data-sheet="rows"] {
+    --window: clamp(170px, calc(100dvh - 372px), 70dvh);
+  }
+  .tabs {
+    gap: 12px;
+    font-size: var(--small);
+  }
+  /* The names are what matters there. They are in order of distance as it is. */
+  .near i {
+    display: none;
+  }
+  .beside {
+    gap: 12px;
+  }
+  .pad {
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+  }
+}
+/* A phone on its side: the picture on the left, the sheet on the right. */
+@media (orientation: landscape) and (max-height: 559px) {
+  :root,
+  [data-sheet] {
+    --col: clamp(290px, 42vw, 380px);
+    --m: 16px;
+    --tap: 50px;
+    --body: 14.5px;
+    --body-lh: 19px;
+    --head: 17px;
+    --head-lh: 23px;
+    --window: calc(100dvh - var(--strip));
+  }
+  [data-bare] {
+    --strip: 0px;
+    --window: 100dvh;
+  }
+  .app {
+    min-height: 0;
+  }
+  .window,
+  .marks,
+  .steps {
+    width: calc(100% - var(--col));
+    right: auto;
+  }
+  .plate {
+    right: calc(var(--col) + 14px);
+  }
+  .sheet {
+    inset: 0 0 0 auto;
+    width: var(--col);
+    padding: 12px max(var(--m), env(safe-area-inset-right)) 12px var(--m);
+    box-shadow: -1.5px 0 0 var(--cut);
+  }
+  .act {
+    margin-top: 8px;
+  }
+  .gear li {
+    min-height: 34px;
+  }
+  .choice button {
+    min-height: 38px;
+  }
+  .lengths button {
+    min-height: 44px;
+  }
+  .answers button {
+    min-height: 58px;
+  }
+  .quiet {
+    padding: 0 10px;
+    font-size: 14.5px;
+  }
+  .veil {
+    align-items: flex-end;
+  }
+  .over {
+    width: var(--col);
+    max-height: 100dvh;
+    border-radius: 14px 0 0 14px;
+  }
+  /* The menu's last row stays in sight whatever the others take up: that one stops the telescope. */
+  .over:has(.halt) {
+    padding-bottom: 0;
+  }
+  .settings > .halt {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    background: var(--sheet);
+    border-top: 1px solid var(--rule);
+  }
+  .settings > *,
+  .settings > :is(button, a) {
+    min-height: 50px;
+  }
+  .settings small {
+    line-height: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ------------------------------------------------------------ when the page itself has broken */
+.broken {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  max-width: 420px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 24px;
+}
+.broken h1 {
+  font-size: var(--head);
+  line-height: var(--head-lh);
+  font-weight: 620;
+}
+.broken p {
+  color: var(--ink-2);
+}

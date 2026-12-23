@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // Two pages while the new one is tried beside today's: / and /new.html.
+    rollupOptions: { input: ["index.html", "new.html"] },
   },
   test: {
     environment: "jsdom",

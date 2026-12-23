@@ -446,6 +446,18 @@ Build the page before `cargo build --release -p finder`, or the binary serves no
 The page uses the API types in `web/src/api.ts`, which mirror the Rust structs in
 `src/solve.rs` and `src/catalog.rs`. Change both together.
 
+### The new page
+
+`/new.html` is a second page, written afresh beside the one at `/`. The same binary serves it,
+on the same API. It follows the night in order: start, focus, line up the eyepiece when no
+line-up is kept, then choose a target and photograph it or look at it. It says what is
+happening in one line and offers one button for what comes next.
+
+It does not have everything yet. Mosaics, calibration frames, recording, a stack's stretch and
+colour, and the solver's test frames are still only at `/`, which its menu opens as **All the
+controls**. [`web/src/scope/README.md`](web/src/scope/README.md) says how it is put together
+and how it should look.
+
 ## Several databases
 
 A pattern database covers one range of fields: cedar's covers 10–30°, and a camera behind

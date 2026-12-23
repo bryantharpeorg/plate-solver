@@ -1,0 +1,1079 @@
+import { describe, expect, it } from "vitest";
+import type { ImagingRun } from "../api";
+import {
+  after,
+  alignView,
+  finderFocusView,
+  focusView,
+  gear,
+  lead,
+  linedUp,
+  lookView,
+  moveView,
+  progress,
+  road,
+  shootView,
+  stageNow,
+  startView,
+  stirring,
+  swing,
+  thrown,
+  toGo,
+  type Facts,
+  type View,
+  planOver,
+} from "./guide";
+import { tonightsRows } from "./several";
+import nights from "./test/nights.json";
+
+// Answers recorded from the simulated console through one visual and two camera nights.
+type Name = keyof typeof nights;
+function facts(name: Name, change: (f: Facts) => void = () => {}): Facts {
+  const night = structuredClone(nights[name]) as unknown as Omit<Facts, "online" | "now">;
+  const f: Facts = { ...night, online: true, now: night.session?.time ?? 0 };
+  change(f);
+  return f;
+}
+const say = (v: View) => [v.title, v.main?.label ?? null];
+
+describe("where the night is", () => {
+  it.each<[Name, string]>([
+    ["noKind", "start"],
+    ["noSite", "start"],
+    ["siteSet", "focus"],
+    ["rough", "focus"],
+    ["star", "focus"],
+    ["swing", "move"],
+    ["going", "move"],
+    ["solving", "move"],
+    ["runSlewing", "shoot"],
+    ["runFocusPause", "focus"],
+    ["runStacking", "shoot"],
+  ])("%s opens on %s", (name, stage) => expect(stageNow(facts(name))).toBe(stage));
+
+  it("goes back to the start whenever the console stops answering", () => {
+    expect(stageNow(facts("star", (f) => (f.online = false)))).toBe("start");
+  });
+
+  it("asks a camera for no line-up, and an eyepiece only for one never kept", () => {
+    expect(linedUp(facts("focused"))).toBe(true);
+    expect(linedUp(facts("swung"))).toBe(false);
+    expect(stageNow(facts("swung"))).toBe("align");
+    const kept = facts("swung", (f) => {
+      const s = f.setup!.steps.find((x) => x.id === "line_up")!;
+      s.state = "done";
+      s.kept = { what: "aim_point", from: f.now - 3 * 86400 };
+    });
+    expect(stageNow(kept)).toBe("choose");
+    // Nobody is shown a step they do not need. Going there on purpose says where the line-up came from.
+    expect(road(kept, "choose").map((s) => s.label)).toEqual(["Start", "Choose", "Look"]);
+    expect(alignView(kept).line).toMatch(/^Kept from \w+day\./);
+    expect(road(facts("swung"), "align").map((s) => s.label)).toEqual(["Start", "Align", "Choose", "Look"]);
+    // A mount that has gone quiet takes nothing off the list: the button still says to line up.
+    const away = facts("swung", (f) => Object.assign(f.setup!.steps[0]!, { state: "not_done", missing: ["mount"] }));
+    expect(after(away).label).toBe("Line up the eyepiece");
+    expect(road(away, "start").map((s) => s.label)).toEqual(["Start", "Align", "Choose", "Look"]);
+  });
+
+  it("shows what is going on before what was left undone, when the night was begun from a chat", () => {
+    // Nobody lined up the eyepiece or focused with the page, and the telescope is on M42 all the same.
+    expect(stageNow(facts("there"))).toBe("look");
+    expect(lookView(facts("there")).more.map((a) => a.label)).toEqual(["Line up the eyepiece", "Stop following"]);
+    expect(stageNow(facts("runEnded"))).toBe("shoot");
+    expect(stageNow(facts("runEnded", (f) => (f.now += 14 * 3600)))).toBe("focus");
+    expect(stageNow(facts("failed", (f) => (f.imaging!.run = undefined)))).toBe("move");
+  });
+
+  it("stays on the target while it is being followed", () => {
+    const f = facts("there", (x) => (x.setup!.steps.find((s) => s.id === "line_up")!.state = "skipped"));
+    expect(stageNow(f)).toBe("look");
+  });
+});
+
+describe("start", () => {
+  it("asks one question at a time", () => {
+    expect(startView(facts("noKind"), true).title).toBe("What's in the focuser?");
+    expect(startView(facts("noSite"), true).title).toBe("Where are you observing from?");
+  });
+
+  it("sends a camera straight to focus once everything is up", () => {
+    const v = startView(facts("siteSet"), true);
+    expect(say(v)).toEqual(["Everything's up", "Focus the camera"]);
+    // The list of parts already says so.
+    expect(v.quiet).toBe(true);
+  });
+
+  it("names the part that is missing and what to do with your hands", () => {
+    const f = facts("siteSet", (x) => {
+      x.setup!.steps[0]!.state = "not_done";
+      const mount = x.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "mount")!;
+      mount.state = "down";
+      mount.words = "Not connected";
+    });
+    const v = startView(f, true);
+    expect(v.title).toBe("Mount not answering");
+    expect(v.line).toContain("power switch");
+    expect(gear(f).find((g) => g.key === "mount")!.help).toContain("cable");
+  });
+
+  const missing = (f: Facts, ...keys: string[]) =>
+    Object.assign(f.setup!.steps[0]!, { state: "not_done", missing: keys });
+  const part = (f: Facts, key: string) => f.status!.groups.flatMap((g) => g.rows).find((r) => r.key === key)!;
+  const unmatched = (f: Facts, seconds: number) => {
+    missing(f, "star_database");
+    Object.assign(part(f, "star_database"), { state: "look", words: "Not solved yet" });
+    f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done";
+    f.session!.field = { ...f.session!.field!, unsolved_s: seconds };
+  };
+
+  it("lets a camera be focused at dusk, before the finder can match a star", () => {
+    const f = facts("siteSet", (x) => unmatched(x, 5));
+    expect(say(startView(f, true))).toEqual(["Everything's up", "Focus the camera"]);
+    expect(gear(f).at(-1)).toMatchObject({ name: "Stars", state: "waiting", words: "Looking for a match" });
+    expect(gear(facts("siteSet", (x) => unmatched(x, 240))).at(-1)).toMatchObject({
+      state: "look",
+      words: "No match for 4 min",
+    });
+  });
+
+  it("keeps its place when a cloud goes over", () => {
+    const cloud = (f: Facts) => {
+      missing(f, "star_database");
+      part(f, "star_database").state = "look";
+      f.session!.field = { ...f.session!.field!, unsolved_s: 90 };
+    };
+    expect(stageNow(facts("focused", cloud))).toBe("choose");
+    expect(stageNow(facts("there", cloud))).toBe("look");
+  });
+
+  it("names a camera the console has never seen, and offers no focusing without it", () => {
+    const f = facts("siteSet", (x) => {
+      missing(x, "imaging_camera");
+      for (const g of x.status!.groups) g.rows = g.rows.filter((r) => r.key !== "imaging_camera");
+    });
+    expect(say(startView(f, true))).toEqual(["Camera not answering", null]);
+    expect(startView(f, true).line).toMatch(/^Check its 12 V power is on, then unplug its USB/);
+  });
+
+  it("gives a part time to wake before calling it a fault, and never waits for the mount to focus", () => {
+    const f = facts("siteSet", (x) => {
+      missing(x, "mount");
+      Object.assign(part(x, "mount"), { state: "down", words: "Not connected" });
+    });
+    f.missed = { mount: f.now - 3 };
+    expect(say(startView(f, true))).toEqual(["Starting up", "Focus the camera"]);
+    expect(gear(f).find((g) => g.key === "mount")).toMatchObject({ state: "waiting", words: "Waiting for it" });
+    f.missed = { mount: f.now - 30 };
+    expect(say(startView(f, true))).toEqual(["Mount not answering", "Focus the camera"]);
+  });
+
+  it("counts what else is missing, except what hangs on the telescope's own computer", () => {
+    const down = (...keys: string[]) =>
+      startView(
+        facts("siteSet", (x) => {
+          missing(x, ...keys);
+          for (const key of keys) Object.assign(part(x, key), { state: "down", words: "Not connected" });
+        }),
+        true,
+      ).line;
+    expect(down("mount", "finder_camera", "imaging_camera")).toMatch(/ 2 other parts are missing too\.$/);
+    expect(down("mount", "imaging_camera")).toMatch(/ 1 other part is missing too\.$/);
+    expect(down("scope_node", "mount", "imaging_camera")).not.toMatch(/missing/);
+  });
+
+  it("says when nothing can be reached", () => {
+    expect(startView(facts("siteSet"), false).title).toBe("Can't reach the telescope");
+  });
+
+  it("shows only the gear that matters", () => {
+    expect(gear(facts("siteSet")).map((g) => g.name)).toEqual([
+      "Telescope computer",
+      "Mount",
+      "Finder camera",
+      "Camera",
+    ]);
+    expect(gear(facts("going")).map((g) => g.name)).toEqual(["Telescope computer", "Mount", "Finder camera"]);
+  });
+});
+
+describe("the telescope's own computer", () => {
+  const row = (key: string, state: "up" | "look" | "down", words: string) => (f: Facts) =>
+    f.status!.groups[0]!.rows.push({ key, name: key, state, words } as never);
+  const said = (f: Facts, name: string) => gear(f).find((g) => g.name === name)?.words;
+
+  it("is only spoken of when something is the matter with it", () => {
+    const well = facts("focused", (f) => {
+      row("clock", "up", "Synced")(f);
+      row("storage", "up", "412.6 GB free · 7900 frames")(f);
+      row("power", "up", "OK")(f);
+      row("indi", "look", "Up · 1 of 2 devices · check the cameras' cables")(f);
+    });
+    expect(gear(well).map((g) => g.name)).not.toEqual(expect.arrayContaining(["Clock"]));
+    expect(gear(well).filter((g) => /Clock|Disk|Power|software/.test(g.name))).toEqual([]);
+
+    const ill = facts("focused", (f) => {
+      row("clock", "look", "Not synced · 30 min behind this device")(f);
+      row("storage", "look", "1.4 GB free · 27 frames, under an hour at 25 s")(f);
+      row("power", "look", "Low voltage now")(f);
+    });
+    expect(said(ill, "Clock")).toBe("30 min behind this device");
+    expect(said(ill, "Disk")).toBe("1.4 GB free, under an hour of photos");
+    expect(said(ill, "Power")).toBe("Low voltage now");
+    // Out in a field nothing keeps the clock right. Only when it is minutes out does that matter to anyone.
+    for (const words of [
+      "Not synced",
+      "Not synced · within 1 s of this device",
+      "Not synced · 40 s ahead of this device",
+    ])
+      expect(said(facts("focused", row("clock", "look", words)), "Clock")).toBeUndefined();
+    const hours = facts("focused", row("clock", "look", "Not synced · 6 h 0 min ahead of this device"));
+    expect(said(hours, "Clock")).toBe("6 h 0 min ahead of this device");
+  });
+
+  it("says what a full disk is, not that it does not answer", () => {
+    const full = facts("focused", (f) => {
+      row("storage", "down", "0.0 GB free · no room for a frame")(f);
+      f.missed = { storage: f.now - 60 };
+    });
+    expect(startView(full, true)).toMatchObject({ title: "The disk is full", tone: "warn" });
+  });
+
+  it("may put its clock right after it has started, without a dead part passing for one that is waking", () => {
+    const f = facts("focused", (x) => {
+      x.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "mount")!.state = "down";
+      x.missed = { mount: x.now + 1800 };
+    });
+    expect(gear(f).find((g) => g.key === "mount")!.state).toBe("down");
+  });
+});
+
+describe("focus", () => {
+  it("talks through the turn of the focuser", () => {
+    expect(focusView(facts("siteSet")).title).toBe("Focus the camera");
+    expect(focusView(facts("rough")).title).toBe("Finding a star");
+    expect(focusView(facts("rough", (f) => (f.imaging!.focus!.aid!.rough_frame = 3))).title).toBe(
+      "Make the ring smaller",
+    );
+    expect(focusView(facts("found")).title).toBe("In focus");
+    expect(focusView(facts("found")).line).toMatch(/^As sharp as it gets, .* px\. Lock the focuser\.$/);
+    expect(focusView(facts("focused")).title).toBe("In focus");
+  });
+
+  it("says so when the stars have been smaller earlier tonight, but not for what the air does", () => {
+    const line = (value: number) => {
+      const f = facts("found", (f) => (f.imaging!.focus!.record = { tonight: { value, at: f.now - 3600 } }));
+      return focusView(f).line;
+    };
+    expect(line(3.1)).toBe("3.7 px, but 3.1 px earlier tonight. Once more?");
+    expect(line(3.4)).toBe("As sharp as it gets, 3.7 px. Lock the focuser.");
+  });
+
+  it("keeps the buttons where they are, whatever one reading brings", () => {
+    const one = (change: object) =>
+      focusView(facts("star", (f) => void Object.assign(f.imaging!.focus!.aid!.star!, { px: 9, held: 9, ...change })));
+    for (const v of [one({}), one({ lost: 2 }), one({ held: 1 }), one({ px: null }), one({ saturated: true })])
+      expect([v.main?.label, ...v.more.map((m) => m.label)]).toEqual(["Done", "Another star"]);
+    // One photo without the star is no reason to say it is lost.
+    expect([one({ lost: 1 }).title, one({ lost: 2 }).title]).toEqual([one({}).title, "Star lost"]);
+  });
+
+  it("leads on with a star that has grown too bright, and says so", () => {
+    const bright = (name: "star" | "found") =>
+      focusView(facts(name, (f) => void (f.imaging!.focus!.aid!.star!.saturated = true)));
+    const [turning, there] = [bright("star"), bright("found")];
+    expect(turning).toMatchObject({
+      title: focusView(facts("star")).title,
+      line: "Too bright to measure well. Pick another star.",
+    });
+    expect(there).toMatchObject({ title: "In focus", line: focusView(facts("found")).line, tone: "good" });
+  });
+
+  it("guides the finder camera's own focuser", () => {
+    const f = facts("siteSet");
+    expect(finderFocusView(f, null).main!.deed).toBe("finder.start");
+    const aid = { state: "running", median: { value: 3.4 }, best: 3.1, trend: "worse", found: false };
+    expect(finderFocusView(f, aid)).toMatchObject({
+      title: "Turn the other way",
+      line: "It's getting bigger. Best so far 3.1 px.",
+    });
+    expect(finderFocusView(f, { ...aid, found: true }).tone).toBe("good");
+  });
+});
+
+describe("align", () => {
+  it("waits for the sky by itself, then explains why it cannot see it", () => {
+    const waiting = facts("siteSet", (f) => (f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done"));
+    expect(alignView(waiting).title).toBe("Finding where it points");
+    waiting.session!.field!.unsolved_s = 45;
+    expect(alignView(waiting).title).toBe("No match with the stars yet");
+    // It goes on by itself once it can see: the finder's own focus is the second thought, not the next step.
+    expect(alignView(waiting).line).toMatch(/^It keeps trying\./);
+    expect(alignView(waiting).main).toBeUndefined();
+    expect(alignView(waiting).more[0]!.deed).toBe("finder.start");
+  });
+
+  it("asks for the eyepiece's line-up, and says a camera needs none", () => {
+    expect(alignView(facts("swung")).title).toBe("Line up the eyepiece");
+    expect(alignView(facts("focused")).title).toBe("No line-up needed");
+  });
+
+  it("offers the swing only while it would help", () => {
+    expect(swing(facts("focused")).map((a) => a.deed)).toEqual(["align.swing"]);
+    expect(swing(facts("swung"))).toEqual([]);
+  });
+});
+
+describe("moving and looking", () => {
+  it("keeps one title from the first landing until it is there, however many small moves that takes", () => {
+    const step = (state: "slewing" | "solving" | "correcting") => {
+      const v = moveView(
+        facts("going", (f) => Object.assign(f.session!.goto!, { state, correction: 2, error_arcsec: 5040 })),
+      );
+      return `${v.title}: ${v.line}`;
+    };
+    expect(new Set(["correcting", "slewing", "solving"].map((s) => step(s as "slewing")))).toEqual(
+      new Set(["Centring M42: 1.4° off."]),
+    );
+  });
+
+  it("counts down the way there", () => {
+    const v = moveView(facts("going"));
+    expect(v.title).toBe("Moving to M42");
+    // The way someone would push the tube, from where it is to where it goes.
+    const left = toGo(facts("going"))!;
+    expect([Math.round(left.turn), Math.round(left.tilt * 10) / 10]).toEqual([-140, -8.5]);
+    expect(moveView(facts("solving")).title).toBe("Checking where it landed");
+  });
+
+  it("offers another try with the console's own reason", () => {
+    const v = moveView(facts("failed"));
+    expect(say(v)).toEqual(["Didn't reach M42", "Try again"]);
+    // Trying again can't help while the mount is silent, so what might is said as well.
+    const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
+    expect(silent.line).toMatch(/Check the mount's power switch/);
+    expect(v.line).toMatch(/^The altitude axis turned/);
+  });
+
+  it("sends nobody to the mount for a landing that came close", () => {
+    const line = (reason: string, off: number | null) =>
+      moveView(facts("failed", (f) => void Object.assign(f.session!.goto!, { reason, error_arcsec: off }))).line;
+    const slip =
+      "the azimuth axis turned 3.6′ but the telescope moved 1.7′: check the mount for a snag or a slipping clutch";
+    expect(line(slip, 87)).toBe(
+      "It's 87″ away. Try again, and if that fails too, check the mount for a snag or a slipping clutch.",
+    );
+    expect(line(slip, 834)).toMatch(/^It's 14′ away\. Try again, /);
+    expect(line(slip, 7200)).toMatch(/^The azimuth axis turned 3\.6′ but the telescope moved 1\.7′: check the mount/);
+    expect(line("failed after 5 corrections", 540)).toBe("It couldn't get closer than 9′.");
+    // A branch in the way reads like this too.
+    expect(line("no frame solved after settling", null)).toBe(
+      "It can't see enough stars there. Cloud, dew or a tree, most likely.",
+    );
+  });
+
+  it("says where to put your eye", () => {
+    const f = facts("there");
+    expect(lookView(f)).toMatchObject({ title: "On M42", line: "Centre it in the eyepiece with the arrows." });
+    f.setup!.steps.find((s) => s.id === "line_up")!.state = "done";
+    expect(lookView(f).line).toMatch(/^In the eyepiece, \d+° up in the southeast\.$/);
+    f.session!.track!.push = { state: "following", ra_deg: 1, dec_deg: 2, at: f.now };
+    expect(say(lookView(f))).toEqual(["Holding where you left it", "Back to M42"]);
+    expect(lookView(facts("halted")).title).toBe("Not following M42");
+  });
+});
+
+describe("a move that was cut short", () => {
+  const cut = (reason: string, change: (f: Facts) => void = () => {}) =>
+    facts("going", (f) => {
+      f.session!.goto = { ...f.session!.goto!, state: "halted", reason };
+      f.session!.track = { ...f.session!.track!, wanted: false, state: "off" };
+      f.session!.mount!.moving = false;
+      change(f);
+    });
+
+  it("says why when nobody asked for it", () => {
+    expect(say(moveView(cut("the observer stopped it")))).toEqual(["Stopped", "Carry on to M42"]);
+    const link = moveView(cut("halted by a lost link"));
+    expect(say(link)).toEqual(["It stopped by itself", "Carry on to M42"]);
+    expect(link.line).toMatch(/mount stopped answering/);
+    // Nothing to carry on to by day.
+    expect(say(moveView(cut("halted by the Sun guard")))).toEqual(["It stopped by itself", null]);
+    expect(moveView(cut("halted by the scope node's watchdog")).line).toMatch(/lost touch for a moment/);
+  });
+
+  it("never says it stopped while the mount is silent", () => {
+    const v = moveView(cut("the observer stopped it", (f) => (f.session!.mount!.connected = false)));
+    expect(say(v)).toEqual(["Mount not answering", null]);
+    expect(v.line).toMatch(/still moving, switch it off/);
+  });
+
+  it("knows the swing from a trip to a target, though the console no longer names it", () => {
+    const swung = (state: "failed" | "halted", reason: string) =>
+      facts("swing", (f) => {
+        f.session!.goto = { ...f.session!.goto!, state, reason };
+        f.session!.motion = undefined;
+        f.session!.mount!.moving = false;
+      });
+    const failed = moveView(swung("failed", "no stars matched"));
+    expect([failed.title, failed.main]).toEqual(["The swing didn't work", { deed: "align.swing", label: "Try again" }]);
+    const stopped = moveView(swung("halted", "the observer stopped it"));
+    expect(stopped.main).toEqual({ deed: "align.swing", label: "Swing again" });
+    expect(stopped.more.map((a) => a.label)).toEqual(["Go on without it"]);
+  });
+});
+
+describe("what the telescope is holding", () => {
+  const m44 = { id: "NGC 2632", messier: "M44" } as never;
+
+  it("is named, not what was picked and turned down since", () => {
+    const f = facts("there", (x) => (x.session!.target = { ...x.session!.target!, ...(m44 as object) }));
+    expect(lookView(f).title).toBe("On M42");
+    // Once it holds nothing, what was last picked is all there is to name.
+    f.session!.track = { ...f.session!.track!, wanted: false, state: "off" };
+    expect(lookView(f).title).toBe("Not following M44");
+  });
+
+  it("may be a place with no name", () => {
+    const f = facts("there", (x) => (x.session!.track!.target = { id: "here" } as never));
+    expect(lookView(f).title).toBe("On this spot");
+  });
+
+  it("is in the eyepiece only once that has been lined up", () => {
+    const lined = (state: "done" | "skipped") =>
+      facts("there", (x) => (x.setup!.steps.find((s) => s.id === "line_up")!.state = state));
+    expect(lookView(lined("done")).line).toMatch(/^In the eyepiece/);
+    expect(lookView(lined("skipped")).line).toMatch(/with the arrows/);
+  });
+});
+
+describe("when Stop is the button", () => {
+  it.each<[Name, boolean]>([
+    ["going", true],
+    ["solving", true],
+    ["swing", true],
+    ["runSlewing", true],
+    ["runCentring", true],
+    // Following the sky turns the motors too, but slowly, and that is where it should stay.
+    ["there", false],
+    ["runStacking", false],
+    ["runFocusPause", false],
+    ["focused", false],
+  ])("%s: %s", (name, on) => expect(stirring(facts(name))).toBe(on));
+
+  it("stays until a tube that was stopped has come to rest", () => {
+    const rolling = facts("going", (f) => {
+      f.session!.goto = { ...f.session!.goto!, state: "halted" };
+      f.session!.track = { ...f.session!.track!, wanted: false, state: "off" };
+      f.session!.mount!.moving = true;
+    });
+    expect(stirring(rolling)).toBe(true);
+    rolling.session!.mount!.moving = false;
+    expect(stirring(rolling)).toBe(false);
+  });
+});
+
+describe("once focusing is over", () => {
+  /** The camera has been in focus before, at this width, on a Saturday evening three nights ago. */
+  const DAY = 86_400;
+  type Aid = NonNullable<NonNullable<Facts["imaging"]>["focus"]>["aid"];
+  const over = (aid: Partial<NonNullable<Aid>>, change: (f: Facts) => void = () => {}) =>
+    facts("focused", (f) => {
+      const focus = f.imaging!.focus!;
+      focus.aid = { ...focus.aid!, ...aid };
+      change(f);
+    });
+  const focusStep = (f: Facts) => f.setup!.steps.find((s) => s.id === "imaging_focus")!;
+  /** The console counts an earlier night's as done, whatever tonight's was. */
+  const before = (f: Facts, value: number, daysAgo = 3) => {
+    f.imaging!.focus!.record!.earlier = { value, at: f.now - daysAgo * DAY };
+    focusStep(f).kept = { what: "focus_record", from: f.now - daysAgo * DAY };
+    focusStep(f).state = "done";
+  };
+  const reopened = (f: Facts, reason: string) => {
+    focusStep(f).state = "not_done";
+    focusStep(f).reason = reason;
+  };
+
+  it("asks whoever turned it when there is nothing to compare with", () => {
+    const f = over({ verdict: "no_record" }, (f) => reopened(f, focusStep(f).unavailable!));
+    expect(say(focusView(f))).toEqual(["Stars are 3.1 px across", "Sharp enough"]);
+    expect(focusView(f).line).toMatch(/no earlier night/);
+    expect(stageNow(f)).toBe("focus");
+  });
+
+  it("gives tonight's width beside the best there has been", () => {
+    const f = over({ verdict: "good", reference: { value: 3, of: "earlier" } }, (f) => before(f, 3));
+    expect(say(focusView(f))).toEqual(["In focus", "Choose a target"]);
+    expect(focusView(f).line).toMatch(/^Stars are 3\.1 px across\. Your best is 3\.0 px, from \w+day\.$/);
+    const better = over({ verdict: "good", reference: { value: 3.6, of: "earlier" } }, (f) => before(f, 3.6, 1));
+    expect(focusView(better).line).toBe("Stars are 3.1 px across, your best yet.");
+  });
+
+  it("goes by what was just read, though the record keeps the smallest of the night", () => {
+    // Refocused later the same night, a little wider: the record still holds the first one.
+    const f = over({
+      verdict: "slightly_soft",
+      median: { value: 3.6, readings: 3 },
+      reference: { value: 3.1, of: "tonight" },
+    });
+    f.imaging!.focus!.record!.tonight = { value: 3.1, at: f.now - 300 };
+    expect(say(focusView(f))).toEqual(["A little softer than before", "Choose a target"]);
+    expect(focusView(f).line).toBe("Stars are 3.6 px across. Your best is 3.1 px, from earlier tonight.");
+  });
+
+  it("says so when the stars were much smaller before, and takes no for an answer", () => {
+    const f = over({ verdict: "clearly_out", reference: { value: 2.2, of: "earlier" } }, (f) => {
+      before(f, 2.2, 1);
+      reopened(f, "Focus judged clearly_out tonight");
+    });
+    expect(say(focusView(f))).toEqual(["Softer than before", "Focus again"]);
+    expect(focusView(f).line).toMatch(/Your best is 2\.2 px, from last night\.$/);
+    expect(focusView(f).more).toEqual([{ deed: "focus.skip", label: "Use it anyway" }]);
+    expect(stageNow(f)).toBe("focus");
+    focusStep(f).state = "skipped";
+    expect(focusView(f).title).toBe("In focus");
+    expect(stageNow(f)).toBe("choose");
+  });
+
+  it("explains a reading that could not go on record, and does not ask for it twice", () => {
+    const f = over({ verdict: undefined, median: undefined, whole: { px: 3, stars: 6 } }, (f) => {
+      f.imaging!.focus!.record = undefined;
+      reopened(f, focusStep(f).unavailable!);
+    });
+    expect(say(focusView(f))).toEqual(["Too few stars to put on record", "Choose a target"]);
+    expect(stageNow(f)).toBe("choose");
+    const wide = over({ verdict: "clearly_out", median: undefined }, (f) => {
+      f.imaging!.focus!.record = undefined;
+      reopened(f, "Focus judged clearly_out tonight");
+    });
+    expect(say(focusView(wide))).toEqual(["Still a long way out", "Focus again"]);
+  });
+
+  it("goes by the reading as well when nothing of it was put on record", () => {
+    // In restless air no five photos in a row agree, and the console notes nothing.
+    const unkept = (verdict: "good" | "no_record") =>
+      over({ verdict }, (f) => {
+        f.imaging!.focus!.record = undefined;
+        reopened(f, focusStep(f).unavailable!);
+      });
+    expect(say(focusView(unkept("no_record")))).toEqual(["Stars are 3.1 px across", "Sharp enough"]);
+    expect(say(focusView(unkept("good")))).toEqual(["In focus", "Choose a target"]);
+  });
+
+  it("does not call it in focus after someone let go half way", () => {
+    const f = over({ ended_reason: "stopped", verdict: undefined, median: undefined });
+    expect(say(focusView(f))).toEqual(["Focusing stopped early", "Focus again"]);
+  });
+
+  it("never says it was measured when it was passed over", () => {
+    const skipped = facts("focused", (f) => {
+      f.imaging!.focus = { unit: "px" };
+      focusStep(f).state = "skipped";
+    });
+    expect(say(focusView(skipped))).toEqual(["Focus skipped", "Choose a target"]);
+    const marked = facts("focused", (f) => void (f.imaging!.focus = { unit: "px" }));
+    expect(focusView(marked).title).toBe("Not measured tonight");
+  });
+
+  it("says in plain words why the console has set it aside", () => {
+    const changed = facts("focused", (f) => {
+      f.imaging!.focus = { unit: "px" };
+      reopened(f, "The imaging scale changed from 0.55″ to 0.38″ a pixel since the focus record was made");
+    });
+    expect(focusView(changed).line).toMatch(/^The camera or its spacers have changed/);
+    expect(focusView(changed).main?.label).toBe("Start focusing");
+    reopened(changed, "the focus aid could not put the imaging camera's settings back: busy");
+    expect(say(focusView(changed))).toEqual(["The camera's settings are stuck", "Focus again"]);
+    reopened(changed, "Focus judged clearly_out tonight");
+    expect(say(focusView(changed))).toEqual(["The focus has slipped", "Focus again"]);
+  });
+
+  it("gives widths in the sensor's pixels, as on the screen where the focuser is turned", () => {
+    const f = over({ verdict: "good", median: { value: 2, readings: 3 } }, (f) => {
+      f.imaging!.focus = { ...f.imaging!.focus!, unit: "arcsec", arcsec_per_px: 0.5 };
+      f.imaging!.focus.record = { tonight: { value: 2, at: f.now - 5 } };
+    });
+    expect(focusView(f).line).toBe("Stars are 4.0 px across.");
+  });
+});
+
+describe("the second night on", () => {
+  it("begins with the focus, though the console counts the last one as done", () => {
+    const f = facts("nextNight");
+    expect(f.setup!.steps.find((s) => s.id === "imaging_focus")!.state).toBe("done");
+    expect(stageNow(f)).toBe("focus");
+    expect(startView(f, true)).toMatchObject({
+      main: { deed: "focus.start", label: "Focus the camera" },
+      more: [{ deed: "focus.keep", label: "Use last time's focus" }],
+    });
+    expect(focusView(f).line).toMatch(/Your best is 3\.1 px, from last night\.$/);
+    expect(focusView(f).more.map((m) => m.deed)).toEqual(["focus.keep"]);
+  });
+
+  it("takes last time's when told it still holds, until the next night", () => {
+    const f = facts("nextNight", (f) => (f.asItWas = f.now - 60));
+    expect(stageNow(f)).toBe("choose");
+    expect(focusView(f).title).toBe("Using last time's focus");
+    expect(road(f, "choose").find((s) => s.id === "focus")!.state).toBe("done");
+    f.asItWas = f.now - 20 * 3600;
+    expect(stageNow(f)).toBe("focus");
+  });
+
+  it("does not take it after the optics have changed", () => {
+    const f = facts("nextNight", (f) => {
+      f.asItWas = f.now - 60;
+      f.imaging!.focus!.record!.earlier!.set_aside = true;
+      const s = f.setup!.steps.find((x) => x.id === "imaging_focus")!;
+      s.state = "not_done";
+      s.reason = "The optics changed";
+    });
+    expect(stageNow(f)).toBe("focus");
+    expect(focusView(f).line).toMatch(/^The camera or its spacers have changed/);
+    expect(focusView(f).more.map((m) => m.deed)).toEqual(["focus.skip"]);
+  });
+
+  it("asks no more once photos have been taken", () => {
+    const f = facts("nextNight", (f) => {
+      f.imaging!.stack = { ...facts("runStacking").imaging!.stack!, started_at: f.now - 3600, stacked: 40 };
+    });
+    expect(stageNow(f)).toBe("choose");
+  });
+});
+
+describe("photographing", () => {
+  it("lists what comes before the first photo, and how far it has got", () => {
+    const list = (name: Name, change?: (f: Facts) => void) => {
+      const f = facts(name, change);
+      return lead(f, f.imaging!.run!).map((p) => `${p.state} ${p.name}: ${p.words}`);
+    };
+    expect(shootView(facts("runSlewing"))).toMatchObject({ title: "Moving to M42", quiet: true });
+    expect(list("runSlewing")).toEqual([
+      "now Go to M42: Left 19°, down 2.1°",
+      "ahead Check the focus: ",
+      "ahead Centre it: ",
+      "ahead Photograph: 8 photos",
+    ]);
+    expect(list("runCentring").slice(0, 3)).toEqual([
+      "done Go to M42: There",
+      "done Check the focus: Not measured",
+      "now Centre it: 1.1° off",
+    ]);
+    // It settles again after each nudge towards the middle. That is not going back to the first part.
+    expect(list("runCentring", (f) => (f.imaging!.run!.state = "tracking"))[2]).toMatch(/^now Centre it/);
+    const long = (seconds: number) =>
+      list("runSlewing", (f) => (f.imaging!.run!.settings = { subs: null, duration_s: seconds, keep_subs: true }))[3];
+    expect(long(7200)).toMatch(/^ahead Photograph: 2 h, to \d+:\d\d\s[AP]M$/);
+    expect(long(43_200)).toBe("ahead Photograph: As long as it can");
+  });
+
+  it("puts the star on screen when a run stops to ask about focus, and carries the run on after", () => {
+    // Nothing on record: checking again would only ask the same thing again.
+    const early = focusView(facts("runFocusPause"));
+    expect(say(early)).toEqual(["Focus not measured yet", "Photograph M42"]);
+    expect(early.main?.deed).toBe("run.anyway");
+    expect(early.more.map((a) => a.label)).toEqual(["Cancel M42"]);
+    const turning = facts("runFocusPause", (f) => {
+      f.imaging!.focus = structuredClone(nights.found.imaging.focus) as unknown as NonNullable<
+        Facts["imaging"]
+      >["focus"];
+      f.imaging!.focus!.record = { earlier: { value: 3.1, at: f.now - 86_400 } };
+      f.imaging!.run!.focus = { verdict: "clearly_out", reading: 6.2, unit: "px" };
+    });
+    expect(say(focusView(turning))).toEqual(["In focus", "Check, then photograph"]);
+    expect(focusView(turning).more.map((a) => a.label)).toContain("Photograph anyway");
+    // There is room for one line. Sharp, it has nothing more to say than that.
+    turning.imaging!.run!.pause_ends_at = turning.now + 240;
+    expect(focusView(turning).line).toMatch(/^As sharp as it gets, .+ Lock the focuser\.$/);
+    const noAid = facts("runFocusPause", (f) => (f.imaging!.focus!.aid!.state = "ended"));
+    expect(stageNow(noAid)).toBe("shoot");
+    expect(say(shootView(noAid))).toEqual(["Focus not measured yet", "Refocus"]);
+  });
+
+  /** A photograph stopped for its focus, with a star on show that has had these widths since. */
+  const paused = (widths: number[], ends: number, change: (f: Facts) => void = () => {}) =>
+    facts("runFocusPause", (f) => {
+      f.imaging!.focus = structuredClone(nights.star.imaging.focus) as unknown as NonNullable<
+        Facts["imaging"]
+      >["focus"];
+      f.imaging!.focus!.record = { earlier: { value: 3.1, at: f.now - 86_400 } };
+      const star = f.imaging!.focus!.aid!.star!;
+      const last = { px: widths.at(-1)!, last_px: widths.at(-1)!, best_px: Math.min(...widths) };
+      Object.assign(star, { ...last, history: widths, held: widths.length, lost: 0, found: false, passed: false });
+      f.imaging!.run!.focus = { verdict: "slightly_soft", reading: 6.2, unit: "px" };
+      f.imaging!.run!.pause_ends_at = f.now + ends;
+      change(f);
+    });
+  const SOFTER = [8, 8.1, 8, 7.9, 8.1, 8.8, 9.7, 10.7, 11.8];
+
+  it("goes on saying why it stopped until the focuser has been turned", () => {
+    const still = focusView(paused([8, 8.1, 8, 7.9, 8.1], 540));
+    expect(still).toMatchObject({
+      title: "The stars have gone soft",
+      line: "Turn the focuser. M42 waits 9 min more.",
+      main: { label: "Check, then photograph" },
+    });
+    expect(focusView(paused([8], 540)).line).toBe("Hold still. M42 waits 9 min more.");
+    expect(focusView(paused(SOFTER, 540))).toMatchObject({
+      title: "Turn the other way",
+      line: "It's getting bigger. The best was 7.9 px.",
+    });
+  });
+
+  it("tells whoever is turning the focuser when the wait is nearly over", () => {
+    // It is called off after a quarter of an hour, and someone at the focuser cannot know that.
+    expect(focusView(paused(SOFTER, 240))).toMatchObject({
+      title: "Turn the other way",
+      line: "M42 waits 4 min more.",
+    });
+    // A night plan asks for five minutes, and then goes on with the focus as it is.
+    const plan = (f: Facts) => void (f.imaging!.run!.by = "plan");
+    expect(focusView(paused(SOFTER, 840, plan)).line).toBe("The night goes on in 4 min.");
+    expect(focusView(paused(SOFTER, 599, plan)).line).toBe("It's getting bigger. The best was 7.9 px.");
+  });
+
+  it("says the first photo is being taken instead of counting none", () => {
+    const line = (dropped: Record<string, number>) =>
+      shootView(
+        facts("runStacking", (f) => {
+          delete f.imaging!.stack;
+          Object.assign(f.imaging!.run!.subs, { accepted: 0, stacked: 0, dropped });
+        }),
+      ).line;
+    expect(line({})).toBe("Taking the first photo.");
+    expect(line({ soft: 2 })).toBe("No photo kept yet, 2 thrown away (soft).");
+  });
+
+  it("leads with how long is left", () => {
+    const f = facts("runStacking", (x) => {
+      const run = x.imaging!.run!;
+      run.settings = { subs: null, duration_s: 7200, keep_subs: true };
+      run.stacking_since = x.now - 660;
+      run.limit_at = x.now + 6540;
+    });
+    expect(shootView(f)).toMatchObject({ title: "1 h 49 min left", line: expect.stringMatching(/^\d+ photos?, none/) });
+    expect(progress(f, f.imaging!.run!).share).toBeCloseTo(660 / 7200, 3);
+  });
+
+  it("gives no end to one that goes on as long as it may: only the console knows when that is", () => {
+    const f = facts("runStacking", (x) => {
+      x.imaging!.run!.settings = { ...x.imaging!.run!.settings, subs: null, duration_s: 43_200 };
+      x.imaging!.run!.limit_at = x.now + 43_100;
+    });
+    expect(progress(f, f.imaging!.run!)).toMatchObject({ left: null, endsAt: null });
+    expect(shootView(f).title).toBe("Photographing M42");
+    expect(lead(f, f.imaging!.run!).at(-1)!.words).toBe("As long as it can");
+  });
+
+  it("carries on in the console's words when they are new to this page", () => {
+    const f = facts("runStacking", (x) => {
+      x.imaging!.run = { ...x.imaging!.run!, state: "dithering" as never, message: "Dithering between photos" };
+    });
+    expect(shootView(f)).toMatchObject({ title: "Photographing M42", line: "Dithering between photos." });
+  });
+
+  it("works out the end from the pace when a number of photos was asked for", () => {
+    const f = facts("runStacking");
+    const run = f.imaging!.run!;
+    const p = progress(f, run);
+    expect(p.stacked).toBeGreaterThan(0);
+    expect(p.share).toBeCloseTo(p.stacked / 8, 5);
+    expect(p.left!).toBeGreaterThan(0);
+  });
+
+  it("goes by the exposure before the first photo is in, not by the longest a run may last", () => {
+    const f = facts("runStacking", (x) => {
+      const run = x.imaging!.run!;
+      run.settings = { subs: 30, duration_s: 43_200, keep_subs: true };
+      run.subs = { stacked: 0, dropped: {} };
+      run.stacking_since = x.now - 2;
+      run.limit_at = x.now + 43_198;
+      x.imaging!.stack = undefined;
+      x.imaging!.settings!.exposure_ms = 12_500;
+    });
+    expect(shootView(f)).toMatchObject({ title: "6 min left", line: "Taking the first photo." });
+    f.imaging!.run!.limit_at = f.now + 120;
+    expect(shootView(f).title).toBe("2 min left");
+  });
+
+  it("ends in plain words", () => {
+    expect(shootView(facts("runEnded"))).toMatchObject({
+      title: "M42 is done",
+      line: "8 photos stacked and saved.",
+      tone: "good",
+    });
+    const pushed = facts("runEnded", (f) => {
+      const run = f.imaging!.run as ImagingRun;
+      run.ended = { ...run.ended!, reason: "pushed_away", saved: true };
+    });
+    expect(shootView(pushed).title).toBe("The telescope was pushed");
+    const clouded = facts("runEnded", (f) => {
+      f.imaging!.run!.ended = { ...f.imaging!.run!.ended!, reason: "subs_failing", saved: true };
+    });
+    expect(shootView(clouded).line).toBe("Cloud, dew or a tree, most likely. 8 photos stacked and saved.");
+  });
+
+  it("says why when the mount ended it, without the console's words about Track", () => {
+    const of = (why: string, error_arcsec: number | null, state: "failed" | "done" = "failed") =>
+      shootView(
+        facts("runEnded", (f) => {
+          const run = f.imaging!.run!;
+          const message = `Ended: Track ended and the run with it: ${why}. Check the mount, then start again.`;
+          run.ended = { ...run.ended!, reason: "mount_failed", message, saved: false };
+          run.subs.stacked = 0;
+          f.session!.goto = { ...facts("failed").session!.goto!, state, reason: why, error_arcsec };
+        }),
+      );
+    const slip =
+      "the altitude axis turned 5.0′ but the telescope moved 1.7′: check the mount for a snag or a slipping clutch";
+    expect(of(slip, 87)).toMatchObject({
+      title: "Didn't reach M42",
+      line: "It's 87″ away. Try again, and if that fails too, check the mount for a snag or a slipping clutch.",
+      main: { label: "Try again" },
+    });
+    expect(of("the mount was power-cycled", null, "done")).toMatchObject({
+      title: "It had to stop",
+      line: "The mount lost power and came back. Nothing was saved.",
+    });
+    expect(of("tracking ended", null, "done").line).toBe("The telescope stopped following it. Nothing was saved.");
+  });
+
+  it("says what became of a photograph even when the part that ended it is gone", () => {
+    const f = facts("runEnded", (x) => {
+      Object.assign(x.setup!.steps[0]!, { state: "not_done", missing: ["mount"] });
+      x.imaging!.run!.ended = { ...x.imaging!.run!.ended!, reason: "link_lost", saved: true };
+    });
+    expect(stageNow(f)).toBe("shoot");
+    expect(shootView(f).title).toBe("The mount stopped answering");
+    // Somebody has since put the eyepiece in: that photograph is not tonight's business any more.
+    f.session!.session_kind = "visual";
+    expect(stageNow(f)).not.toBe("shoot");
+  });
+
+  it("offers the way back when a photograph has lost its hold, and only then", () => {
+    const run = (state: ImagingRun["state"], change: (f: Facts) => void = () => {}) =>
+      facts("runStacking", (f) => {
+        f.imaging!.run!.state = state;
+        f.session!.goto = undefined;
+        change(f);
+      });
+    const slipped = (f: Facts) => {
+      f.session!.track = { ...f.session!.track!, wanted: false, state: "off", ended_reason: "link_lost" };
+    };
+    for (const state of ["paused_by_tracker", "going_back"] as const) {
+      const v = shootView(run(state, slipped));
+      expect(v).toMatchObject({
+        title: "It stopped following M42",
+        main: { deed: "track.on", label: "Go back to M42" },
+      });
+      expect(v.line).toMatch(/^The mount stopped answering\./);
+    }
+    const [waits, pushed] = [shootView(run("paused_by_tracker")), shootView(run("going_back"))];
+    expect(waits.line).toBe("Photos start again by themselves.");
+    expect(pushed.title).toBe("The telescope was pushed");
+    expect([waits.main, pushed.main]).toEqual([undefined, undefined]);
+    // Nothing moves while it waits for the tube to be still, so Stop would have nothing to stop.
+    expect(stirring(run("going_back"))).toBe(false);
+    const back = run("going_back", (f) => (f.session!.goto = structuredClone(nights.going.session.goto) as never));
+    expect(shootView(back).title).toBe("Going back to M42");
+    expect(stirring(back)).toBe(true);
+  });
+
+  it("says why photos were thrown away", () => {
+    expect(thrown({})).toBe("none thrown away");
+    expect(thrown({ soft: 2 })).toBe("2 thrown away (soft)");
+    expect(thrown({ soft: 1, not_steady: 4 })).toBe("5 thrown away (mostly telescope moving)");
+  });
+
+  it("asks for focus before the first run of a night", () => {
+    const f = facts("siteSet", (x) => {
+      x.session!.target = nights.going.session.target as unknown as NonNullable<Facts["session"]>["target"];
+      delete x.session!.goto_refusal;
+    });
+    expect(say(shootView(f))).toEqual(["Photograph M42", "Focus first"]);
+    expect(after(f).deed).toBe("focus.start");
+  });
+});
+
+describe("a night plan", () => {
+  const item = (name: string, stacked_s = 0, done = false) => ({
+    target: name,
+    name,
+    stacked_s,
+    stacked_subs: Math.round(stacked_s / 12.5),
+    done,
+  });
+  const plan = (state: string, rest: object = {}) =>
+    ({
+      state,
+      items: [item("M42", 7200, true), item("M35", 1500), item("M81"), item("M1", 25)],
+      expected: [{ item: 2 }],
+      next: null,
+      current: null,
+      ended: null,
+      ...rest,
+    }) as unknown as Facts["plan"];
+  const between = (state: string, rest?: object, change: (f: Facts) => void = () => {}) =>
+    facts("runEnded", (f) => {
+      f.imaging!.run!.by = "plan";
+      f.plan = plan(state, rest);
+      // At its end it lets go of the sky.
+      if (state === "ended") f.session!.track = { ...f.session!.track!, wanted: false, state: "off" };
+      change(f);
+    });
+
+  it("keeps the telescope between two of its photographs", () => {
+    const f = between("waiting", { next: { at: 1_000_000 } });
+    expect(stageNow(f)).toBe("shoot");
+    const view = shootView(f);
+    expect(view.title).toBe("M81 is next");
+    expect(view.line).toMatch(/^It starts at \d+:\d\d\s[AP]M, once it's high enough\.$/);
+    expect(view.main).toBeUndefined();
+    expect(view.more).toEqual([{ deed: "run.end", label: "End the night" }]);
+    expect(shootView(between("running", { current: { item: 1 } })).title).toBe("Going on to M35");
+    // Asked a moment before M42's own photograph ended, it still names that one.
+    expect(shootView(between("running", { current: { item: 0 } })).title).toBe("Going on to the next target");
+    // Nothing has been photographed yet: it has only just been started.
+    const fresh = [item("M42"), item("M35")].map((i) => ({ ...i, runs: 0 }));
+    const start = (current: object | null) => shootView(between("running", { items: fresh, current })).title;
+    expect([start(null), start({ item: 1 })]).toEqual(["Starting the night", "Starting with M35"]);
+    // The first of them is done, and the plan has not counted it yet.
+    expect(start({ item: 0, run: facts("runEnded").imaging!.run!.id })).toBe("Going on to the next target");
+  });
+
+  it("says when it tries again after two that saved nothing, and what to look at meanwhile", () => {
+    const view = shootView(between("paused", { next: { at: 1_000_000 } }));
+    expect(view).toMatchObject({ title: "Nothing saved, twice in a row", tone: "warn" });
+    expect(view.line).toMatch(/^Check for cloud or dew\. It tries again at \d+:\d\d\s[AP]M\.$/);
+    const mount = between("paused", {}, (f) => void (f.imaging!.run!.ended!.reason = "mount_failed"));
+    expect(shootView(mount).line).toBe("Check the mount for a snag or a slipping clutch.");
+  });
+
+  it("is ending from the moment its photograph was stopped, and never setting off again", () => {
+    const stopped = (run: string) =>
+      shootView(
+        between("running", { current: { item: 1, run } }, (f) => void (f.imaging!.run!.ended!.reason = "stopped")),
+      );
+    expect(stopped(facts("runEnded").imaging!.run!.id)).toMatchObject({ title: "Ending the night", more: [] });
+    // Gone on with since, what was stopped is an earlier one.
+    expect(stopped("another").title).toBe("Going on to M35");
+  });
+
+  it("says what it is waiting for after the telescope's computer has restarted", () => {
+    const alerts = (ago: number) => ({ alerts: [{ kind: "restarted", at: facts("runEnded").now - ago }] });
+    expect(shootView(between("running", alerts(30)))).toMatchObject({
+      title: "Going back to M81",
+      line: "The telescope's computer restarted. This takes about a minute.",
+    });
+    expect(shootView(between("running", alerts(900))).title).toBe("Going on to the next target");
+  });
+
+  it("says it is putting the telescope away only while it does", () => {
+    const go = (f: Facts) => (f.session!.goto = structuredClone(nights.going.session.goto) as never);
+    expect(shootView(between("resting", {}, go))).toMatchObject({
+      title: "Putting the telescope away",
+      line: "The night is over.",
+    });
+    const message = "The next imaging run was refused: the camera is recording. The imaging plan ended.";
+    expect(shootView(between("resting", { message }, go)).line).toBe(
+      "The next photograph couldn't start: the camera is recording.",
+    );
+    expect(shootView(between("resting")).title).toBe("Ending the night");
+  });
+
+  it("says in the morning what it got", () => {
+    const ended = (reason: string, rested: boolean) =>
+      between("ended", { ended: { reason, at: facts("runEnded").now - 60, message: "The parts were busy.", rested } });
+    const f = ended("done", true);
+    expect(shootView(f)).toMatchObject({ title: "The night is done", line: "The telescope is put away." });
+    expect(tonightsRows(planOver(f)!).map((p) => `${p.name} ${p.words} ${p.state}`)).toEqual([
+      "M42 2 h done",
+      "M35 25 min now",
+      "M81 Nothing ahead",
+      "M1 2 photos now",
+    ]);
+    expect(shootView(ended("pushed_away", false)).line).toBe("That ended the night. Cap the tube before sunrise.");
+    expect(shootView(ended("refused", false))).toMatchObject({
+      title: "The night ended early",
+      line: "The parts were busy.",
+    });
+  });
+
+  it("says why the next one would not start, wherever that leaves the list", () => {
+    const at = facts("runEnded").now - 60;
+    const message =
+      "The next imaging run was refused: the camera is recording. The imaging plan ended. Cap the tube before sunrise.";
+    const refused = { ended: { reason: "refused", at, message, rested: false } };
+    // It had already turned to the next one on the list, so the last photograph is not that of the chosen target.
+    const turned = between("ended", refused, (f) => {
+      f.session!.target = { ...f.session!.target!, id: "NGC 2168", messier: "M35" };
+    });
+    expect(stageNow(turned)).toBe("shoot");
+    expect(shootView(turned)).toMatchObject({
+      title: "The night ended early",
+      line: "The next photograph couldn't start: the camera is recording. Cap the tube before sunrise.",
+      tone: "warn",
+    });
+    // The very first of the night, with no photograph before it at all, or an earlier one that was no part of it.
+    for (const change of [
+      (f: Facts) => void (f.imaging!.run = null as never),
+      (f: Facts) => void (f.imaging!.run!.by = "page"),
+    ]) {
+      const first = between("ended", refused, change);
+      expect(stageNow(first)).toBe("shoot");
+      expect(shootView(first).title).toBe("The night ended early");
+    }
+    const none = [item("M42"), item("M35")].map((i) => ({ ...i, runs: 0 }));
+    const night = { end: at + 20_000, sunrise: at + 25_000 };
+    expect(shootView(between("ended", { ...refused, items: none, night }))).toMatchObject({
+      title: "The night couldn't start",
+      line: "The first photograph couldn't start: the camera is recording. Cap the tube before sunrise.",
+      main: { deed: "plan.on", label: "Try again" },
+    });
+  });
+
+  it("is over and done with once the telescope is sent somewhere else", () => {
+    const at = facts("runEnded").now - 60;
+    const done = (change: (f: Facts) => void) =>
+      planOver(between("ended", { ended: { reason: "done", at, message: "", rested: true } }, change));
+    expect(done(() => {})).not.toBeNull();
+    const following = nights.there.session.track as unknown as NonNullable<Facts["session"]>["track"];
+    expect(done((f) => void (f.session!.track = { ...following!, wanted: true }))).toBeNull();
+    expect(done((f) => void (f.session!.target = { ...f.session!.target!, id: "Vega", messier: null }))).toBeNull();
+    expect(done((f) => void (f.imaging!.run!.started_at = at + 5))).toBeNull();
+  });
+
+  it("says when it could not put the telescope away, and by day to cap it now", () => {
+    const at = facts("runEnded").now - 60;
+    const end = (rested: boolean, more: object) =>
+      shootView(between("ended", { ended: { reason: "night_end", at, message: "", rested }, ...more }));
+    const alerts = [{ kind: "plan_ended" }, { kind: "rest_failed" }];
+    expect(end(false, { alerts })).toMatchObject({
+      line: "It went on until dawn. The telescope couldn't put itself away. Cap the tube before sunrise.",
+      tone: "warn",
+    });
+    const up = { night: { end: at - 7200, sunrise: at - 600 } };
+    expect(end(false, up).line).toBe("It went on until dawn. If the tube is still open, cap it now.");
+    expect(end(true, up)).toMatchObject({ line: "It went on until dawn. The telescope is put away.", tone: "good" });
+  });
+
+  it("says whose time is left while others are still to come", () => {
+    const now = (items: object[]) =>
+      facts("runStacking", (f) => {
+        f.imaging!.run!.by = "plan";
+        f.plan = plan("running", { items, current: { item: 0 } });
+      });
+    expect(shootView(now([item("M42"), item("M81")])).title).toMatch(/^M42, \d+ (s|min) left$/);
+    expect(shootView(now([item("M42")])).title).toMatch(/^\d+ (s|min) left$/);
+  });
+
+  it("is no business of an eyepiece night, nor of a photograph begun after it", () => {
+    const eyepiece = between("waiting", {}, (f) => (f.session!.session_kind = "visual"));
+    expect(stageNow(eyepiece)).not.toBe("shoot");
+    const later = between("ended", { ended: { reason: "done", at: 0 } }, (f) => {
+      f.plan!.ended!.at = f.imaging!.run!.started_at - 60;
+      f.imaging!.run!.by = "page";
+    });
+    expect(planOver(later)).toBeNull();
+    expect(shootView(later).title).toBe("M42 is done");
+  });
+});
