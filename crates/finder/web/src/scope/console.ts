@@ -114,6 +114,13 @@ const SETUP: Question = {
   take: (body) => ({ setup: (body as { setup: SetupView | null }).setup }),
 };
 
+const PLAN: Question = {
+  path: "/api/imaging/plan",
+  every: (n) =>
+    !camera(n) ? null : planning(n) != null || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000,
+  take: (body) => ({ plan: planOf(body) }),
+};
+
 const QUESTIONS: Question[] = [
   {
     path: "/api/session",
@@ -132,8 +139,10 @@ const QUESTIONS: Question[] = [
   },
   {
     path: "/api/imaging",
-    // A star being focused is worth every frame; an eyepiece night only needs to know the camera is off.
-    every: (n) => (focusing(n, false) ? 350 : active(n) ? 1000 : camera(n) ? 3000 : 8000),
+    // A star being focused is worth every frame; an eyepiece night only needs to know the camera is off. Between two
+    // of a night's photographs the next one is about to begin.
+    every: (n) =>
+      focusing(n, false) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000,
     take: (body) => {
       const imaging = asSet(body as ImagingView);
       const { state, pause_ends_at: pause } = imaging.run ?? {};
@@ -163,12 +172,7 @@ const QUESTIONS: Question[] = [
       return { status, missed: Object.fromEntries(down.map((r) => [r.key, night.missed?.[r.key] ?? night.now])) };
     },
   },
-  {
-    path: "/api/imaging/plan",
-    every: (n) =>
-      !camera(n) ? null : planning(n) != null || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000,
-    take: (body) => ({ plan: planOf(body) }),
-  },
+  PLAN,
   {
     path: "/api/finder-camera/focus",
     // Somebody may begin it on another device, and this page is to know then.
@@ -176,6 +180,9 @@ const QUESTIONS: Question[] = [
     take: (body) => finderSays((body as { focus: FinderFocus | null }).focus),
   },
 ];
+
+/** Which of a night plan's photographs is on, if any. */
+const onPlan = (n: Night) => (running(n)?.by === "plan" ? running(n)!.id : null);
 
 const PATIENCE_MS = 5000;
 /** This long without a word is a telescope out of reach. Less is Wi-Fi being Wi-Fi. */
@@ -204,11 +211,13 @@ async function ask(q: Question) {
     if (response.status === 401 || response.status === 403) setNight({ paired: false });
     else if (response.ok) {
       const body: unknown = await response.json();
-      const before = focusing(night, false);
+      const [before, photo] = [focusing(night, false), onPlan(night)];
       if (began >= changedAt) setNight({ ...q.take(body), online: true });
       expose();
       // The focuser has just been let go: what that came to stands in the list of steps.
       if (before != null && focusing(night, false) == null) void ask(SETUP);
+      // Another photograph is on: the plan is at another place on its list.
+      if (photo !== onPlan(night)) void ask(PLAN);
     }
   } catch {
     if (performance.now() - heardAt > SILENCE_MS && night.online) setNight({ online: false });
@@ -332,9 +341,12 @@ const end = (at: number | null) =>
 /** One more of the finder's pictures has been read, with the width of its stars and how bright they are. */
 export function notePicture(picture: number, width: number | null, light?: number) {
   const { finder, live, finderTurned, relit } = night;
+  // In a moment the console says how wide they are, and it measures them better than a picture. If it finds too few for
+  // that, the next picture counts.
+  if (finder != null && settling(night, finder)) return;
   const measures = finder != null && measured(finder) != null;
-  // Stars that it can match are nearly sharp. What is so wide then is glare, and it measures them better than a picture.
-  const glare = matches(night, finder) && ((width ?? 0) > 25 || (finder != null && settling(night, finder)));
+  // Stars that it can match are nearly sharp. What is so wide then is glare.
+  const glare = matches(night, finder) && (width ?? 0) > 25;
   const [found, stars] = [glare ? null : width, live?.stars ?? 0];
   setNight({ finderTurned: byPicture(finderTurned, picture, found, stars, measures, light, relit != null) });
   expose();

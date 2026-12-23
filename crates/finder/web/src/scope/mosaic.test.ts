@@ -8,6 +8,7 @@ import {
   gridFor,
   gridOf,
   lasts,
+  lessFor,
   longer,
   panels,
   partOf,
@@ -26,6 +27,7 @@ import {
   nameOf,
   needOf,
   nightView,
+  panelsOf,
   places,
   share,
   stepped,
@@ -168,6 +170,25 @@ describe("what its panels get", () => {
     expect(grid).toEqual(was);
   });
 
+  it("is only as much of it as makes up for what a panel has already", () => {
+    // Half an hour each, and it can be told to take all of that, half of it or a quarter.
+    const rest = [0, 10, 14, 15, 20, 22, 23, 29].map((had) => lessFor(undefined, 30 * MIN, had * MIN));
+    expect(rest).toEqual([undefined, undefined, undefined, "half", "half", "half", "stars", "stars"]);
+    // One that was to have half lacks less, and one that is left out or finished lacks nothing.
+    expect(lessFor("half", 40 * MIN, 12 * MIN)).toBe("stars");
+    expect([lessFor("out", 30 * MIN, 20 * MIN), lessFor("done", 30 * MIN, 20 * MIN)]).toEqual(["out", "done"]);
+    // Less than five minutes of it is not worth going there for.
+    expect(lessFor(undefined, 10 * MIN, 9 * MIN)).toBe("stars");
+    expect(partOf("stars", 10 * MIN)).toBe(5 * MIN);
+  });
+
+  it("goes round only through what would make a difference to one that has some of it", () => {
+    let grid = M42;
+    const seen = [1, 2, 3, 4].map(() => (grid = tapped(grid, 6, 30 * MIN, 20 * MIN)).less[6]);
+    // All of it comes to a quarter of an hour more, and half of it to the least there is. A quarter is that again.
+    expect(seen).toEqual(["half", "out", undefined, "half"]);
+  });
+
   it("never comes to nothing at all", () => {
     const two: Grid = { ...M42, columns: 2, rows: 1, less: { 2: "out" } };
     let one = two;
@@ -184,6 +205,12 @@ describe("what its panels get", () => {
   it("is as long as the console takes for them, with four minutes to get to each", () => {
     expect(lasts(M42, 20 * MIN)).toBe(9 * 24 * MIN - 4 * MIN);
     expect(lasts({ ...M42, less: { 1: "out", 2: "half", 3: "stars" } }, 20 * MIN)).toBe((6 * 24 + 14 + 9 - 4) * MIN);
+  });
+
+  it("is shorter by what the panels have, where the console goes on with them", () => {
+    const had = { 9: 12 * MIN, 5: 4 * MIN };
+    expect(lasts(M42, 20 * MIN, had)).toBe(lasts(M42, 20 * MIN) - 16 * MIN);
+    expect([had, undefined].map((had) => fitting(M42, 20 * MIN, 110 * MIN, had))).toEqual([5, 4]);
   });
 
   it("fits as often as there is time for, one after the other", () => {
@@ -379,6 +406,17 @@ describe("a mosaic on a second night", () => {
     ]);
   });
 
+  it("counts how many of those that are left there is time for", () => {
+    const grid = listOf(stopped)[0]!.grid!;
+    expect([5, 2, 0, undefined].map((fit) => panelsOf({ grid, fit }))).toEqual([
+      "5 panels left",
+      "2 of the 5 left",
+      "none of the 5 left",
+      "5 panels left",
+    ]);
+    expect([9, 2].map((fit) => panelsOf({ grid: M42, fit }))).toEqual(["9 panels", "2 of 9 panels"]);
+  });
+
   describe("after its list was changed", () => {
     beforeEach(() => localStorage.clear());
     const [mosaic] = listOf(stopped);
@@ -394,6 +432,14 @@ describe("a mosaic on a second night", () => {
       expect(nameOf(recalled(anew), 0)).toBe("M42, panel 5 of 9");
     });
 
+    it("says nothing of how long all of it took: some of those hours are in a list that is gone", () => {
+      const every = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 20 * MIN]));
+      const words = (p: PlanView) => tonightsRows(p)[0]!.words;
+      expect(words(plan(M42, 20 * MIN, every, { state: "ended" }))).toBe("9 panels, 3 h");
+      rememberDone([mosaic!.grid!]);
+      expect(words(recalled(plan(mosaic!.grid!, 20 * MIN, every, { state: "ended" })))).toBe("9 panels");
+    });
+
     it("doesn't call one done that has been asked for again on another phone", () => {
       rememberDone([mosaic!.grid!]);
       const other = recalled(plan({ ...M42, less: { 9: "out" } }, 20 * MIN));
@@ -406,5 +452,47 @@ describe("a mosaic on a second night", () => {
       const fresh = recalled(plan({ ...M42, less: { 9: "out" } }, 20 * MIN));
       expect(tally(fresh, 0)).toEqual({ done: 0, all: 8 });
     });
+  });
+});
+
+describe("a panel that another night left half done", () => {
+  /** Of half an hour each, one is finished and the next one has twenty minutes in a picture. */
+  const left = plan(M42, 30 * MIN, { 9: 30 * MIN, 6: 20 * MIN }, { state: "ended" });
+  const six = (p: PlanView) => p.items.find((i) => i.panel?.number === 6)!;
+  six(left).saved_runs = ["2026-12-22T21-20-00"];
+  const mosaic = listOf(left)[0]!;
+  const want = { ...mosaic, from: T, until: T + 10 * H };
+
+  it("is known by what it has, once there is a picture of that", () => {
+    expect(mosaic).toMatchObject({ own: 30 * MIN, had: { 6: 20 * MIN } });
+    const none = structuredClone(left);
+    delete six(none).saved_runs;
+    expect(listOf(none)[0]!.had).toBeUndefined();
+  });
+
+  it("takes only what it lacks where the console goes on with the list", () => {
+    const [turn] = share([{ ...want, goesOn: true }], T);
+    expect(turn).toMatchObject({ fit: 8, seconds: (7 * 30 + 10 + 7 * 4) * MIN });
+  });
+
+  it("is asked for half of its time in a list that is made anew, which makes up for the rest", () => {
+    const turns = share([want], T);
+    expect(turns[0]).toMatchObject({ fit: 8, seconds: (7 * 30 + 15 + 7 * 4) * MIN });
+    expect(asking(turns, true)[0]).toMatchObject({ duration_s: 30 * MIN, mosaic: { half: [6], leave_out: [9] } });
+    // It is still on the list as what it was: with another time each it would lack something else.
+    expect(turns[0]).toMatchObject({ had: { 6: 20 * MIN }, grid: { less: { 9: "done" } } });
+    const longer = share([{ ...want, own: 60 * MIN }], T);
+    expect(asking(longer, true)[0]!.mosaic).toEqual({ columns: 3, rows: 3, step_arcmin: 19, leave_out: [9] });
+  });
+
+  it("would be lost with the list, and that is said", () => {
+    const m42 = { id: "M42 mosaic", grid: M42, had: { 6: 20 * MIN } };
+    expect(loss([m42])).toBe("The M42 mosaic has 20 min so far. It would have to start over.");
+    // Finished ones say more than that.
+    expect(loss([mosaic])).toBe("1 of the M42 mosaic's 9 panels is done. It would have to start over.");
+    const m31 = { id: "M31 mosaic", grid: { ...M42, around: "M31", less: { 1: "done" as const } } };
+    expect(loss([m42, m31])).toBe(
+      "The M42 mosaic has 20 min so far and 1 of the M31 mosaic's 9 panels is done. They would have to start over.",
+    );
   });
 });

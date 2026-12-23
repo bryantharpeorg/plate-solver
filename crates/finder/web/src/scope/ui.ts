@@ -32,8 +32,11 @@ export interface Ui {
   several: Wanted[] | null;
   /** A mosaic that is being put together and is not on the list yet. */
   mosaic: Wanted | null;
-  /** Whether the telescope puts itself away after a list that goes on from another night, if that was asked for. */
-  away: boolean | null;
+  /**
+   * Whether the telescope puts itself away after a list that goes on from another night, if that was asked for, and when
+   * that night was over: of any other it says nothing.
+   */
+  away: { after: number; on: boolean } | null;
   /** While a mosaic is photographed: all of its panels fill the window, and the picture of this one is the small one. */
   panels: boolean;
   /** Which ending has been looked at. The next one is news again. */
@@ -49,6 +52,7 @@ export interface Ui {
 /** What is still to be known after this phone has dropped the page, and what it is called there. */
 const KEPT = {
   keep: "finder.keep",
+  away: "finder.away",
   sideSeen: "finder.side",
   before: "finder.before",
   alike: "finder.alike",
@@ -75,7 +79,7 @@ let ui: Ui = {
   keep: kept("keep", true),
   several: null,
   mosaic: null,
-  away: null,
+  away: kept("away", null),
   panels: false,
   seen: null,
   side: null,

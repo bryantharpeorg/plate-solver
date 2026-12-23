@@ -9,6 +9,7 @@ import {
   ask,
   clearNight,
   guarded,
+  leftOver,
   listed,
   putAway,
   relist,
@@ -77,7 +78,8 @@ export function sharedOut(n: Night, ui: Ui, at: NonNullable<ReturnType<typeof te
   const plan = n.plan?.state === "ready" || unfinished(n.plan) ? n.plan : null;
   const sunset = n.now < at.night!.set ? at.night!.set : null;
   const from = sunset ?? n.now;
-  const wants = windows(listed(n), n, at, from);
+  const goesOn = leftOver(n);
+  const wants = windows(listed(n), n, at, from).map((w): Want => ({ ...w, goesOn }));
   const turns = share(wants, from);
   const items = asking(turns, ui.keep);
   // What the console expects is what will happen. By day it counts from this minute, and of what another night left it
@@ -95,12 +97,15 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const { plan, sunset, from, wants, turns, items, shown } = sharedOut(n, ui, at);
   const picked = shown.find((t) => t.id === ui.picked) ?? shown[0]!;
   const sight = sightOf(targetOf(picked), n.now);
+  // The console doesn't know what a panel has from a list before this one. This phone may.
+  const { grid, had, goesOn } = wants.find((w) => w.id === picked.id) ?? picked;
   const hours = stretch(at.night, n.now);
   const pieces = shown
     .filter((t) => t.start != null)
     .map((t): Piece => ({ id: t.id, from: t.start!, to: t.end!, at: sightOf(targetOf(t), n.now) }));
   const edge = pieces.length > 0 ? skyline(pieces, at.site, hours) : flat;
-  const away = putAway(n);
+  // Of one that is all done nothing is left, and what was said of that is not said of this one.
+  const away = putAway({ plan });
   const keeps = items.some((i) => i.keep_subs);
   const { camera: sensor, settings } = n.imaging ?? {};
   // Of what another night left the console doesn't say yet what it will take.
@@ -130,13 +135,13 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     // What comes before that is a plain deed.
     onMain: view.main?.deed === "go.choose" ? start : undefined,
     picture: (box) =>
-      sight == null ? null : picked.grid != null ? (
+      sight == null ? null : grid != null ? (
         <Panels
-          grid={picked.grid}
+          grid={grid}
           sight={sight}
           box={box}
           floor={highest(edge, box)}
-          square={(i) => squareOf(picked.grid!, i, picked)}
+          square={(i) => squareOf({ grid, had, goesOn }, i, picked)}
         />
       ) : (
         <Portrait sight={sight} box={box} floor={highest(edge, box)} />

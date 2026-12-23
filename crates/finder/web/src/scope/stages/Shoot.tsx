@@ -4,6 +4,7 @@ import type { ImagingRun, PlanView } from "../../api";
 import { brighten, guarded, photograph } from "../actions";
 import type { Night } from "../console";
 import {
+  cutAt,
   lastPhoto,
   lead,
   moving,
@@ -148,15 +149,17 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   });
 }
 
+const SHEETS = ["low", "rows", "pair", undefined, "tall"] as const;
 /**
  * How far the sheet has to come up for the whole of a night's list. `more`: it offers something besides what can be
  * done with the picture, and that takes a second line of small buttons.
  */
 const roomFor = (plan: PlanView, more = false) => {
   const { length } = tonightsRows(plan);
-  if (length > 2) return "tall";
-  if (more) return undefined;
-  return length > 1 ? "pair" : plan.items.length > 1 ? "rows" : "low";
+  const step = length > 2 ? 4 : more ? 3 : length > 1 ? 2 : plan.items.length > 1 ? 1 : 0;
+  // What a power cut left behind takes a line or two more to say.
+  const cut = plan.state === "ended" && plan.items.some((i) => (i.cut_runs?.length ?? 0) > 0);
+  return SHEETS[Math.min(step + Number(cut), SHEETS.length - 1)];
 };
 
 /**
@@ -386,9 +389,11 @@ function growing(n: Night, waiting: Waiting): Slots {
             ? `Ended ${clock(to)}`
             : p.endsAt == null
               ? undefined
-              : // With others to come, that is only when this one is done.
+              : // With others to come, that is only when this one is done. One that is cut short then is not.
                 several
-                ? `${panelOf(n, run) != null ? "Panel" : run.target.name} done ${clock(p.endsAt)}`
+                ? cutAt(n, run) === p.endsAt
+                  ? `Until ${clock(p.endsAt)}`
+                  : `${panelOf(n, run) != null ? "Panel" : run.target.name} done ${clock(p.endsAt)}`
                 : `Done ${clock(p.endsAt)}`
         }
       />

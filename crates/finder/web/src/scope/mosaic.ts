@@ -29,6 +29,9 @@ export interface Grid {
   step: number;
 }
 
+/** What another night left of a mosaic: the seconds each panel has that is not finished, by number. */
+export type Had = Record<number, number>;
+
 const between = (least: number, most: number, v: number) => Math.min(most, Math.max(least, v));
 
 /**
@@ -76,29 +79,48 @@ export function partOf(less: Grid["less"][number] | undefined, each: number): nu
   return less === "stars" ? Math.max(LEAST_S, each / 4) : each;
 }
 
-/** The seconds each panel that is photographed gets, in the order the console takes them: the west sets first. */
-const parts = (grid: Grid, each: number) =>
-  numbers(grid)
-    .sort((a, b) => ((b - 1) % grid.columns) - ((a - 1) % grid.columns) || b - a)
-    .map((i) => partOf(grid.less[i], each))
+/** What is still to come of a panel that has this many seconds from another night, where the console goes on with it. */
+export const restOf = (less: Grid["less"][number] | undefined, each: number, had = 0) =>
+  Math.max(0, partOf(less, each) - had);
+
+/**
+ * What a new list asks for such a panel. The console begins that from nothing, and can only be told that a panel gets
+ * all of the time, half of it or a quarter: so it is the least of these that makes up the rest.
+ */
+export function lessFor(less: Grid["less"][number] | undefined, each: number, had = 0) {
+  const rest = restOf(less, each, had);
+  if (had === 0 || partOf(less, each) === 0) return less;
+  return (["stars", "half"] as const).find((to) => partOf(to, each) >= rest) ?? less;
+}
+
+/** The panels in the order the console takes them: the west sets first. */
+const inOrder = (grid: Grid) =>
+  numbers(grid).sort((a, b) => ((b - 1) % grid.columns) - ((a - 1) % grid.columns) || b - a);
+
+/** The seconds each panel that is photographed gets, in that order. */
+export const parts = (grid: Grid, each: number, had: Had = {}) =>
+  inOrder(grid)
+    .map((i) => restOf(grid.less[i], each, had[i]))
     .filter((s) => s > 0);
 
 /** How many of its panels are photographed. */
 export const panels = (grid: Grid) => parts(grid, LEAST_S).length;
 
 /** How long they all take, with getting from each to the next. */
-export const lasts = (grid: Grid, each: number) => parts(grid, each).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S;
+export const lasts = (grid: Grid, each: number, had?: Had) =>
+  parts(grid, each, had).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S;
 
 /** How many of its panels get their time when all of them together have this long. */
-export function fitting(grid: Grid, each: number, seconds: number): number {
+export function fitting(grid: Grid, each: number, seconds: number, had: Had = {}): number {
   let left = seconds + GOING_S;
   let fit = 0;
-  for (const s of parts(grid, each)) {
-    left -= GOING_S;
-    // The console begins none that it cannot give five minutes, and calls one done with less than that to go.
-    if (left < Math.min(LEAST_S, s) || s - left >= Math.min(LEAST_S, s / 2)) break;
-    left -= s;
-    fit += 1;
+  for (const i of inOrder(grid)) {
+    const [rest, there] = [restOf(grid.less[i], each, had[i]), left - GOING_S];
+    // The console begins none that it cannot give five minutes, or all that it lacks. A later one can lack less.
+    if (rest === 0 || there < Math.min(LEAST_S, rest)) continue;
+    // It calls one done with less than that to go.
+    if (rest - there < LEAST_S) fit += 1;
+    left = there - rest;
   }
   return fit;
 }
@@ -128,10 +150,12 @@ export function longer(grid: Grid, each: number, up: boolean): number | undefine
 
 /**
  * After a tap on a panel: from all of the time to half, to a quarter, to none, and round again. For one that is
- * finished none is no gap, and it is finished once more.
+ * finished none is no gap, and it is finished once more. Of one that has some of its time (`had`) what counts is what
+ * would still be asked for.
  */
-export function tapped(grid: Grid, number: number, each: number): Grid {
+export function tapped(grid: Grid, number: number, each: number, had?: number): Grid {
   const { [number]: was, ...less } = grid.less;
+  const gets = (to: typeof was) => partOf(lessFor(to, each, had), each);
   const none = grid.finished?.includes(number) ? "done" : "out";
   const alone = panels({ ...grid, less: { ...less, [number]: none } }) === 0;
   const round = [undefined, "half", "stars", none] as const;
@@ -139,10 +163,7 @@ export function tapped(grid: Grid, number: number, each: number): Grid {
   // What would make no difference, or cannot be, is passed over.
   const next = [1, 2, 3]
     .map((i) => round[(from + i) % round.length])
-    .find(
-      (to) =>
-        partOf(to, each) !== partOf(was, each) && !(to === "half" && each < 2 * LEAST_S) && !(to === none && alone),
-    );
+    .find((to) => gets(to) !== gets(was) && !(to === "half" && each < 2 * LEAST_S) && !(to === none && alone));
   return { ...grid, less: next == null ? less : { ...less, [number]: next } };
 }
 

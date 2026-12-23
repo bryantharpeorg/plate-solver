@@ -461,15 +461,19 @@ const arrived = (f: Facts) => {
   if (target == null) return false;
   // Held on a bare patch of sky, for a steady star to focus on, it is at no target.
   if (track?.wanted) return !camera(f) || track.target?.id !== "here";
+  if (outdated(f) && target.id === f.imaging?.run?.target.id) return false;
   return g?.state === "done" && g.target_id === target.id;
 };
 
-/** A photograph has ended and nobody has gone anywhere else since. */
+/** The last photograph was one of a night's list, and there is another list since. */
+const outdated = (f: Facts) => f.imaging?.run?.by === "plan" && f.plan?.state === "ready";
+
+/** A photograph has ended and nobody has gone anywhere else since, or made another list than the one it was on. */
 export const justEnded = (f: Facts) => {
   const run = f.imaging?.run;
   const target = f.session?.target;
   if (run?.state !== "ended" || run.ended == null || f.now - run.ended.at > NIGHT_S) return false;
-  return target == null || target.id === run.target.id;
+  return !outdated(f) && (target == null || target.id === run.target.id);
 };
 
 /** The telescope is at something of its own: a move, a photograph, a list of them, or what became of one. */
@@ -492,7 +496,8 @@ export function cutOff(f: Facts): string | null {
       : null;
   if (said == null) return null;
   const at = Date.parse(`${said[1]}T${said[2]}:${said[3]}:${said[4]}Z`) / 1000;
-  return f.now - at < NIGHT_S ? said[5]!.replaceAll("-", " ") : null;
+  const name = said[5]!.replaceAll("-", " ");
+  return f.now - at >= NIGHT_S ? null : GAPS.test(name) ? `One panel of ${name.replace(GAPS, "")}` : name;
 }
 
 /** What is true right now, before anyone taps anything. */
@@ -1028,7 +1033,8 @@ export function finderFocusView(
         : { line: "Too little shows here, so it tries a longer exposure.", more: [stopIt] }),
     };
   const width = widthNow(turned, aid);
-  if (width == null && settling(f, aid))
+  // Once that is over, the next picture says how wide they are where the console can't.
+  if (width == null && (settling(f, aid) || (turned.picture == null && matches(f, aid, 8))))
     return { title: "Hold still", line: "Measuring the stars.", tone: "busy", main: done, more: [] };
   if (width == null) return farOut(f, matches(f, aid) ? done : null, stopIt);
   const least = px(bestOf(turned, aid, width));
@@ -1396,20 +1402,39 @@ const planned = (f: Facts) => {
   return plan?.current != null ? plan.expected.find((r) => r.item === plan.current!.item) : undefined;
 };
 
+/** When one of a night's photographs has to end although its time is not up: its target sinks, or the Sun rises. */
+export const cutAt = (f: Facts, run: ImagingRun): number | null => {
+  const its = run.by === "plan" ? planned(f) : undefined;
+  return its != null && (openEnded(run) || its.until === "set" || its.until === "dawn") ? its.end : null;
+};
+
 /** Which panel of which mosaic is being photographed. None when it is no mosaic. */
 export const panelOf = (f: Facts, run: ImagingRun): { plan: PlanView; item: number; mosaic: number } | null => {
   const plan = f.plan;
   if (run.by !== "plan" || plan == null) return null;
-  const item = plan.current?.item ?? plan.items.findIndex((i) => i.name === run.target.name);
-  const { panel, name } = plan.items[item] ?? {};
-  return panel != null && name === run.target.name ? { plan, item, mosaic: panel.mosaic } : null;
+  const { name } = run.target;
+  // The middle panel has the target's own name, and that can be on the list by itself too. So what the plan has noted
+  // down of the run counts first, and then what it is at, unless that is still the one before.
+  const has = plan.items.findIndex(({ saved_runs = [], cut_runs = [] }) =>
+    [...saved_runs, ...cut_runs].includes(run.id),
+  );
+  const on = plan.current?.item ?? -1;
+  const named = plan.items[on]?.name === name ? on : plan.items.findIndex((i) => i.name === name);
+  const item = has >= 0 ? has : named;
+  const panel = plan.items[item]?.panel;
+  return panel != null ? { plan, item, mosaic: panel.mosaic } : null;
 };
 
 /** What is being photographed, in the words people know it by. A mosaic's panels are places in the sky to the console. */
 export const runName = (f: Facts, run: ImagingRun): string => {
   const at = panelOf(f, run);
   if (at != null) return nameOf(at.plan, at.item);
-  return run.by === "plan" ? wholeOf(f, run.target.name) : run.target.name;
+  const { name } = run.target;
+  // A place that the list has by itself is called what it is called there.
+  if (run.by !== "plan" || f.plan?.items.some((i) => i.name === name)) return name;
+  const whole = wholeOf(f, name);
+  // A list that was changed since has the rest of the mosaic, without the panels that are finished.
+  return f.plan?.mosaics?.some((m) => m.name === whole) ? `One panel of ${whole}` : whole;
 };
 
 /** What a place in the sky is called on a map of it: one of a mosaic's panels by what the mosaic is of. */
@@ -1418,43 +1443,37 @@ export function onMap(f: Facts, name: string): string {
   return (panel && f.plan?.mosaics?.[panel.mosaic]?.name) ?? name;
 }
 
+/** How far beside its target a panel lies, at the end of its name: "NGC 281 19' W 9.5' N". */
+const BESIDE = /( [\d.]+' [EWNS]){1,2}$/;
+/** The same in the name of a folder, where every mark is a gap. It is so many minutes, or half a one more. */
+const GAPS = /( \d+( 5)? {2}[EWNS]){1,2}$/;
 /** What a place in the sky is a part of. A panel whose list is gone still says so itself: "M42 19' W 9.5' N". */
-export const wholeOf = (f: Facts, name: string): string => onMap(f, name).replace(/( [\d.]+' [EWNS]){1,2}$/, "");
+export const wholeOf = (f: Facts, name: string): string => onMap(f, name).replace(BESIDE, "");
+
+/** The earlier of two moments, of which there may be only one, or none. */
+const earlier = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.min(a, b));
 
 /** How far along a run is, by time when it has a time limit and by photos when it has a count. */
 export function progress(f: Facts, run: ImagingRun): Progress {
   const stacked = Math.max(run.subs.stacked, run.state === "stacking" ? (stackOf(f)?.stacked ?? 0) : 0);
   const dropped = Object.values(run.subs.dropped).reduce((a, b) => a + b, 0);
   const since = run.stacking_since ?? null;
+  // Asked to go on as long as it may, it ends when the target sinks or the Sun rises, and only the console knows when.
+  const limit = run.limit_at ?? (since != null ? since + run.settings.duration_s : null);
+  const latest = earlier(openEnded(run) ? null : limit, cutAt(f, run));
   const asked = run.settings.subs;
   if (asked != null && since != null) {
     // Until the first photo is in, its exposure is all there is to go by.
     const exposure = f.imaging?.settings?.exposure_ms;
     const each = stacked > 0 ? (f.now - since) / (stacked + dropped) : exposure != null ? exposure / 1000 : null;
     if (each != null) {
-      const most = run.limit_at != null ? run.limit_at - f.now : Infinity;
-      const left = Math.max(0, Math.min(most, (asked - stacked) * each));
+      const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, (asked - stacked) * each));
       return { stacked, dropped, since, left, endsAt: f.now + left, share: Math.min(1, stacked / asked) };
     }
   }
-  // Asked to go on as long as it may, it ends when the target sinks or the Sun rises, and only the console knows when.
-  if (openEnded(run)) {
-    const until = run.by === "plan" ? planned(f)?.end : undefined;
-    if (until == null || since == null) return { stacked, dropped, since, left: null, endsAt: null, share: 0 };
-    return {
-      stacked,
-      dropped,
-      since,
-      left: Math.max(0, until - f.now),
-      endsAt: until,
-      share: gone(since, f.now, until),
-    };
-  }
-  const endsAt = run.limit_at ?? (since != null ? since + run.settings.duration_s : null);
-  const left = endsAt != null ? Math.max(0, endsAt - f.now) : null;
-  const share =
-    left != null && run.settings.duration_s > 0 ? Math.min(1, Math.max(0, 1 - left / run.settings.duration_s)) : 0;
-  return { stacked, dropped, since, left, endsAt, share };
+  const left = latest != null ? Math.max(0, latest - f.now) : null;
+  const share = latest != null && since != null ? gone(since, f.now, latest) : 0;
+  return { stacked, dropped, since, left, endsAt: latest, share };
 }
 
 const DROPS: Record<string, string> = {
@@ -1512,9 +1531,10 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
   const going = f.session?.goto;
   const rest = toGo(f);
   const { duration_s, subs } = run.settings;
+  const ends = earlier(f.now + duration_s, cutAt(f, run))!;
   return [
     {
-      name: `Go to ${panel != null ? placeOf(panel.plan, panel.plan.items[panel.item]!) : run.target.name}`,
+      name: `Go to ${panel != null ? placeOf(panel.plan, panel.plan.items[panel.item]!) : runName(f, run)}`,
       state: state(0),
       words:
         at > 0
@@ -1559,7 +1579,7 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
           ? count(subs, "photo")
           : openEnded(run)
             ? "As long as it can"
-            : `${span(duration_s)}, to ${clock(f.now + duration_s)}`,
+            : `${span(ends - f.now)}, to ${clock(ends)}`,
     },
   ];
 }
@@ -1699,10 +1719,14 @@ function betweenView(f: Facts, plan: PlanView): View {
       const at = plan.current?.item ?? -1;
       const known = plan.items[at] != null && plan.items[at].name !== f.imaging?.run?.target.name;
       const name = known ? nameOf(plan, at) : null;
+      // Of a mosaic mostly the next panel comes after one, and that is no other target.
+      const last = run != null ? panelOf(f, run) : null;
+      const then = plan.items[plan.expected.find((r) => r.item !== last?.item)?.item ?? -1];
+      const same = last != null && then?.panel?.mosaic === last.mosaic;
       const title =
         unbegun(plan) && !past
           ? `Starting ${name != null ? `with ${name}` : "the night"}`
-          : `Going on to ${name ?? "the next target"}`;
+          : `Going on to ${name ?? (same ? "the next panel" : "the next target")}`;
       return { title, tone: "busy", more };
     }
   }
@@ -1790,6 +1814,14 @@ function overView(f: Facts, plan: PlanView): View {
       : rest === 0
         ? `All ${panels} panels are done. Join them on a computer.`
         : `${count(rest, "panel")} ${rest > 1 ? "are" : "is"} left${on ? "" : " for another night"}.`;
+  // What was photographed up to a power cut is in no picture. The console goes on from there with another one.
+  const cut = items.filter((i) => (i.cut_runs?.length ?? 0) > 0);
+  const some = cut.filter((i) => i.panel != null).length;
+  const whose = [
+    ...cut.flatMap((i) => (i.panel != null ? [] : [i.name])),
+    ...(some > 0 ? [some > 1 ? `${some} panels` : "one panel"] : []),
+  ];
+  const loose = whose.length > 0 && `Some photos of ${whose.join(" and ")} are on the disk, not stacked.`;
   // Those of an earlier night are gone once it is started again.
   const failed = alerts?.some((a) => a.kind === "rest_failed") === true;
   const where = rested
@@ -1803,7 +1835,7 @@ function overView(f: Facts, plan: PlanView): View {
       );
   return {
     ...known,
-    line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, where),
+    line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, loose, where),
     tone: failed ? "warn" : known.tone,
     main: on && !byHand ? again : other,
     more: [...(on ? [byHand ? again : other] : []), ...lacking(f, night != null && f.now > night.end)],
@@ -1864,8 +1896,9 @@ export function shootView(f: Facts): View {
           main: { deed: "track.on", label: `Go back to ${name}` },
           more: [end],
         };
+      // It is there a while before it is steady, and then nobody has to leave it still any more.
       if (run.state === "going_back")
-        return moving(f)
+        return moving(f) || run.message.startsWith("Going back to ")
           ? { title: `Going back to ${name}`, line: "Photos start again when it's there.", tone: "busy", more: [end] }
           : {
               title: "The telescope was pushed",
@@ -1909,6 +1942,9 @@ export function shootView(f: Facts): View {
         deed: "run.start",
         label: run.subs.stacked === 0 ? "Try again" : undone ? `Photograph ${name} again` : "Shoot again",
       };
+      // A panel belongs to its mosaic, and by itself it is of no use to anybody.
+      const panel = run.by === "plan" && (panelOf(f, run) != null || name !== run.target.name);
+      const acts = panel ? [other] : undone ? [again, other] : [other, again];
       const sets = lacking(f, run.ended?.reason === "sun_up");
       const turned = run.subs.stacked > 0 ? turnedBy(f) : null;
       return {
@@ -1917,8 +1953,8 @@ export function shootView(f: Facts): View {
           e.line,
           turned != null && `Its flats no longer fit: the camera has turned ${degrees(turned)} since.`,
         ),
-        main: undone ? again : other,
-        more: [undone ? other : again, ...sets],
+        main: acts[0],
+        more: [...acts.slice(1), ...sets],
       };
     }
     default: {
