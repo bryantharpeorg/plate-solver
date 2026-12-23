@@ -17,18 +17,7 @@ import {
   type StatusView,
 } from "../api";
 import { nameOf } from "./several";
-import {
-  bestOf,
-  between,
-  comesTo,
-  isFarOut,
-  matches,
-  measured,
-  settling,
-  softest,
-  UNTURNED,
-  type Turned,
-} from "./soft";
+import { bestOf, between, isFarOut, matches, measured, settling, softest, UNTURNED, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
 import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
 
@@ -911,11 +900,7 @@ export function finderFocusView(
   const turned = f.finderTurned ?? UNTURNED;
   // What the console says of it goes by the last few frames, and is forgotten when the exposure is set afresh.
   const so =
-    turned.best < Infinity
-      ? comesTo(turned, aid.cadence_ms ?? 1000)
-      : aid.found
-        ? "there"
-        : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
+    turned.best < Infinity ? turned.so : aid.found ? "there" : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
   if (so === "there" && !isFarOut(f, turned.soft, aid))
     return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
   if (f.relit != null)
@@ -937,7 +922,7 @@ export function finderFocusView(
   if (so === "back") return say("Keep going", `Slowly, back to ${least}.`);
   if (so === "smaller") return say("Keep going", `Getting smaller. Best so far ${least}.`);
   if (so === "came") return say("Keep going", "Slowly, until it starts to grow again.");
-  if (so === "bigger") return say("Turn the other way", `It's getting bigger. Best so far ${least}.`);
+  if (so === "bigger" || so === "away") return say("Turn the other way", `It's getting bigger. Best so far ${least}.`);
   return say("Turn the finder's focuser slowly", `Best so far ${least}.`);
 }
 

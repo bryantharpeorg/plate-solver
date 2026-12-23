@@ -148,7 +148,6 @@ const [NEAR, FAR] = [1.1, 1.2];
  * How far a star has come: down to its best from outside, then out again on the other side and
  * back. Once it is home it stays home until it is well outside, however its width swings.
  * A quick hand on its way back can slip past the best once more with no photo of it.
- * `back`: it went past, and has been turned back since.
  * Where each width comes from many stars, `air` says how much they swing: it can be far less than one star does, and
  * then less tells.
  */
@@ -157,7 +156,7 @@ export function course(
   widths: Widths,
   best: number,
   air?: number,
-): { came: boolean; past: boolean; back: boolean; home: boolean; again: boolean; out: boolean } {
+): { came: boolean; past: boolean; home: boolean; again: boolean; out: boolean } {
   // In bad air the best is a lucky one, and what is as good as it is harder to tell.
   const own = air ?? swing(widths);
   const worse = 1.5 * Math.max(air == null ? 0 : -0.03, own - 0.045);
@@ -177,6 +176,5 @@ export function course(
       if (v > grown * low) [high, low, again] = [v, null, true];
     }
   }
-  const out = (seen(shown).at(-1) ?? 0) >= far;
-  return { came: legs >= 2, past: legs === 3, back: low != null, home: legs === 4, again, out };
+  return { came: legs >= 2, past: legs === 3, home: legs === 4, again, out: (seen(shown).at(-1) ?? 0) >= far };
 }

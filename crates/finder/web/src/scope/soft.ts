@@ -5,6 +5,12 @@
 import type { FinderFocus } from "../api";
 import { course, evened, heading, narrowest, swing, type Way, type Widths } from "./width";
 
+/**
+ * What a line of widths comes to: the way it goes; `came` down to the sharpest so far; `past` that; on its way `back`,
+ * or `away` although it was told to turn; past it `again`; or `there`.
+ */
+export type So = Way | "came" | "past" | "back" | "away" | "again" | "there" | null;
+
 export interface Turned {
   /** The console's run, and how many of its frames have been gone through. */
   since: number;
@@ -19,8 +25,10 @@ export interface Turned {
   all: number[];
   /** The best of the console's own, each the middle of three frames. */
   best: number;
-  /** It has come back to its sharpest, and was not well outside since. */
-  there: boolean;
+  /** What all of them come to. */
+  so: So;
+  /** Every width since it was last told to turn, or since it has done so. */
+  told: number[];
   /** How many stars the console found at the time of each of the last three pictures. */
   counts: number[];
   /** How many answers in a row found many stars and could measure next to none: all blown out. */
@@ -38,7 +46,8 @@ export const UNTURNED: Turned = {
   light: [],
   all: [],
   best: Infinity,
-  there: false,
+  so: null,
+  told: [],
   counts: [],
   glare: 0,
   blind: 0,
@@ -73,17 +82,19 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
   const before = same || again ? was : UNTURNED;
   const fresh = same ? Math.min(history.length, frames - was.frames) : history.length;
   const good = (last?.stars ?? 0) >= 5;
+  const more = bySecond(history.slice(history.length - fresh), cadence_ms);
   const turned = {
     ...before,
     since,
     frames,
-    all: longer(before.all, bySecond(history.slice(history.length - fresh), cadence_ms)),
+    all: longer(before.all, more),
     best: Math.min(before.best, aid.best ?? Infinity),
     glare: !good && (last?.detected ?? 0) > 40 ? before.glare + 1 : 0,
     blind: good ? 0 : before.blind,
     tries: good ? 0 : before.tries + (again && !same ? 1 : 0),
   };
-  return { ...turned, there: comesTo(turned, cadence_ms) === "there" };
+  // Until the console has a best of its own the page says none of this, and what it did not say nobody was told.
+  return more.length > 0 && turned.best < Infinity ? { ...turned, ...comesTo(turned, cadence_ms) } : turned;
 }
 
 /** Fainter than this, in greys above the sky, a star hardly shows. */
@@ -158,29 +169,38 @@ export const settling = (f: Parameters<typeof matches>[0], run: Run) =>
 /**
  * What the line of widths comes to, once the console has measured some of it. A frame of the finder's may have only
  * five stars to go by, and then its width swings by a tenth from one to the next. So this goes by the whole line, and
- * by the rules of the camera's own focuser: the way it goes, if that was plain a moment ago; `came`, down to the
- * sharpest so far; `past` that; on its way `back`; past it `again`; or `there`. How near that is hangs on the air, so
- * what was said once holds until it is well out.
+ * by the rules of the camera's own focuser. How near to the sharpest is `there` hangs on the air, so what was said once
+ * holds until it is well out.
  *
- * Whoever does just what the page says turns round each time it says so, and cannot know that two different words mean
+ * Whoever does just what the page says turns round each time it says so, and cannot know that two of its sentences mean
  * the same turn. So a star that has come down to its best and grows is no reason to turn yet: soon it is `past` it.
  */
-export function comesTo(
-  { all, there }: Turned,
-  cadence_ms: number,
-): Way | "came" | "past" | "back" | "again" | "there" | null {
+function comesTo({ all, so: was, told }: Turned, cadence_ms: number): Pick<Turned, "so" | "told"> {
   const air = Math.max(swing(all), swing(all, 120));
   const shown = evened(all, air > 0.03 ? 5 : 3);
-  const best = narrowest({}, shown);
-  if (best == null) return null;
-  const { came, past, back, home, again, out } = course(shown, all, best, air);
+  const [best, now] = [narrowest({}, shown), shown.at(-1)];
+  if (best == null || now == null) return { so: null, told };
+  const { came, past, home, out } = course(shown, all, best, air);
   const { way, ago } = heading(all);
-  const deeper = way === "smaller" && ago < 1 && shown.at(-1)! < 0.96 * (narrowest({}, shown.slice(0, -5)) ?? 0);
-  if ((home || (there && !out)) && !deeper) return "there";
-  if (past) return again ? "again" : back ? "back" : "past";
+  const deeper = way === "smaller" && ago < 1 && now < 0.96 * (narrowest({}, shown.slice(0, -5)) ?? 0);
+  if ((home || (was === "there" && !out)) && !deeper) return { so: "there", told: [] };
+  if (told.length > 0 && !deeper) return follows(was, [...told.slice(-240), now], air);
+  if (past) return { so: "past", told: [now] };
   const lately = (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
-  if (came && !(way === "smaller" && lately)) return "came";
-  return lately ? way : null;
+  return { so: came && !(way === "smaller" && lately) ? "came" : lately ? way : null, told: [] };
+}
+
+/**
+ * Whoever was told to turn is told nothing else until the star has followed, and is told once more where it plainly
+ * goes on growing. The limits for all that was before move a little as the air does, and to go by them here would ask
+ * for the same turn twice.
+ */
+function follows(was: So, told: number[], air: number): Pick<Turned, "so" | "told"> {
+  const [now, low, high] = [told.at(-1)!, Math.min(...told), Math.max(...told)];
+  if (was === "back") return now > (1.06 + 2 * air) * low ? { so: "again", told: [now] } : { so: was, told };
+  if (now < (0.95 - 1.2 * air) * high) return { so: "back", told: [now] };
+  const goesOn = told.length > 8 && now === high && now > 1.3 * told[0]!;
+  return goesOn ? { so: was === "away" ? "past" : "away", told: [now] } : { so: was, told };
 }
 
 /** How wide the last pictures show them. One picture without a star says nothing yet. */

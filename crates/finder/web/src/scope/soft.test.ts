@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { FinderFocus, LiveReport } from "../api";
 import { finderFocusView, type Facts } from "./guide";
-import { between, byConsole, byPicture, comesTo, measured, softest, unfit, UNTURNED, type Turned } from "./soft";
+import { between, byConsole, byPicture, measured, softest, unfit, UNTURNED, type Turned } from "./soft";
 
 /** A run in which the console finds nothing to measure. */
 const run = (edit: Partial<FinderFocus> = {}): FinderFocus =>
@@ -220,21 +220,23 @@ describe("the words", () => {
     expect((said["In focus"] ?? 0) / all).toBeLessThan(0.15);
   });
 
+  /** What is said one after the other as these widths come in. */
+  const heard = (...widths: number[]) => {
+    let turned = UNTURNED;
+    const words = widths.map((_, i) => {
+      const history = widths.slice(0, i + 1);
+      turned = byConsole(turned, run({ readings: i + 1, history, best: Math.min(...history) }));
+      const { title, line } = finderFocusView(facts(turned), run({ readings: i + 1, history }));
+      return (title === "Keep going" ? `${title}: ${line}` : title).replace(/[\d.]+ px/, "# px");
+    });
+    return words.filter((said, i) => said !== words[i - 1]);
+  };
+  const [inwards, past] = [
+    [9, 8, 7, 6, 5, 4, 3.4, 3.1, 3, 3],
+    [3.1, 3.3, 3.6, 4, 4.5, 5, 5.5],
+  ];
+
   it("ask for one turn once, on the way through the sharpest point and back to it", () => {
-    const heard = (...widths: number[]) => {
-      let turned = UNTURNED;
-      const words = widths.map((_, i) => {
-        const history = widths.slice(0, i + 1);
-        turned = byConsole(turned, run({ readings: i + 1, history, best: Math.min(...history) }));
-        const { title, line } = finderFocusView(facts(turned), run({ readings: i + 1, history }));
-        return (title === "Keep going" ? `${title}: ${line}` : title).replace(/[\d.]+ px/, "# px");
-      });
-      return words.filter((said, i) => said !== words[i - 1]);
-    };
-    const [inwards, past] = [
-      [9, 8, 7, 6, 5, 4, 3.4, 3.1, 3, 3],
-      [3.1, 3.3, 3.6, 4, 4.5, 5, 5.5],
-    ];
     const there = [
       "Turn the finder's focuser slowly",
       "Keep going: Getting smaller. Best so far # px.",
@@ -249,6 +251,27 @@ describe("the words", () => {
     ]);
     // Too quick a hand is past it once more before a frame has shown it.
     expect(heard(...inwards, ...past, 5.6, 5.2, 4.7, 4.3, 4.2, 4.9, 5.6, 6.3).at(-1)).toBe("Turn back again");
+  });
+
+  it("do not take back an order to turn, though a hand that turns in steps moves the limits it went by", () => {
+    const steps = [5.05, 4.33, 3.69, 3.2, 2.93, 2.94, 3.23, 3.73, 4.37].flatMap((v) => [v, v]);
+    expect(heard(...steps, 5.1).filter((said) => said.startsWith("Back to"))).toHaveLength(1);
+  });
+
+  it("ask once more where the star plainly goes on growing", () => {
+    const away = [6, 6.6, 7.2, 8, 8.8, 9.6, 10.5];
+    expect(heard(...inwards, ...past, ...away).slice(-2)).toEqual(["Back to # px", "Turn the other way"]);
+    expect(heard(...inwards, ...past, ...away, 9.4, 8.2, 7.2, 6).slice(-2)).toEqual([
+      "Turn the other way",
+      "Keep going: Slowly, back to # px.",
+    ]);
+    const further = [11.4, 12.5, 13.6, 15, 16.4, 18, 19.6, 21.5, 23.5];
+    expect(heard(...inwards, ...past, ...away, ...further).slice(-2)).toEqual(["Turn the other way", "Back to # px"]);
+    // Frames that miss the star say nothing of it.
+    const history = [...inwards, ...past];
+    let turned = byConsole(UNTURNED, run({ readings: 17, history, best: 3 }));
+    for (let i = 1; i <= 12; i += 1) turned = byConsole(turned, run({ readings: 17 + i, history: [...history, null] }));
+    expect(turned.told.length).toBeLessThan(3);
   });
 
   it("do not call it sharp on its way in, though the hand wavers", () => {
@@ -303,7 +326,7 @@ describe("the line of widths", () => {
       widths.map((v) => {
         const readings = turned.frames + 1;
         turned = byConsole(turned, run({ readings, history: [v], best: Math.min(turned.best, v) }));
-        return comesTo(turned, 1000);
+        return turned.so;
       });
     expect(goOn(home).at(-1)).toBe("there");
     expect(new Set(goOn(still))).toEqual(new Set(["there"]));
@@ -317,7 +340,7 @@ describe("the line of widths", () => {
     expect(byConsole(t, run({ since: 9, readings: 1, history: [4], best: 3.4 }), true).best).toBe(2.8);
     expect(byConsole(t, run({ since: 9, readings: 1, history: [4], best: 3.4 })).best).toBe(3.4);
     // Until the console has measured some of it, the pictures say which way is better, and nothing more.
-    expect(comesTo(UNTURNED, 1000)).toBeNull();
+    expect(byConsole(UNTURNED, run()).so).toBeNull();
   });
 
   it("keeps its beginning however long it takes", () => {
