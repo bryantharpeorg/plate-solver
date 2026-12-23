@@ -140,9 +140,11 @@ function mosaicView(
         ? "It's too low for the rest of tonight."
         : "The others on tonight's list leave no time for it."
       : fit === 0
-        ? `${gap}There isn't time for a whole panel tonight. Give each of them less.`
+        ? all > 1
+          ? "None of them fits tonight. Give each less time."
+          : "It doesn't fit tonight. Give it less time."
         : fit < all
-          ? `${gap}${fit} of the ${all}${begun ? " left" : ""} ${fit > 1 ? "fit" : "fits"} tonight. The rest can wait for another night.`
+          ? `${gap}${fit} of the ${all}${begun ? " left" : ""} ${fit > 1 ? "fit" : "fits"} tonight.${gap === "" ? " The rest can wait for another night." : ""}`
           : all === 1
             ? `${gap}The ${begun ? "last" : "other"} one is ${by}`
             : gap !== ""

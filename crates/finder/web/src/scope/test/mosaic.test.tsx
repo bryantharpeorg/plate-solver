@@ -174,8 +174,8 @@ describe("choosing a mosaic's panels", () => {
     history.replaceState(null, "", "/#mosaic/M42");
     await begin(evening(undefined, T + 6.5 * H));
     await waitFor(() => expect(line()).toMatch(/^[45] of the 9 fit tonight\. The rest can wait for another night\.$/));
-    for (let i = 0; i < 9 && !/^There/.test(line()!); i++) await tap("More time for each");
-    expect(line()).toBe("There isn't time for a whole panel tonight. Give each of them less.");
+    for (let i = 0; i < 9 && !/^None/.test(line()!); i++) await tap("More time for each");
+    expect(line()).toBe("None of them fits tonight. Give each less time.");
     await tap("Less time for each");
     expect(line()).toBe("1 of the 9 fits tonight. The rest can wait for another night.");
   });
