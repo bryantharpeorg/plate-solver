@@ -247,6 +247,8 @@ let gone: number | null = null;
 let over: number | null = null;
 /** This page finding the exposure. */
 let again: Promise<unknown> = Promise.resolve();
+/** Whether another page may have let go of it for a moment. It does that for a reason that this one sees too. */
+const elsewhere = () => gone != null || night.finderTurned.glare > 0 || night.finderTurned.blind > 0;
 
 /** What the console says of the finder's focuser, and the widths that are new in it. */
 function finderSays(finder: FinderFocus | null): Partial<Night> {
@@ -254,7 +256,7 @@ function finderSays(finder: FinderFocus | null): Partial<Night> {
   if (finder?.state === "running") {
     // It was stopped here just when another page had let go of it for a moment, and that one has begun it again.
     if (lately(over)) {
-      endFinder().catch(() => {});
+      end(over).catch(() => {});
       return {};
     }
     const goesOn = relit != null || lately(gone);
@@ -263,9 +265,8 @@ function finderSays(finder: FinderFocus | null): Partial<Night> {
   }
   // Let go for a moment only: that it has ended is no news then.
   if (relit != null) return {};
-  // Nor where another page has done that, which it does for a reason that this one sees too.
-  const why = gone != null || finderTurned.glare > 0 || finderTurned.blind > 0;
-  if (finderAid(night) && finder?.ended === "stopped" && why) {
+  // Nor where another page has done that.
+  if (finderAid(night) && finder?.ended === "stopped" && elsewhere()) {
     gone ??= Date.now();
     if (lately(gone)) return {};
   }
@@ -285,14 +286,18 @@ export async function beginFinder() {
 
 /** Whoever is done with it is done, also while the exposure is being found. */
 export async function endFinder() {
+  // Another page may be about to begin it again by itself. Where none is, whoever begins it after this is a person.
+  const unsure = night.relit != null || elsewhere();
   // What is on its way would get there last, and begin it again.
   setNight({ relit: null });
   await Promise.race([again, nap(2000)]);
-  await change(deleteFinderFocus, ({ focus }) => {
-    [gone, over] = [null, Date.now()];
+  await end(unsure ? Date.now() : null);
+}
+const end = (at: number | null) =>
+  change(deleteFinderFocus, ({ focus }) => {
+    [gone, over] = [null, at];
     return { finder: focus };
   });
-}
 
 /** One more of the finder's pictures has been read, with the width of its stars and how bright they are. */
 export function notePicture(picture: number, width: number | null, light?: number) {

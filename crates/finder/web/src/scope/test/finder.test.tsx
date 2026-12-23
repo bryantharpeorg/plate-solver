@@ -319,6 +319,21 @@ describe("the finder's focuser with a second device open", () => {
     expect(orders().filter((o) => o.startsWith("DELETE"))).toHaveLength(2);
   });
 
+  it.each([1000, 2000, 4000])("lets be what somebody begins there %i ms after Done here", async (ms) => {
+    const { sky, shows, elsewhere, orders, runs } = await focusing();
+    await shows(40);
+    Object.assign(sky, measured);
+    await pass(1500);
+    await poke(button("Done"));
+    await pass(ms);
+    elsewhere.begins();
+    await pass(6000);
+    expect(runs()).toBe(true);
+    expect(orders().filter((o) => o.startsWith("DELETE"))).toHaveLength(1);
+    // And this one follows it.
+    expect(figure()).toBe("8.1 pixels wide");
+  });
+
   it("joins in where it was begun there", async () => {
     const { at, sky, shows, elsewhere } = await focusing();
     await shows(40);
