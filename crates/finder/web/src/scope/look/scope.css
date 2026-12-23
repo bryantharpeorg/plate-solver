@@ -1736,6 +1736,24 @@ figure {
   [data-sheet="pair"] {
     --window: clamp(150px, calc(100dvh - 412px), 66dvh);
   }
+  [data-sheet="more"] {
+    --window: clamp(150px, calc(100dvh - 420px), 46dvh);
+  }
+  /* A mosaic's three lengths go under each other here. */
+  [data-sheet]:has(.sides) {
+    --window: clamp(170px, calc(100dvh - 399px), 70dvh);
+  }
+  .rows button {
+    gap: 4px;
+    font-size: 14.5px;
+  }
+  .others {
+    gap: 6px;
+  }
+  .others .quiet {
+    padding: 0 6px;
+    font-size: var(--note);
+  }
   .tabs {
     gap: 12px;
     font-size: var(--small);

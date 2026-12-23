@@ -1,7 +1,7 @@
 // A mosaic of one target: its panels on the star chart, each with the time it gets. A tap on one gives it less, or
 // leaves it out. From here it goes on tonight's list, like any other target.
 import type { ReactNode } from "react";
-import { listed, relist, takeOff } from "../actions";
+import { listed, relist } from "../actions";
 import type { Night } from "../console";
 import { camera, type View } from "../guide";
 import type { Slots } from "../look/Frame";
@@ -77,7 +77,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
     ),
     caption: (
       <span>
-        {count(panels(grid), "panel")}, {coverOf(grid)}
+        Mosaic of {count(panels(grid), "panel")}, {coverOf(grid)}
       </span>
     ),
     edge: flat,
@@ -93,11 +93,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
           change({ ...rest, own });
         }}
         aside={
-          on ? (
-            <button className="quiet" onClick={() => takeOff((w) => w.id === id)}>
-              Take it off the list
-            </button>
-          ) : (
+          !on && (
             <button className="quiet" onClick={() => visit("choose", sight.id)}>
               Just one frame
             </button>
@@ -115,7 +111,7 @@ export const coverOf = ({ columns, rows, step }: Grid) => `${apart(columns * ste
 export function squareOf(grid: Grid, i: number, { each = 0, subs }: Turn) {
   const less = grid.less[i];
   if (less === "out") return { words: "Out", as: "out" };
-  if (less === "done") return { words: "Done", as: "done" };
+  if (less === "done") return { words: "Done", short: "", as: "done" };
   if (subs != null) {
     const photos = Math.ceil(less === "half" ? subs / 2 : less === "stars" ? subs / 4 : subs);
     return { words: count(photos, "photo"), short: String(photos), as: less };
@@ -130,12 +126,12 @@ function mosaicView(
   { on, first, low }: { on: boolean; first: boolean; low: boolean },
 ): View {
   const named = sight.name !== "" && sight.name !== sight.id;
-  const title = named ? { title: sight.name, tag: `${sight.id} mosaic` } : { title: `${sight.id} mosaic` };
+  const title = named ? { title: sight.name, tag: sight.id } : { title: sight.id };
   const marks = Object.values(grid!.less);
   const all = panels(grid!);
   const out = marks.filter((less) => less === "out").length;
   // Left out, a corner is the first thing one sees missing.
-  const gap = out > 0 ? `${out > 1 ? `${out} left out` : "One left out"} can leave a gap in the picture. ` : "";
+  const gap = out > 0 ? `${out > 1 ? `${out} left out` : "One left out"} can leave a gap. ` : "";
   const which = marks.includes("done") ? `he ${all} left` : out > 0 ? `he other ${all}` : `he ${all}`;
   const done = `are done by ${clock(end ?? 0)}.`;
   const line =

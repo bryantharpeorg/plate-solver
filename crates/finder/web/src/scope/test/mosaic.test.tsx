@@ -126,10 +126,10 @@ async function chosen(edit?: (n: Recorded) => void) {
 describe("choosing a mosaic's panels", () => {
   it("is one row on a target's page, and begins with what the target takes", async () => {
     const { at } = await chosen();
-    expect(headline()).toBe("Orion Nebula M42 mosaic");
+    expect(headline()).toBe("Orion Nebula M42");
     expect(screen.getAllByRole("button", { name: /^Panel \d,/ })).toHaveLength(9);
     expect(line()).toMatch(/^All 9 are done by \d+:\d\d\s[AP]M\. Tap one to give it less time, or to leave it out\.$/);
-    expect(screen.getByText("9 panels, 57′ × 57′")).toBeTruthy();
+    expect(screen.getByText("Mosaic of 9 panels, 57′ × 57′")).toBeTruthy();
     // Only looked at so far.
     expect(at.told).toEqual([]);
   });
@@ -145,8 +145,8 @@ describe("choosing a mosaic's panels", () => {
     expect(seen).toEqual([expect.stringMatching(/min$/), expect.stringMatching(/min$/), "Out", all]);
     expect(parseInt(seen[0]!)).toBe(parseInt(all) / 2);
     for (let i = 0; i < 3; i += 1) await press(panel(1));
-    expect(line()).toMatch(/^One left out can leave a gap in the picture\. The other 8 are done by /);
-    expect(screen.getByText("8 panels, 57′ × 57′")).toBeTruthy();
+    expect(line()).toMatch(/^One left out can leave a gap\. The other 8 are done by /);
+    expect(screen.getByText("Mosaic of 8 panels, 57′ × 57′")).toBeTruthy();
   });
 
   it("takes more or fewer of them, no more than a night's list holds", async () => {
@@ -221,7 +221,7 @@ describe("a mosaic on tonight's list", () => {
     await press(button(/^Less time for M42/));
     await waitFor(() => expect(each()).toBeLessThan(before));
     await tap("Change the panels");
-    expect(headline()).toBe("Orion Nebula M42 mosaic");
+    expect(headline()).toBe("Orion Nebula M42");
     expect(gets(1)).toBe("Out");
     await press(panel(1));
     await tap("Tonight's list");

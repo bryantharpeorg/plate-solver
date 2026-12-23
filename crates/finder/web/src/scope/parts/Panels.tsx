@@ -57,6 +57,9 @@ export function Panels({
 }) {
   const at = gridOn(box, floor, grid, sight, beside);
   const side = grid.step * at.scale;
+  const squares = numbers(grid).map((i) => ({ i, ...square(i) }));
+  // All of them in one manner: "20 min" beside "90" would be two units.
+  const roomy = squares.every(({ words }) => side >= words.length * 8 + 4);
   return (
     <>
       <StarsAt
@@ -78,9 +81,8 @@ export function Panels({
           gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
         }}
       >
-        {numbers(grid).map((i) => {
-          const { words, short = words, as } = square(i);
-          const text = side >= 48 ? words : side >= 26 ? short : "";
+        {squares.map(({ i, words, short = words, as }) => {
+          const text = roomy ? words : side >= 26 ? short : "";
           return onTap == null ? (
             <span key={i} data-as={as}>
               {text}
