@@ -158,20 +158,29 @@ export const settling = (f: Parameters<typeof matches>[0], run: Run) =>
 /**
  * What the line of widths comes to, once the console has measured some of it. A frame of the finder's may have only
  * five stars to go by, and then its width swings by a tenth from one to the next. So this goes by the whole line, and
- * by the rules of the camera's own focuser: the way it goes, if that was plain a moment ago; `past` the sharpest
- * point; or `there`, back at it. How near that is hangs on the air, so what was said once holds until it is well out.
+ * by the rules of the camera's own focuser: the way it goes, if that was plain a moment ago; `came`, down to the
+ * sharpest so far; `past` that; on its way `back`; past it `again`; or `there`. How near that is hangs on the air, so
+ * what was said once holds until it is well out.
+ *
+ * Whoever does just what the page says turns round each time it says so, and cannot know that two different words mean
+ * the same turn. So a star that has come down to its best and grows is no reason to turn yet: soon it is `past` it.
  */
-export function comesTo({ all, there }: Turned, cadence_ms: number): Way | "past" | "there" | null {
+export function comesTo(
+  { all, there }: Turned,
+  cadence_ms: number,
+): Way | "came" | "past" | "back" | "again" | "there" | null {
   const air = Math.max(swing(all), swing(all, 120));
   const shown = evened(all, air > 0.03 ? 5 : 3);
   const best = narrowest({}, shown);
   if (best == null) return null;
-  const { past, home, out } = course(shown, all, best, air);
+  const { came, past, back, home, again, out } = course(shown, all, best, air);
   const { way, ago } = heading(all);
   const deeper = way === "smaller" && ago < 1 && shown.at(-1)! < 0.96 * (narrowest({}, shown.slice(0, -5)) ?? 0);
   if ((home || (there && !out)) && !deeper) return "there";
-  if (past) return "past";
-  return (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4) ? way : null;
+  if (past) return again ? "again" : back ? "back" : "past";
+  const lately = (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
+  if (came && !(way === "smaller" && lately)) return "came";
+  return lately ? way : null;
 }
 
 /** How wide the last pictures show them. One picture without a star says nothing yet. */

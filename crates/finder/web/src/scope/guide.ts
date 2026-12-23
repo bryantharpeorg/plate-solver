@@ -932,8 +932,11 @@ export function finderFocusView(
   if (width == null) return farOut(f, matches(f, aid) ? done : null, stopIt);
   const least = px(bestOf(turned, aid, width));
   const say = (title: string, line: string): View => ({ title, line, tone: "plain", main: done, more: [] });
+  if (so === "again") return say("Turn back again", `Past ${least} once more. A little slower.`);
   if (so === "past") return say(`Back to ${least}`, "You've gone past the sharpest point.");
+  if (so === "back") return say("Keep going", `Slowly, back to ${least}.`);
   if (so === "smaller") return say("Keep going", `Getting smaller. Best so far ${least}.`);
+  if (so === "came") return say("Keep going", "Slowly, until it starts to grow again.");
   if (so === "bigger") return say("Turn the other way", `It's getting bigger. Best so far ${least}.`);
   return say("Turn the finder's focuser slowly", `Best so far ${least}.`);
 }

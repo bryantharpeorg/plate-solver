@@ -44,7 +44,10 @@ function dice(seed: number) {
 /** The width of this lens's stars when they are as small as it makes them. */
 const SHARPEST = 2.9;
 
-/** A hand that starts so far `at` one side, and turns as it is told a second after it is. Without a `way` it rests. */
+/**
+ * A hand that starts so far `at` one side, and turns as it is told a second after it is. Without a `way` it rests. It
+ * cannot know which side it is on, so it turns round whenever it is told anything new that says so.
+ */
 function turning(o: {
   cadence_ms: number;
   swing: number;
@@ -53,7 +56,7 @@ function turning(o: {
   way: number;
   roll: () => number;
 }) {
-  let [at, way, turned, title] = [o.at, o.way, UNTURNED, ""];
+  let [at, way, turned, title, order] = [o.at, o.way, UNTURNED, "", ""];
   const [s, titles, heard, medians] = [o.cadence_ms / 1000, [] as string[], [] as [number, string][], [] as number[]];
   let history: (number | null)[] = [];
   const width = () => SHARPEST * Math.hypot(1, at / 1.2);
@@ -72,14 +75,16 @@ function turning(o: {
     // The page asks every 0.7 seconds.
     if (s > 0.7 || i % 3 === 0) {
       turned = byConsole(turned, aid);
-      const now = finderFocusView(facts(byPicture(turned, i, null, 14, true), { matched: 100 }), aid).title;
-      if (now !== title) heard.push([i * s + 1, now]);
-      title = now;
+      title = finderFocusView(facts(byPicture(turned, i, null, 14, true), { matched: 100 }), aid).title;
       titles.push(title);
+      // Another number in it is no other order.
+      const now = title.replace(/[\d.]+/, "#");
+      if (now !== order) heard.push([i * s + 1, now]);
+      order = now;
     }
     while (heard[0] != null && heard[0][0] <= i * s) {
       const [, told] = heard.shift()!;
-      if (told === "Turn the other way" || (told.startsWith("Back to") && way * at > 0)) way = -way;
+      if (/^(Turn the other way|Back to|Turn back again)/.test(told)) way = -way;
     }
     still = title === "In focus" ? still + s : 0;
     if (still === 0 && title !== "Hold still") at += way * Math.max(0.12, 0.06 * Math.abs(at)) * s;
@@ -213,6 +218,37 @@ describe("the words", () => {
     const all = Object.values(said).reduce((a, b) => a + b, 0);
     expect((said["Turn the other way"] ?? 0) / all).toBeLessThan(0.08);
     expect((said["In focus"] ?? 0) / all).toBeLessThan(0.15);
+  });
+
+  it("ask for one turn once, on the way through the sharpest point and back to it", () => {
+    const heard = (...widths: number[]) => {
+      let turned = UNTURNED;
+      const words = widths.map((_, i) => {
+        const history = widths.slice(0, i + 1);
+        turned = byConsole(turned, run({ readings: i + 1, history, best: Math.min(...history) }));
+        const { title, line } = finderFocusView(facts(turned), run({ readings: i + 1, history }));
+        return (title === "Keep going" ? `${title}: ${line}` : title).replace(/[\d.]+ px/, "# px");
+      });
+      return words.filter((said, i) => said !== words[i - 1]);
+    };
+    const [inwards, past] = [
+      [9, 8, 7, 6, 5, 4, 3.4, 3.1, 3, 3],
+      [3.1, 3.3, 3.6, 4, 4.5, 5, 5.5],
+    ];
+    const there = [
+      "Turn the finder's focuser slowly",
+      "Keep going: Getting smaller. Best so far # px.",
+      "Keep going: Slowly, until it starts to grow again.",
+    ];
+    expect(heard(...inwards, ...past)).toEqual([...there, "Back to # px"]);
+    expect(heard(...inwards, ...past, 5.6, 5.2, 4.7, 4.3, 3.8, 3.3, 3, 3, 3)).toEqual([
+      ...there,
+      "Back to # px",
+      "Keep going: Slowly, back to # px.",
+      "In focus",
+    ]);
+    // Too quick a hand is past it once more before a frame has shown it.
+    expect(heard(...inwards, ...past, 5.6, 5.2, 4.7, 4.3, 4.2, 4.9, 5.6, 6.3).at(-1)).toBe("Turn back again");
   });
 
   it("do not call it sharp on its way in, though the hand wavers", () => {
