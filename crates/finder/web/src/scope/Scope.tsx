@@ -32,7 +32,7 @@ import { Frame, type Slots } from "./look/Frame";
 import { useShade } from "./look/ground";
 import { Icon } from "./look/icons";
 import { siteOf } from "./parts/hill";
-import { covering, Over } from "./parts/Over";
+import { lying, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
 import { begin, hasBegun, usePlace, visit, type Place } from "./place";
 import { recordingNews } from "./recording";
@@ -47,7 +47,7 @@ import { moveSlots } from "./stages/Move";
 import { nightSlots } from "./stages/Night";
 import { shootSlots } from "./stages/Shoot";
 import { startSlots } from "./stages/Start";
-import { setUi, useUi, type Ui } from "./ui";
+import { open, setUi, useUi, type Ui } from "./ui";
 import { clock } from "./words";
 
 const HERE: Record<Stage, Stop["id"]> = {
@@ -163,7 +163,7 @@ function goingOn(n: Night, stage: Stage): string | null {
 
 /** Go to what the line above the sheet is about. */
 function leave(to: Stage | "recording" | null) {
-  if (to === "recording") setUi({ over: to });
+  if (to === "recording") open(to);
   else if (to === "darks") toDarks();
   else visit(to);
 }
@@ -276,8 +276,8 @@ export function Scope() {
         road={road(n, stage)}
         here={HERE[stage]}
         clock={clock(n.now)}
-        covered={covering(n, ui.over, question) != null}
-        onMore={() => setUi({ over: "menu" })}
+        covered={question != null || lying(n, ui.over).length > 0}
+        onMore={() => open("menu")}
         banner={
           (away != null || waiting.length > 0) && (
             <div className="away">

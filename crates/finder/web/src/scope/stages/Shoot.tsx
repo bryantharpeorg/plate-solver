@@ -38,7 +38,7 @@ import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
-import { setUi, type Ui } from "../ui";
+import { open, setUi, type Ui } from "../ui";
 import { clock, count, sentence, span } from "../words";
 import { asChoice, asked, frameOf, highest, lasting, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
@@ -407,7 +407,7 @@ function growing(n: Night, waiting: Waiting): Slots {
             {light(n) === LIGHTS[0] ? "Darker" : "Brighter"}
           </button>
         )}
-        <button className="quiet" onClick={() => setUi({ over: "picture" })}>
+        <button className="quiet" onClick={() => open("picture")}>
           Look closer
         </button>
         {over && <SavePicture n={n} />}

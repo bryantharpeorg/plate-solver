@@ -8,6 +8,9 @@ import type { Tonight } from "./sky/tonight";
 
 export type Filter = "All" | "Nebulae" | "Galaxies" | "Clusters";
 
+/** What can lie over the page. */
+export type Lying = "menu" | "camera" | "place" | "recording" | "picture";
+
 export interface Ui {
   /** The target on show in the list, or null for tonight's best. */
   picked: string | null;
@@ -27,8 +30,8 @@ export interface Ui {
   big: boolean;
   /** The list has been scrolled, so the sheet has come up to give it room. */
   raised: boolean;
-  /** What lies over the page. */
-  over: "menu" | "camera" | "place" | "recording" | "picture" | null;
+  /** What lies over the page: what was opened first, what was opened from there, and so on. The last is on top. */
+  over: readonly Lying[];
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
@@ -85,7 +88,7 @@ let ui: Ui = {
   site: { lat: "", lon: "" },
   big: false,
   raised: false,
-  over: null,
+  over: [],
   keep: kept("keep", true),
   several: null,
   mosaic: null,
@@ -122,3 +125,10 @@ export function setUi(change: Partial<Ui>) {
       }
   for (const watcher of watchers) watcher();
 }
+
+/** Open something over the page, or over what lies there already. */
+export const open = (what: Lying) => setUi({ over: [...ui.over, what] });
+/** One level back. */
+export const back = () => setUi({ over: ui.over.slice(0, -1) });
+/** All the way back, to the night. */
+export const close = () => setUi({ over: [] });

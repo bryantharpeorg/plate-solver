@@ -32,7 +32,7 @@ import { altAz, nightOf } from "../sky/astro";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
 import { tonight } from "../sky/tonight";
-import { getUi, setUi, type Filter, type Ui } from "../ui";
+import { getUi, open, setUi, type Filter, type Ui } from "../ui";
 import { clock, count, LOCALE } from "../words";
 import { mosaicOf } from "./Mosaic";
 
@@ -582,7 +582,7 @@ export function EachPhoto({ n }: { n: Night }) {
   const set = taking(n);
   return (
     // Nothing can be changed about it while darks or flats are taken.
-    <button disabled={set != null} onClick={() => setUi({ over: "camera" })}>
+    <button disabled={set != null} onClick={() => open("camera")}>
       Each photo
       <span>
         {exposure_ms != null

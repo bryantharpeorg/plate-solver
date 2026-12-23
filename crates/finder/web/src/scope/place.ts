@@ -43,6 +43,8 @@ const write = (p: Place) =>
   p.stage == null ? "" : `#${p.stage}${p.target != null ? `/${encodeURIComponent(p.target)}` : ""}`;
 
 let place = read(location.hash);
+/** The place as the address has it. While something lies over the page, that can be the one before. */
+let noted = place;
 const watchers = new Set<() => void>();
 const show = (p: Place) => {
   place = p;
@@ -59,28 +61,15 @@ export const usePlace = () =>
   );
 export const getPlace = () => place;
 
-/** Put a place in the address, as a new step for the back button or in place of the last one. */
-function note(to: Place, step: boolean) {
-  const url = write(to) || location.pathname + location.search;
-  try {
-    if (step && stacked() === 0) history.pushState(to, "", url);
-    else history.replaceState(to, "", url);
-  } catch {
-    // A file opened from disk may refuse; the page still moves.
-  }
-}
-
 /** How far in a place is: following the night, one of its steps, or something opened from there, and from that. */
 const depth = ({ stage, target }: Place) =>
   stage == null ? 0 : stage === "mosaic" ? 3 : target != null || ["add", "night", "darks"].includes(stage) ? 2 : 1;
 
 /** Go somewhere. Going further in adds a step for the back button; anything else replaces the last one. */
 export function visit(stage: Stage | null, target: string | null = null) {
-  const to = { stage, target };
-  const step = depth(to) > depth(place);
-  if (leaving) next = () => note(to, step);
-  else note(to, step);
-  show(to);
+  place = { stage, target };
+  even();
+  show(place);
 }
 
 /**
@@ -88,37 +77,61 @@ export function visit(stage: Stage | null, target: string | null = null) {
  * and nothing more. The last one is on top.
  */
 const lids: (() => void)[] = [];
-/** How many lie there at the step the browser is at. */
-const stacked = () => (history.state as { lid?: number } | null)?.lid ?? 0;
-/** The browser is on its way back from a step that has gone, and what to note down once it is there. */
-let leaving = false;
-let next: (() => void) | null = null;
 
 /** Something now lies over the page; `off` takes it away. Call what this gives back once it is gone. */
 export function lay(off: () => void): () => void {
-  const own = lids.length + 1;
-  try {
-    history.pushState({ lid: own }, "", location.href);
-  } catch {
-    return () => {};
-  }
   lids.push(off);
+  soon();
   return () => {
     lids.splice(lids.indexOf(off), 1);
-    // Unless the page has gone on from there, the step that was for this goes with it.
-    if (stacked() !== own) return;
-    leaving = true;
-    history.back();
+    soon();
   };
+}
+
+/** For how many of them the browser has a step, at the one it is at. */
+const stacked = () => (history.state as { lid?: number } | null)?.lid ?? 0;
+/** The browser is on its way back over steps that are no longer needed. */
+let leaving = false;
+
+/** Make the browser's steps what they should be: the place, and one more for each thing that lies over it. */
+function even() {
+  // This is called again once the browser is there.
+  if (leaving) return;
+  const spare = stacked() - lids.length;
+  if (spare > 0) {
+    leaving = true;
+    return history.go(-spare);
+  }
+  try {
+    if (stacked() === 0 && place !== noted) {
+      const url = write(place) || location.pathname + location.search;
+      if (depth(place) > depth(noted)) history.pushState(place, "", url);
+      else history.replaceState(place, "", url);
+      noted = place;
+    }
+    for (let lid = stacked() + 1; lid <= lids.length; lid += 1) history.pushState({ lid }, "", location.href);
+  } catch {
+    // A file opened from disk may refuse; the page still moves.
+  }
+}
+
+/** The same once everything that comes and goes at one press has done so: one thing may take the place of another. */
+let asked = false;
+function soon() {
+  if (asked) return;
+  asked = true;
+  queueMicrotask(() => {
+    asked = false;
+    even();
+  });
 }
 
 window.addEventListener("popstate", () => {
   if (leaving) {
     leaving = false;
-    next?.();
-    next = null;
-  } else if (lids.length > 0) lids.at(-1)!();
-  else show(read(location.hash));
+    even();
+  } else if (lids.length > stacked()) for (const off of lids.slice(stacked()).reverse()) off();
+  else show((noted = read(location.hash)));
 });
 
 // ---------------------------------------------------------------- tonight has begun
