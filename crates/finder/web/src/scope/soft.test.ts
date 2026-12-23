@@ -55,22 +55,27 @@ function turning(o: {
   at: number;
   way: number;
   roll: () => number;
+  /** How many times as fast as somebody who takes care. */
+  fast?: number;
 }) {
   let [at, way, turned, title, order] = [o.at, o.way, UNTURNED, "", ""];
-  const [s, titles, heard, medians] = [o.cadence_ms / 1000, [] as string[], [] as [number, string][], [] as number[]];
+  const [s, titles, heard, settled] = [o.cadence_ms / 1000, [] as string[], [] as [number, string][], [] as number[]];
+  let held: number[] = [];
   let history: (number | null)[] = [];
   const width = () => SHARPEST * Math.hypot(1, at / 1.2);
   for (let i = 1, still = 0; i * s < 180 && still < 3; i += 1) {
     const luck = Math.sqrt(-2 * Math.log(o.roll())) * Math.cos(2 * Math.PI * o.roll());
     history = [...history, o.roll() < o.missed ? null : width() * Math.exp(o.swing * luck)].slice(-120);
-    const last = history.filter((v) => v != null).slice(-3);
-    medians.push(last.length === 3 ? last.sort((a, b) => a - b)[1]! : Infinity);
-    const best = Math.min(...medians);
+    // The console settles on a width once three frames in a row are within 15 percent, and begins again where not.
+    const [now, mid] = [history.at(-1), [...held].sort((a, b) => a - b)[held.length >> 1]];
+    if (now != null) held = mid != null && Math.abs(now / mid - 1) > 0.15 ? [] : [...held, now].slice(-3);
+    if (held.length === 3) settled.push([...held].sort((a, b) => a - b)[1]!);
     const aid = run({
       readings: i,
       cadence_ms: o.cadence_ms,
       history,
-      ...(best < Infinity && { best, median: { value: medians.at(-1)!, readings: 3 } }),
+      ...(settled.length > 0 && { best: Math.min(...settled) }),
+      ...(held.length > 0 && { median: { value: held.at(-1)!, readings: held.length } }),
     });
     // The page asks every 0.7 seconds.
     if (s > 0.7 || i % 3 === 0) {
@@ -78,16 +83,16 @@ function turning(o: {
       title = finderFocusView(facts(byPicture(turned, i, null, 14, true), { matched: 100 }), aid).title;
       titles.push(title);
       // Another number in it is no other order.
-      const now = title.replace(/[\d.]+/, "#");
-      if (now !== order) heard.push([i * s + 1, now]);
-      order = now;
+      const said = title.replace(/[\d.]+/, "#");
+      if (said !== order) heard.push([i * s + 1, said]);
+      order = said;
     }
     while (heard[0] != null && heard[0][0] <= i * s) {
       const [, told] = heard.shift()!;
       if (/^(Turn the other way|Back to|Turn back again)/.test(told)) way = -way;
     }
     still = title === "In focus" ? still + s : 0;
-    if (still === 0 && title !== "Hold still") at += way * Math.max(0.12, 0.06 * Math.abs(at)) * s;
+    if (still === 0 && title !== "Hold still") at += way * (o.fast ?? 1) * Math.max(0.12, 0.06 * Math.abs(at)) * s;
   }
   return { title, titles, width: width() };
 }
@@ -168,6 +173,15 @@ describe("the words", () => {
       title: "Keep going",
       line: "Getting smaller. Best so far 8.4 px.",
     });
+    // Whoever turns so fast that the console settles on no best may be through and out again meanwhile.
+    const fast = [9.6, 7.4, 5.7, 4.4, 3.4, 3, 3.4, 4.4, 5.7, 7.4];
+    let turned = f.finderTurned!;
+    const said = fast.map((_, i) => {
+      const aid = run({ readings: 21 + i, history: fast.slice(0, i + 1) });
+      turned = byConsole(turned, aid);
+      return finderFocusView({ ...f, finderTurned: turned }, aid).title;
+    });
+    expect([said[0], said[5], said.at(-1)]).toEqual(["Keep going", "Keep going", "Back to 3.4 px"]);
   });
 
   it("lead on to where it is as sharp as it gets, in steady air and in bad", () => {
@@ -184,6 +198,21 @@ describe("the words", () => {
       }
       expect(reached.length, `${cadence_ms} ms`).toBeGreaterThan(20);
       expect(reached.filter((w) => w < 1.3).length / reached.length, `${cadence_ms} ms`).toBeGreaterThan(0.9);
+    }
+  });
+
+  it("lead on somebody who turns so fast that the console never settles", () => {
+    for (const [cadence_ms, swing, missed] of [
+      [1000, 0.03, 0.05],
+      [1720, 0.09, 0.27],
+    ] as const) {
+      const [roll, reached] = [dice(23), [] as number[]];
+      for (let i = 0; i < 24; i += 1) {
+        const at = [3, 5, 7][i % 3]!;
+        const hand = turning({ cadence_ms, swing, missed, at, way: i % 2 ? 1 : -1, roll, fast: 4 });
+        if (hand.title === "In focus") reached.push(hand.width / SHARPEST);
+      }
+      expect(reached.length, `${cadence_ms} ms`).toBeGreaterThan(20);
     }
   });
 

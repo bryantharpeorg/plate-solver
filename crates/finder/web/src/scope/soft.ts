@@ -25,7 +25,7 @@ export interface Turned {
   all: number[];
   /** How many of those at its end are the console's own. */
   own: number;
-  /** The best of the console's own, each the middle of three frames. */
+  /** The best of those, each the middle of three frames. */
   best: number;
   /** What all of them come to. */
   so: So;
@@ -86,18 +86,22 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
   const fresh = same ? Math.min(history.length, frames - was.frames) : history.length;
   const good = (last?.stars ?? 0) >= 5;
   const more = bySecond(history.slice(history.length - fresh), cadence_ms);
+  const all = longer(before.all, more);
+  const own = Math.min(all.length, before.own + more.length);
+  // The console calls no width its best before three frames agree on it, and while a hand keeps turning they never do.
+  const best = aid.best ?? narrowest({}, evened(all.slice(all.length - own))) ?? Infinity;
   const turned = {
     ...before,
     since,
     frames,
-    all: longer(before.all, more),
-    own: before.own + more.length,
-    best: Math.min(before.best, aid.best ?? Infinity),
+    all,
+    own,
+    best: Math.min(before.best, best),
     glare: !good && (last?.detected ?? 0) > 40 ? before.glare + 1 : 0,
     blind: good ? 0 : before.blind,
     tries: good ? 0 : before.tries + (again && !same ? 1 : 0),
   };
-  // Until the console has a best of its own the page says none of this, and what it did not say nobody was told.
+  // Until there is a best the page says none of this, and what it did not say nobody was told.
   return more.length > 0 && turned.best < Infinity ? { ...turned, ...comesTo(turned, cadence_ms) } : turned;
 }
 
