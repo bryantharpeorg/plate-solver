@@ -486,6 +486,10 @@ describe("when they come to nothing", () => {
 
   it("waits for the cold where that was the reason", () => {
     const error = "the sensor is at -8.4 °C, not yet at its set temperature -10.0 °C";
+    // By now it is cold enough.
+    expect(say(during(setOf("dark", "failed", { error })), "dark")[1]).toBe(
+      "It was at −8.4 °C and has to stay within a degree of −10 °C.",
+    );
     const f = during(setOf("dark", "failed", { error }), [], (v) => (v.status!.temp_c = -8.4));
     expect(say(f, "dark")).toEqual([
       "No darks for 12.5 s photos",

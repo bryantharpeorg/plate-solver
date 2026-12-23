@@ -323,7 +323,7 @@ describe("taking flats", () => {
     await tap("Take flats");
     await step({ state: "needs_darks", taken: 20 });
     await tap("Choose");
-    await waitFor(() => expect(away()?.textContent).toBe("The flats still need their darks"));
+    await waitFor(() => expect(away()?.textContent).toBe("The flats need their darks"));
     await press(away()!);
     await tap("Drop these flats");
     expect(orders()).toHaveLength(1);

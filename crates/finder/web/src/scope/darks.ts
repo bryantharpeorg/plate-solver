@@ -238,8 +238,10 @@ function takingView(f: Facts, set: CalibrationSet): View {
 }
 
 const LEAK = "Light is getting in";
+/** −8.4 for "-8.4", −10 for "-10.0". */
+const tidied = (t: string) => String(Number(t)).replace("-", "−");
 
-/** Why a set came to nothing, and what to do with your hands. */
+/** Why a set came to nothing, and what to do with your hands. $1 and $2 are the temperatures it names. */
 const TROUBLE: [reason: RegExp, title: string, line: string][] = [
   [/is not covered/, "The telescope isn't covered", "Put the cover on, then try again."],
   [
@@ -247,7 +249,11 @@ const TROUBLE: [reason: RegExp, title: string, line: string][] = [
     LEAK,
     "Check the cover, and any lamp nearby. If it sits tight, this is the camera's own glow, and you can take them anyway.",
   ],
-  [/not yet at its set temperature/, "The camera wasn't cold enough", "It has to be as cold as it is set to be."],
+  [
+    /at (-?[\d.]+) °C, not yet at its set temperature (-?[\d.]+)/,
+    "The camera wasn't cold enough",
+    "It was at $1 °C and has to stay within a degree of $2 °C.",
+  ],
   [/settings changed/, "The camera's settings changed", "All of them have to be taken alike. Try again."],
   [/too dim/, "Not enough light", "Point it at a brighter part of the sky, or turn the panel up."],
   [/too bright/, "Too much light", "Put another cloth over the tube, or turn the panel down."],
@@ -255,8 +261,10 @@ const TROUBLE: [reason: RegExp, title: string, line: string][] = [
 ];
 
 const troubled = (set: CalibrationSet): { title: string; line: string } => {
-  const known = TROUBLE.find(([reason]) => reason.test(set.error ?? ""));
-  if (known != null) return { title: known[1], line: known[2] };
+  for (const [reason, title, line] of TROUBLE) {
+    const told = reason.exec(set.error ?? "");
+    if (told != null) return { title, line: line.replace(/\$(\d)/g, (_, i: string) => tidied(told[Number(i)]!)) };
+  }
   const title = set.kind === "dark" ? "The darks came to nothing" : "The flats came to nothing";
   return { title, line: sentence(set.error ?? "The camera did not answer") };
 };

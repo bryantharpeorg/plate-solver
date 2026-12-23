@@ -127,7 +127,7 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: str
   if (set != null) return { words: takingWords(set), to: "darks" };
   // Whoever has gone on to something else has made up their mind about them.
   if (busy(n)) return null;
-  if (halfDone(n) != null) return { words: "The flats still need their darks", to: "darks" };
+  if (halfDone(n) != null) return { words: "The flats need their darks", to: "darks" };
   return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
 }
 
