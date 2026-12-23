@@ -3,9 +3,11 @@ import type { ImagingRun } from "../api";
 import {
   after,
   alignView,
+  cutOff,
   finderFocusView,
   focusView,
   gear,
+  justEnded,
   lead,
   linedUp,
   lookView,
@@ -23,6 +25,7 @@ import {
   type Facts,
   type View,
   planOver,
+  runName,
 } from "./guide";
 import { tonightsRows } from "./several";
 import nights from "./test/nights.json";
@@ -1115,6 +1118,179 @@ describe("a night plan", () => {
       });
     expect(shootView(now([item("M42"), item("M81")])).title).toMatch(/^M42, \d+ (s|min) left$/);
     expect(shootView(now([item("M42")])).title).toMatch(/^\d+ (s|min) left$/);
+  });
+
+  /** A mosaic of two and its target by itself as well, each of them with twenty minutes to come. */
+  const both = (current: number | null, change: (f: Facts) => void = () => {}) => {
+    const request = {
+      target: "M42",
+      mosaic: { columns: 3, rows: 1, step_arcmin: 19, leave_out: [3] },
+      duration_s: 1200,
+    };
+    const mosaics = [{ name: "M42", columns: 3, rows: 1, step_arcmin: 19, panels: [0, 1, null], request }];
+    const items = [
+      { ...item("M42 19' E"), panel: { mosaic: 0, number: 1 } },
+      { ...item("M42"), panel: { mosaic: 0, number: 2 } },
+      item("M42"),
+    ];
+    const expected = [1, 0, 2].map((item) => ({ item, start: 0, stacking_from: 0, end: 0, until: "share" }));
+    return (state: string, name: string, more: Partial<ImagingRun> = {}) =>
+      facts(state === "ended" ? "runEnded" : "runStacking", (f) => {
+        Object.assign(f.imaging!.run!, { by: "plan", id: "r", target: { id: name, name }, ...more });
+        f.session!.target = null;
+        f.plan = plan("running", { items, mosaics, expected, current: current == null ? null : { item: current } });
+        change(f);
+      });
+  };
+  const called = (f: Facts) => runName(f, f.imaging!.run!);
+
+  it("knows the middle panel of a mosaic from its target, which has the same name", () => {
+    expect(called(both(1)("on", "M42"))).toBe("M42, panel 1 of 2");
+    expect(called(both(2)("on", "M42"))).toBe("M42");
+    // Of one that is over the plan has noted down whose it was, and it may be at another one by now.
+    const saved = (at: number) => (f: Facts) => void Object.assign(f.plan!.items[at]!, { saved_runs: ["r"] });
+    expect(called(both(2, saved(1))("ended", "M42"))).toBe("M42, panel 1 of 2");
+    expect(called(both(1, saved(2))("ended", "M42"))).toBe("M42");
+  });
+
+  it("goes on to the next panel, and not to another target, while the mosaic is not done", () => {
+    const title = (at: number | null, name: string, change?: (f: Facts) => void) =>
+      shootView(both(at, change)("ended", name)).title;
+    expect(title(1, "M42")).toBe("Going on to the next panel");
+    // The plan has counted that one, and is at the next.
+    const counted = (f: Facts) => void Object.assign(f.plan!.items[1]!, { done: true, saved_runs: ["r"] });
+    expect(title(0, "M42", counted)).toBe("Going on to M42, panel 2 of 2");
+    // After the last of them comes another target.
+    const last = (f: Facts) => void (f.plan!.expected = f.plan!.expected.slice(1));
+    expect(title(0, "M42 19' E", last)).toBe("Going on to the next target");
+  });
+
+  it("calls a place that is on the list by itself what it is called there", () => {
+    const on = (list: string[]) => {
+      const f = both(null)("ended", "NGC 281 19' W 9.5' N");
+      f.plan = plan("running", { items: list.map((name) => item(name)), expected: [] });
+      return called(f);
+    };
+    expect(on(["NGC 281 19' W 9.5' N"])).toBe("NGC 281 19' W 9.5' N");
+    // Of a panel whose list is gone only its own name is left to go by.
+    expect(on(["M81"])).toBe("NGC 281");
+  });
+
+  it("names a panel that is on the list no more by its mosaic, which still is", () => {
+    const f = both(null)("ended", "M42 19' W");
+    expect(called(f)).toBe("One panel of M42");
+    // It belongs to its mosaic: nobody is offered another one like it by itself.
+    f.plan!.state = "ended";
+    Object.assign(f.plan!, { ended: { reason: "stopped", at: f.now - 86_400, message: "", rested: true } });
+    f.imaging!.run!.started_at = f.now - 600;
+    const { title, main, more } = shootView(f);
+    expect(title).toMatch(/^One panel of M42/);
+    expect([main, ...more].map((a) => a?.label)).not.toContain("Shoot again");
+  });
+
+  it("says of a panel that a power cut ended what it is one of", () => {
+    const name = (folder: string) =>
+      cutOff(
+        facts("runEnded", (f) => {
+          f.imaging!.run = null as never;
+          const at = new Date((f.now - 600) * 1000).toISOString().slice(0, 19).replaceAll(":", "-");
+          f.imaging!.unfinished_run = `runs/${at}Z-${folder}`;
+        }),
+      );
+    // In a folder's name every mark is a hyphen.
+    expect(["NGC-281", "HD-5-W"].map(name)).toEqual(["NGC 281", "HD 5 W"]);
+    for (const beside of ["19--W-9-5--N", "9-5--E", "19--S"])
+      expect(name(`NGC-281-${beside}`)).toBe("One panel of NGC 281");
+  });
+
+  /** One of the night's photographs, asked for so many minutes, that the console expects to end in so many. */
+  const cut = (until: string, asked: number, left: number, change: (f: Facts) => void = () => {}) =>
+    facts("runStacking", (f) => {
+      const run = f.imaging!.run!;
+      const since = f.now - 600;
+      Object.assign(run, { by: "plan", stacking_since: since, limit_at: since + asked * 60 });
+      run.settings = { subs: null, duration_s: asked * 60, keep_subs: true };
+      const expected = [{ item: 0, start: since - 240, stacking_from: since, end: f.now + left * 60, until }];
+      f.plan = plan("running", { items: [item("M42")], current: { item: 0 }, expected });
+      change(f);
+    });
+
+  it("ends when the target sinks or the night does, although its time isn't up then", () => {
+    for (const until of ["set", "dawn"]) {
+      const f = cut(until, 44, 12);
+      expect(shootView(f).title).toBe("12 min left");
+      const p = progress(f, f.imaging!.run!);
+      expect(p.endsAt).toBe(f.now + 720);
+      expect(p.share).toBeCloseTo(600 / 1320, 5);
+    }
+    // One that gets all of its time ends with that: what the plan expects can be a few seconds old.
+    expect(shootView(cut("share", 44, 12)).title).toBe("34 min left");
+    // Nor does one that ends before that, and one with a number of photos may not come to all of them.
+    expect(shootView(cut("dawn", 20, 60)).title).toBe("10 min left");
+    const photos = (left: number) =>
+      shootView(cut("set", 720, left, (f) => void (f.imaging!.run!.settings.subs = 4000))).title;
+    expect(photos(12)).toBe("12 min left");
+  });
+
+  it("says beforehand how long there will be for it, and until when", () => {
+    const words = (until: string, left: number) => {
+      const f = cut(until, 44, left);
+      return lead(f, f.imaging!.run!).at(-1)!.words;
+    };
+    expect(words("set", 12)).toMatch(/^12 min, to \d+:\d\d\s[AP]M$/);
+    expect(words("share", 12)).toMatch(/^44 min, to \d+:\d\d\s[AP]M$/);
+  });
+
+  it("is no news any more once there is another list", () => {
+    // At the end of a night the telescope lets go of the sky.
+    const off = (f: Facts) => void (f.session!.track = { ...f.session!.track!, wanted: false, state: "off" });
+    const changed = between("ready", {}, off);
+    expect(justEnded(changed)).toBe(false);
+    expect(stageNow(changed)).toBe("choose");
+    // One that was on no list is, whatever is planned for later.
+    const alone = between("ready", {}, (f) => (off(f), void (f.imaging!.run!.by = "page")));
+    expect([justEnded(alone), stageNow(alone)]).toEqual([true, "shoot"]);
+  });
+
+  it("speaks of photos that a power cut left on the disk and in no picture", () => {
+    const at = facts("runEnded").now - 60;
+    const end = (items: object[], more: object = {}) =>
+      shootView(between("ended", { ended: { reason: "done", at, message: "", rested: true }, items, ...more })).line;
+    const loose = (name: string) => ({ ...item(name, 1200, true), cut_runs: ["2026-12-22T20-40-00"] });
+    expect(end([loose("M42"), item("M81", 1200, true)])).toBe(
+      "Some photos of M42 are on the disk, not stacked. The telescope is put away.",
+    );
+    const panels = (cut: number) =>
+      [1, 2, 3].map((number) => ({
+        ...(number <= cut ? loose(`M31 ${number}`) : item(`M31 ${number}`, 1200, true)),
+        saved_runs: ["2026-12-22T21-40-00"],
+        panel: { mosaic: 0, number },
+      }));
+    const request = { target: "M31", mosaic: { columns: 3, rows: 1, step_arcmin: 19 }, duration_s: 1200 };
+    const mosaics = [{ name: "M31", columns: 3, rows: 1, step_arcmin: 19, panels: [0, 1, 2], request }];
+    expect(end(panels(1), { mosaics })).toBe(
+      "All 3 panels are done. Join them on a computer. Some photos of one panel are on the disk, not stacked. The telescope is put away.",
+    );
+    expect(end([...panels(2), loose("M42")], { mosaics })).toContain(
+      "Some photos of M42 and 2 panels are on the disk, not stacked.",
+    );
+  });
+
+  it("doesn't ask to be left still any longer once it is on its way back", () => {
+    const back = (message: string) =>
+      shootView(
+        facts("runStacking", (f) => {
+          Object.assign(f.imaging!.run!, { state: "going_back", message });
+          f.session!.mount = { ...f.session!.mount!, moving: false };
+        }),
+      );
+    const pushed = "The telescope was pushed by hand. It goes back to M42 once it has been still for a minute.";
+    expect(back(pushed)).toMatchObject({ title: "The telescope was pushed" });
+    // It is there after a few seconds, and steady only after some more.
+    expect(back("Going back to M42 after a push by hand.")).toMatchObject({
+      title: "Going back to M42",
+      line: "Photos start again when it's there.",
+    });
   });
 
   it("is no business of an eyepiece night, nor of a photograph begun after it", () => {

@@ -48,6 +48,18 @@ describe("focusing", () => {
     expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}');
   });
 
+  it("is where 'Refocus' leads when somebody has begun it already", async () => {
+    // This phone lay on another page when a photograph stopped for its focus.
+    history.replaceState(null, "", "/#shoot");
+    const at = await open(night("runFocusPause"));
+    await waitFor(() => expect(headline()).toBe("Focus not measured yet"));
+    await tap("Refocus");
+    // The console would turn a second one down.
+    expect(orders(at, "/api/imaging/focus")).toEqual([]);
+    await waitFor(() => expect(button("Photograph M42")).toBeTruthy());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("goes on to choosing afterwards: a bare patch of sky is no target", async () => {
     await open(
       night("focused", (n) => {

@@ -126,6 +126,11 @@ describe("the words", () => {
       }
   });
 
+  it("wait for a picture where the console matches the stars and can't measure them", () => {
+    const say = (matched: number) => finderFocusView(facts(UNTURNED, { matched }), run()).title;
+    expect([say(100), say(93), say(80)]).toEqual(["Hold still", "Hold still", "Finding a star"]);
+  });
+
   it("do not take a hand that rests for a turn", () => {
     expect(told(pictures(154, 152, 151, 145, 162)).title).toBe("Make the star smaller");
     expect(told(pictures(80, 60, 61, 59, 60)).title).toBe("Make the star smaller");

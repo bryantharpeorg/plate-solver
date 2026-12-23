@@ -99,6 +99,48 @@ describe("a finder that is too far out", () => {
     expect(orders()).toEqual(["POST /api/finder-camera/focus", "DELETE /api/finder-camera/focus"]);
   });
 
+  it("says nothing of them that it doesn't know yet, where the console can match them and not measure them", async () => {
+    // At 13 pixels it takes a few seconds over that, and matches them in some frames and not in others.
+    const { sky, shows, sees } = await focusing({ cadence_ms: 250 });
+    Object.assign(sky, { detected: 18, stars: 1 });
+    await sees(30, true);
+    const said: (string | null)[] = [];
+    const listen = () => said.at(-1) !== headline() && said.push(headline());
+    listen();
+    for (const step of [
+      () => shows(13),
+      () => pass(3200),
+      () => sees(6),
+      () => shows(13),
+      () => pass(1500),
+      () => sees(30, true),
+      () => shows(13),
+      ...Array(12).fill(() => pass(700)),
+      () => sees(30, true),
+      () => shows(13),
+      () => pass(700),
+    ]) {
+      await step();
+      listen();
+    }
+    expect(said).toEqual(["Hold still", "Make the star smaller"]);
+    expect(figure()).toBe("About 13 pixels wide");
+    expect(button("Done")).toBeTruthy();
+  });
+
+  it("begins with what the console measures where that comes in a moment, and not with a picture before it", async () => {
+    const { sky, shows, sees } = await focusing({ cadence_ms: 250 });
+    await sees(30, true);
+    // Nearly sharp stars are blown out, and look wider in a picture than they are.
+    await shows(22);
+    expect(headline()).toBe("Hold still");
+    Object.assign(sky, { detected: 30, stars: 12, width: 8.1 });
+    await pass(1500);
+    // Nobody has turned it yet.
+    expect([headline(), figure()]).toEqual(["Turn the finder's focuser slowly", "8.1 pixels wide"]);
+    expect(screen.queryByText("22 px")).toBeNull();
+  });
+
   it("shows a star that has got smaller smaller, although it moves in on it", async () => {
     const { softScale } = await import("../parts/Finder");
     for (const box of [

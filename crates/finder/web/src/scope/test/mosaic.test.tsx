@@ -1,9 +1,10 @@
 // A mosaic from the first tap to the last: its panels chosen, put on tonight's list, followed, and gone on with on
 // another night.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanMosaicRequest, PlanRequestItem } from "../../api";
-import { button, fresh, headline, later, night, open, press, stop, tap, type Body, type Recorded } from "./page";
+import { clock } from "../words";
+import { button, fresh, headline, later, night, open, poke, press, stop, tap, type Body, type Recorded } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -441,6 +442,18 @@ describe("following a mosaic", () => {
     ]);
   });
 
+  it("says until when it can go on where the horizon comes before its time is up", async () => {
+    const plan = under(4);
+    const [first] = plan["expected"] as Body[];
+    Object.assign(first!, { end: T + 12 * 60, until: "set" });
+    await begin(onIt(plan), plan);
+    await waitFor(() => expect(headline()).toBe("M42, panel 5 of 9, 12 min left"));
+    const ends = [...document.querySelectorAll(".timeline text, .marks text, text")].map((t) => t.textContent);
+    expect(ends.filter((words) => /^(Until|Panel done) /.test(words ?? ""))).toEqual([
+      expect.stringMatching(/^Until \d+:\d\d\s[AP]M$/),
+    ]);
+  });
+
   it("changes the picture and the panels round with a tap, and says what each has", async () => {
     const plan = under(2);
     await begin(onIt(plan), plan);
@@ -560,6 +573,92 @@ describe("following a mosaic", () => {
   });
 });
 
+describe("a list that somebody else can change as well", () => {
+  afterEach(() => vi.useRealTimers());
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("is read again on the way from a mosaic's panels to the list", async () => {
+    const mosaic = { columns: 3, rows: 3, step_arcmin: 19 };
+    const asked = [{ target: "M42", keep_subs: true, duration_s: 1200, mosaic }] as PlanRequestItem[];
+    history.replaceState(null, "", "/#mosaic/M42");
+    const { kept } = await begin(evening(), planOf(asked, T));
+    await waitFor(() => expect(button("Tonight's list")).toBeTruthy());
+    await later(300);
+    // In the chat meanwhile. Left to itself the page asks every fifteen seconds.
+    kept.plan = planOf([...asked, { target: "M81", keep_subs: true, duration_s: H }] as PlanRequestItem[], T);
+    await tap("Tonight's list");
+    await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/), { timeout: 1500 });
+  });
+
+  it("is asked for at once when the next of its photographs has begun", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T * 1000);
+    const { at, kept } = await begin(onIt(under(2)), under(2));
+    await pass(3000);
+    expect(headline()).toMatch(/^M42, panel 3 of 9/);
+    const heard: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      heard.push(String(input));
+      return real(input, init);
+    });
+    [kept.plan, at.now] = [under(3), onIt(under(3))];
+    (at.now.imaging["run"] as Body)["id"] = "next";
+    // Whatever is asked for every so often, the list comes right after the answer that tells of the next one.
+    while (heard.filter((path) => path === "/api/imaging").length < 1) await pass(50);
+    await pass(50);
+    expect(heard.slice(heard.indexOf("/api/imaging"))).toContain("/api/imaging/plan");
+    expect(headline()).toMatch(/^M42, panel 4 of 9/);
+  });
+
+  it("is followed closely between two of its photographs, for the next one is about to begin", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T * 1000);
+    const plan = { ...under(2), current: null };
+    const between = onIt(under(2));
+    Object.assign(between.imaging["run"] as Body, {
+      state: "ended",
+      ended: { reason: "done", at: T - 2, message: "" },
+    });
+    (between.imaging["stack"] as Body)["state"] = "ended";
+    await begin(between, plan);
+    await pass(2000);
+    expect(headline()).toBe("Going on to the next panel");
+    const ask = vi.fn(fetch);
+    vi.stubGlobal("fetch", ask);
+    await pass(5000);
+    const heard = ask.mock.calls.filter(([path]) => path === "/api/imaging").length;
+    expect(heard).toBeGreaterThanOrEqual(4);
+  });
+
+  it("can be told what to do again after a look that was never answered", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T * 1000);
+    history.replaceState(null, "", "/#night");
+    const { at, kept } = await begin(evening(), planOf([{ target: "M81", keep_subs: true, duration_s: 3 * H }], T));
+    await pass(1500);
+    const real = globalThis.fetch;
+    let deaf = true;
+    // The browser itself waits for minutes. Whatever else is asked is answered, and an order takes the console a while.
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (deaf && String(input) === "/api/imaging/plan" && init?.method == null) return new Promise<Response>(() => {});
+      if (init?.method != null) await new Promise((done) => setTimeout(done, 1500));
+      return real(input, init);
+    });
+    await poke(button("Less time for M81"));
+    await pass(21_000);
+    expect(at.told).toEqual([]);
+    deaf = false;
+    await pass(5000);
+    await poke(button("Less time for M81"));
+    // Two orders, one after the other. The one that was given up stays unanswered all the while, and is no matter.
+    await poke(button("Start the night"));
+    await pass(6000);
+    expect(kept.asked).toMatchObject([{ target: "M81" }]);
+    expect(starts(at.told)).toEqual(["POST /api/imaging/plan/start"]);
+  });
+});
+
 describe("a mosaic that takes more than a night", () => {
   /** The next evening, with five of the nine done and nothing of M81. */
   const NEXT = T + 24 * H;
@@ -592,11 +691,127 @@ describe("a mosaic that takes more than a night", () => {
     );
   };
 
+  /** The same evening, with fourteen of its twenty minutes in a picture of the next panel. */
+  const half = (plan = left()): Body => {
+    const two = (plan["items"] as Body[]).find((i) => (i["panel"] as Body | undefined)?.["number"] === 2)!;
+    Object.assign(two, { stacked_s: 840, stacked_subs: 28, runs: 1, saved_runs: ["2026-12-22T22-40-00"] });
+    return plan;
+  };
+  const toTheList = async () => {
+    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
+    await tap(/^Tonight: /);
+  };
+
+  it("goes on with a panel that has some of its time, and says how much more it gets", async () => {
+    const { at } = await begin(evening(undefined, NEXT), half());
+    await toTheList();
+    await tap("Change the panels");
+    expect([gets(9), gets(2), gets(7)]).toEqual(["Done", "+6 min", "20 min"]);
+    expect(line()).toContain(`The 4 left are done by ${clock(NEXT + 4 * 240 + 3 * 1200 + 360)}.`);
+    await tap("Tonight's list");
+    await tap("Start the night");
+    await waitFor(() => expect(starts(at.told)).toEqual(['POST /api/imaging/plan/start {"carry_on":true}']));
+  });
+
+  it("says the same of that panel on both of its pages the night it was ended in", async () => {
+    const plan = half(under(5));
+    const { item } = plan["current"] as { item: number };
+    Object.assign((plan["items"] as Body[])[item]!, { stacked_s: 840, saved_runs: ["2026-12-23T01-20-00"] });
+    const ended = { reason: "stopped", at: T - 60, message: "", rested: true };
+    const night = { sunset: T - H, start: T - H, end: T + 9 * H, sunrise: T + 10 * H };
+    history.replaceState(null, "", "/#mosaic/M42");
+    await begin(evening(), { ...plan, state: "ended", current: null, ended, night });
+    // The console says itself how the night would go on from here.
+    await waitFor(() => expect(gets(2)).toBe("+6 min"));
+    await tap("Tonight's list");
+    await waitFor(() => expect(gets(2)).toBe("+6 min"));
+  });
+
+  it("asks for no more of that panel than it lacks once the list is another", async () => {
+    const { kept } = await begin(evening(undefined, NEXT), half());
+    await toTheList();
+    await tap(/^Add another/);
+    await press(row(/^Pleiades/));
+    await tap("Plan 3 targets");
+    await waitFor(() => expect(kept.asked).toHaveLength(3));
+    // To the console that is a new list, in which every panel begins from nothing.
+    const m42 = () => kept.asked.find((i) => i.target === "M42");
+    expect(m42()).toMatchObject({ duration_s: 1200, mosaic: { half: [2], leave_out: [3, 5, 6, 8, 9] } });
+    await press(row(/^Orion Nebula/));
+    await tap("Change the panels");
+    expect(gets(2)).toBe("+10 min");
+    // Half of the time or a quarter of it comes to the same for a panel that has as much already.
+    const seen = [];
+    for (let i = 0; i < 3; i += 1) {
+      await press(panel(2));
+      seen.push(gets(2));
+    }
+    expect(seen).toEqual(["+5 min", "Out", "+10 min"]);
+    // Longer each, it lacks more than half.
+    await tap("More time for each");
+    await tap("More time for each");
+    await tap("Tonight's list");
+    await waitFor(() => expect(m42()).toMatchObject({ duration_s: 1800 }));
+    expect((m42() as { mosaic: PlanMosaicRequest }).mosaic.half).toBeUndefined();
+  });
+
+  it("isn't thrown away with one tap either when no panel is finished yet", async () => {
+    const plan = half(left());
+    for (const item of plan["items"] as Body[])
+      if (item["done"] === true)
+        Object.assign(item, { stacked_s: 0, stacked_subs: 0, runs: 0, done: false, saved_runs: undefined });
+    const { at } = await begin(evening(undefined, NEXT), plan);
+    await toTheList();
+    const lost = "The M42 mosaic has 14 min so far. It would have to start over.";
+    await tap("Clear the list");
+    expect(screen.getByText(`All 2 targets come off it. ${lost}`)).toBeTruthy();
+    await tap("Keep it");
+    await press(row(/^Orion Nebula/));
+    await tap("Remove");
+    expect(screen.getByText(lost)).toBeTruthy();
+    await tap("Keep it");
+    await later(100);
+    expect(at.told).toEqual([]);
+    // Its panels are places in the sky by now, and those of another size are others.
+    await tap("Change the panels");
+    expect(button("One column more").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("begins from nothing once it is taken off all the same", async () => {
+    const { kept } = await begin(evening(undefined, NEXT), half());
+    await toTheList();
+    await press(row(/^Orion Nebula/));
+    await tap("Remove");
+    await tap("Take it off");
+    await waitFor(() => expect(kept.asked.map((i) => i.target)).toEqual(["M81"]));
+    history.replaceState(null, "", "/#mosaic/M42");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await waitFor(() => expect(button("One column more").hasAttribute("disabled")).toBe(false));
+    expect(gets(9)).toBe(gets(7));
+    expect(gets(2)).toBe(gets(7));
+  });
+
   it("says at the end how many are left", async () => {
     await over("night_end", 0);
     await waitFor(() => expect(headline()).toBe("The night is done"));
     expect(line()).toBe("It went on until dawn. 4 panels are left for another night. The telescope is put away.");
     expect(screen.getByText("5 of 9 panels")).toBeTruthy();
+  });
+
+  it("makes room for what it says of photos that a power cut left behind", async () => {
+    const cut = (plan: Body) => {
+      Object.assign((plan["items"] as Body[])[8]!, { cut_runs: ["2026-12-22T20-10-00Z-M42"] });
+      return plan;
+    };
+    const sheet = () => document.querySelector<HTMLElement>(".app")!.dataset["sheet"];
+    await over("done", 9);
+    await waitFor(() => expect(headline()).toBe("The night is done"));
+    expect(sheet()).toBe("pair");
+    cleanup();
+    await over("done", 9, cut);
+    await waitFor(() => expect(line()).toContain("Some photos of one panel are on the disk, not stacked."));
+    // One size up from there. A size without a name is the ordinary one.
+    expect(sheet()).toBeUndefined();
   });
 
   it("says when all of them are done that they are for a computer to put together", async () => {
@@ -768,6 +983,47 @@ describe("a mosaic that takes more than a night", () => {
     expect(at.told).toEqual([]);
     await tap("Start the night");
     await waitFor(() => expect(at.told.at(-1)).toBe('PUT /api/imaging/plan/rest_at_end {"rest_at_end":false}'));
+  });
+
+  it("still leaves it there after the phone has dropped the page, but not after another night", async () => {
+    const end = (name: string) => button(name).getAttribute("aria-pressed");
+    history.replaceState(null, "", "/#night");
+    await begin(evening(undefined, NEXT), left());
+    await waitFor(() => expect(end("Put it away")).toBe("true"));
+    await tap("Leave it");
+    cleanup();
+    const { at } = await begin(evening(undefined, NEXT + 60), left());
+    await waitFor(() => expect(end("Leave it")).toBe("true"));
+    await tap("Start the night");
+    await waitFor(() => expect(at.told.at(-1)).toBe('PUT /api/imaging/plan/rest_at_end {"rest_at_end":false}'));
+    cleanup();
+    // What was said of that night says nothing of the next.
+    history.replaceState(null, "", "/#night");
+    const ended = { reason: "night_end", at: NEXT + 8 * H, message: "", rested: true };
+    await begin(evening(undefined, NEXT + 24 * H), left({ ended }));
+    await waitFor(() => expect(end("Put it away")).toBe("true"));
+  });
+
+  it("puts it away after a new list, whatever was said of one that is all done", async () => {
+    const plan = left({ rest_at_end: false });
+    for (const item of plan["items"] as Body[]) Object.assign(item, DONE);
+    const { at } = await begin(evening(undefined, NEXT), plan);
+    await waitFor(() => expect(row(/^Pleiades/)).toBeTruthy());
+    await press(row(/^Pleiades/));
+    await tap(/^Choose M45/);
+    await tap("Add another");
+    await press(row(/^Bode's Galaxy/));
+    // The console takes a moment over a list, and says the same as soon as it has it.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") await new Promise((done) => setTimeout(done, 500));
+      return real(input, init);
+    });
+    await tap("Plan 2 targets");
+    const said = () => button("Put it away").getAttribute("aria-pressed");
+    expect(said()).toBe("true");
+    await waitFor(() => expect(at.told.at(-1)).toMatch(/^PUT/));
+    expect(said()).toBe("true");
   });
 
   it("still leaves it there when something about the list is changed after that", async () => {

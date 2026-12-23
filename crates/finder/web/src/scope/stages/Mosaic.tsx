@@ -1,7 +1,7 @@
 // A mosaic of one target: its panels on the star chart, each with the time it gets. A tap on one gives it less, or
 // leaves it out. From here it goes on tonight's list, like any other target.
 import type { ReactNode } from "react";
-import { listed, relist } from "../actions";
+import { leftOver, listed, relist } from "../actions";
 import type { Night } from "../console";
 import { camera, type View } from "../guide";
 import type { Slots } from "../look/Frame";
@@ -10,9 +10,9 @@ import { stretch } from "../parts/hill";
 import { Panels } from "../parts/Panels";
 import { Step } from "../parts/Pick";
 import { across, Hours, NowDot } from "../parts/scale";
-import { gridFor, longer, MOST_PANELS, panels, partOf, sized, stepOf, tapped, type Grid } from "../mosaic";
+import { gridFor, longer, MOST_PANELS, panels, restOf, sized, stepOf, tapped, type Grid } from "../mosaic";
 import { visit, type Place } from "../place";
-import { mosaicId, places, share, sunk, type Turn, type Want, type Wanted } from "../several";
+import { mosaicId, panelled, places, share, sunk, type Turn, type Want, type Wanted } from "../several";
 import type { Sight } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { apart, clock, count, span } from "../words";
@@ -70,8 +70,8 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
         sight={sight}
         box={box}
         floor={floor(box)}
-        square={(i) => squareOf(grid, i, turn)}
-        onTap={(i) => change({ ...made, grid: tapped(grid, i, each) })}
+        square={(i) => squareOf({ ...made, goesOn: leftOver(n) }, i, turn)}
+        onTap={(i) => change({ ...made, grid: tapped(grid, i, each, made.had?.[i]) })}
       />
     ),
     caption: (
@@ -84,6 +84,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
     work: (
       <Sides
         grid={grid}
+        fixed={grid.finished != null || made.had != null}
         each={each}
         words={turn.subs != null ? count(turn.subs, "photo") : span(each)}
         room={room(list, id)}
@@ -107,17 +108,19 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
 /** How much of the sky it covers. */
 export const coverOf = ({ columns, rows, step }: Grid) => `${apart(columns * step * 60)} × ${apart(rows * step * 60)}`;
 
-/** What one panel gets, for its square. */
-export function squareOf(grid: Grid, i: number, { each = 0, subs }: Turn) {
-  const less = grid.less[i];
+/** What one panel gets, for its square. With a plus where that comes on top of what it has from another night. */
+export function squareOf(of: Pick<Want, "had" | "goesOn"> & { grid: Grid }, i: number, { each = 0, subs }: Turn) {
+  const less = of.grid.less[i];
   if (less === "out") return { words: "Out", as: "out" };
   if (less === "done") return { words: "Done", short: "", as: "done" };
   if (subs != null) {
     const photos = Math.ceil(less === "half" ? subs / 2 : less === "stars" ? subs / 4 : subs);
     return { words: count(photos, "photo"), short: String(photos), as: less };
   }
-  const seconds = partOf(less, each);
-  return { words: span(seconds), short: String(Math.round(seconds / 60)), as: less };
+  const { grid, had } = panelled(of, each);
+  const seconds = restOf(grid.less[i], each, had?.[i]);
+  const plus = of.had?.[i] != null ? "+" : "";
+  return { words: `${plus}${span(seconds)}`, short: `${plus}${Math.round(seconds / 60)}`, as: less };
 }
 
 function mosaicView(
@@ -198,6 +201,7 @@ function Tonight({
 /** How many panels each way, and how long each of them gets. */
 function Sides({
   grid,
+  fixed,
   each,
   words,
   room,
@@ -206,6 +210,8 @@ function Sides({
   aside,
 }: {
   grid: Grid;
+  /** Some of its panels have been photographed. Those of another size are other places in the sky. */
+  fixed: boolean;
   each: number;
   /** The same as it is said: it may have been asked for by its number of photos. */
   words: string;
@@ -215,8 +221,6 @@ function Sides({
   aside: ReactNode;
 }) {
   const all = grid.columns * grid.rows;
-  // The panels of another size are other places in the sky, and those that are finished would be lost.
-  const fixed = (grid.finished?.length ?? 0) > 0;
   const to = (columns: number, rows: number) => {
     const size = columns * rows;
     return fixed || size < 2 || (size > room && size > all) ? null : () => onGrid(columns, rows);

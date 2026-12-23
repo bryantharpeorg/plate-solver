@@ -74,7 +74,7 @@ import {
   uncovered,
   type Deed,
 } from "./guide";
-import { doneIn, finished } from "./mosaic";
+import { finished } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { listOf, loss, unfinished, type Wanted } from "./several";
 import { getUi, setUi } from "./ui";
@@ -154,6 +154,8 @@ function answered<T>(name: string, work: Promise<T>): Promise<T> {
     const watch = setInterval(() => {
       // One thing to do may be several orders, and each of them has its time.
       if (getNight().online && performance.now() - Math.max(began, lastChange()) < most) return;
+      // Given up once: whatever is asked for after that is another matter, although this may stay unanswered for long.
+      clearInterval(watch);
       lapses += 1;
       fail(new Error(NO_ANSWER));
     }, 1000);
@@ -428,7 +430,7 @@ export function listed(n: Night): Wanted[] {
  * It is what another night left of its list, nobody has changed anything about that, and the console would go on with
  * all of it. A panel whose time went by without a picture it would not take again.
  */
-const leftOver = (n: Night) =>
+export const leftOver = (n: Night) =>
   !mine(n) && unfinished(n.plan) && !n.plan.items.some((i) => i.panel != null && i.done && !finished(i));
 
 const gridsOf = (list: Wanted[]) => list.flatMap((w) => w.grid ?? []);
@@ -452,7 +454,8 @@ const unlist = () => {
  */
 async function unchanged() {
   const shown = keyOf(getNight().plan);
-  const plan = planOf(await getImagingPlan());
+  // Everything that is to be told waits for this, so it cannot take for ever.
+  const plan = planOf(await answered("list", getImagingPlan()));
   if (keyOf(plan) === shown) return;
   setNight({ plan });
   // Begun by somebody else, the page goes there by itself.
@@ -460,9 +463,11 @@ async function unchanged() {
   throw new ApiError("Tonight's list was just changed somewhere else. This is how it is now");
 }
 
-/** Where a list leaves the telescope when it is done. */
-export const putAway = ({ plan }: Pick<Night, "plan">) =>
-  (unfinished(plan) ? getUi().away : null) ?? plan?.rest_at_end ?? true;
+/** Where a list leaves the telescope when it is done. One that the console has not got yet puts it away. */
+export function putAway({ plan }: Pick<Night, "plan">): boolean {
+  const { away } = getUi();
+  return plan?.ended != null && away?.after === plan.ended.at ? away.on : (plan?.rest_at_end ?? true);
+}
 
 /**
  * Give the console a list. After one made of what another night left it would put the telescope away again, so where
@@ -512,7 +517,6 @@ function tell(items: PlanRequestItem[]): Promise<void> {
             return { plan };
           },
         );
-        setUi({ away: null });
       }
     } finally {
       [telling, toTell] = [null, null];
@@ -551,7 +555,7 @@ const empty = async () => {
  */
 function letGoOf(gone: Wanted[]) {
   const mosaic = gone.find((w) => w.grid != null);
-  if (mosaic != null) setUi({ mosaic: doneIn(mosaic.grid!) > 0 ? null : mosaic });
+  if (mosaic != null) setUi({ mosaic: loss([mosaic]) != null ? null : mosaic });
 }
 
 /** Nothing is left of it. */
@@ -585,7 +589,8 @@ export function takeOff(which: (w: Wanted) => boolean) {
 export const restAtEnd = (on: boolean) =>
   run("night", async () => {
     // Of a list that has ended the console takes no word on that. It is told once it goes on.
-    if (unfinished(getNight().plan)) return setUi({ away: on });
+    const { plan } = getNight();
+    if (unfinished(plan)) return setUi({ away: { after: plan.ended!.at, on } });
     await change(
       () => putImagingPlanRestAtEnd(on),
       (plan) => ({ plan: planOf(plan) }),
@@ -599,7 +604,6 @@ async function setGoing(order: Order, on: boolean) {
     () => postImagingPlanStart(on),
     (plan) => ({ plan: planOf(plan) }),
   );
-  setUi({ away: null });
   // Carried on, the console means to put the telescope away again, whatever was asked for before.
   if (stays)
     await change(
@@ -992,6 +996,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "focus.start": () => {
     // In its own pause for focus a photograph lends the camera. At any other time it has to end first.
     const f = getNight();
+    // Somebody has begun it already, on another phone or in the chat.
+    if (focusing(f, false) != null) return visit(null);
     if (!paused(f) && engaged(f))
       return guarded(taking(f) ? "Focus the camera" : "Focus again", () => void run("focus.start", focus));
     return focus();

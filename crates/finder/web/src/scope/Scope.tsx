@@ -219,9 +219,9 @@ export function Scope() {
     n.imaging?.calibration?.set?.state,
   ]);
   // Tonight's list may have been changed in the chat since it was last asked for.
-  const list = stage === "add" || stage === "night" || stage === "mosaic";
+  const list = stage === "add" || stage === "night" || stage === "mosaic" ? stage : null;
   useEffect(() => {
-    if (list) refresh();
+    if (list != null) refresh();
   }, [list]);
   const away = n.paired && n.online ? elsewhere(n, stage, ui) : null;
   const slots: Slots = !n.paired

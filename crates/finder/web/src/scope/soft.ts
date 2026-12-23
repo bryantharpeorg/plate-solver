@@ -208,12 +208,21 @@ export function widthNow({ own }: Turned, run: Run): number | null {
 export const bestOf = ({ best }: Turned, run: { best?: number }, width: number) => Math.min(best, run.best ?? width);
 
 /** Whether the console can match the stars. Where it only just can, one frame matches and the next does not. */
-export const matches = (f: { live?: { time: number } | null; matched?: number | null }, run: Run | null) =>
-  f.live != null && f.matched != null && f.live.time - f.matched < Math.max(3, (4 * (run?.cadence_ms ?? 0)) / 1000);
+export const matches = (
+  f: { live?: { time: number } | null; matched?: number | null },
+  run: Run | null,
+  within_s = 3,
+): boolean =>
+  f.live != null &&
+  f.matched != null &&
+  f.live.time - f.matched < Math.max(within_s, (4 * (run?.cadence_ms ?? 0)) / 1000);
 
-/** It can match them and has only just begun to measure them: in a moment it says how wide they are. */
+/**
+ * It could match them just now and has only begun to measure them: in a moment it says how wide they are. For as long
+ * as that takes it goes by one match, or the page would say one thing and another in turn.
+ */
 export const settling = (f: Parameters<typeof matches>[0], run: Run) =>
-  (run.readings ?? Infinity) * (run.cadence_ms ?? 1000) < 4000 && matches(f, run);
+  (run.readings ?? Infinity) * (run.cadence_ms ?? 1000) < 4000 && matches(f, run, 8);
 
 /**
  * What the line of widths comes to, once the console has measured some of it. A frame of the finder's may have only
