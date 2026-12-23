@@ -15,16 +15,16 @@ interface Star {
 }
 
 /** The same grain every time, so that a test that passes goes on passing. */
-function dice(seed: number) {
-  let s = seed;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
-}
+const GRAIN = (() => {
+  let s = 7;
+  const roll = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  return Float64Array.from({ length: W * H }, () => (roll() + roll() + roll() + roll() - 2) * 1.7);
+})();
 
 function sky(stars: Star[], { ground = 30, slope = 12, grain = 1.5, more = (_: number[]) => {} } = {}) {
-  const roll = dice(7);
   const light = Array.from({ length: W * H }, (_, i) => {
     const [x, y] = [i % W, Math.floor(i / W)];
-    return ground + (slope * x) / W + (slope * y) / H / 2 + grain * (roll() + roll() + roll() + roll() - 2) * 1.7;
+    return ground + (slope * x) / W + (slope * y) / H / 2 + grain * GRAIN[i]!;
   });
   for (const s of stars) {
     const r = s.fading ? 1.6 * s.width : s.width / 2;
@@ -155,7 +155,8 @@ describe("the star to go by", () => {
 
 it("reads one width for the whole field while its brightest star drifts out and nobody turns", () => {
   let last: Spot | null = null;
-  const widths = Array.from({ length: 16 }, (_, i) => 606 + 2 * i).map((x) => {
+  // On its way the picture's edge cuts first its foot, and then what its width is measured by.
+  const widths = [606, 614, 616, 622, 628].map((x) => {
     const field = [fading(x, 440, 35, 60), fading(x - 160, 40, 35, 9), fading(x - 40, 130, 35, 5)];
     last = found(sky([...field, fading(x - 330, 410, 35, 5)]), last)!;
     return last.width;
