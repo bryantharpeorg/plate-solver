@@ -60,7 +60,7 @@ export function focusSlots(n: Night): Slots {
       scene: "star",
       sheet: undefined,
       bare: false,
-      picture: (box) => <StarView box={box} star={star} frame={n.imaging?.frame} />,
+      picture: (box) => <StarView box={box} star={star} since={aid.since} frame={n.imaging?.frame} />,
       caption: <span>One star, close up, live</span>,
       edge: ground(values, lift),
       marks: (box) => (
@@ -154,14 +154,20 @@ export function sharpest(n: Night): Goal | null {
 
 /**
  * Height for a width. Each halving of the star drops the ground as far as the one before it, and
- * the ground is only down at its lowest once the star is as small as it was the last time.
+ * the ground is only down at its lowest once the star is as small as it was the last time. Even
+ * then there is room under it for the words about the best so far.
  */
-function rise(values: number[], best: number | undefined, goal: number | null, box: Box): (px: number) => number {
+export function rise(
+  values: number[],
+  best: number | undefined,
+  goal: number | null,
+  box: Box,
+): (px: number) => number {
   const low = Math.min(best ?? Infinity, goal ?? Infinity, ...values) * 0.94;
   const high = Math.max(low * 1.7, ...values);
   // In a low window the star needs more of the room.
   const share = box.h < 300 ? 0.25 : 0.33;
-  return (px) => 8 + (Math.log(px / low) / Math.log(high / low)) * box.h * share;
+  return (px) => (box.wide ? 28 : 22) + (Math.log(px / low) / Math.log(high / low)) * box.h * share;
 }
 
 const ground =

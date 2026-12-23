@@ -14,6 +14,7 @@ import {
   road,
   shootView,
   stageNow,
+  starOf,
   startView,
   stirring,
   swing,
@@ -275,6 +276,15 @@ describe("focus", () => {
       expect([v.main?.label, ...v.more.map((m) => m.label)]).toEqual(["Done", "Another star"]);
     // One photo without the star is no reason to say it is lost.
     expect([one({ lost: 1 }).title, one({ lost: 2 }).title]).toEqual([one({}).title, "Star lost"]);
+  });
+
+  it("says so when it is two stars that the console measures as one, until another is picked", () => {
+    const { aid } = facts("star").imaging!.focus!;
+    const f = facts("star", (f) => (f.two = starOf({ since: aid!.since, star: aid!.star! })));
+    expect(focusView(f)).toMatchObject({ title: "More than one star", main: { label: "Done" } });
+    expect(focusView(f).more.map((m) => m.label)).toEqual(["Another star"]);
+    f.imaging!.focus!.aid!.star!.picks += 1;
+    expect(focusView(f).title).toBe(focusView(facts("star")).title);
   });
 
   it("leads on with a star that has grown too bright, and says so", () => {
@@ -563,6 +573,47 @@ describe("once focusing is over", () => {
   it("does not call it in focus after someone let go half way", () => {
     const f = over({ ended_reason: "stopped", verdict: undefined, median: undefined });
     expect(say(focusView(f))).toEqual(["Focusing stopped early", "Focus again"]);
+  });
+
+  it("stays there when one broke off, since the focuser is no longer where it was", () => {
+    const f = over(
+      { ended_reason: "failed", error: "the scope node is not connected", verdict: undefined, median: undefined },
+      (f) => {
+        f.imaging!.focus!.aid!.since = f.now - 60;
+        f.imaging!.focus!.record!.tonight = { value: 3.1, at: f.now - 600 };
+        focusStep(f).state = "done";
+      },
+    );
+    expect(stageNow(f)).toBe("focus");
+    expect(say(focusView(f))).toEqual(["Focusing stopped", "Try again"]);
+    expect(focusView(f).line).toBe("The telescope's computer dropped out for a moment. It's back now.");
+    expect(startView(f, true).main?.deed).toBe("focus.start");
+    const gear = f.setup!.steps.find((s) => s.id === "equipment")!;
+    [gear.state, gear.missing] = ["not_done", ["scope_node"]];
+    expect(focusView(f).line).toBe("The telescope's computer is not connected.");
+  });
+
+  it("goes on from one that broke off once it is passed over, measured, or photographed with", () => {
+    const broke = (change: (f: Facts) => void) =>
+      over({ ended_reason: "failed", error: "busy", verdict: undefined, median: undefined }, (f) => {
+        f.imaging!.focus!.aid!.since = f.now - 60;
+        f.imaging!.focus!.record!.tonight = { value: 3.1, at: f.now - 600 };
+        focusStep(f).state = "done";
+        change(f);
+      });
+    expect(stageNow(broke(() => {}))).toBe("focus");
+    expect(stageNow(broke((f) => (focusStep(f).state = "skipped")))).toBe("choose");
+    expect(stageNow(broke((f) => (f.imaging!.focus!.record!.tonight!.at = f.now - 10)))).toBe("choose");
+    const stack = (f: Facts, ago: number) =>
+      (f.imaging!.stack = { ...facts("runStacking").imaging!.stack!, started_at: f.now - ago, stacked: 4 });
+    expect(stageNow(broke((f) => void stack(f, 30)))).toBe("choose");
+    expect(stageNow(broke((f) => void stack(f, 900)))).toBe("focus");
+    const kept = (ago: number) => (f: Facts) => {
+      before(f, 3);
+      f.asItWas = f.now - ago;
+    };
+    expect(stageNow(broke(kept(20)))).toBe("choose");
+    expect(stageNow(broke(kept(900)))).toBe("focus");
   });
 
   it("never says it was measured when it was passed over", () => {

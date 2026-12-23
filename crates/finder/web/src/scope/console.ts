@@ -197,8 +197,18 @@ let star = UNSEEN;
 
 let ringsOf = { since: 0, frame: 0 };
 
-/** How wide the star in the picture on show looks, so the lines beside it touch its edges. */
-export const noteLook = (looks: number | null) => setNight({ looks });
+let pictures = { star: "", two: [] as boolean[] };
+
+/**
+ * What the picture on show says of the star: how wide it looks, so the lines beside it touch its edges, and whether
+ * the console is measuring it together with another. Three pictures of the last six have to agree on that, since one
+ * can be of a moment before. From then on it stays so: two stars side by side remain two.
+ */
+export function noteLook(star: string, looks: number | null, two: boolean) {
+  const before = star === pictures.star ? pictures.two : [];
+  pictures = { star, two: [...before.slice(-5), two] };
+  setNight({ looks, two: pictures.two.filter(Boolean).length > 2 ? star : night.two });
+}
 
 /** One more width read from a rough picture. A new focusing starts a new list. */
 export function noteRing(since: number, frame: number, width: number | null) {

@@ -68,6 +68,10 @@ function Eyepiece({ n, box, keep, name }: { n: Night; box: Box; keep: Parameters
   const tall = Math.hypot(long * Math.sin(turned), thin * Math.cos(turned));
   // Its name stands over the two of them when they are together, else over the target alone.
   const together = on != null && Math.hypot(on[0] - x, on[1] - y) < r + long;
+  const above = on == null ? 0 : (together ? Math.min(y - r, on[1] - tall) : on[1] - tall) - 11;
+  const below = on == null ? 0 : (together ? Math.max(y + r, on[1] + tall) : on[1] + tall) + 23;
+  // Under them where the steps and the caption leave no room. With none there either, the title still says it.
+  const words = above >= (box.wide ? 40 : 84) ? above : below <= box.h - 10 ? below : null;
   return (
     <>
       <circle className="ring" cx={tidy(x)} cy={tidy(y)} r={tidy(r)} />
@@ -83,14 +87,16 @@ function Eyepiece({ n, box, keep, name }: { n: Night; box: Box; keep: Parameters
             ry={tidy(thin)}
             transform={`translate(${tidy(on[0])} ${tidy(on[1])}) rotate(${tidy(place.angle - 90)})`}
           />
-          <text
-            className="tx big sky"
-            textAnchor="middle"
-            x={tidy(Math.min(box.w - 48, Math.max(48, together ? x : on[0])))}
-            y={tidy(Math.max(box.wide ? 40 : 84, (together ? Math.min(y - r, on[1] - tall) : on[1] - tall) - 11))}
-          >
-            {name}
-          </text>
+          {words != null && (
+            <text
+              className="tx big sky"
+              textAnchor="middle"
+              x={tidy(Math.min(box.w - 48, Math.max(48, together ? x : on[0])))}
+              y={tidy(words)}
+            >
+              {name}
+            </text>
+          )}
         </>
       )}
     </>

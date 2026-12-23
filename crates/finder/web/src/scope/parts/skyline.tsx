@@ -48,8 +48,8 @@ export function SkylineMarks({
 }) {
   const x = across(from, to, box);
   const here = x(Math.min(to, Math.max(from, now)));
-  /** How much room a letter takes. */
-  const letter = box.wide ? 8.4 : 7.4;
+  /** How much room a letter takes. The one that is picked is written larger. */
+  const letter = (id: string) => (box.wide ? 8.7 : 8.4) * (id === picked ? 1.12 : 1);
   return (
     <>
       <Hours from={from} to={to} box={box} />
@@ -61,7 +61,7 @@ export function SkylineMarks({
         for (let px = a + 1; px < b - 1; px += 2)
           ridge += `${ridge ? "L" : "M"}${tidy(px)} ${tidy(box.h - edge(px, box))}`;
         // Its name goes in the middle, or to the side where one that is rising or sinking is higher.
-        const long = p.id.length * letter;
+        const long = p.id.length * letter(p.id);
         const room = (b - a - long) / 2 - 4;
         const low = (at: number) => Math.min(...[-0.5, 0, 0.5].map((s) => edge(at + s * long, box)));
         const spots = room > 0 ? [0, -0.5, 0.5, -1, 1].map((s) => (a + b) / 2 + s * room) : [];

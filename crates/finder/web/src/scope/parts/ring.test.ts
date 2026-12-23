@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findRing, starWidth } from "./ring";
+import { between, findRing, starWidth } from "./ring";
 
 /** A picture of rings on a noisy sky that brightens to one side, as the camera's do. */
 function sky(w: number, h: number, rings: { x: number; y: number; width: number; light: number; hole?: number }[]) {
@@ -58,5 +58,46 @@ describe("a star close up", () => {
 
   it("is nothing on an empty sky", () => {
     expect(starWidth(new Float32Array(96 * 96).fill(20), 96)).toBeNull();
+  });
+});
+
+describe("where the console measures a star", () => {
+  /** A square six star widths across, so a width is 16 cells, with the place the console gave in the middle. */
+  const square = (light: (x: number, y: number) => number) =>
+    Float32Array.from({ length: 96 * 96 }, (_, i) =>
+      Math.min(255, 14 + ((i * 7919) % 9) + light((i % 96) + 0.5 - 48, Math.floor(i / 96) + 0.5 - 48)),
+    );
+  const star =
+    (x: number, y: number, light: number, spread = 3) =>
+    (X: number, Y: number) =>
+      light * Math.exp(-((X - x) ** 2 + (Y - y) ** 2) / (2 * spread * spread));
+  const all =
+    (...lights: ((x: number, y: number) => number)[]) =>
+    (x: number, y: number) =>
+      lights.reduce((sum, light) => sum + light(x, y), 0);
+
+  it.each([
+    ["two alike", all(star(-8, 0, 200), star(8, 1, 190))],
+    ["a bright one and its fainter neighbour", all(star(-7, 5, 230), star(12, -9, 130))],
+    ["three", all(star(-9, 6, 200), star(10, 8, 150), star(3, -11, 170))],
+  ])("can be between %s", (_, light) => {
+    expect(between(square(light), 96, 24)).toBe(true);
+  });
+
+  const ring = (light: (turn: number) => number) => (x: number, y: number) => {
+    const r = Math.hypot(x, y);
+    return r > 4 && r < 12 ? light(Math.atan2(y, x)) : 0;
+  };
+  it.each([
+    ["a sharp star", star(0, 0, 230, 4)],
+    ["a soft one, a little off its place", star(3, -2, 160, 8)],
+    ["a star far out of focus, with its hole", ring(() => 150)],
+    ["one that is brighter to one side", ring((turn) => 130 + 80 * Math.cos(turn))],
+    ["one that the wind drew out", (x: number, y: number) => (Math.abs(x) < 22 && Math.abs(y - x / 3) < 4 ? 180 : 0)],
+    ["a galaxy", all(star(0, 0, 160, 2), star(0, 0, 60, 14))],
+    ["a faint star, and a bright one too far off to be measured with it", all(star(0, 0, 80), star(33, 10, 240))],
+    ["nothing but the sky", () => 0],
+  ])("is not between two for %s", (_, light) => {
+    expect(between(square(light), 96, 24)).toBe(false);
   });
 });

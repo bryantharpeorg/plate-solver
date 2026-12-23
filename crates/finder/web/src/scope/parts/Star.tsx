@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import type { FocusStar, ImagingFrame } from "../../api";
 import { getNight, noteLook, noteRing } from "../console";
+import { starOf } from "../guide";
 import type { Box } from "../look/edge";
 import { Photo } from "../look/Photo";
-import { findRing, starWidth, type Ring } from "./ring";
+import { between, findRing, starWidth, type Ring } from "./ring";
 import { buzz, hear, rest } from "./sound";
 
 /** How many sensor pixels the window is wide, from far out to sharp. */
@@ -47,7 +48,17 @@ function useEars() {
 /** What the palm has been told already, so that coming back to the screen does not say it twice. */
 let felt = { found: false, passed: false };
 
-export function StarView({ box, star, frame }: { box: Box; star: FocusStar; frame: ImagingFrame | undefined }) {
+export function StarView({
+  box,
+  star,
+  since,
+  frame,
+}: {
+  box: Box;
+  star: FocusStar;
+  since: number;
+  frame: ImagingFrame | undefined;
+}) {
   const { frame_id, px, last_px } = star;
   const middle = starAt(box);
   const src = frame_id != null ? `/api/imaging/frames/${frame_id}/preview.jpg` : null;
@@ -75,7 +86,8 @@ export function StarView({ box, star, frame }: { box: Box; star: FocusStar; fram
       onSize={(w, _h, img, shown) => {
         const { window: win, x, y } = seen.get(shown) ?? star;
         const k = w / win.width;
-        noteLook(across(img, (x - win.x) * k, (y - win.y) * k, Math.max(24, (px ?? 24) * 6 * k)) / k || null);
+        const { width, two } = look(img, (x - win.x) * k, (y - win.y) * k, (px ?? 24) * k);
+        noteLook(starOf({ since, star }), width != null ? width / k : null, two);
       }}
       place={(w, _h, shown) => {
         const { window: win, x, y } = seen.get(shown) ?? star;
@@ -89,13 +101,18 @@ export function StarView({ box, star, frame }: { box: Box; star: FocusStar; fram
 const SIDE = 96;
 let pad: CanvasRenderingContext2D | null = null;
 
-/** How wide the star at this point of a picture looks, in the picture's pixels. Zero when it cannot be read. */
-function across(img: HTMLImageElement, x: number, y: number, reach: number): number {
+/**
+ * How wide the star at this point of a picture looks, and whether the point is between two, all in the picture's
+ * pixels. The console says that it is `px` wide, and measures the light up to one and a half times that far out.
+ */
+function look(img: HTMLImageElement, x: number, y: number, px: number): { width: number | null; two: boolean } {
+  const reach = Math.max(24, px * 6);
+  const nothing = { width: null, two: false };
   try {
     pad ??= Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE }).getContext("2d", {
       willReadFrequently: true,
     });
-    if (pad == null) return 0;
+    if (pad == null) return nothing;
     pad.fillStyle = "#000";
     pad.fillRect(0, 0, SIDE, SIDE);
     pad.drawImage(img, x - reach / 2, y - reach / 2, reach, reach, 0, 0, SIDE, SIDE);
@@ -103,9 +120,10 @@ function across(img: HTMLImageElement, x: number, y: number, reach: number): num
     const grey = Float32Array.from({ length: SIDE * SIDE }, (_, i) =>
       Math.max(data[4 * i]!, data[4 * i + 1]!, data[4 * i + 2]!),
     );
-    return ((starWidth(grey, SIDE) ?? 0) * reach) / SIDE;
+    const width = starWidth(grey, SIDE);
+    return { width: width && (width * reach) / SIDE, two: between(grey, SIDE, (1.5 * px * SIDE) / reach) };
   } catch {
-    return 0;
+    return nothing;
   }
 }
 

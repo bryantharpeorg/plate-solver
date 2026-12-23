@@ -92,6 +92,35 @@ export function findRing(grey: Float32Array, w: number, h: number): Ring | null 
 }
 
 /**
+ * Whether there is bright light beside the middle of a small square and none in the middle. The console measures
+ * all light within `far` cells of there as one star, so then it is measuring two, and its width is not the focus.
+ * A star far out of focus has light all round the middle, and one drawn out by the wind has it there too.
+ */
+export function between(grey: Float32Array, side: number, far: number): boolean {
+  const mid = side / 2;
+  const rim: number[] = [];
+  for (let i = 0; i < side; i += 1)
+    rim.push(grey[i]!, grey[(side - 1) * side + i]!, grey[i * side]!, grey[i * side + side - 1]!);
+  const sky = rim.sort((a, b) => a - b)[rim.length >> 1]!;
+  const rays: number[][] = [];
+  for (let ray = 0; ray < 24; ray += 1) {
+    const [dx, dy] = [Math.cos((ray * Math.PI) / 12), Math.sin((ray * Math.PI) / 12)];
+    const along: number[] = [];
+    for (let r = 0.5; r < Math.min(far, mid); r += 0.5)
+      along.push(grey[Math.floor(mid + dy * r) * side + Math.floor(mid + dx * r)]!);
+    rays.push(along);
+  }
+  const peak = Math.max(sky, ...rays.flat());
+  if (peak - sky < 60) return false;
+  const bright = sky + 0.4 * (peak - sky);
+  const middle = rays.flatMap((along) => along.slice(0, 3));
+  return (
+    middle.reduce((a, b) => a + b, 0) / middle.length < bright &&
+    rays.filter((along) => along.some((v) => v >= bright)).length <= 12
+  );
+}
+
+/**
  * How wide a star looks in a small square cut from a picture with the star in its middle:
  * across, where it falls to half its brightness. Null when the square holds no star.
  */

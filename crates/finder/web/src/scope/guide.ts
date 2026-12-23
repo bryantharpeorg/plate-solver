@@ -36,6 +36,8 @@ export interface Facts {
   asItWas?: number;
   /** How wide the star being focused was in each photo this phone has seen of it. */
   widths?: Widths;
+  /** The last star, as `starOf` names it, that the console measured together with another. */
+  two?: string | null;
   /** When each part that is down now was first seen down, by the console's clock. */
   missed?: Record<string, number>;
 }
@@ -299,6 +301,13 @@ export const bestBefore = (f: Facts) => {
   return earlier == null || earlier.set_aside ? null : earlier;
 };
 
+/** The last focusing by hand, if it ended by itself tonight. */
+function brokeOff(f: Facts) {
+  const aid = f.imaging?.focus?.aid;
+  const broken = aid?.ended_reason === "failed" || aid?.ended_reason === "no_region";
+  return broken && !aid.check && tonight(f, aid.since) ? aid : null;
+}
+
 /**
  * The camera's focus is settled for tonight. The console counts an earlier night's as done, but the
  * camera has been out of the focuser since, or the tube has cooled. So every night begins with it,
@@ -309,18 +318,20 @@ export const focused = (f: Facts) => {
   const s = step(f, "imaging_focus");
   if (s === undefined || s.state === "skipped") return true;
   if (unfit(f) != null) return false;
-  if (s.state === "done" && s.kept == null) return true;
   const { focus, stack } = f.imaging ?? {};
   const aid = focus?.aid;
+  // One that broke off leaves the focuser wherever it had been turned to, so only what came after it counts.
+  const broke = brokeOff(f)?.since ?? 0;
+  if (s.state === "done" && s.kept == null && broke === 0) return true;
   // Good, or as good as could be told: too few stars to judge by is no reason to ask again.
   const read =
     aid?.ended_reason === "done" &&
     (/good|soft/.test(aid.verdict ?? "") || (!aid.check && !/no_record|clearly_out/.test(aid.verdict ?? "")));
   return (
-    (s.state === "done" && focus?.record?.tonight != null) ||
+    (s.state === "done" && (focus?.record?.tonight?.at ?? 0) > broke) ||
     (read && tonight(f, aid.since)) ||
-    (bestBefore(f) != null && tonight(f, f.asItWas)) ||
-    (stack != null && stack.stacked > 0 && tonight(f, stack.started_at))
+    (bestBefore(f) != null && (f.asItWas ?? 0) > broke && tonight(f, f.asItWas)) ||
+    (stack != null && stack.stacked > 0 && stack.started_at > broke && tonight(f, stack.started_at))
   );
 };
 
@@ -614,10 +625,15 @@ function standing(f: Facts): View {
   const last = aid != null && !aid.check && tonight(f, aid.since) ? aid : null;
   const best = (b: { value: number; at: number }) => `Your best is ${wide(f, b.value)}, from ${whenKept(b.at, f.now)}.`;
 
-  if (last?.ended_reason === "failed" || last?.ended_reason === "no_region")
+  const broke = brokeOff(f);
+  if (broke != null)
     return {
       title: "Focusing stopped",
-      line: sentence(last.error ?? "The camera did not answer"),
+      // The reason is of the moment it stopped, and that one may be over.
+      line:
+        /scope node is not connected/.test(broke.error ?? "") && gearUp(f)
+          ? "The telescope's computer dropped out for a moment. It's back now."
+          : sentence(broke.error ?? "The camera did not answer"),
       tone: "warn",
       main: { ...start, label: "Try again" },
       more: [past(f, "Skip")],
@@ -744,6 +760,9 @@ function standing(f: Facts): View {
   };
 }
 
+/** A name for the star that is being focused on: each one picked is another. */
+export const starOf = (aid: { since: number; star: { picks: number } }) => `${aid.since} ${aid.star.picks}`;
+
 function turning(f: Facts, rings: number[]): View {
   const focus = f.imaging?.focus;
   const aid = focus?.aid;
@@ -799,6 +818,14 @@ function turning(f: Facts, rings: number[]): View {
     return { title: "Star lost", line: "Hold still, or pick another.", tone: "warn", main: done, more: [another] };
   if (star.px == null || star.held < 3)
     return { title: "Hold still", line: "Measuring the star.", tone: "busy", main: done, more: [another] };
+  if (f.two === starOf({ since: aid.since, star }))
+    return {
+      title: "More than one star",
+      line: "They're measured as one. Pick another star.",
+      tone: "warn",
+      main: done,
+      more: [another],
+    };
   // A star grows brighter as it comes into focus, and too bright it looks wider than it is. It is still smallest
   // where the focus is best, so whoever is turning is led on all the same.
   const say = (title: string, line: string): View => ({

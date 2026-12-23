@@ -54,13 +54,22 @@ function left(n: Night, c: Course): number | null {
   return most + 3;
 }
 
-/** The stretch of horizon that holds both ends of the move. */
-function lookFor(c: Course, box: Box): Look {
+/**
+ * The stretch of horizon that holds both ends of the move. Seventy degrees fill a phone's width. A
+ * longer swing is drawn smaller, and so is one to overhead: both ends stay in the window, clear of the steps.
+ */
+export function lookFor(c: Pick<Course, "from" | "to">, box: Box): Look {
   const wide = turn(c.from.az, c.to.az);
   const base = lookAt((c.to.az - wide / 2 + 360) % 360, box);
-  // Seventy degrees fill a phone's width; a longer swing is drawn smaller.
-  const span = Math.abs(wide) + 34;
-  return { ...base, scale: Math.min(base.scale, (box.w * 57.3) / span) };
+  const ring = box.wide ? 36 : 24;
+  let scale = Math.min(base.scale, (box.w * 57.3) / (Math.abs(wide) + 34));
+  for (const { az, alt } of [c.from, c.to]) {
+    const [x, y] = project(az, Math.max(0, alt), { ...base, scale: 1 });
+    const across = (box.w / 2 - ring) / Math.abs(x - box.w / 2);
+    const up = (box.h - (box.wide ? 82 : 72) - ring) / (box.h - y);
+    scale = Math.min(scale, across, up);
+  }
+  return { ...base, scale };
 }
 
 export function moveSlots(n: Night): Slots {
@@ -68,7 +77,9 @@ export function moveSlots(n: Night): Slots {
   const c = follow(n);
   const going = moving(n);
   const seconds = c != null && going ? left(n, c) : null;
-  const facing = c != null ? c.to.az : (tube(n)?.az ?? 180);
+  const at = tube(n);
+  const here = at ?? { alt: 0, az: 180 };
+  const lookIn = (box: Box) => lookFor(c ?? { from: here, to: here }, box);
   // On its way to rest, or swinging across the sky, it is going nowhere that has a name.
   const name = n.session?.goto?.target_id != null ? short(n.session.target) : "";
   return {
@@ -79,15 +90,15 @@ export function moveSlots(n: Night): Slots {
     view: seconds != null && view.line == null ? { ...view, line: `About ${span(seconds)} left.` } : view,
     work: n.session?.goto?.state === "slewing" && n.session.goto.correction === 0 ? <Left {...toGo(n)} /> : undefined,
     picture: (box) => {
-      const look = c != null ? lookFor(c, box) : lookAt(facing, box);
-      return <SkyView box={box} look={look} clear={c != null && name !== "" ? [goal(c, look, box, name).words] : []} />;
+      const look = lookIn(box);
+      return <SkyView box={box} look={look} clear={c != null ? kept(c, look, box, name, at) : []} />;
     },
     marks: (box) => {
-      const look = c != null ? lookFor(c, box) : lookAt(facing, box);
+      const look = lookIn(box);
       return (
         <>
           <Compass box={box} look={look} />
-          <Route box={box} look={look} course={c} tube={tube(n)} name={name} />
+          <Route box={box} look={look} course={c} tube={at} name={name} />
         </>
       );
     },
@@ -132,21 +143,63 @@ export function Compass({ box, look }: { box: Box; look: Look }) {
   return <>{ticks}</>;
 }
 
-/** The ring round the place it is going to, and where its name goes: clear of the way there, if that fits. */
-function goal(c: Course, look: Look, box: Box, name: string) {
+/** The place on the map this much of the way along. */
+const along = (c: Pick<Course, "from" | "to">, part: number, look: Look) =>
+  project(c.from.az + turn(c.from.az, c.to.az) * part, c.from.alt + (c.to.alt - c.from.alt) * part, look);
+
+/**
+ * The ring round the place it is going to, and where its name goes: beside it, or over or under
+ * it, whichever comes first that is in the window and off the way there.
+ */
+export function goal(c: Pick<Course, "from" | "to">, look: Look, box: Box, name: string) {
   const big = box.wide ? 1.5 : 1;
   const [x, y] = project(c.to.az, c.to.alt, look);
-  const [start] = project(c.from.az, Math.max(0, c.from.alt), look);
-  const need = (26 + name.length * 10) * big;
-  const leftward = start > x ? x > need : x > box.w - need;
-  const edge = x + (leftward ? -20 : 20) * big;
-  const words: Area = {
-    left: leftward ? edge - need + 20 * big : x - 16 * big,
-    right: leftward ? x + 16 * big : edge + need - 20 * big,
-    top: y - 16 * big,
-    bottom: y + 16 * big,
-  };
-  return { x, y, edge, leftward, words };
+  const long = (6 + name.length * 10) * big;
+  const middle = Math.min(box.w - long / 2 - 2, Math.max(long / 2 + 2, x));
+  const level = Math.min(box.h - 6 * big, y + 7 * big);
+  const places = [
+    { x: x + 20 * big, y: level, anchor: "start", left: x + 20 * big },
+    { x: x - 20 * big, y: level, anchor: "end", left: x - 20 * big - long },
+    { x: middle, y: y - 22 * big, anchor: "middle", left: middle - long / 2 },
+    { x: middle, y: y + 34 * big, anchor: "middle", left: middle - long / 2 },
+  ] as const;
+  const words = (p: (typeof places)[number]): Area => ({
+    left: p.left,
+    right: p.left + long,
+    top: p.y - 14 * big,
+    bottom: p.y + 5 * big,
+  });
+  const within = ({ left, right, top, bottom }: Area) =>
+    left > 0 && right < box.w && top > (box.wide ? 82 : 72) && bottom < box.h;
+  const way = Array.from({ length: 61 }, (_, i) => along(c, i / 60, look)).filter(
+    ([px, py]) => Math.hypot(px - x, py - y) > 14 * big,
+  );
+  const off = 3 * big;
+  const clear = (a: Area) =>
+    !way.some(([px, py]) => px > a.left - off && px < a.right + off && py > a.top - off && py < a.bottom + off);
+  const inside = places.filter((p) => within(words(p)));
+  const at = inside.find((p) => clear(words(p))) ?? inside[0] ?? places[0];
+  return { x, y, at, words: words(at) };
+}
+
+/** Where no star's name is written: over the target's own, along the way there with its ring, and where the tube is now. */
+function kept(c: Course, look: Look, box: Box, name: string, at: { alt: number; az: number } | null): Area[] {
+  const r = box.wide ? 18 : 12;
+  const round = (x: number, y: number, by: number): Area => ({
+    left: x - by,
+    right: x + by,
+    top: y - by,
+    bottom: y + by,
+  });
+  const areas = name !== "" ? [goal(c, look, box, name).words] : [];
+  for (let i = 0; i <= 24; i += 1) {
+    const [x, y] = along(c, i / 24, look);
+    areas.push(round(x, y, i === 24 ? r * 1.4 : r));
+  }
+  if (at == null) return areas;
+  // The motors do not keep to the straight way. In steps, so that the names do not move with every reading.
+  const [x, y] = project(at.az, Math.max(0, at.alt), look).map((v) => Math.round(v / r) * r) as [number, number];
+  return [...areas, round(x, y, r * 1.5)];
 }
 
 function Route({
@@ -169,9 +222,8 @@ function Route({
   const { from, to } = course;
   const path = (a: { alt: number; az: number }, b: { alt: number; az: number }) => {
     let d = "";
-    const swing = turn(a.az, b.az);
     for (let i = 0; i <= 40; i += 1) {
-      const [x, y] = project(a.az + (swing * i) / 40, a.alt + ((b.alt - a.alt) * i) / 40, look);
+      const [x, y] = along({ from: a, to: b }, i / 40, look);
       d += `${i === 0 ? "M" : "L"}${tidy(x)} ${tidy(y)}`;
     }
     return d;
@@ -184,12 +236,7 @@ function Route({
       <circle className="ground" cx={tidy(end.x)} cy={tidy(end.y)} r={14 * big} />
       <circle className="corner" cx={tidy(end.x)} cy={tidy(end.y)} r={14 * big} />
       {name !== "" && (
-        <text
-          className="tx goal"
-          x={tidy(end.edge)}
-          y={tidy(end.y + 7 * big)}
-          textAnchor={end.leftward ? "end" : "start"}
-        >
+        <text className="tx goal" x={tidy(end.at.x)} y={tidy(end.at.y)} textAnchor={end.at.anchor}>
           {name}
         </text>
       )}
