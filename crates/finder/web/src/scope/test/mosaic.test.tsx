@@ -389,7 +389,7 @@ describe("following a mosaic", () => {
     const first = onIt(under(2));
     Object.assign(first.imaging["run"] as Body, {
       state: "ended",
-      ended: { reason: "time_limit", at: T - 5, message: "", saved: true, track_on: true },
+      ended: { reason: "duration_limit", at: T - 5, message: "", saved: true, track_on: true },
     });
     history.replaceState(null, "", "/#choose");
     await begin(first, plan);
@@ -409,6 +409,21 @@ describe("following a mosaic", () => {
     expect(
       screen.getByText(/^This panel's \d+ photos will be saved\. The rest of the list waits for another night\.$/),
     ).toBeTruthy();
+  });
+
+  it("goes by the name of its target once the list it was on is gone", async () => {
+    const first = onIt(under(2));
+    Object.assign(first.imaging["run"] as Body, {
+      state: "ended",
+      ended: { reason: "duration_limit", at: T - 60, message: "", saved: true, track_on: true },
+    });
+    history.replaceState(null, "", "/#choose");
+    await begin(first, null);
+    await waitFor(() => expect(row(/^M42 is done$/)).toBeTruthy());
+    expect(button(/^Choose /).textContent).not.toBe("Choose M42");
+    await press(row(/^M42 is done$/));
+    expect(headline()).toBe("M42 is done");
+    expect(document.body.textContent).not.toMatch(/M42 [\d.]+'/);
   });
 
   it("is not there for a target that is no mosaic", async () => {

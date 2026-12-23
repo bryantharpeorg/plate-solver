@@ -19,6 +19,7 @@ import {
   stackOf,
   stirring,
   warm,
+  wholeOf,
   type Part,
 } from "../guide";
 import type { Slots } from "../look/Frame";
@@ -468,8 +469,7 @@ function Keeper({ n }: { n: Night }) {
   const stack = stackOf(n);
   const run = n.imaging?.run;
   // A panel is a place beside the target, with no name anybody would look it up by. Only the middle one is the target.
-  const at = run != null ? panelOf(n, run) : null;
-  const beside = at != null && at.plan.mosaics?.[at.mosaic]?.name !== run?.target.name;
+  const beside = run != null && wholeOf(n, run.target.name) !== run.target.name;
   const enough = stack != null && !beside && (stack.stacked >= 20 || stack.state === "ended");
   const mark = enough ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
   const url = stackUrl(n);

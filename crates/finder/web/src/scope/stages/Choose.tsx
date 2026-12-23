@@ -4,7 +4,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
 import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing, type Shot } from "../actions";
 import { getNight, type Night } from "../console";
-import { camera, held, justEnded, onMap, planning, running, short, warm } from "../guide";
+import { camera, held, justEnded, planning, running, short, warm, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -165,7 +165,7 @@ function find(id: string | null, n: Night, ui: Ui): Choice | null {
 function doneWith(n: Night): string | null {
   const run = running(n) ?? (justEnded(n) ? n.imaging?.run : null);
   const at = run?.target.name ?? (n.session?.track?.wanted ? short(held(n)) : null);
-  return at != null ? onMap(n, at) : null;
+  return at != null ? wholeOf(n, at) : null;
 }
 
 const FILTERS: { name: Filter; kinds: Kind[] }[] = [

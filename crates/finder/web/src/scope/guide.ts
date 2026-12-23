@@ -1302,7 +1302,8 @@ export const panelOf = (f: Facts, run: ImagingRun): { plan: PlanView; item: numb
 /** What is being photographed, in the words people know it by. A mosaic's panels are places in the sky to the console. */
 export const runName = (f: Facts, run: ImagingRun): string => {
   const at = panelOf(f, run);
-  return at != null ? nameOf(at.plan, at.item) : run.target.name;
+  if (at != null) return nameOf(at.plan, at.item);
+  return run.by === "plan" ? wholeOf(f, run.target.name) : run.target.name;
 };
 
 /** What a place in the sky is called on a map of it: one of a mosaic's panels by what the mosaic is of. */
@@ -1310,6 +1311,9 @@ export function onMap(f: Facts, name: string): string {
   const panel = f.plan?.items.find((i) => i.name === name)?.panel;
   return (panel && f.plan?.mosaics?.[panel.mosaic]?.name) ?? name;
 }
+
+/** What a place in the sky is a part of. A panel whose list is gone still says so itself: "M42 19' W 9.5' N". */
+export const wholeOf = (f: Facts, name: string): string => onMap(f, name).replace(/( [\d.]+' [EWNS]){1,2}$/, "");
 
 /** How far along a run is, by time when it has a time limit and by photos when it has a count. */
 export function progress(f: Facts, run: ImagingRun): Progress {

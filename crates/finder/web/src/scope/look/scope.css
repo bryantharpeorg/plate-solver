@@ -344,6 +344,16 @@ figure {
   .app[data-raised] {
     --window: 196px;
   }
+  /* What goes on elsewhere has a line above all this, and the small buttons still want their place. */
+  .app:not([data-sheet]):has(.away) {
+    --window: clamp(150px, calc(100dvh - 412px), 56dvh);
+  }
+  .app:has(.sides):has(.away) {
+    --window: clamp(150px, calc(100dvh - 366px), 66dvh);
+  }
+  .app[data-sheet="more"]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 454px), 50dvh);
+  }
 }
 /* What the telescope is doing meanwhile, with the way back to it; and Stop, while it moves. */
 .away {
@@ -1753,6 +1763,12 @@ figure {
   [data-sheet]:has(.sides) {
     --window: clamp(170px, calc(100dvh - 399px), 70dvh);
   }
+  .app:has(.sides):has(.away) {
+    --window: clamp(150px, calc(100dvh - 462px), 70dvh);
+  }
+  .app[data-sheet="more"]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 476px), 46dvh);
+  }
   .rows button {
     gap: 4px;
     font-size: 14.5px;
@@ -1817,6 +1833,19 @@ figure {
   }
   .act {
     margin-top: 8px;
+  }
+  /* With a line about something else above it, everything moves up a little. */
+  .sheet:has(> .away) {
+    padding-top: 8px;
+  }
+  .away {
+    margin-bottom: 8px;
+  }
+  .away ~ .work {
+    margin-top: 4px;
+  }
+  .away ~ .work .lengths ~ .others {
+    margin-top: 6px;
   }
   .gear li {
     min-height: 34px;
