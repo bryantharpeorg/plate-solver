@@ -1,0 +1,325 @@
+// Around a photograph: what goes before it, what leaving it costs, and what is left of it.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { button, fresh, headline, later, night, open, press, tap, type Body, type Recorded } from "./page";
+
+fresh();
+
+const H = 3600;
+/** 8:55 PM on a December evening in the middle of the United States, with M42 well up. */
+const T = Date.UTC(2026, 11, 23, 1, 35) / 1000;
+/** A recorded night moved to that evening and place, where the real sky has something to say. */
+const moved = (n: Recorded) => {
+  n.session.time = T;
+  n.session["site"] = { lat_deg: 35, lon_deg: -75 };
+};
+const run = (n: Recorded) => n.imaging["run"] as Body;
+const line = () => document.querySelector("header.say p")?.textContent;
+const orders = (at: { told: string[] }, path: string) => at.told.filter((t) => t.includes(path));
+const row = (name: RegExp) => screen.getByRole("button", { name });
+
+describe("focusing", () => {
+  const start = () => tap("Start focusing");
+
+  it("holds the sky first, so that only the focuser changes the star", async () => {
+    const at = await open(night("nextNight"));
+    await start();
+    expect(at.told).toEqual(['POST /api/track {"on":true,"here":true}', 'POST /api/imaging/focus {"star":true}']);
+  });
+
+  it("goes on without where the sky cannot be held", async () => {
+    const at = await open(night("nextNight"));
+    at.refuse.push(["/api/track", 409, "the night has no sync yet"]);
+    await start();
+    expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}');
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves a mount alone that is holding a target already", async () => {
+    const at = await open(
+      night("runEnded", (n) => {
+        n.imaging["run"] = null;
+        n.imaging["stack"] = null;
+      }),
+    );
+    await tap("Focus");
+    await tap("Start focusing");
+    expect(orders(at, "/api/track")).toEqual([]);
+    expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}');
+  });
+
+  it("goes on to choosing afterwards: a bare patch of sky is no target", async () => {
+    await open(
+      night("focused", (n) => {
+        n.session["target"] = { id: "NGC 1976", messier: "M42", common_names: [], ra_deg: 83.8, dec_deg: -5.4 };
+        n.session["track"] = { wanted: true, state: "tracking", target: { id: "here", ra_deg: 40, dec_deg: 30 } };
+      }),
+    );
+    expect(button(/^Choose /)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bhere\b/);
+  });
+});
+
+describe("leaving a photograph", () => {
+  it("to focus again says what that costs, saves it, and then focuses", async () => {
+    const at = await open(night("runStacking"));
+    await tap("Focus");
+    await tap("Focus the camera");
+    const asked = within(screen.getByRole("dialog"));
+    expect(asked.getByRole("heading").textContent).toBe("End the photograph of M42?");
+    expect(asked.getByText(/^Its 4 photos will be saved first/)).toBeTruthy();
+    expect(at.told).toEqual([]);
+    at.answer["DELETE /api/imaging/run"] = () => (at.now = night("runEnded")).imaging;
+    await press(asked.getByRole("button", { name: "Focus again" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}'));
+    expect(at.told[0]).toBe("DELETE /api/imaging/run");
+  });
+
+  it("for the eyepiece asks the same way", async () => {
+    const at = await open(night("runStacking"));
+    await tap("Start");
+    await tap("Eyepiece");
+    const asked = within(screen.getByRole("dialog"));
+    expect(asked.getByText(/^Its 4 photos will be saved first/)).toBeTruthy();
+    at.answer["DELETE /api/imaging/run"] = () => (at.now = night("runEnded")).imaging;
+    await press(asked.getByRole("button", { name: "Switch to the eyepiece" }));
+    await waitFor(() => expect(at.told).toHaveLength(2));
+    expect(at.told).toEqual(["DELETE /api/imaging/run", 'PUT /api/setup/kind {"kind":"visual","stop":true}']);
+  });
+
+  it("does not ask in its own pause for focus: the camera is lent for just that", async () => {
+    const at = await open(
+      night("runFocusPause", (n) => {
+        (n.imaging["focus"] as Body)["aid"] = undefined;
+        run(n)["focus"] = { verdict: "clearly_out", unit: "arcsec", reading: 9, record: 5 };
+      }),
+    );
+    await tap("Refocus");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(at.told).toEqual(['POST /api/imaging/focus {"star":true}']);
+  });
+});
+
+describe("before a photograph", () => {
+  const there = (edit?: (n: Recorded) => void) =>
+    night("runTracking", (n) => {
+      moved(n);
+      n.imaging["run"] = null;
+      n.imaging["focus"] = { unit: "px", record: { tonight: { value: 3, at: T } } };
+      for (const s of (n.setup as { steps: Body[] }).steps) if (s["id"] === "imaging_focus") s["state"] = "done";
+      edit?.(n);
+    });
+
+  it("already on the target, says so, for how long, and asks for just that", async () => {
+    const at = await open(there());
+    expect(headline()).toBe("On M42");
+    await tap("Photograph M42, 2 h");
+    expect(at.told).toEqual(['POST /api/imaging/run {"duration_s":7200,"keep_subs":true}']);
+  });
+
+  it("keeps the length that was picked before going there without photos", async () => {
+    const at = await open(there());
+    await tap("Choose");
+    await press(row(/^Orion Nebula/));
+    await tap("Choose M42");
+    await press(row(/^30 min/));
+    await tap("Go there without photos");
+    await waitFor(() => expect(headline()).toBe("On M42"));
+    await tap("Photograph M42, 30 min");
+    expect(at.told.at(-1)).toBe('POST /api/imaging/run {"duration_s":1800,"keep_subs":true}');
+  });
+
+  it("says that the camera is not cooled while that can still be put right", async () => {
+    await open(
+      there((n) => {
+        n.imaging["settings"] = { ...(n.imaging["settings"] as Body), exposure_ms: 12500, gain: 120, cooler_on: false };
+      }),
+    );
+    await tap("Choose");
+    await press(row(/^Orion Nebula/));
+    await tap("Choose M42");
+    expect(row(/^Each photo/).textContent).toBe("Each photo12.5 s, gain 120, not cooled");
+  });
+});
+
+describe("during a photograph", () => {
+  const stacking = (edit: (n: Recorded) => void) =>
+    night("runStacking", (n) => {
+      run(n)["focus"] = { verdict: "good", unit: "arcsec", reading: 5, record: 5 };
+      edit(n);
+    });
+
+  it("says that the camera is not cooled", async () => {
+    await open(stacking(() => {}));
+    expect(line()).toMatch(/Focus sharp.*camera not cooled\.$/);
+  });
+
+  it("notices stars that have grown since its own check, and offers to put that right", async () => {
+    await open(stacking((n) => ((n.imaging["stack"] as Body)["focus_median_arcsec"] = 7.4)));
+    expect(line()).toMatch(/gone soft since it began/);
+    expect(line()).not.toMatch(/Focus sharp/);
+    expect(button("Focus again")).toBeTruthy();
+  });
+
+  it("leaves alone what a windy night does to them", async () => {
+    await open(stacking((n) => ((n.imaging["stack"] as Body)["focus_median_arcsec"] = 6.4)));
+    expect(line()).toMatch(/Focus sharp/);
+    expect(screen.queryByRole("button", { name: "Focus again" })).toBeNull();
+  });
+});
+
+describe("after a photograph", () => {
+  const ended = (reason: string, stacked: number) =>
+    night("runEnded", (n) => {
+      run(n)["ended"] = { ...(run(n)["ended"] as Body), reason, saved: stacked > 0, message: "" };
+      run(n)["subs"] = { stacked, dropped: {} };
+      if (stacked === 0) n.imaging["stack"] = null;
+    });
+  const main = () => document.querySelector("footer.act button")?.textContent;
+
+  it("leads on to the next target once it is done", async () => {
+    await open(ended("duration_limit", 8));
+    expect(main()).toBe("Next target");
+    // It would begin a new picture, and the button says that.
+    expect(button("Shoot again")).toBeTruthy();
+  });
+
+  it("leads back to the same one when it was broken off or has nothing to show", async () => {
+    await open(ended("subs_failing", 3));
+    expect(main()).toBe("Photograph M42 again");
+    expect(button("Next target")).toBeTruthy();
+  });
+
+  it("offers something else next, even when the telescope has let go of it", async () => {
+    await open(
+      night("runEnded", (n) => {
+        moved(n);
+        run(n)["ended"] = { ...(run(n)["ended"] as Body), at: T - 60 };
+        n.session["track"] = { ...(n.session["track"] as Body), wanted: false, state: "off" };
+      }),
+    );
+    await tap("Next target");
+    expect(main()).toMatch(/^Choose /);
+    expect(main()).not.toBe("Choose M42");
+  });
+
+  it("is still news on the other steps until its own screen has been up", async () => {
+    const at = await open(night("runStacking"));
+    await tap("Choose");
+    at.now = night("runEnded");
+    await waitFor(() => expect(row(/^M42 is done/)).toBeTruthy(), { timeout: 3000 });
+    await press(row(/^M42 is done/));
+    expect(headline()).toBe("M42 is done");
+    await tap("Choose");
+    expect(screen.queryByRole("button", { name: /^M42 is done/ })).toBeNull();
+  });
+
+  it("cut short by the telescope's computer, it says what is left of it", async () => {
+    await open(
+      night("focused", (n) => {
+        n.session.time = Date.UTC(2026, 0, 16, 4, 0) / 1000;
+        n.imaging["run"] = null;
+        n.imaging["unfinished_run"] = "runs/2026-01-16T02-48-35Z-NGC-281";
+      }),
+    );
+    expect(headline()).toBe("NGC 281 was cut short");
+    expect(line()).toMatch(/on its disk, not stacked/);
+  });
+});
+
+describe("the search", () => {
+  const back = () =>
+    act(async () => {
+      const there = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
+      history.back();
+      await there;
+    });
+  const type = (words: string) =>
+    act(async () => void fireEvent.change(screen.getByRole("searchbox"), { target: { value: words } }));
+
+  it("is closed by the phone's back button, and by nothing it leads to", async () => {
+    await open(night("focused", moved));
+    await tap("Search");
+    await type("m81");
+    await back();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(button("Choose M42")).toBeTruthy();
+    await tap("Search");
+    await type("m81");
+    await tap("Choose M81");
+    await later(30);
+    expect(headline()).toMatch(/Bode/);
+    await back();
+    expect(button("Choose M81")).toBeTruthy();
+  });
+
+  it("stays when the menu over it is closed", async () => {
+    await open(night("focused", moved));
+    await tap("Search");
+    await type("m81");
+    await tap("More");
+    await back();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    await back();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+});
+
+describe("the last step", () => {
+  const last = () => button("Shoot") as HTMLButtonElement;
+
+  it("leads nowhere while there is nothing there", async () => {
+    await open(night("focused"));
+    expect(last().disabled).toBe(true);
+  });
+
+  it("is the way back to a photograph under way", async () => {
+    await open(night("runStacking"));
+    await tap("Choose");
+    expect(last().disabled).toBe(false);
+    await press(last());
+    expect(headline()).toMatch(/ left$/);
+  });
+});
+
+describe("the list", () => {
+  it("picks one of what a filter leaves, and keeps one that passes it", async () => {
+    await open(night("focused", moved));
+    const main = () => document.querySelector("footer.act button")?.textContent;
+    expect(main()).toBe("Choose M42");
+    await tap("Galaxies");
+    expect(main()).toMatch(/^Choose /);
+    expect(main()).not.toBe("Choose M42");
+    const galaxy = main();
+    expect(document.querySelectorAll('.row[aria-current="true"]')).toHaveLength(1);
+    await tap("All");
+    await press(row(/^Orion Nebula/));
+    await tap("Nebulae");
+    expect(main()).toBe("Choose M42");
+    await tap("Galaxies");
+    expect(main()).toBe(galaxy);
+  });
+
+  it("has no button for a name that nothing goes by", async () => {
+    await open(night("focused", moved));
+    await tap("Search");
+    await act(async () => void fireEvent.change(screen.getByRole("searchbox"), { target: { value: "moon base" } }));
+    await waitFor(() => expect(screen.getAllByText(/^Nothing by that name/).length).toBeGreaterThan(0));
+    await later(300);
+    expect(document.querySelector("footer.act button")).toBeNull();
+  });
+});
+
+describe("the album", () => {
+  const print = (photos: number, at: number) => ({ url: `data:,${photos}`, w: 1, h: 1, at, photos });
+
+  it("keeps the picture with more photos in it", async () => {
+    const { keepPrint, printOf } = await import("../parts/album");
+    keepPrint("M33", print(96, T));
+    keepPrint("M33", print(3, T + H));
+    expect(printOf("M33")?.photos).toBe(96);
+    keepPrint("M33", print(120, T + 2 * H));
+    expect(printOf("M33")?.photos).toBe(120);
+  });
+});

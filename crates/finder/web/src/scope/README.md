@@ -1,0 +1,48 @@
+# The new page
+
+`/new.html`, served beside the page at `/`. It uses the console's API as it is, and shares
+`src/api.ts` with the other page and no other code.
+
+## What it is for
+
+Somebody comes outside with a phone, starts up, focuses, lines up the eyepiece only if that is
+needed, and then photographs a target or looks at one. The page should be as easy as asking an
+assistant over MCP, without one. So it works out what comes next by itself, says it in one line
+and offers one button for it.
+
+## How it is put together
+
+| File                    | What it does                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `guide.ts`              | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
+| `console.ts`            | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
+| `actions.ts`            | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
+| `several.ts`, `plan.ts` | A night of several targets, and what each one gets of it.                                                                                                                |
+| `width.ts`              | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
+| `Scope.tsx`             | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
+| `look/`                 | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
+| `stages/`, `parts/`     | The screens, and what they are made of.                                                                                                                                  |
+| `sky/`                  | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
+| `test/`                 | The whole page, against answers recorded from the simulator (`nights.json`).                                                                                             |
+
+To try it without a telescope, run `npm run build`, then `cargo run -p finder -- --simulate`,
+and open `/new.html`.
+
+## How it should look
+
+- The picture comes first: the live view, the star, the photograph as it builds up. One sheet
+  lies under it, and the sheet's top edge is a graph of what matters now.
+- Ordinary type in ordinary sizes. No headlines, icons, tiles, badges or gradients.
+- One wide button for what comes next, always in the same place. Everything else is small and
+  grey. Red is for Stop, which is there while something moves or waits to.
+- Yellow marks what is live, and only that.
+- Say what is happening in the words of somebody standing at the telescope, not the program's.
+- Red light means only red, and nothing brighter than `#e00000`. A photograph has to be
+  readable in it too.
+- It is made for a phone held in one hand, down to 320 pixels wide, then for a laptop.
+
+## What it does not have yet
+
+Help when the finder camera is too far out of focus to measure, mosaics, calibration frames,
+recording, and finishing a picture: its stretch and its colour. **All the controls**, in the
+menu, opens the other page for those.

@@ -23,6 +23,17 @@ is covered by this project's own license. `finder --licenses` prints this file.
 | `openngc.csv` | [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, at commit `be3cd6c5498806a2fbb2f7e0452ef802dbb02be0`, extracted as described in `data/README.md` | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the extract is under the same license |
 | `constellation_boundaries.dat`, `constellation_names.dat` | [Astropy](https://github.com/astropy/astropy), from N. G. Roman (1987), CDS VI/42 | BSD 3-Clause |
 
+## In the page's own sky (`web/src/scope/sky/`)
+
+The page draws the sky and suggests targets from these. How each was made is in the
+`README.md` beside them.
+
+| File | Source | License |
+|---|---|---|
+| `sights.ts` | [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, by way of `data/openngc.csv`, with sizes and magnitudes changed | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); this list is under the same license |
+| `fields.data.ts` | The Hipparcos and Tycho Catalogues, ESA SP-1200 (ESA, 1997) | Catalogue data, credited to ESA |
+| `bright.data.ts` | The Hipparcos Catalogue, ESA SP-1200 (ESA, 1997), read from the star database that comes with [cedar-solve](https://github.com/smroid/cedar-solve) | Catalogue data, credited to ESA |
+
 ## License texts
 
 ### React, React DOM and scheduler (MIT)

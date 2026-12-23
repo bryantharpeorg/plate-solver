@@ -17,6 +17,9 @@ Two more pages open from links:
 
 An old `/setup` link opens Start.
 
+A new page is being tried beside this one, at `/new.html`. This tour does not cover it:
+[the console reference](../crates/finder/README.md#the-new-page) says what it does.
+
 Every open copy of the page, on a phone or a laptop, shows the same observing session, as does
 an AI assistant connected over MCP. A move made from one shows up on the others.
 
