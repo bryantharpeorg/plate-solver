@@ -7,6 +7,7 @@ import {
   type GoToProgress,
   type ImagingRun,
   type ImagingView,
+  type LiveReport,
   type ObservingSession,
   type PlanView,
   type SetupStep,
@@ -16,6 +17,18 @@ import {
   type StatusView,
 } from "../api";
 import { nameOf } from "./several";
+import {
+  bestOf,
+  between,
+  comesTo,
+  isFarOut,
+  matches,
+  measured,
+  settling,
+  softest,
+  UNTURNED,
+  type Turned,
+} from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
 import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
 
@@ -40,6 +53,14 @@ export interface Facts {
   two?: string | null;
   /** When each part that is down now was first seen down, by the console's clock. */
   missed?: Record<string, number>;
+  /** What the console makes of the finder camera's view, while a screen shows it. */
+  live?: LiveReport | null;
+  /** When it last matched the stars there, by the console's clock. */
+  matched?: number | null;
+  /** The finder camera's stars as its focuser is turned. */
+  finderTurned?: Turned;
+  /** The finder camera is finding itself another exposure, and nothing is measured meanwhile. */
+  relit?: "shorter" | "longer" | null;
 }
 
 /**
@@ -868,13 +889,17 @@ export function finderFocusView(
   aid: {
     state: string;
     median?: { value: number };
+    history?: Widths;
     best?: number;
     trend?: string;
+    readings?: number;
+    cadence_ms?: number;
+    last?: { detected: number };
     found: boolean;
-    last?: { stars: number };
   } | null,
 ): View {
   const done: Act = { deed: "finder.finish", label: "Done" };
+  const stopIt: Act = { deed: "finder.finish", label: "Stop focusing" };
   if (aid == null || aid.state === "ended")
     return {
       title: "Focus the finder camera",
@@ -883,32 +908,70 @@ export function finderFocusView(
       main: { deed: "finder.start", label: "Start focusing" },
       more: [],
     };
-  if (aid.found) return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
-  if (aid.median == null)
+  const turned = f.finderTurned ?? UNTURNED;
+  // What the console says of it goes by the last few frames, and is forgotten when the exposure is set afresh.
+  const so =
+    turned.best < Infinity
+      ? comesTo(turned, aid.cadence_ms ?? 1000)
+      : aid.found
+        ? "there"
+        : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
+  if (so === "there" && !isFarOut(f, turned.soft, aid))
+    return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
+  if (f.relit != null)
     return {
-      title: "Turn the finder's focuser slowly",
-      line: "Waiting for enough stars to measure.",
+      title: "Hold still",
       tone: "busy",
-      more: [done],
+      ...(f.relit === "shorter"
+        ? { line: "The stars are sharp and bright now, so it sets a shorter exposure.", main: done, more: [] }
+        : { line: "Too little shows here, so it tries a longer exposure.", more: [stopIt] }),
     };
-  const best = aid.best != null ? `Best so far ${px(aid.best)}.` : undefined;
-  if (aid.trend === "better")
-    return { title: "Keep going", line: join("Getting smaller.", best), tone: "plain", main: done, more: [] };
-  if (aid.trend === "worse")
-    return {
-      title: "Turn the other way",
-      line: join("It's getting bigger.", best),
-      tone: "plain",
-      main: done,
-      more: [],
-    };
-  return {
-    title: "Turn the finder's focuser slowly",
-    line: best ?? "Smaller is sharper.",
-    tone: "plain",
-    main: done,
-    more: [],
-  };
+  const width = measured(aid);
+  if (width == null && settling(f, aid))
+    return { title: "Hold still", line: "Measuring the stars.", tone: "busy", main: done, more: [] };
+  if (width == null) return farOut(f, matches(f, aid) ? done : null, stopIt);
+  const least = px(bestOf(turned, aid, width));
+  const say = (title: string, line: string): View => ({ title, line, tone: "plain", main: done, more: [] });
+  if (so === "past") return say(`Back to ${least}`, "You've gone past the sharpest point.");
+  if (so === "smaller") return say("Keep going", `Getting smaller. Best so far ${least}.`);
+  if (so === "bigger") return say("Turn the other way", `It's getting bigger. Best so far ${least}.`);
+  return say("Turn the finder's focuser slowly", `Best so far ${least}.`);
+}
+
+/** The finder's stars are too soft for the console to measure, or too few. The pictures still say which way is better. */
+function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
+  const { soft, guess, picture, counts } = f.finderTurned ?? UNTURNED;
+  const width = softest(soft);
+  const say = (title: string, line: string, tone: View["tone"] = "plain"): View => ({
+    title,
+    line,
+    tone,
+    // As soon as it matches the stars the finder does its work.
+    ...(fits != null ? { main: fits, more: [] } : { more: [stopIt] }),
+  });
+  if (picture == null) return say("Finding a star", "Looking at the finder camera's picture.", "busy");
+  if (width == null) {
+    if (fits) return say("Sharp enough", "It can match the stars, but there are too few here to measure.", "good");
+    const before = soft.filter((v) => v != null).at(-1);
+    // One that was small already has not gone: it is sharp now.
+    if (Math.max(...counts) > 2 || (before != null && before < 15))
+      return say("Point at more stars", "They are nearly sharp here, but too few to measure.");
+    if (before != null) return say("Star lost", "Turn back a little, or point at a bright star again.", "warn");
+    return say("Point at a bright star", "Then turn the finder's focuser until a pale spot shows here.");
+  }
+  const { way: going, ago } = between(soft, guess);
+  if (going === "smaller" && ago < 3)
+    return say(
+      "Keep going",
+      fits
+        ? "It can match the stars now. Smaller is better still."
+        : width > 30
+          ? "Getting smaller, still a long way out."
+          : "Getting smaller. Not far now.",
+    );
+  if (going === "bigger" && ago < 2)
+    return say("Turn the other way", "It's getting bigger. The star should shrink to a dot.");
+  return say("Make the star smaller", "Turn the finder's focuser a little, then wait for the next picture.");
 }
 
 const join = (...said: (string | undefined)[]) => said.filter(Boolean).join(" ");
@@ -928,7 +991,7 @@ export function alignView(f: Facts): View {
     if (lost(f))
       return {
         title: "No match with the stars yet",
-        line: "It keeps trying. It needs a dark, open sky: check the finder's cap, and for a tree or cloud in the way.",
+        line: "It keeps trying. Check the finder's cap, and for a tree or cloud in the way. If the stars here are soft, or there are none, focus the finder.",
         tone: "warn",
         more: [{ deed: "finder.start", label: "Focus the finder" }],
       };

@@ -3,13 +3,11 @@
 import { useSyncExternalStore } from "react";
 import {
   ApiError,
-  deleteFinderFocus,
   deleteImagingFocus,
   deleteImagingRun,
   deleteImagingStack,
   getImagingPlan,
   planActive,
-  postFinderFocus,
   postImagingFocus,
   postImagingFocusPick,
   postImagingPlanStart,
@@ -37,7 +35,18 @@ import {
   type PlanView,
   type SessionKind,
 } from "../api";
-import { change, finderAid, getNight, keepFocus, lastChange, type Night, planOf, setNight } from "./console";
+import {
+  beginFinder,
+  change,
+  endFinder,
+  finderAid,
+  getNight,
+  keepFocus,
+  lastChange,
+  type Night,
+  planOf,
+  setNight,
+} from "./console";
 import { focusing, holding, LONGEST_S, moving, paused, planning, running, runName, stackOf, type Deed } from "./guide";
 import { begin, visit } from "./place";
 import { listOf, type Wanted } from "./several";
@@ -175,7 +184,7 @@ async function letGo() {
   const f = getNight();
   const which = focusing(f, finderAid(f));
   if (which === "camera") await change(deleteImagingFocus, imaging);
-  if (which === "finder") await change(deleteFinderFocus, ({ focus }) => ({ finder: focus }));
+  if (which === "finder") await endFinder();
 }
 
 /**
@@ -734,10 +743,10 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     visit(null);
   },
   "finder.start": async () => {
-    await change(postFinderFocus, ({ focus }) => ({ finder: focus }));
+    await beginFinder();
     visit("align");
   },
-  "finder.finish": async () => void (await change(deleteFinderFocus, ({ focus }) => ({ finder: focus }))),
+  "finder.finish": endFinder,
 
   "align.skip": async () => {
     await change(

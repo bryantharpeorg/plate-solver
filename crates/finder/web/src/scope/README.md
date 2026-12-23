@@ -19,6 +19,7 @@ and offers one button for it.
 | `actions.ts`            | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
 | `several.ts`, `plan.ts` | A night of several targets, and what each one gets of it.                                                                                                                |
 | `width.ts`              | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
+| `soft.ts`               | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
 | `Scope.tsx`             | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
 | `look/`                 | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
 | `stages/`, `parts/`     | The screens, and what they are made of.                                                                                                                                  |
@@ -43,6 +44,5 @@ and open `/new.html`.
 
 ## What it does not have yet
 
-Help when the finder camera is too far out of focus to measure, mosaics, calibration frames,
-recording, and finishing a picture: its stretch and its colour. **All the controls**, in the
-menu, opens the other page for those.
+Mosaics, calibration frames, recording, and finishing a picture: its stretch and its colour.
+**All the controls**, in the menu, opens the other page for those.

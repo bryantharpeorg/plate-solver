@@ -6,10 +6,11 @@ import { bestBefore, camera, finderFocusView, focusView, inPixels } from "../gui
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box, type Height } from "../look/edge";
 import { cover, Photo } from "../look/Photo";
-import { FinderView, LiveSince } from "../parts/Finder";
+import { finderSize, FinderView, LiveSince, softScale, SoftView } from "../parts/Finder";
 import { labelY, NowDot } from "../parts/scale";
 import { lastRough, reach, RoughView, spanFor, starAt, StarView } from "../parts/Star";
 import { toggleSound, useSound } from "../parts/sound";
+import { bestOf, measured, settling, softest } from "../soft";
 import { course, narrowest, shownOf, widthsOf, type Widths } from "../width";
 import { span as length } from "../words";
 
@@ -65,7 +66,7 @@ export function focusSlots(n: Night): Slots {
       edge: ground(values, lift),
       marks: (box) => (
         <>
-          <Gauge box={box} px={star.px} looks={n.looks} over={ground(values, lift)} />
+          <Gauge box={box} width={closeUp(box, star.px, n.looks)} over={ground(values, lift)} />
           <Trace
             box={box}
             values={values}
@@ -99,7 +100,7 @@ export function focusSlots(n: Night): Slots {
       marks: (box) =>
         values.length > 1 && lastRough() != null ? (
           <>
-            <Gauge box={box} px={width} over={ground(values, lift)} />
+            <Gauge box={box} width={closeUp(box, width)} over={ground(values, lift)} />
             <Trace box={box} values={values} lift={lift(box)} />
           </>
         ) : null,
@@ -111,21 +112,45 @@ export function focusSlots(n: Night): Slots {
 
 /** The finder camera's own focuser: rarely needed, the same screen. */
 function finderSlots(n: Night): Slots {
-  const aid = n.finder;
-  const running = finderAid(n);
-  const values = filled(aid?.history ?? []);
-  const lift = (box: Box) => rise(values, aid?.best, null, box);
-  const drawn = running && values.length > 1;
-  return {
+  const aid = finderAid(n) ? n.finder : null;
+  const px = aid != null ? measured(aid) : null;
+  const values = aid != null ? n.finderTurned.all : [];
+  const drawn = values.length > 1;
+  // The ground is only at its lowest once the stars are as small as this lens makes them, so its height is the way to go.
+  const lift = (box: Box) => rise(values, undefined, 2, box);
+  const best = aid != null && px != null ? bestOf(n.finderTurned, aid, px) : undefined;
+  const { w: sensor } = finderSize(n);
+  // The last width stays on show while the stars get a shorter exposure.
+  const kept = n.relit === "shorter" ? values.at(-1) : undefined;
+  const slots: Slots = {
     scene: "finder",
     turn: "you",
     bare: !drawn,
-    view: finderFocusView(n, aid),
-    picture: (box) => <FinderView box={box} />,
+    view: finderFocusView(n, n.finder),
+    picture: (box) => <FinderView box={box} turning={aid != null ? { sensor } : undefined} />,
     caption: <LiveSince n={n} />,
     edge: drawn ? ground(values, lift) : flat,
-    marks: (box) => (drawn ? <Trace box={box} values={values} best={aid?.best} lift={lift(box)} /> : null),
-    work: running ? <Figure value={aid?.median?.value ?? null} /> : null,
+    marks: (box) => (drawn ? <Trace box={box} values={values} best={best} lift={lift(box)} rough={15} /> : null),
+    work: aid != null ? <Figure value={px ?? kept ?? null} /> : null,
+  };
+  // The console measures the stars itself, or is about to.
+  if (aid == null || px != null || n.relit === "shorter" || settling(n, aid)) return slots;
+  const { soft } = n.finderTurned;
+  const width = softest(soft);
+  return {
+    ...slots,
+    scene: "soft",
+    picture: (box) => <SoftView box={box} sensor={sensor} />,
+    caption: <LiveSince n={n} live={`${width != null ? "One star, close up" : "The whole field"}, every 5 seconds`} />,
+    marks: (box) => (
+      <>
+        {width != null && soft.at(-1) != null && (
+          <Gauge box={box} width={width * softScale(box, sensor, width)} over={ground(values, lift)} />
+        )}
+        {slots.marks!(box)}
+      </>
+    ),
+    work: <Figure value={width} about />,
   };
 }
 
@@ -175,11 +200,15 @@ const ground =
   (x, box) =>
     through(values.map(lift(box)), box)(x);
 
+/** How wide the camera's star is on the screen, close up. */
+const closeUp = (box: Box, px: number | undefined, looks?: number | null) =>
+  px != null ? ((looks ?? px) * reach(box)) / spanFor(px) : null;
+
 /** Two threads from the star's sides down to the ground, and the width between them. */
-function Gauge({ box, px, looks, over }: { box: Box; px: number | undefined; looks?: number | null; over: Height }) {
-  if (px == null) return null;
+function Gauge({ box, width, over }: { box: Box; width: number | null; over: Height }) {
+  if (width == null) return null;
   const { x, y } = starAt(box);
-  const r = Math.max(5, (((looks ?? px) / 2) * reach(box)) / spanFor(px));
+  const r = Math.max(5, width / 2);
   const foot = Math.min(y + r + (box.wide ? 44 : 30), box.h - over(x, box) - 14);
   const [a, b] = [tidy(x - r), tidy(x + r)];
   const tip = Math.min(7, r - 1);
@@ -204,6 +233,7 @@ function Trace({
   goal,
   lift,
   seconds,
+  rough,
 }: {
   box: Box;
   values: number[];
@@ -211,26 +241,33 @@ function Trace({
   goal?: Goal | null;
   lift: (px: number) => number;
   seconds?: number;
+  /** Wider than this they were read from a picture, and are only about right. */
+  rough?: number;
 }) {
   const [left, right] = [box.m, box.w - box.m];
-  const first = values[0];
   const last = values.at(-1);
-  if (first == null || last == null) return null;
+  if (last == null) return null;
   const say = (px: number) => `${px < 99.95 ? px.toFixed(1) : Math.round(px)} px`;
   const line = best != null ? tidy(box.h - lift(best)) : null;
+  // Where there is no room below its line, it stands on it.
+  const under = best != null && lift(best) < 20 ? -7 : box.wide ? 22 : 17;
+  // Whoever turned the wrong way first made a peak there, and its label stands on it.
+  const wide = box.wide ? 64 : 54;
+  const high = Math.max(...values.slice(0, 1 + Math.floor(((values.length - 1) * wide) / (right - left))));
+  const top = Math.max(lift(high), through(values.map(lift), box)(left + wide) - 6);
   // How far there is still to go. Close to it the star itself is the thing to watch.
   const floor = goal != null && lift(best ?? last) - lift(goal.px) > 34 ? tidy(box.h - lift(goal.px)) : null;
   return (
     <>
-      {first > last * 1.15 && (
-        <text className="tx big sky" x={left} y={tidy(box.h - lift(first) - 13)}>
-          {say(first)}
+      {high > last * 1.15 && (
+        <text className="tx big sky" x={left} y={tidy(box.h - top - 13)}>
+          {rough != null && high > rough ? `${roughly(high)} px` : say(high)}
         </text>
       )}
       {line != null && best != null && (
         <>
           <line className="dash" x1={left} x2={right} y1={line} y2={line} />
-          <text className="tx ink" x={left} y={line + (box.wide ? 22 : 17)}>{`Best so far ${say(best)}`}</text>
+          <text className="tx ink" x={left} y={line + under}>{`Best so far ${say(best)}`}</text>
         </>
       )}
       {goal != null && floor != null && (
@@ -253,6 +290,9 @@ function Trace({
   );
 }
 
+/** What is only about right is said in whole pixels, or in tens of them. */
+const roughly = (px: number) => String(px < 30 ? Math.round(px) : Math.round(px / 10) * 10);
+
 export function Figure({ value, about }: { value: number | null; about?: boolean }) {
   const kind = about ? "figure about" : "figure";
   // Before the first reading it only keeps its place, so that nothing jumps when the number comes.
@@ -262,8 +302,7 @@ export function Figure({ value, about }: { value: number | null; about?: boolean
         <b>&nbsp;</b>
       </p>
     );
-  const text =
-    about || value >= 99.95 ? String(about ? Math.round(value / 10) * 10 : Math.round(value)) : value.toFixed(1);
+  const text = about ? roughly(value) : value >= 99.95 ? String(Math.round(value)) : value.toFixed(1);
   return (
     <p className={kind} aria-label={`${about ? "About " : ""}${text} pixels wide`}>
       {about && <span>About </span>}

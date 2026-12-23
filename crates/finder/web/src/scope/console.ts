@@ -2,14 +2,29 @@
 // faster while something is happening, and stops while nobody is looking. The Raspberry Pi
 // has a telescope to run: no question goes out before the last one was answered.
 import { useSyncExternalStore } from "react";
-import type { FinderFocus, ImagingView, LiveReport, ObservingSession, PlanView, SetupView, StatusView } from "../api";
+import {
+  ApiError,
+  deleteFinderFocus,
+  postFinderFocus,
+  type FinderFocus,
+  type ImagingView,
+  type LiveReport,
+  type ObservingSession,
+  type PlanView,
+  type SetupView,
+  type StatusView,
+} from "../api";
 import { camera, focusing, gearUp, moving, planning, running, type Facts } from "./guide";
 import { getPlace, remember, remembered } from "./place";
+import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
 import { photoByPhoto, UNSEEN } from "./width";
 
 export interface Night extends Facts {
   finder: FinderFocus | null;
+  finderTurned: Turned;
+  relit: "shorter" | "longer" | null;
   live: LiveReport | null;
+  matched: number | null;
   /** The stars in the finder picture on show, and its frame: what a tap on that picture is about. */
   stars: { frame: number; at: [number, number][] } | null;
   /** False when the console wants this device paired again. */
@@ -31,7 +46,10 @@ let night: Night = {
   imaging: null,
   plan: null,
   finder: null,
+  finderTurned: UNTURNED,
+  relit: null,
   live: null,
+  matched: null,
   stars: null,
   paired: true,
   rings: [],
@@ -137,8 +155,9 @@ const QUESTIONS: Question[] = [
   },
   {
     path: "/api/finder-camera/focus",
-    every: (n) => (finderAid(n) ? 700 : null),
-    take: (body) => ({ finder: (body as { focus: FinderFocus | null }).focus }),
+    // Somebody may begin it on another device, and this page is to know then.
+    every: (n) => (finderAid(n) ? 700 : 4000),
+    take: (body) => finderSays((body as { focus: FinderFocus | null }).focus),
   },
 ];
 
@@ -171,6 +190,7 @@ async function ask(q: Question) {
       const body: unknown = await response.json();
       const before = focusing(night, false);
       if (began >= changedAt) setNight({ ...q.take(body), online: true });
+      expose();
       // The focuser has just been let go: what that came to stands in the list of steps.
       if (before != null && focusing(night, false) == null) void ask(SETUP);
     }
@@ -217,6 +237,108 @@ export function noteRing(since: number, frame: number, width: number | null) {
   ringsOf = { since, frame };
   setNight({ rings: width == null ? before : [...before.slice(-59), width] });
 }
+
+/** How long a run may take to come back that was let go of for a moment only. */
+const BACK_MS = 10_000;
+const lately = (then: number | null) => then != null && Date.now() - then < BACK_MS;
+/** When it was first seen to have ended, although this page did not end it: another one may be finding the exposure. */
+let gone: number | null = null;
+/** When this page let go of it for good. */
+let over: number | null = null;
+/** This page finding the exposure. */
+let again: Promise<unknown> = Promise.resolve();
+
+/** What the console says of the finder's focuser, and the widths that are new in it. */
+function finderSays(finder: FinderFocus | null): Partial<Night> {
+  const { relit, finderTurned } = night;
+  if (finder?.state === "running") {
+    // It was stopped here just when another page had let go of it for a moment, and that one has begun it again.
+    if (lately(over)) {
+      endFinder().catch(() => {});
+      return {};
+    }
+    const goesOn = relit != null || lately(gone);
+    gone = null;
+    return { finder, finderTurned: byConsole(finderTurned, finder, goesOn) };
+  }
+  // Let go for a moment only: that it has ended is no news then.
+  if (relit != null) return {};
+  // Nor where another page has done that, which it does for a reason that this one sees too.
+  const why = gone != null || finderTurned.glare > 0 || finderTurned.blind > 0;
+  if (finderAid(night) && finder?.ended === "stopped" && why) {
+    gone ??= Date.now();
+    if (lately(gone)) return {};
+  }
+  gone = null;
+  return { finder };
+}
+
+const already = (error: unknown) => error instanceof ApiError && /already running/.test(error.message);
+
+/** Begin, or join in where it was begun on another device. */
+export async function beginFinder() {
+  over = null;
+  await change(postFinderFocus, ({ focus }) => finderSays(focus)).catch((error) => {
+    if (!already(error)) throw error;
+  });
+}
+
+/** Whoever is done with it is done, also while the exposure is being found. */
+export async function endFinder() {
+  // What is on its way would get there last, and begin it again.
+  setNight({ relit: null });
+  await Promise.race([again, nap(2000)]);
+  await change(deleteFinderFocus, ({ focus }) => {
+    [gone, over] = [null, Date.now()];
+    return { finder: focus };
+  });
+}
+
+/** One more of the finder's pictures has been read, with the width of its stars and how bright they are. */
+export function notePicture(picture: number, width: number | null, light?: number) {
+  const { finder, live, finderTurned, relit } = night;
+  const measures = finder != null && measured(finder) != null;
+  // Stars that it can match are nearly sharp. What is so wide then is glare, and it measures them better than a picture.
+  const glare = matches(night, finder) && ((width ?? 0) > 25 || (finder != null && settling(night, finder)));
+  const [found, stars] = [glare ? null : width, live?.stars ?? 0];
+  setNight({ finderTurned: byPicture(finderTurned, picture, found, stars, measures, light, relit != null) });
+  expose();
+}
+
+/** The console holds the finder's exposure while its focuser is turned, and it may not suit the stars any more. */
+function expose() {
+  const relit = unfit(night.finderTurned);
+  if (relit == null || night.relit != null || gone != null || !finderAid(night)) return;
+  setNight({ relit });
+  again = afresh(relit === "longer").finally(() => setNight({ relit: null }));
+}
+
+/** Let go for a few seconds the camera finds a better exposure by itself. Then it goes on from where it was. */
+async function afresh(longer: boolean) {
+  // A phone that fell asleep over it does not begin anything when it wakes.
+  const until = Date.now() + 60_000;
+  const wanted = () => night.relit != null && Date.now() < until;
+  const wait = async (least: number, most: number, enough: () => boolean) => {
+    for (let i = 0; i < most && wanted() && (i < least || !enough()); i += 1) await nap(500);
+  };
+  // Where only the answer is lost it has ended all the same, so it goes on either way.
+  await change(deleteFinderFocus).catch(() => {});
+  await wait(5, 12, () => (longer ? night.finderTurned.blind === 0 : (night.live?.stars ?? 0) < 46));
+  while (wanted())
+    try {
+      await change(postFinderFocus, ({ focus }) => finderSays(focus));
+      break;
+    } catch (error) {
+      // Another page was quicker, or it was never let go of. Either way it goes on.
+      if (already(error)) {
+        gone = Date.now();
+        break;
+      }
+      await nap(1000);
+    }
+  if (!longer) await wait(0, 6, () => night.finder != null && measured(night.finder) != null);
+}
+const nap = (ms: number) => new Promise((then) => setTimeout(then, ms));
 
 /** Ask everything now: after a change, and when the page comes back to the front. */
 export function refresh() {
@@ -272,7 +394,11 @@ export function take(live: LiveReport) {
   const frame = live.preview_seq;
   const theirs = live.frame_id === frame;
   const late = frame != null && frame !== night.stars?.frame;
-  setNight({ live, ...(frame != null && (theirs || late) && { stars: { frame, at: live.report.detected } }) });
+  setNight({
+    live,
+    ...(frame != null && (theirs || late) && { stars: { frame, at: live.report.detected } }),
+    ...(live.report.status === "match_found" && { matched: live.time }),
+  });
 }
 
 function shutLive() {
