@@ -346,7 +346,7 @@ figure {
   }
   /* What goes on elsewhere has a line above all this, and the small buttons still want their place. */
   .app:not([data-sheet]):has(.away) {
-    --window: clamp(150px, calc(100dvh - 412px), 56dvh);
+    --window: clamp(150px, calc(100dvh - 426px), 56dvh);
   }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(170px, calc(100dvh - 300px), 74dvh);
@@ -1493,8 +1493,18 @@ figure {
   min-height: 58px;
   line-height: 21px;
 }
+/* The menu's last row stays in sight whatever the others take up: that one stops the telescope. */
 .settings > .halt {
+  --foot: calc(var(--m) + env(safe-area-inset-bottom) * 0.6);
+  position: sticky;
+  bottom: 0;
+  min-height: calc(58px + var(--foot));
+  padding-bottom: var(--foot);
+  background: var(--sheet);
   color: var(--warn);
+}
+.over:has(.halt) {
+  padding-bottom: 0;
 }
 .settings small {
   font-size: var(--small);
@@ -1765,6 +1775,9 @@ figure {
   [data-sheet="more"] {
     --window: clamp(150px, calc(100dvh - 420px), 46dvh);
   }
+  .app:not([data-sheet]):has(.away) {
+    --window: clamp(140px, calc(100dvh - 452px), 46dvh);
+  }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(150px, calc(100dvh - 372px), 74dvh);
   }
@@ -1851,7 +1864,7 @@ figure {
     padding-top: 8px;
   }
   .away {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .away ~ .work {
     margin-top: 4px;
@@ -1883,16 +1896,9 @@ figure {
     max-height: 100dvh;
     border-radius: 14px 0 0 14px;
   }
-  /* The menu's last row stays in sight whatever the others take up: that one stops the telescope. */
-  .over:has(.halt) {
-    padding-bottom: 0;
-  }
   .settings > .halt {
-    position: sticky;
-    bottom: 0;
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-    background: var(--sheet);
-    border-top: 1px solid var(--rule);
+    --foot: max(6px, env(safe-area-inset-bottom));
+    min-height: 50px;
   }
   .settings > *,
   .settings > :is(button, a) {

@@ -25,7 +25,7 @@ export interface Ui {
   /** The list has been scrolled, so the sheet has come up to give it room. */
   raised: boolean;
   /** What lies over the page. */
-  over: "menu" | "camera" | "place" | "picture" | null;
+  over: "menu" | "camera" | "place" | "recording" | "picture" | null;
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
@@ -45,6 +45,8 @@ export interface Ui {
   side: Side | null;
   /** What became of the last of those, once somebody has looked at it and gone on. It is no news any more. */
   sideSeen: string | null;
+  /** The same of a recording that ended by itself. */
+  recordingSeen: string | null;
   before: Before | null;
   alike: Alike | null;
 }
@@ -54,6 +56,7 @@ const KEPT = {
   keep: "finder.keep",
   away: "finder.away",
   sideSeen: "finder.side",
+  recordingSeen: "finder.recording",
   before: "finder.before",
   alike: "finder.alike",
 } as const;
@@ -84,6 +87,7 @@ let ui: Ui = {
   seen: null,
   side: null,
   sideSeen: kept("sideSeen", null),
+  recordingSeen: kept("recordingSeen", null),
   before: kept("before", null),
   alike: kept("alike", null),
 };

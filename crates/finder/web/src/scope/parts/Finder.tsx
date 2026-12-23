@@ -4,6 +4,7 @@ import { getNight, notePicture, useNight, watchLive, type Night } from "../conso
 import { develop, lifted, regrey } from "../look/develop";
 import type { Box } from "../look/edge";
 import { cover, Photo } from "../look/Photo";
+import { recording } from "../recording";
 import { softest } from "../soft";
 import { span } from "../words";
 import { clearly, even, pick, spots, type Even, type Spot } from "./spot";
@@ -30,10 +31,11 @@ export function finderMap(n: Night, box: Box, keep: Keep) {
 }
 
 /** How old the picture on show is, once that matters: a view that has stopped must not pass for the sky of now. */
-export function LiveSince({ n, live = "Finder camera, live", more = "" }: { n: Night; live?: string; more?: string }) {
+export function LiveSince({ n, live, more = "" }: { n: Night; live?: string; more?: string }) {
   if (n.live?.preview_seq == null) return <span>Waiting for the finder camera's picture</span>;
   const age = n.now - n.live.time;
-  return <span>{age < STALE_S ? live + more : `Finder camera, ${span(age)} ago`}</span>;
+  const now = live ?? (recording(n) ? "Recording the finder" : "Finder camera, live");
+  return <span>{age < STALE_S ? now + more : `Finder camera, ${span(age)} ago`}</span>;
 }
 const STALE_S = 15;
 
