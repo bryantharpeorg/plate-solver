@@ -282,7 +282,11 @@ export function darksView(f: Facts, side: Side, before: number | null = null): V
   const set = v.calibration?.set;
   const cold = cooling(v);
   // While it is still cooling the console would take none, so there is nothing to press yet.
-  const ready = (view: View): View => (cold == null ? view : { ...view, main: undefined });
+  const ready = ({ main, more, ...view }: View): View => ({
+    ...view,
+    ...(main != null && cold == null && { main }),
+    more: cold == null ? more : more.filter(({ deed }) => !deed.endsWith(".anyway")),
+  });
   const wait = cold != null ? `The camera is at ${cold.now} and has to be at ${cold.to} first.` : undefined;
 
   if (set?.state === "needs_darks") {

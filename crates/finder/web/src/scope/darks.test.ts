@@ -509,6 +509,13 @@ describe("when they come to nothing", () => {
     const again = during(setOf("flat", "needs_darks", { taken: 20, error: lit, not_dark: true }));
     expect(say(again, "flat")[0]).toBe("Light is getting in");
     expect(say(again, "flat")[2]).toBe("Take them anyway, Drop these flats, Try again");
+    // Too warm it takes none, not even anyway.
+    again.imaging!.status!.temp_c = -5;
+    expect(say(again, "flat")).toEqual([
+      "Light is getting in",
+      "The camera is at −5 °C and has to be at −10 °C first.",
+      "Drop these flats",
+    ]);
   });
 });
 
