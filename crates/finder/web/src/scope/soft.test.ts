@@ -338,13 +338,20 @@ describe("the words", () => {
       answer(i + 1);
       if (i % 5 === 0) turned = byPicture(turned, i, null, 12, true);
     });
-    const says = (i: number, matched: number) => finderFocusView(facts(turned, { matched }), answer(widths.length + i));
-    return { says, shows: (width: number | null) => (turned = byPicture(turned, 99, width, 0, false)) };
+    const says = (i: number, matched: number) => {
+      const aid = answer(widths.length + i);
+      return finderFocusView(facts(turned, { matched }), aid);
+    };
+    let picture = 99;
+    const shows = (width: number | null, measures = false) =>
+      (turned = byPicture(turned, (picture += 1), width, 0, measures));
+    return { says, shows };
   };
   const [sharp, wide] = [
     [9, 7.4, 6, 4.8, 3.8, 3.2, 3, 3, 3, 3],
     [3.3, 3.9, 4.7, 5.6, 6.7, 8, 9.5, 11],
   ];
+  const home = [...sharp, ...past, ...[...past].reverse(), 3, 3, 3];
 
   it("notice a quick hand before the console loses the stars, also where the air is bad", () => {
     const shaky = [9, 7.1, 6.3, 4.9, 3.9, 3.1, 3.2, 2.9, 3.15, 2.95, 3.2, 3, 3.1];
@@ -370,9 +377,52 @@ describe("the words", () => {
     shows(null);
     expect(says(9, 100).title).toBe("Back to 3.0 px");
     expect(says(10, 100).title).toBe("Sharp enough");
-    expect(says(11, 90).title).toBe("Point at more stars");
-    // Nor where they were sharp when they were lost: there are only too few of them here.
-    expect(lost(...sharp, 3.1, 3, 3.1).says(4, 100).title).toBe("Sharp enough");
+    expect(says(11, 90)).toMatchObject({ title: "Star lost", more: [{ label: "Stop focusing" }] });
+    // It is the same with whatever else was said last.
+    const still = lost(...sharp, 3.1, 3, 3.1);
+    expect(still.says(9, 100)).toMatchObject({ title: "Keep going", line: "Getting smaller. Best so far 3.0 px." });
+    expect(still.says(10, 100).title).toBe("Sharp enough");
+  });
+
+  it("send nobody to other stars for one that has grown too faint to show", () => {
+    // It was small, but on its way out. On its way in it is sharp by now.
+    for (const stars of [0, 4]) expect(told(among(stars, 8, 10, 13, null, null)).title).toBe("Star lost");
+    expect(told(pictures(17, 13, 10, null, null)).title).toBe("Point at more stars");
+    // One picture tells no way, and what the console found while they were wide does not make them sharp.
+    expect(told(pictures(10, null, null)).title).toBe("Star lost");
+    const wide = byPicture(pictures(), 1, 20, 9, false);
+    expect(told(byPicture(byPicture(wide, 2, null, 0, false), 3, null, 0, false)).title).toBe("Star lost");
+    // One that it has measured here, on its way in, it would measure still.
+    expect(lost(9, 8, 7, 6.2).says(10, 90).title).toBe("Star lost");
+  });
+
+  it("send somebody back who was in focus and is far out of it within a frame or two", () => {
+    const { says } = lost(...home, 6.5);
+    expect(says(0, 100).title).toBe("In focus");
+    expect(says(4, 100)).toMatchObject({ title: "Back to 3.0 px", main: { label: "Done" } });
+    // Also past it once more on the way back.
+    const again = lost(...sharp, ...wide, 9, 7, 5.5, 4.4, 3.4, 7.5);
+    expect(again.says(0, 100)).toMatchObject({ title: "Keep going", line: "Slowly, back to 3.0 px." });
+    expect(again.says(4, 100).title).toBe("Turn back again");
+  });
+
+  it("do not call it in focus again once a picture has shown it far out", () => {
+    const { says, shows } = lost(...home);
+    expect(says(1, 100).title).toBe("In focus");
+    // The picture comes while the console still goes by the frames before.
+    shows(40, true);
+    expect(says(4, 90).title).toBe("Make the star smaller");
+    // Then it is too faint to show at all.
+    for (const i of [5, 6]) [says(i, 90), shows(null)];
+    expect(says(7, 90).title).toBe("Star lost");
+  });
+
+  it("do not say it comes in because it was wider still before it was sharp", () => {
+    const through: (number | [number])[] = [[40], [30], [20], 11, 8, 5.5, 3.8, 3, 3.6, 5.2, 8];
+    expect(heard(...through, [17]).at(-1)).toBe("Make the star smaller");
+    expect(heard(...through, [17], [23]).at(-1)).toBe("Turn the other way");
+    // But it does where the console has only just reached it.
+    expect(heard([40], [30], [20], 11.8, 11.5, [11]).at(-1)).toBe("Keep going: Getting smaller. Not far now.");
   });
 
   it("do not call it sharp on its way in, though the hand wavers", () => {

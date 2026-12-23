@@ -31,7 +31,9 @@ export interface Turned {
   so: So;
   /** Every width since it was last told to turn, or since it has done so. */
   told: number[];
-  /** How many stars the console found at the time of each of the last three pictures. */
+  /** How wide a picture has shown them since the console last measured any. It may yet turn out to have lost them. */
+  late: number | null;
+  /** How many stars the console found at the time of each of the last three pictures, if that showed no soft one. */
   counts: number[];
   /** How many answers in a row found many stars and could measure next to none: all blown out. */
   glare: number;
@@ -51,6 +53,7 @@ export const UNTURNED: Turned = {
   best: Infinity,
   so: null,
   told: [],
+  late: null,
   counts: [],
   glare: 0,
   blind: 0,
@@ -77,6 +80,19 @@ const longer = (all: number[], more: number[]) => {
   return line.length > 240 ? line.filter((_, i) => i % 2 === 0 || i >= 120) : line;
 };
 
+/** Each of these asks for a turn. */
+const TURN: So[] = ["past", "away", "again", "bigger"];
+
+/** Too wide for the console: once that can measure them again, they are on their way back, whatever was said before. */
+const tooWide = (was: Turned, width: number): Turned => ({
+  ...was,
+  all: longer(was.all, [width]),
+  own: 0,
+  so: "back",
+  told: [],
+  late: null,
+});
+
 /** What the console says, taken in. Another run starts afresh, unless it is this page that let go and began `again`. */
 export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned {
   const { since, readings: frames, history, last, cadence_ms = 1000 } = aid;
@@ -97,12 +113,21 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
     all,
     own,
     best: Math.min(before.best, best),
+    late: same && more.length === 0 ? before.late : null,
     glare: !good && (last?.detected ?? 0) > 40 ? before.glare + 1 : 0,
     blind: good ? 0 : before.blind,
     tries: good ? 0 : before.tries + (again && !same ? 1 : 0),
   };
+  if (more.length === 0) {
+    if (measured(aid) != null) return turned;
+    if (turned.late != null) return tooWide(turned, turned.late);
+    // One frame that is so much wider may be a knock, but then they would not be gone. A quick hand took them out.
+    const out = own > 0 && all.at(-1)! > 1.5 * Math.min(...all.slice(-Math.min(5, own)));
+    if (!out || turned.best === Infinity || TURN.includes(turned.so)) return turned;
+    return { ...turned, so: turned.so === "back" ? "again" : "past", told: all.slice(-1) };
+  }
   // Until there is a best the page says none of this, and what it did not say nobody was told.
-  return more.length > 0 && turned.best < Infinity ? { ...turned, ...comesTo(turned, cadence_ms) } : turned;
+  return turned.best < Infinity ? { ...turned, ...comesTo(turned, cadence_ms) } : turned;
 }
 
 /** Fainter than this, in greys above the sky, a star hardly shows. */
@@ -124,20 +149,20 @@ export function byPicture(
   if (picture === was.picture) return was;
   // Whoever had them sharp and turned on has an exposure for sharp ones.
   const dim = width == null || (light < FAINT && was.best < Infinity);
-  // Whoever finds a lost star again has turned back, or points at another: what was before tells no way then.
-  const from = width != null && !held && softest(was.soft) == null ? was.soft.length : -59;
-  return {
+  // Whoever finds a lost star again has turned back, or points at another: what was before tells no way then. Nor does
+  // it where the console has measured them much sharper since.
+  const sharper = width != null && was.own > 0 && Math.min(...was.all.slice(-was.own)) < 0.8 * width;
+  const from = width != null && !held && (sharper || softest(was.soft) == null) ? was.soft.length : -59;
+  const turned = {
     ...was,
     picture,
     soft: [...was.soft.slice(from), width],
     light: [...was.light.slice(from), light],
-    // Too wide for the console: once that can measure it again, it is on its way back, whatever was said before.
-    ...(measures || was.glare > 0 || width == null
-      ? {}
-      : { all: longer(was.all, [width]), own: 0, so: "back", told: [] }),
-    counts: [...was.counts.slice(-2), stars],
+    late: was.glare > 0 ? null : (width ?? was.late),
+    counts: [...was.counts.slice(-2), width == null ? stars : 0],
     blind: dim && stars < 3 ? was.blind + 1 : 0,
   };
+  return width != null && was.glare === 0 && !measures ? tooWide(turned, width) : turned;
 }
 
 /**
@@ -166,16 +191,13 @@ export function measured({ median, history = [], last }: Run): number | null {
   return middle(seen(history.slice(-10)).slice(-3));
 }
 
-/** What is said of stars that have been sharper before. */
-const PAST: So[] = ["past", "back", "away", "again", "bigger"];
-
 /**
- * The width to go by. Turned on until the console loses them, the stars are wider than it can measure, and the next
- * picture shows how wide. That takes up to ten seconds, and until then what was last said of them holds.
+ * The width to go by. Where the console has lost the stars they are wider than it can measure, or there is a cloud, and
+ * the next pictures show which. That takes up to ten seconds, and until then what it last said of them holds.
  */
-export function widthNow({ so, soft }: Turned, run: Run): number | null {
+export function widthNow({ own }: Turned, run: Run): number | null {
   const width = measured(run);
-  if (width != null || !PAST.includes(so) || softest(soft) != null) return width;
+  if (width != null || own === 0) return width;
   const { history = [], cadence_ms = 1000 } = run;
   return seen(history.slice(-Math.ceil(10_000 / cadence_ms))).at(-1) ?? null;
 }
