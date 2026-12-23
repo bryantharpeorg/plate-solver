@@ -232,15 +232,24 @@ const [LESS, MORE] = [0.15, 0.2];
 const SURE = 6;
 const counts = (light: number) => (light < SURE ? Math.max(0.6, light / SURE) : Math.min(1.5, 1 + (light - SURE) / 48));
 
-/** Which way the pictures say it goes, and how many of them ago that was. They are far apart, so two have to do. */
+/**
+ * Which way the pictures say it goes, and how many of them ago that was. They are far apart, so two have to do. One may
+ * show the faint stars where the ones before and after show no more than a bright one, blown out and looking twice as
+ * wide. So each is held against the last that counted of about as much light in all, and only if none has, against any.
+ */
 export function between(soft: Widths, light: number[] = []): { way: Way | null; ago: number } {
-  let [way, at] = [null as Way | null, soft.findIndex((v) => v != null)];
+  let [way, told] = [null as Way | null, soft.findIndex((v) => v != null)];
+  const counted: number[] = [];
+  const inAll = (i: number) => Math.log((light[i] ?? SURE) * soft[i]! ** 2);
   soft.forEach((v, i) => {
     if (v == null) return;
-    const fainter = Math.min(light[at] ?? SURE, light[i] ?? SURE);
-    const by = Math.log(v / soft[at]!) * counts(fainter);
-    if (by > -LESS && by < MORE) return;
-    [way, at] = [by < 0 ? "smaller" : "bigger", i];
+    const alike = counted.filter((k) => Math.abs(inAll(k) - inAll(i)) < Math.log(4)).at(-1);
+    const from = alike ?? counted.at(-1) ?? i;
+    const fainter = Math.min(light[from] ?? SURE, light[i] ?? SURE);
+    const by = Math.log(v / soft[from]!) * counts(fainter);
+    const plain = by <= -LESS || by >= MORE;
+    if (plain) [way, told] = [by < 0 ? "smaller" : "bigger", i];
+    if (plain || alike == null) counted.push(i);
   });
-  return { way, ago: soft.length - 1 - at };
+  return { way, ago: soft.length - 1 - told };
 }

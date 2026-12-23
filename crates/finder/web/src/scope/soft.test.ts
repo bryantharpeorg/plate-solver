@@ -476,6 +476,21 @@ it("wants to see more of a change the fainter the star is in either picture, and
   expect(way([90, 4.5], [105, 3.2], [128, 2.1])).toBe("bigger");
 });
 
+it("holds a very bright star against itself, though one picture in between shows the faint ones", () => {
+  const way = (...pictures: [width: number, light: number][]) =>
+    between(
+      pictures.map(([v]) => v),
+      pictures.map(([, l]) => l),
+    );
+  // Coming in all the time. The faint ones show how wide it truly is: about half as wide as one that is blown out.
+  expect(way([105, 127], [100, 127], [94, 127], [45, 14], [82, 127])).toEqual({ way: "smaller", ago: 0 });
+  expect(way([45, 14], [82, 127], [47, 13], [88, 127], [53, 11], [95, 127])).toEqual({ way: "bigger", ago: 0 });
+  // The first time there is nothing else to hold it against, and then it is most likely right.
+  expect([way([43, 16], [90, 127]).way, way([90, 127], [43, 16]).way]).toEqual(["bigger", "smaller"]);
+  // One that is no longer blown out is still the same star.
+  expect(way([57, 220], [62, 187], [67, 156])).toEqual({ way: "bigger", ago: 0 });
+});
+
 it("tells no way from before the star was lost: it is found again by turning back", () => {
   const line = (widths: (number | null)[], held = false) =>
     widths.reduce((was, v, i) => byPicture(was, i, v, 0, false, Infinity, held), UNTURNED).soft;
