@@ -1,0 +1,118 @@
+// A mosaic on the star chart: its panels as squares round the target. Large, each says what it gets, and a tap
+// changes that. Small, in the corner of a photograph, it says how far the mosaic has got.
+import type { Box } from "../look/edge";
+import { tidy } from "../look/edge";
+import { numbers, type Grid, type Panel } from "../mosaic";
+import type { Sight } from "../sky/sights";
+import { placed, StarsAt, widthOf } from "./Chart";
+
+/** A square a finger finds, in pixels. What is larger than the mosaic is only shown as far as that allows. */
+const FINGER = 56;
+
+/**
+ * Where a mosaic falls in the window, and how large the sky behind it is drawn. It makes way for what stands in the
+ * lower right corner, whose own upper left corner is `beside`: to its left or above it, wherever it is larger.
+ */
+export function gridOn(
+  box: Box,
+  floor: number,
+  { columns, rows, step }: Grid,
+  sight: Sight,
+  beside?: [x: number, y: number],
+) {
+  const put = (w: number, floor: number) =>
+    placed({ ...box, w }, floor, [columns * step, rows * step], widthOf(sight), () => FINGER / step);
+  const at = put(box.w, floor);
+  if (beside == null || at.x + at.w <= beside[0] || at.y + at.h <= beside[1]) return at;
+  const [left, above] = [put(beside[0], floor), put(box.w, box.h - beside[1])];
+  return left.scale > above.scale ? left : above;
+}
+
+/** What one of them is, for whoever cannot see where it is: "Panel 1, 20 min". */
+export interface Square {
+  words: string;
+  /** How it is drawn. */
+  as?: string;
+  /** It says more than there is room for. */
+  short?: string;
+}
+
+/** The stars, and the panels over them. Without `onTap` they are only looked at. */
+export function Panels({
+  grid,
+  sight,
+  box,
+  floor,
+  beside,
+  square,
+  onTap,
+}: {
+  grid: Grid;
+  sight: Sight;
+  box: Box;
+  floor: number;
+  beside?: [x: number, y: number] | undefined;
+  square: (number: number) => Square;
+  onTap?: (number: number) => void;
+}) {
+  const at = gridOn(box, floor, grid, sight, beside);
+  const side = grid.step * at.scale;
+  const squares = numbers(grid).map((i) => ({ i, ...square(i) }));
+  // All of them in one manner: "20 min" beside "90" would be two units.
+  const roomy = squares.every(({ words }) => side >= words.length * 8 + 4);
+  return (
+    <>
+      <StarsAt
+        sight={sight}
+        box={box}
+        at={[at.x + at.w / 2, at.y + at.h / 2]}
+        scale={at.scale}
+        label={`The stars around ${sight.name || sight.id}`}
+      />
+      <div
+        className="panels"
+        role="group"
+        aria-label="Panels"
+        style={{
+          left: tidy(at.x),
+          top: tidy(at.y),
+          width: tidy(at.w),
+          height: tidy(at.h),
+          gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
+        }}
+      >
+        {squares.map(({ i, words, short = words, as }) => {
+          const text = roomy ? words : side >= 26 ? short : "";
+          return onTap == null ? (
+            <span key={i} data-as={as}>
+              {text}
+            </span>
+          ) : (
+            <button key={i} data-as={as} aria-label={`Panel ${i}, ${words}`} onClick={() => onTap(i)}>
+              {text}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** The whole of it, small: what is done is solid, the one that is on has a ring round it, and the rest are outlines. */
+export function Little({ columns, rows, panels }: { columns: number; rows: number; panels: Panel[] }) {
+  return (
+    <svg className="little" viewBox={`0 0 ${columns * 12} ${rows * 12}`} aria-hidden="true">
+      {panels.map(({ number, state }) => {
+        const [x, y] = [((number - 1) % columns) * 12, Math.floor((number - 1) / columns) * 12];
+        if (state === "out") return null;
+        if (state === "done") return <rect key={number} x={x + 1} y={y + 1} width={10} height={10} />;
+        return (
+          <g key={number} data-state={state}>
+            <rect className="line" x={x + 1.75} y={y + 1.75} width={8.5} height={8.5} />
+            {state === "now" && <rect x={x + 4} y={y + 4} width={4} height={4} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

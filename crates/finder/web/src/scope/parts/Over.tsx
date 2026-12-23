@@ -141,7 +141,7 @@ function Menu() {
           </button>
         )}
         <a href="/">
-          All the controls <small>Darks, flats, mosaics, recording</small>
+          All the controls <small>Darks, flats, recording</small>
         </a>
         <button className="halt" onClick={go(() => void halt())}>
           Stop the telescope <small>Both motors</small>

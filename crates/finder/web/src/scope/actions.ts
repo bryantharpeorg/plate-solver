@@ -47,9 +47,11 @@ import {
   planOf,
   setNight,
 } from "./console";
-import { focusing, holding, LONGEST_S, moving, paused, planning, running, runName, stackOf, type Deed } from "./guide";
-import { begin, visit } from "./place";
-import { listOf, type Wanted } from "./several";
+import { rememberDone } from "./finished";
+import { focusing, holding, LONGEST_S, moving, paused, planning, running, panelOf, stackOf, type Deed } from "./guide";
+import { doneIn, finished } from "./mosaic";
+import { begin, getPlace, visit } from "./place";
+import { listOf, loss, unfinished, type Wanted } from "./several";
 import { getUi, setUi } from "./ui";
 import { count, sentence } from "./words";
 
@@ -136,6 +138,8 @@ function answered<T>(name: string, work: Promise<T>): Promise<T> {
 
 /** What the console says to an order while a night plan has the telescope. */
 const PLANNED = /imaging plan is running/i;
+/** And to a list that is longer than it takes. */
+const FULL = /at most 20 targets/i;
 
 /** Run one deed: busy while it lasts, its refusal afterwards. A second tap meanwhile does nothing. */
 export async function run(name: string, go: () => Promise<void>): Promise<boolean> {
@@ -157,7 +161,8 @@ export async function run(name: string, go: () => Promise<void>): Promise<boolea
 function why(error: unknown): string {
   if (!(error instanceof ApiError)) return NO_ANSWER;
   // The plan was begun elsewhere a moment ago. By the time this is read, the page shows it, and how to end it.
-  return PLANNED.test(error.message) ? "It is photographing tonight's list. End that first" : error.message;
+  if (PLANNED.test(error.message)) return "It is photographing tonight's list. End that first";
+  return FULL.test(error.message) ? "There is room for 20 on one night's list, and every panel is one" : error.message;
 }
 
 /** The deeds that set the telescope moving. From the tap on, the button on the screen is Stop. */
@@ -300,7 +305,7 @@ async function setOut(order: Order, off?: () => void) {
 }
 
 /** The choice is made. The next visit to the list starts afresh, with the best of what is left. */
-const CHOSEN = { picked: null, query: null, found: null, raised: false };
+const CHOSEN = { picked: null, query: null, found: null, raised: false, panels: false };
 
 /** Send the telescope to a target and hold it there. Asked for in the middle of another move, it ends that one. */
 export const goTo = (target: string) =>
@@ -339,11 +344,19 @@ export const photograph = (target: string | null, shot: Shot) =>
 
 // ---------------------------------------------------------------- several targets in one night
 
-/** What tells one list from another. Only one that has not begun is a list still to be made. */
+/**
+ * What tells one list from another. Only one that has not begun is a list still to be made, or one that a night has
+ * left with a mosaic to finish: what that night has done is not to be undone by an older list. One that is at work
+ * is nobody's to change.
+ */
 const keyOf = (plan: PlanView | null | undefined) =>
   plan?.state === "ready"
     ? JSON.stringify(plan.items.map((i) => [i.name, i.duration_s, i.until_set, i.subs, i.keep_subs]))
-    : "";
+    : unfinished(plan)
+      ? `left ${plan.ended?.at}`
+      : planActive(plan)
+        ? "on"
+        : "";
 /** The console's list as it was when this phone last changed it, or read it to change it. */
 let base = "";
 /** What this phone last told the console, word for word, and what the console's list was from then on. */
@@ -376,11 +389,21 @@ const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
 /** Tonight's list. */
 export function listed(n: Night): Wanted[] {
   if (mine(n)) return getUi().several!;
-  return n.plan?.state === "ready" ? listOf(n.plan) : [];
+  return n.plan?.state === "ready" || unfinished(n.plan) ? listOf(n.plan!) : [];
 }
+
+/**
+ * It is what another night left of its list, nobody has changed anything about that, and the console would go on with
+ * all of it. A panel whose time went by without a picture it would not take again.
+ */
+const leftOver = (n: Night) =>
+  !mine(n) && unfinished(n.plan) && !n.plan.items.some((i) => i.panel != null && i.done && !finished(i));
+
+const gridsOf = (list: Wanted[]) => list.flatMap((w) => w.grid ?? []);
 
 /** Change the list. The night's own page tells the console. */
 export function relist(list: Wanted[]) {
+  rememberDone(gridsOf(list));
   base = keyOf(getNight().plan);
   setUi({ several: list });
   keepList();
@@ -405,6 +428,25 @@ async function unchanged() {
   throw new ApiError("Tonight's list was just changed somewhere else. This is how it is now");
 }
 
+/** Where a list leaves the telescope when it is done. */
+export const putAway = ({ plan }: Pick<Night, "plan">) =>
+  (unfinished(plan) ? getUi().away : null) ?? plan?.rest_at_end ?? true;
+
+/**
+ * Give the console a list. After one made of what another night left it would put the telescope away again, so where
+ * that is to stay is said once more, and the last word on it counts.
+ */
+async function put(items: PlanRequestItem[]): Promise<PlanView | null> {
+  const { plan: left } = getNight();
+  let plan = await putImagingPlan(items);
+  let away = true;
+  while (plan != null && unfinished(left) && putAway({ plan: left }) !== away) {
+    away = !away;
+    plan = await putImagingPlanRestAtEnd(away);
+  }
+  return plan;
+}
+
 let toTell: PlanRequestItem[] | null = null;
 let telling: Promise<void> | null = null;
 
@@ -415,7 +457,8 @@ let telling: Promise<void> | null = null;
  */
 export function agreed(items: PlanRequestItem[]): boolean {
   const n = getNight();
-  return !mine(n) || (telling == null && JSON.stringify(items) === told && keyOf(n.plan) === made);
+  if (!mine(n)) return !unfinished(n.plan) || leftOver(n);
+  return telling == null && JSON.stringify(items) === told && keyOf(n.plan) === made;
 }
 
 /** Give the console the list. While one is on its way only the newest of those that follow is worth sending. */
@@ -428,7 +471,7 @@ function tell(items: PlanRequestItem[]): Promise<void> {
         const now = toTell;
         toTell = null;
         await change(
-          () => answered("list", putImagingPlan(now)),
+          () => answered("list", put(now)),
           (answer) => {
             const plan = planOf(answer);
             told = JSON.stringify(now);
@@ -437,6 +480,7 @@ function tell(items: PlanRequestItem[]): Promise<void> {
             return { plan };
           },
         );
+        setUi({ away: null });
       }
     } finally {
       [telling, toTell] = [null, null];
@@ -448,7 +492,8 @@ function tell(items: PlanRequestItem[]): Promise<void> {
 
 /** Keep the console's list the same as this phone's, while someone is changing it. */
 export async function arrange(items: PlanRequestItem[]) {
-  if (agreed(items)) return;
+  // Changed somewhere else, it is no longer for this phone to say.
+  if (!mine(getNight()) || agreed(items)) return;
   try {
     await tell(items);
   } catch (error) {
@@ -463,36 +508,90 @@ export function keepPhotos(keep: boolean) {
   if (list.length > 0) relist(list.map(({ keep: _, ...w }) => w));
 }
 
+const empty = async () => {
+  await tell([]);
+  unlist();
+};
+
+/**
+ * What came off the list. A mosaic that is not begun is kept in mind as it was: it took more than the one tap that a
+ * slip takes. One that is starts over, as was said before it went.
+ */
+function letGoOf(gone: Wanted[]) {
+  const mosaic = gone.find((w) => w.grid != null);
+  if (mosaic != null) setUi({ mosaic: doneIn(mosaic.grid!) > 0 ? null : mosaic });
+}
+
 /** Nothing is left of it. */
 export const clearNight = () =>
   run("night", async () => {
-    await tell([]);
-    unlist();
+    const all = listed(getNight());
+    await empty();
+    letGoOf(all);
     visit("choose");
   });
+
+/** Take some off the list. */
+export function takeOff(which: (w: Wanted) => boolean) {
+  const gone = listed(getNight()).filter(which);
+  const go = () => {
+    const rest = listed(getNight()).filter((w) => !which(w));
+    letGoOf(gone);
+    if (rest.length > 0) return relist(rest);
+    // Only a list is told on its own page. That there is none any more is said here, and that page is of no use then.
+    void run("night", async () => {
+      await empty();
+      if (getPlace().stage === "night") visit("choose");
+    });
+  };
+  const line = loss(gone);
+  if (line == null) return go();
+  ask({ title: "Take it off the list?", line, yes: "Take it off", no: "Keep it", go });
+}
 
 /** Whether the telescope puts itself away when the night is done. */
 export const restAtEnd = (on: boolean) =>
   run("night", async () => {
+    // Of a list that has ended the console takes no word on that. It is told once it goes on.
+    if (unfinished(getNight().plan)) return setUi({ away: on });
     await change(
       () => putImagingPlanRestAtEnd(on),
       (plan) => ({ plan: planOf(plan) }),
     );
   });
 
-/** Begin the night: the console goes from target to target by itself from here on. */
+/** The console goes from target to target by itself from here on. `on`: from what each has got already. */
+async function setGoing(order: Order, on: boolean) {
+  const stays = on && !putAway(getNight());
+  await order(
+    () => postImagingPlanStart(on),
+    (plan) => ({ plan: planOf(plan) }),
+  );
+  setUi({ away: null });
+  // Carried on, the console means to put the telescope away again, whatever was asked for before.
+  if (stays)
+    await change(
+      () => putImagingPlanRestAtEnd(false),
+      (plan) => ({ plan: planOf(plan) }),
+    );
+}
+
+/** Begin the night, or go on with what is left of another one. */
 export const startNight = (items: PlanRequestItem[]) =>
   run("shoot", async () => {
     const order = orders();
-    await (agreed(items) ? unchanged() : tell(items));
+    const on = leftOver(getNight());
+    if (agreed(items)) await unchanged();
+    else {
+      // Of a new list the console knows only what it leaves out, and no longer why.
+      rememberDone(gridsOf(listed(getNight())));
+      await tell(items);
+    }
     await letGo();
     if (moving(getNight())) await change(postStop);
     await still();
-    await order(
-      () => postImagingPlanStart(),
-      (plan) => ({ plan: planOf(plan) }),
-    );
-    setUi(CHOSEN);
+    await setGoing(order, on);
+    setUi({ ...CHOSEN, mosaic: null });
     unlist();
     visit(null);
   });
@@ -533,11 +632,16 @@ const under = (f: Night) => {
 /** The telescope is a night plan's, whether it is photographing just now or waiting for its next target. */
 const planned = (f: Night) => running(f)?.by === "plan" || planning(f) != null;
 
-/** What ending a run costs when it is one of a night plan's: the others go with it. */
+/** What ending a run costs when it is one of a night plan's: the others go with it. A mosaic waits to be finished. */
 const planEnds = (f: Night, current: ImagingRun | null) => {
   const got = current?.subs.stacked ?? 0;
-  const saved = got > 0 ? `${runName(f, current!)}'s ${count(got, "photo")} will be saved. ` : "";
-  return `${saved}The rest of the list won't be photographed`;
+  const whose = current != null && (panelOf(f, current) != null ? "This panel" : current.target.name);
+  const saved = got > 0 ? `${whose}'s ${count(got, "photo")} will be saved. ` : "";
+  // The one that is on has its picture once it has had its time.
+  const waits = f.plan?.items.some(
+    (i, at) => i.panel != null && (at === f.plan?.current?.item ? !i.done : !finished(i)),
+  );
+  return `${saved}The rest of the list ${waits ? "waits for another night" : "won't be photographed"}`;
 };
 
 const endRun = async (rest = false) => {
@@ -823,19 +927,11 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "run.recheck": () => carryOn(false),
   "run.anyway": () => carryOn(true),
   "plan.on": async () => {
+    // With something changed about it, or a panel to take again, it is another list. That is begun on its own page.
+    if (unfinished(getNight().plan) && !leftOver(getNight())) return visit("night");
     const order = orders();
-    const stays = getNight().plan?.rest_at_end === false;
     await still();
-    await order(
-      () => postImagingPlanStart(true),
-      (plan) => ({ plan: planOf(plan) }),
-    );
-    // Carried on, the console means to put the telescope away again, whatever was asked for before.
-    if (stays)
-      await change(
-        () => putImagingPlanRestAtEnd(false),
-        (plan) => ({ plan: planOf(plan) }),
-      );
+    await setGoing(order, true);
     visit(null);
   },
   // Of this list alone. Another night's photos are kept as before.

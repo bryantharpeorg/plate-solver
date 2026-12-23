@@ -10,59 +10,60 @@ import {
   clearNight,
   guarded,
   listed,
+  putAway,
   relist,
   restAtEnd,
   startNight,
+  takeOff,
   useDoing,
 } from "../actions";
-import type { Night } from "../console";
+import { getNight, type Night } from "../console";
 import { focused } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
+import { MOST_PANELS } from "../mosaic";
 import { printOf } from "../parts/album";
 import { Portrait, Thumb } from "../parts/Chart";
 import { stretch } from "../parts/hill";
+import { Panels } from "../parts/Panels";
 import { Pick, Step } from "../parts/Pick";
 import { skyline, SkylineMarks, type Piece } from "../parts/skyline";
 import { visit } from "../place";
 import {
   asking,
   between,
-  counted,
   expected,
   lasting,
-  mosaicsOf,
+  loss,
+  needOf,
   nightView,
-  pieceOf,
+  panelsOf,
+  places,
   share,
   stepped,
   sunk,
+  targetOf,
   tooLate,
+  unfinished,
   type Turn,
   type Want,
   type Wanted,
 } from "../several";
-import type { Sight } from "../sky/sights";
 import { tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { count, span } from "../words";
 import { chooseSlots, EachPhoto, highest, meet, sightOf, terms } from "./Choose";
+import { squareOf } from "./Mosaic";
 
 /** The console sends a GoTo only this much above the lowest height it allows, in degrees. */
 const MARGIN = 1;
 
-/** Where a target on the list is. A piece of a mosaic is about where the mosaic is. */
-function find(id: string, n: Night): Sight | null {
-  const whole = n.plan?.mosaics?.find((m) => pieceOf(m, id));
-  return sightOf(whole?.name ?? id, n.now);
-}
-
 /** When each of them can be photographed tonight. */
-function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typeof terms>>, from: number): Want[] {
+export function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typeof terms>>, from: number): Want[] {
   const end = at.night!.dawn;
   return list.map((w) => {
-    const sight = find(w.id, n);
+    const sight = sightOf(targetOf(w), n.now);
     // Not known here, it is taken to be up: the console knows better, and says so.
     if (sight == null) return { ...w, from, until: end };
     const it = tonight([sight], { ...at, minAlt: at.minAlt + MARGIN })[0];
@@ -71,34 +72,45 @@ function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typeof ter
   });
 }
 
+/** Tonight's list, shared out. `turns` is how the page would do that, and `shown` how the night will go. */
+export function sharedOut(n: Night, ui: Ui, at: NonNullable<ReturnType<typeof terms>>) {
+  const plan = n.plan?.state === "ready" || unfinished(n.plan) ? n.plan : null;
+  const sunset = n.now < at.night!.set ? at.night!.set : null;
+  const from = sunset ?? n.now;
+  const wants = windows(listed(n), n, at, from);
+  const turns = share(wants, from);
+  const items = asking(turns, ui.keep);
+  // What the console expects is what will happen. By day it counts from this minute, and of what another night left it
+  // still says what that night had time for: then the page's own sums stand in.
+  const counts = plan?.state === "ready" || (plan?.night?.end ?? 0) > n.now;
+  const shown = plan != null && counts && sunset == null && agreed(items) ? expected(plan) : turns;
+  return { plan, sunset, from, wants, turns, items, shown };
+}
+
 export function nightSlots(n: Night, ui: Ui): Slots {
   const at = terms(n);
   const list = listed(n);
   // Nothing on it, or nowhere to see it from: the list of targets is where to begin.
   if (at?.night == null || list.length === 0) return chooseSlots(n, ui, { stage: "add", target: null });
-  const plan = n.plan?.state === "ready" ? n.plan : null;
-  const sunset = n.now < at.night.set ? at.night.set : null;
-  const from = sunset ?? n.now;
-  const wants = windows(list, n, at, from);
-  const turns = share(wants, from);
-  const items = [...asking(turns, ui.keep), ...mosaicsOf(plan, list, ui.keep)];
-  // What the console expects is what will happen. By day it counts from this minute, and the page's own sums stand in.
-  const shown = plan != null && sunset == null && agreed(items) ? expected(plan) : turns;
+  const { plan, sunset, from, wants, turns, items, shown } = sharedOut(n, ui, at);
   const picked = shown.find((t) => t.id === ui.picked) ?? shown[0]!;
-  const sight = find(picked.id, n);
+  const sight = sightOf(targetOf(picked), n.now);
   const hours = stretch(at.night, n.now);
   const pieces = shown
     .filter((t) => t.start != null)
-    .map((t): Piece => ({ id: t.id, from: t.start!, to: t.end!, at: find(t.id, n) }));
+    .map((t): Piece => ({ id: t.id, from: t.start!, to: t.end!, at: sightOf(targetOf(t), n.now) }));
   const edge = pieces.length > 0 ? skyline(pieces, at.site, hours) : flat;
-  const away = plan?.rest_at_end ?? true;
+  const away = putAway(n);
   const keeps = items.some((i) => i.keep_subs);
-  const names = counted(shown, plan);
+  const { camera: sensor, settings } = n.imaging ?? {};
+  // Of what another night left the console doesn't say yet what it will take.
+  const need = plan?.state === "ended" && sensor && settings ? needOf(turns, ui.keep, sensor, settings) : undefined;
+  const disk = need != null ? { ...plan!.disk, need_bytes: need } : plan?.disk;
   const low = sunk(wants, from);
   const late = sunset == null && tooLate(from, at.night.dawn);
-  const view = nightView(shown, { away, sunset, disk: plan?.disk, keeps, sharp: focused(n), late, low, names });
+  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low });
   const start = () => guarded("Start the night", () => void startNight(items));
-  const print = printOf(picked.id);
+  const print = picked.grid == null ? printOf(picked.id) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
   const small = view.more.map(({ deed, label }) => ({
     label,
@@ -117,7 +129,18 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     view: { ...view, more: [] },
     // What comes before that is a plain deed.
     onMain: view.main?.deed === "go.choose" ? start : undefined,
-    picture: (box) => (sight != null ? <Portrait sight={sight} box={box} floor={highest(edge, box)} /> : null),
+    picture: (box) =>
+      sight == null ? null : picked.grid != null ? (
+        <Panels
+          grid={picked.grid}
+          sight={sight}
+          box={box}
+          floor={highest(edge, box)}
+          square={(i) => squareOf(picked.grid!, i, picked)}
+        />
+      ) : (
+        <Portrait sight={sight} box={box} floor={highest(edge, box)} />
+      ),
     caption: (
       <span>{sight == null ? "" : `${picked.id}. ${print != null ? "Your last photo of it" : "Star chart"}`}</span>
     ),
@@ -125,7 +148,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (
       <>
-        {ui.several != null && <Telling items={items} />}
+        {ui.several != null && places(list) <= MOST_PANELS && <Telling items={items} />}
         <div className="list">
           {shown.map((t, i) => (
             <Slot
@@ -153,7 +176,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
               <EachPhoto n={n} />
             </li>
             <li>
-              <Clear all={names.length} />
+              <Clear all={shown.length} />
             </li>
           </ul>
         </div>
@@ -201,21 +224,24 @@ function Slot({
   want: Want | undefined;
   dawn: number;
 }) {
-  const sight = find(t.id, n);
+  const target = targetOf(t);
+  const sight = sightOf(target, n.now);
   useEffect(() => {
-    if (sight == null) meet(t.id);
-  }, [sight == null, t.id]);
-  const named = sight != null && !t.piece && sight.name !== "" && sight.name !== t.id;
+    if (sight == null) meet(target);
+  }, [sight == null, target]);
+  const named = sight != null && sight.name !== "" && sight.name !== target;
   const until = want?.until ?? 0;
   const [less, more] = [stepped(t, false, until), stepped(t, true, until)];
   const now =
     t.subs != null
       ? count(t.subs, "photo")
-      : t.asked != null
-        ? span(t.asked)
-        : until < dawn
-          ? "Until it's low"
-          : "Until dawn";
+      : t.each != null
+        ? span(t.each)
+        : t.asked != null
+          ? span(t.asked)
+          : until < dawn
+            ? "Until it's low"
+            : "Until dawn";
   return (
     <div className="turn" data-on={here || undefined}>
       <button className="row" aria-current={here || undefined} onClick={() => setUi({ picked: t.id })}>
@@ -224,31 +250,29 @@ function Slot({
         <i>{named ? t.id : ""}</i>
         <span className="when">
           {t.start != null
-            ? `${between(t.start, t.end!)}, ${lasting(t)}`
+            ? `${between(t.start, t.end!)}, ${t.grid != null ? panelsOf(t) : lasting(t)}`
             : low
               ? "Too low tonight"
               : "No time left for it"}
         </span>
       </button>
-      {here && !t.piece && (
+      {here && (
         <div className="tune">
           <Step
-            now={now}
+            now={t.grid != null ? `${now} each` : now}
             less={`Less time for ${t.id}`}
             more={`More time for ${t.id}`}
             onLess={less === undefined ? null : () => give(t.id, less, n)}
             onMore={more === undefined ? null : () => give(t.id, more, n)}
           />
-          <button
-            className="quiet"
-            onClick={() => {
-              const rest = listed(n).filter((w) => w.id !== t.id);
-              if (rest.length > 0) relist(rest);
-              else void clearNight();
-            }}
-          >
+          <button className="quiet" onClick={() => takeOff((w) => w.id === t.id)}>
             Remove
           </button>
+          {t.grid != null && sight != null && (
+            <button className="quiet" onClick={() => visit("mosaic", target)}>
+              Change the panels
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -277,17 +301,18 @@ function Rest({ away, off }: { away: boolean; off: boolean }) {
 
 function Clear({ all }: { all: number }) {
   const { busy } = useDoing();
-  // One target is picked again in a tap. Several, and how long each of them gets, are not.
-  const clear = () =>
-    all < 2
-      ? void clearNight()
-      : ask({
-          title: "Clear the list?",
-          line: `All ${all} targets come off it.`,
-          yes: "Clear it",
-          no: "Keep it",
-          go: () => clearNight(),
-        });
+  // One target is picked again in a tap. Several, and how long each of them gets, are not, nor is a mosaic half done.
+  const clear = () => {
+    const lost = loss(listed(getNight()));
+    if (all < 2 && lost == null) return void clearNight();
+    ask({
+      title: "Clear the list?",
+      line: [all > 1 ? `All ${all} targets come off it.` : "", lost].filter(Boolean).join(" "),
+      yes: "Clear it",
+      no: "Keep it",
+      go: () => clearNight(),
+    });
+  };
   return (
     <button disabled={busy != null} onClick={clear}>
       Clear the list

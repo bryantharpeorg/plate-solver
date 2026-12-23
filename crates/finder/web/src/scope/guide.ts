@@ -16,6 +16,7 @@ import {
   type StatusRow,
   type StatusView,
 } from "../api";
+import { finished, placeOf, tally } from "./mosaic";
 import { nameOf } from "./several";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
@@ -53,10 +54,11 @@ export interface Facts {
 }
 
 /**
- * The parts of a night, in order. `add` and `night` are for several targets in one night: picking them, and how
- * the night is shared out. `move` and `look` / `shoot` are the end of the road.
+ * The parts of a night, in order. `mosaic` is for the panels round one target. `add` and `night` are for several
+ * targets in one night: picking them, and how the night is shared out. `move` and `look` / `shoot` are the end of
+ * the road.
  */
-export type Stage = "start" | "focus" | "align" | "choose" | "add" | "night" | "move" | "look" | "shoot";
+export type Stage = "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "shoot";
 
 /** Everything a button can do. The page's actions module carries each one out. */
 export type Deed =
@@ -449,6 +451,7 @@ const PLACE: Record<Stage, Stop["id"]> = {
   focus: "focus",
   align: "align",
   choose: "choose",
+  mosaic: "choose",
   add: "choose",
   night: "choose",
   move: "finish",
@@ -570,7 +573,7 @@ export function focusView(f: Facts, rings: number[] = []): View {
   // With nothing on record to check against, checking again would only ask the same thing again.
   const record = f.imaging?.focus?.record;
   const blind = run.focus?.verdict === "no_record" || (record?.tonight == null && record?.earlier == null);
-  const name = run.target.name;
+  const name = runName(f, run);
   const carryOn: Act = blind
     ? { deed: "run.anyway", label: `Photograph ${name}` }
     : { deed: "run.recheck", label: "Check, then photograph" };
@@ -1287,15 +1290,30 @@ const planned = (f: Facts) => {
   return plan?.current != null ? plan.expected.find((r) => r.item === plan.current!.item) : undefined;
 };
 
-/** What is being photographed, in the words people know it by. A mosaic's pieces are places in the sky to the console. */
-export const runName = (f: Facts, run: ImagingRun): string => {
+/** Which panel of which mosaic is being photographed. None when it is no mosaic. */
+export const panelOf = (f: Facts, run: ImagingRun): { plan: PlanView; item: number; mosaic: number } | null => {
   const plan = f.plan;
-  const at =
-    run.by === "plan" ? (plan?.current?.item ?? plan?.items.findIndex((i) => i.name === run.target.name)) : null;
-  return plan != null && at != null && plan.items[at]?.panel != null && plan.items[at].name === run.target.name
-    ? nameOf(plan, at)
-    : run.target.name;
+  if (run.by !== "plan" || plan == null) return null;
+  const item = plan.current?.item ?? plan.items.findIndex((i) => i.name === run.target.name);
+  const { panel, name } = plan.items[item] ?? {};
+  return panel != null && name === run.target.name ? { plan, item, mosaic: panel.mosaic } : null;
 };
+
+/** What is being photographed, in the words people know it by. A mosaic's panels are places in the sky to the console. */
+export const runName = (f: Facts, run: ImagingRun): string => {
+  const at = panelOf(f, run);
+  if (at != null) return nameOf(at.plan, at.item);
+  return run.by === "plan" ? wholeOf(f, run.target.name) : run.target.name;
+};
+
+/** What a place in the sky is called on a map of it: one of a mosaic's panels by what the mosaic is of. */
+export function onMap(f: Facts, name: string): string {
+  const panel = f.plan?.items.find((i) => i.name === name)?.panel;
+  return (panel && f.plan?.mosaics?.[panel.mosaic]?.name) ?? name;
+}
+
+/** What a place in the sky is a part of. A panel whose list is gone still says so itself: "M42 19' W 9.5' N". */
+export const wholeOf = (f: Facts, name: string): string => onMap(f, name).replace(/( [\d.]+' [EWNS]){1,2}$/, "");
 
 /** How far along a run is, by time when it has a time limit and by photos when it has a count. */
 export function progress(f: Facts, run: ImagingRun): Progress {
@@ -1362,6 +1380,8 @@ export interface Part {
   name: string;
   /** What people call it, beside its number. */
   also?: string;
+  /** The target it is about, where the name says more than that. */
+  of?: string;
   state: "done" | "now" | "ahead";
   words: string;
 }
@@ -1382,12 +1402,13 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
       run.state as string
     ] ?? 3;
   const state = (i: number) => (i < at ? "done" : i === at ? "now" : "ahead");
+  const panel = panelOf(f, run);
   const going = f.session?.goto;
   const rest = toGo(f);
   const { duration_s, subs } = run.settings;
   return [
     {
-      name: `Go to ${runName(f, run)}`,
+      name: `Go to ${panel != null ? placeOf(panel.plan, panel.plan.items[panel.item]!) : run.target.name}`,
       state: state(0),
       words:
         at > 0
@@ -1442,8 +1463,11 @@ export const LONGEST_S = 43_200;
 const openEnded = (run: ImagingRun) => run.settings.subs == null && run.settings.duration_s >= LONGEST_S;
 
 /** The run's ending in the watcher's words, by its reason. */
-function ending(run: ImagingRun, goto?: GoToProgress | null): { title: string; line?: string; tone: View["tone"] } {
-  const name = run.target.name;
+function ending(
+  run: ImagingRun,
+  name: string,
+  goto?: GoToProgress | null,
+): { title: string; line?: string; tone: View["tone"] } {
   const ended = run.ended!;
   const got = run.subs.stacked;
   const kept = got > 0 && ended.saved ? `${count(got, "photo")} stacked and saved.` : "Nothing was saved.";
@@ -1624,7 +1648,8 @@ function overView(f: Facts, plan: PlanView): View {
   const { items, night, alerts } = plan;
   const { reason, message, rested } = plan.ended!;
   // Pushed, ended by hand or given up on, it can go on from what each target has.
-  const left = items.some((i) => !i.done) && night != null && f.now < night.end - 900;
+  const more = items.some((i) => (i.panel != null ? !finished(i) : !i.done));
+  const left = more && night != null && f.now < night.end - 900;
   const on = left && reason !== "done" && reason !== "night_end";
   const again: Act = { deed: "plan.on", label: unbegun(plan) ? "Try again" : "Carry on with the night" };
   const other: Act = { deed: "go.choose", label: "Choose a target" };
@@ -1635,6 +1660,16 @@ function overView(f: Facts, plan: PlanView): View {
     line: why,
     tone: "warn" as const,
   };
+  // Each panel is a picture of its own, and what makes one of them is for a computer.
+  const mosaics = (plan.mosaics ?? []).map((_, i) => tally(plan, i));
+  const panels = mosaics.reduce((sum, m) => sum + m.all, 0);
+  const rest = mosaics.reduce((sum, m) => sum + m.all - m.done, 0);
+  const mosaic =
+    panels === 0
+      ? undefined
+      : rest === 0
+        ? `All ${panels} panels are done. Join them on a computer.`
+        : `${count(rest, "panel")} ${rest > 1 ? "are" : "is"} left${on ? "" : " for another night"}.`;
   // Those of an earlier night are gone once it is started again.
   const failed = alerts?.some((a) => a.kind === "rest_failed") === true;
   const where = rested
@@ -1648,7 +1683,7 @@ function overView(f: Facts, plan: PlanView): View {
       );
   return {
     ...known,
-    line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, where),
+    line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, where),
     tone: failed ? "warn" : known.tone,
     main: on && !byHand ? again : other,
     more: on ? [byHand ? again : other] : [],
@@ -1745,7 +1780,7 @@ export function shootView(f: Facts): View {
       };
     }
     case "ended": {
-      const e = ending(run, f.session?.goto);
+      const e = ending(run, name, f.session?.goto);
       // Whoever has nothing to show for it, or was broken off, is not done with it.
       const undone = e.tone === "warn" || run.subs.stacked === 0;
       const other: Act = { deed: "go.choose", label: "Next target" };

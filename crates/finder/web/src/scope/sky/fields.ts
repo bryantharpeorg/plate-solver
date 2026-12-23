@@ -52,6 +52,10 @@ const GLOW: Record<Kind, [width: number, even: number, strength: number][]> = {
   star: [],
 };
 
+/** Half the width of a sight's chart, in degrees. */
+export const halfOf = (sight: Sight, field: StarField | null) =>
+  field?.half ?? Math.max(0.6, (1.1 * sight.size[0]) / 60);
+
 /** Draws a square chart, north up and east left. What is under it is the caller's, and is left alone. */
 export function drawField(
   ctx: CanvasRenderingContext2D,
@@ -68,8 +72,7 @@ export function drawField(
     angle: number;
   },
 ): void {
-  const half = field?.half ?? Math.max(0.6, (1.1 * sight.size[0]) / 60);
-  const arcmin = side / (120 * half);
+  const arcmin = side / (120 * halfOf(sight, field));
   ctx.save();
   ctx.translate(side / 2, side / 2);
   drawThing(ctx, side, sight, arcmin, style.object);

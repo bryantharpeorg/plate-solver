@@ -12,19 +12,20 @@ and offers one button for it.
 
 ## How it is put together
 
-| File                    | What it does                                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `guide.ts`              | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
-| `console.ts`            | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
-| `actions.ts`            | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
-| `several.ts`, `plan.ts` | A night of several targets, and what each one gets of it.                                                                                                                |
-| `width.ts`              | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
-| `soft.ts`               | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
-| `Scope.tsx`             | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
-| `look/`                 | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
-| `stages/`, `parts/`     | The screens, and what they are made of.                                                                                                                                  |
-| `sky/`                  | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
-| `test/`                 | The whole page, against answers recorded from the simulator (`nights.json`).                                                                                             |
+| File                       | What it does                                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `guide.ts`                 | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
+| `console.ts`               | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
+| `actions.ts`               | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
+| `several.ts`, `plan.ts`    | A night of several targets, and what each one gets of it.                                                                                                                |
+| `mosaic.ts`, `finished.ts` | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
+| `width.ts`                 | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
+| `soft.ts`                  | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
+| `Scope.tsx`                | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
+| `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
+| `stages/`, `parts/`        | The screens, and what they are made of.                                                                                                                                  |
+| `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
+| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`).                                                                                             |
 
 To try it without a telescope, run `npm run build`, then `cargo run -p finder -- --simulate`,
 and open `/new.html`.
@@ -44,5 +45,5 @@ and open `/new.html`.
 
 ## What it does not have yet
 
-Mosaics, calibration frames, recording, and finishing a picture: its stretch and its colour.
+Calibration frames, recording, and finishing a picture: its stretch and its colour.
 **All the controls**, in the menu, opens the other page for those.

@@ -4,11 +4,10 @@ import {
   addView,
   asking,
   between,
-  counted,
   expected,
   few,
   listOf,
-  mosaicsOf,
+  nameOf,
   nightView,
   share,
   stepped,
@@ -238,40 +237,56 @@ describe("the night as the console expects it", () => {
     ]);
   });
 
-  it("calls a piece of a mosaic by the mosaic's name", () => {
-    const mosaic = plan({
-      items: [item("02h 33m +61°", { panel: { mosaic: 0, number: 3 } })] as unknown as PlanView["items"],
-      mosaics: [{ name: "IC 1805" }] as unknown as PlanView["mosaics"],
+  /** Two targets and between them a mosaic of two pieces, the way the console has it. */
+  const request = { target: "IC 1805", keep_subs: true, duration_s: H, mosaic: { columns: 2, rows: 1 } };
+  const tiled = (more: Partial<PlanView> = {}) =>
+    plan({
+      items: [
+        item("M42"),
+        item("02h 34m +61°", { panel: { mosaic: 0, number: 1 }, duration_s: H }),
+        item("02h 31m +61°", { panel: { mosaic: 0, number: 2 }, duration_s: H }),
+        item("M81"),
+      ] as unknown as PlanView["items"],
+      mosaics: [
+        { name: "IC 1805", columns: 2, rows: 1, step_arcmin: 19, panels: [1, 2], request },
+      ] as PlanView["mosaics"],
       expected: [],
+      ...more,
     });
-    expect(expected(mosaic)).toMatchObject([{ id: "IC 1805, panel 3", piece: true, start: null }]);
+
+  it("calls a piece of a mosaic by the mosaic's name", () => {
+    const running = tiled({ state: "running", current: { item: 2 } } as Partial<PlanView>);
+    expect(nameOf(running, 2)).toBe("IC 1805, panel 1 of 2");
+    expect(nameOf(running, 3)).toBe("M81");
   });
 
   it("counts a mosaic as one, however many pieces it has", () => {
-    const mosaics = [{ name: "M35" }] as unknown as PlanView["mosaics"];
-    const list = ["M42", "M35, panel 2", "M35, panel 1", "M81"].map((id) => ({ id }));
-    expect(counted(list, plan({ mosaics }))).toEqual(["M42", "M35", "M81"]);
-    expect(counted(list.slice(0, 1), null)).toEqual(["M42"]);
-    const one = plan({ mosaics });
-    expect(say(one, { names: ["M35"] })).toMatchObject({
-      title: expect.stringMatching(/^M35, until/),
+    expect(expected(tiled()).map((t) => t.id)).toEqual(["M42", "IC 1805 mosaic", "M81"]);
+    expect(expected(tiled())[1]).toMatchObject({ start: null });
+    const one = tiled({
+      items: tiled().items.slice(1, 3),
+      mosaics: [{ ...tiled().mosaics![0]!, panels: [0, 1] }],
+      expected: [1, 0].map((i, k) => ({
+        item: i,
+        start: T + k * H,
+        stacking_from: 0,
+        end: T + (k + 1) * H,
+        until: "share",
+      })),
+    } as Partial<PlanView>);
+    expect(say(one)).toMatchObject({
+      title: expect.stringMatching(/^IC 1805 mosaic, until/),
       line: "Then the telescope puts itself away.",
     });
   });
 
   it("sends a mosaic back whole, never piece by piece", () => {
-    const request = { target: "IC 1805", keep_subs: true, until_set: true as const, mosaic: { columns: 2, rows: 1 } };
-    const mosaic = plan({
-      items: [item("02h 33m +61°", { panel: { mosaic: 0, number: 1 } })] as unknown as PlanView["items"],
-      mosaics: [{ name: "IC 1805", request }] as unknown as PlanView["mosaics"],
-    });
-    expect(asking(expected(mosaic), true)).toEqual([]);
-    expect(mosaicsOf(mosaic)).toEqual([request]);
-    expect(mosaicsOf(null)).toEqual([]);
-    // Unless every photo of the whole list is given up: then its pieces have no word of their own on it either.
-    expect(mosaicsOf(mosaic, listOf(mosaic), false)).toEqual([request]);
-    const bare = listOf(mosaic).map(({ keep: _, ...w }) => w);
-    expect(mosaicsOf(mosaic, bare, false)).toEqual([{ ...request, keep_subs: false }]);
+    const sent = asking(expected(tiled()), true);
+    expect(sent.map((i) => i.target)).toEqual(["M42", "IC 1805", "M81"]);
+    expect(sent[1]).toMatchObject(request);
+    // Unless every photo of the whole list is given up: then it has no word of its own on it either.
+    const bare = expected(tiled()).map(({ keep: _, ...t }) => t);
+    expect(asking(bare, false)[1]).toMatchObject({ ...request, keep_subs: false });
   });
 });
 

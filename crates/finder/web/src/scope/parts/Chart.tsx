@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Box } from "../look/edge";
 import { cover, transform } from "../look/Photo";
-import { drawField, fieldOf, type StarField } from "../sky/fields";
+import { drawField, fieldOf, halfOf, type StarField } from "../sky/fields";
 import type { Sight } from "../sky/sights";
 import { printOf } from "./album";
 import { Canvas } from "./Sky";
@@ -81,6 +81,26 @@ function Field({
   );
 }
 
+/** The stars around a target, its middle at `at`, drawn to scale: so many pixels to the arcminute. */
+export function StarsAt({
+  sight,
+  box,
+  at,
+  scale,
+  label,
+}: {
+  sight: Sight;
+  box: Box;
+  at: [number, number];
+  scale: number;
+  label: string;
+}) {
+  const field = useField(sight.id);
+  return (
+    <Field sight={sight} field={field} box={box} at={at} side={halfOf(sight, field) * 120 * scale} label={label} />
+  );
+}
+
 /** The same for the whole window. The object sits clear of the steps above and the edge below. */
 export function Portrait({ sight, box, floor }: { sight: Sight; box: Box; floor: number }) {
   const print = printOf(sight.id);
@@ -114,13 +134,27 @@ export function Portrait({ sight, box, floor }: { sight: Sight; box: Box; floor:
  * the frame is drawn whole with the frame on it, as far as that leaves the frame a fair size.
  */
 export function frameOn(box: Box, floor: number, frame: [number, number], sight: Sight) {
-  const top = box.wide ? 96 : 88;
-  const room = { w: box.w - 2 * (box.wide ? 72 : box.m), h: box.h - floor - top - (box.wide ? 40 : 14) };
-  const full = Math.min(room.w / frame[0], room.h / frame[1]);
-  const [long, short] = sight.size;
-  const across = printOf(sight.id) != null ? 0 : sight.pa == null ? Math.sqrt(long * short) : long;
-  const scale = Math.min(full, Math.max(full * 0.36, Math.min(room.w, room.h) / (across * 1.06)));
-  const [w, h] = [frame[0] * scale, frame[1] * scale];
+  const across = printOf(sight.id) != null ? 0 : widthOf(sight);
+  return placed(box, floor, frame, across, (full) => full * 0.36);
+}
+
+/** How wide a target is drawn, in arcminutes. */
+export const widthOf = ({ size: [long, short], pa }: Sight) => (pa == null ? Math.sqrt(long * short) : long);
+
+/** So much of the sky, in arcminutes, in the middle of the window, with what is larger behind it down to a least scale. */
+export function placed(
+  box: Box,
+  floor: number,
+  size: [number, number],
+  behind: number,
+  least: (full: number) => number,
+) {
+  const narrow = box.w < 340;
+  const top = box.wide ? 96 : narrow ? 76 : 88;
+  const room = { w: box.w - 2 * (box.wide ? 72 : box.m), h: box.h - floor - top - (box.wide ? 40 : narrow ? 6 : 14) };
+  const full = Math.min(room.w / size[0], room.h / size[1]);
+  const scale = Math.min(full, Math.max(least(full), Math.min(room.w, room.h) / (behind * 1.06)));
+  const [w, h] = [size[0] * scale, size[1] * scale];
   return { x: (box.w - w) / 2, y: top + (room.h - h) / 2, w, h, scale };
 }
 

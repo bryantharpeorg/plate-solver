@@ -1,0 +1,247 @@
+// A mosaic: several photographs side by side, for what is larger than the camera's frame. Here is its grid, what
+// each of its panels gets, and how long they take together. Pure, like the guide.
+import type { PlanItem, PlanMosaic, PlanMosaicRequest, PlanView } from "../api";
+
+/** What the console allows for getting to a target, and the shortest photograph it still starts, in seconds. */
+export const [GOING_S, LEAST_S] = [240, 300];
+/** The longest time the console takes for one target. */
+export const MOST_S = 43_200;
+/** How many photographs fit on one night's list. Each panel is one. */
+export const MOST_PANELS = 20;
+
+/** A panel that does not get the full time: half of it, a quarter, which is enough for its stars, or none. */
+export type Less = "half" | "stars" | "out";
+
+export interface Grid {
+  /** The target in its middle. */
+  around: string;
+  /** Panels from east to west, and from north to south. */
+  columns: number;
+  rows: number;
+  /**
+   * Those that get less than the others, by number: along each row from its east end, the north row first. One that
+   * was photographed on an earlier night needs nothing any more.
+   */
+  less: Record<number, Less | "done">;
+  /** Those that are finished, by number. One of them can still be taken again, and `less` then says how. */
+  finished?: number[];
+  /** Arcminutes from one panel to the next. */
+  step: number;
+}
+
+const between = (least: number, most: number, v: number) => Math.min(most, Math.max(least, v));
+
+/**
+ * How far apart the panels are, in arcminutes: so close that they meet however the camera is turned on the sky,
+ * and it turns a little all night. This is the console's own rule.
+ */
+export function stepOf(frame: [number, number]): number {
+  const side = Math.min(...frame);
+  return between(1, 60, Math.floor((side - 2 * Math.max(side / 20, 1.5)) / Math.SQRT2));
+}
+
+/** How many panels it takes to cover this much. Each reaches past its own square, and the faintest rim can go. */
+const across = (size: number, step: number) => between(1, 4, Math.ceil((size * 0.88) / step - (Math.SQRT2 - 1)));
+
+/**
+ * The grid that holds all of a target, or the middle of one that is too large for a night. Of what fits one frame
+ * it is the surroundings that are wanted, so that gets a panel on every side.
+ */
+export function gridFor(
+  { id, size: [long, short], pa }: { id: string; size: [number, number]; pa: number | null },
+  step: number,
+  most = MOST_PANELS,
+): Grid {
+  const turn = ((pa ?? 0) * Math.PI) / 180;
+  // With no angle to go by it is drawn round, over the same area, and counts as that here too.
+  const round = pa == null ? Math.sqrt(long * short) : null;
+  let columns = across(round ?? Math.hypot(long * Math.sin(turn), short * Math.cos(turn)), step);
+  let rows = across(round ?? Math.hypot(long * Math.cos(turn), short * Math.sin(turn)), step);
+  if (columns * rows < 2) columns = rows = 3;
+  while (columns * rows > Math.max(2, most)) {
+    if (columns > rows) columns -= 1;
+    else rows -= 1;
+  }
+  return { around: id, columns, rows, less: {}, step };
+}
+
+/** The numbers of a grid's panels. */
+export const numbers = ({ columns, rows }: Pick<Grid, "columns" | "rows">) =>
+  Array.from({ length: columns * rows }, (_, i) => i + 1);
+
+/** How long one panel gets, by the console's rule. */
+export function partOf(less: Grid["less"][number] | undefined, each: number): number {
+  if (less === "out" || less === "done") return 0;
+  if (less === "half") return each / 2;
+  return less === "stars" ? Math.max(LEAST_S, each / 4) : each;
+}
+
+/** The seconds each panel that is photographed gets, in the order the console takes them: the west sets first. */
+const parts = (grid: Grid, each: number) =>
+  numbers(grid)
+    .sort((a, b) => ((b - 1) % grid.columns) - ((a - 1) % grid.columns) || b - a)
+    .map((i) => partOf(grid.less[i], each))
+    .filter((s) => s > 0);
+
+/** How many of its panels are photographed. */
+export const panels = (grid: Grid) => parts(grid, LEAST_S).length;
+
+/** How long they all take, with getting from each to the next. */
+export const lasts = (grid: Grid, each: number) => parts(grid, each).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S;
+
+/** How many of its panels get their time when all of them together have this long. */
+export function fitting(grid: Grid, each: number, seconds: number): number {
+  let left = seconds + GOING_S;
+  let fit = 0;
+  for (const s of parts(grid, each)) {
+    left -= GOING_S;
+    // The console begins none that it cannot give five minutes, and calls one done with less than that to go.
+    if (left < Math.min(LEAST_S, s) || s - left >= Math.min(LEAST_S, s / 2)) break;
+    left -= s;
+    fit += 1;
+  }
+  return fit;
+}
+
+/** The least that each can be given: half of it still has to be worth beginning. */
+export const leastEach = ({ less }: Pick<Grid, "less">) =>
+  Object.values(less).includes("half") ? 2 * LEAST_S : LEAST_S;
+
+/**
+ * How long each panel can have when all of them together have this long. Giving one of them less does not change
+ * what the others get: the whole is done sooner.
+ */
+export function eachIn(grid: Grid, seconds: number): number {
+  const needed = numbers(grid).filter((i) => grid.less[i] !== "done").length;
+  const most = (seconds + GOING_S) / needed - GOING_S;
+  const whole = most < 1200 ? 60 : 300;
+  return between(leastEach(grid), MOST_S, Math.floor(most / whole) * whole);
+}
+
+/** One step longer or shorter for each, in steps that grow with it. Undefined where there is no further to go. */
+export function longer(grid: Grid, each: number, up: boolean): number | undefined {
+  const at = up ? each : each - 1;
+  const by = at < 1800 ? 300 : at < 3600 ? 600 : at < 7200 ? 900 : 1800;
+  const next = up ? (Math.floor(each / by) + 1) * by : (Math.ceil(each / by) - 1) * by;
+  return next > MOST_S || next < leastEach(grid) ? undefined : next;
+}
+
+/**
+ * After a tap on a panel: from all of the time to half, to a quarter, to none, and round again. For one that is
+ * finished none is no gap, and it is finished once more.
+ */
+export function tapped(grid: Grid, number: number, each: number): Grid {
+  const { [number]: was, ...less } = grid.less;
+  const none = grid.finished?.includes(number) ? "done" : "out";
+  const alone = panels({ ...grid, less: { ...less, [number]: none } }) === 0;
+  const round = [undefined, "half", "stars", none] as const;
+  const from = partOf(was, each) === 0 ? 3 : round.findIndex((to) => to === was);
+  // What would make no difference, or cannot be, is passed over.
+  const next = [1, 2, 3]
+    .map((i) => round[(from + i) % round.length])
+    .find(
+      (to) =>
+        partOf(to, each) !== partOf(was, each) && !(to === "half" && each < 2 * LEAST_S) && !(to === none && alone),
+    );
+  return { ...grid, less: next == null ? less : { ...less, [number]: next } };
+}
+
+/** How many of its panels are finished, and stay so. */
+export const doneIn = ({ less }: Pick<Grid, "less">) => Object.values(less).filter((l) => l === "done").length;
+
+/** The same with another number of panels. They all get the full time again: the numbers mean other places now. */
+export const sized = ({ around, step }: Grid, columns: number, rows: number): Grid => ({
+  around,
+  columns,
+  rows,
+  less: {},
+  step,
+});
+
+/** A grid as the console takes it. */
+export function asked({ columns, rows, less, step }: Grid): PlanMosaicRequest {
+  const of = (...which: Grid["less"][number][]) =>
+    numbers({ columns, rows }).filter((i) => less[i] != null && which.includes(less[i]));
+  const [half, stars, out] = [of("half"), of("stars"), of("out", "done")];
+  return {
+    columns,
+    rows,
+    step_arcmin: step,
+    ...(half.length > 0 && { half }),
+    ...(stars.length > 0 && { stars_only: stars }),
+    ...(out.length > 0 && { leave_out: out }),
+  };
+}
+
+/** The grid of a mosaic the console has. `earlier`: the panels it leaves out because they are finished already. */
+export function gridOf({
+  name,
+  request,
+  step_arcmin,
+  earlier = [],
+}: PlanMosaic & { earlier?: number[] | undefined }): Grid {
+  const { columns, rows, half = [], stars_only = [], leave_out = [] } = request.mosaic!;
+  const less = (which: Less, of: number[]) => of.map((i) => [i, which] as const);
+  const finished = leave_out.filter((i) => earlier.includes(i));
+  return {
+    around: name,
+    columns,
+    rows,
+    less: Object.fromEntries([
+      ...less("half", half),
+      ...less("stars", stars_only),
+      ...leave_out.map((i) => [i, finished.includes(i) ? "done" : "out"] as const),
+    ]),
+    ...(finished.length > 0 && { finished }),
+    step: step_arcmin,
+  };
+}
+
+/**
+ * Whether a panel is finished. Its time goes by under cloud too, and then the console has done with it and there is
+ * no picture: that one is still to be taken.
+ */
+export const finished = ({ done, saved_runs }: Pick<PlanItem, "done" | "saved_runs">) =>
+  done && (saved_runs?.length ?? 0) > 0;
+
+/** One panel of a mosaic the console has begun, and how far it has got. */
+export interface Panel {
+  number: number;
+  state: "out" | "ahead" | "now" | "done";
+  /** Seconds and photos it has so far. */
+  seconds: number;
+  photos: number;
+}
+
+/** The items of a plan that are this mosaic's panels, by their places in it. */
+export const itemsOf = (plan: PlanView, mosaic: number): number[] =>
+  plan.items.flatMap((item, i) => (item.panel?.mosaic === mosaic ? [i] : []));
+
+/** How far each panel of a mosaic has got. */
+export function followed(plan: PlanView, mosaic: number): Panel[] {
+  const grid = gridOf(plan.mosaics![mosaic]!);
+  const mine = itemsOf(plan, mosaic);
+  const on = plan.state === "ended" ? undefined : plan.current?.item;
+  return numbers(grid).map((number) => {
+    const i = mine.find((i) => plan.items[i]!.panel!.number === number);
+    if (i == null) return { number, state: grid.less[number] === "done" ? "done" : "out", seconds: 0, photos: 0 };
+    const item = plan.items[i]!;
+    const state = i === on ? "now" : finished(item) ? "done" : "ahead";
+    // What came to nothing is not there.
+    const nothing = state === "ahead" && item.done;
+    return { number, state, seconds: nothing ? 0 : item.stacked_s, photos: nothing ? 0 : item.stacked_subs };
+  });
+}
+
+/** How many panels a mosaic has, and how many of them are finished: the one that is on is not. */
+export function tally(plan: PlanView, mosaic: number): { done: number; all: number } {
+  const all = followed(plan, mosaic).filter((p) => p.state !== "out");
+  return { done: all.filter((p) => p.state === "done").length, all: all.length };
+}
+
+/** Which of its mosaic's panels this one is, in the order they are done: "panel 2 of 9". */
+export function placeOf(plan: PlanView, item: PlanItem): string {
+  const { done, all } = tally(plan, item.panel!.mosaic);
+  const on = plan.state !== "ended" && plan.items[plan.current?.item ?? -1]?.panel === item.panel;
+  return `panel ${finished(item) && !on ? done : done + 1} of ${all}`;
+}
