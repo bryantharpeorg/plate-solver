@@ -3,11 +3,16 @@
 import { useSyncExternalStore } from "react";
 import {
   ApiError,
+  deleteCalibration,
   deleteImagingFocus,
   deleteImagingRun,
   deleteImagingStack,
+  getCalibration,
   getImagingPlan,
   planActive,
+  postCalibrationDarks,
+  postCalibrationFlatDarks,
+  postCalibrationFlats,
   postImagingFocus,
   postImagingFocusPick,
   postImagingPlanStart,
@@ -25,6 +30,8 @@ import {
   putImagingSettings,
   putSetupKind,
   setAim,
+  type CalibrationSet,
+  type ImagingCalibration,
   type ImagingRun,
   type ImagingSettingsEdit,
   type ImagingView,
@@ -36,6 +43,7 @@ import {
   type SessionKind,
 } from "../api";
 import {
+  asSet,
   beginFinder,
   change,
   endFinder,
@@ -47,13 +55,30 @@ import {
   planOf,
   setNight,
 } from "./console";
+import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
 import { rememberDone } from "./finished";
-import { focusing, holding, LONGEST_S, moving, paused, planning, running, panelOf, stackOf, type Deed } from "./guide";
+import {
+  atWork,
+  engaged,
+  focusing,
+  holding,
+  LONGEST_S,
+  moving,
+  panelOf,
+  paused,
+  planning,
+  running,
+  short,
+  stackOf,
+  taking,
+  uncovered,
+  type Deed,
+} from "./guide";
 import { doneIn, finished } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { listOf, loss, unfinished, type Wanted } from "./several";
 import { getUi, setUi } from "./ui";
-import { count, sentence } from "./words";
+import { count, sentence, whenKept } from "./words";
 
 /** A question that has to be answered before something is lost or the tube swings. */
 export interface Question {
@@ -117,7 +142,7 @@ export const forget = () => {
 
 /** No order takes longer to answer than this, and none that has a night's photograph to save longer than that. */
 const [PATIENCE_MS, SAVING_MS] = [20_000, 90_000];
-const SAVES = /^(run\.end|kind\.)/;
+const SAVES = /^(run\.end|set\.over|kind\.)/;
 /** How many orders have been given up for lost. What was to follow them is not done either. */
 let lapses = 0;
 
@@ -140,6 +165,12 @@ function answered<T>(name: string, work: Promise<T>): Promise<T> {
 const PLANNED = /imaging plan is running/i;
 /** And to a list that is longer than it takes. */
 const FULL = /at most 20 targets/i;
+/** And to one for the camera while darks or flats are taken. */
+const SETS = /a set of darks or flats/i;
+const [SHOT, SHOOTING] = [
+  /an exposure is in progress/i,
+  "The camera is in the middle of a photo. Try again in a moment",
+];
 
 /** Run one deed: busy while it lasts, its refusal afterwards. A second tap meanwhile does nothing. */
 export async function run(name: string, go: () => Promise<void>): Promise<boolean> {
@@ -162,6 +193,8 @@ function why(error: unknown): string {
   if (!(error instanceof ApiError)) return NO_ANSWER;
   // The plan was begun elsewhere a moment ago. By the time this is read, the page shows it, and how to end it.
   if (PLANNED.test(error.message)) return "It is photographing tonight's list. End that first";
+  if (SETS.test(error.message)) return "It is taking darks or flats. Let it finish, or cancel that first";
+  if (SHOT.test(error.message)) return SHOOTING;
   return FULL.test(error.message) ? "There is room for 20 on one night's list, and every panel is one" : error.message;
 }
 
@@ -170,7 +203,7 @@ const MOVES = new Set(["move", "shoot", "move.again", "track.back", "align.swing
 export const setsOff = (busy: string | null) => busy != null && MOVES.has(busy);
 
 const session = (s: ObservingSession) => ({ session: s, now: s.time ?? Date.now() / 1000 });
-const imaging = (view: ImagingView) => ({ imaging: view });
+const imaging = (view: ImagingView) => ({ imaging: asSet(view) });
 
 const putSession = (edit: object) =>
   change(async () => {
@@ -208,8 +241,7 @@ async function hold() {
 export function chooseKind(kind: SessionKind, stop = false): Promise<unknown> | void {
   const other = kind === "imaging" ? "camera" : "eyepiece";
   // What a photograph costs is said in this page's words, and it is ended before anything changes.
-  if (!stop && (running(getNight()) != null || planned(getNight())))
-    return guarded(`Switch to the ${other}`, () => void chooseKind(kind, true));
+  if (!stop && engaged(getNight())) return guarded(`Switch to the ${other}`, () => void chooseKind(kind, true));
   return run(`kind.${kind}`, async () => {
     const answer = await change(() => putSetupKind(kind, stop));
     if ("running" in answer) {
@@ -598,12 +630,28 @@ export const startNight = (items: PlanRequestItem[]) =>
 
 // ---------------------------------------------------------------- ending what is under way
 
-/** Before leaving a run in progress for something else, say what that costs. */
+/**
+ * End something, and then do what it was in the way of. Stop, pressed while the photograph was being saved or the camera
+ * was still in the middle of a dark, was for what was to follow as well.
+ */
+async function first(name: string, end: () => Promise<void>, then?: () => void) {
+  const before = halts;
+  if ((await run(name, end)) && halts === before) then?.();
+}
+
+/** Before leaving a run in progress for something else, or darks or flats, say what that costs. */
 export function guarded(next: string, go: () => void) {
   const f = getNight();
   const current = running(f);
   const plan = planned(f);
-  if (current == null && !plan) return go();
+  const set = taking(f);
+  if (current == null && !plan) {
+    if (set == null) return go();
+    if (!allIn(set)) return askToStop(set, next, go);
+    // They are as good as done, and nothing is lost by waiting for that. The order that led here has to be over, too.
+    setTimeout(() => void first("set.over", () => over(set, true), go));
+    return;
+  }
   const got = current?.subs.stacked ?? 0;
   ask({
     title: plan ? "End the night?" : `End the photograph of ${current!.target.name}?`,
@@ -614,11 +662,7 @@ export function guarded(next: string, go: () => void) {
         : "It has no photos yet.",
     yes: next,
     no: "Keep going",
-    go: async () => {
-      const before = halts;
-      // Stop, pressed while the photograph was being saved, was for what was to follow as well.
-      if ((await run("run.end", () => endRun())) && halts === before) go();
-    },
+    go: () => first("run.end", () => endRun(), go),
     open: under(f),
   });
 }
@@ -642,6 +686,49 @@ const planEnds = (f: Night, current: ImagingRun | null) => {
     (i, at) => i.panel != null && (at === f.plan?.current?.item ? !i.done : !finished(i)),
   );
   return `${saved}The rest of the list ${waits ? "waits for another night" : "won't be photographed"}`;
+};
+
+/** Darks or flats that are stopped are lost: the console keeps only what comes of all of them together. */
+function askToStop(set: CalibrationSet, yes: string, then?: () => void) {
+  const theirs = set.state === "flat_darks";
+  ask({
+    title: `Stop taking ${set.kind === "dark" ? "darks" : "flats"}?`,
+    line: theirs
+      ? "The flats are of no use without these darks, so they are lost too."
+      : set.taken > 0
+        ? `The ${set.taken > 1 ? `${set.taken} so far are` : "one so far is"} lost.`
+        : "It has only just begun.",
+    yes,
+    no: "Keep going",
+    go: () => first("set.stop", () => stopSet(set), then),
+    open: (n) => {
+      const now = taking(n);
+      return now?.id === set.id && (then != null || !allIn(now));
+    },
+  });
+}
+
+async function stopSet(set: CalibrationSet) {
+  // Once they are done, what has come of them has the very name of the set, and would be removed by it. This phone may
+  // not have heard of that yet, so it asks once more.
+  const now = atWork((await change(getCalibration, calibration)).set);
+  if (now?.id === set.id && !allIn(now)) await change(() => deleteCalibration(set.id), calibration);
+  await over(set);
+}
+
+/**
+ * Until it lets go of the camera, that takes no other order: told to stop, it is in the middle of a photo, and once all of
+ * them are in it puts them together. `tell`: say so, where someone waits for something else.
+ */
+async function over({ id }: CalibrationSet, tell = false) {
+  const before = lapses;
+  if (tell) set({ note: "It begins as soon as the last ones are put together." });
+  while (lapses === before && taking(getNight())?.id === id) await new Promise((again) => setTimeout(again, 100));
+}
+
+const calibration = (answer: ImagingCalibration): Partial<Night> => {
+  const { imaging } = getNight();
+  return { imaging: imaging && { ...imaging, calibration: answer } };
 };
 
 const endRun = async (rest = false) => {
@@ -798,6 +885,55 @@ export const lineUp = (frame: number, x: number, y: number) =>
     }
   });
 
+// ---------------------------------------------------------------- darks and flats
+
+/** Go to them, and find there what has just been taken, or what is missing. */
+export function toDarks() {
+  setUi({ side: null });
+  visit("darks");
+}
+
+/** Take some. While a photograph is under way that is offered nowhere: the telescope has to be covered first. */
+async function takeSet(take: () => Promise<ImagingCalibration>) {
+  await letGo();
+  await change(take, calibration);
+  visit("darks");
+}
+
+/** Set the camera to photos of another length to take darks for those, and keep in mind what it was set to. */
+async function forLength(exposure_ms: number) {
+  const was = getNight().imaging?.settings?.exposure_ms;
+  await change(() => putImagingSettings({ exposure_ms }), imaging);
+  setUi({ before: was != null ? { was, is: exposure_ms } : null });
+}
+
+/** The console wants a name with every set of flats, and goes by which are the newest. So the day will do: 2026-12-23. */
+function today(): string {
+  const day = new Date(getNight().now * 1000);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+
+/** Those that the photos use now. The ones before them come back into use, if there are any that suit. */
+function remove(side: Side) {
+  const { imaging: v, now } = getNight();
+  const pick = side === "dark" ? darkFor : flatFor;
+  const it = v != null ? pick(v) : null;
+  if (v?.calibration == null || it == null) return;
+  const masters = v.calibration.masters.filter((m) => m !== it);
+  const older = pick({ ...v, calibration: { masters } });
+  ask({
+    title: `Remove these ${side}s?`,
+    line:
+      older != null
+        ? `The photos go back to the ones from ${whenKept(older.made_at, now)}.`
+        : "The photos go without until there are new ones.",
+    yes: "Remove them",
+    no: "Keep them",
+    go: () => run("set", async () => void (await change(() => deleteCalibration(it.id), calibration))),
+    open: (n) => n.imaging?.calibration?.masters.some((m) => m.id === it.id) === true,
+  });
+}
+
 // ---------------------------------------------------------------- everything with a plain button
 
 async function focus() {
@@ -812,20 +948,52 @@ function usual(last: ImagingRun["settings"] | undefined): number {
   return seconds === undefined ? (last?.duration_s ?? 7200) : (seconds ?? LONGEST_S);
 }
 
+/** Photograph what was photographed last, or is chosen, the same way again. */
+async function shootAgain() {
+  const { session, imaging: camera } = getNight();
+  const last = camera?.run;
+  const order = orders();
+  // Let go of since, the last one's target is still the one that is meant.
+  if (session?.target == null) {
+    if (last == null) return visit("choose");
+    await putSession({ target: last.target.name });
+  }
+  const keep = last?.settings.keep_subs ?? getUi().keep;
+  await order(() => postImagingRun({ duration_s: usual(last?.settings), keep_subs: keep }), imaging);
+  visit(null);
+}
+
+async function nightOn() {
+  // With something changed about it, or a panel to take again, it is another list. That is begun on its own page.
+  if (unfinished(getNight().plan) && !leftOver(getNight())) return visit("night");
+  const order = orders();
+  await still();
+  await setGoing(order, true);
+  visit(null);
+}
+
 const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "go.start": () => visit("start"),
   "go.focus": () => visit("focus"),
   "go.align": () => visit("align"),
   "go.choose": () => visit("choose"),
   "go.shoot": () => visit(null),
+  "go.darks": () => {
+    setUi({ side: "dark" });
+    visit("darks");
+  },
+  "go.flats": () => {
+    setUi({ side: "flat" });
+    visit("darks");
+  },
   "gear.open": () => visit("start"),
   retry: () => location.reload(),
 
   "focus.start": () => {
     // In its own pause for focus a photograph lends the camera. At any other time it has to end first.
     const f = getNight();
-    if (!paused(f) && (running(f) != null || planned(f)))
-      return guarded("Focus again", () => void run("focus.start", focus));
+    if (!paused(f) && engaged(f))
+      return guarded(taking(f) ? "Focus the camera" : "Focus again", () => void run("focus.start", focus));
     return focus();
   },
   "focus.another": async () => void (await change(() => postImagingFocusPick({}), imaging)),
@@ -883,18 +1051,10 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "track.off": async () => void (await change(() => postTrack(false), session)),
   "track.back": () => setOut(orders()),
 
-  "run.start": async () => {
-    const { session, imaging: camera } = getNight();
-    const last = camera?.run;
-    const order = orders();
-    // Let go of since, the last one's target is still the one that is meant.
-    if (session?.target == null) {
-      if (last == null) return visit("choose");
-      await putSession({ target: last.target.name });
-    }
-    const keep = last?.settings.keep_subs ?? getUi().keep;
-    await order(() => postImagingRun({ duration_s: usual(last?.settings), keep_subs: keep }), imaging);
-    visit(null);
+  "run.start": () => {
+    const f = getNight();
+    const name = short(f.session?.target) || (f.imaging?.run?.target.name ?? "");
+    return taking(f) ? guarded(`Photograph ${name}`, () => void run("run.start", shootAgain)) : shootAgain();
   },
   "run.end": () => {
     const f = getNight();
@@ -926,19 +1086,60 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   },
   "run.recheck": () => carryOn(false),
   "run.anyway": () => carryOn(true),
-  "plan.on": async () => {
-    // With something changed about it, or a panel to take again, it is another list. That is begun on its own page.
-    if (unfinished(getNight().plan) && !leftOver(getNight())) return visit("night");
-    const order = orders();
-    await still();
-    await setGoing(order, true);
-    visit(null);
+  "plan.on": () => {
+    if (taking(getNight())) return guarded("Carry on with the night", () => void run("plan.on", nightOn));
+    return nightOn();
   },
   // Of this list alone. Another night's photos are kept as before.
   "night.trim": () => relist(listed(getNight()).map((w) => ({ ...w, keep: false }))),
+
+  "darks.take": () => takeSet(() => postCalibrationDarks(PHOTOS)),
+  "darks.anyway": () => takeSet(() => postCalibrationDarks(PHOTOS, true)),
+  "darks.match": async () => {
+    const [last, { before }] = [lastLength(getNight()), getUi()];
+    if (last != null) return forLength(last);
+    if (before == null) return;
+    await forLength(before.was);
+    // Back where it was, it has nowhere to go back to.
+    setUi({ before: null });
+  },
+  "darks.remove": () => remove("dark"),
+  "flats.take": () => takeSet(() => postCalibrationFlats(PHOTOS, today())),
+  "flats.darks": () => takeSet(() => postCalibrationFlatDarks()),
+  "flats.anyway": () => takeSet(() => postCalibrationFlatDarks(true)),
+  "flats.back": async () => {
+    const { imaging: v } = getNight();
+    const back = v != null ? setBack(v, getUi().alike) : null;
+    if (back != null) await change(() => putImagingSettings(back), imaging);
+  },
+  "flats.drop": () => {
+    const set = uncovered(getNight());
+    if (set == null) return;
+    ask({
+      title: "Drop these flats?",
+      line: `All ${set.taken} are lost, and it takes the same even light to get them again.`,
+      yes: "Drop them",
+      no: "Keep them",
+      go: () => run("set.stop", async () => void (await change(() => deleteCalibration(set.id), calibration))),
+      open: (n) => uncovered(n)?.id === set.id,
+    });
+  },
+  "flats.remove": () => remove("flat"),
+  "set.stop": () => {
+    const set = taking(getNight());
+    if (set == null) return;
+    // Mostly the cover was forgotten, and then there is nothing to lose yet.
+    return set.taken > 0 ? askToStop(set, "Stop taking them") : stopSet(set);
+  },
+
   "camera.cool": async () => {
     const at = getNight().imaging?.settings?.set_temp_c ?? -10;
     await change(() => putImagingSettings({ cooler_on: true, set_temp_c: at }), imaging);
+  },
+  // As cold as it gets tonight, or as warm.
+  "camera.stay": async () => {
+    const now = getNight().imaging?.status?.temp_c;
+    if (now != null) await change(() => putImagingSettings({ cooler_on: true, set_temp_c: Math.round(now) }), imaging);
   },
   "camera.warm": async () => void (await change(() => putImagingSettings({ cooler_on: false }), imaging)),
 };

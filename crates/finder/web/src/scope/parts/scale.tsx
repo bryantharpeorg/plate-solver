@@ -65,3 +65,29 @@ export function Hours({ from, to, box, last }: { from: number; to: number; box: 
     </>
   );
 }
+
+/** How much of the time has gone, and when it will be done. */
+export function Timeline({
+  box,
+  from,
+  to,
+  now,
+  last,
+}: {
+  box: Box;
+  from: number;
+  to: number;
+  now: number;
+  /** What is written at its end. */
+  last: string | undefined;
+}) {
+  const x = across(from, to, box);
+  const at = x(Math.min(now, to));
+  return (
+    <>
+      <Hours from={from} to={to} box={box} last={last} />
+      <path className="plan" d={`M${tidy(box.m)} ${box.h}H${tidy(at)}`} />
+      <NowDot x={at} box={box} />
+    </>
+  );
+}

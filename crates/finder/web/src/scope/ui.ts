@@ -1,6 +1,7 @@
 // What someone has touched on this phone and the console has no need to know: which target's
 // picture is on show, how long they want, which light the page is in.
 import { useSyncExternalStore } from "react";
+import type { Alike, Before, Side } from "./darks";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 
@@ -37,16 +38,28 @@ export interface Ui {
   panels: boolean;
   /** Which ending has been looked at. The next one is news again. */
   seen: string | null;
+  /** Darks or flats, whichever is on show there, or null before anybody has looked. */
+  side: Side | null;
+  /** What became of the last of those, once somebody has looked at it and gone on. It is no news any more. */
+  sideSeen: string | null;
+  before: Before | null;
+  alike: Alike | null;
 }
 
-const KEEP = "finder.keep";
-const kept = () => {
+/** What is still to be known after this phone has dropped the page, and what it is called there. */
+const KEPT = {
+  keep: "finder.keep",
+  sideSeen: "finder.side",
+  before: "finder.before",
+  alike: "finder.alike",
+} as const;
+function kept<K extends keyof typeof KEPT>(part: K, otherwise: Ui[K]): Ui[K] {
   try {
-    return localStorage.getItem(KEEP) !== "false";
+    return (JSON.parse(localStorage.getItem(KEPT[part]) ?? "null") as Ui[K] | null) ?? otherwise;
   } catch {
-    return true;
+    return otherwise;
   }
-};
+}
 
 let ui: Ui = {
   picked: null,
@@ -59,12 +72,16 @@ let ui: Ui = {
   big: false,
   raised: false,
   over: null,
-  keep: kept(),
+  keep: kept("keep", true),
   several: null,
   mosaic: null,
   away: null,
   panels: false,
   seen: null,
+  side: null,
+  sideSeen: kept("sideSeen", null),
+  before: kept("before", null),
+  alike: kept("alike", null),
 };
 const watchers = new Set<() => void>();
 
@@ -80,11 +97,12 @@ export const useUi = () =>
 
 export function setUi(change: Partial<Ui>) {
   ui = { ...ui, ...change };
-  if (change.keep !== undefined)
-    try {
-      localStorage.setItem(KEEP, String(change.keep));
-    } catch {
-      // Holds for this visit.
-    }
+  for (const part of Object.keys(KEPT) as (keyof typeof KEPT)[])
+    if (change[part] !== undefined)
+      try {
+        localStorage.setItem(KEPT[part], JSON.stringify(change[part]));
+      } catch {
+        // Holds for this visit.
+      }
   for (const watcher of watchers) watcher();
 }

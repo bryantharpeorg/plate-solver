@@ -805,6 +805,15 @@ export interface CalibrationMaster {
   bad_pixels: number | null;
   label: string | null;
   imaging_angle_deg: number | null;
+  /** The camera it was made with, and the part of the sensor that was read, in binned pixels. */
+  model?: string;
+  serial?: string | null;
+  width?: number;
+  height?: number;
+  origin_x?: number;
+  origin_y?: number;
+  bits?: number;
+  bayer?: string | null;
 }
 
 export interface CalibrationMatch {
@@ -1150,6 +1159,10 @@ export async function postCalibrationFlatDarks(anyway?: boolean): Promise<Imagin
       body: JSON.stringify(anyway ? { darks: true, anyway: true } : { darks: true }),
     }),
   );
+}
+
+export async function getCalibration(): Promise<ImagingCalibration> {
+  return json(await fetch("/api/imaging/calibration"));
 }
 
 export async function deleteCalibration(id: string): Promise<ImagingCalibration> {

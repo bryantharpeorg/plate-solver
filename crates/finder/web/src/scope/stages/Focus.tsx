@@ -2,7 +2,7 @@
 // the yard, and its last half minute as the ground falling away to the right.
 import type { FocusStar } from "../../api";
 import { finderAid, type Night } from "../console";
-import { bestBefore, camera, finderFocusView, focusView, inPixels } from "../guide";
+import { bestBefore, camera, finderFocusView, focusView, inPixels, lastPhoto } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box, type Height } from "../look/edge";
 import { cover, Photo } from "../look/Photo";
@@ -29,9 +29,10 @@ export function focusSlots(n: Night): Slots {
     picture: (box) => <FinderView box={box} />,
     caption: <LiveSince n={n} />,
   };
-  const photo = n.imaging?.frame?.preview;
-  // The star stays until there is a photo of the whole picture to put in its place.
-  if (aid?.field && photo == null && last?.since === aid.since)
+  const frame = lastPhoto(n);
+  const photo = frame?.preview;
+  // The star stays until there is a photo of the whole picture to put in its place, or something else entirely.
+  if (aid?.field && frame != null && photo == null && last?.since === aid.since)
     return { ...last.slots, view: base.view, caption: <span>One star, close up</span>, aside: undefined };
   // Once it is over, the photo the sharpness was read from is the best evidence of it.
   if (aid == null || aid.state === "ended" || aid.field)

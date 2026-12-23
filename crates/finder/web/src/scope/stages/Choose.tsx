@@ -4,7 +4,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
 import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing, type Shot } from "../actions";
 import { getNight, type Night } from "../console";
-import { camera, held, justEnded, planning, running, short, warm, wholeOf } from "../guide";
+import { camera, held, justEnded, planning, running, short, taking, warm, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -567,17 +567,24 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
 /** How the camera is set, and the way to change it. */
 export function EachPhoto({ n }: { n: Night }) {
   const { exposure_ms, gain } = n.imaging?.settings ?? {};
+  const set = taking(n);
   return (
-    <button onClick={() => setUi({ over: "camera" })}>
+    // Nothing can be changed about it while darks or flats are taken.
+    <button disabled={set != null} onClick={() => setUi({ over: "camera" })}>
       Each photo
       <span>
         {exposure_ms != null
-          ? [`${exposure_ms / 1000} s`, gain != null && `gain ${gain}`, warm(n) && "not cooled"]
+          ? // Opened in the middle of flats, the page only knows how long those are.
+            [
+              !(set?.kind === "flat" && set.exposure_ms === exposure_ms) && `${exposure_ms / 1000} s`,
+              gain != null && `gain ${gain}`,
+              warm(n) && "not cooled",
+            ]
               .filter(Boolean)
               .join(", ")
           : "Camera settings"}
       </span>
-      <Icon name="next" />
+      {set == null && <Icon name="next" />}
     </button>
   );
 }

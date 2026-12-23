@@ -1,9 +1,10 @@
 // Photographing. The picture so far fills the window and the edge is the time it is taking.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
-import { brighten, photograph } from "../actions";
+import { brighten, guarded, photograph } from "../actions";
 import type { Night } from "../console";
 import {
+  lastPhoto,
   lead,
   moving,
   panelOf,
@@ -31,7 +32,7 @@ import { Framed, Portrait, Thumb } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
-import { across, Hours, NowDot } from "../parts/scale";
+import { Timeline } from "../parts/scale";
 import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
@@ -87,7 +88,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   const sight = target != null ? choiceOf(n) : null;
   const hill = sight != null && site != null ? hillOf(sight, site, n.now) : null;
   const frame = frameOf(n);
-  const shot = run != null && mine ? n.imaging?.frame?.preview : undefined;
+  const shot = run != null && mine ? lastPhoto(n)?.preview : undefined;
   const floor = (box: Box) => (hill != null ? hill.edge(box.w / 2, box) : 0);
   // Before it starts, the button says for how long. What it asks for is then just that.
   const length = !mine && view.main?.deed === "run.start" && sight != null ? lasting(n, ui, sight).picked : undefined;
@@ -123,7 +124,10 @@ export function shootSlots(n: Night, ui: Ui): Slots {
     turn: running(n) != null && !paused(n) ? "scope" : "you",
     loud: stirring(n),
     view,
-    onMain: length != null ? () => void photograph(null, asked(length, ui)) : undefined,
+    onMain:
+      length != null
+        ? () => guarded(`Photograph ${short(target)}`, () => void photograph(null, asked(length, ui)))
+        : undefined,
     work: over != null ? <Tonight plan={over} /> : ready ? <Lead n={n} /> : undefined,
     picture: (box) => waiting.picture(box, floor(box)),
     caption: waiting.caption,
@@ -171,7 +175,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const exposure = (n.imaging?.settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
-  const photo = stackUrl(n) ?? n.imaging?.frame?.preview;
+  const photo = stackUrl(n) ?? lastPhoto(n)?.preview;
   const alone = slots.scene.startsWith("frame ");
   const large = ui.panels || alone;
   const corner = (box: Box) => {
@@ -347,7 +351,7 @@ function growing(n: Night, waiting: Waiting): Slots {
   const live = run.state === "stacking";
   return {
     scene: url != null ? "photo" : waiting.scene,
-    sheet: plan == null ? "low" : roomFor(plan, over && view.more.length > 0),
+    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, over && view.more.length > 0),
     turn: over || view.main != null ? "you" : "scope",
     loud: stirring(n),
     view: live
@@ -405,32 +409,6 @@ function growing(n: Night, waiting: Waiting): Slots {
       </>
     ),
   };
-}
-
-/** How much of the time has gone, and when it will be done. */
-function Timeline({
-  box,
-  from,
-  to,
-  now,
-  last,
-}: {
-  box: Box;
-  from: number;
-  to: number;
-  now: number;
-  /** What is written at its end. */
-  last: string | undefined;
-}) {
-  const x = across(from, to, box);
-  const at = x(Math.min(now, to));
-  return (
-    <>
-      <Hours from={from} to={to} box={box} last={last} />
-      <path className="plan" d={`M${tidy(box.m)} ${box.h}H${tidy(at)}`} />
-      <NowDot x={at} box={box} />
-    </>
-  );
 }
 
 /**

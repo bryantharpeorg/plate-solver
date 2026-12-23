@@ -10,7 +10,19 @@ export interface Place {
   target: string | null;
 }
 
-const STAGES: Stage[] = ["start", "focus", "align", "choose", "mosaic", "add", "night", "move", "look", "shoot"];
+const STAGES: Stage[] = [
+  "start",
+  "focus",
+  "align",
+  "choose",
+  "mosaic",
+  "add",
+  "night",
+  "move",
+  "look",
+  "shoot",
+  "darks",
+];
 
 /** An address someone cut short, or a chat app mangled, still opens the page. */
 const plain = (part: string) => {
@@ -60,7 +72,7 @@ function note(to: Place, step: boolean) {
 
 /** How far in a place is: following the night, one of its steps, or something opened from there, and from that. */
 const depth = ({ stage, target }: Place) =>
-  stage == null ? 0 : stage === "mosaic" ? 3 : target != null || stage === "add" || stage === "night" ? 2 : 1;
+  stage == null ? 0 : stage === "mosaic" ? 3 : target != null || ["add", "night", "darks"].includes(stage) ? 2 : 1;
 
 /** Go somewhere. Going further in adds a step for the back button; anything else replaces the last one. */
 export function visit(stage: Stage | null, target: string | null = null) {

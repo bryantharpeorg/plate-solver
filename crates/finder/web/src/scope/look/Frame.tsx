@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { act, halt, setsOff, useDoing } from "../actions";
-import type { Stage, Stop, View } from "../guide";
+import type { Stop, View } from "../guide";
 import { visit } from "../place";
 import { cut, flat, type Box, type Height } from "./edge";
 import { Dots } from "./icons";
@@ -104,14 +104,6 @@ function Layers({ scene, children }: { scene: string; children: ReactNode }) {
   return layers;
 }
 
-const STAGE: Record<Stop["id"], Stage | null> = {
-  start: "start",
-  focus: "focus",
-  align: "align",
-  choose: "choose",
-  finish: null,
-};
-
 export function Frame({
   slots,
   road,
@@ -176,7 +168,7 @@ export function Frame({
               <button
                 aria-current={stop.id === here ? "step" : undefined}
                 disabled={stop.idle}
-                onClick={() => visit(STAGE[stop.id])}
+                onClick={() => visit(stop.to)}
               >
                 {stop.label}
               </button>
