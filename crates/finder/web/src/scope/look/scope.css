@@ -827,9 +827,12 @@ figure {
 .night {
   position: relative;
   flex: 0 1 auto;
-  min-height: 84px;
+  min-height: 40px;
   overflow-y: auto;
   scrollbar-width: none;
+}
+.night:has(> :nth-child(2)) {
+  min-height: 84px;
 }
 .night ~ .others {
   padding-top: 10px;
@@ -1597,6 +1600,10 @@ figure {
   }
   .away {
     margin-bottom: auto;
+  }
+  /* A list takes all the room there is, and leaves none for that. */
+  .sheet:has(.list) .away {
+    margin-bottom: 18px;
   }
   .work:not(:has(.list)) {
     flex: 0 1 auto;
