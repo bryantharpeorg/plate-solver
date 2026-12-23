@@ -17,7 +17,7 @@ import type { Sight } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { apart, clock, count, span } from "../words";
 import { chooseSlots, frameOf, sightOf, terms } from "./Choose";
-import { windows } from "./Night";
+import { sharedOut, windows } from "./Night";
 
 /** Room for the words along the foot of the chart. */
 const floor = (box: Box) => (box.wide ? 18 : 8);
@@ -46,9 +46,9 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
   const list = listed(n);
   const on = list.some((w) => w.id === id);
   const from = Math.max(n.now, at.night.set);
-  const wants = windows(on ? list : [...list, made], n, at, from);
-  const want = wants.find((w) => w.id === id)!;
-  const turn = share(wants, from).find((t) => t.id === id)!;
+  const [want] = windows([made], n, at, from) as [Want];
+  const turns = on ? sharedOut(n, ui, at).shown : share(windows([...list, made], n, at, from), from);
+  const turn = turns.find((t) => t.id === id)!;
   const each = turn.each!;
   const change = (mosaic: Wanted) => (on ? relist(list.map((w) => (w.id === id ? mosaic : w))) : setUi({ mosaic }));
   const view = mosaicView(sight, turn, { on, first: list.length === 0, low: sunk([want], from).length > 0 });

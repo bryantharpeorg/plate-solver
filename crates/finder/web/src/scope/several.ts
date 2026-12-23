@@ -268,8 +268,9 @@ export function expected(plan: PlanView): Turn[] {
     const all = items.map((i) => plan.items[i]!);
     const seconds = all.reduce((sum, i) => sum + i.expected_s - i.stacked_s, 0);
     const turn = { ...want, start: at?.start ?? null, end: at?.end ?? null, seconds, asked: own };
-    if (want.grid == null || own == null) return turn;
-    return { ...turn, asked: lasts(want.grid, own), each: own, fit: all.filter((i) => !i.short).length };
+    if (want.grid == null) return turn;
+    const each = own ?? Math.max(...all.map((i) => i.expected_s));
+    return { ...turn, asked: lasts(want.grid, each), each, fit: all.filter((i) => !i.short).length };
   });
   return turns.sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
 }

@@ -72,21 +72,27 @@ export function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typ
   });
 }
 
-export function nightSlots(n: Night, ui: Ui): Slots {
-  const at = terms(n);
-  const list = listed(n);
-  // Nothing on it, or nowhere to see it from: the list of targets is where to begin.
-  if (at?.night == null || list.length === 0) return chooseSlots(n, ui, { stage: "add", target: null });
+/** Tonight's list, shared out. `turns` is how the page would do that, and `shown` how the night will go. */
+export function sharedOut(n: Night, ui: Ui, at: NonNullable<ReturnType<typeof terms>>) {
   const plan = n.plan?.state === "ready" || unfinished(n.plan) ? n.plan : null;
-  const sunset = n.now < at.night.set ? at.night.set : null;
+  const sunset = n.now < at.night!.set ? at.night!.set : null;
   const from = sunset ?? n.now;
-  const wants = windows(list, n, at, from);
+  const wants = windows(listed(n), n, at, from);
   const turns = share(wants, from);
   const items = asking(turns, ui.keep);
   // What the console expects is what will happen. By day it counts from this minute, and of what another night left it
   // still says what that night had time for: then the page's own sums stand in.
   const counts = plan?.state === "ready" || (plan?.night?.end ?? 0) > n.now;
   const shown = plan != null && counts && sunset == null && agreed(items) ? expected(plan) : turns;
+  return { plan, sunset, from, wants, turns, items, shown };
+}
+
+export function nightSlots(n: Night, ui: Ui): Slots {
+  const at = terms(n);
+  const list = listed(n);
+  // Nothing on it, or nowhere to see it from: the list of targets is where to begin.
+  if (at?.night == null || list.length === 0) return chooseSlots(n, ui, { stage: "add", target: null });
+  const { plan, sunset, from, wants, turns, items, shown } = sharedOut(n, ui, at);
   const picked = shown.find((t) => t.id === ui.picked) ?? shown[0]!;
   const sight = sightOf(targetOf(picked), n.now);
   const hours = stretch(at.night, n.now);

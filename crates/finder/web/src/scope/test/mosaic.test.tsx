@@ -649,6 +649,17 @@ describe("a mosaic that takes more than a night", () => {
     expect(kept.asked[1]).toMatchObject({ target: "M81" });
   });
 
+  it("is done at the same time on both of its pages, with what the panel has that it was ended in", async () => {
+    const ended = { reason: "stopped", at: T - 60, message: "", rested: true };
+    const night = { sunset: T - H, start: T - H, end: T + 9 * H, sunrise: T + 10 * H };
+    history.replaceState(null, "", "/#night");
+    await begin(evening(), { ...under(5), state: "ended", current: null, ended, night });
+    await waitFor(() => expect(row(/^Orion Nebula/)).toBeTruthy());
+    const [, until] = /to (\d+:\d\d\s[AP]M), 4 panels left/.exec(row(/^Orion Nebula/).textContent!)!;
+    await tap("Change the panels");
+    expect(line()).toContain(`The 4 left are done by ${until}.`);
+  });
+
   it("stays the size it is, and a panel that is done is so again after a slip", async () => {
     history.replaceState(null, "", "/#mosaic/M42");
     await begin(evening(undefined, NEXT), left());
