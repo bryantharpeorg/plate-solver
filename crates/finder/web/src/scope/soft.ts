@@ -188,13 +188,14 @@ function comesTo({ all, own, so: was, told }: Turned, cadence_ms: number): Pick<
   const [best, now] = [narrowest({}, shown), shown.at(-1)];
   if (best == null || now == null) return { so: null, told };
   const { came, past, home, out } = course(shown, all, best, air);
-  const { way, ago } = heading(all);
+  const plain = heading(all);
+  // One that the console has got back from the pictures has come in, until it plainly goes another way.
+  const { way, ago } = plain.ago < own ? plain : { way: "smaller" as const, ago: own };
   const deeper = way === "smaller" && ago < 1 && now < 0.96 * (narrowest({}, shown.slice(0, -5)) ?? 0);
   if ((home || (was === "there" && !out)) && !deeper) return { so: "there", told: [] };
   if (told.length > 0 && !deeper) return follows(was, [...told.slice(-240), now], air);
   if (past) return { so: was === "back" ? "back" : "past", told: [now] };
-  // A picture takes five seconds, so what was plain before the last one was not lately.
-  const lately = ago < own && (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
+  const lately = (ago * Math.max(900, cadence_ms)) / 1000 < (way === "smaller" ? 6 : 4);
   return { so: came && !(way === "smaller" && lately) ? "came" : lately ? way : null, told: [] };
 }
 

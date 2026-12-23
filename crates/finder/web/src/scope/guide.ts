@@ -898,9 +898,16 @@ export function finderFocusView(
       more: [],
     };
   const turned = f.finderTurned ?? UNTURNED;
-  // What the console says of it goes by the last few frames, and is forgotten when the exposure is set afresh.
+  // What the console says of it goes by the last few frames, and is forgotten when the exposure is set afresh. Before
+  // it has a best, all there is to say of a star that was in the pictures is that it came in.
   const so =
-    turned.best < Infinity ? turned.so : aid.found ? "there" : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
+    turned.best < Infinity
+      ? turned.so
+      : turned.so != null
+        ? "smaller"
+        : aid.found
+          ? "there"
+          : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
   if (so === "there" && !isFarOut(f, turned.soft, aid))
     return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
   if (f.relit != null)

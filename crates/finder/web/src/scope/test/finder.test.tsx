@@ -88,7 +88,7 @@ describe("a finder that is too far out", () => {
     expect(line()).toBe("It can match the stars now. Smaller is better still.");
     Object.assign(sky, { detected: 21, stars: 12, width: 8.1 });
     await pass(1500);
-    expect([figure(), line()]).toEqual(["8.1 pixels wide", "Best so far 8.1 px."]);
+    expect([figure(), line()]).toEqual(["8.1 pixels wide", "Getting smaller. Best so far 8.1 px."]);
     // The ground still comes down from where it began.
     expect(screen.getByText("80 px")).toBeTruthy();
     // The longer the line, the closer the wrong turn is to its beginning: the label stands on that peak then.
@@ -131,7 +131,7 @@ describe("a finder that is too far out", () => {
     await pass(1500);
     expect(orders().at(-1)).toBe("POST /api/finder-camera/focus");
     await pass(1500);
-    expect([figure(), line()]).toEqual(["3.1 pixels wide", "Best so far 3.1 px."]);
+    expect([figure(), line()]).toEqual(["3.1 pixels wide", "Getting smaller. Best so far 3.1 px."]);
     expect(screen.getByText("40 px")).toBeTruthy();
     expect(orders()).toHaveLength(3);
   });

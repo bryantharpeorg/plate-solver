@@ -163,9 +163,10 @@ describe("the words", () => {
       line: "Measuring the stars.",
     });
     const measures = run({ history: [null, 8.6, null, 8.4, 8.2] });
+    // It came in from 14 px, so nothing else is said in between.
     expect(finderFocusView(f, measures)).toMatchObject({
-      title: "Turn the finder's focuser slowly",
-      line: "Best so far 8.4 px.",
+      title: "Keep going",
+      line: "Getting smaller. Best so far 8.4 px.",
     });
   });
 
