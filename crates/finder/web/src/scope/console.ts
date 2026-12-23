@@ -308,16 +308,16 @@ export function notePicture(picture: number, width: number | null, light?: numbe
 /** The console holds the finder's exposure while its focuser is turned, and it may not suit the stars any more. */
 function expose() {
   const relit = unfit(night.finderTurned);
-  if (relit == null || night.relit != null || gone != null || !finderAid(night)) return;
+  if (!open || relit == null || night.relit != null || gone != null || !finderAid(night)) return;
   setNight({ relit });
   again = afresh(relit === "longer").finally(() => setNight({ relit: null }));
 }
 
 /** Let go for a few seconds the camera finds a better exposure by itself. Then it goes on from where it was. */
 async function afresh(longer: boolean) {
-  // A phone that fell asleep over it does not begin anything when it wakes.
+  // A phone that fell asleep over it does not begin anything when it wakes, and nor does a page that was closed.
   const until = Date.now() + 60_000;
-  const wanted = () => night.relit != null && Date.now() < until;
+  const wanted = () => open && night.relit != null && Date.now() < until;
   const wait = async (least: number, most: number, enough: () => boolean) => {
     for (let i = 0; i < most && wanted() && (i < least || !enough()); i += 1) await nap(500);
   };

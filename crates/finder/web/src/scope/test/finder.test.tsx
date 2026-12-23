@@ -198,6 +198,18 @@ describe("a finder that is too far out", () => {
     expect(orders().filter((o) => o.startsWith("POST"))).toHaveLength(1);
   });
 
+  it("is let be once the page is closed, also while the exposure is being found", async () => {
+    const { shows, orders } = await focusing();
+    await shows(null);
+    await shows(null);
+    expect(headline()).toBe("Hold still");
+    await pass(1000);
+    cleanup();
+    const before = orders();
+    await pass(20_000);
+    expect(orders()).toEqual(before);
+  });
+
   it("is let be also where the order to go on is on its way already", async () => {
     const { shows, runs } = await focusing();
     const quick = globalThis.fetch;
