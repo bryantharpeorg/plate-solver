@@ -1,9 +1,9 @@
 // Out of touch with the telescope: what is lost on the way, and what is said about it.
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { Safe } from "../look/Safe";
 import { read } from "../place";
-import { button, Feed, fresh, headline, night, open, serve, stop, stoppedOnTheWay, tap } from "./page";
+import { button, Feed, fresh, headline, later, night, open, serve, stop, stoppedOnTheWay, tap } from "./page";
 
 fresh();
 
@@ -53,6 +53,20 @@ describe("a phone in a pocket", () => {
     expect(Feed.open).toBe(1);
     await tap("Choose");
     await waitFor(() => expect(Feed.open).toBe(0), { timeout: 5000 });
+  });
+});
+
+describe("a page that has been closed", () => {
+  it("asks the console for nothing more", async () => {
+    await open(night("there"));
+    const ask = vi.fn(fetch);
+    vi.stubGlobal("fetch", ask);
+    await waitFor(() => expect(ask).toHaveBeenCalled());
+    cleanup();
+    // What it had asked by then may still be answered. No answer leads to another question.
+    ask.mockClear();
+    await later(2500);
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 

@@ -147,6 +147,8 @@ const PATIENCE_MS = 5000;
 const SILENCE_MS = 4000;
 const timers = new Map<Question, number>();
 const asking = new Set<Question>();
+/** A page that has been closed asks nothing more. */
+let open = false;
 /** When the last change this page made was answered: an older answer would undo it on screen. */
 let changedAt = 0;
 export const lastChange = () => changedAt;
@@ -182,7 +184,7 @@ async function ask(q: Question) {
 
 function next(q: Question) {
   clearTimeout(timers.get(q));
-  if (document.hidden) return;
+  if (!open || document.hidden) return;
   const wait = q.every(night);
   if (wait != null)
     timers.set(
@@ -223,19 +225,30 @@ export async function change<T>(make: () => Promise<T>, take?: (answer: T) => Pa
   }
 }
 
-export function start() {
+/** Ask all evening, until the page is closed. */
+export function start(): () => void {
+  open = true;
   heardAt = performance.now();
   for (const q of QUESTIONS) void ask(q);
-  document.addEventListener("visibilitychange", () => {
+  const quiet = () => {
+    for (const timer of timers.values()) clearTimeout(timer);
+  };
+  const turned = () => {
     // A phone in a pocket asks nothing and is sent nothing.
     if (document.hidden) {
-      for (const timer of timers.values()) clearTimeout(timer);
+      quiet();
       return shutLive();
     }
     heardAt = performance.now();
     refresh();
     if (lookers > 0) openLive();
-  });
+  };
+  document.addEventListener("visibilitychange", turned);
+  return () => {
+    open = false;
+    quiet();
+    document.removeEventListener("visibilitychange", turned);
+  };
 }
 
 // ---------------------------------------------------------------- the finder camera's view
