@@ -7,9 +7,9 @@ import type { Slots } from "../look/Frame";
 import { cover, Photo } from "../look/Photo";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { Timeline } from "../parts/scale";
+import { EachPhoto } from "../parts/Lengths";
 import { setUi, type Ui } from "../ui";
 import { clock } from "../words";
-import { EachPhoto } from "./Choose";
 
 /** The camera's last photo, which stays until there is another. */
 let photo: Pictured | null = null;

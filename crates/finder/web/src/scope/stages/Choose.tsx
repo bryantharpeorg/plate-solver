@@ -2,38 +2,26 @@
 // climb, and one button. A tap on another row picks that one instead.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
-import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing, type Shot } from "../actions";
+import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing } from "../actions";
 import { getNight, type Night } from "../console";
-import { camera, held, justEnded, planning, running, short, taking, warm, wholeOf } from "../guide";
+import { camera, held, justEnded, planning, running, short, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
 import { printOf } from "../parts/album";
 import { Framed, frameOn, Portrait, Thumb } from "../parts/Chart";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
+import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
 import { lay, type Place, visit } from "../place";
-import {
-  chooseView,
-  handle,
-  isUp,
-  lengths,
-  lookUp,
-  outOf,
-  suggest,
-  targetView,
-  when,
-  type Choice,
-  type Length,
-  type Listing,
-} from "../plan";
+import { chooseView, handle, isUp, lookUp, outOf, targetView, when, type Choice, type Listing } from "../plan";
 import { addView, targetOf, type Wanted } from "../several";
 import { altAz, nightOf } from "../sky/astro";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
 import { tonight } from "../sky/tonight";
-import { getUi, open, setUi, type Filter, type Ui } from "../ui";
-import { clock, count, LOCALE } from "../words";
+import { getUi, setUi, type Filter, type Ui } from "../ui";
+import { count, LOCALE } from "../words";
 import { mosaicOf } from "./Mosaic";
 
 // ---------------------------------------------------------------- what is up
@@ -470,19 +458,6 @@ function Row({
 /** Nothing can be added to a night plan that is already going. */
 const free = (n: Night) => planning(n) == null && running(n)?.by !== "plan";
 
-/** How long it can be photographed for, and for how long it would be if nobody changed that. */
-export function lasting(n: Night, ui: Ui, t: Choice): { options: Length[]; picked: Length | undefined } {
-  const site = siteOf(n.session?.site);
-  const dawn = site != null ? hillOf(t, site, n.now)?.dark.light : undefined;
-  const options = lengths(t, n.now, dawn ?? n.now);
-  return { options, picked: suggest(options, ui.seconds) };
-}
-/** The same, as the console is asked for it. */
-export const asked = ({ seconds, ends }: Length, ui: Ui): Shot => ({
-  seconds: seconds ?? ends - getNight().now,
-  keep: ui.keep,
-});
-
 /** How far up the edge reaches anywhere under a picture that is nearly as wide as the window. */
 export const highest = (edge: Height, box: Box) =>
   Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((s) => edge(box.w * s, box)));
@@ -555,16 +530,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
             </li>
           )}
         </ul>
-        {options.length > 0 && (
-          <div className="choice lengths" role="group" aria-label="How long">
-            {options.map((o) => (
-              <button key={o.label} aria-pressed={o === picked} onClick={() => setUi({ seconds: o.seconds })}>
-                {o.label}
-                <small>{clock(o.ends)}</small>
-              </button>
-            ))}
-          </div>
-        )}
+        <Lengths of={options} picked={picked} />
       </>
     ),
     aside: isUp(t, n.now) ? (
@@ -574,31 +540,6 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
       </>
     ) : undefined,
   };
-}
-
-/** How the camera is set, and the way to change it. */
-export function EachPhoto({ n }: { n: Night }) {
-  const { exposure_ms, gain } = n.imaging?.settings ?? {};
-  const set = taking(n);
-  return (
-    // Nothing can be changed about it while darks or flats are taken.
-    <button disabled={set != null} onClick={() => open("camera")}>
-      Each photo
-      <span>
-        {exposure_ms != null
-          ? // Opened in the middle of flats, the page only knows how long those are.
-            [
-              !(set?.kind === "flat" && set.exposure_ms === exposure_ms) && `${exposure_ms / 1000} s`,
-              gain != null && `gain ${gain}`,
-              warm(n) && "not cooled",
-            ]
-              .filter(Boolean)
-              .join(", ")
-          : "Camera settings"}
-      </span>
-      {set == null && <Icon name="next" />}
-    </button>
-  );
 }
 
 /** From one target to a night of several. */

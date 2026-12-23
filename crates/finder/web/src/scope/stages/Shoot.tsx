@@ -34,13 +34,14 @@ import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
 import { Timeline } from "../parts/scale";
+import { asked, lasting } from "../parts/Lengths";
 import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { open, setUi, type Ui } from "../ui";
 import { clock, count, sentence, span } from "../words";
-import { asChoice, asked, frameOf, highest, lasting, meet, sightOf } from "./Choose";
+import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
 
