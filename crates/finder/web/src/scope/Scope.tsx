@@ -137,9 +137,12 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: str
   return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
 }
 
-/** A recording that ended without anybody ending it, until somebody has looked at how. */
-function recordingEnded(n: Night, { recordingSeen }: Ui): { words: string; to: "recording" } | null {
-  const ended = recordingNews(n);
+/**
+ * A recording that ended without anybody ending it, until somebody has looked at how. It can wait for a hand to come
+ * off the focuser.
+ */
+function recordingEnded(n: Night, { recordingSeen, recordingWas }: Ui): { words: string; to: "recording" } | null {
+  const ended = focusing(n, finderAid(n)) == null ? recordingNews(n, recordingWas) : null;
   return ended != null && ended.id !== recordingSeen ? { words: ended.words, to: "recording" } : null;
 }
 
@@ -214,6 +217,11 @@ export function Scope() {
   useEffect(() => {
     if (flats != null) setUi({ alike: flats });
   }, [JSON.stringify(flats)]);
+  // A console that is started again in the middle of a recording says nothing of it, and it has ended.
+  const { on, folder, since } = n.session?.recording ?? {};
+  useEffect(() => {
+    if (folder != null && since != null) setUi({ recordingWas: on === true ? { folder, since } : null });
+  }, [on, folder]);
   // Which of the two is on show stays so until somebody picks the other one or has it taken, whatever comes in meanwhile.
   const side = n.online && stage === "darks" && n.imaging?.calibration != null ? sideOf(n, ui.side) : null;
   useEffect(() => {
@@ -278,7 +286,7 @@ export function Scope() {
                 <Icon name="next" />
               </button>
               {/* Whatever someone is looking at meanwhile, the telescope can be stopped in one press. */}
-              {stirring(n) && doubt == null && (
+              {stirring(n) && doubt == null && slots.loud !== true && (
                 <button className="halt" aria-label="Stop the telescope" onClick={() => void halt()}>
                   Stop
                 </button>

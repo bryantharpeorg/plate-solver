@@ -125,10 +125,14 @@ const NAMES = ["North", "Northeast", "East", "Southeast", "South", "Southwest", 
 /** The horizon is the sheet's edge; this is its scale. */
 export function Compass({ box, look }: { box: Box; look: Look }) {
   const ticks = [];
-  for (let az = Math.ceil((look.az - 80) / 5) * 5; az <= look.az + 80; az += 5) {
-    const [x] = project(az, 0, look);
+  const at = (az: number) => project(az, 0, look)[0];
+  // On a low map they stand close together, and there isn't room for every name.
+  const room = (step: number) => at(look.az + step / 2) - at(look.az - step / 2);
+  const every = room(45) > 60 ? 45 : room(90) > 44 ? 90 : 180;
+  for (let az = Math.ceil((look.az - 90) / 5) * 5; az <= look.az + 90; az += 5) {
+    const x = at(az);
     if (x < 2 || x > box.w - 2) continue;
-    const named = az % 45 === 0;
+    const named = az % every === 0;
     ticks.push(
       <g key={az}>
         <line className="tick" x1={tidy(x)} x2={tidy(x)} y1={box.h} y2={box.h + (named ? 9 : 5)} />

@@ -101,6 +101,7 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
   [/^the night has no sync yet$/, "It has to see the stars once before it can find its way."],
   [/^taken as a slip/, "The mount seems to have slipped on the way, so nothing came of it."],
   [/^tracking ended$/, "The telescope stopped following it."],
+  [/^cannot make the recording folder/, "It can't be saved. Check that the disk has room."],
   [
     /^no path keeps clear of/,
     "There's no way there that keeps clear of the Sun and the horizon without twisting its cable.",

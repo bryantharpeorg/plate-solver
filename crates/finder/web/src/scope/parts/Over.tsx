@@ -83,6 +83,7 @@ const LIGHT: readonly (readonly [Exclude<Ground, "red">, string])[] = [
 
 function Menu() {
   const n = useNight();
+  const { recordingWas: was } = useUi();
   const ground = useGround();
   const eyepiece = !camera(n) && located(n);
   const site = n.session?.site;
@@ -163,7 +164,7 @@ function Menu() {
         )}
         {n.session?.node != null && (
           <button onClick={() => setUi({ over: "recording" })}>
-            Recording <small>{recordingNote(n)}</small>
+            Recording <small>{recordingNote(n, was)}</small>
           </button>
         )}
         <a href="/">
@@ -315,8 +316,9 @@ function Recording() {
   const { busy, refusal } = useDoing();
   const on = recording(n);
   const full = fullSize(n);
+  const { recordingWas: was } = useUi();
   // Whoever has read how it ended needs no line about it any more.
-  const news = recordingNews(n)?.id;
+  const news = recordingNews(n, was)?.id;
   useEffect(() => {
     if (news != null) setUi({ recordingSeen: news });
   }, [news]);
@@ -351,7 +353,7 @@ function Recording() {
         </p>
       ) : (
         <>
-          {recordingLines(n).map((line, i) => (
+          {recordingLines(n, was).map((line, i) => (
             <p key={i}>{line}</p>
           ))}
           {on && full.line != null && <p>{full.line}</p>}

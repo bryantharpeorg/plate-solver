@@ -2,6 +2,7 @@
 // picture is on show, how long they want, which light the page is in.
 import { useSyncExternalStore } from "react";
 import type { Alike, Before, Side } from "./darks";
+import type { Was } from "./recording";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 
@@ -47,6 +48,8 @@ export interface Ui {
   sideSeen: string | null;
   /** The same of a recording that ended by itself. */
   recordingSeen: string | null;
+  /** The recording that was on when the console last spoke of one. */
+  recordingWas: Was | null;
   before: Before | null;
   alike: Alike | null;
 }
@@ -57,6 +60,7 @@ const KEPT = {
   away: "finder.away",
   sideSeen: "finder.side",
   recordingSeen: "finder.recording",
+  recordingWas: "finder.recording.on",
   before: "finder.before",
   alike: "finder.alike",
 } as const;
@@ -88,6 +92,7 @@ let ui: Ui = {
   side: null,
   sideSeen: kept("sideSeen", null),
   recordingSeen: kept("recordingSeen", null),
+  recordingWas: kept("recordingWas", null),
   before: kept("before", null),
   alike: kept("alike", null),
 };

@@ -2,12 +2,13 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveReport, SessionRecording } from "../../api";
-import { button, fresh, night, open, tap, type Body, type Recorded } from "./page";
+import { button, fresh, headline, night, open, poke, stop, tap, type Body, type Name, type Recorded } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
 
 const FOLDER = "2026-12-23T02-12-00Z";
+const failed = { on: false, ended_reason: "write_failed" } as const;
 const sheet = () => within(screen.getByRole("dialog"));
 const menu = async (row: RegExp) => {
   await tap("More");
@@ -16,10 +17,10 @@ const menu = async (row: RegExp) => {
 const orders = (at: { told: string[] }) => at.told.filter((t) => t.includes("/api/record"));
 
 /** A console that keeps what it is told to, at eight in the evening, or later when a recording is there `already`. */
-async function evening(already?: Partial<SessionRecording>, edit?: (n: Recorded) => void) {
+async function evening(already?: Partial<SessionRecording>, edit?: (n: Recorded) => void, name: Name = "swung") {
   let kept: Partial<SessionRecording> | undefined;
   const says = () => (at.now.session = { ...at.now.session, recording: kept });
-  const first = night("swung", (n) => {
+  const first = night(name, (n) => {
     if (already != null)
       n.session["recording"] = kept = {
         on: true,
@@ -27,7 +28,7 @@ async function evening(already?: Partial<SessionRecording>, edit?: (n: Recorded)
         since: n.session.time - 600,
         frames: 600,
         solves: 570,
-        previews: 120,
+        previews: 24,
         ...already,
       };
     edit?.(n);
@@ -100,8 +101,15 @@ describe("recording what the finder sees", () => {
     expect(sheet().getByText(/has to stand still/)).toBeTruthy();
   });
 
+  it("takes no second order before the first is answered", async () => {
+    const at = await evening({});
+    await menu(/^Recording/);
+    at.down = "silent";
+    await poke(button("Off"));
+    for (const name of ["Off", "On", "Keep 3"]) expect((button(name) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("says that one ended by itself until somebody has looked at how", async () => {
-    const failed = { on: false, ended_reason: "write_failed" } as const;
     await evening(failed);
     await tap("The recording has stopped");
     expect(sheet().getByText(/^It ended because it could not be saved/)).toBeTruthy();
@@ -117,6 +125,58 @@ describe("recording what the finder sees", () => {
     cleanup();
     await evening({ ...failed, folder: "2026-12-23T04-00-00Z" });
     expect(button("The recording has stopped")).toBeTruthy();
+  });
+
+  it("says so as well when the telescope's computer has started again and knows nothing of it", async () => {
+    await evening({});
+    cleanup();
+    await evening();
+    await tap("The recording has stopped");
+    expect(sheet().getByText(/^It ended when the telescope's computer started again/)).toBeTruthy();
+    expect(sheet().getByText(`recordings/${FOLDER}`)).toBeTruthy();
+    await tap("Done");
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+    await tap("More");
+    expect(button(/^Recording/).textContent).toContain("Ended by itself");
+    // One that somebody had ended before that is no news.
+    cleanup();
+    await evening({ folder: "2026-12-23T04-00-00Z" });
+    await menu(/^Recording/);
+    await tap("Off");
+    cleanup();
+    await evening();
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+  });
+
+  it("says it after what is going on elsewhere, and only while the telescope can be reached", async () => {
+    history.replaceState(null, "", "/#choose");
+    const at = await evening(failed, undefined, "runStacking");
+    expect(button(/^M42: /)).toBeTruthy();
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+    await tap("Shoot");
+    expect(button("The recording has stopped")).toBeTruthy();
+    at.down = true;
+    await waitFor(() => expect(headline()).toBe("Can't reach the telescope"), { timeout: 8000 });
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+  });
+
+  it("waits with that until the hand is off the focuser", async () => {
+    await evening(failed, undefined, "star");
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+    await tap("Choose");
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+    cleanup();
+    await evening(failed, undefined, "focused");
+    expect(button("The recording has stopped")).toBeTruthy();
+  });
+
+  it("puts no second Stop beside it where the screen has one", async () => {
+    await evening(failed, undefined, "going");
+    expect(button("The recording has stopped")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Stop the telescope" })).toEqual([stop()]);
+    // Somewhere else the one beside the line is the only one.
+    await tap("Choose");
+    expect(screen.getAllByRole("button", { name: "Stop the telescope" })).toHaveLength(1);
   });
 
   it("leaves the line above the targets to tonight's list", async () => {
@@ -150,10 +210,10 @@ describe("recording what the finder sees", () => {
 
   it("says why it cannot be begun", async () => {
     const at = await evening();
-    at.refuse.push(["/api/record", 409, "this console has no recordings folder"]);
+    at.refuse.push(["/api/record", 500, "cannot make the recording folder: No space left on device (os error 28)"]);
     await menu(/^Recording/);
     await tap("On");
-    expect(sheet().getByRole("alert").textContent).toBe("This console has no recordings folder.");
+    expect(sheet().getByRole("alert").textContent).toBe("It can't be saved. Check that the disk has room.");
     expect(button("Off").getAttribute("aria-pressed")).toBe("true");
   });
 

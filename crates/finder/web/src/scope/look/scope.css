@@ -346,7 +346,7 @@ figure {
   }
   /* What goes on elsewhere has a line above all this, and the small buttons still want their place. */
   .app:not([data-sheet]):has(.away) {
-    --window: clamp(150px, calc(100dvh - 426px), 56dvh);
+    --window: clamp(150px, calc(100dvh - 440px), 56dvh);
   }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(170px, calc(100dvh - 300px), 74dvh);
@@ -359,6 +359,12 @@ figure {
   }
   .app[data-sheet="more"]:has(.away) {
     --window: clamp(150px, calc(100dvh - 454px), 50dvh);
+  }
+  .app[data-sheet="pair"]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 394px), 66dvh);
+  }
+  .app[data-sheet="tall"]:has(.away) {
+    --window: clamp(120px, calc(100dvh - 536px), 50dvh);
   }
 }
 /* What the telescope is doing meanwhile, with the way back to it; and Stop, while it moves. */
@@ -762,6 +768,11 @@ figure {
   content: "";
   position: absolute;
   inset: -4px 0;
+}
+/* It has been pressed, and the answer is slow to come. */
+.choice button:disabled {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.3s;
 }
 .choice small {
   display: block;
@@ -1413,7 +1424,16 @@ figure {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  animation: appear 0.16s ease-out;
+  animation:
+    appear 0.16s ease-out,
+    still 0.4s;
+}
+/* The second tap of a double one is not for what has only just come up under it. */
+@keyframes still {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 .over {
   background: var(--sheet);
@@ -1738,6 +1758,28 @@ figure {
   :root {
     --window: clamp(170px, calc(100dvh - 384px), 46dvh);
   }
+  .app:not([data-sheet]):has(.away) {
+    --window: clamp(150px, calc(100dvh - 446px), 46dvh);
+  }
+  .settings > *,
+  .settings > :is(button, a) {
+    min-height: 50px;
+  }
+  .settings > .halt {
+    min-height: calc(50px + var(--foot));
+  }
+  .settings small {
+    line-height: 18px;
+  }
+}
+@media (max-height: 600px) and (max-width: 899px) and (orientation: portrait) {
+  .settings > *,
+  .settings > :is(button, a) {
+    min-height: 44px;
+  }
+  .settings > .halt {
+    min-height: calc(44px + var(--foot));
+  }
 }
 @media (max-width: 379px) {
   .lengths button {
@@ -1750,6 +1792,9 @@ figure {
   .quiet {
     padding: 0 10px;
     font-size: 14.5px;
+  }
+  .app[data-sheet="low"]:has(.away) {
+    --window: clamp(170px, calc(100dvh - 320px), 74dvh);
   }
 }
 /* A phone set to show everything larger is a narrow phone: here too the picture gives way first. */
@@ -1776,7 +1821,7 @@ figure {
     --window: clamp(150px, calc(100dvh - 420px), 46dvh);
   }
   .app:not([data-sheet]):has(.away) {
-    --window: clamp(140px, calc(100dvh - 452px), 46dvh);
+    --window: clamp(126px, calc(100dvh - 452px), 46dvh);
   }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(150px, calc(100dvh - 372px), 74dvh);
@@ -1789,10 +1834,13 @@ figure {
     --window: clamp(170px, calc(100dvh - 399px), 70dvh);
   }
   .app:has(.sides):has(.away) {
-    --window: clamp(150px, calc(100dvh - 462px), 70dvh);
+    --window: clamp(114px, calc(100dvh - 462px), 70dvh);
   }
   .app[data-sheet="more"]:has(.away) {
-    --window: clamp(150px, calc(100dvh - 476px), 46dvh);
+    --window: clamp(120px, calc(100dvh - 476px), 46dvh);
+  }
+  .app[data-sheet="pair"]:has(.away) {
+    --window: clamp(140px, calc(100dvh - 466px), 66dvh);
   }
   .rows button {
     gap: 4px;
@@ -1915,6 +1963,13 @@ figure {
     transition: none !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+  /* To wait is no movement. */
+  .veil {
+    animation-duration: 0.01ms, 0.4s !important;
+  }
+  .choice button:disabled {
+    transition: opacity 0s 0.3s !important;
   }
 }
 
