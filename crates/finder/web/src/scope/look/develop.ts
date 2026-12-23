@@ -41,11 +41,9 @@ export function regrey(
     ctx.drawImage(img, 0, 0);
     const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const { data } = picture;
-    const greys = to(
-      Uint8ClampedArray.from({ length: data.length / 4 }, (_, i) => data[4 * i]!),
-      canvas.width,
-      canvas.height,
-    );
+    const grey = new Uint8ClampedArray(data.length / 4);
+    for (let i = 0; i < grey.length; i += 1) grey[i] = data[4 * i]!;
+    const greys = to(grey, canvas.width, canvas.height);
     for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = greys[i / 4]!;
     ctx.putImageData(picture, 0, 0);
     return canvas;

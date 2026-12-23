@@ -21,7 +21,9 @@ export interface Even {
   mean: (x: number, y: number, r: number) => number;
 }
 
-const middle = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0;
+// Typed arrays put themselves in order several times faster than plain ones, and there are thousands of numbers here.
+const inOrder = (v: ArrayLike<number>) => new Float64Array(v).sort();
+const middle = (v: ArrayLike<number>) => inOrder(v)[v.length >> 1] ?? 0;
 
 /** What the sky adds to each row and each column. It grows brighter towards a side, a corner or the middle. */
 function sky(grey: ArrayLike<number>, w: number, h: number): [Float32Array, Float32Array] {
@@ -33,14 +35,14 @@ function sky(grey: ArrayLike<number>, w: number, h: number): [Float32Array, Floa
       for (let y = from(j, down, h); y < from(j + 1, down, h); y += 3)
         for (let x = from(i, across, w); x < from(i + 1, across, w); x += 2) v.push(grey[y * w + x]!);
       // The middle half of them, averaged: greys are whole numbers, and the sky's steps are smaller.
-      const half = v.sort((a, b) => a - b).slice(v.length >> 2, v.length - (v.length >> 2));
+      const half = inOrder(v).subarray(v.length >> 2, v.length - (v.length >> 2));
       return half.reduce((a, b) => a + b, 0) / half.length;
     }),
   );
   const [rows, columns] = [new Array<number>(down).fill(0), new Array<number>(across).fill(0)];
   for (let turn = 0; turn < 4; turn += 1) {
     left.forEach((row, j) => {
-      const m = middle([...row]);
+      const m = middle(row);
       rows[j]! += m;
       row.forEach((_, i) => (row[i]! -= m));
     });
@@ -115,11 +117,11 @@ function peaks({ w, h, mean }: Even): Peak[] {
     const [nx, ny] = [Math.floor((w - 2 * r - 1) / step) + 1, Math.floor((h - 2 * r - 1) / step) + 1];
     const [side, band] = [2 * r + 1, 4 * r + 3];
     const over = new Float32Array(nx * ny);
-    const some: number[] = [];
+    const some = new Float64Array(Math.ceil(over.length / 5));
     for (let i = 0; i < over.length; i += 1) {
       const [x, y] = [r + (i % nx) * step, r + Math.floor(i / nx) * step];
       over[i] = (mean(x, y, r) - mean(x, y, 2 * r + 1)) / (1 - (side / band) ** 2);
-      if (i % 5 === 0) some.push(Math.abs(over[i]!));
+      if (i % 5 === 0) some[i / 5] = Math.abs(over[i]!);
     }
     // Whole greys and the packing of the picture hide some of the noise.
     const usual = 1.4826 * middle(some) + 0.5 / side + 0.03;
@@ -261,12 +263,15 @@ export function clearly({ w, h, mean }: Even, star: Spot | null): Uint8ClampedAr
   const r = star != null ? Math.min(15, Math.round(star.width / (3.3 + 1.25 * Math.sqrt(star.light)))) : 3;
   // Twice, because once would press the corners of its squares into everything.
   const once = new Float64Array(w * h);
-  for (let i = 0; i < once.length; i += 1) once[i] = mean(i % w, Math.floor(i / w), r);
+  for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) once[i] = mean(x, y, r);
   const twice = squares(once, w, h);
   // With no star to go by, something a few greys above the sky should just show.
   const [black, white] = star != null ? [0.22 * star.light, 1.05 * star.light] : [1, 14];
-  return Uint8ClampedArray.from(once, (_, i) => {
-    const share = (twice(i % w, Math.floor(i / w), r) - black) / (white - black);
-    return share > 0 ? 235 * Math.min(1, share) ** 0.8 : 0;
-  });
+  const clear = new Uint8ClampedArray(w * h);
+  for (let y = 0, i = 0; y < h; y += 1)
+    for (let x = 0; x < w; x += 1, i += 1) {
+      const share = (twice(x, y, r) - black) / (white - black);
+      if (share > 0) clear[i] = 235 * Math.min(1, share) ** 0.8;
+    }
+  return clear;
 }
