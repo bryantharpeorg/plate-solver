@@ -112,6 +112,34 @@ describe("a finder that is too far out", () => {
     }
   });
 
+  it("stays as it is while the console has lost the stars and no picture shows yet how wide they are", async () => {
+    const { sky, shows, sees } = await focusing();
+    const turns = async (...widths: number[]) => {
+      for (const width of widths) {
+        Object.assign(sky, { detected: 30, stars: 12, width, best: Math.min(width, sky.best ?? width) });
+        await pass(1000);
+      }
+    };
+    await turns(9, 7, 5.4, 4.2, 3.4, 3, 3);
+    await sees(30, true);
+    await shows(null);
+    await turns(3.4, 4.1, 5, 6.3, 8, 10.2);
+    const view = () => screen.getByRole("img", { name: /^What the finder camera sees/ }).getAttribute("aria-label");
+    const now = () => [headline(), line(), figure(), !!button("Done"), view()];
+    const live = "What the finder camera sees, live";
+    const back = ["Back to 3.0 px", "You've gone past the sharpest point.", "10.2 pixels wide", true, live];
+    expect(now()).toEqual(back);
+    Object.assign(sky, { detected: 0, stars: 0, width: null });
+    for (let i = 0; i < 5; i += 1) {
+      await pass(1000);
+      expect(now()).toEqual(back);
+      expect(screen.getByText("Best so far 3.0 px")).toBeTruthy();
+    }
+    await shows(16);
+    expect([headline(), figure()]).toEqual(["Make the star smaller", "About 16 pixels wide"]);
+    expect(screen.getByRole("img", { name: /moved in on its brightest star$/ })).toBeTruthy();
+  });
+
   it("gets a shorter exposure once its stars are sharp, and goes on from where it was", async () => {
     const { sky, shows, sees, orders } = await focusing();
     await shows(40);

@@ -17,7 +17,7 @@ import {
   type StatusView,
 } from "../api";
 import { nameOf } from "./several";
-import { bestOf, between, isFarOut, matches, measured, settling, softest, UNTURNED, type Turned } from "./soft";
+import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
 import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
 
@@ -908,7 +908,7 @@ export function finderFocusView(
         : aid.found
           ? "there"
           : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
-  if (so === "there" && !isFarOut(f, turned.soft, aid))
+  if (so === "there")
     return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
   if (f.relit != null)
     return {
@@ -918,7 +918,7 @@ export function finderFocusView(
         ? { line: "The stars are sharp and bright now, so it sets a shorter exposure.", main: done, more: [] }
         : { line: "Too little shows here, so it tries a longer exposure.", more: [stopIt] }),
     };
-  const width = measured(aid);
+  const width = widthNow(turned, aid);
   if (width == null && settling(f, aid))
     return { title: "Hold still", line: "Measuring the stars.", tone: "busy", main: done, more: [] };
   if (width == null) return farOut(f, matches(f, aid) ? done : null, stopIt);
@@ -935,8 +935,9 @@ export function finderFocusView(
 
 /** The finder's stars are too soft for the console to measure, or too few. The pictures still say which way is better. */
 function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
-  const { soft, light, picture, counts } = f.finderTurned ?? UNTURNED;
+  const { soft, light, own, picture, counts } = f.finderTurned ?? UNTURNED;
   const width = softest(soft);
+  const { way: going, ago } = between(soft, light);
   const say = (title: string, line: string, tone: View["tone"] = "plain"): View => ({
     title,
     line,
@@ -948,13 +949,15 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
   if (width == null) {
     if (fits) return say("Sharp enough", "It can match the stars, but there are too few here to measure.", "good");
     const before = soft.filter((v) => v != null).at(-1);
-    // One that was small already has not gone: it is sharp now.
-    if (Math.max(...counts) > 2 || (before != null && before < 15))
+    // One that was small and getting smaller has not gone: it is sharp now. But where the console has measured it, it
+    // would do so still.
+    const small = going === "smaller" && before != null && before < SMALL;
+    if (own === 0 && going !== "bigger" && (small || Math.max(...counts) > 2))
       return say("Point at more stars", "They are nearly sharp here, but too few to measure.");
-    if (before != null) return say("Star lost", "Turn back a little, or point at a bright star again.", "warn");
+    if (own > 0 || before != null)
+      return say("Star lost", "Turn back a little, or point at a bright star again.", "warn");
     return say("Point at a bright star", "Then turn the finder's focuser until a pale spot shows here.");
   }
-  const { way: going, ago } = between(soft, light);
   if (going === "smaller" && ago < 3)
     return say(
       "Keep going",
