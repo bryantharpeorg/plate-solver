@@ -11,7 +11,7 @@ description: "Tasks for 099: dew heaters"
 - Edit no landed test but those in spec.md § Owner approvals, and there only what the approval names. If
   another landed test fails, the code is wrong: stop and say so.
 - Expected values are the spec's literals or the hand-written scripts, never read from the code under test.
-- Waits come from `tokio::time`, so tests run in paused time. US1-S3 and US4-S9 alone run in real time.
+- Waits come from `tokio::time`, so tests run in paused time. US1-S3 and US6-S9 alone run in real time.
 - A finder test is a module of `crates/finder/tests/{console,mcp,cli}`: a new file needs its `mod` line in that
   binary's `main.rs`, in order. Add no file to `crates/finder/tests/support`.
 - No code names `QUADOUT`, `ADJOUT`, `POWER_ON_BOOT`, `REBOOT` or `LED`.
@@ -112,24 +112,22 @@ description: "Tasks for 099: dew heaters"
 ### Tests first
 
 - [ ] T023 [US5] Create `crates/finder/tests/console/dew.rs` with US5-S1, US5-S8 and US5-S10, and
-  `crates/finder/tests/console/status_dew.rs` with US5-S2, US5-S3, US5-S4, US5-S5, US5-S6 and US5-S7, on a `SimNode`
-  with `attach_dew`; add both `mod` lines. The rig of `crates/finder/tests/console/status_parts.rs` is the model.
-- [ ] T024 [US5] Create `crates/finder/tests/cli/sim_dew.rs` with US5-S9, and add its `mod` line.
-- [ ] T025 [US5] Make the edit of approval 1 in `crates/finder/tests/console/status_docs.rs`.
+  `crates/finder/tests/console/status_dew.rs` with US5-S2, US5-S3, US5-S4, US5-S5, US5-S6, US5-S7, US5-S9 and US5-S11,
+  on a `SimNode` with `attach_dew`; add both `mod` lines. The rig of `crates/finder/tests/console/status_parts.rs` is
+  the model. Read plan traps 19 and 20.
+- [ ] T024 [US5] Make the edit of approval 1 in `crates/finder/tests/console/status_docs.rs`.
 
 ### Implementation
 
-- [ ] T026 [US5] `crates/finder/src/link.rs`: `DewClient` and `LinkManager::dew()`; `crates/finder/src/dew.rs`: the
-  poll, the view (`DewView`), the watch and `GET /api/dew`; `crates/finder/src/api.rs`: the shared `Dew`, its start
-  beside `start_health`, and the route (FR-014, FR-016). Read plan traps 13 to 16 before and after.
-- [ ] T027 [US5] `crates/finder/src/status.rs`: `DewFacts` and the group before MCP (FR-015).
-- [ ] T028 [US5] `crates/simulator/src/node.rs`: `attach_dew`; `crates/finder/src/simulate.rs`,
-  `crates/finder/src/api.rs` and `crates/finder/src/main.rs`: `with_simulated_dew` and `--sim-dew` (FR-017).
-  `Cargo.toml` stays as it is.
-- [ ] T029 [US5] `crates/finder/README.md`: the two status lines, the sentence of the group, the API row and the flag;
-  `docs/guide/console.md`: the flag; the route in `crates/finder/src/lib.rs`; the new
-  group in the lists of `docs/console-tour.md:50-51` and `DESIGN.md:414` (FR-015, FR-018).
-- [ ] T030 [US5] Run the commands of plan.md's record for US5, then the gates.
+- [ ] T025 [US5] `crates/finder/src/link.rs`: `DewClient` and `LinkManager::dew()`; `crates/finder/src/dew.rs`: the
+  poll, the view (`DewView`), the watch, the dew risk and `GET /api/dew`; `crates/finder/src/api.rs`: the shared `Dew`,
+  its start beside `start_health`, and the route (FR-014, FR-016, FR-017). Read plan traps 13 to 16 before and after.
+- [ ] T026 [US5] `crates/finder/src/status.rs`: `DewFacts` and the group before MCP (FR-015, FR-017).
+- [ ] T027 [US5] `crates/simulator/src/node.rs`: `attach_dew`. `Cargo.toml` stays as it is.
+- [ ] T028 [US5] `crates/finder/README.md`: the two status lines, when dew counts as likely, the sentence of the group
+  and the API row; the route in `crates/finder/src/lib.rs`; the new group in the lists of `docs/console-tour.md:50-51`
+  and `DESIGN.md:414` (FR-015, FR-018).
+- [ ] T029 [US5] Run the commands of plan.md's record for US5, then the gates.
 
 ---
 
@@ -137,42 +135,27 @@ description: "Tasks for 099: dew heaters"
 
 ### Tests first
 
-- [ ] T031 [US6] Create `crates/finder/tests/console/dew_set.rs` with US6-S1, US6-S2, US6-S3, US6-S4, US6-S5 and
+- [ ] T030 [US6] Create `crates/finder/tests/console/dew_set.rs` with US6-S1, US6-S2, US6-S3, US6-S4, US6-S5 and
   US6-S6, reading the controller through the test's own clone, and `crates/finder/tests/mcp/dew.rs` with US6-S7 and
   the guide's row of US6-S8; add both `mod` lines.
+- [ ] T031 [US6] Create `crates/finder/tests/cli/sim_dew.rs` with US6-S9, and add its `mod` line.
 - [ ] T032 [US6] Make the edits of approvals 2 and 3 in `crates/finder/tests/mcp/imaging_plan.rs` and
   `crates/finder/tests/motion/imaging_plan_kept.rs`.
 
 ### Implementation
 
-- [ ] T033 [US6] `crates/finder/src/dew.rs`: `DewEdit`, `set` and `PUT /api/dew` (FR-019).
-- [ ] T034 [US6] `crates/finder/src/mcp/tools.rs`: `get_dew_heaters` and `set_dew_heaters` (FR-020).
-- [ ] T035 [US6] 56 tools in `README.md`, `docs/architecture.md`, `docs/guide/quick-start.md` and
-  `docs/guide/console.md`, with the guide's seventh group; the route and the tools in `crates/finder/README.md` and
-  `crates/finder/src/lib.rs` (FR-019, FR-020).
-- [ ] T036 [US6] Run the commands of plan.md's record for US6, then the gates.
-
----
-
-## Phase 7: User Story 7 - The Tools page has the dew heaters (Priority: P3)
-
-### Tests first
-
-- [ ] T037 [US7] Create `crates/finder/web/src/components/DewBlock.test.tsx` with US7-S1, US7-S2, US7-S3, US7-S4,
-  US7-S5 and US7-S6 and US7-S8.
-- [ ] T038 [US7] Create `crates/finder/web/e2e/tools-dew.spec.ts` with US7-S7, and add `--sim-dew` and the file's name
-  to `crates/finder/web/playwright.config.ts` (plan trap 18).
-
-### Implementation
-
-- [ ] T039 [US7] `crates/finder/web/src/api.ts`: the view and the two calls; `crates/finder/web/src/useDew.ts`;
-  `crates/finder/web/src/components/DewBlock.tsx`; the block in `crates/finder/web/src/components/ToolsPage.tsx` before
-  Testing (FR-021). Read plan traps 17 and 20.
-- [ ] T040 [US7] `DESIGN.md`: `### Dew heaters block — built`; `docs/console-tour.md` § Tools: four blocks and the new
-  one; `docs/guide/first-night.md`: look at the heaters before the first run and before the flats (FR-021).
-- [ ] T041 [US7] Run the commands of plan.md's record for US7, then the gates.
+- [ ] T033 [US6] `crates/finder/src/dew.rs`: `DewEdit`, `set` and `PUT /api/dew`, on the route of
+  `crates/finder/src/api.rs` (FR-019).
+- [ ] T034 [US6] `crates/finder/src/mcp/tools.rs`: `get_dew_heaters` and `set_dew_heaters`; the first one's description
+  says what `drawing_nothing` and `off_in_dew` mean (FR-020).
+- [ ] T035 [US6] `crates/finder/src/simulate.rs`, `crates/finder/src/api.rs` and `crates/finder/src/main.rs`:
+  `with_simulated_dew` and `--sim-dew` (FR-021).
+- [ ] T036 [US6] 56 tools in `README.md`, `docs/architecture.md`, `docs/guide/quick-start.md` and
+  `docs/guide/console.md`, with the guide's seventh group; the route, the tools and the flag in
+  `crates/finder/README.md`, the route and the tools in `crates/finder/src/lib.rs`, and the flag in
+  `docs/guide/console.md` (FR-019, FR-020, FR-021).
+- [ ] T037 [US6] Run the commands of plan.md's record for US6, then the gates.
 
 ## Dependencies
 
-- US1 and US2 start at once. US3 and US5 follow US2, side by side. US4 follows US3. US6 follows US5. US7 follows US5
-  and US6.
+- US1 and US2 start at once. US3 and US5 follow US2, side by side. US4 follows US3. US6 follows US5.

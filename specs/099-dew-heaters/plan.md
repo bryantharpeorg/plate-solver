@@ -4,16 +4,16 @@
 
 ## Summary
 
-Seven stories. The node takes the mount's serial port for itself (US1). The node gains a dew controller port, a
+Six stories. The node takes the mount's serial port for itself (US1). The node gains a dew controller port, a
 simulated controller, a `[dew]` table and a scope link service (US2), and the INDI adapter that reads the real
 controller (US3) and sets it (US4). The console reads the service every 5 s, serves the view and judges it on Status
-(US5), then takes changes over the API and MCP (US6). The Tools page gets one block (US7). The control loop is the
-controller's own; nothing here decides a percentage.
+(US5), then takes changes over the API and MCP (US6). No page's source changes: Status draws the new group as it draws
+the others, and the new front end draws the controls. The control loop is the controller's own; nothing here decides a
+percentage.
 
 ## Technical Context
 
-- **Language**: Rust in `crates/scope-link`, `crates/scope-node` and `crates/finder`; TypeScript in
-  `crates/finder/web` (US7 only).
+- **Language**: Rust in `crates/scope-link`, `crates/scope-node`, `crates/simulator` and `crates/finder`.
 - **Gates** (`ergane.yaml` at e6253013): `lint` = `cargo fmt --all --check`, `cargo clippy --workspace
   --all-targets --all-features --locked -- -D warnings` and the `cargo doc` runs; `test` = the page's build,
   `cargo nextest run --workspace --all-targets --all-features --locked`, the doc tests, then the page's checks.
@@ -61,13 +61,12 @@ crates/scope-node/tests/indi_dew.rs                new, US3; gains tests in US4
 crates/scope-node/README.md, GLOSSARY.md           the README US1 to US4, the glossary US2
 docs/guide/scope-node.md, docs/hardware.md, docs/parts-list.md, docs/safety-and-security.md   US4
 crates/finder/src/dew.rs                           new: poll, view, watch, GET (US5); edit, PUT (US6)
-crates/finder/src/{link,status,api,lib,simulate,main}.rs   US5
+crates/finder/src/{link,status,api,lib}.rs         US5
+crates/finder/src/{simulate,main}.rs, and api.rs again     --sim-dew (US6)
 crates/simulator/src/node.rs                       attach_dew (US5)
 crates/finder/src/mcp/tools.rs                     two tools (US6)
-crates/finder/tests/console/{dew,status_dew}.rs, crates/finder/tests/cli/sim_dew.rs   new, US5
-crates/finder/tests/console/dew_set.rs, crates/finder/tests/mcp/dew.rs                new, US6
-crates/finder/web/src/{useDew.ts,components/DewBlock.tsx,components/DewBlock.test.tsx}   new, US7
-crates/finder/web/e2e/tools-dew.spec.ts            new, US7
+crates/finder/tests/console/{dew,status_dew}.rs    new, US5
+crates/finder/tests/console/dew_set.rs, crates/finder/tests/mcp/dew.rs, crates/finder/tests/cli/sim_dew.rs   new, US6
 ```
 
 ## The driver
@@ -149,7 +148,8 @@ pub trait DewController: Send + Sync {
 ```
 
 `synthetic::SyntheticDew` is `Clone` over shared state: `new()`, `unplug(Heater)`, `plug_in(Heater)`,
-`set_input_v(f64)`, `set_answering(bool)`, `refuse(Option<String>)`. Its literals are the spec's.
+`set_input_v(f64)`, `set_air(air_c: f64, humidity: f64, dew_point_c: f64)`, `set_auto_percent(f64)`, which both heaters
+take at once while Auto-Dew is on, `set_answering(bool)`, `refuse(Option<String>)`. Its literals are the spec's.
 
 `NodeService::with_dew(self, controller: impl DewController + 'static, names: [String; 2]) -> Self` fills a
 `OnceLock` in `Runtime`, as `with_imaging` does (`crates/scope-node/src/service.rs:208-216`), and panics with `a dew
@@ -253,6 +253,10 @@ yet")`: no scenario covers it, no test should, and US4 replaces it.
 - The watch: for each heater, the time since which every reading had `percent`, as read and not rounded, at 20 or
   more, `amps` under 0.01 and the input at 11.0 V or more. `DRAWS_NOTHING_FOR` is 60 s. A gap of over 30 s between
   readings, or a reading that is not so, starts it again. `crates/finder/src/imaging/cooler.rs:29-70` is the model.
+- The dew risk: one flag for the air, kept with the watch. It turns on at a reading with `air_c - dew_point_c` at
+  `DEW_LIKELY_C` 5.0 or less and off at one over `DEW_UNLIKELY_C` 6.0; a reading that lacks either value, or a view that
+  is not `ready`, turns it off. A heater's `off_in_dew` is that flag with `auto` read as off and the heater's rounded
+  `percent` at 0. It needs no minute: someone who turns the heaters off in damp air is told at the next reading.
 - US6 adds `DewEdit`, `Dew::set(&self, link, edit) -> Result<DewView, Refusal>` and the PUT. One change at a time, each
   bounded by 25 s: the node may need 10 s twice. The reply's readings are kept as a poll's are. The route takes
   `SessionWrite` first (`crates/finder/src/api.rs:627-636`), which is US6-S6's 403.
@@ -267,23 +271,19 @@ config's name for a heater goes in the row's `model`, which the panel prints aft
 `finder` depends on `scope-node` in its tests only, and `Cargo.toml` stays as it is, so the simulated controller comes
 through `simulator`: `SimNode::attach_dew(&self, heater_a: &str, heater_b: &str) -> SyntheticDew` in
 `crates/simulator/src/node.rs` gives the node's service a new one and returns a clone, which tests keep.
-`AppState::with_simulated_dew(self) -> Self`, after `with_simulation`, calls it with the names `Finder camera` and
-`Secondary mirror` and drops the clone; `Args::sim_dew` requires `simulate`.
+In US6 `AppState::with_simulated_dew(self) -> Self`, after `with_simulation`, calls it with the names `Finder camera`
+and `Secondary mirror` and drops the clone; `Args::sim_dew` requires `simulate`.
 
 MCP: `get_dew_heaters` and `set_dew_heaters`, after `get_status` (`crates/finder/src/mcp/tools.rs:1198-1209`),
 modelled on `get_imaging_camera` and `set_imaging_camera` (`crates/finder/src/mcp/tools.rs:1211-1244`).
-
-### The page (US7)
-
-`api.ts`: `DewView`, `getDew`, `putDew`. `useDew()` polls every 2 s with `usePolling` and gives `{view, refresh}`; a
-failed read keeps the last view. `DewBlock` stands between `FocusTool` and `TestingSection`
-(`crates/finder/web/src/components/ToolsPage.tsx:28-30`). It renders only for a view whose `state` is `ready`,
-`not_answering` or `no_link`, and nothing for any other body.
 
 ## What was read and what was not run
 
 - A first review on 2026-12-22 found one blocker, seven major and eleven minor points. All are folded: US3 was split
   in two, a failed change puts Auto-Dew back, and the simulated controller reaches the console through `simulator`.
+- The owner's answers of the same evening came after that review and have not been reviewed: the Tools page's story is
+  gone, a heater that is off when dew is likely is a look (FR-017), and `--sim-dew` moved from US5 to US6 to keep US5
+  its size.
 - Read: INDI 1.9.9's driver, serial plugin and default device; the controller's manual v1.2; the code cited here.
 - Tried once, outside the repository, on a pseudo-terminal with a ten-line script: a second open fails with `EBUSY`
   while the lock is on; clearing it through a duplicate, opening again and locking again works while the first
@@ -302,8 +302,7 @@ failed read keeps the last view. `DewBlock` stands between `FocusTool` and `Test
 | US3 | 42 |
 | US4 | 24 |
 | US5 | 46 |
-| US6 | 25 |
-| US7 | 28 |
+| US6 | 31 |
 
 ## Shapes that existing tests pin
 
@@ -354,25 +353,24 @@ failed read keeps the last view. `DewBlock` stands between `FocusTool` and `Test
     anywhere, and do not log it.
 15. **`88` and `88.0` are different JSON values to `serde_json`.** Compare the view's numbers as numbers.
 16. **`judge` knows nothing of time.** The watch's outcome is a fact handed to it, as the cooler's is.
-17. **The page's fields belong to the observer while typing.** They take the reading when Auto-Dew goes off and when a
-    change is answered, not at each read (US7-S3).
-18. **The end-to-end server.** `--sim-dew` joins the arguments of port 8099 in
-    `crates/finder/web/playwright.config.ts:120`, and `**/tools-dew.spec.ts` joins both lists that name
-    `**/tools.spec.ts`. The spec leaves Auto-Dew on when it ends.
-19. **README and `main.rs` in US1, US2, US3 and US4.** US1 edits § The mount link and the mount's lines of `serve`;
+17. **README and `main.rs` in US1, US2, US3 and US4.** US1 edits § The mount link and the mount's lines of `serve`;
     the others edit § The dew controller and the lines after the imaging camera's.
-20. **The page's tests answer an unknown path with some JSON,** such as `{"version": "test"}` or `{"focus": null}`
-    (`crates/finder/web/src/test/observe.ts:118`, `crates/finder/web/src/components/FocusToolPage.test.tsx:12-15`). A
-    block that trusts the body crashes them.
-21. **Status's groups are listed in two more pages.** `docs/console-tour.md:50-51` and `DESIGN.md:414` name them in
+18. **Status's groups are listed in two more pages.** `docs/console-tour.md:50-51` and `DESIGN.md:414` name them in
     order: the new group goes between Imaging camera and MCP in both, and in `crates/finder/README.md` § Status.
+19. **The simulated controller's air is damp.** It stands 1.8 °C above its dew point, so any heater at 0 % with Auto-Dew
+    off is a look there. A test of anything else at 0 % sets dry air first, as US5-S4 does.
+20. **The dew risk is one flag for the air, with a memory.** A plain `<= 5.0` passes five of US5-S11's six steps and
+    fails at 8.9 °C.
 
 ## Risks
 
 - **The driver may not behave as read.** The bench check comes first, and only US3 and US4 depend on it.
 - **The two numbers of FR-016** (20 %, 0.01 A) rest on a data sheet. The bench check settles them.
+- **The two numbers of FR-017** (5 °C, 6 °C) are an estimate. The first damp nights with the controller settle them; they
+  are two constants.
 - **A 12 V loss may look like either of two things.** Both are written, and one will never be seen.
-- **The page may be replaced** while this is built (owner decision 1). US7 is last and nothing follows it.
+- **The new front end is made at the same time.** US5 writes a line each in `DESIGN.md` and `docs/console-tour.md`, which
+  it may rewrite first. Both are read again on the day of the flip.
 - **A sensors' reply that fails while the metrics still answer** leaves the last values standing as current. The
   driver gives no sign of it but a log line. The bench check looks for that line.
 - **The lock is off for an instant** each time the mount's port is opened again after a lost link.
@@ -397,15 +395,15 @@ After the build: `indi_pegasus_ppba` joins the node's INDI service and `[dew]` i
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- Owner decisions 1 and 2 answered, and approvals 1 to 5 given.
+- Done on 2026-12-22: owner decisions 1 to 3 answered, and approvals 1 to 5 given.
 - The bench check done, and FR-016's numbers and § The driver corrected by it.
 - Every `path:line` and `shared_writes` entry checked against `main` on the day.
 
 ## Refinement Record
 
 Drafted on 2026-12-22 against `main` at e6253013; nothing built or run. Each story that first writes an existing
-file names the landed story that last wrote it. Three guides were last written by no story, so they have no entry:
-`docs/guide/scope-node.md`, `docs/parts-list.md` and `docs/guide/first-night.md`.
+file names the landed story that last wrote it. Two guides were last written by no story, so they have no entry:
+`docs/guide/scope-node.md` and `docs/parts-list.md`.
 
 ```yaml
 version: 1
@@ -470,12 +468,12 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US2
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/src/main.rs
         other_spec: 099-dew-heaters
         other_story: US3
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/README.md
         other_spec: 097-camera-settings-after-a-restart
         other_story: US1
@@ -485,17 +483,17 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US2
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/README.md
         other_spec: 099-dew-heaters
         other_story: US3
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/README.md
         other_spec: 099-dew-heaters
         other_story: US4
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
     open_questions: []
   US2:
     tests:
@@ -614,7 +612,7 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US1
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/README.md
         other_spec: 099-dew-heaters
         other_story: US3
@@ -629,7 +627,7 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US1
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: GLOSSARY.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US3
@@ -715,7 +713,7 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US1
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/src/imaging/indi/mod.rs
         other_spec: 097-camera-settings-after-a-restart
         other_story: US1
@@ -735,7 +733,7 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US1
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: crates/scope-node/tests/indi_dew.rs
         other_spec: 099-dew-heaters
         other_story: US4
@@ -798,7 +796,7 @@ stories:
         other_spec: 099-dew-heaters
         other_story: US1
         disposition: concurrent
-        reason: "each in its own lines (plan.md trap 19)"
+        reason: "each in its own lines (plan.md trap 17)"
       - path: docs/hardware.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US2
@@ -815,7 +813,7 @@ stories:
       - path: crates/finder/tests/console/dew.rs
         status: new
         disposition: add
-        assertion: "GET /api/dew within 10 s: ready with the ten values, names and drawing_nothing false"
+        assertion: "GET /api/dew within 10 s: ready with every value, both names, drawing_nothing and off_in_dew false"
         decision: "spec.md:US5-S1"
       - path: crates/finder/tests/console/status_dew.rs
         status: new
@@ -830,7 +828,7 @@ stories:
       - path: crates/finder/tests/console/status_dew.rs
         status: new
         disposition: add
-        assertion: "0 % and 19.6 % unplugged: up for 5 minutes; 20.0 %: look within 70 s"
+        assertion: "dry air, Auto-Dew off, 0 % and 19.6 % unplugged: up for 5 minutes; 20.0 %: look within 70 s"
         decision: "spec.md:US5-S4"
       - path: crates/finder/tests/console/status_dew.rs
         status: new
@@ -852,16 +850,21 @@ stories:
         disposition: add
         assertion: "no controller and no node: none, and no group"
         decision: "spec.md:US5-S8"
-      - path: crates/finder/tests/cli/sim_dew.rs
+      - path: crates/finder/tests/console/status_dew.rs
         status: new
         disposition: add
-        assertion: "--simulate --sim-dew: ready within 10 s with both names; --simulate: none; --sim-dew alone names --simulate"
+        assertion: "Auto-Dew off, 4.0 over 2.2: B at 0 % look with its words and off_in_dew, A at 40 % up; Auto-Dew on: up, at 0 % too"
         decision: "spec.md:US5-S9"
       - path: crates/finder/tests/console/dew.rs
         status: new
         disposition: add
-        assertion: "README: the two status lines and the API row"
+        assertion: "README: the two status lines, when dew is likely, and the API row"
         decision: "spec.md:US5-S10"
+      - path: crates/finder/tests/console/status_dew.rs
+        status: new
+        disposition: add
+        assertion: "both at 0 %, dew point 3.0, air 10.0, 8.1, 8.0, 8.9, 9.1, 8.1: up, up, look, look, up, up"
+        decision: "spec.md:US5-S11"
       - path: crates/finder/tests/console/status_docs.rs
         status: existing
         disposition: replace
@@ -873,7 +876,6 @@ stories:
     checks:
       development:
         - "cargo nextest run -p finder --test console dew status"
-        - "cargo nextest run -p finder --test cli sim_dew"
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -884,19 +886,14 @@ stories:
       - crates/finder/src/status.rs
       - crates/finder/src/api.rs
       - crates/finder/src/lib.rs
-      - crates/finder/src/simulate.rs
-      - crates/finder/src/main.rs
       - crates/simulator/src/node.rs
       - crates/finder/README.md
-      - docs/guide/console.md
       - docs/console-tour.md
       - DESIGN.md
       - crates/finder/tests/console/dew.rs
       - crates/finder/tests/console/status_dew.rs
       - crates/finder/tests/console/main.rs
       - crates/finder/tests/console/status_docs.rs
-      - crates/finder/tests/cli/sim_dew.rs
-      - crates/finder/tests/cli/main.rs
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/dew.rs
@@ -915,6 +912,11 @@ stories:
         disposition: merge_order
         reason: "US4 of 096 last changed it (f5ecc19b)"
       - path: crates/finder/src/api.rs
+        other_spec: 099-dew-heaters
+        other_story: US6
+        disposition: merge_order
+        reason: "US6 edits it once US5 has merged"
+      - path: crates/finder/src/api.rs
         other_spec: 094-a-sky-position-is-a-target
         other_story: US1
         disposition: merge_order
@@ -929,16 +931,6 @@ stories:
         other_story: US3
         disposition: merge_order
         reason: "US3 of 076 last changed it (9a2b6850)"
-      - path: crates/finder/src/simulate.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US15
-        disposition: merge_order
-        reason: "US15 of 062 last changed it (11e7c64f)"
-      - path: crates/finder/src/main.rs
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US11
-        disposition: merge_order
-        reason: "US11 of 077 last changed it (7e1013f8)"
       - path: crates/simulator/src/node.rs
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US15
@@ -954,31 +946,11 @@ stories:
         other_story: US3
         disposition: merge_order
         reason: "US3 of 096 last changed it (e6253013)"
-      - path: docs/guide/console.md
-        other_spec: 099-dew-heaters
-        other_story: US6
-        disposition: merge_order
-        reason: "US6 edits it once US5 has merged"
-      - path: docs/guide/console.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
-        disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
-      - path: docs/console-tour.md
-        other_spec: 099-dew-heaters
-        other_story: US7
-        disposition: merge_order
-        reason: "US7 edits it once US5 has merged"
       - path: docs/console-tour.md
         other_spec: 096-a-push-and-four-night-faults
         other_story: US3
         disposition: merge_order
         reason: "US3 of 096 last changed it (e6253013)"
-      - path: DESIGN.md
-        other_spec: 099-dew-heaters
-        other_story: US7
-        disposition: merge_order
-        reason: "US7 edits it once US5 has merged"
       - path: DESIGN.md
         other_spec: 098-a-mosaic-panel-for-stars-only
         other_story: US1
@@ -999,11 +971,6 @@ stories:
         other_story: US4
         disposition: merge_order
         reason: "US4 of 096 last changed it (f5ecc19b)"
-      - path: crates/finder/tests/cli/main.rs
-        other_spec: 062-console-keeps-a-setup-checklist
-        other_story: US15
-        disposition: merge_order
-        reason: "US15 of 062 last changed it (11e7c64f)"
     open_questions: []
   US6:
     tests:
@@ -1057,20 +1024,30 @@ stories:
         disposition: add
         assertion: "the guide's row Dew heaters (2) names both tools"
         decision: "spec.md:US6-S8"
+      - path: crates/finder/tests/cli/sim_dew.rs
+        status: new
+        disposition: add
+        assertion: "--simulate --sim-dew: ready within 10 s with both names; --simulate: none; --sim-dew alone names --simulate"
+        decision: "spec.md:US6-S9"
     preserved_behavior:
       - "every landed tool, by name and answer"
       - "GET /api/dew as US5 has it"
+      - "--simulate without --sim-dew, as today"
     checks:
       development:
         - "cargo nextest run -p finder --test console dew"
         - "cargo nextest run -p finder --test mcp dew imaging_plan"
         - "cargo nextest run -p finder --test motion imaging_plan_kept"
+        - "cargo nextest run -p finder --test cli sim_dew"
       handoff: declared_gates
       independent: declared_pipeline
       release:
         - "release owner: the repository owner, through the merge queue's ci.yml jobs"
     writes:
       - crates/finder/src/dew.rs
+      - crates/finder/src/api.rs
+      - crates/finder/src/simulate.rs
+      - crates/finder/src/main.rs
       - crates/finder/src/mcp/tools.rs
       - crates/finder/src/lib.rs
       - crates/finder/README.md
@@ -1084,8 +1061,20 @@ stories:
       - crates/finder/tests/mcp/main.rs
       - crates/finder/tests/mcp/imaging_plan.rs
       - crates/finder/tests/motion/imaging_plan_kept.rs
+      - crates/finder/tests/cli/sim_dew.rs
+      - crates/finder/tests/cli/main.rs
     no_write_reason: ""
     shared_writes:
+      - path: crates/finder/src/simulate.rs
+        other_spec: 062-console-keeps-a-setup-checklist
+        other_story: US15
+        disposition: merge_order
+        reason: "US15 of 062 last changed it (11e7c64f)"
+      - path: crates/finder/src/main.rs
+        other_spec: 077-imaging-plan-runs-the-night
+        other_story: US11
+        disposition: merge_order
+        reason: "US11 of 077 last changed it (7e1013f8)"
       - path: crates/finder/src/mcp/tools.rs
         other_spec: 098-a-mosaic-panel-for-stars-only
         other_story: US1
@@ -1106,6 +1095,11 @@ stories:
         other_story: US5
         disposition: merge_order
         reason: "US5 of 092 last changed it (c4883e9b)"
+      - path: docs/guide/console.md
+        other_spec: 094-a-sky-position-is-a-target
+        other_story: US2
+        disposition: merge_order
+        reason: "US2 of 094 last changed it (d149fd0c)"
       - path: crates/finder/tests/mcp/main.rs
         other_spec: 098-a-mosaic-panel-for-stars-only
         other_story: US1
@@ -1121,87 +1115,10 @@ stories:
         other_story: US3
         disposition: merge_order
         reason: "US3 of 092 last changed it (c269bcf4)"
-    open_questions: []
-  US7:
-    tests:
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "the region's air line, the switch on, two readings, no field; before Testing"
-        decision: "spec.md:US7-S1"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "the switch off: one PUT of 40 and 40; then two named fields at 40 and Set heaters"
-        decision: "spec.md:US7-S2"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "20 and 80: one PUT; three bad fields send nothing and say so; a read leaves the typing alone"
-        decision: "spec.md:US7-S3"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "the switch on: one PUT of auto true"
-        decision: "spec.md:US7-S4"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "drawing nothing; not_answering and no_link with no control; a 502 as an alert with the switch as read"
-        decision: "spec.md:US7-S5"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "none, no read yet, or a body of no known state: no region"
-        decision: "spec.md:US7-S6"
-      - path: crates/finder/web/e2e/tools-dew.spec.ts
-        status: new
-        disposition: add
-        assertion: "390 by 844: off, 20 and 80, on, with the four currents; fits; 44 px; no green or blue at night"
-        decision: "spec.md:US7-S7"
-      - path: crates/finder/web/src/components/DewBlock.test.tsx
-        status: new
-        disposition: add
-        assertion: "DESIGN.md, the tour and the first night name the block"
-        decision: "spec.md:US7-S8"
-    preserved_behavior:
-      - "the Tools page without a controller, block by block"
-      - "every landed end-to-end spec on the simulated server"
-    checks:
-      development:
-        - "npm --prefix crates/finder/web test -- DewBlock ToolsPage"
-        - "npm --prefix crates/finder/web run e2e -- tools-dew.spec.ts tools.spec.ts"
-      handoff: declared_gates
-      independent: declared_pipeline
-      release:
-        - "release owner: the repository owner, through the merge queue's ci.yml jobs"
-    writes:
-      - crates/finder/web/src/api.ts
-      - crates/finder/web/src/useDew.ts
-      - crates/finder/web/src/components/DewBlock.tsx
-      - crates/finder/web/src/components/DewBlock.test.tsx
-      - crates/finder/web/src/components/ToolsPage.tsx
-      - crates/finder/web/playwright.config.ts
-      - crates/finder/web/e2e/tools-dew.spec.ts
-      - DESIGN.md
-      - docs/console-tour.md
-      - docs/guide/first-night.md
-    no_write_reason: ""
-    shared_writes:
-      - path: crates/finder/web/src/api.ts
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US6
+      - path: crates/finder/tests/cli/main.rs
+        other_spec: 062-console-keeps-a-setup-checklist
+        other_story: US15
         disposition: merge_order
-        reason: "US6 of 096 last changed it (e319d339)"
-      - path: crates/finder/web/src/components/ToolsPage.tsx
-        other_spec: 069-observe-shows-one-target-first
-        other_story: US1
-        disposition: merge_order
-        reason: "US1 of 069 last changed it (aad3c854)"
-      - path: crates/finder/web/playwright.config.ts
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US3
-        disposition: merge_order
-        reason: "US3 of 094 last changed it (5535aaaf)"
+        reason: "US15 of 062 last changed it (11e7c64f)"
     open_questions: []
 ```

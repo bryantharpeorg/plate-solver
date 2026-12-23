@@ -25,8 +25,8 @@ up the flats, and the power station's 12 V output had switched itself off withou
 (`docs/field/2026-12-19-crash-test-and-a-narrowband-night.md:121`).
 
 **The rule**: the dew controller runs the heaters, and plate-solver reads it. The console shows the air,
-the dew point and each heater, says when a heater draws nothing or the 12 V input is low, and changes a
-heater only when someone asks.
+the dew point and each heater, says when a heater draws nothing, when one is off and dew is likely, and when
+the 12 V input is low, and changes a heater only when someone asks.
 
 ## Clarifications
 
@@ -38,6 +38,15 @@ heater only when someone asks.
 - Q: What stays out? → A: The controller's four 12 V outputs. They switch together, so one wrong tap
   could cut the power of whatever is plugged in.
 
+### Session 2026-12-22 (the owner's answers to the draft)
+
+- Q: Where do the controls go on the page? → A: The new front end draws them. This spec changes no page; until
+  then the heaters are set over MCP or the API.
+- Q: Should anything turn the heaters off? → A: Nothing does.
+- Q: Should Status warn when the heaters are off? → A: "I only want you to warn me, if viewing conditions will
+  likely cause dew". Settled as: Auto-Dew is off, a heater is at 0 %, and the air is within 5 °C of the dew point
+  by the controller's own sensor.
+
 ### Session 2026-12-22 (settled while drafting)
 
 - Q: Who holds the mirrors above the dew point? → A: The controller. Its own Auto-Dew reads the air and
@@ -47,7 +56,7 @@ heater only when someone asks.
 - Q: What does setting a percentage do while Auto-Dew is on? → A: It turns Auto-Dew off first. The heaters
   are on Auto-Dew or on two percentages, never on both.
 - Q: Can one heater be set alone? → A: A change names both. The driver answers a change that names one
-  channel as failed, though it has set it, and one rule is easier to read on the page and over MCP.
+  channel as failed, though it has set it, and one rule is easier to read in the API and over MCP.
 - Q: When are the readings stale? → A: The driver sends a value only when it changes, and says nothing when
   the controller stops answering, but it sends its uptime at the end of every poll. The readings are good
   while that uptime keeps coming, and gone 30 s after the last one.
@@ -61,6 +70,9 @@ heater only when someone asks.
   cameras' cables. The controller has a row of its own.
 - Q: What does lost 12 V look like? → A: Not known until the bench check. If the controller stays up on USB
   its input reads low; if it goes dark it stops answering. Both are down, each with its own words.
+- Q: What keeps the dew warning from coming and going? → A: It starts at 5 °C above the dew point and ends only
+  above 6 °C, so air that hovers at the line does not make the row flicker.
+- Q: Is a heater at 0 % on Auto-Dew warned about? → A: No. The controller has judged the air and will raise it.
 
 **What this spec tightens, quoted.** Since 024 FR-018 the node opens the mount's port again after a lost
 link while it still holds the old one for Stop. A lock alone would break that, so US1 also says how the
@@ -72,23 +84,25 @@ port is opened again. 071 counts 14 lines in the README's status table; it becom
 - The controller's 12 V outputs, its adjustable output, its lights, its settings at power-on and its reboot.
 - Auto-Dew's aggressiveness. INDI's driver has no such setting; it is set once in the maker's program.
 - Dew control of our own, and any other controller. The port is neutral, so another adapter can follow.
+- Controls or readings on any page but Status, which draws the new group as it draws every other. The new front
+  end draws the controls from `/api/dew`.
 - The air's readings in a run's record, a warning at the start of an imaging run when the heaters are off,
   and phone alerts. Each is its own work.
 
 ## Owner decisions
 
-Open. The draft is written as the first answer of each.
+Answered by the owner on 2026-12-22.
 
-1. **Where the controls go on the page.** US7 puts them on today's Tools page. A new front end is being
-   made at the same time. (a) Keep US7. (b) Drop US7; the new front end draws the same block from
-   `/api/dew`, and until then the heaters are set over MCP. Nothing else in this spec depends on US7.
-2. **Whether anything turns the heaters off.** (a) Nothing does: they stay as they were at the end of a run
-   or a plan, because flats at dawn need a clear mirror. Both at full power draw about 10.5 W. (b) The
-   imaging plan turns them off when it ends.
+1. **Where the controls go on the page: the new front end.** The draft's seventh story, a block on the Tools page, is
+   dropped. Commit a5a93740 holds it, for whoever draws the controls from `/api/dew`.
+2. **Whether anything turns the heaters off: nothing does.** They stay as they were at the end of a run or a plan,
+   because flats at dawn need a clear mirror. Both at full power draw about 10.5 W.
+3. **When Status warns that a heater is off: only when dew is likely** (US5-S9, US5-S11).
 
 ## Owner approvals
 
-Open.
+Given by the owner on 2026-12-22, all five. The bench check and the driver's start on the telescope's computer still
+need the owner's word on the day.
 
 1. **`crates/finder/tests/console/status_docs.rs:53-56`** (US5): the count of lines in the README's status
    table goes from 14 to 16. Every line it names stays.
@@ -103,13 +117,13 @@ Open.
 
 ## User Scenarios & Testing *(mandatory)*
 
-- **The gate command.** The Rust scenarios run in `cargo nextest run --workspace --all-targets
-  --all-features --locked`, the page's in `npm test` and `CI=1 npm run e2e`.
+- **The gate command.** Every scenario runs in `cargo nextest run --workspace --all-targets --all-features
+  --locked`. No page's source changes.
 - **The simulated controller** reads 12.6 V in, air at 4.0 °C, humidity 88 % and a dew point of 2.2 °C.
   Its heaters draw 0.20 A (A) and 0.70 A (B) at 100 %, and in proportion below. It starts with Auto-Dew
-  on, which holds both at 40 %: 0.08 A and 0.28 A. A test can unplug a heater, set the input voltage, stop
-  it answering, or have it refuse changes with given words. An unplugged heater draws 0.00 A, and so does
-  every heater while the input is under 11.0 V.
+  on, which holds both at 40 %: 0.08 A and 0.28 A. A test can unplug a heater, set the input voltage, the air
+  or the percentage Auto-Dew holds, stop it answering, or have it refuse changes with given words. An unplugged
+  heater draws 0.00 A, and so does every heater while the input is under 11.0 V.
 - **The simulated INDI server** plays one hand-written script for each connection and fails the test when
   the adapter sends anything the script does not expect, or in another order
   (`crates/scope-node/tests/support/mod.rs:362`).
@@ -296,12 +310,12 @@ server.
 ### User Story 5 - Status shows the air, the heaters and what is wrong with them (Priority: P1)
 
 As the observer, one look at Status tells me the dew point and what each heater is doing, and it warns me when a
-heater that is on draws nothing or the 12 V is gone.
+heater that is on draws nothing, when one is off and dew is likely, or when the 12 V is gone.
 
 **Why this priority**: this is what the night of 2026-12-19 lacked.
 
 **Independent Test**: `crates/finder/tests/console/dew.rs` and `crates/finder/tests/console/status_dew.rs`, new, in
-paused time on the simulated controller, and `crates/finder/tests/cli/sim_dew.rs`, new.
+paused time on the simulated controller.
 
 In each scenario the simulated controller's heaters are named `Finder camera` and `Secondary mirror`.
 
@@ -310,8 +324,8 @@ In each scenario the simulated controller's heaters are named `Finder camera` an
 1. **US5-S1. The console reads it.** **Given** a console paired with a node that has the simulated controller,
    **When** `GET /api/dew` is read within 10 s of the link's start, **Then** it answers `{"state": "ready", "auto":
    true, "input_v": 12.6, "air_c": 4.0, "humidity": 88, "dew_point_c": 2.2, "heaters": [{"key": "a", "name": "Finder
-   camera", "percent": 40, "amps": 0.08, "drawing_nothing": false}, {"key": "b", "name": "Secondary mirror",
-   "percent": 40, "amps": 0.28, "drawing_nothing": false}]}`.
+   camera", "percent": 40, "amps": 0.08, "drawing_nothing": false, "off_in_dew": false}, {"key": "b", "name":
+   "Secondary mirror", "percent": 40, "amps": 0.28, "drawing_nothing": false, "off_in_dew": false}]}`.
 2. **US5-S2. Status has a group for it.** **Given** the same console, **When** `GET /api/status` is read, **Then**
    the group `Dew heaters` comes right before `MCP`, is `up`, and has four rows, all `up`: `Dew controller`, `Auto-Dew
    on · 12.6 V in`; `Air`, `4.0 °C · humidity 88 % · dew point 2.2 °C`; `Dew heater A` with the model `Finder
@@ -323,8 +337,8 @@ In each scenario the simulated controller's heaters are named `Finder camera` an
    drawing nothing`; `drawing_nothing` is true for B and false for A. When it is plugged in again, the row is `up`
    within 10 s.
 4. **US5-S4. A heater that is hardly on is not judged.** **Given** a console whose controller holds A at 0 % and B at
-   19.6 %, both unplugged, **When** 5 minutes pass, **Then** both rows are `up`, B's as `20 % · 0.00 A`; when B is
-   then set to 20.0 %, its row is `look` within 70 s.
+   19.6 % with Auto-Dew off, both unplugged, in air at 20.0 °C with a dew point of 5.0 °C, **When** 5 minutes pass,
+   **Then** both rows are `up`, B's as `20 % · 0.00 A`; when B is then set to 20.0 %, its row is `look` within 70 s.
 5. **US5-S5. Low 12 V is down.** **Given** a console that reads both heaters at 40 %, **When** the controller's input
    falls to 3.2 V, **Then** from 10 s to 5 minutes later the group holds two rows: `Dew controller`, `down`, with `12
    V input reads 3.2 V · check the power station` and the short word `low 12 V`, and `Air`, `up`; `drawing_nothing` is
@@ -340,22 +354,31 @@ In each scenario the simulated controller's heaters are named `Finder camera` an
 8. **US5-S8. Without a controller there is nothing.** **Given** a console paired with a node that has none, or
    with no node at all, **When** `GET /api/dew` and `GET /api/status` are read, **Then** the first answers `{"state":
    "none"}` and the second has no group `Dew heaters`.
-9. **US5-S9. The desk console can have one.** **Given** `finder --simulate --sim-dew`, **When** `GET /api/dew` is
-   read, **Then** its state is `ready` within 10 s, with the heaters `Finder camera` and `Secondary mirror`. With
-   `--simulate` alone its state is `none` after 10 s, and `--sim-dew` without `--simulate` ends the program with an
-   error that names `--simulate`.
+9. **US5-S9. A heater that is off when dew is likely is a look.** **Given** a console that reads both heaters at 40 % on
+   Auto-Dew, in air at 4.0 °C with a dew point of 2.2 °C, **When** A is set to 40 % and B to 0 %, **Then** within 10 s
+   B's row is `look` with the words `Off, and dew is likely · turn Auto-Dew on` and the short word
+   `heater off, dew likely`, A's row is `up`, and `off_in_dew` is true for B and false for A. **When** Auto-Dew is then
+   turned on, **Then** both rows are `up` within 10 s, and they stay `up` when it holds both heaters at 0 % in the same
+   air.
 10. **US5-S10. The README says what the rows mean.** **Given** `crates/finder/README.md`, **When** it is read, **Then**
     its status table has the lines `| Dew controller | never | not answering, or its 12 V input under 11.0 V |` and
-    `| Dew heater | at 20 % or more and drawing nothing for a minute | never |`, and its API table a row for `GET
-    /api/dew`.
+    `| Dew heater | at 20 % or more and drawing nothing for a minute, or at 0 % with Auto-Dew off when dew is likely | never |`,
+    its section `## Status` says that dew counts as likely once the air is within 5 °C of the dew point and
+    until it is more than 6 °C above it, and its API table has a row for `GET /api/dew`.
+11. **US5-S11. Dew is likely within 5 °C of the dew point.** **Given** a console whose controller holds both heaters at
+    0 % with Auto-Dew off and a dew point of 3.0 °C, **When** the air goes through 10.0, 8.1, 8.0, 8.9, 9.1 and 8.1 °C,
+    each held for 10 s, **Then** at the end of each both rows are `up`, `up`, `look`, `look`, `up` and `up`. A row that
+    is `up` reads `0 % · 0.00 A`.
 
 ### User Story 6 - The heaters are set over the API and MCP (Priority: P2)
 
-As the observer, or as the assistant at my side, I turn Auto-Dew on, or hold each heater at a percentage.
+As the observer, or as the assistant at my side, I turn Auto-Dew on, or hold each heater at a percentage. At a desk I
+can try it on a simulated controller.
 
 **Why this priority**: Auto-Dew is on from the factory, so the heaters work before this lands.
 
-**Independent Test**: `crates/finder/tests/console/dew_set.rs` and `crates/finder/tests/mcp/dew.rs`, new.
+**Independent Test**: `crates/finder/tests/console/dew_set.rs`, `crates/finder/tests/mcp/dew.rs` and
+`crates/finder/tests/cli/sim_dew.rs`, new.
 
 **Acceptance Scenarios**:
 
@@ -388,48 +411,10 @@ As the observer, or as the assistant at my side, I turn Auto-Dew on, or hold eac
    and `README.md`, `docs/architecture.md`, `docs/guide/quick-start.md` and `docs/guide/console.md` each say 56
    wherever they count them. The guide's sentence is `The 56 tools fall into seven groups:` and its table has the row
    `| Dew heaters (2) | ` with both tools.
-
-### User Story 7 - The Tools page has the dew heaters (Priority: P3)
-
-As the observer, I see the air and both heaters on my phone and change them with two taps.
-
-**Why this priority**: Status shows the readings and MCP sets them without it, and owner decision 1 may move it.
-
-**Independent Test**: `crates/finder/web/src/components/DewBlock.test.tsx` and
-`crates/finder/web/e2e/tools-dew.spec.ts`, new.
-
-**Acceptance Scenarios**:
-
-1. **US7-S1. The block shows the readings.** **Given** the Tools page and a view that is ready, with Auto-Dew on, air
-   at 4.0 °C, humidity 88 %, dew point 2.2 °C, `Finder camera` (a) at 40 % and 0.08 A and `Secondary mirror` (b) at 40
-   % and 0.28 A, neither drawing nothing, **When** it shows, **Then** a region `Dew heaters` holds `Air 4.0 °C ·
-   humidity 88 % · dew point 2.2 °C`, a switch `Auto-Dew` that is on, `Finder camera` with `40 % · 0.08 A` and
-   `Secondary mirror` with `40 % · 0.28 A`, and no field to type in. The region comes before `Testing`, which stays
-   last.
-2. **US7-S2. Turning Auto-Dew off holds what it was doing.** **Given** that block, **When** the switch is pressed,
-   **Then** one `PUT /api/dew` goes out with `{"percent": {"a": 40, "b": 40}}`, and once the answer shows Auto-Dew
-   off, two number fields named `Finder camera, percent` and `Secondary mirror, percent` hold 40, beside a button `Set
-   heaters`.
-3. **US7-S3. Set both.** **Given** the block with Auto-Dew off and both fields at 40, **When** the observer types 20 and
-   80 and presses `Set heaters`, **Then** one `PUT /api/dew` goes out with `{"percent": {"a": 20, "b": 80}}`. A field
-   that is empty, is not a whole number, or is outside 0 to 100 keeps the button from sending and says `Give each
-   heater a whole number from 0 to 100`. A read that arrives while the observer types changes neither field.
-4. **US7-S4. Auto-Dew back on.** **Given** the block with Auto-Dew off, **When** the switch is pressed, **Then** one
-   `PUT /api/dew` goes out with `{"auto": true}`.
-5. **US7-S5. Trouble is said in the block.** **Given** the block, **When** heater B's `drawing_nothing` is true,
-   **Then** its line reads `40 % but drawing nothing · check its plug`; when the state is `not_answering`, the block
-   holds the view's `problem` and no switch, field or button, and when it is `no_link`, `No scope node` in the same
-   way; when a change answers 502, its words show as an alert and the switch is where the last reading has it.
-6. **US7-S6. No controller, no block.** **Given** a view whose state is `none`, a read that failed before any
-   answered, or a body that is none of the four states, such as `{"version": "test"}`, **When** the Tools page shows,
-   **Then** it has no region `Dew heaters`.
-7. **US7-S7. It works on a phone, by day and night.** **Given** the simulated console of the end-to-end tests with a
-   dew controller, at 390 × 844, **When** the observer turns Auto-Dew off, sets 20 and 80, and turns it on again,
-   **Then** the block shows `20 % · 0.04 A` and `80 % · 0.56 A` and then `40 % · 0.08 A` and `40 % · 0.28 A`; the page
-   is no wider than the screen; the switch, the fields and the button are at least 44 px high; and a picture of the
-   whole page has more than 10,000 pixels with green or blue in them by day, and none with night mode on.
-8. **US7-S8. The documents have the block.** **Given** `DESIGN.md`, `docs/console-tour.md` and
-   `docs/guide/first-night.md`, **When** they are read, **Then** each describes the block or says when to look at it.
+9. **US6-S9. The desk console can have one.** **Given** `finder --simulate --sim-dew`, **When** `GET /api/dew` is
+   read, **Then** its state is `ready` within 10 s, with the heaters `Finder camera` and `Secondary mirror`. With
+   `--simulate` alone its state is `none` after 10 s, and `--sim-dew` without `--simulate` ends the program with an
+   error that names `--simulate`.
 
 ### Edge Cases
 
@@ -441,7 +426,8 @@ As the observer, I see the air and both heaters on my phone and change them with
   it: 30 s of silence, a disconnect, and a new connection by the same `/dev/serial/by-id` path.
 - **The driver is slow.** With a silent controller one poll takes up to 18 s, which is under the 30 s of US3-S6, so one
   slow poll that ends well is not a lost controller.
-- **A heater reads 0 % on Auto-Dew.** The air is dry enough. It is up, and it is not judged (US5-S4).
+- **A heater reads 0 % on Auto-Dew.** The controller has judged the air. The heater is up, whatever the air (US5-S9).
+- **The air or the dew point is missing.** Then nothing says dew is likely, and a heater that is off is up.
 - **The heater's name is long.** The panel wraps it as it wraps a camera's model.
 - **An older node or console.** An older node answers `UNIMPLEMENTED`, which reads as `none` (US5-S8). An older console
   never asks.
@@ -494,20 +480,22 @@ As the observer, I see the air and both heaters on my phone and change them with
 - **FR-014**: The console SHALL read the controller every 5 s over a connected link and serve the view at `GET
   /api/dew`, in one of the states `none`, `no_link`, `not_answering` and `ready`. (US5-S1, US5-S6 to US5-S8)
 - **FR-015**: Status SHALL have a group `Dew heaters` with the rows, words and states of US5-S2 to US5-S7, only for a
-  node that has a controller, and the pages that list Status's groups SHALL name it. (US5-S2 to US5-S8)
+  node that has a controller, and the pages that list Status's groups SHALL name it. (US5-S2 to US5-S9)
 - **FR-016**: A heater SHALL be a look when it has read 20 % or more and under 0.01 A for 60 s, while the input reads
   11.0 V or more, and up again at the first reading that is not. (US5-S3 to US5-S5)
-- **FR-017**: `finder --simulate --sim-dew` SHALL give the simulated node a controller. (US5-S9)
-- **FR-018**: The README SHALL document the rows, the route and the flag. (US5-S10)
+- **FR-017**: A heater SHALL also be a look while Auto-Dew reads off, the heater reads 0 % as Status shows it, and dew is
+  likely. Dew SHALL count as likely from the first reading with the air 5.0 °C or less above the dew point until one
+  with it more than 6.0 °C above. (US5-S4, US5-S9, US5-S11)
+- **FR-018**: The README SHALL document the rows and the route. (US5-S10)
 
-**The controls (US6, US7)**
+**The controls (US6)**
 
 - **FR-019**: `PUT /api/dew` SHALL take Auto-Dew or both percentages, answer the view after the change, and refuse as
   US6-S3 to US6-S6 say. (US6-S1 to US6-S6)
 - **FR-020**: The MCP tools `get_dew_heaters` and `set_dew_heaters` SHALL do what the routes do, and every page that
   counts the tools SHALL count 56. (US6-S7, US6-S8)
-- **FR-021**: The Tools page SHALL have the block of US7-S1 to US7-S7, and the design, tour and first-night pages SHALL
-  describe it. (US7-S1 to US7-S8)
+- **FR-021**: `finder --simulate --sim-dew` SHALL give the simulated node a controller, and the README and the console's
+  guide SHALL document the flag. (US6-S9)
 
 ### Key Entities
 
@@ -525,6 +513,7 @@ As the observer, I see the air and both heaters on my phone and change them with
   on a port that is not the mount's. While the node holds the mount's port, any other open of it fails.
 - **SC-003**: Stopping the console, the node or INDI changes neither heater.
 - **SC-004**: A rig with no dew controller shows nothing new.
+- **SC-005**: A heater left off when dew is likely shows on Status within 10 s, and one left off in dry air never does.
 
 ## Assumptions
 
@@ -532,6 +521,9 @@ As the observer, I see the air and both heaters on my phone and change them with
 - A heater's reported current is an average over the pulses, so 20 % of the finder band's 0.21 A reads about 0.04 A,
   and an unplugged channel reads 0.00 A. The bench check confirms both numbers of FR-016 or changes them.
 - Under 11.0 V is low: it is the lowest input the maker's manual gives.
+- Within 5 °C of the dew point is an estimate the owner accepted on 2026-12-22, about 70 % humidity on a cool night. No
+  air readings exist from the night the mirror dewed over. The sensor reads the air at the controller, and a mirror
+  under an open sky can be colder than that air.
 
 ## Work Graph
 
@@ -540,7 +532,7 @@ US1:
   depends_on: []
   consumes: {}
   implements: [FR-001, FR-002]
-  concurrent_with: [US2, US3, US4, US5, US6, US7]
+  concurrent_with: [US2, US3, US4, US5, US6]
 US2:
   depends_on: []
   consumes: {}
@@ -551,13 +543,13 @@ US3:
   depends_on_merged: [US2]
   consumes: {US2: [crates/scope-node/src/dew/mod.rs::DewController]}
   implements: [FR-007, FR-009, FR-010, FR-012]
-  concurrent_with: [US1, US5, US6, US7]
+  concurrent_with: [US1, US5, US6]
 US4:
   depends_on: []
   depends_on_merged: [US3]
   consumes: {US3: [crates/scope-node/src/dew/indi.rs::IndiDew]}
   implements: [FR-008, FR-011, FR-013]
-  concurrent_with: [US1, US5, US6, US7]
+  concurrent_with: [US1, US5, US6]
 US5:
   depends_on: []
   depends_on_merged: [US2]
@@ -567,16 +559,10 @@ US5:
 US6:
   depends_on: []
   depends_on_merged: [US5]
-  consumes: {US5: [crates/finder/src/dew.rs::DewView]}
-  implements: [FR-019, FR-020]
-  concurrent_with: [US1, US3, US4]
-US7:
-  depends_on: []
-  depends_on_merged: [US5, US6]
-  consumes: {US5: [crates/finder/src/dew.rs::DewView], US6: [crates/finder/src/dew.rs::DewEdit]}
-  implements: [FR-021]
+  consumes: {US5: [crates/finder/src/dew.rs::DewView, crates/simulator/src/node.rs::attach_dew]}
+  implements: [FR-019, FR-020, FR-021]
   concurrent_with: [US1, US3, US4]
 ```
 
-US1 and US2 start together. After US2, the Powerbox (US3, then US4) and the console (US5, US6, US7) go side by side. US1
+US1 and US2 start together. After US2, the Powerbox (US3, then US4) and the console (US5, then US6) go side by side. US1
 shares `crates/scope-node/src/main.rs` and the node's README with US2, US3 and US4, each in its own lines.
