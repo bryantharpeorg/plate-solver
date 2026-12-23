@@ -21,7 +21,7 @@ import {
   stageNow,
   stirring,
   taking,
-  uncapped,
+  halfDone,
   underWay,
   type Stage,
   type Stop,
@@ -76,7 +76,7 @@ export function stageFor(n: Night, place: Place): Stage {
   if (place.stage === "darks" && !camera(n)) return stageNow(n, finderAid(n));
   if (place.stage != null) return place.stage;
   // Darks can be taken on any afternoon, and are no beginning of a night.
-  const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || uncapped(n) != null));
+  const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null));
   return going ? stageNow(n, finderAid(n)) : "start";
 }
 
@@ -125,7 +125,9 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: str
   if (!camera(n) || stage === "darks") return null;
   const [set, ended] = [taking(n), setNews(n)];
   if (set != null) return { words: takingWords(set), to: "darks" };
-  if (uncapped(n) != null) return { words: "The flats still need their darks", to: "darks" };
+  // Whoever has gone on to something else has made up their mind about them.
+  if (busy(n)) return null;
+  if (halfDone(n) != null) return { words: "The flats still need their darks", to: "darks" };
   return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
 }
 

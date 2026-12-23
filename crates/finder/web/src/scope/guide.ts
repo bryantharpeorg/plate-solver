@@ -322,7 +322,7 @@ function begunAt({ id }: CalibrationSet): number {
 export const lately = (f: Facts, set: CalibrationSet) => f.now - begunAt(set) < 3600;
 
 /** Flats are of no use until they have darks of their own, and those are not taken yet. */
-export const uncapped = (f: Facts): CalibrationSet | null => {
+export const halfDone = (f: Facts): CalibrationSet | null => {
   const set = f.imaging?.calibration?.set;
   return set?.state === "needs_darks" && lately(f, set) ? set : null;
 };
@@ -469,7 +469,7 @@ export function stageNow(f: Facts, finderAid = false): Stage {
   if (planning(f)) return "shoot";
   if (moving(f)) return "move";
   if (focusing(f, finderAid)) return "focus";
-  if (camera(f) && (taking(f) != null || uncapped(f) != null)) return "darks";
+  if (camera(f) && (taking(f) != null || halfDone(f) != null)) return "darks";
   return nightNow(f);
 }
 

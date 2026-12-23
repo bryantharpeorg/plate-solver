@@ -1,4 +1,4 @@
-// Darks and flats. A line that says what to do with the cap and the light, one button, and then a few minutes of waiting
+// Darks and flats. A line that says what to do with the cover and the light, one button, and then a few minutes of waiting
 // for the camera, with the edge as the time that takes.
 import type { Night } from "../console";
 import { course, darkFor, darksView, flatFor, sideOf, standing, type Side } from "../darks";

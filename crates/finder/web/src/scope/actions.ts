@@ -1088,7 +1088,7 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "set.stop": () => {
     const set = taking(getNight());
     if (set == null) return;
-    // Mostly the cap was forgotten, and then there is nothing to lose yet.
+    // Mostly the cover was forgotten, and then there is nothing to lose yet.
     return set.taken > 0 ? askToStop(set, "Stop taking them") : stopSet(set);
   },
 

@@ -1,7 +1,7 @@
-// Darks and flats: photos with the tube capped, and photos of an even light. They show only what the camera and the
-// telescope put into a picture themselves, specks, glow, dust and dark corners, and the console takes that out of every
-// photo they suit. Here is which of them do, how far a set of them has got, and what is said of both. Pure, like the
-// guide.
+// Darks and flats: photos with the telescope covered, and photos of an even light. They show only what the camera and
+// the telescope put into a picture themselves, specks, glow, dust and dark corners, and the console takes that out of
+// every photo they suit. Here is which of them do, how far a set of them has got, and what is said of both. Pure, like
+// the guide.
 import type { CalibrationMaster, CalibrationSet, ImagingView } from "../api";
 import { atWork, chill, lately, next, taking, warm, type Act, type Facts, type Pace, type View } from "./guide";
 import { degrees, sentence, span, whenKept } from "./words";
@@ -17,6 +17,8 @@ const OVERHEAD_S = 2.5;
 
 const same = (a: number | null | undefined, b: number | null | undefined, within: number) =>
   a == null || b == null ? a == b : Math.abs(a - b) <= within;
+/** Where a camera does not give one of them, neither do its masters. */
+const alike = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 
 /** Made with this camera, read out as it is now. A flat needs no more than that. */
 function ofCamera({ camera, settings }: ImagingView, m: CalibrationMaster): boolean {
@@ -25,9 +27,9 @@ function ofCamera({ camera, settings }: ImagingView, m: CalibrationMaster): bool
   const read = (px: number) => Math.floor(px / binning);
   return (
     m.model === camera.model &&
-    m.serial === camera.serial &&
+    alike(m.serial, camera.serial) &&
     m.bits === camera.bits &&
-    m.bayer === camera.bayer &&
+    alike(m.bayer, camera.bayer) &&
     m.binning === binning &&
     m.width === read(roi.width) &&
     m.height === read(roi.height) &&
@@ -78,9 +80,9 @@ function noneFor(v: ImagingView): string {
   const long = all(v, "dark").filter((m) => ofCamera(v, m) && same(m.exposure_ms, exposure_ms, 1));
   if (long.length === 0) return `for ${seconds(exposure_ms)} photos`;
   if (gain != null && !long.some((m) => same(m.gain, gain, 0.001))) return `at gain ${gain}`;
-  const kept = goal(v);
   if (long.some((m) => colder(v, m) != null)) return "for these settings";
-  return kept != null ? `at ${celsius(kept)}` : "without cooling";
+  const at = goal(v) ?? (long.some((m) => m.set_temp_c == null) ? v.status?.temp_c : null);
+  return at != null ? `at ${celsius(at)}` : "without cooling";
 }
 
 /** What to know about darks while someone sets the camera. Whoever takes none is not told of them. */
@@ -152,10 +154,17 @@ export function sideOf(f: Facts, picked: Side | null): Side {
   return v != null && darkFor(v) != null && lastLength(f) == null && flatFor(v) == null ? "flat" : "dark";
 }
 
-/** When those that suit were taken, for the foot of the screen. */
+/** When they were taken, as a person would say it. Unlike anything else that is kept they may be taken by day. */
+function whenTaken({ made_at }: CalibrationMaster, now: number): string {
+  const [then, today] = [new Date(made_at * 1000), new Date(now * 1000)];
+  const byDay = then.getHours() >= 5 && then.getHours() < 17;
+  return byDay && then.toDateString() === today.toDateString() ? "today" : whenKept(made_at, now);
+}
+
+/** That of those that suit, for the foot of the screen. */
 export function standing(m: CalibrationMaster | null, now: number): string {
   if (m == null) return "None yet";
-  const when = whenKept(m.made_at, now);
+  const when = whenTaken(m, now);
   return when[0]!.toUpperCase() + when.slice(1);
 }
 
@@ -184,8 +193,8 @@ function takingView(f: Facts, set: CalibrationSet): View {
   if (n >= set.wanted) return { title: "Putting them together", line: `All ${n} are in.`, tone: "busy", more };
   const many = n > 0 ? `${n} of ${set.wanted} ${what}.` : `Taking the first of ${set.wanted} ${what}.`;
   return {
-    title: `${span(on.to - f.now)} left`,
-    line: `${many} ${what === "flats" ? "The light is right, so leave it as it is." : "Keep the tube capped."}`,
+    title: `${span(Math.max(1, on.to - f.now))} left`,
+    line: `${many} ${what === "flats" ? "The light is right, so leave it as it is." : "Keep it covered."}`,
     tone: "good",
     more,
   };
@@ -195,11 +204,11 @@ const LEAK = "Light is getting in";
 
 /** Why a set came to nothing, and what to do with your hands. */
 const TROUBLE: [reason: RegExp, title: string, line: string][] = [
-  [/is not covered/, "The tube isn't capped", "Put the cap on, then try again."],
+  [/is not covered/, "The telescope isn't covered", "Put the cover on, then try again."],
   [
     /are not dark/,
     LEAK,
-    "Check the cap, and any lamp nearby. If it sits tight, this is the camera's own glow, and you can take them anyway.",
+    "Check the cover, and any lamp nearby. If it sits tight, this is the camera's own glow, and you can take them anyway.",
   ],
   [/not yet at its set temperature/, "The camera wasn't cold enough", "It has to be as cold as it is set to be."],
   [/settings changed/, "The camera's settings changed", "All of them have to be taken alike. Try again."],
@@ -241,7 +250,7 @@ export function darksView(f: Facts, side: Side, before: number | null = null): V
     }
     const all = span(set.wanted * (set.exposure_ms / 1000 + OVERHEAD_S));
     return ready({
-      title: "Now cap the tube",
+      title: "Now cover the telescope",
       line: wait ?? `The flats need ${set.wanted} dark photos of their own. That takes about ${all}.`,
       tone: "plain",
       main: { deed: "flats.darks", label: "Take their darks" },
@@ -282,7 +291,7 @@ function darkView(
   if (just)
     return {
       title: "Darks are done",
-      line: `${photos} use them from now on. The cap can come off.`,
+      line: `Your ${photos} use them from now on. The cover can come off.`,
       tone: "good",
       main: next(f),
       more,
@@ -291,7 +300,7 @@ function darkView(
     const kept = [gain != null && `gain ${gain}`, have.set_temp_c != null && celsius(have.set_temp_c)].filter(Boolean);
     const light = have.checked ? "" : " Light was getting in while they were taken, or so it seemed.";
     return {
-      title: `Darks from ${whenKept(have.made_at, f.now)}`,
+      title: `Darks from ${whenTaken(have, f.now)}`,
       line: `For ${photos}${kept.length > 0 ? ` at ${kept.join(" and ")}` : ""}.${light}${lastOnes}`,
       tone: "plain",
       main: { deed: "darks.take", label: "Take new darks" },
@@ -303,7 +312,7 @@ function darkView(
   if (warm(f))
     return {
       title,
-      line: "They have to be as cold as the photos they are for.",
+      line: `They have to be as cold as the photos they are for.${lastOnes}`,
       tone: "plain",
       main: { deed: "camera.cool", label: `Cool to ${chill(f)} °C` },
       more: [...more, { deed: "darks.take", label: "Take them warm" }],
@@ -311,10 +320,11 @@ function darkView(
   const all = span(PHOTOS * (exposure_ms / 1000 + OVERHEAD_S));
   return {
     title,
-    line:
+    line: `${
       wait != null
-        ? `${wait} Cap the tube meanwhile.`
-        : `Cap the tube. ${PHOTOS} dark photos take about ${all}.${lastOnes}`,
+        ? `${wait} Cover the telescope meanwhile.`
+        : `Cover the telescope. ${PHOTOS} dark photos take about ${all}.`
+    }${lastOnes}`,
     tone: wait != null ? "busy" : "plain",
     main: { deed: "darks.take", label: "Take darks" },
     more,
@@ -324,16 +334,16 @@ function darkView(
 function flatView(f: Facts, v: ImagingView, have: CalibrationMaster | null, just: boolean, wait?: string): View {
   if (just) {
     const line = "Every photo uses them from now on.";
-    // The cap is on, and the camera is as cold as it was. There is no better moment.
+    // It is covered, and the camera is as cold as it was. There is no better moment.
     return darkFor(v) == null
       ? {
           title: "Flats are done",
-          line: `${line} Leave the cap on: there are no darks ${noneFor(v)} yet.`,
+          line: `${line} Leave it covered: there are no darks ${noneFor(v)} yet.`,
           tone: "good",
           main: { deed: "darks.take", label: "Take darks too" },
           more: [],
         }
-      : { title: "Flats are done", line: `${line} The cap can come off.`, tone: "good", main: next(f), more: [] };
+      : { title: "Flats are done", line: `${line} The cover can come off.`, tone: "good", main: next(f), more: [] };
   }
   const take: Act = { deed: "flats.take", label: have != null ? "Take new flats" : "Take flats" };
   const remove: Act = { deed: "flats.remove", label: "Remove them" };
@@ -348,7 +358,7 @@ function flatView(f: Facts, v: ImagingView, have: CalibrationMaster | null, just
     };
   if (have != null)
     return {
-      title: `Flats from ${whenKept(have.made_at, f.now)}`,
+      title: `Flats from ${whenTaken(have, f.now)}`,
       line: "They fit until the camera is turned or taken out, or its filter is changed.",
       tone: "plain",
       main: take,
@@ -371,6 +381,9 @@ export function setNews(f: Facts): { id: string; words: string } | null {
   const set = f.imaging?.calibration?.set;
   if (set == null || !lately(f, set)) return null;
   const id = `${set.id} ${set.state}`;
-  if (set.state === "done") return { id, words: set.kind === "dark" ? "Darks are done" : "Flats are done" };
-  return set.state === "failed" ? { id, words: troubled(set).title } : null;
+  const what = set.kind === "dark" ? "Darks" : "Flats";
+  if (set.state === "done") return { id, words: `${what} are done` };
+  if (set.state !== "failed") return null;
+  const { title } = troubled(set);
+  return { id, words: /nothing$/.test(title) ? title : `${what}: ${title[0]!.toLowerCase()}${title.slice(1)}` };
 }
