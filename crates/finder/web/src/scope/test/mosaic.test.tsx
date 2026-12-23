@@ -93,12 +93,15 @@ async function begin(first: Recorded, plan: Body | null = null) {
     "PUT /api/imaging/plan": () => {
       const said = at.told.at(-1)!;
       kept.asked = (JSON.parse(said.slice(said.indexOf("{"))) as { items: PlanRequestItem[] }).items;
-      return (kept.plan = kept.asked.length > 0 ? planOf(kept.asked, at.now.session.time) : null);
+      const rest_at_end = kept.plan?.["state"] !== "ready" || kept.plan["rest_at_end"];
+      return (kept.plan = kept.asked.length > 0 ? planOf(kept.asked, at.now.session.time, { rest_at_end }) : null);
     },
     "PUT /api/imaging/plan/rest_at_end": () =>
       (kept.plan = { ...kept.plan, rest_at_end: at.told.at(-1)!.includes("true") }),
-    "POST /api/imaging/plan/start": () =>
-      (kept.plan = { ...kept.plan, state: "running", rest_at_end: true, current: null, ended: null }),
+    "POST /api/imaging/plan/start": () => {
+      const rest_at_end = kept.plan!["state"] === "ended" || kept.plan!["rest_at_end"];
+      return (kept.plan = { ...kept.plan, state: "running", rest_at_end, current: null, ended: null });
+    },
   };
   at = await open(first, { answer });
   return { at, kept };
@@ -467,6 +470,21 @@ describe("a mosaic that takes more than a night", () => {
     expect(at.told).toEqual([]);
     await tap("Start the night");
     await waitFor(() => expect(at.told.at(-1)).toBe('PUT /api/imaging/plan/rest_at_end {"rest_at_end":false}'));
+  });
+
+  it("still leaves it there when something about the list is changed after that", async () => {
+    const { at, kept } = await begin(evening(undefined, NEXT), left());
+    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
+    await tap(/^Tonight: /);
+    await tap("Leave it");
+    await press(row(/^Bode's Galaxy/));
+    await tap("Remove");
+    // To the console it is a new list, and after one of those the telescope puts itself away.
+    await waitFor(() => expect(kept.plan).toMatchObject({ state: "ready", rest_at_end: false }));
+    expect(screen.getByRole("button", { name: "Leave it" }).getAttribute("aria-pressed")).toBe("true");
+    await tap("Start the night");
+    await waitFor(() => expect(starts(at.told)).toEqual(["POST /api/imaging/plan/start"]));
+    expect(kept.plan).toMatchObject({ state: "running", rest_at_end: false });
   });
 
   it("is begun anew without what is done when something about the list is changed", async () => {

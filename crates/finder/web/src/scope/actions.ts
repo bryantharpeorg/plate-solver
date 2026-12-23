@@ -413,6 +413,25 @@ async function unchanged() {
   throw new ApiError("Tonight's list was just changed somewhere else. This is how it is now");
 }
 
+/** Where a list leaves the telescope when it is done. */
+export const putAway = ({ plan }: Pick<Night, "plan">) =>
+  (unfinished(plan) ? getUi().away : null) ?? plan?.rest_at_end ?? true;
+
+/**
+ * Give the console a list. After one made of what another night left it would put the telescope away again, so where
+ * that is to stay is said once more, and the last word on it counts.
+ */
+async function put(items: PlanRequestItem[]): Promise<PlanView | null> {
+  const { plan: left } = getNight();
+  let plan = await putImagingPlan(items);
+  let away = true;
+  while (plan != null && unfinished(left) && putAway({ plan: left }) !== away) {
+    away = !away;
+    plan = await putImagingPlanRestAtEnd(away);
+  }
+  return plan;
+}
+
 let toTell: PlanRequestItem[] | null = null;
 let telling: Promise<void> | null = null;
 
@@ -436,7 +455,7 @@ function tell(items: PlanRequestItem[]): Promise<void> {
         const now = toTell;
         toTell = null;
         await change(
-          () => answered("list", putImagingPlan(now)),
+          () => answered("list", put(now)),
           (answer) => {
             const plan = planOf(answer);
             told = JSON.stringify(now);
@@ -445,6 +464,7 @@ function tell(items: PlanRequestItem[]): Promise<void> {
             return { plan };
           },
         );
+        setUi({ away: null });
       }
     } finally {
       [telling, toTell] = [null, null];
@@ -507,9 +527,6 @@ export const restAtEnd = (on: boolean) =>
       (plan) => ({ plan: planOf(plan) }),
     );
   });
-
-/** Where a list leaves the telescope when it is done. */
-export const putAway = (n: Night) => (unfinished(n.plan) ? getUi().away : null) ?? n.plan?.rest_at_end ?? true;
 
 /** The console goes from target to target by itself from here on. `on`: from what each has got already. */
 async function setGoing(order: Order, on: boolean) {
