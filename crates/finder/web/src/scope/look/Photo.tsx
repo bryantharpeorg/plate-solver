@@ -2,12 +2,11 @@
 // has fully come over the Wi-Fi, so it never blinks, and on a slow link the ones in between
 // are skipped instead of queued.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { develop } from "./develop";
 
 interface Held {
   src: string;
   img: HTMLImageElement;
-  /** What goes on the page: the picture itself, or a brighter copy of it. */
+  /** What goes on the page: the picture itself, or a clearer copy of it. */
   show: HTMLElement;
   w: number;
   h: number;
@@ -18,7 +17,10 @@ const AGAIN_MS = [500, 1000, 2000, 4000, 8000];
 /** One that has not come by then is not coming, and there are newer ones to be had. */
 const GIVE_UP_MS = 10_000;
 
-function useHeld(src: string | null, finder: boolean): Held | null {
+/** Makes a clearer copy of a picture. It has to be the same function every time. */
+type Clear = (img: HTMLImageElement) => HTMLElement;
+
+function useHeld(src: string | null, clear: Clear | undefined): Held | null {
   const [held, setHeld] = useState<Held | null>(null);
   const load = useRef({ want: null as string | null, had: null as string | null, busy: false, gone: false, misses: 0 });
   useEffect(() => {
@@ -48,7 +50,7 @@ function useHeld(src: string | null, finder: boolean): Held | null {
           setHeld({
             src: next,
             img,
-            show: finder ? develop(img) : img,
+            show: clear?.(img) ?? img,
             w: img.naturalWidth || 1,
             h: img.naturalHeight || 1,
           });
@@ -64,7 +66,7 @@ function useHeld(src: string | null, finder: boolean): Held | null {
       img.src = next;
     };
     pump();
-  }, [src, finder]);
+  }, [src, clear]);
   useEffect(() => {
     const l = load.current;
     l.gone = false;
@@ -74,7 +76,7 @@ function useHeld(src: string | null, finder: boolean): Held | null {
 }
 
 /** Where to put a picture of w x h pixels: its top left corner in the window, and its scale. */
-export type Place = (w: number, h: number, src: string) => At;
+export type Place = (w: number, h: number, src: string, img: HTMLImageElement) => At;
 interface At {
   x: number;
   y: number;
@@ -91,27 +93,29 @@ export function Photo({
   alt,
   place,
   smooth,
-  finder,
+  clear,
   onSize,
 }: {
   src: string | null;
   alt: string;
   place: Place;
   smooth?: boolean;
-  /** The finder camera's own picture, whose stars need lifting to show. */
-  finder?: boolean;
+  /** For the finder camera's own picture, whose stars need lifting to show. */
+  clear?: Clear;
   onSize?: (w: number, h: number, img: HTMLImageElement, src: string) => void;
 }) {
-  const held = useHeld(src, finder === true);
+  const held = useHeld(src, clear);
   const plane = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (held == null) return;
     plane.current?.replaceChildren(held.show);
+    // A step closer begins where this picture belongs, not where the one before it was.
+    plane.current?.getBoundingClientRect();
     onSize?.(held.w, held.h, held.img, held.src);
     // Only a new picture is news; the callback is the caller's own and changes every time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held]);
-  const at = held && place(held.w, held.h, held.src);
+  const at = held && place(held.w, held.h, held.src, held.img);
   // A step closer is worth seeing. A new picture of the same size just takes the old one's place.
   const zoom = useRef({ s: 0, until: 0 });
   if (at != null && Math.abs(at.s / zoom.current.s - 1) > 0.02)
@@ -123,7 +127,7 @@ export function Photo({
       role="img"
       aria-label={alt}
       data-smooth={(smooth && zoom.current.until > performance.now()) || undefined}
-      data-star={smooth || undefined}
+      data-star={(smooth && clear == null) || undefined}
       style={at && held ? { width: held.w, height: held.h, transform: transform(at) } : { opacity: 0 }}
     />
   );

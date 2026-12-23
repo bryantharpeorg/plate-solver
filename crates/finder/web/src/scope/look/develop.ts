@@ -27,8 +27,11 @@ export function curve({ black, white }: { black: number; white: number }): Uint8
   return to;
 }
 
-/** The same picture, lifted; or itself, where a page may not read pictures' pixels. */
-export function develop(img: HTMLImageElement): HTMLElement {
+/** The same picture with other greys; or itself, where a page may not read pictures' pixels. */
+export function regrey(
+  img: HTMLImageElement,
+  to: (grey: Uint8ClampedArray, w: number, h: number) => Uint8ClampedArray,
+): HTMLElement {
   try {
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
@@ -38,13 +41,23 @@ export function develop(img: HTMLImageElement): HTMLElement {
     ctx.drawImage(img, 0, 0);
     const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const { data } = picture;
-    const counts = new Uint32Array(256);
-    for (let i = 0; i < data.length; i += 4) counts[data[i]!]! += 1;
-    const to = curve(levels(counts));
-    for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = to[data[i]!]!;
+    const grey = new Uint8ClampedArray(data.length / 4);
+    for (let i = 0; i < grey.length; i += 1) grey[i] = data[4 * i]!;
+    const greys = to(grey, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = greys[i / 4]!;
     ctx.putImageData(picture, 0, 0);
     return canvas;
   } catch {
     return img;
   }
 }
+
+/** The faint stars lifted, on a sky that stays dark. */
+export function lifted(grey: Uint8ClampedArray): Uint8ClampedArray {
+  const counts = new Uint32Array(256);
+  for (const v of grey) counts[v]! += 1;
+  const to = curve(levels(counts));
+  return grey.map((v) => to[v]!);
+}
+
+export const develop = (img: HTMLImageElement) => regrey(img, lifted);

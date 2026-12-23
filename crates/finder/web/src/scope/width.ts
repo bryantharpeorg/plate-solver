@@ -73,13 +73,13 @@ export function shownOf(star: Pick<FocusStar, "history">, own: Widths = []): Wid
   return [...theirs, ...evened([...lead, ...mine]).slice(lead.length)];
 }
 
-/** Each width evened out with the two before it. */
-export function evened(widths: Widths): Widths {
+/** Each width evened out with the two before it, or with more of them. */
+export function evened(widths: Widths, over = 3): Widths {
   const last: number[] = [];
   return widths.map((v) => {
     if (v == null) return null;
     last.push(v);
-    return middle(last.slice(-3));
+    return middle(last.slice(-over));
   });
 }
 
@@ -100,6 +100,9 @@ function unsteady(logs: number[], usual = AIR): number {
   // A few photos say little yet: the usual counts for four of them.
   return Math.max(0.02, Math.sqrt((4 * usual ** 2 + jolts.length * own ** 2) / (4 + jolts.length)));
 }
+
+/** How much these widths swing by themselves, as a share of them. By a few it can seem less than it is. */
+export const swing = (widths: Widths, over = 30) => unsteady(seen(widths).slice(-over).map(Math.log));
 
 /** How plain it has to be. Sending someone the other way for nothing costs more than being late with a "keep going". */
 const [UP, DOWN] = [3, 2];
@@ -145,18 +148,21 @@ const [NEAR, FAR] = [1.1, 1.2];
  * How far a star has come: down to its best from outside, then out again on the other side and
  * back. Once it is home it stays home until it is well outside, however its width swings.
  * A quick hand on its way back can slip past the best once more with no photo of it.
+ * Where each width comes from many stars, `air` says how much they swing: it can be far less than one star does, and
+ * then less tells.
  */
 export function course(
   shown: Widths,
   widths: Widths,
   best: number,
-): { came: boolean; past: boolean; home: boolean; again: boolean } {
+  air?: number,
+): { came: boolean; past: boolean; home: boolean; again: boolean; out: boolean } {
   // In bad air the best is a lucky one, and what is as good as it is harder to tell.
-  const air = unsteady(seen(widths).slice(-30).map(Math.log));
-  const worse = 1.5 * Math.max(0, air - 0.045);
-  const [near, far] = [best * (NEAR + worse), best * (FAR + 1.3 * worse)];
+  const own = air ?? swing(widths);
+  const worse = 1.5 * Math.max(air == null ? 0 : -0.03, own - 0.045);
+  const [near, far] = [best * (NEAR + worse), best * (FAR + (worse < 0 ? 2.4 : 1.3) * worse)];
   // Fallen by this much it was turned back, and grown by this much from there it is on its way out again.
-  const [fallen, grown] = [0.95 - 1.2 * air, 1.06 + 2 * air];
+  const [fallen, grown] = [0.95 - 1.2 * own, 1.06 + 2 * own];
   let [legs, high, low, again] = [0, 0, null as number | null, false];
   for (const v of seen(shown)) {
     if (legs === 4) legs = v >= far ? 3 : 4;
@@ -170,5 +176,5 @@ export function course(
       if (v > grown * low) [high, low, again] = [v, null, true];
     }
   }
-  return { came: legs >= 2, past: legs === 3, home: legs === 4, again };
+  return { came: legs >= 2, past: legs === 3, home: legs === 4, again, out: (seen(shown).at(-1) ?? 0) >= far };
 }

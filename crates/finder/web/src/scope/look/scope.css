@@ -505,6 +505,7 @@ figure {
   height: 1px;
   background: currentColor;
   opacity: 0.3;
+  pointer-events: none;
 }
 .steps li button {
   height: 48px;
@@ -520,6 +521,11 @@ figure {
 .steps li[data-here] button {
   color: var(--on-sky);
   font-weight: 660;
+}
+/* The dots take some of the last word's room, and it is a short one: a finger finds it from further left. */
+.steps li:last-child button {
+  margin-left: -16px;
+  padding-left: 16px;
 }
 .dots {
   width: 48px;
