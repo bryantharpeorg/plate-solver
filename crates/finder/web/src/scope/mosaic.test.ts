@@ -18,7 +18,18 @@ import {
   tapped,
   type Grid,
 } from "./mosaic";
-import { asking, expected, listOf, nameOf, nightView, share, stepped, tonightsRows, unfinished } from "./several";
+import {
+  asking,
+  expected,
+  listOf,
+  nameOf,
+  nightView,
+  places,
+  share,
+  stepped,
+  tonightsRows,
+  unfinished,
+} from "./several";
 import { SIGHTS } from "./sky/sights";
 
 const MIN = 60;
@@ -245,6 +256,20 @@ describe("a mosaic on tonight's list", () => {
     expect(asked).toMatchObject({ each: 30 * MIN, seconds: lasts(M42, 30 * MIN) });
     expect(stepped(asked!, true, T + 7 * H)).toBe(40 * MIN);
     expect(stepped(asked!, false, T + 7 * H)).toBe(25 * MIN);
+  });
+
+  it("is as many of the night's twenty as it has panels", () => {
+    const big: Grid = { around: "M31", columns: 4, rows: 3, less: { 1: "out", 2: "done" }, step: 19 };
+    const night = (grids: Grid[]) =>
+      nightView(
+        grids.map((grid) => ({ id: `${grid.around} mosaic`, grid, start: T, end: T + H, seconds: H, asked: H })),
+        { away: true, sunset: null },
+      );
+    expect(places([{ grid: M42 }, { grid: big }, {}])).toBe(20);
+    expect(night([M42, big]).main).toBeDefined();
+    const over = night([M42, big, { ...M42, around: "M81", columns: 1, rows: 2 }]);
+    expect(over.line).toBe("There is room for 20 on one night's list, and every panel is one. Take 1 off.");
+    expect(over.main).toBeUndefined();
   });
 
   it("says how many of its panels there is time for tonight", () => {

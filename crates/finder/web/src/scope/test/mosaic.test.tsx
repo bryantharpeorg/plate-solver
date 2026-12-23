@@ -265,6 +265,29 @@ describe("a mosaic on tonight's list", () => {
     );
   });
 
+  it("says how many are too many for as long as they are, and tells the console once they fit", async () => {
+    const mosaic = { columns: 5, rows: 2, step_arcmin: 19 };
+    const full = [
+      { target: "M42", keep_subs: true, duration_s: 1200, mosaic: { columns: 3, rows: 3, step_arcmin: 19 } },
+      { target: "M31", keep_subs: true, duration_s: 600, mosaic },
+      { target: "M81", keep_subs: true, duration_s: H },
+    ] as PlanRequestItem[];
+    const { at, kept } = await begin(evening(), planOf(full, T));
+    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M31 mosaic and 1 more/)).toBeTruthy());
+    await tap(/^Tonight: /);
+    await tap(/^Add another/);
+    await press(row(/^Pleiades/));
+    await tap("Plan 4 targets");
+    expect(line()).toBe("There is room for 20 on one night's list, and every panel is one. Take 1 off.");
+    expect(screen.queryByRole("button", { name: /^Start (the night|anyway)/ })).toBeNull();
+    await later(100);
+    expect(at.told).toEqual([]);
+    await press(row(/^Andromeda Galaxy/));
+    await tap("Remove");
+    await waitFor(() => expect(kept.asked.map((i) => i.target).sort()).toEqual(["M42", "M45", "M81"]));
+    expect(button("Start the night")).toBeTruthy();
+  });
+
   it("is shown the same on another phone, made there or in the chat", async () => {
     const { kept } = await planned();
     const plan = structuredClone(kept.plan);

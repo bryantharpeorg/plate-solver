@@ -12,7 +12,7 @@ import { Step } from "../parts/Pick";
 import { across, Hours, NowDot } from "../parts/scale";
 import { gridFor, longer, MOST_PANELS, panels, partOf, sized, stepOf, tapped, type Grid } from "../mosaic";
 import { visit, type Place } from "../place";
-import { mosaicId, share, type Turn, type Want, type Wanted } from "../several";
+import { mosaicId, places, share, type Turn, type Want, type Wanted } from "../several";
 import type { Sight } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { apart, clock, count, span } from "../words";
@@ -23,8 +23,7 @@ import { windows } from "./Night";
 const floor = (box: Box) => (box.wide ? 18 : 8);
 
 /** How many panels there is room for on the list beside what else is on it. */
-const room = (list: Wanted[], id: string) =>
-  MOST_PANELS - list.reduce((sum, w) => (w.id === id ? sum : sum + (w.grid != null ? panels(w.grid) : 1)), 0);
+const room = (list: Wanted[], id: string) => MOST_PANELS - places(list.filter((w) => w.id !== id));
 
 /** A target's mosaic as it stands: on tonight's list, being put together, or the way the page would begin it. */
 export function mosaicOf(n: Night, ui: Ui, sight: Sight): (Wanted & { grid: Grid }) | null {

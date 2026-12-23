@@ -12,6 +12,7 @@ import {
   lasts,
   LEAST_S,
   longer,
+  MOST_PANELS,
   MOST_S,
   panels,
   placeOf,
@@ -293,6 +294,10 @@ export function panelsOf(t: Pick<Turn, "grid" | "fit">): string {
   return t.fit != null && t.fit < all ? `${t.fit} of ${count(all, "panel")}${left}` : `${count(all, "panel")}${left}`;
 }
 
+/** How many of a night's places this list takes: every panel of a mosaic is one. */
+export const places = (list: Pick<Wanted, "grid">[]) =>
+  list.reduce((sum, { grid }) => sum + (grid != null ? panels(grid) : 1), 0);
+
 /** A few names, and how many more there are. */
 export const few = (names: string[], most = 2) =>
   `${names.slice(0, most).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
@@ -344,6 +349,16 @@ export function nightView(
   const several = turns.length > 1;
   const end = Math.max(0, ...turns.map((t) => t.end ?? 0));
   const title = `${several ? count(turns.length, "target") : turns[0]!.id}${end > 0 ? `, until ${clock(end)}` : ""}`;
+  const over = places(turns) - MOST_PANELS;
+  if (over > 0) {
+    const each = turns.some((t) => t.grid != null) ? ", and every panel is one" : "";
+    return {
+      title,
+      line: `There is room for ${MOST_PANELS} on one night's list${each}. Take ${over} off.`,
+      tone: "warn",
+      more: [],
+    };
+  }
   if (late)
     return {
       title,

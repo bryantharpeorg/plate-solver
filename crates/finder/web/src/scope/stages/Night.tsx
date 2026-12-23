@@ -22,6 +22,7 @@ import { focused } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
+import { MOST_PANELS } from "../mosaic";
 import { printOf } from "../parts/album";
 import { Portrait, Thumb } from "../parts/Chart";
 import { stretch } from "../parts/hill";
@@ -36,6 +37,7 @@ import {
   lasting,
   nightView,
   panelsOf,
+  places,
   share,
   stepped,
   sunk,
@@ -134,7 +136,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (
       <>
-        {ui.several != null && <Telling items={items} />}
+        {ui.several != null && places(list) <= MOST_PANELS && <Telling items={items} />}
         <div className="list">
           {shown.map((t, i) => (
             <Slot
