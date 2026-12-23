@@ -13,8 +13,8 @@ export interface Turned {
   picture: number | null;
   /** One width for each picture, and nothing for one that shows no soft star. In the finder camera's pixels. */
   soft: Widths;
-  /** Which of those are a guess, because the star hardly shows. */
-  guess: boolean[];
+  /** How bright each of those was, in greys above the sky. */
+  light: number[];
   /** Every width so far, whoever read it. */
   all: number[];
   /** The best of the console's own, each the middle of three frames. */
@@ -35,7 +35,7 @@ export const UNTURNED: Turned = {
   frames: 0,
   picture: null,
   soft: [],
-  guess: [],
+  light: [],
   all: [],
   best: Infinity,
   there: false,
@@ -86,7 +86,7 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
   return { ...turned, there: comesTo(turned, cadence_ms) === "there" };
 }
 
-/** Fainter than this, in greys above the sky, a star's width is a guess. */
+/** Fainter than this, in greys above the sky, a star hardly shows. */
 const FAINT = 3;
 
 /**
@@ -111,7 +111,7 @@ export function byPicture(
     ...was,
     picture,
     soft: [...was.soft.slice(from), width],
-    guess: [...was.guess.slice(from), light < FAINT],
+    light: [...was.light.slice(from), light],
     all: measures || was.glare > 0 || width == null ? was.all : longer(was.all, [width]),
     counts: [...was.counts.slice(-2), stars],
     blind: dim && stars < 3 ? was.blind + 1 : 0,
@@ -182,21 +182,25 @@ export const isFarOut = (f: Parameters<typeof matches>[0], soft: Widths, run: Ru
   softest(soft) != null && measured(run) == null && !matches(f, run);
 
 /**
- * How much has to change, as a share of it, and twice as much where it is a guess. Left alone the stars read up to a
- * tenth wider or narrower from one picture to the next, and to send someone the other way for nothing costs more than
- * to be late with a "keep going".
+ * How much has to change, as a share of it. Left alone the stars read up to a tenth wider or narrower from one picture
+ * to the next, and to send someone the other way for nothing costs more than to be late with a "keep going".
  */
 const [LESS, MORE] = [0.15, 0.2];
+/**
+ * This many greys above the sky a star's width is as sure as it gets. A fainter one has to change more, but not so much
+ * more that one that grows, and gets fainter by it, is lost before the page has said a word.
+ */
+const SURE = 6;
 
 /** Which way the pictures say it goes, and how many of them ago that was. They are far apart, so two have to do. */
-export function between(soft: Widths, guess: boolean[] = []): { way: Way | null; ago: number } {
-  let [way, at, from] = [null as Way | null, 0, 0];
+export function between(soft: Widths, light: number[] = []): { way: Way | null; ago: number } {
+  let [way, at] = [null as Way | null, soft.findIndex((v) => v != null)];
   soft.forEach((v, i) => {
     if (v == null) return;
-    from ||= v;
-    const by = Math.log(v / from) / (guess[i] ? 2 : 1);
+    const fainter = Math.min(light[at] ?? SURE, light[i] ?? SURE);
+    const by = Math.log(v / soft[at]!) * Math.min(1, Math.max(0.6, fainter / SURE));
     if (by > -LESS && by < MORE) return;
-    [way, at, from] = [v < from ? "smaller" : "bigger", i, v];
+    [way, at] = [by < 0 ? "smaller" : "bigger", i];
   });
   return { way, ago: soft.length - 1 - at };
 }

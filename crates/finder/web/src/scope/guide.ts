@@ -940,7 +940,7 @@ export function finderFocusView(
 
 /** The finder's stars are too soft for the console to measure, or too few. The pictures still say which way is better. */
 function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
-  const { soft, guess, picture, counts } = f.finderTurned ?? UNTURNED;
+  const { soft, light, picture, counts } = f.finderTurned ?? UNTURNED;
   const width = softest(soft);
   const say = (title: string, line: string, tone: View["tone"] = "plain"): View => ({
     title,
@@ -959,7 +959,7 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
     if (before != null) return say("Star lost", "Turn back a little, or point at a bright star again.", "warn");
     return say("Point at a bright star", "Then turn the finder's focuser until a pale spot shows here.");
   }
-  const { way: going, ago } = between(soft, guess);
+  const { way: going, ago } = between(soft, light);
   if (going === "smaller" && ago < 3)
     return say(
       "Keep going",

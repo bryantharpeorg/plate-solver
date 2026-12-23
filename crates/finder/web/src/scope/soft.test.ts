@@ -383,13 +383,17 @@ it("sends nobody the other way for a star that only reads a little wider", () =>
   expect(between([70, 65, 59])).toEqual({ way: "smaller", ago: 0 });
 });
 
-it("wants to see twice as much of a star that hardly shows", () => {
-  const line = (widths: number[], light: number) =>
-    widths.reduce((was, v, i) => byPicture(was, i, v, 0, false, light), UNTURNED);
-  const way = ({ soft, guess }: Turned) => between(soft, guess).way;
-  expect([way(line([100, 125], 2)), way(line([100, 125], 8))]).toEqual([null, "bigger"]);
-  expect([way(line([125, 100], 2)), way(line([125, 100], 8))]).toEqual([null, "smaller"]);
-  expect(way(line([100, 125, 155], 2))).toBe("bigger");
+it("wants to see more of a change the fainter the star is, in either of the two pictures", () => {
+  const way = (...pictures: [width: number, light: number][]) => {
+    const { soft, light } = pictures.reduce((was, [v, l], i) => byPicture(was, i, v, 0, false, l), UNTURNED);
+    return between(soft, light).way;
+  };
+  expect([way([100, 8], [125, 8]), way([125, 8], [100, 8])]).toEqual(["bigger", "smaller"]);
+  expect([way([100, 4.5], [125, 4.5]), way([100, 4.5], [135, 4.5])]).toEqual([null, "bigger"]);
+  expect([way([100, 2], [135, 2]), way([100, 2], [155, 2])]).toEqual([null, "bigger"]);
+  expect([way([125, 2], [100, 8]), way([125, 8], [100, 2])]).toEqual([null, null]);
+  // Turned the wrong way a star gets fainter as it grows. The page has to say so before there is none.
+  expect(way([90, 4.5], [105, 3.2], [128, 2.1])).toBe("bigger");
 });
 
 it("tells no way from before the star was lost: it is found again by turning back", () => {
