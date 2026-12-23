@@ -3,7 +3,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalibrationMaster, CalibrationSet, ImagingCalibration } from "../../api";
-import { button, fresh, headline, night, open, press, tap, type Body, type Name, type Recorded } from "./page";
+import { button, fresh, headline, later, night, open, press, tap, type Body, type Name, type Recorded } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -46,6 +46,15 @@ const here = () => document.querySelector(".steps [data-here]")?.textContent;
 const offered = () => [...document.querySelectorAll(".act button, .others button")].map((b) => b.textContent);
 /** Ask the console again at once, as a phone does that is taken out of a pocket. */
 const look = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+const stopped: CalibrationSet = {
+  id: `dark-${stamp(T - 600)}`,
+  kind: "dark",
+  state: "stopped",
+  wanted: 20,
+  taken: 0,
+  exposure_ms: 1000,
+};
 
 interface Begin {
   name?: Name;
@@ -210,6 +219,18 @@ describe("taking darks", () => {
     expect(here()).toBe("Darks");
   });
 
+  it("doesn't take the console's own settings for somebody's, opened in the middle of them", async () => {
+    // It begins with a few of the shortest there are.
+    const set: CalibrationSet = { ...stopped, id: `dark-${stamp(T - 5)}`, state: "offset", exposure_ms: 3000 };
+    const edit = (n: Recorded) => {
+      Object.assign(n.imaging["settings"] as Body, { exposure_ms: 0.032 });
+      // M42 has to be up, wherever these tests run.
+      n.session.time = night("focused").session.time;
+    };
+    await begin({ place: "#choose/M42", set, edit });
+    await waitFor(() => expect(button(/^Each photo/).textContent).toBe("Each photo3 s, gain 120"));
+  });
+
   it("says that light gets in, and takes them all the same when told to", async () => {
     const { step, orders } = await begin();
     await tap("Take darks");
@@ -271,6 +292,21 @@ describe("giving darks up", () => {
     expect(orders().at(-2)).toMatch(/^DELETE \/api\/imaging\/calibration\/dark-/);
   });
 
+  it("sends the next order only when the camera is free", async () => {
+    const { at, kept, step, orders } = await begin();
+    await tap("Take darks");
+    await step({ state: "frames", taken: 5 });
+    // It is in the middle of a photo, and says so.
+    at.answer[`DELETE /api/imaging/calibration/${kept.set!.id}`] = () => kept;
+    await tap("Focus");
+    await tap("Focus again");
+    await tap("Focus the camera");
+    await later(300);
+    expect(orders().at(-1)).toMatch(/^DELETE/);
+    await step({ state: "stopped" });
+    await waitFor(() => expect(orders().at(-1)).toMatch(/^POST \/api\/imaging\/focus/));
+  });
+
   it("puts the question away when they end by themselves", async () => {
     const { step } = await begin();
     await tap("Take darks");
@@ -327,6 +363,11 @@ describe("taking flats", () => {
     await press(away()!);
     await tap("Drop these flats");
     expect(orders()).toHaveLength(1);
+    // On the laptop somebody has covered it and goes on with them.
+    await step({ state: "flat_darks", darks_taken: 0 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await step({ state: "needs_darks", darks_taken: undefined });
+    await tap("Drop these flats");
     await tap("Drop them");
     await waitFor(() => expect(headline()).toBe("No flats yet"));
     expect(orders().at(-1)).toMatch(/^DELETE \/api\/imaging\/calibration\/flat-/);
@@ -374,6 +415,20 @@ describe("darks and flats there are", () => {
     expect(headline()).toBe("Darks from Sunday");
     expect(line()).toBe("For 1 s photos at gain 120 and −10 °C.");
     expect(screen.queryByText("The camera's last photo")).toBeNull();
+  });
+
+  it("still knows them when the focusing was begun on this page", async () => {
+    const { at } = await begin({ place: "#focus", masters: [master("dark"), master("flat")] });
+    at.answer["POST /api/imaging/focus"] = () => {
+      at.now.imaging["focus"] = { unit: "px", aid: { state: "finding", check: false, since: T, readings: 0 } };
+      Object.assign(at.now.imaging["settings"] as Body, { exposure_ms: 500 });
+      return at.now.imaging;
+    };
+    await tap("Focus again");
+    await waitFor(() => expect(at.told.at(-1)).toMatch(/^POST \/api\/imaging\/focus/));
+    await tap("More");
+    await tap(/^Darks and flats/);
+    expect(headline()).toBe("Darks from Sunday");
   });
 
   it("are taken for the length of the last photos, and the camera is set back", async () => {
@@ -456,6 +511,31 @@ describe("where darks belong in a night", () => {
     await tap("Focus");
     expect(headline()).toBe("In focus");
     expect(screen.queryByText("The camera's last photo")).toBeNull();
+  });
+
+  it("take the place of the star that was focused before them", async () => {
+    const { at, step } = await begin({ name: "star", place: "" });
+    await waitFor(() => expect(screen.getByText("One star, close up, live")).toBeTruthy());
+    const { aid } = at.now.imaging["focus"] as { aid: Body };
+    const frame = at.now.imaging["frame"] as Body & { id: number };
+    Object.assign(aid, { state: "ended", field: { state: "done" }, star: undefined });
+    at.now.imaging["frame"] = { ...frame, id: frame.id + 1 };
+    await look();
+    await waitFor(() => expect(screen.getByText("One star, close up")).toBeTruthy());
+    at.now.imaging["frame"] = { ...frame, id: frame.id + 22, purpose: "dark", preview: "/api/imaging/frames/27/p" };
+    await step({ ...stopped, id: `dark-${stamp(T)}`, state: "done", taken: 20 });
+    await waitFor(() => expect(screen.queryByText("One star, close up")).toBeNull());
+  });
+
+  it("say nothing of themselves while a photograph is under way", async () => {
+    const set: CalibrationSet = { ...stopped, id: `flat-${stamp(T - 600)}`, kind: "flat", state: "needs_darks" };
+    const { at } = await begin({ name: "runStacking", place: "", set });
+    await waitFor(() => expect(here()).toBe("Shoot"));
+    expect(away()).toBeNull();
+    at.now.imaging["run"] = null;
+    at.now.imaging["stack"] = undefined;
+    await look();
+    await waitFor(() => expect(headline()).toBe("Now cover the telescope"));
   });
 
   it("have no place on an eyepiece night", async () => {

@@ -58,6 +58,7 @@ import { darkFor, flatFor, lastLength, PHOTOS, type Side } from "./darks";
 import { rememberDone } from "./finished";
 import {
   focusing,
+  halfDone,
   holding,
   LONGEST_S,
   moving,
@@ -1086,7 +1087,7 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
       yes: "Drop them",
       no: "Keep them",
       go: () => run("set.stop", async () => void (await change(() => deleteCalibration(set.id), calibration))),
-      open: (n) => n.imaging?.calibration?.set?.id === set.id,
+      open: (n) => halfDone(n)?.id === set.id,
     });
   },
   "flats.remove": () => remove("flat"),
