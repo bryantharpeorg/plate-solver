@@ -196,10 +196,12 @@ export const isFarOut = (f: Parameters<typeof matches>[0], soft: Widths, run: Ru
  */
 const [LESS, MORE] = [0.15, 0.2];
 /**
- * This many greys above the sky a star's width is as sure as it gets. A fainter one has to change more, but not so much
- * more that one that grows, and gets fainter by it, is lost before the page has said a word.
+ * This many greys above the sky a star's width is as sure as most. A fainter one has to change more, but not so much
+ * more that one that grows, and gets fainter by it, is lost before the page has said a word. A very bright one hardly
+ * wavers, so two thirds of it will do; and where it is blown out it reads too wide, and changes less than it should.
  */
 const SURE = 6;
+const counts = (light: number) => (light < SURE ? Math.max(0.6, light / SURE) : Math.min(1.5, 1 + (light - SURE) / 48));
 
 /** Which way the pictures say it goes, and how many of them ago that was. They are far apart, so two have to do. */
 export function between(soft: Widths, light: number[] = []): { way: Way | null; ago: number } {
@@ -207,7 +209,7 @@ export function between(soft: Widths, light: number[] = []): { way: Way | null; 
   soft.forEach((v, i) => {
     if (v == null) return;
     const fainter = Math.min(light[at] ?? SURE, light[i] ?? SURE);
-    const by = Math.log(v / soft[at]!) * Math.min(1, Math.max(0.6, fainter / SURE));
+    const by = Math.log(v / soft[at]!) * counts(fainter);
     if (by > -LESS && by < MORE) return;
     [way, at] = [by < 0 ? "smaller" : "bigger", i];
   });

@@ -419,7 +419,7 @@ it("sends nobody the other way for a star that only reads a little wider", () =>
   expect(between([70, 65, 59])).toEqual({ way: "smaller", ago: 0 });
 });
 
-it("wants to see more of a change the fainter the star is, in either of the two pictures", () => {
+it("wants to see more of a change the fainter the star is in either picture, and less where it is very bright", () => {
   const way = (...pictures: [width: number, light: number][]) => {
     const { soft, light } = pictures.reduce((was, [v, l], i) => byPicture(was, i, v, 0, false, l), UNTURNED);
     return between(soft, light).way;
@@ -428,6 +428,8 @@ it("wants to see more of a change the fainter the star is, in either of the two 
   expect([way([100, 4.5], [125, 4.5]), way([100, 4.5], [135, 4.5])]).toEqual([null, "bigger"]);
   expect([way([100, 2], [135, 2]), way([100, 2], [155, 2])]).toEqual([null, "bigger"]);
   expect([way([125, 2], [100, 8]), way([125, 8], [100, 2])]).toEqual([null, null]);
+  expect([way([110, 6], [126, 6]), way([110, 200], [126, 200])]).toEqual([null, "bigger"]);
+  expect([way([110, 200], [120, 200]), way([110, 200], [98, 200])]).toEqual([null, "smaller"]);
   // Turned the wrong way a star gets fainter as it grows. The page has to say so before there is none.
   expect(way([90, 4.5], [105, 3.2], [128, 2.1])).toBe("bigger");
 });
