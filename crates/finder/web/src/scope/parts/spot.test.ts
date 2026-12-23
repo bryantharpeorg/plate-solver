@@ -174,6 +174,16 @@ describe("the picture that is shown", () => {
     for (const { x, y } of beside) expect(shown[y * W + x]).toBeLessThan(40);
   });
 
+  it("has no grain and no stripes in a star that is hardly there", () => {
+    const grey = sky([fading(300, 230, 60, 2)]);
+    const level = even(grey, W, H);
+    const shown = clearly(level, pick(spots(level, grey), null));
+    const inside = Array.from({ length: 40 * 40 }, (_, i) => (210 + Math.floor(i / 40)) * W + 280 + (i % 40));
+    const steps = inside.map((p) => Math.abs(shown[p - 1]! + shown[p + 1]! - 2 * shown[p]!));
+    expect(Math.min(...inside.map((p) => shown[p]!))).toBeGreaterThan(60);
+    expect(steps.reduce((a, b) => a + b, 0) / steps.length).toBeLessThan(1);
+  });
+
   it("is dark, and not a snow of grain, where no star is found", () => {
     const grey = sky([]);
     const shown = clearly(even(grey, W, H), null);

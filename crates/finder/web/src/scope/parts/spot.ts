@@ -59,12 +59,30 @@ function sky(grey: ArrayLike<number>, w: number, h: number): [Float32Array, Floa
   return [spread(rows, h), spread(columns, w)];
 }
 
-export function even(grey: ArrayLike<number>, w: number, h: number): Even {
-  const [rows, columns] = sky(grey, w, h);
-  // The sum of all there is above and to the left of each pixel: any square is four of them.
+/** The mean of any square, from the sum of all there is above and to the left of each pixel: it is four of them. */
+function squares(light: Float64Array, w: number, h: number): Even["mean"] {
   const s = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y += 1) {
     let row = 0;
+    for (let x = 0; x < w; x += 1) {
+      row += light[y * w + x]!;
+      s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1]! + row;
+    }
+  }
+  return (x, y, r) => {
+    const x0 = x > r ? x - r : 0;
+    const x1 = x + r < w ? x + r + 1 : w;
+    const y0 = y > r ? y - r : 0;
+    const y1 = y + r < h ? y + r + 1 : h;
+    const [top, foot] = [y0 * (w + 1), y1 * (w + 1)];
+    return (s[foot + x1]! - s[top + x1]! - s[foot + x0]! + s[top + x0]!) / ((x1 - x0) * (y1 - y0));
+  };
+}
+
+export function even(grey: ArrayLike<number>, w: number, h: number): Even {
+  const [rows, columns] = sky(grey, w, h);
+  const light = new Float64Array(w * h);
+  for (let y = 0; y < h; y += 1)
     for (let x = 0; x < w; x += 1) {
       const p = y * w + x;
       let v = grey[p]!;
@@ -74,19 +92,9 @@ export function even(grey: ArrayLike<number>, w: number, h: number): Even {
           v,
           Math.max(grey[p - 1]!, grey[p + 1]!, grey[p - w]!, grey[p + w]!, grey[p - w - 1]!, grey[p + w + 1]!),
         );
-      row += v - rows[y]! - columns[x]!;
-      s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1]! + row;
+      light[p] = v - rows[y]! - columns[x]!;
     }
-  }
-  const mean = (x: number, y: number, r: number) => {
-    const x0 = x > r ? x - r : 0;
-    const x1 = x + r < w ? x + r + 1 : w;
-    const y0 = y > r ? y - r : 0;
-    const y1 = y + r < h ? y + r + 1 : h;
-    const [top, foot] = [y0 * (w + 1), y1 * (w + 1)];
-    return (s[foot + x1]! - s[top + x1]! - s[foot + x0]! + s[top + x0]!) / ((x1 - x0) * (y1 - y0));
-  };
-  return { w, h, mean };
+  return { w, h, mean: squares(light, w, h) };
 }
 
 /** Half the side of the squares it looks with, from a spot of a few pixels to one that fills half the picture. */
@@ -250,17 +258,15 @@ export function pick(all: Spot[], last: Spot | null): Spot | null {
  */
 export function clearly({ w, h, mean }: Even, star: Spot | null): Uint8ClampedArray<ArrayBuffer> {
   // The thinner its light, the more of it is grain.
-  const r = star != null ? Math.min(12, Math.round(star.width / (4 + 1.5 * Math.sqrt(star.light)))) : 3;
-  const k = r >> 1;
+  const r = star != null ? Math.min(15, Math.round(star.width / (3.3 + 1.25 * Math.sqrt(star.light)))) : 3;
+  // Twice, because once would press the corners of its squares into everything.
+  const once = new Float64Array(w * h);
+  for (let i = 0; i < once.length; i += 1) once[i] = mean(i % w, Math.floor(i / w), r);
+  const twice = squares(once, w, h);
   // With no star to go by, something a few greys above the sky should just show.
   const [black, white] = star != null ? [0.22 * star.light, 1.05 * star.light] : [1, 14];
-  const to = new Uint8ClampedArray(w * h);
-  for (let y = 0; y < h; y += 1)
-    for (let x = 0; x < w; x += 1) {
-      // Four squares a little apart: one alone would press its own corners into everything.
-      const light = (mean(x - k, y - k, r) + mean(x + k, y - k, r) + mean(x - k, y + k, r) + mean(x + k, y + k, r)) / 4;
-      const share = (light - black) / (white - black);
-      to[y * w + x] = share > 0 ? 235 * Math.min(1, share) ** 0.8 : 0;
-    }
-  return to;
+  return Uint8ClampedArray.from(once, (_, i) => {
+    const share = (twice(i % w, Math.floor(i / w), r) - black) / (white - black);
+    return share > 0 ? 235 * Math.min(1, share) ** 0.8 : 0;
+  });
 }
