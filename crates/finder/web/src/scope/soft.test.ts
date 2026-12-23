@@ -404,6 +404,9 @@ describe("the words", () => {
     const again = lost(...sharp, ...wide, 9, 7, 5.5, 4.4, 3.4, 7.5);
     expect(again.says(0, 100)).toMatchObject({ title: "Keep going", line: "Slowly, back to 3.0 px." });
     expect(again.says(4, 100).title).toBe("Turn back again");
+    // Whoever has just been told to turn is not told to once more in other words.
+    const told = lost(...sharp, ...past, 6, 6.6, 7.2, 8, 8.8, 9.6, 10.5, 17);
+    for (const i of [0, 4]) expect(told.says(i, 100).title).toBe("Turn the other way");
   });
 
   it("do not call it in focus again once a picture has shown it far out", () => {
@@ -415,6 +418,17 @@ describe("the words", () => {
     // Then it is too faint to show at all.
     for (const i of [5, 6]) [says(i, 90), shows(null)];
     expect(says(7, 90).title).toBe("Star lost");
+  });
+
+  it("leave it in focus when a cloud comes, though a sharp star that is blown out looks wide in the pictures", () => {
+    const { says, shows } = lost(...home);
+    expect(says(1, 100).title).toBe("In focus");
+    shows(11.5, true);
+    for (const i of [2, 4, 6]) expect(says(i, 90).title).toBe("In focus");
+    shows(null);
+    expect(says(9, 90).title).toBe("In focus");
+    shows(null);
+    expect(says(14, 90).title).toBe("In focus");
   });
 
   it("do not say it comes in because it was wider still before it was sharp", () => {

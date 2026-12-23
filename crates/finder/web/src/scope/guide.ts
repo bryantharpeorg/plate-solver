@@ -17,7 +17,7 @@ import {
   type StatusView,
 } from "../api";
 import { nameOf } from "./several";
-import { bestOf, between, isFarOut, matches, settling, softest, UNTURNED, widthNow, type Turned } from "./soft";
+import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
 import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
 
@@ -908,7 +908,7 @@ export function finderFocusView(
         : aid.found
           ? "there"
           : { better: "smaller", worse: "bigger" }[aid.trend ?? ""];
-  if (so === "there" && !isFarOut(f, turned.soft, aid))
+  if (so === "there")
     return { title: "In focus", line: "Lock the finder's focuser.", tone: "good", main: done, more: [] };
   if (f.relit != null)
     return {
@@ -951,7 +951,7 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
     const before = soft.filter((v) => v != null).at(-1);
     // One that was small and getting smaller has not gone: it is sharp now. But where the console has measured it, it
     // would do so still.
-    const small = going === "smaller" && before != null && before < 15;
+    const small = going === "smaller" && before != null && before < SMALL;
     if (own === 0 && going !== "bigger" && (small || Math.max(...counts) > 2))
       return say("Point at more stars", "They are nearly sharp here, but too few to measure.");
     if (own > 0 || before != null)

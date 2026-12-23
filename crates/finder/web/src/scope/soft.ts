@@ -31,7 +31,7 @@ export interface Turned {
   so: So;
   /** Every width since it was last told to turn, or since it has done so. */
   told: number[];
-  /** How wide a picture has shown them since the console last measured any. It may yet turn out to have lost them. */
+  /** How wide a picture has shown them since the console last measured any, if too wide for it. It may have lost them. */
   late: number | null;
   /** How many stars the console found at the time of each of the last three pictures, if that showed no soft one. */
   counts: number[];
@@ -132,6 +132,8 @@ export function byConsole(was: Turned, aid: FinderFocus, again = false): Turned 
 
 /** Fainter than this, in greys above the sky, a star hardly shows. */
 const FAINT = 3;
+/** Up to here a picture says little of how wide a star is: a sharp one that is blown out looks 11 px wide, and one of 10 looks 12. */
+export const SMALL = 15;
 
 /**
  * One picture more, and how many stars the console finds. While it measures them itself, or could, the line needs no
@@ -158,7 +160,7 @@ export function byPicture(
     picture,
     soft: [...was.soft.slice(from), width],
     light: [...was.light.slice(from), light],
-    late: was.glare > 0 ? null : (width ?? was.late),
+    late: was.glare > 0 ? null : width != null && width > SMALL ? width : was.late,
     counts: [...was.counts.slice(-2), width == null ? stars : 0],
     blind: dim && stars < 3 ? was.blind + 1 : 0,
   };
@@ -257,10 +259,6 @@ function follows(was: So, told: number[], air: number): Pick<Turned, "so" | "tol
 
 /** How wide the last pictures show them. One picture without a star says nothing yet. */
 export const softest = (soft: Widths): number | null => seen(soft.slice(-2)).at(-1) ?? null;
-
-/** Too far out for the console, which can neither measure the stars nor match them, while a picture shows how wide they are. */
-export const isFarOut = (f: Parameters<typeof matches>[0], soft: Widths, run: Run) =>
-  softest(soft) != null && measured(run) == null && !matches(f, run);
 
 /**
  * How much has to change, as a share of it. Left alone the stars read up to a tenth wider or narrower from one picture
