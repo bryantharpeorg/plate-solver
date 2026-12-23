@@ -412,6 +412,7 @@ const onIt = (plan: Body, at = T) =>
     const item = (plan["items"] as Body[])[(plan["current"] as { item: number }).item]!;
     const target = { ...(n.session["target"] as Body), id: item["name"], messier: null, common_names: [] };
     n.session["target"] = target;
+    (n.imaging["settings"] as Body)["exposure_ms"] = 30_000;
     Object.assign(n.imaging["run"] as Body, {
       by: "plan",
       target: { id: item["name"], name: item["name"] },
@@ -465,14 +466,20 @@ describe("following a mosaic", () => {
     expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
   });
 
-  it("gives a panel no time that has no photos, however long it has been at it", async () => {
+  it("says of a panel that had cloud what its photos add up to, not the time that went by", async () => {
     const plan = under(2);
     const { item } = plan["current"] as { item: number };
-    Object.assign((plan["items"] as Body[])[item]!, { stacked_s: 600, stacked_subs: 0 });
+    const items = plan["items"] as Body[];
+    Object.assign(items[item]!, { stacked_s: 600, stacked_subs: 0 });
+    // Ten of forty.
+    Object.assign(
+      items.find((i) => (i["panel"] as Body)["number"] === 9)!,
+      { stacked_subs: 10 },
+    );
     await begin(onIt(plan), plan);
     await tap("Show all panels");
     const said = within(screen.getByRole("group", { name: "Panels" })).getAllByText(/./);
-    expect(said.map((s) => s.textContent)).toEqual(["20 min", "20 min"]);
+    expect(said.map((s) => s.textContent)).toEqual(["20 min", "5 min"]);
   });
 
   it("asks the console where it is when the page has never heard of its target", async () => {

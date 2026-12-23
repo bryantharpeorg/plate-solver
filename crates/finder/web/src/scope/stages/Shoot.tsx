@@ -168,6 +168,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   if (mosaic != null && sight == null) meet(mosaic.name);
   if (at == null || mosaic == null || sight == null) return slots;
   const all = followed(at.plan, at.mosaic);
+  const exposure = (n.imaging?.settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
   const photo = stackUrl(n) ?? n.imaging?.frame?.preview;
@@ -197,7 +198,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
                 box={box}
                 floor={highest(edge, box)}
                 beside={alone ? undefined : [x, y]}
-                square={(i) => squareFor(all[i - 1]!)}
+                square={(i) => squareFor(all[i - 1]!, exposure)}
               />
               <Keeper n={n} />
             </>
@@ -235,13 +236,20 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   };
 }
 
-/** What one panel has got so far. */
-function squareFor({ state, seconds, photos }: Panel) {
+/**
+ * What one panel has got so far. Its time goes by under cloud too: where its photos, of `exposure` seconds each, are far
+ * too few for that, it has what they add up to.
+ */
+function squareFor({ state, seconds, photos }: Panel, exposure: number) {
   if (state === "out") return { words: "Out", as: "out" };
-  // Its time goes by under cloud too, and is worth nothing then.
   if (photos === 0) return { words: state === "done" ? "Done" : "", as: state };
-  if (seconds < 60) return { words: count(photos, "photo"), short: String(photos), as: state };
-  return { words: span(seconds), short: String(Math.round(seconds / 60)), as: state };
+  const light = photos * exposure;
+  const got = light < seconds / 2 ? light : seconds;
+  return {
+    words: got >= 60 ? span(got) : count(photos, "photo"),
+    short: String(Math.round(got / 60)),
+    as: state,
+  };
 }
 
 /** What has to happen before the first photo counts, and how far it has got. */
