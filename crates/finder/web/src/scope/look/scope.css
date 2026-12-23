@@ -46,10 +46,18 @@
   --body: 16px;
   --body-lh: 22px;
   --small: 15px;
+  --tool: 15px;
   --label: 16.5px;
   --action: 17px;
   --head: 19px;
   --head-lh: 25px;
+  --steps: 14px;
+  /* How heavy words are, from what is said beside a thing to what it is called. */
+  --fine: 430;
+  --said: 480;
+  --name: 540;
+  --bold: 580;
+  --loud: 620;
   --window: clamp(196px, calc(100dvh - 392px), 58dvh);
   color-scheme: light;
 }
@@ -122,6 +130,15 @@
   --mark: #e00000;
   --cut: #a00000;
   --warn: #e00000;
+  /* Red on black is hard to read, and nothing may be brighter than this. So it is larger and heavier instead. */
+  --note: 14.5px;
+  --small: 16px;
+  --steps: 15px;
+  --fine: 540;
+  --said: 560;
+  --name: 640;
+  --bold: 680;
+  --loud: 740;
   color-scheme: dark;
 }
 
@@ -157,7 +174,7 @@ html {
 }
 body {
   font:
-    430 var(--body) / var(--body-lh) Archivo,
+    var(--fine) var(--body) / var(--body-lh) Archivo,
     system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
@@ -382,7 +399,7 @@ figure {
   border-radius: 10px;
   background: var(--wash);
   font-size: var(--body);
-  font-weight: 580;
+  font-weight: var(--bold);
 }
 .away button {
   display: flex;
@@ -399,7 +416,7 @@ figure {
   padding: 0 20px;
   background: var(--stop);
   color: var(--stop-ink);
-  font-weight: 620;
+  font-weight: var(--loud);
 }
 .away .icon {
   width: 18px;
@@ -416,19 +433,19 @@ figure {
 /* ------------------------------------------------------------ what is printed on the picture and along the edge */
 .tx {
   font-size: var(--note);
-  font-weight: 480;
+  font-weight: var(--said);
   fill: var(--ink-2);
 }
 .tx.ink {
   fill: var(--ink);
 }
 .tx.strong {
-  font-weight: 580;
+  font-weight: var(--bold);
   fill: var(--ink);
 }
 .tx.big {
   font-size: calc(var(--note) * 1.12);
-  font-weight: 600;
+  font-weight: var(--bold);
   fill: var(--ink);
 }
 .tx.sky {
@@ -489,7 +506,7 @@ figure {
 }
 .goal {
   font-size: calc(var(--note) * 1.25);
-  font-weight: 620;
+  font-weight: var(--loud);
   fill: var(--mark);
   paint-order: stroke;
   stroke: #000;
@@ -547,8 +564,8 @@ figure {
   height: 48px;
   padding: 0 8px;
   margin: 0 -8px;
-  font-size: 14px;
-  font-weight: 480;
+  font-size: var(--steps);
+  font-weight: var(--said);
   color: var(--on-sky-2);
 }
 .steps li[data-state="done"] button {
@@ -556,7 +573,7 @@ figure {
 }
 .steps li[data-here] button {
   color: var(--on-sky);
-  font-weight: 660;
+  font-weight: var(--loud);
 }
 /* The dots take some of the last word's room, and it is a short one: a finger finds it from further left. */
 .steps li:last-child button {
@@ -583,7 +600,7 @@ figure {
   top: 50px;
   font-size: var(--note);
   line-height: var(--note-lh);
-  font-weight: 450;
+  font-weight: var(--fine);
   color: var(--on-sky-2);
   text-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
   pointer-events: none;
@@ -596,13 +613,13 @@ figure {
 .say h1 {
   font-size: var(--head);
   line-height: var(--head-lh);
-  font-weight: 620;
+  font-weight: var(--loud);
   letter-spacing: -0.004em;
   text-wrap: pretty;
 }
 .say h1 i {
   font-style: normal;
-  font-weight: 440;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 .say p {
@@ -617,7 +634,7 @@ figure {
 }
 .say p.refused {
   color: var(--warn);
-  font-weight: 540;
+  font-weight: var(--name);
 }
 [data-tone="busy"] h1::after {
   content: "";
@@ -647,7 +664,7 @@ figure {
   height: var(--tap);
   border-radius: var(--r);
   font-size: var(--action);
-  font-weight: 620;
+  font-weight: var(--loud);
   text-align: center;
 }
 .go {
@@ -726,8 +743,8 @@ figure {
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--rim);
   color: var(--ink);
-  font-size: var(--small);
-  font-weight: 540;
+  font-size: var(--tool);
+  font-weight: var(--name);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -767,7 +784,7 @@ figure {
   border-radius: 8px;
   font-size: var(--body);
   line-height: 19px;
-  font-weight: 540;
+  font-weight: var(--name);
   text-align: center;
 }
 .choice button::after {
@@ -784,7 +801,7 @@ figure {
   display: block;
   font-size: var(--note);
   line-height: 16px;
-  font-weight: 430;
+  font-weight: var(--fine);
   opacity: 0.72;
 }
 .choice [aria-pressed="true"] {
@@ -816,7 +833,7 @@ figure {
   border-bottom: 1px solid var(--rule);
 }
 .gear b {
-  font-weight: 540;
+  font-weight: var(--name);
 }
 .gear span {
   text-align: right;
@@ -831,7 +848,7 @@ figure {
   border-radius: 8px;
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--rim);
-  font-weight: 540;
+  font-weight: var(--name);
 }
 /* It takes a finger's worth of room without making the row taller. */
 .gear button::after {
@@ -853,7 +870,7 @@ figure {
   border-bottom: 0;
 }
 .gear [data-state="ahead"] b {
-  font-weight: 460;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 /* A night's list. A long one scrolls by itself, so that what can be done stays under it. */
@@ -881,7 +898,7 @@ figure {
 }
 .night i {
   font-style: normal;
-  font-weight: 430;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 /* A setting: what it is, what it is set to, and a tap to change it. */
@@ -891,11 +908,11 @@ figure {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 540;
+  font-weight: var(--name);
 }
 .rows span {
   margin-left: auto;
-  font-weight: 430;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 .rows .icon {
@@ -963,7 +980,7 @@ figure {
 }
 .figure span {
   font-size: 20px;
-  font-weight: 440;
+  font-weight: var(--fine);
   font-stretch: 100%;
   letter-spacing: 0;
   color: var(--ink-2);
@@ -982,7 +999,7 @@ figure {
   height: 44px;
   padding: 0 8px;
   margin: 0 -8px;
-  font-weight: 480;
+  font-weight: var(--said);
   color: var(--ink-2);
 }
 /* The first has the margin of the sheet to itself: a finger needs more than its three letters. */
@@ -992,7 +1009,7 @@ figure {
 }
 .tabs [aria-pressed="true"] {
   color: var(--ink);
-  font-weight: 640;
+  font-weight: var(--loud);
 }
 .tabs .find {
   margin-left: auto;
@@ -1052,7 +1069,7 @@ figure {
   padding: 12px 8px 4px;
   font-size: var(--note);
   line-height: var(--note-lh);
-  font-weight: 480;
+  font-weight: var(--said);
   color: var(--ink-2);
 }
 /* A heading with something to press at its end, which takes a finger's room and none of its own. */
@@ -1067,11 +1084,15 @@ figure {
   padding: 4px 8px 0;
   border-radius: 10px;
   font-size: var(--small);
-  font-weight: 540;
+  font-weight: var(--name);
 }
 .list > p {
   padding: 10px 8px;
   color: var(--ink-2);
+}
+/* Most answers come before anybody could read this. */
+.soon {
+  animation: appear 0.2s 0.5s ease-out backwards;
 }
 .row {
   width: 100%;
@@ -1112,7 +1133,7 @@ figure {
 .row b {
   font-size: var(--label);
   line-height: 21px;
-  font-weight: 560;
+  font-weight: var(--bold);
 }
 .row i {
   font-style: normal;
@@ -1179,7 +1200,7 @@ figure {
   justify-content: space-between;
   gap: 12px;
   min-height: 52px;
-  font-weight: 540;
+  font-weight: var(--name);
 }
 .setting .choice button {
   min-height: 38px;
@@ -1206,7 +1227,7 @@ figure {
   color: #fff;
   font-size: var(--small);
   line-height: 18px;
-  font-weight: 560;
+  font-weight: var(--bold);
   text-align: center;
   text-shadow:
     0 0 3px #000,
@@ -1221,7 +1242,7 @@ figure {
 .panels > [data-as="out"] {
   background: rgba(0, 0, 0, 0.5);
   color: rgba(255, 255, 255, 0.7);
-  font-weight: 460;
+  font-weight: var(--fine);
 }
 .panels > :active:is(button) {
   background: rgba(255, 255, 255, 0.3);
@@ -1312,7 +1333,7 @@ figure {
 .near h2 {
   font-size: var(--note);
   line-height: var(--note-lh);
-  font-weight: 480;
+  font-weight: var(--said);
   color: var(--ink-2);
   margin-bottom: 4px;
 }
@@ -1323,7 +1344,7 @@ figure {
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--rule);
-  font-weight: 540;
+  font-weight: var(--name);
   white-space: nowrap;
   gap: 8px;
   overflow: hidden;
@@ -1335,7 +1356,7 @@ figure {
 .near i {
   font-style: normal;
   font-size: var(--small);
-  font-weight: 430;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 .pad {
@@ -1388,13 +1409,13 @@ figure {
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--rim);
   font-size: var(--label);
-  font-weight: 580;
+  font-weight: var(--bold);
 }
 .answers small {
   display: block;
   font-size: var(--small);
   line-height: 20px;
-  font-weight: 430;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 .fields {
@@ -1417,7 +1438,7 @@ figure {
   border-radius: 10px;
   background: var(--wash);
   font-size: 17px;
-  font-weight: 540;
+  font-weight: var(--name);
   color: var(--ink);
 }
 
@@ -1471,7 +1492,7 @@ figure {
 .over h2 {
   font-size: var(--head);
   line-height: var(--head-lh);
-  font-weight: 620;
+  font-weight: var(--loud);
   text-wrap: pretty;
 }
 .over p {
@@ -1489,7 +1510,7 @@ figure {
   padding: 0 16px;
   border-radius: var(--r);
   font-size: var(--action);
-  font-weight: 600;
+  font-weight: var(--bold);
   text-align: center;
   background: var(--wash);
 }
@@ -1513,7 +1534,7 @@ figure {
   gap: 20px;
   border-top: 1px solid var(--rule);
   font-size: var(--label);
-  font-weight: 540;
+  font-weight: var(--name);
   color: inherit;
   text-decoration: none;
 }
@@ -1544,7 +1565,7 @@ figure {
 .settings small {
   font-size: var(--small);
   line-height: 20px;
-  font-weight: 430;
+  font-weight: var(--fine);
   color: var(--ink-2);
 }
 .settings .choice {
@@ -1566,15 +1587,31 @@ figure {
   place-items: center;
   border-radius: 9px;
   font-size: 22px;
-  font-weight: 460;
+  font-weight: var(--fine);
 }
 .step button:disabled {
   opacity: 0.35;
 }
-.step b {
+.step :is(b, .exact) {
   min-width: 80px;
   text-align: center;
-  font-weight: 580;
+  font-weight: var(--bold);
+}
+/* The number can be typed, and a line under it says so. */
+.step .exact {
+  width: 80px;
+  font-size: inherit;
+  text-decoration: underline dotted var(--ink-2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.step input.exact {
+  background: var(--pick);
+  color: var(--pick-ink);
+  height: 38px;
+  border-radius: 8px;
+  outline: 0;
+  text-decoration: none;
 }
 .over p.refused {
   color: var(--warn);
@@ -1633,6 +1670,7 @@ figure {
     --note: 14.5px;
     --note-lh: 19px;
     --small: 16px;
+    --tool: 16px;
     --body: 17px;
     --body-lh: 24px;
     --label: 17.5px;
@@ -1692,7 +1730,7 @@ figure {
     margin-left: auto;
     margin-right: 4px;
     font-size: 16px;
-    font-weight: 480;
+    font-weight: var(--said);
   }
   .plate {
     right: auto;
@@ -1785,6 +1823,10 @@ figure {
   }
   .settings small {
     line-height: 18px;
+  }
+  /* The larger words of red light take a few pixels more, and here there are none to spare. */
+  [data-theme="red"] [data-sheet="more"] {
+    --window: clamp(188px, calc(100dvh - 420px), 56dvh);
   }
 }
 @media (max-height: 600px) and (max-width: 899px) and (orientation: portrait) {
@@ -1888,6 +1930,15 @@ figure {
   .pad {
     grid-template-columns: repeat(3, 46px);
     grid-template-rows: repeat(3, 46px);
+  }
+  /* No room here for red light's larger words, so they are only heavier. The picture gives way for what still wraps. */
+  [data-theme="red"] {
+    --note: 13.5px;
+    --small: 15px;
+    --steps: 14px;
+  }
+  [data-theme="red"] [data-sheet="more"] {
+    --window: clamp(138px, calc(100dvh - 432px), 46dvh);
   }
 }
 /* A phone on its side: the picture on the left, the sheet on the right. */
@@ -2011,7 +2062,7 @@ figure {
 .broken h1 {
   font-size: var(--head);
   line-height: var(--head-lh);
-  font-weight: 620;
+  font-weight: var(--loud);
 }
 .broken p {
   color: var(--ink-2);

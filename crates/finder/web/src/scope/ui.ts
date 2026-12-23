@@ -15,6 +15,8 @@ export interface Ui {
   /** What is typed in the search box, or null while it is shut. */
   query: string | null;
   found: Tonight[] | null;
+  /** The telescope's computer did not answer the search that is typed. */
+  unanswered: boolean;
   /** How long to photograph: seconds, null for as long as it is up, undefined until chosen. */
   seconds: number | null | undefined;
   /** The star tapped to line up on, in the finder camera's own pixels. */
@@ -77,6 +79,7 @@ let ui: Ui = {
   filter: "All",
   query: null,
   found: null,
+  unanswered: false,
   seconds: undefined,
   tapped: null,
   site: { lat: "", lon: "" },

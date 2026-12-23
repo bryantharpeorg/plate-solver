@@ -46,6 +46,12 @@ export function coordinate(text: string, limit: number): number | null {
   return size > limit ? null : minus ? -size : size;
 }
 
+/** A number as somebody types it, with a comma or a point, and with its unit or without: "12,5", "45 min", "−10". */
+export function figure(text: string): number | null {
+  const said = /^\s*([-\u2212]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(?:°|[a-z]*)/i.exec(text);
+  return said == null ? null : Number(`${said[1] === "" ? "" : "-"}${said[2]!.replace(",", ".")}`);
+}
+
 /** Whether it says which side of the line it is on, by a sign or a letter: "74 W" and "−74" do, "74" does not. */
 export const sided = (text: string) => /^\s*[+\-\u2212]|[NSEW]\s*$/i.test(text);
 

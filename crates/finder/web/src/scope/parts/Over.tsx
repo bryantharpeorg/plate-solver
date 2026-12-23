@@ -239,6 +239,17 @@ function Camera() {
             more="Longer"
             onLess={off || less == null ? null : () => void setCamera({ exposure_ms: less * 1000 })}
             onMore={off || more == null ? null : () => void setCamera({ exposure_ms: more * 1000 })}
+            typed={
+              off || info == null
+                ? null
+                : {
+                    what: "Seconds for each photo",
+                    value: at,
+                    least: info.exposure_ms.min / 1000,
+                    most: info.exposure_ms.max / 1000,
+                    onSet: (seconds) => void setCamera({ exposure_ms: seconds * 1000 }),
+                  }
+            }
           />
         </div>
         {s.gain != null && info?.gain != null && (
@@ -257,6 +268,17 @@ function Camera() {
                 off || s.gain >= info.gain.max
                   ? null
                   : () => void setCamera({ gain: Math.min(info.gain!.max, s.gain! + 10) })
+              }
+              typed={
+                off
+                  ? null
+                  : {
+                      what: "Gain",
+                      value: s.gain,
+                      least: info.gain.min,
+                      most: info.gain.max,
+                      onSet: (gain) => void setCamera({ gain: Math.round(gain) }),
+                    }
               }
             />
           </div>

@@ -342,6 +342,10 @@ function List({
         )}
       </div>
       <div className="list" ref={ref} onScroll={scroll} onKeyDown={(e) => arrows(e, chosen == null)}>
+        {ui.query === "" && <p>Planets work too, and places in the sky, like 05h33m −05d.</p>}
+        {ui.query != null && ui.query.trim() !== "" && ui.found == null && (
+          <p className="soon">{ui.unanswered ? "No answer from the telescope. Trying again." : "Looking it up"}</p>
+        )}
         {now.length > 0 && (later.length > 0 || several != null) && (
           <div className="head">
             <h2>Up now</h2>
@@ -369,20 +373,28 @@ function Search({ query }: { query: string }) {
   useEffect(() => (navigator.userActivation?.isActive === false ? undefined : lay(shut)), []);
   useEffect(() => {
     const q = query.trim();
-    if (q === "") return setUi({ found: null });
+    if (q === "") return setUi({ found: null, unanswered: false });
     // The page's own list answers at once; the console, which knows thousands more, adds to it.
     const own = lookUp(q, [...SIGHTS, ...planets(getNight().now)]);
     const show = (more: Sight[]) =>
-      setUi({ found: [...own, ...more].slice(0, 30).map((t) => asChoice(t, getNight())) });
+      setUi({ found: [...own, ...more].slice(0, 30).map((t) => asChoice(t, getNight())), unanswered: false });
     if (own.length > 0) show([]);
-    else setUi({ found: null });
+    else setUi({ found: null, unanswered: false });
     const stop = new AbortController();
-    const timer = setTimeout(() => {
-      getTargets(q, stop.signal).then(
-        (found) => show(found.map(asSight).filter((t) => !own.some((o) => o.id === t.id))),
-        () => undefined,
-      );
-    }, 220);
+    let timer = 0;
+    const askFor = (wait: number) => {
+      timer = window.setTimeout(() => {
+        getTargets(q, stop.signal).then(
+          (found) => show(found.map(asSight).filter((t) => !own.some((o) => o.id === t.id))),
+          () => {
+            if (stop.signal.aborted) return;
+            setUi({ unanswered: true });
+            askFor(2000);
+          },
+        );
+      }, wait);
+    };
+    askFor(220);
     return () => {
       stop.abort();
       clearTimeout(timer);

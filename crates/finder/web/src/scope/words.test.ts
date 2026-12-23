@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordinate, sentence, whenKept } from "./words";
+import { coordinate, figure, sentence, whenKept } from "./words";
 
 describe("reading a place as people type it", () => {
   it.each([
@@ -41,4 +41,17 @@ describe("a sentence from the server", () => {
     ["The Sun is up.", "The Sun is up."],
     ["  ", ""],
   ])("%s", (said, shown) => expect(sentence(said)).toBe(shown));
+});
+
+describe("a number as somebody types it", () => {
+  it.each([
+    ["12.5", 12.5],
+    ["12,5 s", 12.5],
+    [" 45 min", 45],
+    [".5", 0.5],
+    ["\u221210 °C", -10],
+    ["-10", -10],
+    ["", null],
+    ["soon", null],
+  ])("%s", (typed, is) => expect(figure(typed)).toBe(is));
 });
