@@ -318,8 +318,9 @@ function begunAt({ id }: CalibrationSet): number {
   return Date.parse(`${date}T${clock}Z`) / 1000;
 }
 
-/** The console names the last set until it is switched off. For an hour what became of it is news. */
-export const lately = (f: Facts, set: CalibrationSet) => f.now - begunAt(set) < 3600;
+/** The console names the last set until it is switched off. For an hour after its photos what became of it is news. */
+export const lately = (f: Facts, set: CalibrationSet) =>
+  f.now - begunAt(set) < 3600 + (set.wanted * set.exposure_ms) / 1000;
 
 /** Flats are of no use until they have darks of their own, and those are not taken yet. */
 export const halfDone = (f: Facts): CalibrationSet | null => {

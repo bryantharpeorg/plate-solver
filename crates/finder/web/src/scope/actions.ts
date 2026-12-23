@@ -863,12 +863,17 @@ export const lineUp = (frame: number, x: number, y: number) =>
 
 // ---------------------------------------------------------------- darks and flats
 
+/** Go to them, and find there what has just been taken, or what is missing. */
+export function toDarks() {
+  setUi({ side: null });
+  visit("darks");
+}
+
 /** Take some. `next` is what this is called where something else has the camera and is asked about first. */
-function takeSet(side: Side, next: string, take: () => Promise<ImagingCalibration>) {
+function takeSet(next: string, take: () => Promise<ImagingCalibration>) {
   const go = async () => {
     await letGo();
     await change(take, calibration);
-    setUi({ side });
     visit("darks");
   };
   return engaged(getNight()) ? guarded(next, () => void run("set", go)) : go();
@@ -1059,8 +1064,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   // Of this list alone. Another night's photos are kept as before.
   "night.trim": () => relist(listed(getNight()).map((w) => ({ ...w, keep: false }))),
 
-  "darks.take": () => takeSet("dark", "Take darks", () => postCalibrationDarks(PHOTOS)),
-  "darks.anyway": () => takeSet("dark", "Take darks", () => postCalibrationDarks(PHOTOS, true)),
+  "darks.take": () => takeSet("Take darks", () => postCalibrationDarks(PHOTOS)),
+  "darks.anyway": () => takeSet("Take darks", () => postCalibrationDarks(PHOTOS, true)),
   "darks.match": async () => {
     const f = getNight();
     const exposure_ms = lastLength(f) ?? getUi().before;
@@ -1069,9 +1074,9 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     setUi({ before: f.imaging?.settings?.exposure_ms ?? null });
   },
   "darks.remove": () => remove("dark"),
-  "flats.take": () => takeSet("flat", "Take flats", () => postCalibrationFlats(PHOTOS, today())),
-  "flats.darks": () => takeSet("flat", "Take their darks", () => postCalibrationFlatDarks()),
-  "flats.anyway": () => takeSet("flat", "Take their darks", () => postCalibrationFlatDarks(true)),
+  "flats.take": () => takeSet("Take flats", () => postCalibrationFlats(PHOTOS, today())),
+  "flats.darks": () => takeSet("Take their darks", () => postCalibrationFlatDarks()),
+  "flats.anyway": () => takeSet("Take their darks", () => postCalibrationFlatDarks(true)),
   "flats.drop": () => {
     const set = getNight().imaging?.calibration?.set;
     if (set?.state !== "needs_darks") return;

@@ -144,7 +144,7 @@ function cooling(v: ImagingView): { now: string; to: string } | null {
 
 // ---------------------------------------------------------------- what is said of them
 
-/** Which of the two is on show: what is going on, else what somebody picked, else what is missing. */
+/** Which of the two to show: what is going on, else what is on show, else what there is news of, or what is missing. */
 export function sideOf(f: Facts, picked: Side | null): Side {
   const v = f.imaging;
   const set = v?.calibration?.set;

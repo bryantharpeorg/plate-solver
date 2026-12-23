@@ -38,7 +38,7 @@ export interface Ui {
   panels: boolean;
   /** Which ending has been looked at. The next one is news again. */
   seen: string | null;
-  /** Darks or flats, whichever was picked, or null for the one that is missing. */
+  /** Darks or flats, whichever is on show there, or null before anybody has looked. */
   side: Side | null;
   /** The last of those whose end has been looked at. */
   sideSeen: string | null;

@@ -1,9 +1,9 @@
 // The page. It follows the night by itself: whatever is true right now decides the screen,
 // and a tap on a step only looks somewhere else for a while.
 import { useEffect } from "react";
-import { dismiss, forget, halt, listed, settle, useDoing } from "./actions";
+import { dismiss, forget, halt, listed, settle, useDoing, toDarks } from "./actions";
 import { finderAid, getNight, refresh, start, useNight, type Night } from "./console";
-import { setNews, takingWords } from "./darks";
+import { setNews, sideOf, takingWords } from "./darks";
 import {
   camera,
   cutOff,
@@ -185,6 +185,11 @@ export function Scope() {
   useEffect(() => {
     if (set != null) setUi({ sideSeen: set });
   }, [set]);
+  // Which of the two is on show stays so until somebody picks the other one or has it taken, whatever comes in meanwhile.
+  const side = n.online && stage === "darks" && n.imaging?.calibration != null ? sideOf(n, ui.side) : null;
+  useEffect(() => {
+    if (side != null) setUi({ side });
+  }, [side]);
   // Nobody has to answer a question about something that has ended by itself.
   useEffect(() => {
     if (question?.open != null && !question.open(getNight())) dismiss();
@@ -237,7 +242,7 @@ export function Scope() {
         banner={
           (away != null || waiting.length > 0) && (
             <div className="away">
-              <button onClick={() => visit(away == null ? "night" : away.to)}>
+              <button onClick={() => (away?.to === "darks" ? toDarks() : visit(away == null ? "night" : away.to))}>
                 <span>{away?.words ?? `Tonight: ${few(waiting)}`}</span>
                 <Icon name="next" />
               </button>

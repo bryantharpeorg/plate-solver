@@ -320,7 +320,10 @@ describe("when they are done", () => {
   it("is news for an hour, and then they are simply there", () => {
     const f = during(setOf("dark", "done"), [dark]);
     expect(setNews(f)).toEqual({ id: `${dark.id} done`, words: "Darks are done" });
-    f.now += 3600;
+    // Those of long photos may take more than an hour themselves.
+    const long = during(setOf("dark", "done", { exposure_ms: 300_000 }), [dark]);
+    expect(setNews({ ...long, now: NOW + 5400 })).not.toBeNull();
+    f.now += 4000;
     expect(setNews(f)).toBeNull();
     expect(say(f, "dark")).toEqual([
       "Darks from earlier tonight",

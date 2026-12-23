@@ -1,7 +1,19 @@
 // What comes over the page: a question before something is lost, the few settings a night
 // needs, and the picture up close.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { act, also, dismiss, halt, keepPhotos, listed, setCamera, useDoing, yes, type Question } from "../actions";
+import {
+  act,
+  also,
+  dismiss,
+  halt,
+  keepPhotos,
+  listed,
+  setCamera,
+  toDarks,
+  useDoing,
+  yes,
+  type Question,
+} from "../actions";
 import { useNight, type Night } from "../console";
 import { darksNote } from "../darks";
 import { camera, chill, located, stackOf, step, taking } from "../guide";
@@ -127,12 +139,7 @@ function Menu() {
           </button>
         )}
         {camera(n) && (
-          <button
-            onClick={go(() => {
-              setUi({ side: null });
-              visit("darks");
-            })}
-          >
+          <button onClick={go(toDarks)}>
             Darks and flats <small>Take out specks and dark corners</small>
           </button>
         )}
