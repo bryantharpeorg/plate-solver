@@ -348,6 +348,12 @@ figure {
   .app:not([data-sheet]):has(.away) {
     --window: clamp(150px, calc(100dvh - 412px), 56dvh);
   }
+  .app[data-sheet="low"]:has(.away) {
+    --window: clamp(170px, calc(100dvh - 300px), 74dvh);
+  }
+  .app[data-sheet="rows"]:has(.away) {
+    --window: clamp(170px, calc(100dvh - 350px), 70dvh);
+  }
   .app:has(.sides):has(.away) {
     --window: clamp(150px, calc(100dvh - 366px), 66dvh);
   }
@@ -1758,6 +1764,12 @@ figure {
   }
   [data-sheet="more"] {
     --window: clamp(150px, calc(100dvh - 420px), 46dvh);
+  }
+  .app[data-sheet="low"]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 372px), 74dvh);
+  }
+  .app[data-sheet="rows"]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 420px), 70dvh);
   }
   /* A mosaic's three lengths go under each other here. */
   [data-sheet]:has(.sides) {

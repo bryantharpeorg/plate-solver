@@ -1,8 +1,8 @@
 // Darks and flats. A line that says what to do with the cover and the light, one button, and then a few minutes of waiting
 // for the camera, with the edge as the time that takes.
 import type { Night } from "../console";
-import { course, darkFor, darksView, flatFor, pictured, sideOf, standing, type Pictured, type Side } from "../darks";
-import { taking } from "../guide";
+import { course, darksView, pictured, sideOf, standing, type Pictured, type Side } from "../darks";
+import { engaged, taking, uncovered } from "../guide";
 import type { Slots } from "../look/Frame";
 import { cover, Photo } from "../look/Photo";
 import { FinderView, LiveSince } from "../parts/Finder";
@@ -21,7 +21,7 @@ export function darksSlots(n: Night, ui: Ui): Slots {
   const at = course(n);
   photo = pictured(n, photo);
   // Flats that wait for their darks come first, and until they have them nothing else can be taken.
-  const waits = v?.calibration?.set?.state === "needs_darks";
+  const waits = uncovered(n) != null;
   const picks = set == null && !waits && v?.state === "ready";
   // On a dark it shows when light gets in. A flat comes out black, however bright it was: there the finder shows what
   // the telescope is pointed at.
@@ -32,7 +32,7 @@ export function darksSlots(n: Night, ui: Ui): Slots {
     turn: set != null ? "scope" : "you",
     sheet: picks ? undefined : "low",
     bare: at == null,
-    view: darksView(n, side, ui.before),
+    view: darksView(n, side, ui),
     picture: (box) =>
       shot ? (
         <Photo src={photo!.src} alt="The camera's last photo" place={cover(box, { turn: true })} />
@@ -46,7 +46,8 @@ export function darksSlots(n: Night, ui: Ui): Slots {
         : undefined,
     work: picks && (
       <>
-        {side === "dark" && (
+        {/* A photograph that is under way has the camera, and it cannot be set. */}
+        {side === "dark" && !engaged(n) && (
           <ul className="rows">
             <li>
               <EachPhoto n={n} />
@@ -60,13 +61,12 @@ export function darksSlots(n: Night, ui: Ui): Slots {
 }
 
 function Sides({ n, side }: { n: Night; side: Side }) {
-  const have = { dark: darkFor(n.imaging!), flat: flatFor(n.imaging!) };
   return (
     <div className="choice foot" role="group" aria-label="Darks or flats">
       {(["dark", "flat"] as const).map((k) => (
         <button key={k} aria-pressed={k === side} onClick={() => setUi({ side: k })}>
           {k === "dark" ? "Darks" : "Flats"}
-          <small>{standing(have[k], n.now)}</small>
+          <small>{standing(n, k)}</small>
         </button>
       ))}
     </div>

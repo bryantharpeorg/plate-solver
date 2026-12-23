@@ -1161,6 +1161,10 @@ export async function postCalibrationFlatDarks(anyway?: boolean): Promise<Imagin
   );
 }
 
+export async function getCalibration(): Promise<ImagingCalibration> {
+  return json(await fetch("/api/imaging/calibration"));
+}
+
 export async function deleteCalibration(id: string): Promise<ImagingCalibration> {
   return json(await fetch(`/api/imaging/calibration/${encodeURIComponent(id)}`, { method: "DELETE" }));
 }

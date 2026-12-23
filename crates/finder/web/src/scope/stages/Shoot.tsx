@@ -1,7 +1,7 @@
 // Photographing. The picture so far fills the window and the edge is the time it is taking.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
-import { brighten, photograph } from "../actions";
+import { brighten, guarded, photograph } from "../actions";
 import type { Night } from "../console";
 import {
   lastPhoto,
@@ -124,7 +124,10 @@ export function shootSlots(n: Night, ui: Ui): Slots {
     turn: running(n) != null && !paused(n) ? "scope" : "you",
     loud: stirring(n),
     view,
-    onMain: length != null ? () => void photograph(null, asked(length, ui)) : undefined,
+    onMain:
+      length != null
+        ? () => guarded(`Photograph ${short(target)}`, () => void photograph(null, asked(length, ui)))
+        : undefined,
     work: over != null ? <Tonight plan={over} /> : ready ? <Lead n={n} /> : undefined,
     picture: (box) => waiting.picture(box, floor(box)),
     caption: waiting.caption,

@@ -202,14 +202,14 @@ const SECONDS = [1, 2, 3, 5, 8, 10, 12.5, 15, 20, 25, 30, 45, 60];
 function Camera() {
   const n = useNight();
   const { busy, refusal } = useDoing();
-  const { keep } = useUi();
+  const { keep, alike } = useUi();
   // On the page of tonight's list it is about the targets on that, which may have been put there with a word of their own.
   const list = usePlace().stage === "night" ? listed(n) : [];
   const every = list.length > 0 ? list.every((w) => w.keep ?? keep) : keep;
   const s = n.imaging?.settings;
   const info = n.imaging?.camera;
   const longest = n.session?.track?.readout?.longest_exposure_s;
-  const note = n.imaging != null ? darksNote(n.imaging) : undefined;
+  const note = n.imaging != null ? darksNote(n.imaging, alike) : undefined;
   if (s == null) return null;
   const at = s.exposure_ms / 1000;
   const fits = SECONDS.filter(

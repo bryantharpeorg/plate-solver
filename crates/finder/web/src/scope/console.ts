@@ -14,7 +14,7 @@ import {
   type SetupView,
   type StatusView,
 } from "../api";
-import { paced } from "./darks";
+import { chilled, paced } from "./darks";
 import { recalled } from "./finished";
 import { atWork, camera, focusing, gearUp, moving, planning, running, taking, type Facts } from "./guide";
 import { getPlace, remember, remembered } from "./place";
@@ -143,7 +143,11 @@ const QUESTIONS: Question[] = [
         imaging,
         carriedOn: night.carriedOn === true && same,
         widths: star.widths,
-        pace: paced(night.pace, imaging.calibration?.set, night.now),
+        // Until the console has said what time it is, `now` is by this phone's own clock.
+        ...(night.session != null && {
+          pace: paced(night.pace, imaging.calibration?.set, night.now),
+          chilling: chilled(night.chilling, imaging, night.now),
+        }),
       };
     },
   },

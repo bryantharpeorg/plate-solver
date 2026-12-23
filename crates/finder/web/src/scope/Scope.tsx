@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { dismiss, forget, halt, listed, settle, toDarks, useDoing } from "./actions";
 import { finderAid, getNight, refresh, start, useNight, type Night } from "./console";
-import { setNews, sideOf, takingWords } from "./darks";
+import { alikeFor, setNews, sideOf, takingWords } from "./darks";
 import {
   camera,
   cutOff,
@@ -13,6 +13,7 @@ import {
   justEnded,
   moveView,
   moving,
+  nightBeside,
   planning,
   planOver,
   road,
@@ -118,23 +119,25 @@ const news = (n: Night) =>
           ? n.imaging!.unfinished_run!
           : null;
 
-/** What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. */
+/**
+ * What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. What goes on
+ * comes before what has ended.
+ */
 function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: string; to: Stage | null } | null {
-  const words = nightElsewhere(n, stage, seen);
-  if (words != null) return { words, to: null };
-  if (!camera(n) || stage === "darks") return null;
-  const [set, ended] = [taking(n), setNews(n)];
-  if (set != null) return { words: takingWords(set), to: "darks" };
+  const [words, to] = [goingOn(n, stage), nightBeside(n, finderAid(n))];
+  if (words != null) return { words, to };
+  const [set, sides] = [taking(n), camera(n) && stage !== "darks"];
+  if (sides && set != null) return { words: takingWords(set), to: "darks" };
+  if (HERE[stage] !== "finish" && news(n) != null && news(n) !== seen) return { words: shootView(n).title, to };
   // Whoever has gone on to something else has made up their mind about them.
-  if (busy(n)) return null;
+  if (!sides || busy(n)) return null;
   if (halfDone(n) != null) return { words: "The flats need their darks", to: "darks" };
+  const ended = setNews(n);
   return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
 }
 
-function nightElsewhere(n: Night, stage: Stage, seen: string | null): string | null {
-  const now = stageNow(n, finderAid(n));
-  if (HERE[stage] !== "finish" && news(n) != null && news(n) !== seen) return shootView(n).title;
-  if (!busy(n) || HERE[now] === HERE[stage]) return null;
+function goingOn(n: Night, stage: Stage): string | null {
+  if (!busy(n) || HERE[stageNow(n, finderAid(n))] === HERE[stage]) return null;
   const run = running(n);
   if (run != null) {
     const { title, tone } = shootView(n);
@@ -181,10 +184,22 @@ export function Scope() {
   useEffect(() => {
     if (ended != null) setUi({ seen: ended });
   }, [ended]);
-  const set = n.online && stage === "darks" ? setNews(n)?.id : null;
+  // That of darks or flats is until somebody who has had it on show goes on to something else, and so is the next one's.
+  const [onDarks, set] = [stage === "darks", n.online ? taking(n) : null];
+  useEffect(
+    () =>
+      onDarks ? () => void (getNight().online && setUi({ sideSeen: setNews(getNight())?.id ?? null })) : undefined,
+    [onDarks],
+  );
   useEffect(() => {
-    if (set != null) setUi({ sideSeen: set });
-  }, [set]);
+    if (set != null) setUi({ sideSeen: null });
+  }, [set != null]);
+  // Flats need darks that are taken the same way, and the console does not say later which way that was.
+  const flats =
+    set?.kind === "flat" && set.state !== "flat_darks" && n.imaging != null ? alikeFor(n.imaging, set) : null;
+  useEffect(() => {
+    if (flats != null) setUi({ alike: flats });
+  }, [JSON.stringify(flats)]);
   // Which of the two is on show stays so until somebody picks the other one or has it taken, whatever comes in meanwhile.
   const side = n.online && stage === "darks" && n.imaging?.calibration != null ? sideOf(n, ui.side) : null;
   useEffect(() => {

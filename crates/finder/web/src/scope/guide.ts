@@ -55,6 +55,17 @@ export interface Facts {
   relit?: "shorter" | "longer" | null;
   /** How fast the photos of the darks or flats that are being taken come in, as far as this phone has seen. */
   pace?: Pace | null;
+  /** How the camera is getting on to the temperature it is to be kept at, as far as this phone has seen. */
+  chilling?: Chilling | null;
+}
+
+/** How far the camera was from that temperature, in degrees, and when: at first, and the last time it was half a degree nearer. */
+export interface Chilling {
+  to: number;
+  first: [off: number, at: number];
+  last: [off: number, at: number];
+  /** When the camera was last asked. */
+  now: number;
 }
 
 /** The first and the last of a set of photos that this phone has seen come in: how many there were, and when. */
@@ -107,10 +118,12 @@ export type Deed =
   | "flats.take"
   | "flats.darks"
   | "flats.anyway"
+  | "flats.back"
   | "flats.drop"
   | "flats.remove"
   | "set.stop"
   | "camera.cool"
+  | "camera.stay"
   | "camera.warm"
   | "gear.open"
   | "retry";
@@ -226,7 +239,8 @@ export function gear(f: Facts): Gear[] {
       ...(row.state === "down" && !waking && { help: known.help }),
       ...(key === "imaging_camera" &&
         row.state === "up" &&
-        warm(f) && { act: { deed: "camera.cool" as const, label: `Cool to ${chill(f)} °C` } }),
+        warm(f) &&
+        !engaged(f) && { act: { deed: "camera.cool" as const, label: `Cool to ${chill(f)} °C` } }),
     });
   }
   return out;
@@ -311,6 +325,9 @@ export const atWork = (set: CalibrationSet | undefined): CalibrationSet | null =
   set != null && ["offset", "frames", "search", "flat_darks"].includes(set.state) ? set : null;
 export const taking = (f: Facts) => atWork(f.imaging?.calibration?.set);
 
+/** Something has the camera and is not done with it: a photograph, a list of them, or darks or flats. */
+export const engaged = (f: Facts) => running(f) != null || planning(f) != null || taking(f) != null;
+
 /** When a set of darks or flats was begun, which is in its name: flat-20261224T010037Z. */
 function begunAt({ id }: CalibrationSet): number {
   const [day, time] = /(\d{8})T(\d{6})Z/.exec(id)?.slice(1) ?? [];
@@ -319,14 +336,23 @@ function begunAt({ id }: CalibrationSet): number {
   return Date.parse(`${date}T${clock}Z`) / 1000;
 }
 
+/** What the console has made of a set. Before that, and once that is removed, there is none. */
+export const madeOf = (f: Facts, set: CalibrationSet) =>
+  f.imaging?.calibration?.masters.find((m) => m.id === set.id) ?? null;
+
 /** The console names the last set until it is switched off. For an hour after its photos what became of it is news. */
 export const lately = (f: Facts, set: CalibrationSet) =>
-  f.now - begunAt(set) < 3600 + (set.wanted * set.exposure_ms) / 1000;
+  f.now - (madeOf(f, set)?.made_at ?? begunAt(set) + (set.wanted * set.exposure_ms) / 1000) < 3600;
 
 /** Flats are of no use until they have darks of their own, and those are not taken yet. */
-export const halfDone = (f: Facts): CalibrationSet | null => {
+export const uncovered = (f: Facts): CalibrationSet | null => {
   const set = f.imaging?.calibration?.set;
-  return set?.state === "needs_darks" && lately(f, set) ? set : null;
+  return set?.state === "needs_darks" ? set : null;
+};
+/** Those of the last hour, that whoever has taken them is still about to cover the telescope for. */
+export const halfDone = (f: Facts): CalibrationSet | null => {
+  const set = uncovered(f);
+  return set != null && lately(f, set) ? set : null;
 };
 
 /** The camera's last photo, if it is one of the sky. Darks and flats show nothing of that. */
@@ -477,9 +503,20 @@ export function stageNow(f: Facts, finderAid = false): Stage {
   if (planning(f)) return "shoot";
   if (moving(f)) return "move";
   if (focusing(f, finderAid)) return "focus";
-  if (camera(f) && (taking(f) != null || halfDone(f) != null)) return "darks";
+  if (camera(f) && (taking(f) != null || toCover(f))) return "darks";
   return nightNow(f);
 }
+
+/** The next thing to do is to cover the telescope for the flats, unless a photograph or a night has ended since then. */
+function toCover(f: Facts): boolean {
+  const set = halfDone(f);
+  const ended = Math.max(planOver(f)?.ended?.at ?? 0, justEnded(f) ? f.imaging!.run!.ended!.at : 0);
+  return set != null && begunAt(set) > ended;
+}
+
+/** Where a look at the night leads while darks or flats have the page to themselves, or null for where it has got to. */
+export const nightBeside = (f: Facts, finderAid = false): Stage | null =>
+  stageNow(f, finderAid) === "darks" ? nightNow(f) : null;
 
 /** Where the night has got to, also while darks or flats are taken: they have nothing to do with it. */
 function nightNow(f: Facts): Stage {
@@ -531,9 +568,8 @@ export function road(f: Facts, at: Stage): Stop[] {
   const here = PLACE[at];
   const ready = gearUp(f);
   const aligned = located(f) && linedUp(f);
-  const now = stageNow(f);
-  // Whoever waits for darks to be done can look at the photograph meanwhile.
-  const end = now === "darks" ? nightNow(f) : now;
+  const beside = nightBeside(f);
+  const end = beside ?? stageNow(f);
   const stops: (Omit<Stop, "state"> & { done: boolean; hidden?: boolean })[] = [
     { id: "start", to: "start", label: "Start", done: ready },
     { id: "focus", to: "focus", label: "Focus", done: focused(f) && ready, hidden: !camera(f) },
@@ -548,7 +584,8 @@ export function road(f: Facts, at: Stage): Stop[] {
     { id: "choose", to: "choose", label: "Choose", done: f.session?.target != null && here === "finish" },
     {
       id: "finish",
-      to: end === now ? null : end,
+      // Whoever waits for darks to be done can look at the photograph meanwhile.
+      to: beside,
       label: camera(f) ? "Shoot" : "Look",
       done: false,
       ...(here !== "finish" && PLACE[end] !== "finish" && { idle: true }),
@@ -1044,7 +1081,7 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
   return say("Make the star smaller", "Turn the finder's focuser a little, then wait for the next picture.");
 }
 
-const join = (...said: (string | undefined)[]) => said.filter(Boolean).join(" ");
+const join = (...said: (string | false | undefined)[]) => said.filter(Boolean).join(" ");
 
 export function next(f: Facts): Act {
   const a = after(f);
@@ -1707,14 +1744,18 @@ const PLAN_ENDED: Record<string, { title: string; line?: string; tone: View["ton
 
 const unbegun = (plan: PlanView) => plan.items.every((i) => i.runs === 0);
 
+/** The camera has been turned since its flats were taken, by so many degrees. The console goes on using them all the same. */
+export const turnedBy = (f: Facts) => f.imaging?.calibration?.match?.flat_turned_deg ?? null;
+
 /**
  * What the last photo went without, and those to come need not. Darks can be taken there and then. Flats take an even
  * light, and by `day` there is one.
  */
 function lacking(f: Facts, day: boolean): Act[] {
-  const missing = taking(f) == null ? (f.imaging?.calibration?.match?.missing ?? []) : [];
-  if (missing.includes("dark")) return [{ deed: "go.darks", label: "Take darks" }];
-  return day && missing.includes("flat") ? [{ deed: "go.flats", label: "Take flats" }] : [];
+  const match = taking(f) == null ? f.imaging?.calibration?.match : undefined;
+  if (match?.missing.includes("dark")) return [{ deed: "go.darks", label: "Take darks" }];
+  const flats = match?.missing.includes("flat") || (match != null && turnedBy(f) != null);
+  return day && flats ? [{ deed: "go.flats", label: "Take flats" }] : [];
 }
 
 /** Why the console would not begin the next photograph, out of the message it puts that in. */
@@ -1869,7 +1910,16 @@ export function shootView(f: Facts): View {
         label: run.subs.stacked === 0 ? "Try again" : undone ? `Photograph ${name} again` : "Shoot again",
       };
       const sets = lacking(f, run.ended?.reason === "sun_up");
-      return { ...e, main: undone ? again : other, more: [undone ? other : again, ...sets] };
+      const turned = run.subs.stacked > 0 ? turnedBy(f) : null;
+      return {
+        ...e,
+        line: join(
+          e.line,
+          turned != null && `Its flats no longer fit: the camera has turned ${degrees(turned)} since.`,
+        ),
+        main: undone ? again : other,
+        more: [undone ? other : again, ...sets],
+      };
     }
     default: {
       // A console newer than this page may have a word for it that the page has not learnt.
