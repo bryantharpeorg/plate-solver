@@ -37,6 +37,11 @@ export function recalled(plan: PlanView): PlanView {
   const all = read();
   return {
     ...plan,
-    mosaics: plan.mosaics.map((m) => ({ ...m, earlier: all[named(m.name, m.columns, m.rows, m.step_arcmin)] })),
+    mosaics: plan.mosaics.map((m) => {
+      const earlier = all[named(m.name, m.columns, m.rows, m.step_arcmin)];
+      // One that asks for any of them again has been begun anew, on another phone.
+      const same = earlier?.every((i) => m.request.mosaic?.leave_out?.includes(i));
+      return same ? { ...m, earlier } : m;
+    }),
   };
 }

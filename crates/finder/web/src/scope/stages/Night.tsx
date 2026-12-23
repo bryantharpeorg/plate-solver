@@ -17,7 +17,7 @@ import {
   takeOff,
   useDoing,
 } from "../actions";
-import type { Night } from "../console";
+import { getNight, type Night } from "../console";
 import { focused } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
@@ -35,6 +35,8 @@ import {
   between,
   expected,
   lasting,
+  loss,
+  needOf,
   nightView,
   panelsOf,
   places,
@@ -94,9 +96,13 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const edge = pieces.length > 0 ? skyline(pieces, at.site, hours) : flat;
   const away = putAway(n);
   const keeps = items.some((i) => i.keep_subs);
+  const { camera: sensor, settings } = n.imaging ?? {};
+  // Of what another night left the console doesn't say yet what it will take.
+  const need = plan?.state === "ended" && sensor && settings ? needOf(turns, ui.keep, sensor, settings) : undefined;
+  const disk = need != null ? { ...plan!.disk, need_bytes: need } : plan?.disk;
   const low = sunk(wants, from);
   const late = sunset == null && tooLate(from, at.night.dawn);
-  const view = nightView(shown, { away, sunset, disk: plan?.disk, keeps, sharp: focused(n), late, low });
+  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low });
   const start = () => guarded("Start the night", () => void startNight(items));
   const print = picked.grid == null ? printOf(picked.id) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
@@ -289,17 +295,18 @@ function Rest({ away, off }: { away: boolean; off: boolean }) {
 
 function Clear({ all }: { all: number }) {
   const { busy } = useDoing();
-  // One target is picked again in a tap. Several, and how long each of them gets, are not.
-  const clear = () =>
-    all < 2
-      ? void clearNight()
-      : ask({
-          title: "Clear the list?",
-          line: `All ${all} targets come off it.`,
-          yes: "Clear it",
-          no: "Keep it",
-          go: () => clearNight(),
-        });
+  // One target is picked again in a tap. Several, and how long each of them gets, are not, nor is a mosaic half done.
+  const clear = () => {
+    const lost = loss(listed(getNight()));
+    if (all < 2 && lost == null) return void clearNight();
+    ask({
+      title: "Clear the list?",
+      line: [all > 1 ? `All ${all} targets come off it.` : "", lost].filter(Boolean).join(" "),
+      yes: "Clear it",
+      no: "Keep it",
+      go: () => clearNight(),
+    });
+  };
   return (
     <button disabled={busy != null} onClick={clear}>
       Clear the list

@@ -16,7 +16,7 @@ import {
   type StatusRow,
   type StatusView,
 } from "../api";
-import { placeOf, tally } from "./mosaic";
+import { finished, placeOf, tally } from "./mosaic";
 import { nameOf } from "./several";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
@@ -1648,7 +1648,8 @@ function overView(f: Facts, plan: PlanView): View {
   const { items, night, alerts } = plan;
   const { reason, message, rested } = plan.ended!;
   // Pushed, ended by hand or given up on, it can go on from what each target has.
-  const left = items.some((i) => !i.done) && night != null && f.now < night.end - 900;
+  const more = items.some((i) => (i.panel != null ? !finished(i) : !i.done));
+  const left = more && night != null && f.now < night.end - 900;
   const on = left && reason !== "done" && reason !== "night_end";
   const again: Act = { deed: "plan.on", label: unbegun(plan) ? "Try again" : "Carry on with the night" };
   const other: Act = { deed: "go.choose", label: "Choose a target" };

@@ -1,10 +1,12 @@
 // Several targets in one night. The console puts them in order and says when each will be. The page only
 // proposes how to share the night out, so that nobody has to do sums in the dark. Pure, like the guide.
-import type { PlanItem, PlanRequestItem, PlanView } from "../api";
+import type { ImagingCameraInfo, ImagingSettings, PlanItem, PlanRequestItem, PlanView } from "../api";
 import type { Act, Part, View } from "./guide";
 import {
   asked as asMosaic,
+  doneIn,
   eachIn,
+  finished,
   fitting,
   GOING_S,
   gridOf,
@@ -194,6 +196,14 @@ export function nameOf(plan: PlanView, i: number): string {
 
 /** What is on the console's list, the way people count it: a mosaic is one, however many panels it has. */
 function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
+  // Of what was asked for by its number of photos the console says how long it will take, but not once the night is
+  // over. How long they took so far is as good, and with none so far it gets its share like the others.
+  const photos = sum(plan.items, "stacked_subs");
+  const each = photos > 0 ? sum(plan.items, "stacked_s") / photos : undefined;
+  const takes = (subs: number | null, items: number[]) => {
+    if (plan.state !== "ended" || subs == null) return Math.max(...items.map((i) => plan.items[i]!.expected_s));
+    return each ? Math.round(subs * each) : undefined;
+  };
   return plan.items.flatMap((item, i) => {
     const mosaic = item.panel && plan.mosaics?.[item.panel.mosaic];
     const items = mosaic == null ? [i] : itemsOf(plan, item.panel!.mosaic);
@@ -201,9 +211,10 @@ function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
     const share = mosaic?.request ?? item;
     const { subs = null } = share as { subs?: number | null };
     const { duration_s = null } = share as { duration_s?: number | null };
+    const own = item.until_set ? null : (duration_s ?? takes(subs, items));
     const want: Wanted = {
       id: mosaic == null ? item.name : mosaicId(mosaic.name),
-      own: item.until_set ? null : (duration_s ?? Math.max(...items.map((i) => plan.items[i]!.expected_s))),
+      ...(own !== undefined && { own }),
       ...(subs != null && { subs }),
       keep: item.keep_subs,
       ...(mosaic != null && { grid: gridOf(mosaic) }),
@@ -214,26 +225,29 @@ function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
 
 /** A mosaic that is not finished stays on the list, for as many nights as it takes. */
 export const unfinished = (plan: PlanView | null | undefined): plan is PlanView =>
-  plan?.state === "ended" && plan.items.some((i) => i.panel != null && !i.done);
+  plan?.state === "ended" && plan.items.some((i) => i.panel != null && !finished(i));
 
 /** What is still to do on the console's list: all of it before it has begun, and later what a night did not get to. */
 function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
   if (plan.state !== "ended") return wholes(plan);
   return wholes(plan).flatMap(({ want, items }) => {
-    const [one, ...others] = items.map((i) => plan.items[i]!) as [PlanItem, ...PlanItem[]];
-    if (one.done && others.every((i) => i.done)) return [];
     const { grid, own, subs } = want;
     if (grid == null) {
+      const { done, stacked_s, stacked_subs } = plan.items[items[0]!]!;
+      if (done) return [];
       const rest: Wanted = {
         ...want,
-        own: own == null ? null : Math.max(LEAST_S, own - one.stacked_s),
-        ...(subs != null && { subs: Math.max(1, subs - one.stacked_subs) }),
+        ...(own != null && { own: Math.max(LEAST_S, own - stacked_s) }),
+        ...(subs != null && { subs: Math.max(1, subs - stacked_subs) }),
       };
       return [{ want: rest, items }];
     }
-    const less = { ...grid.less };
-    for (const { done, panel } of [one, ...others]) if (done) less[panel!.number] = "done";
-    return [{ want: { ...want, grid: { ...grid, less } }, items: items.filter((i) => !plan.items[i]!.done) }];
+    const left = items.filter((i) => !finished(plan.items[i]!));
+    if (left.length === 0) return [];
+    const done = items.filter((i) => !left.includes(i)).map((i) => plan.items[i]!.panel!.number);
+    const less = { ...grid.less, ...Object.fromEntries(done.map((i) => [i, "done" as const])) };
+    const all = [...(grid.finished ?? []), ...done];
+    return [{ want: { ...want, grid: { ...grid, less, ...(all.length > 0 && { finished: all }) } }, items: left }];
   });
 }
 
@@ -294,6 +308,16 @@ export function panelsOf(t: Pick<Turn, "grid" | "fit">): string {
   return t.fit != null && t.fit < all ? `${t.fit} of ${count(all, "panel")}${left}` : `${count(all, "panel")}${left}`;
 }
 
+/** What would be lost if these came off the list: how far a mosaic has got that is not finished yet. */
+export function loss(gone: Pick<Wanted, "id" | "grid">[]): string | undefined {
+  const begun = gone.flatMap(({ id, grid }) => {
+    const done = grid != null ? doneIn(grid) : 0;
+    return done > 0 ? [`${done} of the ${id}'s ${done + panels(grid!)} panels ${done > 1 ? "are" : "is"} done`] : [];
+  });
+  if (begun.length === 0) return undefined;
+  return `${begun.join(" and ")}. ${begun.length > 1 ? "They" : "It"} would have to start over.`;
+}
+
 /** How many of a night's places this list takes: every panel of a mosaic is one. */
 export const places = (list: Pick<Wanted, "grid">[]) =>
   list.reduce((sum, { grid }) => sum + (grid != null ? panels(grid) : 1), 0);
@@ -301,6 +325,33 @@ export const places = (list: Pick<Wanted, "grid">[]) =>
 /** A few names, and how many more there are. */
 export const few = (names: string[], most = 2) =>
   `${names.slice(0, most).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
+
+/**
+ * What a list takes of the disk: every stacked picture, the photos that are to be kept, and for a while those of one
+ * more target. The console says so itself, but of a list that another night has left only once it goes on, and
+ * whoever could make room may be gone then.
+ */
+export function needOf(
+  turns: Turn[],
+  keep: boolean,
+  { width, height }: Pick<ImagingCameraInfo, "width" | "height">,
+  { binning, exposure_ms }: Pick<ImagingSettings, "binning" | "exposure_ms">,
+): number {
+  const [w, h] = [width, height].map((side) => side / Math.max(1, binning)) as [number, number];
+  const stack = 15 * Math.ceil(w) * Math.ceil(h) + 2 ** 24;
+  const photos = (seconds: number) => Math.ceil((seconds * 1000) / exposure_ms) * 2 * Math.floor(w) * Math.floor(h);
+  let [need, spare] = [0, 0];
+  for (const { grid, fit = 0, each = 0, seconds, start, keep: own } of turns) {
+    if (start == null) continue;
+    // Of those that don't fit any more one is begun all the same. Nothing is photographed on the way to the next.
+    const runs = grid != null ? Math.min(panels(grid), fit + 1) : 1;
+    const all = photos(seconds - (runs - 1) * GOING_S);
+    need += runs * stack;
+    if (own ?? keep) need += all;
+    else spare = Math.max(spare, grid != null ? Math.min(all, photos(each)) : all);
+  }
+  return need + spare;
+}
 
 /** What the list says while targets are being added to it. */
 export function addView(ids: string[]): View {
@@ -399,15 +450,21 @@ export function nightView(
     ...(ready && { main: start }),
     more: [],
   });
-  const out = turns.filter((t) => t.start == null).map((t) => t.id);
-  const gone = out.filter((id) => low.includes(id));
-  if (gone.length > 0) {
-    const [are, them] = gone.length > 1 ? ["are", "them"] : ["is", "it"];
-    return say(`${few(gone)} ${are} too low for the rest of tonight. Take ${them} off the list.`, "warn");
+  const out = turns.filter((t) => t.start == null);
+  const gone = out.filter((t) => low.includes(t.id));
+  // A mosaic is for as many nights as it takes, so that stays on the list.
+  const single = gone.filter((t) => t.grid == null);
+  const sunken = single.length > 0 ? single : gone;
+  if (sunken.length > 0) {
+    const [are, them, they] = sunken.length > 1 ? ["are", "them", "They wait"] : ["is", "it", "It waits"];
+    const then = sunken === single ? `Take ${them} off the list.` : `${they} for another night.`;
+    const tone = sunken === single ? "warn" : "plain";
+    return say(`${few(sunken.map((t) => t.id))} ${are} too low for the rest of tonight. ${then}`, tone);
   }
   if (out.length > 0) {
     const spare = turns.some((t) => t.start != null && stepped(t, false, 0) !== undefined);
-    return say(`No time left for ${few(out)}.${spare ? " Give another target less time." : ""}`, "warn");
+    const names = few(out.map((t) => t.id));
+    return say(`No time left for ${names}.${spare ? " Give another target less time." : ""}`, "warn");
   }
   if (sunset != null) return say(`It can start after sunset, at ${clock(sunset)}.`);
   const later = turns.reduce((sum, t) => sum + (t.fit != null ? panels(t.grid!) - t.fit : 0), 0);

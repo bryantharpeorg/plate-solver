@@ -689,6 +689,8 @@ export interface PlanItem {
   /** Stacked by the night's end, its stacking so far included. */
   expected_s: number;
   short: boolean;
+  /** Runs that ended with a saved stack; absent with none. */
+  saved_runs?: string[];
   /** Runs counted with no ending seen, so maybe with no saved stack; absent with none. */
   cut_runs?: string[];
   /** For a mosaic's panel: the mosaic's place in the view's `mosaics`, and the panel's number. */

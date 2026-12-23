@@ -38,7 +38,7 @@ import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { clock, count, sentence, span } from "../words";
-import { asChoice, asked, frameOf, highest, lasting, sightOf } from "./Choose";
+import { asChoice, asked, frameOf, highest, lasting, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
 
@@ -165,6 +165,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const at = run != null ? panelOf(n, run) : null;
   const mosaic = at?.plan.mosaics?.[at.mosaic];
   const sight = mosaic != null ? sightOf(mosaic.name, n.now) : null;
+  if (mosaic != null && sight == null) meet(mosaic.name);
   if (at == null || mosaic == null || sight == null) return slots;
   const all = followed(at.plan, at.mosaic);
   const grid = gridOf(mosaic);
@@ -237,8 +238,10 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
 /** What one panel has got so far. */
 function squareFor({ state, seconds, photos }: Panel) {
   if (state === "out") return { words: "Out", as: "out" };
-  const got = seconds >= 60 ? span(seconds) : photos > 0 ? count(photos, "photo") : state === "done" ? "Done" : "";
-  return { words: got, short: seconds >= 60 ? String(Math.round(seconds / 60)) : String(photos || ""), as: state };
+  // Its time goes by under cloud too, and is worth nothing then.
+  if (photos === 0) return { words: state === "done" ? "Done" : "", as: state };
+  if (seconds < 60) return { words: count(photos, "photo"), short: String(photos), as: state };
+  return { words: span(seconds), short: String(Math.round(seconds / 60)), as: state };
 }
 
 /** What has to happen before the first photo counts, and how far it has got. */

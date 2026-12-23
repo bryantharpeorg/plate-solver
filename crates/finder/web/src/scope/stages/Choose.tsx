@@ -27,7 +27,7 @@ import {
   type Length,
   type Listing,
 } from "../plan";
-import { addView, targetOf } from "../several";
+import { addView, targetOf, type Wanted } from "../several";
 import { altAz, nightOf } from "../sky/astro";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
@@ -39,19 +39,22 @@ import { mosaicOf } from "./Mosaic";
 // ---------------------------------------------------------------- what is up
 
 const FRAME = "finder.frame";
-/** The camera's frame in arcminutes: measured by its first solved photo, and remembered. */
+/**
+ * The camera's frame in arcminutes: measured by its first solved photo, and remembered for while it is off. A camera
+ * that is on and has none yet is another one, or looks through something else now.
+ */
 export function frameOf(n: Night): [number, number] | null {
-  const field = n.imaging?.relation?.field;
+  const { state, relation } = n.imaging ?? {};
+  const field = relation?.field;
+  const frame: [number, number] | null = field != null ? [field.width_arcsec / 60, field.height_arcsec / 60] : null;
   try {
-    if (field != null) {
-      const frame: [number, number] = [field.width_arcsec / 60, field.height_arcsec / 60];
-      localStorage.setItem(FRAME, JSON.stringify(frame));
-      return frame;
-    }
-    return JSON.parse(localStorage.getItem(FRAME) ?? "null") as [number, number] | null;
+    if (frame != null) localStorage.setItem(FRAME, JSON.stringify(frame));
+    else if (state === "ready") localStorage.removeItem(FRAME);
+    else return JSON.parse(localStorage.getItem(FRAME) ?? "null") as [number, number] | null;
   } catch {
-    return field != null ? [field.width_arcsec / 60, field.height_arcsec / 60] : null;
+    // Known for as long as the console says it.
   }
+  return frame;
 }
 
 export const terms = (n: Night) => {
@@ -243,11 +246,17 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
   };
 }
 
-/** Put one on tonight's list, or take it off. */
-function toggle(t: Choice, chosen: string[]) {
+/** Put one on tonight's list, or take it off. `off`: what these taps have taken off, for a second one to put back. */
+function toggle(t: Choice, chosen: string[], off: Map<string, Wanted[]>) {
   const list = listed(getNight());
   setUi({ picked: t.id });
-  if (chosen.includes(t.id)) takeOff((w) => targetOf(w) === t.id);
+  if (chosen.includes(t.id)) {
+    off.set(
+      t.id,
+      list.filter((w) => targetOf(w) === t.id),
+    );
+    takeOff((w) => targetOf(w) === t.id);
+  } else if (off.has(t.id)) relist([...list, ...off.get(t.id)!]);
   else if (t.out) refuse(`${t.id}: ${outOf(t).toLowerCase()}`);
   else relist([...list, { id: t.id }]);
 }
@@ -278,6 +287,7 @@ function List({
     chosen == null && ui.query == null && camera(n) && free(n) && (!made || taken) ? (
       <button onClick={() => visit(made ? "night" : "add")}>{made ? "Tonight's list" : "Pick several"}</button>
     ) : null;
+  const off = useRef(new Map<string, Wanted[]>());
   const row = (t: Choice) => (
     <Row
       key={t.id}
@@ -286,7 +296,7 @@ function List({
       here={t === picked}
       stop={t === stop}
       on={chosen?.includes(t.id)}
-      onTap={() => (chosen != null ? toggle(t, chosen) : setUi({ picked: t.id, raised: false }))}
+      onTap={() => (chosen != null ? toggle(t, chosen, off.current) : setUi({ picked: t.id, raised: false }))}
     />
   );
   const ref = useRef<HTMLDivElement>(null);

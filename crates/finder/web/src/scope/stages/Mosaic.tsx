@@ -12,7 +12,7 @@ import { Step } from "../parts/Pick";
 import { across, Hours, NowDot } from "../parts/scale";
 import { gridFor, longer, MOST_PANELS, panels, partOf, sized, stepOf, tapped, type Grid } from "../mosaic";
 import { visit, type Place } from "../place";
-import { mosaicId, places, share, type Turn, type Want, type Wanted } from "../several";
+import { mosaicId, places, share, sunk, type Turn, type Want, type Wanted } from "../several";
 import type { Sight } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { apart, clock, count, span } from "../words";
@@ -51,7 +51,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
   const turn = share(wants, from).find((t) => t.id === id)!;
   const each = turn.each!;
   const change = (mosaic: Wanted) => (on ? relist(list.map((w) => (w.id === id ? mosaic : w))) : setUi({ mosaic }));
-  const view = mosaicView(sight, turn, { on, first: list.length === 0, low: want.until <= from });
+  const view = mosaicView(sight, turn, { on, first: list.length === 0, low: sunk([want], from).length > 0 });
   const hours = stretch(at.night, n.now);
   return {
     scene: `mosaic ${id}`,
@@ -61,7 +61,7 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
     onMain: () => {
       if (turn.start == null && !on) return visit("choose");
       if (!on) relist([...list, made]);
-      setUi({ picked: id, mosaic: null });
+      setUi({ picked: id });
       visit("night");
     },
     picture: (box) => (
@@ -214,25 +214,29 @@ function Sides({
   onEach: (seconds: number) => void;
   aside: ReactNode;
 }) {
-  const { columns, rows } = grid;
-  const to = (columns: number, rows: number) =>
-    columns < 1 || rows < 1 || columns * rows < 2 || columns * rows > room ? null : () => onGrid(columns, rows);
+  const all = grid.columns * grid.rows;
+  // The panels of another size are other places in the sky, and those that are finished would be lost.
+  const fixed = (grid.finished?.length ?? 0) > 0;
+  const to = (columns: number, rows: number) => {
+    const size = columns * rows;
+    return fixed || size < 2 || (size > room && size > all) ? null : () => onGrid(columns, rows);
+  };
   const [less, more] = [longer(grid, each, false), longer(grid, each, true)];
   return (
     <div className="sides">
       <Step
-        now={`${columns} across`}
+        now={`${grid.columns} across`}
         less="One column less"
         more="One column more"
-        onLess={to(columns - 1, rows)}
-        onMore={to(columns + 1, rows)}
+        onLess={to(grid.columns - 1, grid.rows)}
+        onMore={to(grid.columns + 1, grid.rows)}
       />
       <Step
-        now={`${rows} down`}
+        now={`${grid.rows} down`}
         less="One row less"
         more="One row more"
-        onLess={to(columns, rows - 1)}
-        onMore={to(columns, rows + 1)}
+        onLess={to(grid.columns, grid.rows - 1)}
+        onMore={to(grid.columns, grid.rows + 1)}
       />
       <Step
         now={`${words} each`}

@@ -22,7 +22,9 @@ import {
   asking,
   expected,
   listOf,
+  loss,
   nameOf,
+  needOf,
   nightView,
   places,
   share,
@@ -59,6 +61,7 @@ function plan(grid: Grid, each: number, got: Record<number, number> = {}, more: 
     runs: stacked_s > 0 ? 1 : 0,
     failures: 0,
     done: stacked_s >= duration_s,
+    ...(stacked_s >= duration_s && { saved_runs: ["2026-12-22T20-40-00"] }),
     expected_s: duration_s,
     short: false,
   });
@@ -157,6 +160,14 @@ describe("what its panels get", () => {
     expect(round(M42, 5 * MIN, 2)).toEqual(["out", undefined]);
   });
 
+  it("comes back to done with the last tap when that is what it was, which is no gap", () => {
+    const was: Grid = { ...M42, less: { 9: "done", 1: "out" }, finished: [9] };
+    let grid = was;
+    const seen = [1, 2, 3, 4].map(() => (grid = tapped(grid, 9, 40 * MIN)).less[9]);
+    expect(seen).toEqual([undefined, "half", "stars", "done"]);
+    expect(grid).toEqual(was);
+  });
+
   it("never comes to nothing at all", () => {
     const two: Grid = { ...M42, columns: 2, rows: 1, less: { 2: "out" } };
     let one = two;
@@ -211,6 +222,17 @@ describe("a mosaic and the console", () => {
     const last = structuredClone(now);
     last.items[on]!.done = true;
     expect(nameOf(last, on)).toBe("M42, panel 2 of 8");
+  });
+
+  it("counts a panel only when there is a picture of it: under cloud its time goes by as well", () => {
+    const every = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 20 * MIN]));
+    const at = plan(M42, 20 * MIN, every, { state: "ended" });
+    expect(unfinished(at)).toBe(false);
+    Object.assign(at.items[5]!, { stacked_subs: 0, saved_runs: undefined });
+    expect(followed(at, 0)[5]).toEqual({ number: 6, state: "ahead", seconds: 0, photos: 0 });
+    expect(tally(at, 0)).toEqual({ done: 8, all: 9 });
+    expect(unfinished(at)).toBe(true);
+    expect(asked(listOf(at)[0]!.grid!).leave_out).toEqual([1, 2, 3, 4, 5, 7, 8, 9]);
   });
 });
 
@@ -272,6 +294,37 @@ describe("a mosaic on tonight's list", () => {
     expect(over.main).toBeUndefined();
   });
 
+  it("waits for another night when it is too low, and that is no reason to take it off", () => {
+    const low = (...ids: string[]) =>
+      nightView(
+        ids.map((id) => ({
+          ...{ id, start: null, end: null, seconds: 0, asked: H },
+          ...(id.endsWith("mosaic") && { grid: M42, each: 20 * MIN, fit: 0 }),
+        })),
+        { away: true, sunset: null, low: ids },
+      ).line;
+    expect(low("M42 mosaic")).toBe("M42 mosaic is too low for the rest of tonight. It waits for another night.");
+    expect(low("M42 mosaic", "M45")).toBe("M45 is too low for the rest of tonight. Take it off the list.");
+  });
+
+  it("takes as much of the disk as the console says of it once it has begun", () => {
+    const camera = { width: 4944, height: 3284 };
+    const turns = share(
+      [
+        { id: "M42 mosaic", grid: M42, own: 20 * MIN, from: T, until: T + 7 * H },
+        { id: "M81", own: H, from: T, until: T + 11 * H },
+      ],
+      T,
+    );
+    const at = { exposure_ms: 30_000, binning: 1 };
+    const [stack, photo] = [260_318_656, 2 * 4944 * 3284];
+    // Ten pictures, and for a while the photos of the one that takes the longest.
+    expect(needOf(turns, false, camera, at)).toBe(10 * stack + 120 * photo);
+    expect(needOf(turns, true, camera, at)).toBe(10 * stack + (9 * 40 + 120) * photo);
+    expect(needOf(turns, true, camera, { ...at, binning: 2 })).toBeLessThan(needOf(turns, true, camera, at) / 3);
+    expect(needOf([{ ...turns[0]!, start: null }], true, camera, at)).toBe(0);
+  });
+
   it("says how many of its panels there is time for tonight", () => {
     const [mosaic] = share([{ id: "M42 mosaic", grid: M42, own: H, from: T, until: T + 4 * H }], T);
     expect(mosaic).toMatchObject({ each: H, fit: 3 });
@@ -301,6 +354,24 @@ describe("a mosaic on a second night", () => {
     expect(unfinished(null)).toBe(false);
   });
 
+  it("says what would be lost with it, once there is something to lose", () => {
+    expect(loss([{ id: "M42 mosaic", grid: M42 }, { id: "M81" }])).toBeUndefined();
+    expect(loss(listOf(stopped))).toBe("4 of the M42 mosaic's 9 panels are done. It would have to start over.");
+  });
+
+  it("takes as long as it took so far when it was asked for by the number of its photos", () => {
+    const by = structuredClone(stopped) as unknown as { mosaics: { request: object }[]; items: object[] };
+    Object.assign(by.mosaics[0]!.request, { duration_s: undefined, subs: 40 });
+    // The console says of a night that is over only what was photographed.
+    for (const item of by.items) Object.assign(item, { duration_s: undefined, subs: 40, expected_s: 0 });
+    const [mosaic, m81] = listOf(by as unknown as PlanView);
+    expect(mosaic).toMatchObject({ own: 20 * MIN, subs: 40 });
+    expect(m81).toMatchObject({ own: 20 * MIN, subs: 40 });
+    // Without a single photo nobody knows yet. It gets its share of the night.
+    for (const item of by.items) Object.assign(item, { stacked_s: 0, stacked_subs: 0, done: false });
+    expect(listOf(by as unknown as PlanView).map((w) => w.own)).toEqual([undefined, undefined]);
+  });
+
   it("says in one row how far it got", () => {
     expect(tonightsRows(stopped).map((r) => [r.name, r.of, r.state, r.words])).toEqual([
       ["M42 mosaic", "M42", "now", "4 of 9 panels"],
@@ -321,6 +392,12 @@ describe("a mosaic on a second night", () => {
       expect(tally(recalled(anew), 0)).toEqual({ done: 4, all: 9 });
       expect(gridOf(recalled(anew).mosaics![0]!)).toEqual(mosaic!.grid!);
       expect(nameOf(recalled(anew), 0)).toBe("M42, panel 5 of 9");
+    });
+
+    it("doesn't call one done that has been asked for again on another phone", () => {
+      rememberDone([mosaic!.grid!]);
+      const other = recalled(plan({ ...M42, less: { 9: "out" } }, 20 * MIN));
+      expect(tally(other, 0)).toEqual({ done: 0, all: 8 });
     });
 
     it("forgets it when the same mosaic is begun afresh", () => {
