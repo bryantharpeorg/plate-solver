@@ -15,6 +15,7 @@ import {
   planOver,
   road,
   running,
+  runName,
   shootView,
   stageNow,
   stirring,
@@ -30,11 +31,12 @@ import { siteOf } from "./parts/hill";
 import { covering, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
 import { begin, hasBegun, usePlace, visit, type Place } from "./place";
-import { counted, few } from "./several";
+import { few } from "./several";
 import { alignSlots } from "./stages/Align";
 import { chooseSlots } from "./stages/Choose";
 import { focusSlots } from "./stages/Focus";
 import { lookSlots } from "./stages/Look";
+import { mosaicSlots } from "./stages/Mosaic";
 import { moveSlots } from "./stages/Move";
 import { nightSlots } from "./stages/Night";
 import { shootSlots } from "./stages/Shoot";
@@ -47,6 +49,7 @@ const HERE: Record<Stage, Stop["id"]> = {
   focus: "focus",
   align: "align",
   choose: "choose",
+  mosaic: "choose",
   add: "choose",
   night: "choose",
   move: "finish",
@@ -62,7 +65,7 @@ const begun = (n: Night) => busy(n) || underWay(n);
 
 export function stageFor(n: Night, place: Place): Stage {
   if (!n.online || n.setup == null || n.session == null) return "start";
-  const plans = place.stage === "add" || place.stage === "night";
+  const plans = place.stage === "add" || place.stage === "night" || place.stage === "mosaic";
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
   if (place.stage != null) return place.stage;
@@ -80,6 +83,8 @@ function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean):
     case "choose":
     case "add":
       return chooseSlots(n, ui, place, taken);
+    case "mosaic":
+      return mosaicSlots(n, ui, place);
     case "night":
       return nightSlots(n, ui);
     case "move":
@@ -111,7 +116,7 @@ function elsewhere(n: Night, stage: Stage, seen: string | null): string | null {
   const run = running(n);
   if (run != null) {
     const { title, tone } = shootView(n);
-    const { name } = run.target;
+    const name = runName(n, run);
     return tone === "warn" || title.includes(name) ? title : `${name}: ${title[0]!.toLowerCase()}${title.slice(1)}`;
   }
   if (planning(n) != null) return shootView(n).title;
@@ -161,7 +166,7 @@ export function Scope() {
   // Why something was refused goes with the screen it was asked for on.
   useEffect(forget, [stage, place.target, ui.picked, n.imaging?.run?.state]);
   // Tonight's list may have been changed in the chat since it was last asked for.
-  const list = stage === "add" || stage === "night";
+  const list = stage === "add" || stage === "night" || stage === "mosaic";
   useEffect(() => {
     if (list) refresh();
   }, [list]);
@@ -171,7 +176,7 @@ export function Scope() {
     : slotsFor(stage, n, ui, place, away != null);
   // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
   const waiting =
-    away == null && stage === "choose" && place.target == null && camera(n) ? counted(listed(n), n.plan) : [];
+    away == null && stage === "choose" && place.target == null && camera(n) ? listed(n).map((w) => w.id) : [];
   // Losing touch is not the night ending: what the telescope was doing, it still does.
   const lost = n.paired && !n.online;
   const still = !lost

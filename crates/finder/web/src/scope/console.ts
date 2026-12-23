@@ -14,6 +14,7 @@ import {
   type SetupView,
   type StatusView,
 } from "../api";
+import { recalled } from "./finished";
 import { camera, focusing, gearUp, moving, planning, running, type Facts } from "./guide";
 import { getPlace, remember, remembered } from "./place";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
@@ -80,7 +81,7 @@ export function keepFocus() {
 
 /** What the console says of its night plan. None is an answer too. */
 export const planOf = (body: unknown): PlanView | null =>
-  Array.isArray((body as PlanView | null)?.items) ? (body as PlanView) : null;
+  Array.isArray((body as PlanView | null)?.items) ? recalled(body as PlanView) : null;
 
 /** The finder camera's own focuser is being turned. */
 export const finderAid = (n: Night) => n.finder?.state === "running";

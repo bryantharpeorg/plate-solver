@@ -2,15 +2,16 @@
 // climb, and one button. A tap on another row picks that one instead.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
-import { goTo, guarded, listed, photograph, refuse, relist, useDoing, type Shot } from "../actions";
+import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing, type Shot } from "../actions";
 import { getNight, type Night } from "../console";
-import { camera, held, justEnded, planning, running, short, warm } from "../guide";
+import { camera, held, justEnded, onMap, planning, running, short, warm } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
 import { printOf } from "../parts/album";
 import { Framed, frameOn, Portrait, Thumb } from "../parts/Chart";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
+import { panels } from "../mosaic";
 import { lay, type Place, visit } from "../place";
 import {
   chooseView,
@@ -26,13 +27,14 @@ import {
   type Length,
   type Listing,
 } from "../plan";
-import { addView, counted } from "../several";
+import { addView, targetOf } from "../several";
 import { altAz, nightOf } from "../sky/astro";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
 import { tonight } from "../sky/tonight";
 import { getUi, setUi, type Filter, type Ui } from "../ui";
-import { clock, LOCALE } from "../words";
+import { clock, count, LOCALE } from "../words";
+import { mosaicOf } from "./Mosaic";
 
 // ---------------------------------------------------------------- what is up
 
@@ -162,7 +164,7 @@ function find(id: string | null, n: Night, ui: Ui): Choice | null {
 /** What the telescope is at, or has just finished with: whoever comes from there wants another one. */
 function doneWith(n: Night): string | null {
   const run = running(n) ?? (justEnded(n) ? n.imaging?.run : null);
-  return run?.target.name ?? (n.session?.track?.wanted ? short(held(n)) : null);
+  return run != null ? onMap(n, run.target.name) : n.session?.track?.wanted ? short(held(n)) : null;
 }
 
 const FILTERS: { name: Filter; kinds: Kind[] }[] = [
@@ -184,7 +186,7 @@ const nothing = (ui: Ui) => ui.query != null && ui.query.trim() !== "" && ui.fou
 export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slots {
   const cam = camera(n);
   // Several can be picked for one night. A tap then puts one on the list or takes it off.
-  const chosen = place.stage === "add" && cam ? listed(n).map((w) => w.id) : null;
+  const chosen = place.stage === "add" && cam ? listed(n).map(targetOf) : null;
   const list = bestTonight(n);
   const done = doneWith(n);
   const some = list.filter((t) => passes(ui.filter, t));
@@ -204,7 +206,7 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
     raised: ui.raised,
     view:
       chosen != null
-        ? addView(counted(listed(n), n.plan))
+        ? addView(listed(n).map((w) => w.id))
         : nothing(ui)
           ? { title: "Nothing by that name", quiet: true, tone: "plain", more: [] }
           : chooseView(picked, n.now, cam),
@@ -244,7 +246,7 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
 function toggle(t: Choice, chosen: string[]) {
   const list = listed(getNight());
   setUi({ picked: t.id });
-  if (chosen.includes(t.id)) relist(list.filter((w) => w.id !== t.id));
+  if (chosen.includes(t.id)) takeOff((w) => targetOf(w) === t.id);
   else if (t.out) refuse(`${t.id}: ${outOf(t).toLowerCase()}`);
   else relist([...list, { id: t.id }]);
 }
@@ -470,9 +472,11 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
   const floor = (box: Box) => (hill == null ? 0 : frame != null ? highest(hill.edge, box) : hill.edge(box.w / 2, box));
   const list = listed(n);
   const listing: Listing = !free(n) ? null : list.some((w) => w.id === t.id) ? "on" : list.length > 0 ? "add" : "first";
+  const mosaic = free(n) && !t.out ? mosaicOf(n, ui, t) : null;
   return {
     scene: `frame ${t.id}`,
     turn: "you",
+    sheet: options.length > 0 && mosaic != null ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
     onMain: () => {
       if (picked == null && listing != null && !t.out) {
@@ -508,21 +512,36 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
             </>
           )
         : undefined,
-    work: options.length > 0 && (
+    work: (options.length > 0 || mosaic != null) && (
       <>
         <ul className="rows">
-          <li>
-            <EachPhoto n={n} />
-          </li>
+          {options.length > 0 && (
+            <li>
+              <EachPhoto n={n} />
+            </li>
+          )}
+          {mosaic != null && (
+            <li>
+              <button onClick={() => visit("mosaic", t.id)}>
+                Mosaic
+                <span>
+                  {list.some((w) => w.id === mosaic.id) ? "On tonight's list" : count(panels(mosaic.grid), "panel")}
+                </span>
+                <Icon name="next" />
+              </button>
+            </li>
+          )}
         </ul>
-        <div className="choice lengths" role="group" aria-label="How long">
-          {options.map((o) => (
-            <button key={o.label} aria-pressed={o === picked} onClick={() => setUi({ seconds: o.seconds })}>
-              {o.label}
-              <small>{clock(o.ends)}</small>
-            </button>
-          ))}
-        </div>
+        {options.length > 0 && (
+          <div className="choice lengths" role="group" aria-label="How long">
+            {options.map((o) => (
+              <button key={o.label} aria-pressed={o === picked} onClick={() => setUi({ seconds: o.seconds })}>
+                {o.label}
+                <small>{clock(o.ends)}</small>
+              </button>
+            ))}
+          </div>
+        )}
       </>
     ),
     aside: isUp(t, n.now) ? (

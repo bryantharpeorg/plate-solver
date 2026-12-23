@@ -59,6 +59,14 @@
 [data-sheet="rows"] {
   --window: clamp(216px, calc(100dvh - 312px), 70dvh);
 }
+/* Two rows, and the small buttons under them. */
+[data-sheet="pair"] {
+  --window: clamp(196px, calc(100dvh - 340px), 66dvh);
+}
+/* One row more than usual. */
+[data-sheet="more"] {
+  --window: clamp(196px, calc(100dvh - 412px), 56dvh);
+}
 /* Something is wrong: what to do about it, with the whole list still under it. */
 [data-sheet="tall"] {
   --window: clamp(150px, calc(100dvh - 476px), 50dvh);
@@ -1113,6 +1121,16 @@ figure {
 .tune :is(.step, .quiet) {
   background: var(--sheet);
 }
+.tune .step b {
+  white-space: nowrap;
+}
+/* A mosaic's panels are changed on a page of their own. The way there has a line to itself. */
+.tune:has(> :nth-child(3)) {
+  flex-wrap: wrap;
+}
+.tune > :nth-child(3) {
+  flex: 1 1 100%;
+}
 .list .rows {
   padding: 4px 8px 0;
 }
@@ -1128,6 +1146,119 @@ figure {
   min-height: 38px;
   padding: 0 12px;
   font-size: var(--small);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ a mosaic's panels, on the picture and under it */
+.panels {
+  position: absolute;
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+/* On the picture the red light turns white and yellow into its own shades, so they are given as they are. */
+.panels > * {
+  display: grid;
+  place-items: end center;
+  margin: -0.5px;
+  padding: 0 2px 6px;
+  border: 1px solid rgba(255, 198, 26, 0.7);
+  /* The more time one gets, the lighter it is. */
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+  font-size: var(--small);
+  line-height: 18px;
+  font-weight: 560;
+  text-align: center;
+  text-shadow:
+    0 0 3px #000,
+    0 0 6px #000;
+}
+.panels > [data-as="half"] {
+  background: rgba(255, 255, 255, 0.055);
+}
+.panels > [data-as="stars"] {
+  background: rgba(255, 255, 255, 0.02);
+}
+.panels > [data-as="out"] {
+  background: rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 460;
+}
+.panels > :active:is(button) {
+  background: rgba(255, 255, 255, 0.3);
+}
+/* Following one: what is done is lightest, and the one that is on is yellow. */
+.panels > [data-as="ahead"] {
+  background: none;
+}
+.panels > [data-as="done"] {
+  background: rgba(255, 255, 255, 0.24);
+}
+.panels > [data-as="now"] {
+  z-index: 1;
+  border: 2.5px solid #ffc61a;
+}
+/* The small picture in the corner of a large one, and the way to change them round. */
+.swap {
+  position: absolute;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.62);
+  overflow: hidden;
+}
+.swap:has(img, .thumb) {
+  padding: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.swap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.swap .thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.little {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: rgba(255, 255, 255, 0.92);
+}
+.little .line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.6);
+  stroke-width: 1;
+}
+.little [data-state="now"] {
+  fill: #ffc61a;
+}
+.little [data-state="now"] .line {
+  stroke: #ffc61a;
+  stroke-width: 1.8;
+}
+.sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sides > * {
+  flex: 1 1 150px;
+}
+.sides > .step ~ .step ~ .step {
+  flex-basis: 184px;
+}
+.sides > .quiet {
+  flex: 1 1 auto;
+}
+.sides .step button {
+  width: 44px;
+}
+.sides .step b {
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
 }
 
@@ -1601,6 +1732,9 @@ figure {
   }
   [data-sheet="rows"] {
     --window: clamp(170px, calc(100dvh - 372px), 70dvh);
+  }
+  [data-sheet="pair"] {
+    --window: clamp(150px, calc(100dvh - 412px), 66dvh);
   }
   .tabs {
     gap: 12px;

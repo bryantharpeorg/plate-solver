@@ -6,6 +6,7 @@ import type { Night } from "../console";
 import {
   lead,
   moving,
+  panelOf,
   paused,
   planning,
   planOver,
@@ -25,16 +26,19 @@ import { flat, tidy, type Box } from "../look/edge";
 import { Mark } from "../look/icons";
 import { cover, Photo } from "../look/Photo";
 import { keepPrint, shrink } from "../parts/album";
-import { Framed, Portrait } from "../parts/Chart";
+import { Framed, Portrait, Thumb } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
+import { Little, Panels } from "../parts/Panels";
 import { across, Hours, NowDot } from "../parts/scale";
+import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
-import { tonightsRows } from "../several";
+import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
-import { clock, count, sentence } from "../words";
-import { asChoice, asked, frameOf, lasting } from "./Choose";
+import { clock, count, sentence, span } from "../words";
+import { asChoice, asked, frameOf, highest, lasting, sightOf } from "./Choose";
+import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
 
 /** The stack's own picture, once there is one. The console gives it a new number each time it is drawn again. */
@@ -65,17 +69,18 @@ export function shootSlots(n: Night, ui: Ui): Slots {
       (over != null && run.by === "plan"));
 
   // The way there looks the same whether it was asked for by an eye or a camera.
-  if (run?.state === "slewing" && moving(n)) return { ...moveSlots(n), view, sheet: "rows", work: <Lead n={n} /> };
+  if (run?.state === "slewing" && moving(n))
+    return withPanels(n, ui, { ...moveSlots(n), view, sheet: "rows", work: <Lead n={n} /> });
   // A night plan's own moves are to its next target, or away to rest: neither is the target of the last one.
   const plan = planning(n);
   if (plan != null && running(n) == null)
-    return {
+    return withPanels(n, ui, {
       ...moveSlots(n),
       view,
       sheet: roomFor(plan),
       turn: "scope",
       work: plan.state === "resting" ? undefined : <Tonight plan={plan} />,
-    };
+    });
 
   const site = siteOf(n.session?.site);
   const sight = target != null ? choiceOf(n) : null;
@@ -110,8 +115,8 @@ export function shootSlots(n: Night, ui: Ui): Slots {
       ),
   };
   if (run != null && mine && (stackUrl(n) != null ? STARTED.has(run.state) : run.state === "stacking"))
-    return growing(n, waiting);
-  return {
+    return withPanels(n, ui, growing(n, waiting));
+  return withPanels(n, ui, {
     scene: waiting.scene,
     sheet: over != null ? roomFor(over) : ready ? "rows" : "low",
     turn: running(n) != null && !paused(n) ? "scope" : "you",
@@ -135,11 +140,96 @@ export function shootSlots(n: Night, ui: Ui): Slots {
             />
           )
         : undefined,
-  };
+  });
 }
 
 /** How far the sheet has to come up for the whole of a night's list. */
-const roomFor = (plan: PlanView) => (plan.items.length > 2 ? "tall" : plan.items.length > 1 ? "rows" : "low");
+const roomFor = (plan: PlanView) => {
+  const { length } = tonightsRows(plan);
+  return length > 2 ? "tall" : length > 1 ? "pair" : plan.items.length > 1 ? "rows" : "low";
+};
+
+/**
+ * All of a mosaic's panels, small, in a corner of the picture of one of them: how far it has got, at a glance. A tap
+ * puts the two in each other's place, and then each panel says what it has.
+ */
+function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
+  const run = n.imaging?.run;
+  const at = run != null ? panelOf(n, run) : null;
+  const mosaic = at?.plan.mosaics?.[at.mosaic];
+  const sight = mosaic != null ? sightOf(mosaic.name, n.now) : null;
+  if (at == null || mosaic == null || sight == null) return slots;
+  const all = followed(at.plan, at.mosaic);
+  const grid = gridOf(mosaic);
+  const edge = slots.edge ?? flat;
+  const photo = stackUrl(n) ?? n.imaging?.frame?.preview;
+  const large = ui.panels;
+  const corner = (box: Box) => {
+    const side = box.wide ? 132 : 84;
+    // The picture is as wide as it is high there, whatever the mosaic is.
+    const part = side / Math.max(grid.columns, grid.rows);
+    const [w, h] = large ? [side, side] : [grid.columns * part, grid.rows * part];
+    const right = box.w - box.m;
+    const foot = Math.max(...[0, 0.5, 1].map((s) => edge(right - s * w, box))) + (box.wide ? 22 : 14);
+    return { x: right - w, y: box.h - foot - h, w, h };
+  };
+  return {
+    ...slots,
+    scene: large ? `panels ${mosaic.name}` : slots.scene,
+    picture: (box) => {
+      const { x, y, w, h } = corner(box);
+      return (
+        <>
+          {large ? (
+            <>
+              <Panels
+                grid={grid}
+                sight={sight}
+                box={box}
+                floor={highest(edge, box)}
+                beside={[x, y]}
+                square={(i) => squareFor(all[i - 1]!)}
+              />
+              <Keeper n={n} />
+            </>
+          ) : (
+            slots.picture(box)
+          )}
+          <button
+            className="swap"
+            aria-label={large ? "Show the picture" : "Show all panels"}
+            style={{ left: tidy(x), top: tidy(y), width: tidy(w), height: tidy(h) }}
+            onClick={() => setUi({ panels: !large })}
+          >
+            {!large ? (
+              <Little columns={grid.columns} rows={grid.rows} panels={all} />
+            ) : photo != null ? (
+              <img src={photo} alt="" />
+            ) : (
+              <Thumb sight={sight} size={w} />
+            )}
+          </button>
+        </>
+      );
+    },
+    // The way across the sky is drawn on the sky, and that is not what is there now.
+    marks: large && slots.scene === "sky" ? undefined : slots.marks,
+    caption: large ? (
+      <span>
+        {mosaicId(mosaic.name)}, {coverOf(grid)}
+      </span>
+    ) : (
+      slots.caption
+    ),
+  };
+}
+
+/** What one panel has got so far. */
+function squareFor({ state, seconds, photos }: Panel) {
+  if (state === "out") return { words: "Out", as: "out" };
+  const got = seconds >= 60 ? span(seconds) : photos > 0 ? count(photos, "photo") : state === "done" ? "Done" : "";
+  return { words: got, short: seconds >= 60 ? String(Math.round(seconds / 60)) : String(photos || ""), as: state };
+}
 
 /** What has to happen before the first photo counts, and how far it has got. */
 function Lead({ n }: { n: Night }) {
@@ -181,7 +271,7 @@ function Tonight({ plan }: { plan: PlanView }) {
   return (
     <ul className="gear night" ref={ref}>
       {rows.map((part, i) => (
-        <Row key={i} part={{ ...part, also: known(part.name) }} now={over ? "look" : "waiting"} />
+        <Row key={i} part={{ ...part, also: known(part.of ?? part.name) }} now={over ? "look" : "waiting"} />
       ))}
     </ul>
   );
@@ -251,7 +341,7 @@ function growing(n: Night, waiting: Waiting): Slots {
         <>
           <Photo
             src={url}
-            alt={`${run.target.name} so far, ${count(p.stacked, "photo")} stacked`}
+            alt={`${runName(n, run)} so far, ${count(p.stacked, "photo")} stacked`}
             place={cover(box, { turn: true })}
           />
           <Keeper n={n} />
@@ -273,7 +363,7 @@ function growing(n: Night, waiting: Waiting): Slots {
               ? undefined
               : // With others to come, that is only when this one is done.
                 several
-                ? `${runName(n, run)} done ${clock(p.endsAt)}`
+                ? `${panelOf(n, run) != null ? "Panel" : run.target.name} done ${clock(p.endsAt)}`
                 : `Done ${clock(p.endsAt)}`
         }
       />
@@ -355,10 +445,10 @@ function facts(n: Night, run: ImagingRun): string | undefined {
 
 export function SavePicture({ n }: { n: Night }) {
   const url = stackUrl(n);
-  const name = n.imaging?.run?.target.name ?? "photo";
-  if (url == null) return null;
+  const run = n.imaging?.run;
+  if (url == null || run == null) return null;
   return (
-    <a className="quiet" href={url} download={`${name.replaceAll(" ", "-")}.jpg`}>
+    <a className="quiet" href={url} download={`${runName(n, run).replaceAll(/,? /g, "-")}.jpg`}>
       Save picture
     </a>
   );
@@ -368,7 +458,10 @@ export function SavePicture({ n }: { n: Night }) {
 function Keeper({ n }: { n: Night }) {
   const stack = stackOf(n);
   const run = n.imaging?.run;
-  const enough = stack != null && (stack.stacked >= 20 || stack.state === "ended");
+  // A panel is a place beside the target, with no name anybody would look it up by. Only the middle one is the target.
+  const at = run != null ? panelOf(n, run) : null;
+  const beside = at != null && at.plan.mosaics?.[at.mosaic]?.name !== run?.target.name;
+  const enough = stack != null && !beside && (stack.stacked >= 20 || stack.state === "ended");
   const mark = enough ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
   const url = stackUrl(n);
   useEffect(() => {

@@ -29,6 +29,12 @@ export interface Ui {
   keep: boolean;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
   several: Wanted[] | null;
+  /** A mosaic that is being put together and is not on the list yet. */
+  mosaic: Wanted | null;
+  /** Whether the telescope puts itself away after a list that goes on from another night, if that was asked for. */
+  away: boolean | null;
+  /** While a mosaic is photographed: all of its panels fill the window, and the picture of this one is the small one. */
+  panels: boolean;
   /** Which ending has been looked at. The next one is news again. */
   seen: string | null;
 }
@@ -55,6 +61,9 @@ let ui: Ui = {
   over: null,
   keep: kept(),
   several: null,
+  mosaic: null,
+  away: null,
+  panels: false,
   seen: null,
 };
 const watchers = new Set<() => void>();
