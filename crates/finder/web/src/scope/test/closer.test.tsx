@@ -1,5 +1,5 @@
 // The photograph up close, and how it stays on the phone when the console has the next one.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImagingView, ObservingSession, PlanView } from "../../api";
 import type { Shot } from "../parts/shots";
@@ -1231,23 +1231,6 @@ describe("what is kept on the phone", () => {
     await say(onToM45("stacking"));
     expect(console_.asked).toEqual([64, 100]);
     expect([...rows.keys()]).toEqual([M42]);
-  });
-
-  it("is the last one also where the page was opened anew after the list had gone on", async () => {
-    const rows = shelf();
-    const before = await keeper();
-    // The stack begins a moment before the console can say which run it is of.
-    const first = going(1);
-    delete (first.imaging["run"] as Body)["folder"];
-    await before.say(first);
-    await before.say(going(64));
-    await waitFor(() => expect(rows.get(M42)?.photos).toBe(64));
-    cleanup();
-    // The console names the next run alone by now.
-    const after = await keeper();
-    await after.say(onToM45("slewing"));
-    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
-    expect(rows.get(M42)).toMatchObject({ run: M42, target: "M42", folder: LIES, light: 1500 });
   });
 
   it("is kept also where the browser lets no page remember a word", async () => {

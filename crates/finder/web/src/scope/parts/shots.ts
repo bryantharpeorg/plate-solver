@@ -5,7 +5,7 @@ import type { ImagingRun, ImagingView, StackView } from "../../api";
 import type { Night } from "../console";
 import { framed, itself } from "../framing";
 import { isPanel, stackOf } from "../guide";
-import { bestRuns, keepPrint, recall, shrink } from "./album";
+import { bestRuns, keepPrint, shrink } from "./album";
 
 /** One photograph, by the run that took it: its name begins with the day and the hour. */
 export interface Shot {
@@ -26,8 +26,7 @@ export const pictureOf = (stack: StackView | null | undefined): string | null =>
   stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
 export const stackUrl = (n: Night) => pictureOf(stackOf(n));
 
-const TAKEN = "finder.taken";
-let taken = recall<{ stack: string; run: ImagingRun }>(TAKEN);
+let taken: { stack: string; run: ImagingRun } | null = null;
 /**
  * The run that took what is in the console's stack. A list goes on to its next target at once, and until that one is
  * photographed the console still has the picture of the one before.
@@ -170,15 +169,6 @@ export function useKeeper(n: Night) {
   // Once for each doubling, and once at the end.
   const mark =
     enough && dated ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
-  // A phone may open the page anew just when the list has gone on, and then the console names the next run alone.
-  const whose = run != null ? stack?.id : null;
-  useEffect(() => {
-    try {
-      localStorage.setItem(TAKEN, JSON.stringify(taken));
-    } catch {
-      // Then the last one is only known until the page closes.
-    }
-  }, [whose]);
   useEffect(() => {
     if (mark == null || url == null || run == null || stack == null) return;
     const shot = {
