@@ -262,6 +262,17 @@ describe("choosing a mosaic's panels", () => {
   });
 });
 
+describe("what an older page kept under the name of the frame", () => {
+  it.each(['"orion2.jpg"', "[45.1]", "[0,0]", '["a","b"]', "{", "null"])("is not one: %s", async (kept) => {
+    localStorage.setItem("finder.frame", kept);
+    history.replaceState(null, "", "/#choose/M42");
+    await begin(evening((n) => void Object.assign(n.imaging, { state: "no_link", relation: null })));
+    await waitFor(() => expect(headline()).toBe("Orion Nebula M42"));
+    expect(screen.getByText(/^Star chart/)).toBeTruthy();
+    expect(screen.queryByText("Camera frame")).toBeNull();
+  });
+});
+
 describe("a mosaic on tonight's list", () => {
   async function planned() {
     const made = await chosen();

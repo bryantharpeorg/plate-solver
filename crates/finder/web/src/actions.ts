@@ -90,7 +90,7 @@ import { beside, forgotten, setHere } from "./each";
 import { unheld } from "./eyepiece";
 import { aligning, liningUp, whyNot } from "./finderline";
 import { rememberDone } from "./finished";
-import { byHand, chilliness, toCool } from "./gear";
+import { byHand, chilliness, toCool, unheard } from "./gear";
 import {
   asFramed,
   dragged as pulled,
@@ -289,6 +289,8 @@ export async function run(name: string, go: () => Promise<void>): Promise<boolea
 /** Why an order came to nothing, in the console's words where it gave any. */
 function why(error: unknown): string {
   if (!(error instanceof ApiError)) return NO_ANSWER;
+  const all = unheard(getNight(), error.message);
+  if (all != null) return all;
   // The plan was begun elsewhere a moment ago. By the time this is read, the page shows it, and how to end it.
   if (PLANNED.test(error.message)) return "It is photographing already. End that first";
   if (SETS.test(error.message)) return "It is taking darks or flats. Let it finish, or cancel that first";

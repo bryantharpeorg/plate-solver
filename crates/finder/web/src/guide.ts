@@ -32,8 +32,10 @@ import {
   gone as fellSilent,
   helpWith,
   homeless,
+  silence,
   type Cooled,
   type Drift,
+  unheard,
 } from "./gear";
 import { besideWhich } from "./glow";
 import { leftAt, type Row } from "./got";
@@ -924,18 +926,20 @@ function standing(f: Facts): View {
   const best = (b: { value: number; at: number }) => `Your best is ${wide(f, b.value)}, ${onNight(b.at, f.now)}.`;
 
   const broke = brokeOff(f);
-  if (broke != null)
+  if (broke != null) {
+    const cause = broke.error ?? "The camera did not answer";
     return {
       title: "Focusing stopped",
       // The reason is of the moment it stopped, and that one may be over.
       line:
-        /scope node is not connected/.test(broke.error ?? "") && gearUp(f)
+        /scope node is not connected/.test(cause) && gearUp(f)
           ? "The telescope's computer dropped out for a moment. It's back now."
-          : sentence(broke.error ?? "The camera did not answer"),
+          : (unheard(f, cause) ?? sentence(cause)),
       tone: "warn",
       main: { ...start, label: "Try again" },
       more: [past(f, "Skip")],
     };
+  }
   if (why === "stuck")
     return {
       title: "The camera's settings are stuck",
@@ -1296,6 +1300,8 @@ export function next(f: Facts): Act {
 export function alignView(f: Facts): View {
   const first = step(f, "first_solve");
   if (!located(f)) {
+    const all = silence(f);
+    if (all != null) return { title: all.title, line: all.help, tone: "warn", more: [] };
     if (f.session?.mount != null && !f.session.mount.connected && first?.note !== "Push-to only")
       return { title: "Mount not answering", line: helpWith(f, "mount"), tone: "warn", more: [] };
     if (lost(f))
@@ -1450,13 +1456,17 @@ export function moveView(f: Facts): View {
     case "failed": {
       if (dazzled(f)) return { ...atMoon, main: centreAgain, more: [{ deed: "go.choose", label: "Another target" }] };
       const lost = swinging ? null : astray(f, name || "the target");
+      const why = g.reason ?? "The telescope stopped before it was there";
+      const all = unheard(f, why);
       return {
         title: swinging ? "The swing didn't work" : `Didn't reach ${name || "the target"}`,
-        line: join(
-          missed(g.reason ?? "The telescope stopped before it was there", g.error_arcsec),
-          // Trying again can't help while the mount is silent, so what might is said here too.
-          f.session?.mount?.connected === false ? helpWith(f, "mount") : undefined,
-        ),
+        line:
+          all ??
+          join(
+            missed(why, g.error_arcsec),
+            // Trying again can't help while the mount is silent, so what might is said here too.
+            f.session?.mount?.connected === false ? (unheard(f) ?? helpWith(f, "mount")) : undefined,
+          ),
         ...lost,
         tone: "warn",
         main: { deed: swinging ? "align.swing" : "move.again", label: "Try again" },
@@ -1487,13 +1497,18 @@ export function moveView(f: Facts): View {
 function halted(f: Facts, reason: string | null, swinging: boolean, name: string): View {
   const elsewhere: Act = { deed: "go.choose", label: "Another target" };
   // Silent, it may have stopped or it may not: nobody can tell from here.
-  if (f.session?.mount?.connected === false)
+  if (f.session?.mount?.connected === false) {
+    const all = silence(f);
     return {
-      title: "Mount not answering",
-      line: `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
+      title: all?.title ?? "Mount not answering",
+      line:
+        all != null
+          ? `${all.help} If the telescope keeps moving, use the switch on the mount.`
+          : `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
       tone: "warn",
       more: [elsewhere],
     };
+  }
   const again: Act | undefined = swinging
     ? { deed: "align.swing", label: "Swing again" }
     : name

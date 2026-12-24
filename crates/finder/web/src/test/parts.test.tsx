@@ -1,5 +1,5 @@
 // The telescope's parts behind the dots: how each of them is, what to do about it, and what is asked of the console then.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   button,
@@ -165,6 +165,36 @@ describe("the telescope's computer", () => {
     await tap("Connect");
     expect(refused()).toMatch(/address/);
     expect(fields()[0]!.value).toBe("192.168.1.44");
+  });
+
+  const refusals: [string, string, string, string][] = [
+    ["Focus it", "focused", "/api/finder-camera/focus", "the scope node is not connected"],
+    ["Line up the finder", "focused", "/api/imaging/align", "the scope node is not connected"],
+    ["Photograph M42", "focused", "/api/imaging/run", "the scope node is not connected"],
+    ["Go to M42", "swung", "/api/goto", "no mount is connected"],
+  ];
+  it.each(refusals)("is what stands in the way of %s while it is silent, whatever that wanted first", async (...of) => {
+    const [name, when, path, error] = of;
+    for (const [address, why] of [
+      ["192.168.1.20:50051", /^Can't reach the telescope's computer\. Is it switched on\?/],
+      ["127.0.0.1:50051", /^Can't find the finder camera\. Check its cable\./],
+    ] as const) {
+      const main = name.endsWith("M42");
+      history.replaceState(null, "", main ? "/#choose/M42" : "/");
+      const at = await open(
+        night(when as "focused", (n) => {
+          part(n, "scope_node", "down", SILENT);
+          n.session["node"] = { ...(n.session["node"] as Body), connected: false, address };
+        }),
+      );
+      at.refuse.push([path, 409, error]);
+      await passes(at, 15);
+      if (main) await tap(name);
+      else await more(/^Finder camera/, new RegExp(`^${name}`));
+      await waitFor(() => expect(refused()).toMatch(why));
+      expect(told(at).at(-1)).toContain(path);
+      cleanup();
+    }
   });
 
   it("lists what is the matter inside it, with what to do", async () => {

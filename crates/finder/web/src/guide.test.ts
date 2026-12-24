@@ -46,6 +46,13 @@ function facts(name: Name, change: (f: Facts) => void = () => {}): Facts {
   return f;
 }
 const say = (v: View) => [v.title, v.main?.label ?? null];
+/** Nothing on the telescope answers: its own program, on the computer that this page comes from, finds no finder camera. */
+const mute = (f: Facts) => {
+  const row = f.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "scope_node")!;
+  Object.assign(row, { state: "down", words: "Not connected" });
+  Object.assign(f.session!.node!, { connected: false, address: "127.0.0.1:50051" });
+  f.session!.mount!.connected = false;
+};
 
 describe("where the night is", () => {
   it.each<[Name, string]>([
@@ -298,6 +305,18 @@ describe("align", () => {
     expect(alignView(waiting).more[0]!.deed).toBe("finder.start");
   });
 
+  it("is about nothing in the sky, nor about the mount, while nothing on the telescope answers", () => {
+    const quiet = facts("siteSet", (f) => {
+      mute(f);
+      f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done";
+      f.session!.field!.unsolved_s = 45;
+    });
+    expect(alignView(quiet)).toMatchObject({ title: "Can't find the finder camera", more: [] });
+    expect(alignView(quiet).line).toMatch(/^Check its cable\./);
+    quiet.session!.node!.address = "192.168.1.20:50051";
+    expect(alignView(quiet).title).toBe("Can't reach the telescope's computer");
+  });
+
   it("tells stars that match nothing from a sky that it can't see", () => {
     const seeing = (stars: number, unsolved_s: number) =>
       alignView(
@@ -355,6 +374,18 @@ describe("moving and looking", () => {
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
     expect(silent.line).toMatch(/Check its power and its cable\.$/);
+    // Where nothing answers that is one fault, and it is said once. What went wrong before that is still true.
+    const quiet = (reason: string) =>
+      moveView(
+        facts("going", (f) => {
+          mute(f);
+          f.session!.goto = { ...f.session!.goto!, state: "failed", reason, error_arcsec: null };
+        }),
+      ).line;
+    expect(quiet("mount did not answer")).toMatch(/^Can't find the finder camera\. Check its cable\./);
+    expect(quiet("no frame solved after settling")).toMatch(
+      /^It can't see enough stars there\..* Can't find the finder/,
+    );
     expect(v.line).toBe("It came out 4.5° off. Check the mount for a snag or a slipping clutch.");
   });
 
@@ -517,6 +548,10 @@ describe("a move that was cut short", () => {
     const v = moveView(cut("the observer stopped it", (f) => (f.session!.mount!.connected = false)));
     expect(say(v)).toEqual(["Mount not answering", null]);
     expect(v.line).toMatch(/still moving, switch it off/);
+    // The mount is not to blame where nothing answers.
+    const all = moveView(cut("the observer stopped it", mute));
+    expect(say(all)).toEqual(["Can't find the finder camera", null]);
+    expect(all.line).toMatch(/^Check its cable\..* If the telescope keeps moving, use the switch on the mount\.$/);
   });
 
   it("knows the swing from a trip to a target, though the console no longer names it", () => {
@@ -733,6 +768,11 @@ describe("once focusing is over", () => {
     const gear = f.setup!.steps.find((s) => s.id === "equipment")!;
     [gear.state, gear.missing] = ["not_done", ["scope_node"]];
     expect(focusView(f).line).toBe("The telescope's computer is not connected.");
+    // It says why nothing answers now, but not where the focusing had ended for a reason of its own.
+    mute(f);
+    expect(focusView(f).line).toMatch(/^Can't find the finder camera\./);
+    f.imaging!.focus!.aid!.error = "no star was found in the field";
+    expect(focusView(f).line).toBe("No star was found in the field.");
   });
 
   it("goes on from one that broke off once it is passed over, measured, or photographed with", () => {
