@@ -48,12 +48,17 @@ export function keepPrint(id: string, print: Print) {
   const all = renew();
   // A few minutes on a cloudy night do not take the place of the one that took two hours.
   if (all[id] != null && poorer(print, all[id])) return;
-  const oldest = Object.entries({ ...all, [id]: print }).sort(([, a], [, b]) => b.at - a.at);
-  album = Object.fromEntries(oldest.slice(0, MOST));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(album));
-  } catch {
-    // Full, or not allowed: it is still in the album until the page closes.
+  const newest = Object.entries({ ...all, [id]: print }).sort(([, a], [, b]) => b.at - a.at);
+  const kept = newest.slice(0, MOST);
+  album = Object.fromEntries(kept);
+  // A phone may have room for thirty of them only, and then the oldest make way. Where it is allowed to keep none at all
+  // they are in the album until the page closes.
+  for (; kept.length > 0; kept.pop()) {
+    try {
+      return localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+    } catch {
+      // No room for so many.
+    }
   }
 }
 

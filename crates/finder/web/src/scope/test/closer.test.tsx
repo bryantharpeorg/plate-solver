@@ -1192,6 +1192,29 @@ describe("what is kept on the phone", () => {
     expect([printOf("M1")?.run, printOf("M33")?.run]).toEqual(["only here", "only here too"]);
   });
 
+  it("lets the oldest small copies go where there is no room for all of them", async () => {
+    vi.resetModules();
+    const { keepPrint, printOf } = await import("../parts/album");
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (value.length > 1000) throw new DOMException("There is no room left.", "QuotaExceededError");
+      write.call(this, key, value);
+    });
+    const nights = Array.from({ length: 30 }, (_, k) => k + 1);
+    for (const k of nights)
+      keepPrint(`M${k}`, { url: "data:,", w: 720, h: 478, at: T + k * DAY, photos: 30, run: `night ${k}` });
+    const left = Object.keys(JSON.parse(localStorage.getItem("finder.album")!) as object);
+    expect(left.length).toBeGreaterThan(8);
+    expect(left).toEqual(
+      nights
+        .slice(-left.length)
+        .map((k) => `M${k}`)
+        .reverse(),
+    );
+    // The others are here until the page closes.
+    expect(printOf("M1")?.run).toBe("night 1");
+  });
+
   it("lets go of the picture that it made a small copy of", async () => {
     shelf();
     const gone: string[] = [];
