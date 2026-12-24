@@ -489,8 +489,9 @@ export function sunlight(f: Facts): { alt: number; rising: boolean } | null {
 export const DARK_DEG = -12;
 
 /**
- * Which night the place is from, while that isn't tonight. Nothing here can tell whether somebody has driven elsewhere
- * since. Of a place that was saved long ago the console doesn't know when that was.
+ * Which night the place is from, while that isn't tonight. The console speaks of it once the Sun has been highest since
+ * it was saved, and nothing here can tell whether somebody has driven elsewhere in the meantime. Of a place that was
+ * saved long ago it doesn't know when that was.
  */
 export function placedAs(f: Facts): string | null {
   const kept = step(f, "equipment")?.kept;
