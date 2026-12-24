@@ -6,7 +6,6 @@ import type { CalibrationMaster, CalibrationSet, ImagingSettingsEdit, ImagingVie
 import {
   after,
   atWork,
-  chill,
   engaged,
   focusing,
   lately,
@@ -16,14 +15,14 @@ import {
   taking,
   turnedBy,
   uncovered,
-  warm,
   type Act,
   type Chilling,
   type Facts,
   type Pace,
   type View,
 } from "./guide";
-import { degrees, sentence, span, whenKept } from "./words";
+import { chill, warm } from "./gear";
+import { celsius, degrees, join, sentence, span, whenKept } from "./words";
 
 export type Side = CalibrationMaster["kind"];
 
@@ -97,7 +96,6 @@ const onceCold = (v: ImagingView): CalibrationMaster | null =>
     : darkFor({ ...v, settings: { ...v.settings, cooler_on: true, set_temp_c: v.settings.set_temp_c ?? -10 } });
 
 const seconds = (ms: number) => `${ms / 1000} s`;
-const celsius = (t: number) => `${Math.round(t)} °C`.replace("-", "−");
 
 /** What it is about the photos that there are no darks for yet: the first of these that is new. */
 function noneFor(v: ImagingView): string {
@@ -299,13 +297,31 @@ function whenTaken({ made_at }: CalibrationMaster, now: number): string {
   return byDay && then.toDateString() === today.toDateString() ? "today" : whenKept(made_at, now);
 }
 
+/** Those the photos use now, or would once the camera is cold. */
+const inUse = (f: Facts, v: ImagingView, side: Side) =>
+  side === "flat" ? flatFor(v) : (darkFor(v) ?? (warm(f) ? onceCold(v) : null));
+/** The console goes by the camera alone. Whatever has cast its shadow on these flats may be out of the light since. */
+const outworn = (f: Facts, flats: CalibrationMaster) => flats.made_at < (f.optics ?? 0);
+
+/** Both in a few words, for the camera's own page. */
+export function haves(f: Facts): string {
+  const v = f.imaging;
+  if (v?.calibration?.error != null) return UNREADABLE.join(". ");
+  if (v == null || all(v, "dark").length + all(v, "flat").length === 0) return "They take out specks and dark corners";
+  const [dark, flat] = [inUse(f, v, "dark"), inUse(f, v, "flat")];
+  const flats = flat == null ? "no" : outworn(f, flat) ? "no longer fit" : "yes";
+  return `Darks ${dark != null ? "yes" : noneFor(v).replace(/^/, "none ")}, flats ${flats}`;
+}
+const UNREADABLE = ["The darks can't be read", "Is the disk all right?"] as const;
+
 /** What there is of them, for the foot of the screen: when those that suit were taken, or what there are none for. */
 export function standing(f: Facts, side: Side): string {
   const v = f.imaging!;
-  const have = side === "flat" ? flatFor(v) : (darkFor(v) ?? (warm(f) ? onceCold(v) : null));
+  const have = inUse(f, v, side);
   // "None for 5 s": there is no room for more.
   if (have == null)
     return side === "dark" && all(v, side).length > 0 ? `None ${noneFor(v).replace(" photos", "")}` : "None yet";
+  if (side === "flat" && outworn(f, have)) return "No longer fit";
   const when = whenTaken(have, f.now);
   return when[0]!.toUpperCase() + when.slice(1);
 }
@@ -417,7 +433,12 @@ export function darksView(f: Facts, side: Side, known: Known = {}): View {
   if (on != null) return takingView(f, on);
   if (engaged(f)) return meanwhile(f, v, side);
   const cold = cooling(f);
-  const view = freeView(f, v, side, cold, known);
+  const free = freeView(f, v, side, cold, known);
+  // New ones can be taken all the same.
+  const view: View =
+    v.calibration?.error == null
+      ? free
+      : { ...free, title: UNREADABLE[0], line: join(UNREADABLE[1], free.line), tone: "warn" };
   return cold == null ? view : patient(view);
 }
 
@@ -612,6 +633,14 @@ function flatView(f: Facts, v: ImagingView, made: CalibrationMaster | null, cold
     return {
       title: `The camera has turned ${degrees(turned)}`,
       line: "Its flats were taken before that and no longer fit. Photos still use them until there are new ones, or these are removed.",
+      tone: "warn",
+      main: take,
+      more: [remove],
+    };
+  if (outworn(f, have))
+    return {
+      title: "These flats no longer fit",
+      line: "They are from before the optics changed. Photos still use them until there are new ones, or these are removed.",
       tone: "warn",
       main: take,
       more: [remove],

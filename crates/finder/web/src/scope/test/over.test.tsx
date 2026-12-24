@@ -1,7 +1,7 @@
 // What lies over the page, one thing over the other: how far each way out of it leads.
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { button, fresh, later, night, open, press, tap } from "./page";
+import { button, fresh, later, more, night, open, press, tap } from "./page";
 
 fresh();
 
@@ -20,8 +20,7 @@ const escape = () => act(async () => void fireEvent.keyDown(document.body, { key
 async function twoDeep() {
   const at = await open(night("focused"));
   await tap("Choose M42");
-  await tap("More");
-  await tap(/^Camera/);
+  await more(/^Camera/);
   expect(on()).toBe("Camera");
   return at;
 }
@@ -67,8 +66,7 @@ describe("two sheets, one over the other", () => {
   it("give the keyboard back to what had it before the first of them", async () => {
     await open(night("focused"));
     button("More").focus();
-    await tap("More");
-    await tap(/^Camera/);
+    await more(/^Camera/);
     expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
     await tap("Done");
     expect(document.activeElement).toBe(button("More"));
@@ -76,23 +74,24 @@ describe("two sheets, one over the other", () => {
 
   it("go when what they are about has gone, and do not come back with it", async () => {
     const at = await twoDeep();
+    await press(within(screen.getByRole("dialog")).getByRole("button", { name: /^Each photo/ }));
+    expect(on()).toBe("Each photo");
     const { settings } = at.now.imaging;
     at.now.imaging["settings"] = null;
     await act(async () => (await import("../console")).refresh());
     await later(50);
-    expect(on()).toBe("More");
+    expect(on()).toBe("Camera");
     at.now.imaging["settings"] = settings;
     await act(async () => (await import("../console")).refresh());
     await later(50);
-    expect(on()).toBe("More");
+    expect(on()).toBe("Camera");
   });
 });
 
 describe("a question over a sheet", () => {
   it("is taken away by the phone's back button, and the sheet is still there", async () => {
     await open(night("focused", (n) => void (n.session["site"] = { lat_deg: 40.1234, lon_deg: 75.5 })));
-    await tap("More");
-    await tap(/^Place/);
+    await more(/^Mount/, /^Place/);
     const [, lon] = within(screen.getByRole("dialog")).getAllByRole("textbox");
     fireEvent.change(lon!, { target: { value: "75.5" } });
     await press(button("Save this place"));
@@ -100,6 +99,6 @@ describe("a question over a sheet", () => {
     await back();
     expect(on()).toBe("Place");
     await back();
-    expect(on()).toBe("More");
+    expect(on()).toBe("Mount");
   });
 });

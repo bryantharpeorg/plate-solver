@@ -16,7 +16,20 @@ import {
 } from "../api";
 import { chilled, paced } from "./darks";
 import { recalled } from "./finished";
-import { atWork, camera, focusing, gearUp, moving, planning, running, taking, type Facts } from "./guide";
+import { drifting, gearUp } from "./gear";
+import {
+  atWork,
+  camera,
+  focusing,
+  holding,
+  moving,
+  planning,
+  running,
+  step,
+  stirring,
+  taking,
+  type Facts,
+} from "./guide";
 import { getPlace, remember, remembered } from "./place";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
@@ -32,6 +45,8 @@ export interface Night extends Facts {
   stars: { frame: number; at: [number, number][] } | null;
   /** False when the console wants this device paired again. */
   paired: boolean;
+  /** Too many wrong codes were typed on this device, and for a minute the console answers it nothing. */
+  locked: boolean;
   /** Widths of the far-out star this phone has measured in the current focusing, sensor pixels. */
   rings: number[];
   /** How wide the star in the close-up on show looks, in sensor pixels. */
@@ -55,10 +70,12 @@ let night: Night = {
   matched: null,
   stars: null,
   paired: true,
+  locked: false,
   rings: [],
   looks: null,
   answered: 0,
   asItWas: remembered("finder.focus"),
+  optics: remembered("finder.optics"),
 };
 
 const watchers = new Set<() => void>();
@@ -81,9 +98,18 @@ export function keepFocus() {
   remember("finder.focus", night.now);
 }
 
+/** Something about the optics was changed just now. The console does not say later when that was. */
+export function noteOptics() {
+  setNight({ optics: night.now });
+  remember("finder.optics", night.now);
+}
+
 /** What the console says of its night plan. None is an answer too. */
 export const planOf = (body: unknown): PlanView | null =>
   Array.isArray((body as PlanView | null)?.items) ? recalled(body as PlanView) : null;
+
+/** The console answers this phone. Without that, what is known is only how things were. */
+export const known = (n: Night) => n.online && n.paired && !n.locked;
 
 /** The finder camera's own focuser is being turned. */
 export const finderAid = (n: Night) => n.finder?.state === "running";
@@ -106,6 +132,14 @@ const active = (n: Night) => {
 };
 const waking = (n: Night) => n.setup == null || !gearUp(n) || Object.keys(n.missed ?? {}).length > 0;
 
+/** Something other than the sky keeps the finder camera from its stars: a hand on its focuser, a cover, a move. */
+const blinded = (n: Night) =>
+  finderAid(n) ||
+  n.relit != null ||
+  taking(n) != null ||
+  stirring(n) ||
+  (n.session?.mount?.moving === true && !holding(n));
+
 /** Someone has tonight's list in front of them, and it may be changed in the chat meanwhile. */
 const reading = () => ["add", "night"].includes(getPlace().stage ?? "");
 
@@ -117,8 +151,8 @@ const SETUP: Question = {
 
 const PLAN: Question = {
   path: "/api/imaging/plan",
-  every: (n) =>
-    !camera(n) ? null : planning(n) != null || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000,
+  // On a night with an eyepiece too: a list that the chat has left on begins to photograph all the same.
+  every: (n) => (planning(n) != null || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000),
   take: (body) => ({ plan: planOf(body) }),
 };
 
@@ -135,6 +169,7 @@ const QUESTIONS: Question[] = [
         session,
         now,
         filling: filled(night.filling, session, now),
+        ...(blinded({ ...night, session }) && { clearSince: now }),
         ...(first && { missed: Object.fromEntries(Object.keys(night.missed!).map((key) => [key, now])) }),
       };
     },
@@ -158,6 +193,7 @@ const QUESTIONS: Question[] = [
         ...(night.session != null && {
           pace: paced(night.pace, imaging.calibration?.set, night.now),
           chilling: chilled(night.chilling, imaging, night.now),
+          drift: drifting(night.drift, imaging, night.now),
         }),
       };
     },
@@ -170,8 +206,11 @@ const QUESTIONS: Question[] = [
     take: (body) => {
       const view = body as { status?: StatusView } & StatusView;
       const status = view.status ?? view;
-      const down = status.groups.flatMap((g) => g.rows).filter((r) => r.state === "down");
-      return { status, missed: Object.fromEntries(down.map((r) => [r.key, night.missed?.[r.key] ?? night.now])) };
+      const rows = status.groups.flatMap((g) => g.rows);
+      // A part that the console has never seen has no row at all, and gets as long to wake as the others.
+      const unseen = (step(night, "equipment")?.missing ?? []).filter((key) => !rows.some((r) => r.key === key));
+      const down = [...rows.filter((r) => r.state === "down").map((r) => r.key), ...unseen];
+      return { status, missed: Object.fromEntries(down.map((key) => [key, night.missed?.[key] ?? night.now])) };
     },
   },
   PLAN,
@@ -210,11 +249,13 @@ async function ask(q: Question) {
     // A console that only answers that something is wrong with it is as good as gone.
     if (response.status >= 500) throw new Error(`${response.status}`);
     heardAt = performance.now();
-    if (response.status === 401 || response.status === 403) setNight({ paired: false });
+    if (response.status === 401 || response.status === 403) setNight({ paired: false, locked: false });
+    // Somebody has typed ten wrong codes on this device, and for a minute it is let in with none.
+    else if (response.status === 429) setNight({ locked: true });
     else if (response.ok) {
       const body: unknown = await response.json();
       const [before, photo] = [focusing(night, false), onPlan(night)];
-      if (began >= changedAt) setNight({ ...q.take(body), online: true });
+      if (began >= changedAt) setNight({ ...q.take(body), online: true, paired: true, locked: false });
       expose();
       // The focuser has just been let go: what that came to stands in the list of steps.
       if (before != null && focusing(night, false) == null) void ask(SETUP);

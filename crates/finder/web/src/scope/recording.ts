@@ -47,11 +47,11 @@ export function filled(before: Filling | null | undefined, session: ObservingSes
   return { of: r.folder, at: [...(goesOn ? at.slice(1 - LOOKS) : []), [r.frames, came]] };
 }
 
-/** Its line in the menu. */
+/** Its line on the finder camera's page. */
 export function recordingNote(f: Facts, was: Was | null): string {
   const r = latest(f, was);
   if (r?.on) return `On since ${clock(r.since)}`;
-  if (recordingNews(f, was) == null) return "What the finder sees, for testing at home";
+  if (recordingNews(f, was) == null) return "What it sees, for testing at home";
   return r?.ended_reason === "console_restarted" ? "No longer on" : "Ended by itself";
 }
 

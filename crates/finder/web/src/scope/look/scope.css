@@ -581,14 +581,23 @@ figure {
   padding-left: 16px;
 }
 .dots {
+  position: relative;
   width: 48px;
   height: 48px;
   display: grid;
   place-items: center;
 }
-.dots .icon {
+.dots .icon:last-child {
   fill: currentColor;
   stroke: none;
+}
+/* Something about the telescope is not as it should be. */
+.dots .icon:not(:last-child) {
+  position: absolute;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.5;
 }
 .clock {
   display: none;
@@ -693,20 +702,11 @@ figure {
 }
 .go[data-quiet]:active,
 .over .buttons button:not(:first-child):active,
-:is(
-  .row,
-  .head button,
-  .choice button,
-  .gear button,
-  .findbox button,
-  .away button,
-  .answers button,
-  .step button
-):active {
+:is(.row, .head button, .choice button, .findbox button, .away button, .answers button, .step button):active {
   background: var(--press);
 }
 /* These have no shape of their own, so what lights up reaches a little past the words. */
-:is(.rows button, .near button, .tabs button, .settings > button, .settings > a):active {
+:is(.rows button, .near button, .tabs button, .door, .settings > button, .settings > a):active {
   background: var(--press);
   box-shadow:
     -6px 0 0 var(--press),
@@ -825,41 +825,62 @@ figure {
   flex: none;
 }
 .gear li {
-  display: grid;
-  grid-template-columns: 9px auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  column-gap: 12px;
+  gap: 8px;
   min-height: 40px;
   border-bottom: 1px solid var(--rule);
 }
-.gear b {
-  font-weight: var(--name);
+.gear .door {
+  flex: 1;
+  min-width: 0;
+  min-height: inherit;
 }
-.gear span {
-  text-align: right;
-  color: var(--ink-2);
-}
-.gear button {
+.gear .quiet {
   position: relative;
-  justify-self: end;
   min-height: 32px;
   margin: 4px 0;
   padding: 0 12px;
   border-radius: 8px;
-  background: var(--wash);
-  box-shadow: inset 0 0 0 1px var(--rim);
-  font-weight: var(--name);
+  font-size: inherit;
 }
 /* It takes a finger's worth of room without making the row taller. */
-.gear button::after {
+.gear .quiet::after {
   content: "";
   position: absolute;
   inset: -6px 0;
 }
-.gear .icon {
+/* One of the telescope's parts: how it is, and the way to its page. */
+.door {
+  display: grid;
+  grid-template-columns: 9px auto minmax(0, 1fr) 18px;
+  align-items: center;
+  column-gap: 12px;
+  text-align: left;
+}
+.door b {
+  font-weight: var(--name);
+}
+.door span {
+  text-align: right;
+  color: var(--ink-2);
+}
+.door .icon,
+.fault .icon {
   width: 9px;
   height: 9px;
   stroke-width: 2.5;
+}
+.door .icon:last-child {
+  width: 18px;
+  height: 18px;
+  margin-left: -6px;
+  stroke-width: 2;
+  color: var(--ink-2);
+}
+.door[data-state="ahead"] b {
+  font-weight: var(--fine);
+  color: var(--ink-2);
 }
 /* Waking up. */
 .turning {
@@ -868,10 +889,6 @@ figure {
 }
 .gear li:last-child {
   border-bottom: 0;
-}
-.gear [data-state="ahead"] b {
-  font-weight: var(--fine);
-  color: var(--ink-2);
 }
 /* A night's list. A long one scrolls by itself, so that what can be done stays under it. */
 .night {
@@ -1441,6 +1458,14 @@ figure {
   font-weight: var(--name);
   color: var(--ink);
 }
+.fields .hint {
+  grid-column: 1 / -1;
+  margin-top: -4px;
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
 
 /* ------------------------------------------------------------ things that come over the page */
 .veil {
@@ -1455,8 +1480,13 @@ figure {
     appear 0.16s ease-out,
     still 0.4s;
 }
+/* What the window shows belongs to what lies over it. */
+.veil[data-clear] {
+  background: none;
+}
 /* The second tap of a double one is not for what has only just come up under it, nor for what lay under a sheet that
    the first one closed: "Done" lies right over the page's own button. Stop is always ready. */
+.over > *,
 .app:not([inert]),
 .app:not([inert]) .touch {
   animation: still 0.4s;
@@ -1548,6 +1578,72 @@ figure {
   gap: 0;
   min-height: 58px;
   line-height: 21px;
+}
+.settings > .door {
+  display: grid;
+  grid-template-columns: 9px auto minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 56px;
+}
+.settings > .door span {
+  font-size: var(--small);
+  font-weight: var(--fine);
+}
+/* What is the matter with a part, and what to do about it. */
+.settings > .fault {
+  display: grid;
+  grid-template-columns: 9px auto minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  gap: 0 12px;
+  padding: 8px 0;
+}
+.fault b {
+  font-weight: var(--name);
+}
+.fault span {
+  text-align: right;
+  font-size: var(--small);
+  font-weight: var(--fine);
+  color: var(--ink-2);
+}
+.fault small {
+  grid-column: 2 / -1;
+}
+/* A thing with something small under it, and a button or a number beside that. */
+.settings .two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 0;
+  line-height: 21px;
+}
+.settings .quiet {
+  flex: none;
+}
+/* Only for whoever looks for it. */
+.fine {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.over .fine p {
+  margin-top: 6px;
+  font-size: var(--note);
+  line-height: var(--note-lh);
+}
+.fine code {
+  font: inherit;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.fine button {
+  margin: -12px 0;
+  padding: 12px 8px;
+  font-weight: var(--name);
+  color: var(--ink);
 }
 /* The menu's last row stays in sight whatever the others take up: that one stops the telescope. */
 .settings > .halt {
@@ -2040,6 +2136,7 @@ figure {
   .veil {
     animation-duration: 0.01ms, 0.4s !important;
   }
+  .over > *,
   .app,
   .touch {
     animation-duration: 0.4s !important;

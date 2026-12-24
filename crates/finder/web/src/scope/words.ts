@@ -27,6 +27,11 @@ export function degrees(deg: number): string {
   return d >= 9.95 ? `${Math.round(d)}°` : `${d.toFixed(1)}°`;
 }
 
+/** A whole number with a real minus sign: "−10". */
+export const whole = (n: number) => String(Math.round(n)).replace("-", "−");
+/** A temperature: "−10 °C". */
+export const celsius = (deg: number) => `${whole(deg)} °C`;
+
 /** A small distance in the sky, given in arcseconds: "8″", "10′", "2.6°". */
 export function apart(arcsec: number): string {
   const a = Math.abs(arcsec);
@@ -88,6 +93,9 @@ export function whenKept(from: number | null | undefined, now: number): string {
   if (nights === 1) return "last night";
   return day.toLocaleDateString(LOCALE, nights < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
 }
+
+/** A few sentences, of those that there are. */
+export const join = (...said: (string | false | null | undefined)[]) => said.filter(Boolean).join(" ");
 
 /** A count and its noun: "1 photo", "100 photos". */
 export function count(n: number, one: string, many = `${one}s`): string {

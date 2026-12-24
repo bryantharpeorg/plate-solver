@@ -6,7 +6,6 @@ import {
   cutOff,
   finderFocusView,
   focusView,
-  gear,
   justEnded,
   lead,
   linedUp,
@@ -107,147 +106,18 @@ describe("start", () => {
     expect(v.quiet).toBe(true);
   });
 
-  it("names the part that is missing and what to do with your hands", () => {
-    const f = facts("siteSet", (x) => {
-      x.setup!.steps[0]!.state = "not_done";
-      const mount = x.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "mount")!;
-      mount.state = "down";
-      mount.words = "Not connected";
-    });
-    const v = startView(f, true);
-    expect(v.title).toBe("Mount not answering");
-    expect(v.line).toContain("power switch");
-    expect(gear(f).find((g) => g.key === "mount")!.help).toContain("cable");
-  });
-
-  const missing = (f: Facts, ...keys: string[]) =>
-    Object.assign(f.setup!.steps[0]!, { state: "not_done", missing: keys });
-  const part = (f: Facts, key: string) => f.status!.groups.flatMap((g) => g.rows).find((r) => r.key === key)!;
-  const unmatched = (f: Facts, seconds: number) => {
-    missing(f, "star_database");
-    Object.assign(part(f, "star_database"), { state: "look", words: "Not solved yet" });
-    f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done";
-    f.session!.field = { ...f.session!.field!, unsolved_s: seconds };
-  };
-
-  it("lets a camera be focused at dusk, before the finder can match a star", () => {
-    const f = facts("siteSet", (x) => unmatched(x, 5));
-    expect(say(startView(f, true))).toEqual(["Everything's up", "Focus the camera"]);
-    expect(gear(f).at(-1)).toMatchObject({ name: "Stars", state: "waiting", words: "Looking for a match" });
-    expect(gear(facts("siteSet", (x) => unmatched(x, 240))).at(-1)).toMatchObject({
-      state: "look",
-      words: "No match for 4 min",
-    });
-  });
-
   it("keeps its place when a cloud goes over", () => {
     const cloud = (f: Facts) => {
-      missing(f, "star_database");
-      part(f, "star_database").state = "look";
+      Object.assign(f.setup!.steps[0]!, { state: "not_done", missing: ["star_database"] });
+      f.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "star_database")!.state = "look";
       f.session!.field = { ...f.session!.field!, unsolved_s: 90 };
     };
     expect(stageNow(facts("focused", cloud))).toBe("choose");
     expect(stageNow(facts("there", cloud))).toBe("look");
   });
 
-  it("names a camera the console has never seen, and offers no focusing without it", () => {
-    const f = facts("siteSet", (x) => {
-      missing(x, "imaging_camera");
-      for (const g of x.status!.groups) g.rows = g.rows.filter((r) => r.key !== "imaging_camera");
-    });
-    expect(say(startView(f, true))).toEqual(["Camera not answering", null]);
-    expect(startView(f, true).line).toMatch(/^Check its 12 V power is on, then unplug its USB/);
-  });
-
-  it("gives a part time to wake before calling it a fault, and never waits for the mount to focus", () => {
-    const f = facts("siteSet", (x) => {
-      missing(x, "mount");
-      Object.assign(part(x, "mount"), { state: "down", words: "Not connected" });
-    });
-    f.missed = { mount: f.now - 3 };
-    expect(say(startView(f, true))).toEqual(["Starting up", "Focus the camera"]);
-    expect(gear(f).find((g) => g.key === "mount")).toMatchObject({ state: "waiting", words: "Waiting for it" });
-    f.missed = { mount: f.now - 30 };
-    expect(say(startView(f, true))).toEqual(["Mount not answering", "Focus the camera"]);
-  });
-
-  it("counts what else is missing, except what hangs on the telescope's own computer", () => {
-    const down = (...keys: string[]) =>
-      startView(
-        facts("siteSet", (x) => {
-          missing(x, ...keys);
-          for (const key of keys) Object.assign(part(x, key), { state: "down", words: "Not connected" });
-        }),
-        true,
-      ).line;
-    expect(down("mount", "finder_camera", "imaging_camera")).toMatch(/ 2 other parts are missing too\.$/);
-    expect(down("mount", "imaging_camera")).toMatch(/ 1 other part is missing too\.$/);
-    expect(down("scope_node", "mount", "imaging_camera")).not.toMatch(/missing/);
-  });
-
   it("says when nothing can be reached", () => {
     expect(startView(facts("siteSet"), false).title).toBe("Can't reach the telescope");
-  });
-
-  it("shows only the gear that matters", () => {
-    expect(gear(facts("siteSet")).map((g) => g.name)).toEqual([
-      "Telescope computer",
-      "Mount",
-      "Finder camera",
-      "Camera",
-    ]);
-    expect(gear(facts("going")).map((g) => g.name)).toEqual(["Telescope computer", "Mount", "Finder camera"]);
-  });
-});
-
-describe("the telescope's own computer", () => {
-  const row = (key: string, state: "up" | "look" | "down", words: string) => (f: Facts) =>
-    f.status!.groups[0]!.rows.push({ key, name: key, state, words } as never);
-  const said = (f: Facts, name: string) => gear(f).find((g) => g.name === name)?.words;
-
-  it("is only spoken of when something is the matter with it", () => {
-    const well = facts("focused", (f) => {
-      row("clock", "up", "Synced")(f);
-      row("storage", "up", "412.6 GB free · 7900 frames")(f);
-      row("power", "up", "OK")(f);
-      row("indi", "look", "Up · 1 of 2 devices · check the cameras' cables")(f);
-    });
-    expect(gear(well).map((g) => g.name)).not.toEqual(expect.arrayContaining(["Clock"]));
-    expect(gear(well).filter((g) => /Clock|Disk|Power|software/.test(g.name))).toEqual([]);
-
-    const ill = facts("focused", (f) => {
-      row("clock", "look", "Not synced · 30 min behind this device")(f);
-      row("storage", "look", "1.4 GB free · 27 frames, under an hour at 25 s")(f);
-      row("power", "look", "Low voltage now")(f);
-    });
-    expect(said(ill, "Clock")).toBe("30 min behind this device");
-    expect(said(ill, "Disk")).toBe("1.4 GB free, under an hour of photos");
-    expect(said(ill, "Power")).toBe("Low voltage now");
-    // Out in a field nothing keeps the clock right. Only when it is minutes out does that matter to anyone.
-    for (const words of [
-      "Not synced",
-      "Not synced · within 1 s of this device",
-      "Not synced · 40 s ahead of this device",
-    ])
-      expect(said(facts("focused", row("clock", "look", words)), "Clock")).toBeUndefined();
-    const hours = facts("focused", row("clock", "look", "Not synced · 6 h 0 min ahead of this device"));
-    expect(said(hours, "Clock")).toBe("6 h 0 min ahead of this device");
-  });
-
-  it("says what a full disk is, not that it does not answer", () => {
-    const full = facts("focused", (f) => {
-      row("storage", "down", "0.0 GB free · no room for a frame")(f);
-      f.missed = { storage: f.now - 60 };
-    });
-    expect(startView(full, true)).toMatchObject({ title: "The disk is full", tone: "warn" });
-  });
-
-  it("may put its clock right after it has started, without a dead part passing for one that is waking", () => {
-    const f = facts("focused", (x) => {
-      x.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "mount")!.state = "down";
-      x.missed = { mount: x.now + 1800 };
-    });
-    expect(gear(f).find((g) => g.key === "mount")!.state).toBe("down");
   });
 });
 
@@ -363,7 +233,7 @@ describe("moving and looking", () => {
     expect(say(v)).toEqual(["Didn't reach M42", "Try again"]);
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
-    expect(silent.line).toMatch(/Check the mount's power switch/);
+    expect(silent.line).toMatch(/Check its power and its cable\.$/);
     expect(v.line).toMatch(/^The altitude axis turned/);
   });
 

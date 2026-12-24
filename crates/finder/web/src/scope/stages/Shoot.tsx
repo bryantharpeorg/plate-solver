@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
 import { brighten, guarded, photograph } from "../actions";
 import type { Night } from "../console";
+import { warm } from "../gear";
 import {
   cutAt,
   lastPhoto,
@@ -20,7 +21,6 @@ import {
   short,
   stackOf,
   stirring,
-  warm,
   wholeOf,
   type Part,
 } from "../guide";

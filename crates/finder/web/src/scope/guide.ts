@@ -15,14 +15,14 @@ import {
   type SetupStep,
   type SetupView,
   type StackView,
-  type StatusRow,
   type StatusView,
 } from "../api";
+import { byHandTonight, gear, gearUp, helpWith, homeless, type Drift } from "./gear";
 import { finished, placeOf, tally } from "./mosaic";
 import { nameOf } from "./several";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
-import { apart, clock, compass, count, degrees, sentence, span, way, whenKept } from "./words";
+import { apart, clock, compass, count, degrees, join, sentence, span, way, whenKept } from "./words";
 
 export interface Facts {
   /** The console answered its last read. */
@@ -39,6 +39,8 @@ export interface Facts {
   carriedOn?: boolean;
   /** When someone said, on this phone, that an earlier night's focus will do. */
   asItWas?: number;
+  /** When someone last said here that something about the optics was changed. Flats from before that no longer fit. */
+  optics?: number;
   /** How wide the star being focused was in each photo this phone has seen of it. */
   widths?: Widths;
   /** The last star, as `starOf` names it, that the console measured together with another. */
@@ -59,6 +61,10 @@ export interface Facts {
   chilling?: Chilling | null;
   /** How fast a recording fills, as far as this phone has seen. */
   filling?: Filling | null;
+  /** What the camera's temperature was a minute or two ago, whatever it is kept at. */
+  drift?: Drift | null;
+  /** Since when nothing has kept the finder camera from its stars but the sky, as far as this phone has seen. */
+  clearSince?: number;
 }
 
 /** How far the camera was from that temperature, in degrees, and when: at first, and the last time it was half a degree nearer. */
@@ -133,6 +139,10 @@ export type Deed =
   | "camera.cool"
   | "camera.stay"
   | "camera.warm"
+  | "optics.changed"
+  | "finder.auto"
+  | "mount.byhand"
+  | "mount.moved"
   | "gear.open"
   | "retry";
 
@@ -167,129 +177,6 @@ export function short(target: { id: string; messier?: string | null } | null | u
   // A planet's body is its name in small letters; its id is the name itself.
   return target.messier ?? target.id;
 }
-
-// ---------------------------------------------------------------- the gear
-
-export interface Gear {
-  key: string;
-  name: string;
-  state: "up" | "look" | "down" | "waiting";
-  words: string;
-  /** What to do with your hands when it is down. */
-  help?: string;
-  /** What this part can be told to do from here. */
-  act?: Act;
-}
-
-/** A part gets this long to wake before the page calls it a fault. */
-const WAKE_S = 12;
-
-interface Known {
-  name: string;
-  help: string;
-  /** It is only worth a line when something is wrong with it. */
-  quiet?: boolean;
-  /** What to call it when it is down, where "not answering" is not what ails it. */
-  title?: string;
-}
-
-const GEAR: Record<string, Known> = {
-  scope_node: {
-    name: "Telescope computer",
-    help: "Check that the telescope's computer has power and is on this network.",
-  },
-  mount: { name: "Mount", help: "Check the mount's power switch, then its cable to the telescope's computer." },
-  // The cameras' own server: without it both cameras are missing, and no cable will bring them back.
-  indi: { name: "Camera software", help: "Switch the telescope's computer off and on again.", quiet: true },
-  finder_camera: { name: "Finder camera", help: "Unplug the finder camera's cable and plug it back in." },
-  imaging_camera: {
-    name: "Camera",
-    help: "Check its 12 V power is on, then unplug its USB cable and plug it back in.",
-  },
-  star_database: { name: "Stars", help: "", quiet: true },
-  imaging_solver: { name: "Picture solver", help: "The console was started without a picture solver.", quiet: true },
-  storage: {
-    name: "Disk",
-    help: "There's no room for another photo. Clear some space on the telescope's computer.",
-    quiet: true,
-    title: "The disk is full",
-  },
-  clock: { name: "Clock", help: "", quiet: true },
-  power: { name: "Power", help: "", quiet: true },
-};
-
-/** The parts that matter tonight, in the order they wake. Parts that only matter when broken stay hidden. */
-export function gear(f: Facts): Gear[] {
-  const rows: StatusRow[] = f.status?.groups.flatMap((g) => g.rows) ?? [];
-  // A part the console has never seen has no row of its own. It is only named among what is missing.
-  const missing = step(f, "equipment")?.missing ?? [];
-  const seen = (key: string): Pick<StatusRow, "key" | "state" | "words"> | undefined =>
-    rows.find((r) => r.key === key) ?? (missing.includes(key) ? { key, state: "down", words: "Not found" } : undefined);
-  const out: Gear[] = [];
-  for (const [key, known] of Object.entries(GEAR)) {
-    if (!camera(f) && (key === "imaging_camera" || key === "imaging_solver")) continue;
-    if (key === "mount" && step(f, "first_solve")?.note === "Push-to only") continue;
-    const row = seen(key);
-    if (row === undefined || (known.quiet && row.state === "up")) continue;
-    // No picture, no stars: the finder camera's own line says what to do.
-    if (key === "star_database" && seen("finder_camera")?.state === "down") continue;
-    if (key === "indi" && row.state !== "down") continue;
-    // Away from the internet nothing keeps it right, and a few seconds harm nobody. Minutes put the sky elsewhere.
-    if (key === "clock" && !/\d (min|h) /.test(row.words)) continue;
-    // Either way round: a telescope's computer often has its clock put right after it has started.
-    const waking = row.state === "down" && Math.abs(f.now - (f.missed?.[key] ?? 0)) < WAKE_S;
-    const looking = key === "star_database" && !lost(f) && !located(f);
-    out.push({
-      key,
-      name: known.name,
-      state: waking || looking ? "waiting" : row.state,
-      words: waking ? "Waiting for it" : gearWords(f, row),
-      ...(row.state === "down" && !waking && { help: known.help }),
-      ...(key === "imaging_camera" &&
-        row.state === "up" &&
-        warm(f) &&
-        !engaged(f) && { act: { deed: "camera.cool" as const, label: `Cool to ${chill(f)} °C` } }),
-    });
-  }
-  return out;
-}
-
-function gearWords(f: Facts, row: Pick<StatusRow, "key" | "state" | "words">): string {
-  if (row.key === "imaging_camera" && row.state === "up") {
-    const s = f.imaging?.status;
-    const set = f.imaging?.settings;
-    if (s?.temp_c == null) return "Ready";
-    const now = `${Math.round(s.temp_c)} °C`;
-    if (!set?.cooler_on) return `Ready, ${now}`;
-    const goal = s.set_temp_c ?? set.set_temp_c;
-    if (goal == null) return `Cooling, ${now}`;
-    return s.temp_c > goal + 1 ? `Cooling: ${now}, going to ${Math.round(goal)} °C` : `Cold: ${now}`;
-  }
-  if (row.key === "star_database") {
-    const dark = f.session?.field?.unsolved_s ?? 0;
-    return lost(f) ? `No match${dark > 0 ? ` for ${span(dark)}` : ""}` : located(f) ? row.words : "Looking for a match";
-  }
-  // "Not synced · 30 min behind this device", "1.4 GB free · 27 frames, under an hour at 25 s"
-  if (row.key === "clock") return sentence(row.words.split(" · ").at(-1)!).slice(0, -1);
-  if (row.key === "storage")
-    return row.state === "down" ? "Full" : `${row.words.split(" · ")[0]}, under an hour of photos`;
-  if (row.state !== "up") return row.words;
-  if (row.key === "finder_camera") {
-    const stars = f.session?.node?.stars;
-    return stars != null ? count(stars, "star") : "Live";
-  }
-  return "Ready";
-}
-
-/**
- * Everything the night's kind needs is there. The console counts a sky it cannot match among the
- * equipment, but that is dusk, a tree or a cloud: nothing to fix, and no reason to lose one's place.
- */
-export const gearUp = (f: Facts) => {
-  const s = step(f, "equipment");
-  if (s?.state === "done") return true;
-  return s?.missing != null && s.missing.length > 0 && s.missing.every((key) => key === "star_database");
-};
 
 // ---------------------------------------------------------------- where the night is
 
@@ -460,7 +347,10 @@ export const stirring = (f: Facts) => {
   if (moving(f)) return true;
   const state = running(f)?.state;
   if (state === "slewing" || state === "centring") return true;
-  return broken(f) && f.session?.mount?.moving === true;
+  // The chat can turn an axis by itself. The page's own arrows are done before anybody could reach for Stop.
+  const { axis_move, motion, mount } = f.session ?? {};
+  if (axis_move?.state === "moving" && motion?.by === "mcp") return true;
+  return broken(f) && mount?.moving === true;
 };
 
 /** The telescope is where the chosen target is, or was until it was stopped. */
@@ -620,9 +510,11 @@ export function startView(f: Facts, readable: boolean): View {
       tone: "warn",
       more: [],
     };
-  if (f.setup == null || f.session == null) return { title: "Connecting", tone: "busy", more: [] };
+  if (f.setup == null || f.session == null) return { title: "Starting up", tone: "busy", more: [] };
   if (f.setup.needs_kind)
     return { title: "What's in the focuser?", line: "You can change this any time.", tone: "plain", more: [] };
+  if (homeless(f))
+    return { title: "Where is the telescope's computer?", line: "You enter this only once.", tone: "plain", more: [] };
   if (f.session.site == null)
     return {
       title: "Where are you observing from?",
@@ -636,16 +528,17 @@ export function startView(f: Facts, readable: boolean): View {
   const needed = NEEDS[next.deed] ?? [];
   const held = parts.some((p) => (p.state === "down" || p.state === "waiting") && needed.includes(p.key));
   const main = held ? undefined : next;
-  const more = main?.deed === "focus.start" && bestBefore(f) != null && unfit(f) == null ? [past(f, AS_BEFORE)] : [];
+  const asBefore = main?.deed === "focus.start" && bestBefore(f) != null && unfit(f) == null;
+  // Without a mount an eyepiece has no other way on.
+  const more = asBefore ? [past(f, AS_BEFORE)] : camera(f) ? [] : byHandTonight(f);
   const down = parts.filter((p) => p.state === "down");
   if (down.length > 0) {
     const first = down[0]!;
-    // Without the telescope's computer nothing else can answer either, and that goes without saying.
-    const others = first.key === "scope_node" ? 0 : down.length - 1;
+    const others = down.length - 1;
     const also = others > 0 ? ` ${count(others, "other part")} ${others === 1 ? "is" : "are"} missing too.` : "";
     return {
-      title: GEAR[first.key]?.title ?? `${first.name} not answering`,
-      line: `${first.help ?? sentence(first.words)}${also}`,
+      title: first.title ?? `${first.name}: ${first.words}`,
+      line: `${first.help ?? ""}${also}`,
       tone: "warn",
       main,
       more,
@@ -661,12 +554,6 @@ const NEEDS: Partial<Record<Deed, string[]>> = {
   "go.align": ["scope_node", "finder_camera"],
   "go.choose": ["scope_node", "mount"],
 };
-
-/** The camera has a cooler and it is off. */
-export const warm = (f: Facts) =>
-  camera(f) && f.imaging?.camera?.cooler === true && f.imaging.settings?.cooler_on === false;
-/** The temperature it was last kept at, or the usual one. */
-export const chill = (f: Facts) => String(f.imaging?.settings?.set_temp_c ?? -10).replace("-", "−");
 
 /** The first thing left to do once the gear is up. */
 export function after(f: Facts): Act {
@@ -1095,8 +982,6 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
   return say("Make the star smaller", "Turn the finder's focuser a little, then wait for the next picture.");
 }
 
-const join = (...said: (string | false | undefined)[]) => said.filter(Boolean).join(" ");
-
 export function next(f: Facts): Act {
   const a = after(f);
   return a.deed === "focus.start" ? { deed: "go.choose", label: "Choose a target" } : a;
@@ -1108,7 +993,7 @@ export function alignView(f: Facts): View {
   const first = step(f, "first_solve");
   if (!located(f)) {
     if (f.session?.mount != null && !f.session.mount.connected && first?.note !== "Push-to only")
-      return { title: "Mount not answering", line: GEAR["mount"]!.help, tone: "warn", more: [] };
+      return { title: "Mount not answering", line: helpWith(f, "mount"), tone: "warn", more: [] };
     if (lost(f))
       return {
         title: "No match with the stars yet",
@@ -1172,7 +1057,7 @@ const offBy = (g: { error_arcsec: number | null }) =>
  * It is the swing across the sky, or was: the console names the kind of a move only while it lasts, and
  * of the moves that go to no target the swing is the one this page can ask for.
  */
-const swings = (f: Facts) => {
+export const swings = (f: Facts) => {
   const { goto: g, motion } = f.session ?? {};
   if (g == null || g.target_id !== undefined) return false;
   if (motion != null) return motion.tool === "second_sync";
@@ -1226,7 +1111,7 @@ export function moveView(f: Facts): View {
         line: join(
           missed(g.reason ?? "The telescope stopped before it was there", g.error_arcsec),
           // Trying again can't help while the mount is silent, so what might is said here too.
-          f.session?.mount?.connected === false ? GEAR.mount!.help : undefined,
+          f.session?.mount?.connected === false ? helpWith(f, "mount") : undefined,
         ),
         tone: "warn",
         main: { deed: swinging ? "align.swing" : "move.again", label: "Try again" },
@@ -1256,7 +1141,7 @@ function halted(f: Facts, reason: string | null, swinging: boolean, name: string
   if (f.session?.mount?.connected === false)
     return {
       title: "Mount not answering",
-      line: `${GEAR["mount"]!.help} If it's still moving, switch it off there.`,
+      line: `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
       tone: "warn",
       more: [elsewhere],
     };
@@ -2034,7 +1919,7 @@ function readyView(f: Facts): View {
   if (view != null && view.state !== "ready" && view.state !== "off")
     return {
       title: "Camera not ready",
-      line: view.error ? sentence(view.error) : GEAR["imaging_camera"]!.help,
+      line: helpWith(f, "imaging_camera"),
       tone: "warn",
       more: [],
     };

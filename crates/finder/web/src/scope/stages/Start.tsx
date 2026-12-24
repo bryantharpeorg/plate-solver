@@ -2,25 +2,29 @@
 // night itself will go, with the Moon's path as the edge.
 import { act, chooseKind, useDoing } from "../actions";
 import type { Night } from "../console";
-import { camera, gear, startView } from "../guide";
+import { gear, homeless } from "../gear";
+import { camera, startView } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box } from "../look/edge";
-import { Mark } from "../look/icons";
 import { begin } from "../place";
 import { FinderView, LiveSince } from "../parts/Finder";
+import { Home, saveHere } from "../parts/Home";
 import { across, Hours, NowDot, perDegree } from "../parts/scale";
 import { altAz, moon, nightOf, type Night as Dark } from "../sky/astro";
 import { PAST, stretch } from "../parts/hill";
 import { canAsk, savePlace, Site } from "../parts/Site";
 import { lookAt, SkyView } from "../parts/Sky";
+import { Door } from "../sheets/Part";
 import type { Ui } from "../ui";
 import { clock } from "../words";
 
 export function startSlots(n: Night, ui: Ui): Slots {
   const site = n.session?.site ?? null;
   const asksKind = n.online && n.setup?.needs_kind === true;
-  const asksSite = n.online && !asksKind && n.setup != null && n.session != null && site == null;
+  const asksHome = n.online && !asksKind && n.setup != null && homeless(n);
+  const asksSite = n.online && !asksKind && !asksHome && n.setup != null && n.session != null && site == null;
   const view = startView(n, n.online);
+  if (asksHome) view.main = { deed: "go.start", label: "Connect" };
   if (asksSite)
     view.main = {
       deed: "go.start",
@@ -40,7 +44,13 @@ export function startSlots(n: Night, ui: Ui): Slots {
         : undefined,
     bare: path == null,
     view,
-    onMain: asksSite ? savePlace : view.main ? () => (begin(n.now), void act(view.main!.deed)) : undefined,
+    onMain: asksHome
+      ? saveHere
+      : asksSite
+        ? savePlace
+        : view.main
+          ? () => (begin(n.now), void act(view.main!.deed))
+          : undefined,
     picture: (box) => (seeing ? <FinderView box={box} /> : <SkyView box={box} look={lookAt(180, box)} />),
     caption: seeing ? <LiveSince n={n} /> : <span>Tonight's sky, looking south</span>,
     edge: path != null ? (x, box) => through(path, box, PAST)(x) * perDegree(box) : flat,
@@ -50,6 +60,8 @@ export function startSlots(n: Night, ui: Ui): Slots {
         : undefined,
     work: asksKind ? (
       <Kinds />
+    ) : asksHome ? (
+      <Home home={ui.home} onSave={saveHere} />
     ) : asksSite ? (
       <Site site={ui.site} onSave={savePlace} />
     ) : n.online && n.setup != null && n.session != null ? (
@@ -134,18 +146,11 @@ function Parts({ n }: { n: Night }) {
       <ul className="gear">
         {gear(n).map((part) => (
           <li key={part.key}>
-            <Mark state={part.state} />
-            <b>{part.name}</b>
-            {part.act != null ? (
-              <button
-                disabled={busy != null}
-                aria-label={`${part.words}. ${part.act.label}`}
-                onClick={() => void act(part.act!.deed)}
-              >
+            <Door of={part} />
+            {part.act != null && (
+              <button className="quiet" disabled={busy != null} onClick={() => void act(part.act!.deed)}>
                 {part.act.label}
               </button>
-            ) : (
-              <span>{part.words}</span>
             )}
           </li>
         ))}

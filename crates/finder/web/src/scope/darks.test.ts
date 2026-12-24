@@ -19,8 +19,8 @@ import {
   type Known,
   type Side,
 } from "./darks";
+import { gear } from "./gear";
 import {
-  gear,
   halfDone,
   nightBeside,
   road,

@@ -1,6 +1,6 @@
 // The whole page against recorded answers from the console: a stand-in for the console, and a
 // few words for what a person sees and presses.
-import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import recorded from "./nights.json";
 
@@ -19,7 +19,11 @@ export interface Recorded {
 
 export const night = (name: Name, edit?: (n: Recorded) => void): Recorded => {
   const n = structuredClone(recorded[name]) as unknown as Recorded;
+  const { time } = n.session;
   edit?.(n);
+  // Whatever hour a test makes of it, the finder camera has matched its stars a moment before.
+  const seen = n.session["pointing"] as { time: number } | null | undefined;
+  if (seen != null) seen.time += n.session.time - time;
   return n;
 };
 
@@ -97,6 +101,11 @@ export async function press(it: HTMLElement) {
 }
 /** A press that comes before anyone can have read what it is on. */
 export const poke = (it: HTMLElement) => act(async () => void fireEvent.click(it));
+/** Behind the dots, and on through these rows. */
+export async function more(...rows: (string | RegExp)[]) {
+  await tap(/^More(\.|$)/);
+  for (const name of rows) await press(within(screen.getByRole("dialog")).getByRole("button", { name }));
+}
 /** Let that many milliseconds go by. */
 export const later = (ms: number) => act(async () => void (await new Promise((then) => setTimeout(then, ms))));
 
@@ -126,6 +135,10 @@ export function fresh() {
     vi.stubGlobal("fetch", async () => new Response('{"stopped":true,"acknowledged":true}'));
     await act(halt);
     vi.unstubAllGlobals();
+    // What still lay over the page goes with it, and the browser takes its time over the steps back from there.
+    cleanup();
+    const lid = () => (history.state as { lid?: number } | null)?.lid;
+    for (let i = 0; lid() != null && i < 50; i += 1) await new Promise((then) => setTimeout(then, 10));
     history.replaceState(null, "", "/");
   });
 }

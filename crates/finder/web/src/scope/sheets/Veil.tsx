@@ -33,10 +33,10 @@ export function useHold(shut: () => void) {
   return ref;
 }
 
-/** The page behind it is dark, and a press there is as good as Done. */
-export function Veil({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/** The page behind it is dark, or `clear` where that belongs to it, and a press there is as good as Done. */
+export function Veil({ clear, onClose, children }: { clear?: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="veil" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="veil" data-clear={clear || undefined} onClick={(e) => e.target === e.currentTarget && onClose()}>
       {children}
     </div>
   );
