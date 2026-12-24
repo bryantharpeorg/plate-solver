@@ -72,7 +72,7 @@ async fn every_ending_has_its_reason_and_literal_sentence() {
         (Ending::SolverFailing("no solution".into()), "solver_failing", "Ended: 3 imaging frames in a row could not be solved: no solution. Check for cloud, dew and focus."),
         (Ending::SaveFailed("disk".into()), "save_failed", "Ended: the console could not save to its imaging folder: disk. Check the disk."),
         (Ending::FocusTimeout, "focus_timeout", "Ended: focus was left paused for 15 minutes. Start again when ready."),
-        (Ending::NotCentred { offset_arcsec: 400.0, measured: true }, "not_centred", "Ended: M42 is still 400″ from the sensor's centre after 3 tries. Check the aim point on the console page, then start again."),
+        (Ending::NotCentred { offset_arcsec: 400.0, measured: true }, "not_centred", "Ended: M42 is still 400″ from the sensor's centre after 3 tries. Solve an imaging frame, then start again."),
         (Ending::NotCentred { offset_arcsec: 400.0, measured: false }, "not_centred", "Ended: M42 is 400″ from the sensor's centre and no new aim point could be measured."),
         (Ending::SubsFailing("not solved 7, too few stars 3".into()), "subs_failing", "Ended: no sub was stacked for 10 minutes (not solved 7, too few stars 3). Cloud, dew or a tree is the usual cause; check the sky and start again."),
         (Ending::StackFailed("the stack is busy".into()), "stack_failed", "Ended: the stack stopped: the stack is busy."),
@@ -107,9 +107,9 @@ async fn counts_minutes_and_offsets_follow_the_written_rules() {
         assert_eq!(Ending::DurationLimit.message("M42", &settings), sentence);
     }
     for (offset_arcsec, sentence) in [
-        (599.0, "Ended: M42 is still 599″ from the sensor's centre after 3 tries. Check the aim point on the console page, then start again."),
-        (600.0, "Ended: M42 is still 10.0′ from the sensor's centre after 3 tries. Check the aim point on the console page, then start again."),
-        (3792.0, "Ended: M42 is still 63.2′ from the sensor's centre after 3 tries. Check the aim point on the console page, then start again."),
+        (599.0, "Ended: M42 is still 599″ from the sensor's centre after 3 tries. Solve an imaging frame, then start again."),
+        (600.0, "Ended: M42 is still 10.0′ from the sensor's centre after 3 tries. Solve an imaging frame, then start again."),
+        (3792.0, "Ended: M42 is still 63.2′ from the sensor's centre after 3 tries. Solve an imaging frame, then start again."),
     ] {
         let ending = Ending::NotCentred { offset_arcsec, measured: true };
         assert_eq!(ending.message("M42", &settings), sentence);

@@ -192,7 +192,7 @@ async fn initialize_instructs_clients_to_offer_watch_links_and_walk_setup() {
     assert_eq!(response.status(), 200);
     let rpc = mcp::body(response).await;
     assert_eq!(rpc["result"]["instructions"], [
-        "Everything here can also be done on the console's page; you are optional.",
+        "A night can be done on the console's page alone; you are optional.",
         "When a result carries a Watch link, offer it to the observer.",
         "A Watch link opens on the console's own machine and on any device paired with the console; a device that is not paired asks for the console token first, then opens it.",
         "To walk setup, call setup_next_step; when hands is true, point the observer to its page link; relay warnings and ask before passing anyway."

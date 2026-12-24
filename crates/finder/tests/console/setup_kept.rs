@@ -199,7 +199,7 @@ async fn old_site_and_tapped_aim_can_be_kept_or_redone_until_tonights_result() {
     assert_eq!(step(&redo, "equipment")["missing"], json!(["site"]));
     assert_eq!(
         step(&redo, "equipment")["reason"],
-        "Set the site again on Start"
+        "Set the site again on the page, under Mount"
     );
     tokio::time::sleep(Duration::from_secs(1)).await;
     ok(

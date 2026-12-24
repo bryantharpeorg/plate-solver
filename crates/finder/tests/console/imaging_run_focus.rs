@@ -19,7 +19,7 @@ const OUT: FocusCheck = FocusCheck {
     record: Some(3.1),
     unit: Unit::Arcsec,
 };
-const OUT_MESSAGE: &str = "Focus is clearly out: stars are 9.8″ across against a record of 3.1″. Turn the focuser while watching the focus aid below, then check focus again or go on anyway.";
+const OUT_MESSAGE: &str = "Focus is clearly out: stars are 9.8″ across against a record of 3.1″. Turn the focuser while watching the focus aid, then check focus again or go on anyway.";
 const ANYWAY: &str = "Focus was not checked again: the observer went on anyway.";
 
 fn scripted(checks: &[Result<FocusCheck, Failure>]) -> (Arc<Script>, Arc<Runner>) {
@@ -308,7 +308,7 @@ async fn every_pause_words_its_own_verdict_or_failure() {
     let unmeasurable = "Focus could not be measured: too few stars. Check for cloud or dew, then check focus again or go on anyway.";
     let failed = "the focus check ended: failed: the camera stopped answering";
     for (check, verdict, message, warning) in [
-        (Ok(FocusCheck { verdict: Verdict::ClearlyOut, reading: Some(21.0), record: None, unit: Unit::Px }), "clearly_out", "Focus is clearly out: stars are 21.0 px across. Turn the focuser while watching the focus aid below, then check focus again or go on anyway.", None),
+        (Ok(FocusCheck { verdict: Verdict::ClearlyOut, reading: Some(21.0), record: None, unit: Unit::Px }), "clearly_out", "Focus is clearly out: stars are 21.0 px across. Turn the focuser while watching the focus aid, then check focus again or go on anyway.", None),
         (Ok(FocusCheck { verdict: Verdict::Unmeasurable, reading: None, record: None, unit: Unit::Px }), "unmeasurable", unmeasurable, None),
         (Ok(FocusCheck { verdict: Verdict::NoRecord, reading: Some(3.2), record: None, unit: Unit::Arcsec }), "no_record", "There is no focus record for this camera yet. Focus with the focus aid, then check focus again or go on anyway.", None),
         (Err(Failure::NotSolved("the focus check ended: no_region".into())), "unmeasurable", unmeasurable, Some("The focus check did not finish: the focus check ended: no_region.")),

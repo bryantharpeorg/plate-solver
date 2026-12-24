@@ -965,7 +965,7 @@ impl Console {
         tool_result(result)
     }
 
-    #[tool(description = "Move a real telescope by turning Track on for the session's target, or stop all motion by turning it off, as the page's Track toggle does. Turning Track on while it follows a push by hand sends the telescope back to the target. With here true, Track holds where the finder camera points (the J2000 place of its latest live solve) at once, with no GoTo, whatever the target, and is refused during an imaging run or a GoTo, with no live solve, or with one more than 5 s old; with on false, here changes nothing.",
+    #[tool(description = "Move a real telescope by turning Track on for the session's target, or stop all motion by turning it off, as POST /api/track does. Turning Track on while it follows a push by hand sends the telescope back to the target. With here true, Track holds where the finder camera points (the J2000 place of its latest live solve) at once, with no GoTo, whatever the target, and is refused during an imaging run or a GoTo, with no live solve, or with one more than 5 s old; with on false, here changes nothing.",
         output_schema = object_schema())]
     async fn set_tracking(
         &self,
@@ -2090,7 +2090,7 @@ impl ServerHandler for Console {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("finder", env!("CARGO_PKG_VERSION")))
             .with_instructions(concat!(
-                "Everything here can also be done on the console's page; you are optional. ",
+                "A night can be done on the console's page alone; you are optional. ",
                 "When a result carries a Watch link, offer it to the observer. ",
                 "A Watch link opens on the console's own machine and on any device paired with the console; ",
                 "a device that is not paired asks for the console token first, then opens it. ",

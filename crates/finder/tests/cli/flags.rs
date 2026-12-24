@@ -32,7 +32,6 @@ fn the_notices_name_the_page_packages_as_locked() {
         ("react", "(`react`)"),
         ("react-dom", "(`react-dom`)"),
         ("scheduler", "`scheduler`"),
-        ("tailwindcss", "[Tailwind CSS]"),
         ("vite", "[Vite]"),
         (
             "@fontsource-variable/archivo",
