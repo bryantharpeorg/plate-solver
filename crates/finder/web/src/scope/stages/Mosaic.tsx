@@ -10,8 +10,10 @@ import { stretch } from "../parts/hill";
 import { Panels } from "../parts/Panels";
 import { Step } from "../parts/Pick";
 import { across, Hours, NowDot } from "../parts/scale";
+import { framed } from "../framing";
 import { gridFor, longer, MOST_PANELS, panels, restOf, sized, stepOf, tapped, type Grid } from "../mosaic";
 import { visit, type Place } from "../place";
+import { positionOf } from "../position";
 import { mosaicId, panelled, places, share, sunk, type Turn, type Want, type Wanted } from "../several";
 import type { Sight } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
@@ -31,8 +33,9 @@ export function mosaicOf(n: Night, ui: Ui, sight: Sight): (Wanted & { grid: Grid
   const kept = listed(n).find((w) => w.id === id) ?? (ui.mosaic?.id === id ? ui.mosaic : null);
   if (kept?.grid != null) return { ...kept, grid: kept.grid };
   const frame = frameOf(n);
-  // How far apart they are goes by the size of the frame. And a planet has no surroundings.
-  if (frame == null || sight.kind === "planet") return null;
+  // How far apart they are goes by the size of the frame. A planet has no surroundings, and of a place without a name
+  // of its own, or one that somebody has framed, the console makes none.
+  if (frame == null || sight.kind === "planet" || positionOf(sight.id) != null || framed(sight.id) != null) return null;
   return { id, grid: gridFor(sight, stepOf(frame), room(listed(n), id)) };
 }
 
@@ -137,6 +140,9 @@ function mosaicView(
   // Left out, a corner is the first thing one sees missing.
   const gap = out > 0 ? `${out > 1 ? `${out} left out` : "One left out"} can leave a gap. ` : "";
   const by = `done by ${clock(end ?? 0)}.`;
+  const hint = marks.includes("stars")
+    ? "A quarter of the time is mostly for a panel's stars."
+    : "Tap one to give it less time, or to leave it out.";
   const line =
     start == null
       ? low
@@ -152,7 +158,7 @@ function mosaicView(
             ? `${gap}The ${begun ? "last" : "other"} one is ${by}`
             : gap !== ""
               ? `${gap}The ${begun ? `${all} left` : `other ${all}`} are ${by}`
-              : `${begun ? `The ${all} left` : `All ${all}`} are ${by} Tap one to give it less time, or to leave it out.`;
+              : `${begun ? `The ${all} left` : all === 2 ? "Both" : `All ${all}`} are ${by} ${hint}`;
   return {
     ...title,
     line,

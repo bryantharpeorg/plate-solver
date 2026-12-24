@@ -1,9 +1,9 @@
 // Lining up. Most nights nobody sees this: a camera shows where it points in its first photo,
 // and an eyepiece keeps its line-up from night to night. When it is needed it is one tap.
 import { useEffect, type MouseEvent } from "react";
-import { dismiss, lineUp, refuse } from "../actions";
-import { finderAid, type Night } from "../console";
-import { alignView, camera, located } from "../guide";
+import { dismiss, lineUp, MOVED_ON, refuse } from "../actions";
+import { finderAid, getNight, type Night } from "../console";
+import { alignView, camera, located, moving } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { finderMap, FinderView, LiveSince } from "../parts/Finder";
@@ -58,8 +58,13 @@ export function nearest(stars: [number, number][], x: number, y: number, reach: 
 }
 
 const FINGER = 34;
-/** How far a star can drift between one finder picture and the next, in its pixels. */
-const DRIFT = 40;
+/**
+ * While nothing is followed the stars drift through the finder's picture, and through the eyepiece just the same. So a
+ * star that was in the middle there counts only for as long as it is about where it was tapped: within so many of the
+ * finder camera's pixels, which is as far as the console looks for it. A cloud or a hand on the tube can hide it for so
+ * many seconds.
+ */
+const [ABOUT, HIDDEN_S] = [10, 3];
 
 function Tap({ n, box, star }: { n: Night; box: Box; star: Ui["tapped"] }) {
   const map = finderMap(n, box, {});
@@ -67,10 +72,15 @@ function Tap({ n, box, star }: { n: Night; box: Box; star: Ui["tapped"] }) {
   useEffect(() => {
     const { tapped } = getUi();
     if (tapped == null || stars == null || tapped.frame === stars.frame) return;
-    // The sky drifts while nothing follows it, so the mark goes with its star into each new picture.
-    const now = nearest(stars.at, tapped.x, tapped.y, DRIFT);
-    if (now != null) setUi({ tapped: { frame: stars.frame, x: now[0], y: now[1] } });
+    const night = getNight();
+    const at = nearest(stars.at, ...tapped.from, ABOUT);
+    if (at != null) return setUi({ tapped: { ...tapped, frame: stars.frame, x: at[0], y: at[1], seen: night.now } });
+    if (night.now - tapped.seen < HIDDEN_S && !moving(night)) return;
+    setUi({ tapped: null });
+    if (!moving(night)) refuse(MOVED_ON);
   }, [stars]);
+  // Whoever comes back has looked at something else since.
+  useEffect(() => () => setUi({ tapped: null }), []);
   const tap = (event: MouseEvent<SVGRectElement>) => {
     if (stars == null) return;
     const at = event.currentTarget.getBoundingClientRect();
@@ -81,7 +91,7 @@ function Tap({ n, box, star }: { n: Night; box: Box; star: Ui["tapped"] }) {
       return refuse("No star there. Tap right on one");
     }
     dismiss();
-    setUi({ tapped: { frame: stars.frame, x: star[0], y: star[1] } });
+    setUi({ tapped: { frame: stars.frame, x: star[0], y: star[1], from: star, seen: getNight().now } });
   };
   const [x, y] = star != null ? map.to(star.x, star.y) : [0, 0];
   return (

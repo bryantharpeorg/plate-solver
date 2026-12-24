@@ -157,6 +157,9 @@ export function onNight(at: number, now: number): string {
 /** A few sentences, of those that there are. */
 export const join = (...said: (string | false | null | undefined)[]) => said.filter(Boolean).join(" ");
 
+/** All of them, where there is more than one. */
+export const every = (n: number, what: string) => (n === 2 ? `Both ${what}s` : `All ${n} ${what}s`);
+
 /** A count and its noun: "1 photo", "100 photos". */
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString(LOCALE)} ${n === 1 ? one : many}`;
@@ -178,9 +181,12 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
   [/^cannot make the recording folder/, "It can't be saved. Check that the disk has room."],
   [/^the imaging camera is not answering/, "The camera is silent. Check its USB cable and its 12 V."],
   [/^the imaging camera is held by/, "Something else has the camera just now. Let that finish first."],
+  [/^no path keeps clear of/, "That would twist its cable or pass too near the Sun. Turn it back round by hand first."],
+  [/below the minimum altitude/, "That's lower than it goes. The limit is set with your place."],
+  [/^the telescope is too near the zenith/, "That's too near straight up for a small step."],
   [
-    /^no path keeps clear of/,
-    "There's no way there that keeps clear of the Sun and the horizon without twisting its cable.",
+    /^cannot plan the high altitude path$/,
+    "It can't find a way there, so near straight up. Try again in a few minutes.",
   ],
 ];
 

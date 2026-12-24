@@ -3,7 +3,7 @@
 // hand. The numbers come from the console's own table by script, so both agree on where
 // everything is. To add one, write its first five columns and run the script (README.md).
 
-export type Kind = "galaxy" | "nebula" | "cluster" | "globular" | "planetary" | "remnant" | "star" | "planet";
+export type Kind = "galaxy" | "nebula" | "cluster" | "globular" | "planetary" | "remnant" | "star" | "planet" | "moon";
 
 export interface Sight {
   /** What the console calls it, and what it is sent as the target: "M42", "NGC 7293". */
@@ -25,6 +25,20 @@ export interface Sight {
   shoot: Rank;
   /** The one line that makes someone pick it, at most 62 characters. */
   note: string;
+  /** What the console says it is, when it is not on this list: "Galaxy, mag 13.2", or "" for a bare place in the sky. */
+  what?: string;
+  /** Where it is at another time, for what goes on its way among the stars while the night lasts: the Moon. */
+  moves?: (unix: number) => { ra: number; dec: number };
+  /** Only the Moon shows one. */
+  phase?: Phase;
+}
+
+export interface Phase {
+  /** How much of it is lit, from 0 to 1. */
+  lit: number;
+  /** Which side the light is on, and which way its own north is: degrees from the sky's north through east. */
+  side: number;
+  north: number;
 }
 
 type Rank = 0 | 1 | 2 | 3;

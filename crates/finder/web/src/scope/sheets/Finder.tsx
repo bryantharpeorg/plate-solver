@@ -1,5 +1,5 @@
 // The finder camera, with what it sees above this: a cloud, a tree and dew on its lens are told apart by looking.
-import { act, useDoing } from "../actions";
+import { act, lineUpFinder, useDoing } from "../actions";
 import { useNight } from "../console";
 import { byHand, focusFell } from "../gear";
 import { camera, focusing, located } from "../guide";
@@ -34,6 +34,14 @@ export function Finder() {
           void act("finder.start");
         }}
       />
+      {camera(n) && (
+        <Row
+          name="Line up the finder"
+          small="With its screws, to where the camera looks"
+          off={busy != null}
+          onTap={() => void lineUpFinder()}
+        />
+      )}
       {!camera(n) && located(n) && (
         <Row
           name="Line up the eyepiece"

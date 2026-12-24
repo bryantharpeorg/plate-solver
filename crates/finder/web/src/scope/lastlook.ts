@@ -3,7 +3,7 @@
 // later nights with those. Until that is done it takes no other order for the camera.
 import type { ImagingFocusAid } from "../api";
 import type { Facts, View } from "./guide";
-import { span } from "./words";
+import { join, span } from "./words";
 
 /** How many photos it takes, mostly. */
 const PHOTOS = 6;
@@ -16,6 +16,10 @@ export interface Look {
   of: number;
   /** When that was, by the console's clock. */
   from: number;
+  /** It was on this phone, and what was pressed there waits for it. */
+  here?: true;
+  /** A night's list goes on after it. */
+  on?: true | undefined;
 }
 
 const alive = (f: Facts): ImagingFocusAid | null => {
@@ -42,11 +46,14 @@ export function lastLook(f: Facts): Look | null {
 }
 
 /** It counts down in steps of five seconds: how long it takes is a guess, and nobody's hand is waiting for it. */
-export function lastLookView({ from }: Look, exposure_ms: number, now: number): View {
+export function lastLookView({ from, on }: Look, exposure_ms: number, now: number): View {
   const left = (PHOTOS * exposure_ms) / 1000 - (now - from);
   return {
     title: "One last look over the whole field",
-    line: left > -READ_S ? `About ${span(Math.max(5, Math.ceil(left / 5) * 5))}.` : "It takes a few more photos.",
+    line: join(
+      left > -READ_S ? `About ${span(Math.max(5, Math.ceil(left / 5) * 5))}.` : "It takes a few more photos.",
+      on && "Then the night goes on.",
+    ),
     tone: "busy",
     more: [],
   };

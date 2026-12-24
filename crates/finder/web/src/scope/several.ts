@@ -1,7 +1,7 @@
 // Several targets in one night. The console puts them in order and says when each will be. The page only
 // proposes how to share the night out, so that nobody has to do sums in the dark. Pure, like the guide.
 import type { ImagingCameraInfo, ImagingSettings, PlanItem, PlanRequestItem, PlanView } from "../api";
-import { itself, plainly } from "./framing";
+import { itself } from "./framing";
 import type { Act, View } from "./guide";
 import {
   asked as asMosaic,
@@ -26,6 +26,7 @@ import {
   type Grid,
   type Had,
 } from "./mosaic";
+import { plainly } from "./position";
 import { capital, clock, count, sentence, span, whenKept } from "./words";
 
 /** What one press adds to a target's time, and the least a target gets. */
@@ -309,6 +310,12 @@ const offered = (plan: PlanView, now: number): boolean =>
   );
 export const unfinished = (plan: PlanView | null | undefined, now: number): plan is PlanView =>
   plan != null && offered(plan, now);
+/**
+ * Something of it can still be had tonight. Of what is too low until dawn the console expects nothing. Nor does it of
+ * what has had its time and no picture, but that goes on a list of its own.
+ */
+export const goesFurther = (plan: PlanView) =>
+  plan.expected.length > 0 || plan.items.some((i) => i.done && !pictured(i));
 
 /**
  * What is still to do on the console's list: all of it before it has begun, and later what a night did not get to. What

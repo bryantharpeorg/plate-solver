@@ -4,19 +4,22 @@
 import type { ImagingFrame, ImagingView, Target } from "../api";
 import { course, takingWords } from "./darks";
 import { SECONDS } from "./each";
+import { aligning, liningUp } from "./finderline";
 import { exactly, framed, itself, SPOT, type Match, type Spot, type Way } from "./framing";
 import {
   arrived,
   broken,
+  calledHere,
+  centreAgain,
   focused,
   focusing,
   held,
+  knownAs,
   lost,
   moveView,
   moving,
   planning,
   running,
-  short,
   step,
   taking,
   tube,
@@ -26,8 +29,10 @@ import {
 } from "./guide";
 import { gear } from "./gear";
 import { letGo, overhead, pushed } from "./pushed";
+import { overFor } from "./plan";
 import { nameOf } from "./several";
 import { separation } from "./sky/astro";
+import { MOON } from "./sky/moon";
 import { apart, clock, compass, degrees, span } from "./words";
 
 // ---------------------------------------------------------------- the photo on show
@@ -303,8 +308,13 @@ export const cutShort = (f: Facts, t: Trip | null) =>
 const IN_IT = 120;
 
 /** Told to hold wherever it was pointing, or sent to a place that has no name, it is on no target. */
-export const bare = (target: Target | null | undefined) =>
-  target == null || target.id === "here" || (framed(exactly(target)) ?? { of: "" }).of == null;
+export function bare(v: Facts): boolean {
+  const target = held(v);
+  return target == null || target.id === "here" || framed(knownAs(v, target))?.of === null;
+}
+
+/** For photos as long as a camera takes here the Moon is far too bright. None is taken of it unless somebody asks for one. */
+export const onMoon = (v: Facts) => knownAs(v, held(v)) === MOON;
 
 /**
  * How far off the middle of a photo is what belongs there, in arcseconds. A spot that is only held is wherever the camera
@@ -361,7 +371,7 @@ function busyWith(v: Viewed): string | null {
     return to != null ? `${what}, ${span(to - v.now)} left.` : `${takingWords(set)}.`;
   }
   if (focusing(v, false)) return "It is being focused.";
-  if (v.imaging?.align?.state === "running") return "The finder is being lined up with it.";
+  if (liningUp(v) != null) return "The finder is being lined up with it.";
   return v.imaging?.stack?.state === "stacking" ? "Its photos are being stacked, as asked for elsewhere." : null;
 }
 
@@ -383,15 +393,23 @@ const CHOOSE = { deed: "go.choose" as const };
 /** `hint`: its line only says what can be done here, and makes way for any that says what comes. */
 export type AimView = View & { hint?: boolean };
 
-/**
- * What the viewfinder says and offers. `busy`: what this page has under way. `brief`: the photograph that is picked begins
- * at once where the telescope stands, and centres nothing.
- */
-export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null, brief = false): AimView {
+/** What there is to know of the photograph that would begin here. */
+export interface How {
+  /** It begins at once where the telescope stands, and centres nothing. */
+  brief?: boolean;
+  /** There is no time left for one, and why. */
+  late?: "low" | "light" | null;
+  /** The last photo's picture is not here yet. */
+  loading?: boolean;
+}
+
+/** What the viewfinder says and offers. `busy`: what this page has under way. */
+export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null, how: How = {}): AimView {
+  const { brief = false, late = null, loading = false } = how;
   const target = held(v);
   const track = v.session?.track;
-  const spot = bare(target);
-  const name = short(target) || SPOT;
+  const spot = bare(v);
+  const name = calledHere(v, target) || SPOT;
   const photo = photoOn(v, dragged);
   // A picture that was dragged there says nothing of where the telescope is now.
   const said = dragged?.sent != null && photo === dragged.photo ? null : photo;
@@ -399,9 +417,11 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
   const panel = panelAt(v, target);
   const isFramed = at?.of != null && panel == null;
   const shoot: Act =
-    target == null || target.id === "here"
-      ? { deed: "frame.spot", label: "Photograph this spot" }
-      : { deed: "run.start", label: `Photograph ${name}` };
+    late != null
+      ? { ...CHOOSE, label: "Another target" }
+      : target == null || target.id === "here"
+        ? { deed: "frame.spot", label: "Photograph this spot" }
+        : { deed: "run.start", label: `Photograph ${name}` };
 
   if (busy === "frame.move") return { title: "Moving it there", tone: "busy", more: [] };
   if (busy === "frame.middle") return { title: `Centring ${name}`, tone: "busy", more: [] };
@@ -413,8 +433,9 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
       more: [{ deed: "frame.back", label: "Put it back" }],
     };
   const far = beside(v, said);
-  // The next photo is on show before it is known where that one points.
-  const last = v.aiming?.bring ? (far ?? v.aiming.far) : null;
+  const push = pushed(track?.push, spot ? "" : name, v);
+  // The next photo is on show before it is known where that one points. Pushed by hand, it is brought nowhere any more.
+  const last = push == null && v.aiming?.bring ? (far ?? v.aiming.far) : null;
   if (last != null)
     return {
       title: isFramed ? "Moving it there" : `Centring ${name}`,
@@ -426,7 +447,7 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
   if (moving(v) || cutShort(v, v.trip)) return moveView(v);
   if (silent(v)) return mute(v);
   const has = busyWith(v);
-  if (has != null) return { title: "The camera is busy", line: has, tone: "busy", more: [] };
+  if (has != null) return aligning(v) ?? { title: "The camera is busy", line: has, tone: "busy", more: [] };
   if (step(v, "first_solve")?.note === "Push-to only")
     return {
       title: "Pointed by hand",
@@ -435,7 +456,6 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
       main: coming(v) ? undefined : LOOK,
       more: [{ ...CHOOSE, label: "Another target" }],
     };
-  const push = pushed(track?.push, spot ? "" : name);
   if (push != null && track?.push?.state === "moving") return { ...push, tone: "busy", more: [] };
   if (push != null) {
     const here: Act = { deed: "frame.spot", label: "Photograph this spot" };
@@ -448,12 +468,28 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
   if (!track?.wanted || broken(v)) return adrift(v, target, spot ? "" : name);
   if (track.state !== "tracking" && !landed(v))
     return { title: `Finding ${name} again`, line: "Hands off the tube for a moment.", tone: "busy", more: [] };
+  if (onMoon(v))
+    return {
+      title: "On the Moon",
+      line: "It is too bright for photos this long.",
+      tone: "plain",
+      main: { ...CHOOSE, label: "Another target" },
+      more: [centreAgain],
+    };
+  if (late != null)
+    return {
+      title: `On ${panel ?? name}`,
+      line: overFor(late),
+      tone: "plain",
+      main: shoot,
+      more: coming(v) ? [] : [LOOK],
+    };
   // With another one on its way, what was wrong with this one is no news.
   if (said?.match === "none" && !coming(v)) return starless(v, said, shoot);
   if (spot)
     return { title: `On ${name}`, line: whereabouts(v, true), hint: true, tone: "good", main: shoot, more: [LOOK] };
 
-  const soon = coming(v) || (said != null && said.match == null && matchable(v.imaging, said));
+  const soon = loading || coming(v) || (said != null && said.match == null && matchable(v.imaging, said));
   if (isFramed)
     return {
       title: `${name}, as you framed it`,
@@ -466,14 +502,14 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
       more: [LOOK, { deed: "frame.middle", label: "Middle again" }],
     };
   const title = `On ${panel ?? name}`;
-  if (said?.match == null || said.match === "none")
+  if (loading || said?.match == null || said.match === "none")
     return {
       title,
       line: soon ? "In a moment you can drag the picture." : "Take a new photo to frame it.",
       hint: true,
       tone: "good",
       main: shoot,
-      more: soon ? [] : [LOOK],
+      more: soon && !loading ? [] : [LOOK],
     };
   return {
     title,
@@ -571,7 +607,7 @@ function starless(v: Viewed, photo: Taken, shoot: Act): View {
     line: "Was the finder off, or knocked?",
     tone: "warn",
     main: LOOK,
-    more,
+    more: [...more, { deed: "finderline.start", label: "Line up the finder" }],
   };
 }
 

@@ -23,19 +23,21 @@ const below = (text: string) => {
 
 export function Each() {
   const n = useNight();
-  const { busy } = useDoing();
+  const { busy, wish, note } = useDoing();
   const { alike, seconds, until: hour, framings } = useUi();
   const place = usePlace();
-  const { settings: s, camera: info } = n.imaging ?? {};
-  if (s == null) return null;
+  const { settings, camera: info } = n.imaging ?? {};
+  if (settings == null) return null;
+  // What was just asked for is there at once, also while the camera is not done with its last photo.
+  const s = { ...settings, ...wish };
   const at = s.exposure_ms / 1000;
   const cold = s.set_temp_c ?? -10;
   const { less, more } = beside(at, info);
   const until = fixed(n);
-  const off = busy != null;
+  const off = busy != null && wish == null;
   const as = place.target != null ? (asFramed(framings, place.target, n.now) ?? place.target) : null;
   const soon = (seconds ?? (hour ?? Infinity) - n.now) <= PLAIN_S && standsOn(n, as);
-  const line = until ?? eachLine(n, isHere(n, place), alike, soon);
+  const line = until ?? (wish != null ? note : eachLine(n, isHere(n, place), alike, soon));
   const set = (edit: ImagingSettingsEdit | null) => (off || edit == null ? null : () => void setCamera(edit));
   return (
     <>

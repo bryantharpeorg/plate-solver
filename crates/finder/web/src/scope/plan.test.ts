@@ -1,6 +1,18 @@
 // Choosing: what is up, how long there is for it, and what can be found by name.
 import { describe, expect, it } from "vitest";
-import { chooseView, isUp, lengths, lookUp, spoken, suggest, targetView, when, type Choice } from "./plan";
+import {
+  chooseView,
+  glance,
+  isUp,
+  lengths,
+  lookUp,
+  meant,
+  spoken,
+  suggest,
+  targetView,
+  when,
+  type Choice,
+} from "./plan";
 import { SIGHTS } from "./sky/sights";
 import { clock } from "./words";
 
@@ -32,20 +44,64 @@ const target = (edit: Partial<Choice> = {}): Choice => ({
 });
 
 describe("a row in the list", () => {
-  it("says where it is and when it is best", () => {
-    expect(when(target(), NOW)).toMatch(/^33° up, southeast\. Best \d+:\d\d\s[AP]M$/);
-    expect(when(target({ best: NOW }), NOW)).toMatch(/^33° up, southeast\. Good until \d+:\d\d\s[AP]M$/);
-    expect(when(target({ best: NOW, until: null }), NOW)).toBe("33° up, southeast. Good all night");
+  it("says where it is and when it is best, for a photograph", () => {
+    expect(when(target(), NOW, true)).toMatch(/^33° up, southeast\. Best \d+:\d\d\s[AP]M$/);
+    expect(when(target({ best: NOW }), NOW, true)).toMatch(/^33° up, southeast\. Good until \d+:\d\d\s[AP]M$/);
+    expect(when(target({ best: NOW, until: null }), NOW, true)).toBe("33° up, southeast. Good all night");
+  });
+
+  it("says what it is and where, for somebody who looks", () => {
+    expect(when(target(), NOW, false)).toBe("Nebula. 33° up, southeast");
+    expect(when(target({ from: NOW + 2 * HOUR }), NOW, false)).toMatch(/^Nebula\. Up at \d+:\d\d\s[AP]M$/);
+    expect(when(target({ kind: "moon", phase: { lit: 0.62, side: 90, north: 0 } }), NOW, false)).toBe(
+      "62% lit. 33° up, southeast",
+    );
+  });
+
+  it("says what only the console knows by its kind and how bright it is, on either night", () => {
+    const found = target({ id: "NGC 1", name: "", note: "", what: "Galaxy, mag 13.2" });
+    for (const camera of [true, false]) expect(when(found, NOW, camera)).toBe("Galaxy, mag 13.2. 33° up, southeast");
+    // A bare place in the sky is nothing but where it is.
+    expect(when(target({ id: "05h33m00.0s -05d03m00s", what: "" }), NOW, false)).toBe("33° up, southeast");
   });
 
   it("says when it comes up, or that it does not", () => {
     const later = target({ from: NOW + 2 * HOUR });
     expect(isUp(later, NOW)).toBe(false);
-    expect(when(later, NOW)).toMatch(/^Up at /);
-    expect(when(target({ out: true, alt: -5 }), NOW)).toBe("Too low tonight");
-    expect(when(target({ out: true, alt: 4, az: 170 }), NOW)).toBe("Too low tonight");
+    expect(when(later, NOW, true)).toMatch(/^Up at /);
+    expect(when(target({ out: true, alt: -5 }), NOW, true)).toBe("Too low tonight");
+    expect(when(target({ out: true, alt: 4, az: 170 }), NOW, true)).toBe("Too low tonight");
     // It was up, and has gone down since.
-    expect(when(target({ out: true, alt: 10.2, az: 262 }), NOW)).toBe("Too low now, 10° up in the west");
+    expect(when(target({ out: true, alt: 10.2, az: 262 }), NOW, true)).toBe("Too low now, 10° up in the west");
+    // It isn't its height that is in the way, or no night will do.
+    expect(when(target({ out: true, sunny: true, alt: 4, az: 240 }), NOW, false)).toBe("Too close to the Sun");
+    expect(when(target({ out: true, never: 15, alt: 4, az: 190 }), NOW, false)).toBe("Never 15° up from here");
+  });
+});
+
+describe("a second glance at the one that is picked", () => {
+  const said = (edit: Partial<Choice>, camera = false) => glance(target(edit), NOW, camera, null);
+
+  it("says why to look, and for how long it is up", () => {
+    expect(said({})).toMatch(/^Wings of light .*, the Trapezium\. Up until \d+:\d\d\s[AP]M\.$/);
+    expect(said({ until: null })).toMatch(/\. Up all night\.$/);
+    expect(said({ until: null, from: NOW + HOUR })).toMatch(/\. Up until dawn\.$/);
+    expect(said({ note: "", until: null })).toBe("Up all night.");
+  });
+
+  it("is on the target's own page on a camera night, and here for the Moon, which has none", () => {
+    expect(said({}, true)).toBeNull();
+    expect(said({ kind: "moon" }, true)).toMatch(/Up until/);
+  });
+
+  it("says when something that is down tonight is up again", () => {
+    const back = (days: number, late = false) =>
+      glance(target({ out: true }), NOW, true, { from: NOW + days * 86400, late });
+    expect(back(1)).toMatch(/^Up again on \w+day at \d+:\d\d\s[AP]M\.$/);
+    expect(back(24)).toMatch(/^Up again from (January \d+|\d+ January)\.$/);
+    expect(back(90, true)).toBe("Up again in March, before dawn.");
+    // Nobody knows, or never.
+    expect(said({ out: true })).toBeNull();
   });
 });
 
@@ -100,6 +156,16 @@ describe("a target's page", () => {
     expect(v.main).toEqual({ deed: "go.choose", label: "Another target" });
   });
 
+  it("does not say of what is still up that it is yet to come, when there is no time left for it", () => {
+    const line = (until: number | null) => targetView(target({ until }), undefined, null, "first");
+    expect(line(NOW + 200)).toMatchObject({
+      line: "In a few minutes it's too low to photograph.",
+      main: { label: "Another target" },
+      more: [],
+    });
+    expect(line(null).line).toBe("It's too light to photograph it now.");
+  });
+
   it("goes to the target on an eyepiece night, and opens its page on a camera night", () => {
     expect(chooseView(target(), NOW, false).main?.label).toBe("Go to M42");
     expect(chooseView(target(), NOW, true).main?.label).toBe("Choose M42");
@@ -107,6 +173,26 @@ describe("a target's page", () => {
     expect(chooseView(target({ out: true }), NOW, false).main).toBeUndefined();
     expect(chooseView(target({ out: true }), NOW, true).main).toBeUndefined();
     expect(chooseView(null, NOW, false).title).toBe("Nothing good is up yet");
+  });
+
+  it("goes to the Moon at once on any night, for it has no page", () => {
+    const moon = target({ id: "Moon", name: "The Moon", kind: "moon", phase: { lit: 1, side: 0, north: 0 } });
+    for (const camera of [true, false]) expect(chooseView(moon, NOW, camera).main?.label).toBe("Go to the Moon");
+    expect(chooseView({ ...moon, from: NOW + HOUR }, NOW, true).main).toBeUndefined();
+  });
+
+  it("calls a place in the sky by its numbers as people write them", () => {
+    const v = chooseView(target({ id: "05h33m00.0s -05d03m00s", name: "", what: "" }), NOW, false);
+    expect(v.tag).toBeUndefined();
+    expect(v.title).toBe("05h\u00a033m, −5°\u00a003′");
+    expect(v.main?.label).toBe(`Go to ${v.title}`);
+  });
+
+  it("does not say that the Sun or the horizon will be out of the way by morning", () => {
+    const line = (edit: Partial<Choice>) => targetView(target({ out: true, ...edit }), undefined, null).line;
+    expect(line({})).toMatch(/It doesn't get high enough again before morning\.$/);
+    expect(line({ sunny: true })).toBe("Too close to the Sun.");
+    expect(line({ never: 15 })).toBe("Never 15° up from here.");
   });
 });
 
@@ -129,6 +215,13 @@ describe("looking something up", () => {
     expect(found.slice(0, 1)).toEqual(["M4"]);
     expect(found).toContain("M42");
     expect(found).not.toContain("M14");
+  });
+
+  it("tells a number typed whole from the beginning of another", () => {
+    expect(meant("ngc 1", ["NGC 1", null])).toBe(true);
+    expect(meant("NGC 1", ["NGC 1275", "Perseus A"])).toBe(false);
+    expect(meant("Perseus a", ["NGC 1275", "Perseus A"])).toBe(true);
+    expect(meant("NGC 224", ["NGC 224", "M31", "Andromeda Galaxy"])).toBe(true);
   });
 
   it("finds nothing for nothing", () => {

@@ -134,12 +134,12 @@ test("a line above the sheet takes no button away", async ({ page }) => {
   // Each kind of sheet has a height of its own with that line.
   for (const [kind, name, stage, change] of [
     ["low", "noKind", ""],
-    ["any", "focused", "#choose/M42"],
+    ["more", "focused", "#choose/M42"],
     ["tall", "nextNight", "#start"],
     ["pair", "runSlewing", ""],
     ["any", "runStacking", "", two],
     ["more", "runStacking", "#choose/M42"],
-    ["more", "there", ""],
+    ["any", "there", ""],
     ["rows sides", "runStacking", "#mosaic/M42"],
   ] as const) {
     const night = nights[name].session;

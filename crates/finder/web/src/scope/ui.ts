@@ -10,13 +10,34 @@ import type { Was } from "./recording";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 import { UNHEARD, type Heard } from "./trouble";
-import type { Dragged } from "./viewfinder";
+import type { Dragged, Taken } from "./viewfinder";
 
 export type Filter = "All" | "Nebulae" | "Galaxies" | "Clusters";
 
 /** What can lie over the page: what is behind the dots, the telescope's parts, and what is opened from there. */
 export type Lying =
-  "menu" | "computer" | "mount" | "finder" | "camera" | "address" | "place" | "photo" | "recording" | "picture";
+  | "menu"
+  | "computer"
+  | "mount"
+  | "finder"
+  | "finderline"
+  | "camera"
+  | "address"
+  | "place"
+  | "photo"
+  | "recording"
+  | "picture";
+
+/** A star in the finder's picture that the eyepiece had in its middle when it was tapped. */
+export interface Tapped {
+  /** Where the newest picture has it, in the finder camera's own pixels. */
+  frame: number;
+  x: number;
+  y: number;
+  /** Where the tap found it, and when a picture last had it about there. */
+  from: readonly [x: number, y: number];
+  seen: number;
+}
 
 export interface Ui {
   /** The target on show in the list, or null for tonight's best. */
@@ -33,14 +54,18 @@ export interface Ui {
   until: number | null;
   /** What is to come after that hour, where somebody has said so. Otherwise it goes by the hour. */
   then: Then | null;
-  /** The star tapped to line up on, in the finder camera's own pixels. */
-  tapped: { frame: number; x: number; y: number } | null;
+  /** The photo that the viewfinder shows. Its picture can take some seconds longer to come than word of it. */
+  shown: Taken | null;
+  /** The star tapped to line up on. */
+  tapped: Tapped | null;
   /** Where the telescope stands, as typed, and how low it goes there: null for as low as it did. */
   site: { lat: string; lon: string; low: number | null };
   /** Where the telescope's computer is, and the code it asks for, as typed. */
   home: { address: string; code: string };
   /** The arrows move a big step instead of a small one. */
   big: boolean;
+  /** Something else in the eyepiece's view whose name was tapped. */
+  named: string | null;
   /** The list has been scrolled, so the sheet has come up to give it room. */
   raised: boolean;
   /** What lies over the page: what was opened first, what was opened from there, and so on. The last is on top. */
@@ -120,10 +145,12 @@ let ui: Ui = {
   seconds: undefined,
   until: null,
   then: null,
+  shown: null,
   tapped: null,
   site: { lat: "", lon: "", low: null },
   home: { address: "", code: "" },
   big: false,
+  named: null,
   raised: false,
   over: [],
   shot: null,

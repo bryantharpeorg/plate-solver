@@ -261,6 +261,10 @@ describe("the end of a list of one", () => {
       tone: "warn",
     });
     expect(says(failed(-H))[1]).toMatch(/ If the tube is still open, cap it now\.$/);
+    // Why that was is said where there are words for it here.
+    const why = failed(H);
+    why.alone!.alerts![0]!.message = "The rest move failed: mount did not answer. Cap the tube before sunrise.";
+    expect(says(why)[1]).toMatch(/ It couldn't put itself away\. The mount stopped answering\. Cap the tube before /);
     // Stopped on the way there by somebody, it has not failed.
     const stopped = over("done", ({ plan }) => (plan.ended!.rested = false));
     expect(shootView(stopped)).toMatchObject({

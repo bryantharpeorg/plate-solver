@@ -1,6 +1,6 @@
 // What comes over the page: a question before something is lost, one of the sheets, or the picture up close.
 import { useEffect, type ReactNode } from "react";
-import { dismiss, useDoing } from "../actions";
+import { dismiss, leftLining, useDoing } from "../actions";
 import { useNight, type Night } from "../console";
 import { silent } from "../gear";
 import { camera } from "../guide";
@@ -11,6 +11,7 @@ import { Camera } from "../sheets/Camera";
 import { Computer } from "../sheets/Computer";
 import { Each } from "../sheets/Each";
 import { Finder } from "../sheets/Finder";
+import { FinderLine } from "../sheets/FinderLine";
 import { Menu } from "../sheets/Menu";
 import { Mount } from "../sheets/Mount";
 import { Place } from "../sheets/Place";
@@ -19,8 +20,17 @@ import { Sheet, useHold, Veil } from "../sheets/Veil";
 import { back, close, setUi, useUi, type Lying } from "../ui";
 import { canShow, Closer } from "./Closer";
 
-/** `clear`: what the page's window shows meanwhile is part of it, so the page behind does not go dark. */
-const SHEETS: Record<Exclude<Lying, "picture">, { label: string; Body: () => ReactNode; clear?: boolean }> = {
+/**
+ * `clear`: what the page's window shows meanwhile is part of it, so the page behind does not go dark. `firm`: a press
+ * beside it does nothing, because whoever has one hand on the telescope doesn't hold the phone still with the other.
+ */
+interface Kind {
+  label: string;
+  Body: () => ReactNode;
+  clear?: boolean;
+  firm?: boolean;
+}
+const SHEETS: Record<Exclude<Lying, "picture">, Kind> = {
   menu: { label: "More", Body: Menu },
   computer: { label: "Telescope computer", Body: Computer },
   mount: { label: "Mount", Body: Mount },
@@ -30,6 +40,7 @@ const SHEETS: Record<Exclude<Lying, "picture">, { label: string; Body: () => Rea
   photo: { label: "Each photo", Body: Each, clear: true },
   place: { label: "Place", Body: Place },
   recording: { label: "Recording", Body: Recording },
+  finderline: { label: "Line up the finder", Body: FinderLine, clear: true, firm: true },
 };
 
 /** The photograph, with the keyboard to itself. */
@@ -43,6 +54,7 @@ const GONE: Partial<Record<Lying, (n: Night) => boolean>> = {
   photo: (n) => n.imaging?.settings == null,
   // It has answered after all, so it is where it was.
   address: (n) => !silent(n),
+  finderline: (n) => !camera(n),
   picture: (n) => !canShow(n),
 };
 /** What lies over the page right now. What was opened from something that has gone goes with it. */
@@ -66,6 +78,9 @@ export function Over() {
   useEffect(() => {
     if (here.length < over.length) setUi({ over: here });
   }, [over, here.length]);
+  // Whichever way it goes, what was begun for it goes as well.
+  const lining = here.includes("finderline");
+  useEffect(() => (lining ? leftLining : undefined), [lining]);
   const top = here.at(-1);
   const sheet = top != null && top !== "picture" ? SHEETS[top] : null;
   return (
@@ -81,7 +96,7 @@ export function Over() {
           </Sheet>
         </Veil>
       ) : sheet != null ? (
-        <Veil clear={sheet.clear} onClose={close}>
+        <Veil clear={sheet.clear} onClose={sheet.firm ? () => {} : close}>
           <Sheet key={top} label={sheet.label} onBack={back}>
             <sheet.Body />
           </Sheet>

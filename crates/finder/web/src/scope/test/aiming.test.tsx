@@ -1,6 +1,6 @@
 // The camera has one owner on the page: no order for it goes out in the middle of a photo, whoever has taken that. And what
 // the page does by itself, to bring a target into the middle, is over as soon as anything else is wanted.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { button, fresh, headline, later, night, press, stop, tap, type Body } from "./page";
 import {
@@ -53,6 +53,55 @@ describe("bringing a target into the middle", () => {
       FOLLOW,
       ...PHOTO,
     ]);
+  });
+
+  it("is waited for by a photograph of a few minutes, which would not do it by itself", async () => {
+    const it = await centring();
+    const pick = within(screen.getByRole("group", { name: "How long" }));
+    await press(pick.getByRole("button", { name: /^5 min/ }));
+    it.answer["POST /api/imaging/stack"] = () => it.v;
+    await tap("Photograph M42");
+    await waitFor(() => expect(screen.getByText("It begins as soon as that is in the middle.")).toBeTruthy());
+    await waitFor(() => expect(asked(/imaging\/stack/, it.told)).toHaveLength(1), { timeout: 20_000 });
+    // The telescope had been brought there by then.
+    expect(it.told.filter((t) => t === LET_GO)).toHaveLength(1);
+    expect(it.told.lastIndexOf(FOLLOW)).toBeLessThan(it.told.findIndex((t) => /imaging\/stack/.test(t)));
+  });
+
+  it("begins where somebody has pushed it meanwhile, once they let go", async () => {
+    const it = await centring();
+    const pick = within(screen.getByRole("group", { name: "How long" }));
+    await press(pick.getByRole("button", { name: /^5 min/ }));
+    it.answer["POST /api/imaging/stack"] = () => it.v;
+    await tap("Photograph M42");
+    await waitFor(() => expect(screen.getByText("It begins as soon as that is in the middle.")).toBeTruthy());
+    const track = it.s.track!;
+    it.s.track = { ...track, push: { state: "moving" } };
+    await waitFor(() => expect(line()).toBe("It begins where you let go."), { timeout: 5000 });
+    expect(headline()).toBe("Moved by hand");
+    await later(1000);
+    expect(asked(/imaging\/stack/, it.told)).toHaveLength(0);
+    it.s.track = { ...track, push: { state: "following", ra_deg: 83.8, dec_deg: -5.4, at: it.s.time } };
+    await waitFor(() => expect(asked(/imaging\/stack/, it.told)).toHaveLength(1), { timeout: 20_000 });
+    expect(it.told).toContain('POST /api/track {"on":true,"here":true}');
+  });
+
+  it("takes hold again as soon as the console is back in reach", async () => {
+    const it = await look({ beside: 66, edit: (n) => (n.session["target"] = null) });
+    it.s.track = { wanted: false, state: "off" };
+    const track = it.answer["POST /api/track"]!;
+    let gone = 0;
+    // It has let go, and for the next seconds no order gets there.
+    it.answer["POST /api/track"] = () => {
+      if (it.told.at(-1) === LET_GO) gone = 2;
+      else if (gone-- > 0) throw new TypeError("Failed to fetch");
+      return track();
+    };
+    await goThere();
+    await waitFor(() => expect(asked(/"on":false/, it.told)).toHaveLength(1), { timeout: 8000 });
+    await framing();
+    const since = it.told.slice(it.told.indexOf(LET_GO));
+    expect(since).toEqual([LET_GO, FOLLOW, FOLLOW, FOLLOW, ...PHOTO]);
   });
 
   it("is left to a photograph where nobody here has sent the telescope there", async () => {

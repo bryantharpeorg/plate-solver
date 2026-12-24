@@ -229,6 +229,9 @@ describe("the stars", () => {
     expect(line()).toBe("31 stars, matched just now.");
     expect(line((f) => (f.session!.pointing!.time -= 40))).toBe("31 stars, matched 40 s ago.");
     expect(line((f) => (f.session!.pointing = null))).toBe("31 stars, not matched yet.");
+    // Plenty of them for a minute, and none that it knows: that is no cloud.
+    const strange = (f: Facts) => void Object.assign(f.session!.field!, { fov_deg: null, unsolved_s: 90 });
+    expect(line(strange)).toBe("31 stars, and none match. Its list of stars may be for another lens.");
     expect(line(row("finder_camera", "down", "No frame for 40 s · check its cable"))).toBe(
       "No pictures. Check its cable.",
     );
@@ -314,17 +317,34 @@ describe("the camera's cold", () => {
 
 describe("a cooler that went off without a word", () => {
   const settings = (on: boolean, to: number | null) => ({ settings: { cooler_on: on, set_temp_c: to } }) as never;
+  /** One more answer at `now`, after what is known by then. */
+  const kept = (cooled: Facts["cooled"], view: never, now: number, more: Partial<Facts> = {}) =>
+    keptCold({ ...facts("focused"), plan: null, ...more, cooled, now }, view);
 
   it("is remembered with what it was set to, once every ten minutes", () => {
-    const first = keptCold(null, settings(true, -10), 1000);
+    const first = kept(null, settings(true, -10), 1000);
     expect(first).toEqual({ at: 1000, to: -10 });
-    expect(keptCold(first, settings(true, -10), 1500)).toBe(first);
-    expect(keptCold(first, settings(true, -10), 1700)).toEqual({ at: 1700, to: -10 });
-    expect(keptCold(first, settings(true, -15), 1010)).toEqual({ at: 1010, to: -15 });
+    expect(kept(first, settings(true, -10), 1500)).toBe(first);
+    expect(kept(first, settings(true, -10), 1700)).toEqual({ at: 1700, to: -10 });
+    expect(kept(first, settings(true, -15), 1010)).toEqual({ at: 1010, to: -15 });
     // Off, or not heard of: what was known stays.
-    expect(keptCold(first, settings(false, null), 1800)).toBe(first);
-    expect(keptCold(first, { state: "no_link" } as never, 1800)).toBe(first);
-    expect(keptCold(undefined, settings(false, null), 1800)).toBeNull();
+    expect(kept(first, settings(false, null), 1800)).toBe(first);
+    expect(kept(first, { state: "no_link" } as never, 1800)).toBe(first);
+    expect(kept(undefined, settings(false, null), 1800)).toBeNull();
+  });
+
+  it("is let be where somebody has switched it off on another device, and not a list at its end", () => {
+    const first = { at: 1000, to: -10 };
+    const list = (state: string, at?: number) =>
+      ({ state, items: [], ...(at != null && { ended: { at } }) }) as unknown as Facts["plan"];
+    const goes = (more: Partial<Facts>) =>
+      kept(first, settings(false, -10), 1800, { imaging: settings(true, -10), ...more });
+    expect(goes({})).toBeNull();
+    expect(goes({ plan: list("ended", 900) })).toBeNull();
+    // A list that ends switches it off without a word, also a list of one.
+    expect(goes({ plan: list("ended", 1790) })).toBe(first);
+    expect(goes({ plan: list("resting") })).toBe(first);
+    expect(goes({ alone: list("running") })).toBe(first);
   });
 
   const off = (f: Facts) => void Object.assign(f.imaging!.settings!, { cooler_on: false, set_temp_c: -10 });

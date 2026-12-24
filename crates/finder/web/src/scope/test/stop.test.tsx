@@ -1,5 +1,5 @@
 // Stop, and what ends a photograph.
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   fresh,
@@ -32,6 +32,25 @@ describe("Stop leaves the screen", () => {
     expect(at.told).not.toEqual([]);
   });
 
+  it("and somebody who goes on hammering on it does not set it off again", async () => {
+    const at = await open(night("going"));
+    await waitFor(() => expect(stop()).not.toBeNull());
+    await press(stop()!);
+    at.now = stoppedOnTheWay();
+    await waitFor(() => expect(stop()).toBeNull(), { timeout: 4000 });
+    at.told.length = 0;
+    const next = within(document.querySelector<HTMLElement>("footer.act")!).getByRole("button");
+    expect(next.textContent).toBe("Carry on to M42");
+    for (let i = 0; i < 4; i += 1) {
+      await poke(next);
+      await later(900);
+    }
+    expect(at.told).toEqual([]);
+    // Once they have let go of it for a moment it is a button like any other.
+    await press(next);
+    await waitFor(() => expect(at.told).toContain("POST /api/goto"));
+  });
+
   it("nor does the second tap of a double tap press what came up under it", async () => {
     const at = await open(night("focused"));
     // One button in one place: "Choose M42", then "Photograph M42".
@@ -43,6 +62,42 @@ describe("Stop leaves the screen", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await press(next);
     await waitFor(() => expect(at.told.length).toBeGreaterThan(0));
+  });
+});
+
+describe("Stop under a finger that has just pressed something else", () => {
+  /** A finger that comes down so far beside where it last did. */
+  const at = (it: HTMLElement, clientX = 200) => act(async () => void fireEvent.click(it, { clientX, clientY: 700 }));
+  const setOff = async () => {
+    const told = await open(stoppedOnTheWay());
+    // The console takes its time over the move.
+    told.answer["POST /api/goto"] = () => new Promise(() => {});
+    await waitFor(() => expect(button("Carry on to M42").dataset["late"]).toBeUndefined());
+    await at(button("Carry on to M42"));
+    expect(stop()).not.toBeNull();
+    return told.told;
+  };
+
+  it("does not take the second half of a double tap, which nobody meant for it", async () => {
+    const told = await setOff();
+    await at(stop()!, 206);
+    expect(told).not.toContain("POST /api/stop");
+    await later(400);
+    await at(stop()!, 206);
+    expect(told).toContain("POST /api/stop");
+  });
+
+  it("takes every one of several quick taps that are", async () => {
+    const told = await setOff();
+    await later(400);
+    for (let i = 0; i < 3; i += 1) await at(stop()!);
+    expect(told.filter((t) => t === "POST /api/stop").length).toBeGreaterThan(1);
+  });
+
+  it("takes one at once that comes down somewhere else", async () => {
+    const told = await setOff();
+    await at(stop()!, 320);
+    expect(told).toContain("POST /api/stop");
   });
 });
 
@@ -275,6 +330,8 @@ describe("ending a photograph", () => {
       plan_["night"] = { end: time + 9 * 3600, sunrise: time + 10 * 3600 };
       const got = { runs: 1, stacked_s: 8, stacked_subs: 8, saved_runs: ["r"] };
       plan_["items"] = [{ ...item("M42"), ...got }, item("M81")];
+      const from = { start: time, stacking_from: time + 240 };
+      plan_["expected"] = [{ item: 1, ...from, end: time + 7440, until: "share" }];
       // At its end it lets go of the sky.
       n.session.track = { ...(n.session.track as Body), wanted: false, state: "off" };
       n.session["mount"] = { ...(n.session["mount"] as Body), moving: false };

@@ -323,7 +323,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
             const s = fit * at.z;
             const [x, y] = [-(0.5 + at.spot[0]) * w * s, -(0.5 + at.spot[1]) * h * s];
             const [left, top] = turned ? [-y, x] : [x, y];
-            return { x: wide / 2 + left, y: high / 2 + top, s, turned };
+            return { x: wide / 2 + left, y: high / 2 + top, s, turn: turned ? 90 : 0 };
           }}
         />
       )}

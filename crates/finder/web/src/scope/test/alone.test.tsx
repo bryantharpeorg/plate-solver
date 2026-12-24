@@ -283,6 +283,26 @@ describe("a list of one", () => {
     await waitFor(() => expect(button("Pick several")).toBeTruthy());
   });
 
+  it("can be kept from that by whoever wants to focus again", async () => {
+    const { at, kept, orders } = await going(40);
+    at.now.session["goto"] = { state: "slewing", target_id: null, correction: 0 };
+    Object.assign(at.now.imaging["run"] as Body, {
+      state: "ended",
+      ended: { reason: "too_low", at: at.now.session.time, message: "", saved: true, track_on: true },
+    });
+    kept.plan = { ...kept.plan, state: "resting", current: null };
+    await look();
+    await waitFor(() => expect(headline()).toBe("Putting the telescope away"));
+    const told = orders().length;
+    const { visit } = await import("../place");
+    await act(async () => visit("focus"));
+    await tap("Focus again");
+    await waitFor(() =>
+      expect(orders().slice(told).join()).toMatch(/^POST \/api\/stop,POST \/api\/imaging\/plan\/stop/),
+    );
+    await waitFor(() => expect(orders()).toContain('POST /api/imaging/focus {"star":true}'));
+  });
+
   it("is begun anew by Shoot again, and puts itself away once more", async () => {
     const { at, end, orders } = await going(40);
     end("done", true);

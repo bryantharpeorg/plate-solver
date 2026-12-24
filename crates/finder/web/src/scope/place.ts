@@ -6,7 +6,7 @@ import type { Stage } from "./guide";
 export interface Place {
   /** A stage someone chose to look at, or null to follow the night. */
   stage: Stage | null;
-  /** A target opened from the list. */
+  /** A target opened from the list, or the one that another is to be added to. */
   target: string | null;
 }
 
@@ -37,7 +37,7 @@ const plain = (part: string) => {
 export function read(hash: string): Place {
   const [stage, target] = hash.replace(/^#/, "").split("/").map(plain);
   const known = STAGES.find((s) => s === stage) ?? null;
-  return { stage: known, target: ((known === "choose" || known === "mosaic") && target) || null };
+  return { stage: known, target: (["choose", "mosaic", "add"].includes(known ?? "") && target) || null };
 }
 
 const write = (p: Place) =>
@@ -63,8 +63,11 @@ export const usePlace = () =>
 export const getPlace = () => place;
 
 /** How far in a place is: following the night, one of its steps, or something opened from there, and from that. */
-const depth = ({ stage, target }: Place) =>
-  stage == null ? 0 : stage === "mosaic" ? 3 : target != null || ["add", "night", "darks"].includes(stage) ? 2 : 1;
+const depth = ({ stage, target }: Place) => {
+  if (stage == null) return 0;
+  const further = stage === "mosaic" || (stage === "add" && target != null);
+  return further ? 3 : target != null || ["add", "night", "darks"].includes(stage) ? 2 : 1;
+};
 
 /** Go somewhere. Going further in adds a step for the back button; anything else replaces the last one. */
 export function visit(stage: Stage | null, target: string | null = null) {

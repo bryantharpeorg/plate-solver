@@ -18,7 +18,7 @@ import {
   useDoing,
 } from "../actions";
 import { getNight, type Night } from "../console";
-import { asFramed, plainly } from "../framing";
+import { asFramed } from "../framing";
 import { CARRY_ON, focused, unbegun } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
@@ -33,6 +33,7 @@ import { Rest } from "../parts/Rest";
 import { skyline, SkylineMarks, type Piece } from "../parts/skyline";
 import { EachPhoto } from "../parts/Lengths";
 import { visit } from "../place";
+import { plainly } from "../position";
 import {
   asking,
   BEGIN,
@@ -56,7 +57,7 @@ import {
 } from "../several";
 import { tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
-import { capital, count, minutes, span } from "../words";
+import { capital, count, every, minutes, span } from "../words";
 import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
 import { squareOf } from "./Mosaic";
 
@@ -182,7 +183,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
               </button>
             </li>
             <li>
-              <Rest away={away} off={plan == null} />
+              <Rest away={away} to={plan?.rest} off={plan == null} />
             </li>
             <li>
               <EachPhoto n={n} />
@@ -291,7 +292,7 @@ function Slot({
                 : null
             }
           />
-          <button className="quiet" onClick={() => takeOff((w) => w.id === t.id)}>
+          <button className="quiet" onClick={() => remove(t.id)}>
             Remove
           </button>
           {t.grid != null && sight != null && (
@@ -305,6 +306,16 @@ function Slot({
   );
 }
 
+/**
+ * The next row opens where that one was, with its own button under the same finger. For so long, in milliseconds, a tap
+ * on it is the second half of a double one.
+ */
+const SOON_MS = 500;
+let removed = -SOON_MS;
+function remove(id: string) {
+  if (performance.now() - removed >= SOON_MS && takeOff((w) => w.id === id)) removed = performance.now();
+}
+
 function Clear({ all }: { all: number }) {
   const { busy } = useDoing();
   // One target is picked again in a tap. Several, and how long each of them gets, are not, nor is a mosaic half done.
@@ -313,7 +324,7 @@ function Clear({ all }: { all: number }) {
     if (all < 2 && lost == null) return void clearNight();
     ask({
       title: "Clear the list?",
-      line: [all > 1 ? `All ${all} targets come off it.` : "", lost].filter(Boolean).join(" "),
+      line: [all > 1 ? `${every(all, "target")} come off it.` : "", lost].filter(Boolean).join(" "),
       yes: "Clear it",
       no: "Keep it",
       go: () => clearNight(),

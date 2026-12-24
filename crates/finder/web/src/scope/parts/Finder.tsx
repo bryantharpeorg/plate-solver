@@ -4,7 +4,7 @@ import { getNight, notePicture, useNight, watchLive, type Night } from "../conso
 import { develop, lifted, regrey } from "../look/develop";
 import { drawn } from "../guide";
 import type { Box } from "../look/edge";
-import { cover, Photo } from "../look/Photo";
+import { cover, onto, Photo, pinned, under } from "../look/Photo";
 import { recording } from "../recording";
 import { softest } from "../soft";
 import { span } from "../words";
@@ -20,23 +20,42 @@ export function finderSize(n: Night): { w: number; h: number } {
   return { w: report?.width ?? model?.width ?? 1456, h: report?.height ?? model?.height ?? 1088 };
 }
 
-/** From a finder camera pixel to the window, and back. */
+/** How far its picture is turned to the right so that up in it is up. The console may know before this phone does. */
+const lean = (n: Night) => -(n.up.deg ?? n.session?.pointing?.up_deg ?? 0);
+
+/** Its picture in the window, the right way up. Whatever is drawn on it, or tapped, goes by the same. */
+const standing = (n: Night, box: Box, keep: Keep) => cover(box, { ...keep, angle: lean(n) });
+
+/**
+ * From a finder camera pixel to the window, and back. What the console gives as a direction in the picture is so
+ * many degrees further to the right in the window as `turn` says.
+ */
 export function finderMap(n: Night, box: Box, keep: Keep) {
   const { w, h } = finderSize(n);
-  const { x, y, s } = cover(box, keep)(w, h);
+  const at = standing(n, box, keep)(w, h);
   return {
-    scale: s,
-    to: (px: number, py: number): [number, number] => [x + px * s, y + py * s],
-    from: (wx: number, wy: number): [number, number] => [(wx - x) / s, (wy - y) / s],
+    scale: at.s,
+    turn: at.turn ?? 0,
+    to: (px: number, py: number) => onto(at, px, py),
+    from: (wx: number, wy: number) => under(at, wx, wy),
   };
 }
 
-/** How old the picture on show is, once that matters: a view that has stopped must not pass for the sky of now. */
+/**
+ * How old the picture on show is, once that matters: a view that has stopped must not pass for the sky of now.
+ * `more` is left out where the window is too narrow for it.
+ */
 export function LiveSince({ n, live, more = "" }: { n: Night; live?: string; more?: string }) {
   if (n.live?.preview_seq == null) return <span>Waiting for the finder camera's picture</span>;
   const age = n.now - n.live.time;
   const now = live ?? (recording(n) ? "Recording the finder" : (drawn(n) ?? "Finder camera, live"));
-  return <span>{age < STALE_S ? now + more : `Finder camera, ${span(age)} ago`}</span>;
+  if (age >= STALE_S) return <span>Finder camera, {span(age)} ago</span>;
+  return (
+    <span className="oneline">
+      {now}
+      {more !== "" && <span>{more}</span>}
+    </span>
+  );
 }
 const STALE_S = 15;
 
@@ -68,14 +87,15 @@ const noted = (sensor: number) => (w: number, _h: number, img: HTMLImageElement,
 
 /** `turning`: its own focuser is being turned, and `sensor` is how many pixels the camera has across. */
 export function FinderView({ box, keep = {}, turning }: { box: Box; keep?: Keep; turning?: { sensor: number } }) {
+  const n = useNight();
   useEffect(watchLive, []);
   return (
     <Photo
       clear={turning ? lift : develop}
-      src={picture(useNight())}
+      src={picture(n)}
       alt="What the finder camera sees, live"
       onSize={turning && noted(turning.sensor)}
-      place={cover(box, keep)}
+      place={standing(n, box, keep)}
     />
   );
 }
@@ -90,22 +110,22 @@ export const softScale = (box: Box, sensor: number, width: number) =>
 
 /** The same picture while its stars are too soft for the console: moved in on the brightest. */
 export function SoftView({ box, sensor }: { box: Box; sensor: number }) {
+  const n = useNight();
   useEffect(watchLive, []);
   const middle = starAt(box);
   return (
     <Photo
       smooth
       clear={soften}
-      src={picture(useNight())}
+      src={picture(n)}
       alt="What the finder camera sees, moved in on its brightest star"
       onSize={noted(sensor)}
       place={(w, h, _src, img) => {
         const width = softest(getNight().finderTurned.soft);
         // The sky drifts and a hand on the focuser shakes it, so each picture is placed by its own star.
         const at = read.get(img) ?? star;
-        if (width == null || at == null) return cover(box, {})(w, h);
-        const s = (softScale(box, sensor, width) * sensor) / w;
-        return { s, x: middle.x - at.x * s, y: middle.y - at.y * s };
+        if (width == null || at == null) return standing(n, box, {})(w, h);
+        return pinned([at.x, at.y], [middle.x, middle.y], (softScale(box, sensor, width) * sensor) / w, lean(n));
       }}
     />
   );

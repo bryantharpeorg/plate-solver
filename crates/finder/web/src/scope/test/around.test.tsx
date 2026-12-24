@@ -1,6 +1,7 @@
 // Around a photograph: what goes before it, what leaving it costs, and what is left of it.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { setUi } from "../ui";
 import { button, fresh, headline, later, night, open, passes, press, tap, type Body, type Recorded } from "./page";
 
 fresh();
@@ -184,7 +185,7 @@ describe("during a photograph", () => {
     expect(line()).toMatch(/none thrown away\. Tracking/);
     cleanup();
     await open(wide(9));
-    expect(line()).toMatch(/Focus is out, tracking/);
+    expect(line()).toMatch(/ Focus is out, \d+\.\d px\.$/);
   });
 
   it("leaves alone what a windy night does to them", async () => {
@@ -219,6 +220,15 @@ describe("after a photograph", () => {
     await waitFor(() => expect(headline()).toBe("Too few stars in its photos"));
     expect(main()).toBe("Photograph it again");
     expect(button("Next target")).toBeTruthy();
+  });
+
+  it("is as long again as that one was, whatever was picked on this phone for another", async () => {
+    const at = await open(ended("focus_timeout", 3));
+    const { duration_s } = (at.now.imaging["run"] as { settings: Body }).settings;
+    await act(async () => setUi({ seconds: 3600 }));
+    await tap("Photograph M42 again");
+    await waitFor(() => expect(at.told.at(-1)).toMatch(/^POST \/api\/imaging\/run /));
+    expect(JSON.parse(at.told.at(-1)!.replace(/^[^{]*/, ""))).toMatchObject({ duration_s });
   });
 
   describe("whose photos were too short", () => {
@@ -376,9 +386,9 @@ describe("what is typed into the search", () => {
   it("can be a name, a planet or a place in the sky, and it says so before anything is typed", async () => {
     await open(night("focused", moved));
     await tap("Search");
-    expect(screen.getByText(/^Planets work too, and places in the sky/)).toBeTruthy();
+    expect(screen.getByText(/^The Moon and planets work too, and places in the sky/)).toBeTruthy();
     await type("m81");
-    expect(screen.queryByText(/^Planets work too/)).toBeNull();
+    expect(screen.queryByText(/planets work too/)).toBeNull();
   });
 
   it("is asked for again when the telescope's computer did not answer", async () => {

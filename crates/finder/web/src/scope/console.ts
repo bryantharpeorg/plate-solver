@@ -20,10 +20,12 @@ import { grown, noted, ownRun, withPlain, type Bare } from "./bare";
 import { chilled, paced } from "./darks";
 import { asAsked, lastSeen } from "./each";
 import { carriedOver, looked, searched, UNSEARCHED } from "./faint";
+import { lined, liningUp } from "./finderline";
 import { recalled } from "./finished";
 import { whosePicture, witnessed } from "./done";
 import { seen, waits } from "./during";
 import { drifting, gearUp, keptCold } from "./gear";
+import { keptOf } from "./got";
 import {
   atWork,
   camera,
@@ -42,9 +44,12 @@ import {
 import { looking } from "./lastlook";
 import { goesOn, LIST, SHOT } from "./pause";
 import { getPlace, remember, remembered, store, stored } from "./place";
+import { leading } from "./push";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
+import { swung } from "./swing";
 import { getUi, setUi } from "./ui";
+import { upright, type Up } from "./upright";
 import {
   inFlight,
   matching,
@@ -55,6 +60,7 @@ import {
   type Photos,
   type Trip,
 } from "./viewfinder";
+import { beenOn, type Been } from "./been";
 import { photoByPhoto, UNSEEN } from "./width";
 
 export interface Night extends Facts {
@@ -65,6 +71,8 @@ export interface Night extends Facts {
   matched: number | null;
   /** The stars in the finder picture on show, and its frame: what a tap on that picture is about. */
   stars: { frame: number; at: [number, number][] } | null;
+  /** Which way is up in that picture. */
+  up: Up;
   /** False when the console wants this device paired again. */
   paired: boolean;
   /** Too many wrong codes were typed on this device, and for a minute the console answers it nothing. */
@@ -80,6 +88,8 @@ export interface Night extends Facts {
   /** What this page is having the camera do for its viewfinder, or null while that is nothing. */
   aiming: Aiming | null;
   trip: Trip | null;
+  /** What the telescope has been on tonight. */
+  been: Been;
 }
 
 let night: Night = {
@@ -96,6 +106,8 @@ let night: Night = {
   live: null,
   matched: null,
   stars: null,
+  // Nought where this phone has never seen it: the console's own number is never as round as that.
+  up: { deg: remembered("finder.up") || null, other: false },
   paired: true,
   locked: false,
   rings: [],
@@ -105,13 +117,16 @@ let night: Night = {
   photos: NO_PHOTOS,
   aiming: null,
   trip: null,
+  been: stored("finder.been") ?? {},
   asItWas: remembered("finder.focus"),
   optics: remembered("finder.optics"),
   closed: remembered("finder.closed"),
   resume: remembered("finder.resume"),
   again: remembered("finder.again"),
   cooled: stored("finder.cooled"),
+  kept: stored("finder.kept") ?? [],
   sharp: remembered("finder.sharp"),
+  toward: stored("finder.toward"),
 };
 
 const watchers = new Set<() => void>();
@@ -129,10 +144,19 @@ export function setNight(change: Partial<Night>) {
   if (change.imaging !== undefined || change.plan !== undefined) {
     night = { ...night, ...asOne(night, change.plan !== undefined ? change.plan : (night.alone ?? night.plan)) };
     night = { ...night, whose: whosePicture(night.whose, night) };
+    const [before, { plan }] = [night.kept ?? [], night];
+    const kept = plan != null ? keptOf(before, plan, night.now) : before;
+    if (kept !== before) store("finder.kept", kept);
+    night = { ...night, kept };
   }
   // Whatever the answer was to, there may be another photo in it, or a telescope that has moved.
   if (change.session != null || change.imaging != null)
     night = { ...night, photos: photos(night.photos, night), trip: trip(night.trip, night) };
+  if (change.session != null) {
+    const been = beenOn(night.been, night);
+    if (been !== night.been) store("finder.been", been);
+    night = { ...night, been };
+  }
   for (const watcher of watchers) watcher();
 }
 
@@ -173,6 +197,13 @@ export function keepSharp(since: number) {
   remember("finder.sharp", since);
 }
 
+/** Somebody pushes the telescope there by hand from now on, or, without a target, wherever they like. */
+export function headFor(id: string | null) {
+  const toward = id != null ? { id, at: night.now } : null;
+  setNight({ toward });
+  store("finder.toward", toward);
+}
+
 /** What the console says of its night plan. None is an answer too. */
 export const planOf = (body: unknown): PlanView | null =>
   Array.isArray((body as PlanView | null)?.items) ? recalled(body as PlanView) : null;
@@ -196,8 +227,8 @@ const active = (n: Night) => {
     running(n) != null ||
     (aid != null && aid.state !== "ended") ||
     n.imaging?.stack?.state === "stacking" ||
-    n.imaging?.align?.state === "running" ||
-    taking(n) != null
+    taking(n) != null ||
+    liningUp(n) != null
   );
 };
 /** A photo that somebody waits for is on its way, or being matched. Half a second would seem like three. */
@@ -242,12 +273,16 @@ const QUESTIONS: Question[] = [
       const now = session.time ?? Date.now() / 1000;
       // Until the first answer this phone's clock stands in for the console's, which may be a good way off.
       const first = night.session == null && night.missed != null;
+      const toward = leading(night, session, now);
+      if (toward !== night.toward) store("finder.toward", toward);
       return {
         session,
         now,
+        toward,
         filling: filled(night.filling, session, now),
         ...(blinded({ ...night, session }) && { clearSince: now }),
         slips: slips(night.slips, session.goto),
+        swing: swung(night.swing, { ...night, session }),
         ...(first && { missed: Object.fromEntries(Object.keys(night.missed!).map((key) => [key, now])) }),
       };
     },
@@ -265,7 +300,7 @@ const QUESTIONS: Question[] = [
       const begun = { shot: remembered(SHOT), list: remembered(LIST) };
       star = photoByPhoto(star, imaging.focus?.aid);
       // Until the console has said what time it is, `now` is by this phone's own clock.
-      const cooled = night.session != null ? keptCold(night.cooled, imaging, night.now) : night.cooled;
+      const cooled = night.session != null ? keptCold(night, imaging) : night.cooled;
       if (cooled !== night.cooled) store("finder.cooled", cooled);
       return {
         imaging,
@@ -276,6 +311,7 @@ const QUESTIONS: Question[] = [
         cooled,
         ...searched(night, view, imaging, holding(night)),
         look: looking({ ...night, imaging }),
+        lined: lined(night.lined, imaging.align),
         // Until the console has said what time it is, `now` is by this phone's own clock.
         ...(night.session != null && {
           pace: paced(night.pace, imaging.calibration?.set, night.now),
@@ -391,17 +427,20 @@ export function noteBare(bare: Bare | null) {
 }
 
 /**
- * While the camera is being focused, or takes darks or flats, the console sets it as that needs. It lets nobody change it
- * then, and puts it back at the end. What somebody set it to is what counts everywhere else on the page.
+ * While the camera is being focused, takes darks or flats, or the finder is lined up with it, the console sets it as that
+ * needs. It lets nobody change it then, and puts it back at the end. What somebody set it to is what counts everywhere
+ * else on the page.
  */
 function asMeant(answer: ImagingView): ImagingView {
   const view = carriedOver(night, answer, holding(night));
   const set = atWork(view.calibration?.set);
   const aid = view.focus?.aid;
+  const lining = view.align?.state === "running";
   const { last: before } = getUi();
   const last = lastSeen(view, before);
   if (last !== before) setUi({ last });
-  if (view.settings == null || (set == null && (aid == null || aid.state === "ended"))) return asAsked(view, last);
+  if (view.settings == null || (set == null && !lining && (aid == null || aid.state === "ended")))
+    return asAsked(view, last);
   const { settings = view.settings, ahead } = night.imaging ?? {};
   // Whoever opens the page in the middle of it can go by this at least.
   const known = set != null && (set.kind === "dark" || set.state === "search");
@@ -570,10 +609,10 @@ export function start(): () => void {
     for (const timer of timers.values()) clearTimeout(timer);
   };
   const turned = () => {
-    // A phone in a pocket asks nothing and is sent nothing.
+    // A phone in a pocket asks nothing and is sent nothing, but for whoever goes by its sound.
     if (document.hidden) {
       quiet();
-      return shutLive();
+      return hearers > 0 ? undefined : shutLive();
     }
     heardAt = performance.now();
     refresh();
@@ -590,6 +629,12 @@ export function start(): () => void {
 // ---------------------------------------------------------------- the finder camera's view
 
 let lookers = 0;
+/** Somebody has their eyes elsewhere and goes by the sound, with the screen dark by and by. */
+let hearers = 0;
+export function hearLive(): () => void {
+  hearers += 1;
+  return () => void (hearers -= 1);
+}
 let feed: EventSource | null = null;
 let retry = 0;
 
@@ -598,10 +643,16 @@ export function take(live: LiveReport) {
   const frame = live.preview_seq;
   const theirs = live.frame_id === frame;
   const late = frame != null && frame !== night.stars?.frame;
+  const fresh = frame != null && (theirs || late);
+  const known = live.report.status === "match_found";
+  const up = upright(night.up, live.up_deg, night.session?.pointing?.alt_deg);
+  if (up.deg !== night.up.deg) remember("finder.up", up.deg!);
   setNight({
     live,
-    ...(frame != null && (theirs || late) && { stars: { frame, at: live.report.detected } }),
-    ...(live.report.status === "match_found" && { matched: live.time }),
+    up,
+    ...(fresh && { stars: { frame, at: live.report.detected } }),
+    ...(fresh && known && { shown: live }),
+    ...(known && { matched: live.time }),
   });
 }
 
@@ -612,7 +663,7 @@ function shutLive() {
 }
 
 function openLive() {
-  if (document.hidden || (feed != null && feed.readyState !== EventSource.CLOSED)) return;
+  if ((document.hidden && hearers === 0) || (feed != null && feed.readyState !== EventSource.CLOSED)) return;
   feed = new EventSource("/api/live");
   feed.addEventListener("live", (event) => take(JSON.parse((event as MessageEvent<string>).data) as LiveReport));
   feed.addEventListener("error", () => {

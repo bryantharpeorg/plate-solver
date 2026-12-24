@@ -21,7 +21,8 @@ let whole: { since: number; photo: string } | null = null;
 
 export function focusSlots(n: Night): Slots {
   if (finderAid(n) || !camera(n)) return finderSlots(n);
-  const aid = n.imaging?.focus?.aid;
+  // A photograph's own check changes nothing here: nobody turns anything for it.
+  const aid = n.imaging?.focus?.aid?.check ? undefined : n.imaging?.focus?.aid;
   // What a photograph asks takes a second line, and its buttons a second row. The picture is the same size all through.
   const asks = paused(n) ? "more" : undefined;
   const base: Slots = {
@@ -29,6 +30,8 @@ export function focusSlots(n: Night): Slots {
     turn: "you",
     sheet: asks ?? "low",
     bare: true,
+    // What goes on by itself after the last look moves the telescope, so it can be called off.
+    loud: n.look?.here && n.look.on,
     view: focusView(n, n.rings),
     picture: (box) => <FinderView box={box} />,
     caption: <LiveSince n={n} />,

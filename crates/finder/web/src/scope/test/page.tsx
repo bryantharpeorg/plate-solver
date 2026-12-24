@@ -118,10 +118,16 @@ export const tap = (name: string | RegExp) => press(button(name));
 /** A button that has only just come up takes no press yet, and nobody has read it either. */
 export async function press(it: HTMLElement) {
   await waitFor(() => expect(it.dataset["late"]).toBeUndefined());
+  // Nor does Stop, for half as long, where something else was pressed just before.
+  if (it.matches(".stop, .halt")) await later(Math.max(0, poked + 360 - performance.now()));
   await poke(it);
 }
+let poked = 0;
 /** A press that comes before anyone can have read what it is on. */
-export const poke = (it: HTMLElement) => act(async () => void fireEvent.click(it));
+export async function poke(it: HTMLElement) {
+  poked = performance.now();
+  await act(async () => void fireEvent.click(it));
+}
 /** Behind the dots, and on through these rows. */
 export async function more(...rows: (string | RegExp)[]) {
   await tap(/^More(\.|$)/);

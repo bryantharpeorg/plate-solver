@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { altAz, nightOf, sidereal } from "./astro";
+import { altAz, nightOf, sidereal, sun } from "./astro";
+import { theMoon } from "./moon";
 import { planets } from "./planets";
 import { SIGHTS, type Sight } from "./sights";
-import { group, tonight, type Tonight } from "./tonight";
+import { group, pale, tonight, type Tonight } from "./tonight";
 
 const at = (iso: string) => Date.parse(iso) / 1000;
 const SITE = { lat: 35, lon: -75 };
@@ -163,6 +164,23 @@ describe("tonight", () => {
     expect(find(all(NINE - 14 * 86400), "M1").moon).toBeNull();
   });
 
+  it("puts the Moon before everything else while it is up, and among the rest until it rises", () => {
+    const seen = (now: number) => rank([...SIGHTS, ...planets(now), theMoon(SITE, now)], now);
+    expect(ids(seen(NINE))[0]).toBe("Moon");
+    // A week later it comes up in the small hours.
+    const later = NINE + 7 * 86400;
+    expect(group(find(seen(later), "Moon"), later)).toBe("later");
+    expect(ids(seen(later)).indexOf("Moon")).toBeGreaterThan(5);
+  });
+
+  it("leaves out what stands beside the Sun, where the console sends no telescope", () => {
+    const dusk = nightOf(SITE, NINE)!.set + 300;
+    const { ra, dec } = sun(dusk);
+    const beside = (id: string, off: number) => made(id, 0, { kind: "planet", ra: (ra + off) % 360, dec });
+    const list = rank([beside("close", 12), beside("clear", 20)], dusk, { minAlt: 2 });
+    expect(ids(list)).toEqual(["clear"]);
+  });
+
   it("makes do with the twilight where a summer night never gets dark", () => {
     const north = { lat: 58, lon: 0 };
     const evening = at("2027-06-20T17:40:00Z");
@@ -171,6 +189,14 @@ describe("tonight", () => {
     const list = rank(SIGHTS, evening, { site: north, night });
     expect(ids(list)).toContain("M13");
     expect(list.every((t) => t.from != null && t.from >= night.set)).toBe(true);
+  });
+
+  it("shows what is up until sunrise once the dark is over", () => {
+    const night = nightOf(SITE, NINE)!;
+    const dawn = night.light + 600;
+    expect([pale(night, NINE), pale(night, dawn)]).toEqual([false, true]);
+    const m13 = find(rank(SIGHTS, dawn, { night }), "M13");
+    expect([group(m13, dawn), m13.until]).toEqual(["now", null]);
   });
 
   it("looks twelve hours ahead where there is no night to go by", () => {

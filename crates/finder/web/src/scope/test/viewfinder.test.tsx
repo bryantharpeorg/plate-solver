@@ -1,7 +1,8 @@
 // The viewfinder, against a console whose telescope and camera do what they are told: somebody frames a target with a
 // finger, and what the console hears of it has to be right, and in the right order.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act as doIt } from "../actions";
 import { button, fresh, headline, later, night, press, staying, stop, tap, type Body, type Recorded } from "./page";
 import {
   DOWN,
@@ -137,6 +138,27 @@ describe("the viewfinder", () => {
     expect([headline(), told.slice(-2)]).toEqual(["On M42", PHOTO]);
   });
 
+  it("takes no photo of the Moon, which is too bright for one, and leads on to something else", async () => {
+    const { told } = await look();
+    await tap("Choose");
+    await tap("Search");
+    await act(async () => void fireEvent.change(screen.getByRole("searchbox"), { target: { value: "moon" } }));
+    await tap("Go to the Moon");
+    await waitFor(() => expect(headline()).toBe("On the Moon"));
+    const there = ["On the Moon", "It is too bright for photos this long.", "Another target", ["Centre it again"]];
+    expect(said()).toEqual(there);
+    // How long is picked for what can be photographed.
+    expect(screen.queryByRole("group", { name: "How long" })).toBeNull();
+    await shoot();
+    await later(1200);
+    expect(said()).toEqual(there);
+    expect(told.map((t) => t.split(" ")[1])).toEqual(["/api/session", "/api/goto", "/api/track"]);
+    // It has gone on since, so the way back to the middle is to where it is by now.
+    told.length = 0;
+    await tap("Centre it again");
+    await waitFor(() => expect(told.map((t) => t.split(" ")[1])).toEqual(["/api/session", "/api/goto", "/api/track"]));
+  });
+
   it("goes back to what the telescope was pushed away from by hand, and shows it", async () => {
     const it = await look();
     const elsewhere = { ra_deg: M42.ra_deg, dec_deg: M42.dec_deg + 3 };
@@ -153,6 +175,65 @@ describe("the viewfinder", () => {
       'POST /api/track {"on":true}',
       ...PHOTO,
     ]);
+  });
+
+  it("says what comes after a photograph also of a place that a hand has pushed it to", async () => {
+    const it = await look();
+    await press(within(screen.getByRole("group", { name: "How long" })).getByRole("button", { name: /^Until/ }));
+    await staying();
+    expect(line()).toBe("Then it stays on M42.");
+    await shoot();
+    const elsewhere = { ra_deg: M42.ra_deg, dec_deg: M42.dec_deg + 3 };
+    it.s.track!.target = { ...it.s.target!, id: "here", messier: null } as never;
+    it.s.track!.push = { state: "following", ...elsewhere, at: it.s.time };
+    await waitFor(() => expect([headline(), main()]).toEqual(["Holding where you left it", "Photograph this spot"]));
+    expect(line()).toMatch(/Then it stays/);
+  });
+
+  it("puts the picture back where a second finger comes down on it", async () => {
+    await look();
+    await shoot();
+    await framing();
+    await drag(50, false);
+    expect(headline()).toBe("Like this?");
+    const picture = document.querySelector(".through")!;
+    const other = { clientX: 260, clientY: 300, isPrimary: false, button: 0, pointerId: 2 };
+    await act(async () => void fireEvent.pointerDown(picture, other));
+    expect(headline()).toBe("On M42");
+    // The first one is still down, and moves nothing any more.
+    await act(async () => void fireEvent.pointerMove(picture, { ...other, isPrimary: true, pointerId: 1 }));
+    await act(async () => void fireEvent.pointerUp(picture, { ...other, isPrimary: true, pointerId: 1 }));
+    expect([headline(), line()]).toEqual(["On M42", "Drag the picture to frame it."]);
+  });
+
+  it("can be dragged only once the photo that it speaks of is on the screen", async () => {
+    const it = await look();
+    await shoot();
+    await framing();
+    const before = shown();
+    // The next one takes its time on the way to the phone.
+    const quick = globalThis.Image;
+    let arrives = () => {};
+    vi.stubGlobal("Image", function () {
+      const img = document.createElement("img");
+      for (const [side, size] of Object.entries({ naturalWidth: 618, naturalHeight: 411 }))
+        Object.defineProperty(img, side, { value: size });
+      arrives = () => img.dispatchEvent(new Event("load"));
+      return img;
+    });
+    await waitFor(() => expect(button("New photo")).toHaveProperty("disabled", false));
+    await tap("New photo");
+    await waitFor(() => expect(it.v.solve?.frame_id).toBe(it.v.frame?.id));
+    await waitFor(() => expect(it.v.solve?.state).toBe("solved"));
+    await later(300);
+    expect([line(), shown()]).toEqual(["In a moment you can drag the picture.", before]);
+    await drag(50);
+    expect(headline()).toBe("On M42");
+    await act(async () => arrives());
+    vi.stubGlobal("Image", quick);
+    await framing();
+    await drag(50);
+    expect(headline()).toBe("Like this?");
   });
 
   it("photographs for as long as is picked above the button, and says what comes then", async () => {
@@ -178,21 +259,83 @@ describe("the viewfinder", () => {
   });
 });
 
-describe("a move that comes to nothing", () => {
-  const dragged = async () => {
+describe("a photograph that waits until the camera has taken its last photo", () => {
+  const waiting = async () => {
     const it = await look();
     await shoot();
     await framing();
-    await drag(50);
+    await act(async () => it.begins());
+    await later(1200);
     it.told.length = 0;
+    await tap("Photograph M42");
+    await waitFor(() => expect(screen.getByText("Waiting for the last photo.")).toBeTruthy());
     return it;
   };
+  const begun = (told: string[]) => told.filter((t) => /imaging\/(run|stack|plan)/.test(t));
 
+  it("begins once that is in", async () => {
+    const it = await waiting();
+    await act(async () => it.arrives());
+    await waitFor(() => expect(begun(it.told)).toHaveLength(1), { timeout: 8000 });
+  });
+
+  it("is not begun by a phone that wakes long after it was asked for", async () => {
+    const it = await waiting();
+    // Nothing on the page has run meanwhile: by the clock, the next look is an hour later.
+    const { now } = Date;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+    await act(async () => it.arrives());
+    await later(3000);
+    vi.restoreAllMocks();
+    expect(begun(it.told)).toEqual([]);
+    expect(button("Photograph M42")).toBeTruthy();
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["goes on to something else", () => tap("Choose")],
+    [
+      "picks another length",
+      () => press(within(screen.getByRole("group", { name: "How long" })).getByRole("button", { name: /^1 h/ })),
+    ],
+  ])("is taken back by whoever %s meanwhile", async (_, elsewhere) => {
+    const it = await waiting();
+    await elsewhere();
+    await act(async () => it.arrives());
+    await later(3000);
+    expect(begun(it.told)).toEqual([]);
+    expect(stop()).toBeNull();
+  });
+});
+
+describe("the camera's cooler", () => {
+  it("is switched on without another photo of the same", async () => {
+    const it = await look();
+    await shoot();
+    await framing();
+    await later(300);
+    it.told.length = 0;
+    await act(async () => void doIt("camera.cool"));
+    await later(2500);
+    expect(it.told).toEqual([expect.stringMatching(/^PUT \/api\/imaging\/settings .*cooler_on":true/)]);
+  });
+});
+
+/** The picture has been dragged, and the telescope not been sent there yet. */
+const dragged = async () => {
+  const it = await look();
+  await shoot();
+  await framing();
+  await drag(50);
+  it.told.length = 0;
+  return it;
+};
+
+describe("a move that comes to nothing", () => {
   it("is taken back when it is turned down, and the picture stays as it was dragged", async () => {
     const { told, s, refuse } = await dragged();
     refuse.push(["/api/goto", 409, "no path keeps clear of the Sun"]);
     await tap("Move it there");
-    await waitFor(() => expect(refused()).toMatch(/^There's no way there that keeps clear of the Sun/));
+    await waitFor(() => expect(refused()).toMatch(/^That would twist its cable or pass too near the Sun/));
     expect(said().slice(0, 1).concat(said().slice(2))).toEqual(["Like this?", "Move it there", ["Put it back"]]);
     expect(told).toEqual([
       `PUT /api/session {"target":"${DOWN}"}`,
@@ -213,12 +356,69 @@ describe("a move that comes to nothing", () => {
 
   it("can be stopped like any other", async () => {
     const it = await dragged();
+    it.takes = 60;
     await tap("Move it there");
     await waitFor(() => expect(it.told).toContain('POST /api/track {"on":true}'));
     await press(stop()!);
     await waitFor(() => expect(it.told).toContain("POST /api/stop"));
     await waitFor(() => expect([headline(), main()]).toEqual(["Not following M42", "Go to M42"]));
     expect([refused(), it.s.target?.messier]).toEqual([undefined, "M42"]);
+  });
+});
+
+describe("a move that the phone loses sight of", () => {
+  it("goes on, and so does all that comes after it once the telescope is back in reach", async () => {
+    const it = await dragged();
+    it.takes = 80;
+    await tap("Move it there");
+    await waitFor(() => expect(it.told.at(-1)).toBe('POST /api/track {"on":true}'));
+    const told = it.told.length;
+    it.at.down = true;
+    await waitFor(() => expect(headline()).toBe("Can't reach the telescope"), { timeout: 8000 });
+    expect(line()).toBe("It keeps moving on its own. Trying again.");
+    expect(refused()).toBeUndefined();
+    it.at.down = false;
+    await waitFor(() => expect(headline()).toBe("M42, as you framed it"), { timeout: 8000 });
+    // Nothing was taken back. It takes the next photo, and the framing is kept for the photograph.
+    await waitFor(() => expect(it.told.at(-1)).toBe("POST /api/imaging/solve"));
+    expect(it.told.slice(told)).toEqual(["POST /api/imaging/frame", "POST /api/imaging/solve"]);
+    expect(JSON.parse(localStorage.getItem("finder.framed")!)).toHaveProperty("M42");
+  });
+
+  it("goes on too where it has set out, and only the answer to that was lost", async () => {
+    const it = await dragged();
+    it.takes = 60;
+    it.answer["POST /api/goto"] = ((goto) => () => {
+      goto!();
+      it.at.down = true;
+      throw new TypeError("Failed to fetch");
+    })(it.answer["POST /api/goto"]);
+    await tap("Move it there");
+    await waitFor(() => expect(headline()).toBe("Can't reach the telescope"), { timeout: 8000 });
+    const told = it.told.length;
+    it.at.down = false;
+    // It is neither stopped nor sent back, and nobody is asked to try again.
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("finder.framed") ?? "{}")).toHaveProperty("M42"), {
+      timeout: 8000,
+    });
+    expect(refused()).toBeUndefined();
+    expect(it.told.slice(told).filter((t) => /session|stop|"on":false/.test(t))).toEqual([]);
+  });
+
+  it("is told to follow until it has heard that", async () => {
+    const it = await dragged();
+    let gone = 2;
+    it.answer["POST /api/track"] = ((track) => () => {
+      gone -= 1;
+      if (gone >= 0) throw new TypeError("Failed to fetch");
+      return track!();
+    })(it.answer["POST /api/track"]);
+    await tap("Move it there");
+    await waitFor(() => expect(headline()).toBe("M42, as you framed it"), { timeout: 8000 });
+    expect(it.told.filter((t) => t.startsWith("POST /api/track"))).toEqual(
+      Array.from({ length: 3 }, () => 'POST /api/track {"on":true}'),
+    );
+    expect(it.told.filter((t) => t.startsWith("PUT /api/session"))).toHaveLength(1);
   });
 });
 
@@ -273,6 +473,7 @@ describe("a spot that has no name", () => {
       (n.session["pointing"] as Body)["ra_deg"] = 60;
     };
     const it = await look({ edit: far });
+    it.takes = 60;
     await tap("Choose M42");
     await tap("Go there first");
     // On a long way there is a map to look at.

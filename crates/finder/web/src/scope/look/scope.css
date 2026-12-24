@@ -88,6 +88,10 @@
 [data-sheet="aim"] {
   --window: clamp(150px, calc(100dvh - 336px - env(safe-area-inset-bottom) * 0.6), 66dvh);
 }
+/* A few words lie over the page, and the picture reaches down behind them. */
+[data-sheet="under"] {
+  --window: calc(100dvh - 116px);
+}
 /* Nothing is printed under the edge, so the sheet's words move up to it. */
 [data-bare] {
   --strip: 12px;
@@ -542,6 +546,59 @@ figure {
   stroke: var(--on-sky);
   stroke-width: 1.25;
 }
+/* Drawn on the picture itself, where the red light turns white and yellow into its own shades: so they are given as
+   they are. */
+.spots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  --on-sky: #fff;
+  --mark: #ffc61a;
+}
+.spots .star {
+  fill: #fff;
+}
+/* What only helps to find one's way, and can't be tapped. */
+.spots > .tx:not(.big, .goal) {
+  fill: rgba(255, 255, 255, 0.62);
+}
+/* A name on the picture that says more when it is tapped. The letters are where they are drawn, the button is as large
+   as a finger. */
+.named {
+  position: absolute;
+}
+.named span {
+  position: absolute;
+  color: #fff;
+  font-size: calc(var(--note) * 1.12);
+  line-height: 18px;
+  font-weight: var(--bold);
+  white-space: nowrap;
+  text-decoration: underline dotted #fff;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  text-shadow:
+    0 0 3px #000,
+    0 0 6px #000;
+}
+.named[aria-pressed="true"] span {
+  text-decoration: none;
+}
+.named:active span {
+  color: rgba(255, 255, 255, 0.6);
+}
+/* The finder camera's picture, once it is as new as what is drawn on it. */
+.under {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.under[data-on] {
+  opacity: 1;
+}
 
 /* ------------------------------------------------------------ the steps of the night */
 .steps {
@@ -636,6 +693,14 @@ figure {
   text-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
   text-wrap: balance;
   pointer-events: none;
+}
+/* What finds no room beside the first of it would come to lie on the next line, and that is not shown. */
+.oneline {
+  display: flex;
+  flex-wrap: wrap;
+  height: var(--note-lh);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------ what is going on, in a line or two */
@@ -1360,6 +1425,20 @@ figure {
   min-height: 52px;
   font-weight: var(--name);
 }
+/* In a list's row it is no figure at the far end. */
+.setting .what {
+  margin: 0;
+  color: inherit;
+  font-weight: inherit;
+  line-height: 18px;
+}
+.setting .what small {
+  display: block;
+  font-size: 13px;
+  font-weight: var(--fine);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
 .setting .choice button {
   min-height: 38px;
   padding: 0 12px;
@@ -1489,6 +1568,10 @@ figure {
   margin: auto 0;
   align-items: center;
 }
+/* Where nothing but hands moves the telescope there are no arrows beside it. */
+.beside > .near:only-child {
+  grid-column: 1 / -1;
+}
 .near h2 {
   font-size: var(--note);
   line-height: var(--note-lh);
@@ -1507,6 +1590,12 @@ figure {
   white-space: nowrap;
   gap: 8px;
   overflow: hidden;
+}
+.near button[aria-pressed="true"] {
+  background: var(--wash);
+  box-shadow:
+    -6px 0 0 var(--wash),
+    6px 0 0 var(--wash);
 }
 .near span {
   overflow: hidden;
@@ -2165,6 +2254,10 @@ input.exact {
   :root {
     --window: clamp(170px, calc(100dvh - 392px), 46dvh);
   }
+  /* What is in the eyepiece takes two lines to say. */
+  .app:not([data-sheet]):has(.beside) {
+    --window: clamp(150px, calc(100dvh - 392px), 46dvh);
+  }
   .app:not([data-sheet]):has(.away) {
     --window: clamp(150px, calc(100dvh - 446px), 46dvh);
   }
@@ -2238,7 +2331,8 @@ input.exact {
   .settings .choice {
     min-width: 168px;
   }
-  :root {
+  :root,
+  .app:not([data-sheet]):has(.beside) {
     --window: clamp(150px, calc(100dvh - 446px), 46dvh);
   }
   [data-sheet="low"] {
@@ -2417,6 +2511,20 @@ input.exact {
   }
   .settings small {
     line-height: 18px;
+  }
+}
+/* With the browser's own bars over and under the page there is less of it still. */
+@media (orientation: landscape) and (max-height: 379px) {
+  .sheet {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .near button {
+    height: 40px;
+  }
+  .pad {
+    grid-template-rows: repeat(3, 46px);
+    gap: 2px 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

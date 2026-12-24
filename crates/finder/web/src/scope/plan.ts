@@ -1,18 +1,30 @@
 // Choosing: what a target is called, how long there is for it, and what the list and its
 // page say. Pure, like the guide.
 import type { View } from "./guide";
+import { LEAST_S } from "./mosaic";
+import { plainly } from "./position";
+import type { Again } from "./sky/again";
+import { litWords } from "./sky/moon";
+import type { Kind } from "./sky/sights";
 import type { Tonight } from "./sky/tonight";
-import { clock, compass, degrees } from "./words";
+import { clock, compass, degrees, LOCALE } from "./words";
 
 /** A target someone can pick. One found by searching may not be up at all tonight. */
-export type Choice = Tonight & { out?: true };
+export type Choice = Tonight & {
+  out?: true;
+  /** What is in its way for longer than tonight: it stands beside the Sun. */
+  sunny?: true;
+  /** Or from this place it never climbs this high, in degrees. */
+  never?: number;
+};
 
-/** The short handle people say: M42, NGC 281, Saturn. */
-export const handle = (t: { id: string }) => t.id;
+/** The short handle people say: M42, NGC 281, Saturn, the Moon. */
+export const handle = (t: { id: string }) => plainly(t.id);
 
-const named = (t: Choice) => t.name !== "" && t.name !== t.id;
+/** It has a number as well as a name. */
+export const numbered = (t: Choice) => t.name !== "" && t.name !== t.id && t.phase == null;
 /** Its name, and its number beside it when it has both. */
-const called = (t: Choice) => (named(t) ? { title: t.name, tag: handle(t) } : { title: t.id });
+const called = (t: Choice) => (numbered(t) ? { title: t.name, tag: handle(t) } : { title: t.name || handle(t) });
 
 /** It is high enough right now. A minute too soon the console would turn it down. */
 export const isUp = (t: Choice, now: number) => !t.out && (t.from == null || t.from <= now);
@@ -20,12 +32,37 @@ export const isUp = (t: Choice, now: number) => !t.out && (t.from == null || t.f
 const peaking = (t: Choice, now: number) => t.best <= now + 900;
 
 /** Why it is out for tonight: it is in the west and going down, or it never gets high enough while it is dark. */
-export const outOf = (t: Choice) =>
-  t.alt > 0 && t.az > 180 ? `Too low now, ${degrees(t.alt)} up in the ${compass(t.az)}` : "Too low tonight";
+export function outOf(t: Choice): string {
+  if (t.sunny) return "Too close to the Sun";
+  if (t.never != null) return `Never ${degrees(t.never)} up from here`;
+  return t.alt >= 1 && t.az > 180 ? `Too low now, ${degrees(t.alt)} up in the ${compass(t.az)}` : "Too low tonight";
+}
 
-/** Where it is and when it is best, in a few words for its row. */
-export function when(t: Choice, now: number): string {
+const KINDS: Record<Kind, string> = {
+  galaxy: "Galaxy",
+  nebula: "Nebula",
+  cluster: "Star cluster",
+  globular: "Globular cluster",
+  planetary: "Planetary nebula",
+  remnant: "Supernova remnant",
+  star: "Stars",
+  planet: "Planet",
+  moon: "Moon",
+};
+/** What it is, or of the Moon how much of it is lit. A bare place in the sky is nothing. */
+const what = (t: Choice) => t.what ?? (t.phase != null ? litWords(t.phase.lit) : KINDS[t.kind]);
+
+/** Whether it has a page of its own: only what can be photographed has. To anything else the telescope goes at once. */
+export const paged = (t: Choice, camera: boolean) => camera && t.kind !== "moon";
+
+/** What it is and where, in a few words for its row. Of what can be photographed, where it is and when it is best. */
+export function when(t: Choice, now: number, camera: boolean): string {
   if (t.out) return outOf(t);
+  // Nobody has written a line on what only the console knows, and few know what it is by its number.
+  if (!paged(t, camera) || t.what != null) {
+    const where = isUp(t, now) ? `${degrees(t.alt)} up, ${compass(t.az)}` : `Up at ${clock(t.from!)}`;
+    return [what(t), where].filter(Boolean).join(". ");
+  }
   if (!isUp(t, now)) return `Up at ${clock(t.from!)}. Best ${clock(t.best)}`;
   const place = `${degrees(t.alt)} up, ${compass(t.az)}`;
   // From its best on, what counts is how long it is still good for.
@@ -33,7 +70,31 @@ export function when(t: Choice, now: number): string {
   return `${place}. Best ${clock(t.best)}`;
 }
 
+/** When something is up again, as the end of a line: "on Thursday at 5:50 PM", "from 14 January", "in March, before dawn". */
+function nextUp({ from, late }: Again, now: number): string {
+  const said = (how: Intl.DateTimeFormatOptions) => new Date(from * 1000).toLocaleDateString(LOCALE, how);
+  const days = (from - now) / 86400;
+  if (days < 6) return `on ${said({ weekday: "long" })} at ${clock(from)}`;
+  const day = days < 45 ? `from ${said({ day: "numeric", month: "long" })}` : `in ${said({ month: "long" })}`;
+  return `${day}${late ? ", before dawn" : ""}`;
+}
+
+/**
+ * What a second glance needs, for the one that is picked. By eye the telescope goes there from the list, so this is
+ * where it says why, and how long there is for it. What is out for tonight says when it is up again.
+ */
+export function glance(t: Choice, now: number, camera: boolean, again: Again | null): string | null {
+  if (t.out) return again != null ? `Up again ${nextUp(again, now)}.` : null;
+  if (paged(t, camera)) return null;
+  const left = t.until != null ? `Up until ${clock(t.until)}` : isUp(t, now) ? "Up all night" : "Up until dawn";
+  return `${t.note !== "" ? `${t.note}. ` : ""}${left}.`;
+}
+
 const plain = (words: string) => words.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Whether this is what was typed, whole, and not only something that begins with it. */
+export const meant = (query: string, names: (string | null | undefined)[]) =>
+  names.some((name) => name != null && plain(name) === plain(query));
 
 /**
  * What a list has by a name or number: whole names first, then beginnings of names, then anywhere in one. The
@@ -96,7 +157,7 @@ export function lengths(t: Choice, now: number, dawn: number, typed: number | nu
     ends: now + seconds,
   }));
   const full = { label: t.until != null ? "Until it's low" : "All night", ends: until };
-  return until > now + 300 ? [...fit, atHour(full, now, typed)] : fit;
+  return until > now + LEAST_S ? [...fit, atHour(full, now, typed)] : fit;
 }
 
 /** The length to offer first: the last one used if it still fits, else the longest up to two hours. */
@@ -105,8 +166,11 @@ export function suggest(options: Length[], last: number | null | undefined): Len
   return same ?? options.filter((o) => o.seconds != null).at(-1) ?? options.at(-1);
 }
 
-/** The list says what is picked; the button goes on with it. On an eyepiece night it already goes there. */
-export function chooseView(t: Choice | null, now: number, camera: boolean): View {
+/**
+ * The list says what is picked; the button goes on with it. On an eyepiece night it already goes there, or `byHand`
+ * says which way to push.
+ */
+export function chooseView(t: Choice | null, now: number, camera: boolean, byHand = false): View {
   if (t == null)
     return {
       title: "Nothing good is up yet",
@@ -118,12 +182,19 @@ export function chooseView(t: Choice | null, now: number, camera: boolean): View
     ...called(t),
     quiet: true,
     tone: "plain",
-    ...((camera ? !t.out : isUp(t, now)) && {
-      main: { deed: "go.choose" as const, label: camera ? `Choose ${handle(t)}` : `Go to ${handle(t)}` },
+    ...((paged(t, camera) ? !t.out : isUp(t, now)) && {
+      main: {
+        deed: "go.choose" as const,
+        label: `${paged(t, camera) ? "Choose" : byHand ? "Push it to" : "Go to"} ${handle(t)}`,
+      },
     }),
     more: [],
   };
 }
+
+/** It is up, and a photograph would come to nothing any more. */
+export const overFor = (why: "low" | "light") =>
+  why === "low" ? "In a few minutes it's too low to photograph." : "It's too light to photograph it now.";
 
 /** What can be done about tonight's list from a target's page, if anything can. */
 export type Listing = "first" | "add" | "on" | null;
@@ -139,14 +210,16 @@ export function targetView(
     const other = { deed: "go.choose" as const, label: "Another target" };
     // What comes up later can be waited for, by the telescope and not by a person.
     const later =
-      t.out || listing == null
+      t.out || t.from == null || listing == null
         ? null
         : { first: "Plan it for tonight", add: "Add to the list", on: "Tonight's list" }[listing];
     return {
       ...called(t),
       line: t.out
-        ? `${outOf(t)}. It doesn't get high enough again before morning.`
-        : `Not up yet. High enough at ${clock(t.from ?? t.best)}, best at ${clock(t.best)}.`,
+        ? `${outOf(t)}.${t.sunny || t.never != null ? "" : " It doesn't get high enough again before morning."}`
+        : t.from == null
+          ? overFor(t.until != null ? "low" : "light")
+          : `Not up yet. High enough at ${clock(t.from)}, best at ${clock(t.best)}.`,
       tone: "plain",
       main: later != null ? { deed: "run.start", label: later } : other,
       more: later != null ? [other] : [],

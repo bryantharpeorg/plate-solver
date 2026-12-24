@@ -1,13 +1,20 @@
 // Focusing the camera: how it is begun, begun again with photos of another length, and let go of, and what a photograph
 // is told that can't judge its focus. The rules for that are in faint.ts, lastlook.ts and pause.ts. Here they are
 // carried out.
-import { ApiError, deleteImagingFocus, postImagingFocus, postImagingRunContinue, type ImagingView } from "../api";
+import {
+  ApiError,
+  deleteImagingFocus,
+  postImagingFocus,
+  postImagingRunContinue,
+  type ImagingRun,
+  type ImagingView,
+} from "../api";
 import { asSet, change, getNight, keepSharp, setNight, subscribe } from "./console";
 import { betterLength, lengthOf, LONG_MS, SHORT_MS, UNSEARCHED, type Retry } from "./faint";
 import { reached } from "./glow";
-import { focusing, focusView, holding, running } from "./guide";
-import { overField } from "./lastlook";
-import { due, LIST, SHOT } from "./pause";
+import { focusing, focusView, holding, resuming, running } from "./guide";
+import { overField, type Look } from "./lastlook";
+import { checksFirst, due, isOurs, LIST, SHOT } from "./pause";
 import { getPlace, remember, remembered } from "./place";
 
 /** What this phone keeps: which focusing it began, and when stars were last found only in longer photos. */
@@ -57,7 +64,8 @@ export async function endFocus() {
   const of = aidOf()?.since;
   if (of == null) return;
   if (focusView(getNight()).tone === "good") keepSharp(of);
-  setNight({ look: getNight().look ?? { of, from: getNight().now }, retry: null });
+  const look = { ...(getNight().look ?? { of, from: getNight().now }), here: true, ...(list != null && { on: true }) };
+  setNight({ look: look as Look, retry: null });
   try {
     // An order to begin again that is on its way would get there last.
     await Promise.race([again, nap(2000)]);
@@ -129,12 +137,36 @@ function getThere() {
   if (at === "now" && (stage == null || stage === "focus") && focusing(n, false) == null) begin();
 }
 
+/** The night's list goes on once the focuser has been let go of: what has it do that, and until when that is wanted. */
+let list: { on: () => boolean; until: number } | null = null;
+/** Whoever has put the phone away by then finds it going on when they look at it again. An hour later they would not. */
+const WANTED_S = 600;
+export const goesAfter = (on: () => boolean) => void (list = { on, until: getNight().now + WANTED_S });
+/** It has gone on, or Stop was for that too. */
+export function gone() {
+  list = null;
+  const { look } = getNight();
+  if (look?.on) setNight({ look: { ...look, on: undefined } });
+}
+
+/** The camera may be free by now, and the page may have been without the console when it became so. */
+function getGoing() {
+  const n = getNight();
+  if (list == null || !n.online || focusing(n, false) != null) return;
+  if (n.now > list.until || !resuming(n) || list.on()) list = null;
+}
+
 /** What this phone has begun, as it is kept in mind: the page answers for that and for nothing else. */
 export function shotBegun(view: ImagingView) {
   remember(SHOT, view.run?.started_at ?? 0);
   return shown(view);
 }
 export const listBegun = () => remember(LIST, getNight().now);
+/** It was asked for on this phone, by itself or in a list. */
+export const begunHere = (run: ImagingRun) => {
+  const { plan, alone } = getNight();
+  return isOurs(run, plan ?? alone, { shot: remembered(SHOT), list: remembered(LIST) });
+};
 
 /**
  * Tell a photograph that waits for its focus to go on, or to check it once more. It lets go of the focuser a moment
@@ -157,12 +189,16 @@ export function seeToIt() {
 /** Since when the step Focus is on the screen because somebody has gone there, by the console's clock. */
 let came: number | null = null;
 let answering = false;
-/** Give the page's own answer when it is time for it, unless somebody has the star in front of them. */
+/**
+ * Give the page's own answer when it is time for it, unless somebody has the star in front of them. Before a list goes on
+ * over whoever is turning, that is to check it once more.
+ */
 async function answer() {
-  if (answering || !due(getNight(), came)) return;
+  const [n, anyway] = [getNight(), due(getNight(), came)];
+  if (answering || !(anyway || checksFirst(n))) return;
   answering = true;
   // Without a word from the console it is said again. Where somebody else was quicker there is nothing left to say.
-  await goOn(true).catch(() => nap(5000));
+  await goOn(anyway).catch(() => nap(anyway ? 5000 : 1000));
   answering = false;
 }
 
@@ -174,6 +210,7 @@ function tend() {
   came = getPlace().stage === "focus" ? (came ?? getNight().now) : null;
   if (!document.hidden) {
     getThere();
+    getGoing();
     void answer();
   }
   const n = getNight();

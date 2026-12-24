@@ -27,7 +27,12 @@ and offers one button for it.
 | `bare.ts`, `alone.ts`         | What is no photograph to the console: a few minutes from where it stands, and one that puts the telescope away at its end. The page gives both the shape of one.         |
 | `viewfinder.ts`, `framing.ts` | What the camera sees, before a photograph: which of its photos that is, what is said of it, and which place in the sky a finger on it means.                             |
 | `aiming.ts`                   | The camera has one owner here: whoever needs it waits for the photo that is on its way. Also the viewfinder's own photos, and what the telescope does about them.        |
-| `pushed.ts`                   | What is said of a telescope that somebody has pushed by hand, or that follows no more.                                                                                   |
+| `position.ts`                 | What a target is called: a place in the sky in plain writing, and the Moon by its name.                                                                                  |
+| `eyepiece.ts`                 | What is said to somebody at the eyepiece, and what they can do from there.                                                                                               |
+| `been.ts`                     | What it has been on tonight. By eye one looks at one thing after another, so the next one offered is another one.                                                        |
+| `push.ts`                     | A night without motors: how far it still has to be pushed, and when it is there.                                                                                         |
+| `pushed.ts`                   | The words for a telescope that a hand has moved, or that has let go of its target. The same at the eyepiece and at the camera.                                           |
+| `swing.ts`                    | Which way round the telescope turns. It goes the long way where the short one would wind its cable too far.                                                              |
 | `faint.ts`, `lastlook.ts`     | How long each photo takes while the camera is focused, and the last look over the whole field that ends it.                                                              |
 | `glow.ts`, `pause.ts`         | Focusing beside a nebula that is too bright for it, and what to tell a photograph that can't check its own focus.                                                        |
 | `refocus.ts`                  | Carries out what those four decide. Some of it only on the phone that began the focusing or the photograph.                                                              |
@@ -36,8 +41,11 @@ and offers one button for it.
 | `recording.ts`                | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
 | `width.ts`                    | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
 | `soft.ts`                     | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
+| `finderline.ts`               | Lining up the finder camera by its screws: where the camera looks in its picture, whether the two meet, and what is said meanwhile.                                      |
+| `upright.ts`                  | Which way is up in the finder camera's picture, and what to go by while its stars match nothing.                                                                         |
+| `inview.ts`                   | What else is in that picture and worth a look, and where its name stands so that it lies on nothing.                                                                     |
 | `Scope.tsx`                   | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
-| `look/`                       | The one frame every screen fills, its colours, how photographs are drawn and moved, and a tap beside a thumb that rests there.                                           |
+| `look/`                       | The one frame every screen fills, its colours, how photographs are drawn and moved, a tap beside a thumb that rests there, and which second tap is no order.             |
 | `stages/`, `sheets/`          | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
 | `parts/`                      | What both are made of.                                                                                                                                                   |
 | `parts/shots.ts`              | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |

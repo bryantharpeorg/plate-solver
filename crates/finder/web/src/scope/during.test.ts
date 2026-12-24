@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StackView } from "../api";
 import { amiss, lastOnes, light, refused, seen, soFar, thrown, waits, type Recent } from "./during";
+import { SPOT } from "./framing";
 import type { Facts } from "./guide";
 import nights from "./test/nights.json";
 
@@ -237,6 +238,21 @@ describe("what is wrong while it photographs", () => {
     expect(said(begun(400), soft)[0]).toMatch(/Focus a little soft/);
   });
 
+  it("says for as long as it lasts that a list has gone on out of focus, and what to do", () => {
+    const out =
+      (by: "page" | "plan"): Change =>
+      (f) =>
+        void Object.assign(f.imaging!.run!, {
+          by,
+          focus: { verdict: "clearly_out", reading: 6.4, record: 3.1, unit: "px" },
+        });
+    const says = [`${got} Focus is out, 6.4 px.`, "Focus again focus.start"];
+    for (const after of [60, 4000]) expect(said(begun(after), out("plan"))).toEqual([...says, "wrong"]);
+    // Whoever has gone on with a photograph of their own all the same knows it.
+    expect(said(begun(60), out("page"))).toEqual(says);
+    expect(said(begun(400), out("page"))[0]).toMatch(/none thrown away\. Focus is out/);
+  });
+
   it("says how far off the middle it began, until it has come in", () => {
     const off =
       (arcsec: number, far?: number): Change =>
@@ -248,6 +264,12 @@ describe("what is wrong while it photographs", () => {
     expect(said(begun(60), off(120))[0]).toBe(`${got} 2′ off the middle. It comes in by itself.`);
     expect(said(begun(60), off(20))[0]).toMatch(/none thrown away/);
     expect(said(begun(60), off(300, 300))[0]).toBe(`${got} 5′ off the middle, and it stays there.`);
+    // Of a bare spot there is nothing that ought to be in the middle.
+    const spot: Change = (f) => {
+      f.imaging!.run!.target.name = SPOT;
+      delete f.imaging!.run!.centring;
+    };
+    expect(said(begun(60), off(300, 300), spot)[0]).toMatch(/none thrown away/);
     // One that began in the middle is steered all the time, and that is nothing to speak of.
     const steered: Change = (f) => {
       f.imaging!.run!.centring = { tries: 1, offset_arcsec: 12, tolerance_arcsec: 90 };

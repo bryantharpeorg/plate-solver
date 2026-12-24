@@ -4,7 +4,7 @@
 import type { Facts } from "./guide";
 
 /** When a photograph began, by the name it is kept under: 2026-01-16T02-48-35Z-NGC-281. */
-function begunAt(name: string): number {
+export function begunAt(name: string): number {
   const [, day, h, min, s] = /(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)/.exec(name) ?? [];
   return Date.parse(`${day}T${h}:${min}:${s}Z`) / 1000;
 }

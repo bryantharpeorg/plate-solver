@@ -1,7 +1,8 @@
 // Where things are in the sky, to the few hundredths of a degree a list and a curve
-// need. The console plans every move with its own maths; nothing here points anything.
-// Low-precision Sun and Moon from the Astronomical Almanac; angles in degrees, times in
-// Unix seconds.
+// need. The console plans every move with its own maths; nothing here points anything, but for
+// the Moon, which the console doesn't know (moon.ts). Low-precision Sun from the Astronomical
+// Almanac; angles in degrees, times in Unix seconds.
+import { lunar } from "./lunar";
 
 export interface Site {
   lat: number;
@@ -11,6 +12,12 @@ export interface Site {
 export interface AltAz {
   alt: number;
   az: number;
+}
+
+/** A place among the stars, in degrees. */
+export interface Place {
+  ra: number;
+  dec: number;
 }
 
 const RAD = Math.PI / 180;
@@ -38,13 +45,30 @@ export function separation(ra1: number, dec1: number, ra2: number, dec2: number)
   return Math.acos(Math.max(-1, Math.min(1, x))) / RAD;
 }
 
+/** Where something stands that lies so far along each of the three axes. */
+export const direction = (x: number, y: number, z: number): Place => ({
+  ra: wrap(Math.atan2(y, x) / RAD),
+  dec: Math.asin(z / Math.hypot(x, y, z)) / RAD,
+});
+
 const TILT = 23.4393;
 const fromEcliptic = (lon: number, lat: number) => {
   const x = cos(lat) * cos(lon);
   const y = cos(TILT) * cos(lat) * sin(lon) - sin(TILT) * sin(lat);
   const z = sin(TILT) * cos(lat) * sin(lon) + cos(TILT) * sin(lat);
-  return { ra: wrap(Math.atan2(y, x) / RAD), dec: Math.asin(z) / RAD };
+  return direction(x, y, z);
 };
+
+/**
+ * A place given on the day's own axes, on those of the year 2000, which the console and every list go by. The pole has
+ * moved a third of a degree since then. map.ts goes the other way.
+ */
+export function year2000({ ra, dec }: Place, unix: number): Place {
+  const centuries = days(unix) / 36525;
+  const [m, n] = [1.2812 * centuries * RAD, 0.5567 * centuries * RAD];
+  const [x, y, z] = [cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec)];
+  return direction(x + m * y + n * z, y - m * x, z - n * x);
+}
 
 const sunLongitude = (unix: number) => {
   const n = days(unix);
@@ -54,25 +78,11 @@ const sunLongitude = (unix: number) => {
 
 export const sun = (unix: number) => fromEcliptic(sunLongitude(unix), 0);
 
-/** The Moon's place, and how much of it is lit from 0 to 1. */
-export function moon(unix: number): { ra: number; dec: number; lit: number } {
-  const t = days(unix) / 36525;
-  const lon =
-    218.32 +
-    481267.881 * t +
-    6.29 * sin(135 + 477198.87 * t) -
-    1.27 * sin(259.3 - 413335.36 * t) +
-    0.66 * sin(235.7 + 890534.22 * t) +
-    0.21 * sin(269.9 + 954397.74 * t) -
-    0.19 * sin(357.5 + 35999.05 * t) -
-    0.11 * sin(186.5 + 966404.03 * t);
-  const lat =
-    5.13 * sin(93.3 + 483202.02 * t) +
-    0.28 * sin(228.2 + 960400.89 * t) -
-    0.28 * sin(318.3 + 6003.15 * t) -
-    0.17 * sin(217.6 - 407332.21 * t);
+/** The Moon's place as seen from the middle of the Earth, how much of it is lit from 0 to 1, and how many kilometres off it is. */
+export function moon(unix: number): { ra: number; dec: number; lit: number; far: number } {
+  const { lon, lat, far } = lunar(unix);
   const lit = (1 - cos(lat) * cos(lon - sunLongitude(unix))) / 2;
-  return { ...fromEcliptic(lon, lat), lit };
+  return { ...fromEcliptic(lon, lat), lit, far };
 }
 
 export interface Night {
@@ -126,10 +136,19 @@ export function nightOf(site: Site, unix: number): Night | null {
   return { set, rise, dark, light, dawn };
 }
 
-/** A place's height through a stretch of time, one reading each `step` seconds. */
-export function heights(ra: number, dec: number, site: Site, from: number, to: number, step = 600): number[] {
+/** A place's height through a stretch of time, one reading each `step` seconds. The Moon is at another for each. */
+export function heights(
+  of: Place | ((unix: number) => Place),
+  site: Site,
+  from: number,
+  to: number,
+  step = 600,
+): number[] {
   const out: number[] = [];
-  for (let t = from; t <= to + 1; t += step) out.push(altAz(ra, dec, site, t).alt);
+  for (let t = from; t <= to + 1; t += step) {
+    const { ra, dec } = typeof of === "function" ? of(t) : of;
+    out.push(altAz(ra, dec, site, t).alt);
+  }
   return out;
 }
 

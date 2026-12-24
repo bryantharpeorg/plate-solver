@@ -21,6 +21,7 @@ import {
   type Pace,
   type View,
 } from "./guide";
+import { aligning } from "./finderline";
 import { chill, warm } from "./gear";
 import { celsius, degrees, join, sentence, shutter, span, whenKept } from "./words";
 
@@ -441,7 +442,7 @@ export function darksView(f: Facts, side: Side, known: Known = {}): View {
     return { title: "Camera not ready", ...(v?.error && { line: sentence(v.error) }), tone: "warn", more: [] };
   const on = taking(f);
   if (on != null) return takingView(f, on);
-  if (engaged(f)) return meanwhile(f, asTaken(v), side);
+  if (engaged(f)) return aligning(f) ?? meanwhile(f, asTaken(v), side);
   const cold = cooling(f);
   const free = freeView(f, v, side, cold, known);
   // New ones can be taken all the same.

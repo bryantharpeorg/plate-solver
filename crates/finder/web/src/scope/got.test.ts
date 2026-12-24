@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanAlert, PlanItem, PlanView } from "../api";
-import { happened, leftAt, tonightsRows } from "./got";
+import { allRows, happened, keptOf, leftAt, tonightsRows, type Row } from "./got";
 import type { Facts } from "./guide";
 import nights from "./test/nights.json";
 import { clock } from "./words";
@@ -150,6 +150,38 @@ describe("a list at work", () => {
   });
 });
 
+describe("what an earlier list of tonight has got", () => {
+  const run = (hour: number, name: string) => ({ saved_runs: [`2026-12-24T0${hour}-00-00Z-${name}`] });
+  const T = Date.UTC(2026, 11, 24, 6) / 1000;
+  const names = (kept: Row[], p: PlanView) => allRows(kept, p).map((r) => `${r.name}: ${r.words}`);
+  const before = plan([
+    item("M45", got(300, { duration_s: 300, done: true, ...run(1, "M45") })),
+    item("M42", got(1800, { ...run(2, "M42") })),
+    item("M33"),
+  ]);
+
+  it("stays among the night's rows once the list was changed, before all that comes", () => {
+    const kept = keptOf([], before, T);
+    // M42 goes on in the new one, and M33 has nothing yet.
+    const now = plan([item("M42", { duration_s: 5400 }), item("M33")], { state: "ready", ended: null });
+    expect(names(kept, now)).toEqual(["M45: 5 min, 15 photos", "M42: No time left", "M33: No time left"]);
+    // On the list itself it is said once.
+    expect(names(kept, before)).toEqual(names([], before));
+    // The next list takes M42 off, and that has got its half hour all the same.
+    expect(names(keptOf(kept, now, T), plan([item("M33", got(2 * H, { done: true, ...run(4, "M33") }))]))).toEqual([
+      "M45: 5 min, 15 photos",
+      "M42: 30 min of 2 h",
+      "M33: 2 h, 360 photos",
+    ]);
+  });
+
+  it("is written down once, and forgotten by the next evening", () => {
+    const kept = keptOf([], before, T);
+    expect(keptOf(kept, before, T + 60)).toBe(kept);
+    expect(keptOf(kept, plan([item("M31")]), T + 20 * H)).toEqual([]);
+  });
+});
+
 describe("what happened on the way", () => {
   const alert = (kind: string, ago: number, message = ""): PlanAlert => ({ kind, at: NOW - ago, message });
   const PAUSED = "Two runs in a row ended with nothing saved.";
@@ -248,6 +280,7 @@ describe("where a list has left the telescope", () => {
     expect(leftAt(facts(true), ended("pushed_away", false))).toEqual({ line: CAP, failed: false });
     // Stop switches the cooler off as well, and says nothing of it.
     expect(leftAt(facts(false), ended("stopped", false)).line).toBe(`The cooler is off too. ${CAP}`);
+    expect(leftAt(facts(true), ended("stopped", false)).line).toBe(`The cooler is still on. ${CAP}`);
   });
 
   it("is where it was because it couldn't get away from there, with why", () => {

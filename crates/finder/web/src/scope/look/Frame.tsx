@@ -2,7 +2,7 @@
 // it, a line that says what is going on, what the step needs, and the one thing to do next.
 // While the telescope moves that one thing is Stop. Because the places never move, a change
 // of step is a change of content, not a new page.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { act, halt, setsOff, useDoing } from "../actions";
 import type { Stop, View } from "../guide";
@@ -10,6 +10,7 @@ import { visit } from "../place";
 import { cut, flat, type Box, type Height } from "./edge";
 import { came } from "./hand";
 import { Dots, Mark } from "./icons";
+import { notePresses, second } from "./twice";
 
 export interface Slots {
   /** What the picture is of; when it changes the old one fades into the new. */
@@ -18,9 +19,10 @@ export interface Slots {
   turn: "you" | "scope";
   /**
    * How much room the sheet takes: less than usual for a few words or a short list, more when something is wrong or it is
-   * all list. `aim`: always the same, whatever is in it, since somebody has a finger on the picture above it.
+   * all list. `aim`: always the same, whatever is in it, since somebody has a finger on the picture above it. `under`: none
+   * of its own, because something with a few words lies over it.
    */
-  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list" | "aim";
+  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list" | "aim" | "under";
   /** No scale is printed under the edge. */
   bare?: boolean;
   /** The telescope is moving: the button at the foot of the screen is Stop, and nothing else is. */
@@ -33,7 +35,8 @@ export interface Slots {
   onPicture?: () => void;
   edge?: Height;
   marks?: (box: Box) => ReactNode;
-  caption?: ReactNode;
+  /** What the picture is. One that explains a mark on it has to know whether that is in sight. */
+  caption?: ReactNode | ((box: Box) => ReactNode);
   work?: ReactNode;
   /** A small action of the step's own, first in the row of them. */
   aside?: ReactNode;
@@ -47,6 +50,8 @@ export interface Slots {
 
 /** How long a press may still be meant for the button that was there before: Stop, or the first of a double tap. */
 const LATE_MS = 500;
+/** Whoever is startled presses Stop more than once. What comes after it takes no press before they are done with that. */
+const CALM_MS = 2000;
 
 const STOP = "stop";
 
@@ -170,13 +175,21 @@ export function Frame({
   // A button that takes another's place is not ready for a moment. Stop always is. After Stop it looks it too.
   const button = loud ? STOP : `${here} ${slots.scene.split(" ")[0]} ${(view.main ?? spare)?.deed}`;
   const [seen, setSeen] = useState(button);
+  /** When Stop was last pressed, or what has come in its place too soon after. */
+  const pressed = useRef(-CALM_MS);
+  const [again, press] = useReducer((n: number) => {
+    pressed.current = performance.now();
+    return n + 1;
+  }, 0);
   useLayoutEffect(() => {
     if (seen === button) return;
     if (button === STOP) return setSeen(STOP);
-    const timer = setTimeout(() => setSeen(button), LATE_MS);
+    const calm = seen === STOP ? pressed.current + CALM_MS - performance.now() : 0;
+    const timer = setTimeout(() => setSeen(button), Math.max(LATE_MS, calm));
     return () => clearTimeout(timer);
-  }, [seen, button]);
+  }, [seen, button, again]);
   const late = !loud && seen !== button;
+  useEffect(notePresses, []);
   const more = spare != null ? view.more.slice(1) : view.more;
   return (
     <div
@@ -223,7 +236,7 @@ export function Frame({
           <Dots />
         </button>
       </nav>
-      <div className="plate">{slots.caption}</div>
+      <div className="plate">{typeof slots.caption === "function" ? slots.caption(box) : slots.caption}</div>
       <section className="sheet">
         {banner}
         <header className="say">
@@ -254,7 +267,15 @@ export function Frame({
         </div>
         {loud ? (
           <footer className="act">
-            <button className="stop" onClick={() => void halt()} aria-label="Stop the telescope">
+            <button
+              className="stop"
+              onClick={(e) => {
+                if (second(e)) return;
+                press();
+                void halt();
+              }}
+              aria-label="Stop the telescope"
+            >
               Stop
             </button>
           </footer>
@@ -267,7 +288,7 @@ export function Frame({
                 data-late={late ? (seen === STOP ? "stop" : "") : undefined}
                 aria-busy={busy != null || undefined}
                 onClick={() => {
-                  if (late) return;
+                  if (late) return press();
                   if (view.main != null && slots.onMain != null) slots.onMain();
                   else void act((view.main ?? spare)!.deed);
                 }}
