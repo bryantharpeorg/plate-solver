@@ -137,11 +137,15 @@ export function happened(plan: PlanView, now: number): { words: string; when: st
 
 // ---------------------------------------------------------------- where it was left
 
+/** That the cooler is off now the console says a moment after it has said that the list is over. In seconds. */
+const LATER_S = 3;
+
 /** Where a list that is over has left the telescope, and what is still to be done about it. */
 export function leftAt(f: Facts, plan: PlanView): { line: string; failed: boolean } {
   const cooled = chilliness(f) != null;
   if (plan.ended?.rested) {
-    const cold = cooled ? ", but the cooler is still on" : warm(f) ? " and the cooler is off" : "";
+    const known = !cooled || f.now - plan.ended.at > LATER_S;
+    const cold = !known ? "" : cooled ? ", but the cooler is still on" : warm(f) ? " and the cooler is off" : "";
     return { line: `It has put itself away${cold}.`, failed: false };
   }
   const words = plan.alerts.find((a) => a.kind === "rest_failed")?.message;

@@ -2,7 +2,7 @@
 // the yard, and its last half minute as the ground falling away to the right.
 import type { FocusStar } from "../../api";
 import { finderAid, type Night } from "../console";
-import { bestBefore, camera, finderFocusView, focusView, inPixels, lastPhoto } from "../guide";
+import { bestBefore, camera, finderFocusView, focusView, inPixels, lastPhoto, paused, running } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box, type Height } from "../look/edge";
 import { cover, Photo } from "../look/Photo";
@@ -16,26 +16,36 @@ import { span as length } from "../words";
 
 /** The last there was to see of the star, which the console forgets as soon as it is done with it. */
 let last: { since: number; slots: Slots } | null = null;
+/** The photo that the last look over the whole field begins with. Those after it are of one part, and not to be seen. */
+let whole: { since: number; photo: string } | null = null;
 
 export function focusSlots(n: Night): Slots {
   if (finderAid(n) || !camera(n)) return finderSlots(n);
   const aid = n.imaging?.focus?.aid;
+  // What a photograph asks takes a second line, and its buttons a second row. The picture is the same size all through.
+  const asks = paused(n) ? "more" : undefined;
   const base: Slots = {
     scene: "finder",
     turn: "you",
-    sheet: "low",
+    sheet: asks ?? "low",
     bare: true,
     view: focusView(n, n.rings),
     picture: (box) => <FinderView box={box} />,
     caption: <LiveSince n={n} />,
   };
   const frame = lastPhoto(n);
-  const photo = frame?.preview;
+  if (aid?.field && frame?.preview != null) whole = { since: aid.since, photo: frame.preview };
+  const over = aid == null || aid.state === "ended";
+  const photo =
+    frame?.preview ??
+    (whole != null && whole.since === aid?.since ? whole.photo : undefined) ??
+    // While it photographs, one stays until the next is in.
+    (over && running(n) != null ? n.photos.on?.src : undefined);
   // The star stays until there is a photo of the whole picture to put in its place, or something else entirely.
   if (aid?.field && frame != null && photo == null && last?.since === aid.since)
     return { ...last.slots, view: base.view, caption: <span>One star, close up</span>, aside: undefined };
   // Once it is over, the photo the sharpness was read from is the best evidence of it.
-  if (aid == null || aid.state === "ended" || aid.field)
+  if (over || aid.field)
     return photo == null
       ? base
       : {
@@ -60,7 +70,7 @@ export function focusSlots(n: Night): Slots {
     const slots: Slots = {
       ...base,
       scene: "star",
-      sheet: undefined,
+      sheet: asks,
       bare: false,
       picture: (box) => <StarView box={box} star={star} since={aid.since} frame={n.imaging?.frame} />,
       caption: <span>One star, close up, live</span>,
@@ -91,7 +101,7 @@ export function focusSlots(n: Night): Slots {
     return {
       ...base,
       scene: "rough",
-      sheet: undefined,
+      sheet: asks,
       bare: values.length < 2,
       picture: (box) => (
         <RoughView box={box} frame={aid.rough_frame!} sensor={n.imaging?.camera?.width ?? 6248} since={aid.since} />
@@ -256,12 +266,14 @@ function Trace({
   const wide = box.wide ? 64 : 54;
   const high = Math.max(...values.slice(0, 1 + Math.floor(((values.length - 1) * wide) / (right - left))));
   const top = Math.max(lift(high), through(values.map(lift), box)(left + wide) - 6);
+  // In the lowest of windows it would run into the caption.
+  const peak = tidy(box.h - top - 13);
   // How far there is still to go. Close to it the star itself is the thing to watch.
   const floor = goal != null && lift(best ?? last) - lift(goal.px) > 34 ? tidy(box.h - lift(goal.px)) : null;
   return (
     <>
-      {high > last * 1.15 && (
-        <text className="tx big sky" x={left} y={tidy(box.h - top - 13)}>
+      {high > last * 1.15 && peak > 74 && (
+        <text className="tx big sky" x={left} y={peak}>
           {rough != null && high > rough ? `${roughly(high)} px` : say(high)}
         </text>
       )}

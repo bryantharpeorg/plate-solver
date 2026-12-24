@@ -899,8 +899,9 @@ describe("what a list is done with", () => {
     await waitFor(() => expect(caption()).toBe("Orion Nebula, M42, just finished. Tap to look closer."));
     expect(headline()).toBe("Moving to M45");
     await tap("Look closer");
-    await waitFor(() => expect(picture()).toBe("blob:100"));
-    expect(words()).toMatch(/^Orion Nebula, M42, from earlier tonight\. 100 photos/);
+    // The console still has it.
+    expect(picture()).toMatch(/preview\.jpg\?n=100&of=/);
+    expect(words()).toMatch(/^Orion Nebula, M42\. 100 photos/);
   });
 
   it("has no picture of a mosaic, only of its panels", async () => {
@@ -1247,7 +1248,9 @@ describe("what is kept on the phone", () => {
         const run = n.imaging["run"] as Body;
         Object.assign(run, { by, target: { ...(run["target"] as Body), name: "M42 19' W" } });
       });
-    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics: [{ name: "M42" }] };
+    const request = { target: "M42", keep_subs: true, mosaic: { columns: 2, rows: 1 } };
+    const mosaics = [{ name: "M42", columns: 2, rows: 1, step_arcmin: 19, panels: [1, 2], request }];
+    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics };
     await say(beside("plan"), panels);
     expect(console_.asked).toEqual([]);
     await say(beside("page"));

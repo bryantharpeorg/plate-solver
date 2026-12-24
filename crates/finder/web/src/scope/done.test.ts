@@ -281,9 +281,11 @@ describe("whose the last picture is", () => {
   it("is noted while its photograph is there, and kept for as long as the picture is", () => {
     const f = facts(own, listed("running", "M42", "M35"));
     const whose = whosePicture(null, f)!;
-    expect(whose).toEqual({ of: "2026-01-16T02-48-35Z-M42", run: f.imaging!.run!.id, name: "M42" });
+    const run = f.imaging!.run!;
+    expect(whose).toEqual({ of: "2026-01-16T02-48-35Z-M42", run, name: "M42" });
+    expect(whosePicture(whose, f)).toBe(whose);
     // The next photograph has begun, and its first photo is a while away.
-    Object.assign(f.imaging!.run!, { id: "next", folder: "/data/imaging/2026-01-16T03-30-00Z-M35", state: "slewing" });
+    f.imaging!.run = { ...run, id: "next", folder: "/data/imaging/2026-01-16T03-30-00Z-M35", state: "slewing" };
     expect(whosePicture(whose, f)).toBe(whose);
     f.imaging!.stack = null as never;
     expect(whosePicture(whose, f)).toBeNull();
@@ -302,7 +304,7 @@ describe("whose the last picture is", () => {
   it("stays on show while a list goes on to its next target, until that one's first photo", () => {
     const f = facts(own, listed("running", "M42", "M35"), stack({ state: "ended", preview: "/p.jpg?v=9" }));
     f.whose = whosePicture(null, f);
-    const last = { url: "/p.jpg?v=9&of=2026-01-16T02-48-35Z-M42", name: "M42", run: f.imaging!.run!.id };
+    const last = { url: "/p.jpg?v=9&of=2026-01-16T02-48-35Z-M42", name: "M42", run: f.imaging!.run!.id, held: false };
     expect(justFinished(f)).toEqual(last);
     const next = { id: "next", folder: "/data/imaging/2026-01-16T03-30-00Z-M35", state: "focusing", ended: null };
     Object.assign(f.imaging!.run!, { ...next, started_at: f.now - 60 });
@@ -310,6 +312,15 @@ describe("whose the last picture is", () => {
     // That photo is still of the one before.
     expect(justFinished(f)).not.toBeNull();
     f.imaging!.frame.start = f.now - 10;
+    expect(justFinished(f)).toBeNull();
+  });
+
+  it("is one of more to come where it was only held up, and none of tonight's where it was of last night", () => {
+    const f = facts(own, listed("running", "M42", "M35"), stack({ state: "ended", preview: "/p.jpg?v=9" }));
+    f.imaging!.run!.ended!.reason = "stopped";
+    f.whose = whosePicture(null, f);
+    expect(justFinished(f)).toMatchObject({ name: "M42", held: true });
+    f.now += 20 * 3600;
     expect(justFinished(f)).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 // Around a photograph: what goes before it, what leaving it costs, and what is left of it.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { button, fresh, headline, later, night, open, passes, press, tap, type Body, type Recorded } from "./page";
 
@@ -175,6 +175,16 @@ describe("during a photograph", () => {
     expect(line()).toMatch(/gone soft since it began/);
     expect(line()).not.toMatch(/Focus sharp/);
     expect(button("Focus again")).toBeTruthy();
+  });
+
+  it("says nothing of the focus where the target's own glow has misled the check", async () => {
+    const wide = (reading: number) =>
+      stacking((n) => (run(n)["focus"] = { verdict: "clearly_out", unit: "arcsec", reading, record: 5 }));
+    await open(wide(7));
+    expect(line()).toMatch(/none thrown away\. Tracking/);
+    cleanup();
+    await open(wide(9));
+    expect(line()).toMatch(/Focus is out, tracking/);
   });
 
   it("leaves alone what a windy night does to them", async () => {

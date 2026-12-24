@@ -1,10 +1,10 @@
 // What is said once a photograph is over: what came of it, where the telescope is now, and what somebody at it does
 // next. Pure, like the guide.
-import type { ImagingRun } from "../api";
+import type { ImagingRun, StackView } from "../api";
 import { aloneEnd, leftAt } from "./alone";
 import { plainEnd } from "./bare";
 import { DROPS_CAUSE, light, matching, refused } from "./during";
-import { plainly } from "./framing";
+import { exactly, plainly, SPOT } from "./framing";
 import { chilliness, warm } from "./gear";
 import {
   astray,
@@ -42,8 +42,14 @@ export function sunrise(f: Facts, after: number): number | null {
 
 const following = (f: Facts) => f.session?.track?.wanted === true;
 /** It goes on following by itself, and nobody has to guess whether it does. */
-const stands = (f: Facts, since: number) =>
-  following(f) ? `It still follows ${short(held(f)) || "it"}.` : `It stands still. ${cap(sunrise(f, since), f.now)}`;
+function stands(f: Facts, since: number): string {
+  if (!following(f)) return `It stands still. ${cap(sunrise(f, since), f.now)}`;
+  const target = held(f);
+  // A place in the sky without a name is not followed but held.
+  return target == null || target.id === "here" || plainly(exactly(target)) === SPOT
+    ? `It still holds ${SPOT}.`
+    : `It still follows ${short(target)}.`;
+}
 
 // ---------------------------------------------------------------- why it ended
 
@@ -253,11 +259,16 @@ export function doneView(f: Facts, run: ImagingRun): View {
 
 // ---------------------------------------------------------------- what stays on show
 
+/** The stack's own picture, once there is one. The console gives it a new number each time it is drawn again. */
+export const pictureOf = (stack: StackView | null | undefined): string | null =>
+  stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
+
 /** Whose the console's last picture is. It says so nowhere, and by the time it is wanted another photograph is on. */
 export interface Whose {
   /** The stack it is. */
   of: string;
-  run: string | null;
+  /** The photograph that it came of, as the console last spoke of that. */
+  run: ImagingRun | null;
   /** What it is a picture of, as the page says it. */
   name: string;
 }
@@ -267,23 +278,29 @@ export function whosePicture(before: Whose | null | undefined, f: Facts): Whose 
   if (stack == null) return null;
   if (run != null && stackOf(f) != null) {
     const name = runName(f, run);
-    return before?.of === stack.id && before.name === name ? before : { of: stack.id, run: run.id, name };
+    const same = before?.of === stack.id && before.run === run && before.name === name;
+    return same ? before : { of: stack.id, run, name };
   }
   if (before?.of === stack.id) return before;
   // The page was opened since. Its folder's name ends in the target's.
   const item = f.plan?.items.find(({ name }) => stack.id.endsWith(`Z-${label(name)}`));
   return item != null ? { of: stack.id, run: null, name: plainly(item.name) } : null;
 }
+/** Longer ago than this, in seconds, a picture was finished before the list that is on now had anything to do with it. */
+const LATELY_S = 30 * 60;
 /**
  * The picture a night's list has just finished, while it goes on to its next target. It stays until that one's first photo
- * is in: a minute or two with nothing better to look at.
+ * is in: a minute or two with nothing better to look at. `held`: only held up by hand, and there may be more to come.
  */
-export function justFinished(f: Facts): { url: string; name: string; run: string | null } | null {
+export function justFinished(f: Facts): { url: string; name: string; run: string | null; held: boolean } | null {
   const { stack, run, frame } = f.imaging ?? {};
-  if (planning(f)?.state !== "running" || stack?.state !== "ended" || stack.preview == null) return null;
+  const url = pictureOf(stack);
+  if (planning(f)?.state !== "running" || stack?.state !== "ended" || url == null) return null;
   if (f.whose?.of !== stack.id) return null;
+  const { ended } = f.whose.run ?? {};
+  if (ended != null && f.now - ended.at > LATELY_S) return null;
   // The camera's last photo is of the one before for just as long.
   if (run != null && run.state !== "ended" && frame?.preview != null && (frame.start ?? 0) > run.started_at)
     return null;
-  return { url: `${stack.preview}&of=${encodeURIComponent(stack.id)}`, name: f.whose.name, run: f.whose.run };
+  return { url, name: f.whose.name, run: f.whose.run?.id ?? null, held: ended?.reason === "stopped" };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { celsius, clock, coordinate, figure, hour, minutes, sentence, shutter, tied, whenKept } from "./words";
+import { celsius, clock, coordinate, figure, hour, minutes, onNight, sentence, shutter, tied, whenKept } from "./words";
 
 describe("reading a place as people type it", () => {
   it.each([
@@ -31,6 +31,13 @@ describe("the night something was kept from", () => {
     [at(2, 20), at(22, 19), "Dec 2"],
   ])("%#", (from, now, when) => {
     expect(whenKept(from, now)).toBe(when);
+  });
+
+  it("is said of what happened in it too, with its year once it could be taken for one of this winter", () => {
+    const now = at(22, 19);
+    expect(
+      [at(22, 18), at(21, 20), at(19, 20), at(2, 20), at(2, 20) - 365 * 86_400].map((t) => onNight(t, now)),
+    ).toEqual(["earlier tonight", "last night", "on Saturday", "on December 2", "on December 2, 2025"]);
   });
 });
 

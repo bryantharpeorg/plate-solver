@@ -7,6 +7,7 @@ import {
   cutOff,
   drawn,
   finderFocusView,
+  focused,
   focusView,
   inTheChat,
   justEnded,
@@ -201,9 +202,11 @@ describe("focus", () => {
   it("talks through the turn of the focuser", () => {
     expect(focusView(facts("siteSet")).title).toBe("Focus the camera");
     expect(focusView(facts("rough")).title).toBe("Finding a star");
-    expect(focusView(facts("rough", (f) => (f.imaging!.focus!.aid!.rough_frame = 3))).title).toBe(
-      "Make the ring smaller",
-    );
+    const ring = facts("rough", (f) => {
+      const { since } = Object.assign(f.imaging!.focus!.aid!, { rough_frame: 3 });
+      f.search = { since, frame: 3, blank: 0, saw: "ring", longer: false, covered: false };
+    });
+    expect(focusView(ring).title).toBe("Make the ring smaller");
     expect(focusView(facts("found")).title).toBe("In focus");
     expect(focusView(facts("found")).line).toMatch(/^As sharp as it gets, .* px\. Lock the focuser\.$/);
     expect(focusView(facts("focused")).title).toBe("In focus");
@@ -542,12 +545,36 @@ describe("once focusing is over", () => {
     expect(stageNow(f)).toBe("focus");
   });
 
+  it("asks nobody who has seen it grow again and was told that it is in focus, until it is measured once more", () => {
+    const f = over({ verdict: "no_record" }, (f) => reopened(f, focusStep(f).unavailable!));
+    f.sharp = f.imaging!.focus!.aid!.since;
+    expect(say(focusView(f))).toEqual(["In focus", "Choose a target"]);
+    expect(stageNow(f)).toBe("choose");
+    expect(stageNow({ ...f, now: f.now + DAY })).toBe("focus");
+    // A photograph that was called off while it checked the focus is no reason to ask. A later focusing is, whether it
+    // was measured or broke off, and so is another night, or a record that is sharper.
+    const focus = f.imaging!.focus!;
+    const wider = { ...focus.aid!, verdict: "clearly_out" as const };
+    const later = { ...focus.aid!, since: focus.aid!.since + 600 };
+    const none = { verdict: undefined, median: undefined };
+    focus.aid = { ...later, ...none, check: true, ended_reason: "stopped" };
+    expect(say(focusView(f))).toEqual(["In focus", "Choose a target"]);
+    expect(stageNow(f)).toBe("choose");
+    expect(stageNow({ ...f, sharp: f.sharp - DAY })).toBe("focus");
+    for (const aid of [wider, later, { ...later, ...none, ended_reason: "failed" as const }]) {
+      focus.aid = aid;
+      expect(stageNow(f)).toBe("focus");
+    }
+  });
+
   it("gives tonight's width beside the best there has been", () => {
     const f = over({ verdict: "good", reference: { value: 3, of: "earlier" } }, (f) => before(f, 3));
     expect(say(focusView(f))).toEqual(["In focus", "Choose a target"]);
-    expect(focusView(f).line).toMatch(/^Stars are 3\.1 px across\. Your best is 3\.0 px, from \w+day\.$/);
+    expect(focusView(f).line).toMatch(/^3\.1 px across\. Your best is 3\.0, on \w+day\.$/);
+    // Those were taken with the optics as they were then, and only whoever changed them knows.
+    expect(focusView(f).more.map((m) => m.label)).toEqual(["Focus again", "I changed the optics"]);
     const better = over({ verdict: "good", reference: { value: 3.6, of: "earlier" } }, (f) => before(f, 3.6, 1));
-    expect(focusView(better).line).toBe("Stars are 3.1 px across, your best yet.");
+    expect(focusView(better).line).toBe("3.1 px across, your best yet.");
   });
 
   it("goes by what was just read, though the record keeps the smallest of the night", () => {
@@ -559,7 +586,8 @@ describe("once focusing is over", () => {
     });
     f.imaging!.focus!.record!.tonight = { value: 3.1, at: f.now - 300 };
     expect(say(focusView(f))).toEqual(["A little softer than before", "Choose a target"]);
-    expect(focusView(f).line).toBe("Stars are 3.6 px across. Your best is 3.1 px, from earlier tonight.");
+    expect(focusView(f).line).toBe("3.6 px across. Your best is 3.1, earlier tonight.");
+    expect(focusView(f).more.map((m) => m.label)).toEqual(["Focus again"]);
   });
 
   it("says so when the stars were much smaller before, and takes no for an answer", () => {
@@ -568,8 +596,11 @@ describe("once focusing is over", () => {
       reopened(f, "Focus judged clearly_out tonight");
     });
     expect(say(focusView(f))).toEqual(["Softer than before", "Focus again"]);
-    expect(focusView(f).line).toMatch(/Your best is 2\.2 px, from last night\.$/);
-    expect(focusView(f).more).toEqual([{ deed: "focus.skip", label: "Use it anyway" }]);
+    expect(focusView(f).line).toMatch(/Your best is 2\.2, last night\.$/);
+    expect(focusView(f).more).toEqual([
+      { deed: "focus.skip", label: "Use it anyway" },
+      { deed: "optics.changed", label: "I changed the optics" },
+    ]);
     expect(stageNow(f)).toBe("focus");
     focusStep(f).state = "skipped";
     expect(focusView(f).title).toBe("In focus");
@@ -670,12 +701,30 @@ describe("once focusing is over", () => {
     expect(say(focusView(changed))).toEqual(["The focus has slipped", "Focus again"]);
   });
 
+  it("doesn't take the glow of M42, just photographed, for a focus that has slipped", () => {
+    const f = facts("runEnded", (f) => {
+      f.imaging!.focus = { unit: "px", record: { tonight: { value: 4, at: f.now - 9000 } } };
+      reopened(f, "Focus judged clearly_out tonight");
+      f.imaging!.run!.focus = { verdict: "clearly_out", reading: 5.6, record: 4, unit: "px" };
+    });
+    expect(focused(f)).toBe(true);
+    expect(say(focusView(f))).toEqual(["In focus", "Choose a target"]);
+    // Nor is it to blame where somebody has focused since then, and has left it that wide.
+    const wide = { verdict: "clearly_out", median: { value: 5.6, readings: 5 }, since: f.now - 60 } as const;
+    const later = { ...f.imaging!.focus!, aid: { ...facts("focused").imaging!.focus!.aid!, ...wide } };
+    expect(focused({ ...f, imaging: { ...f.imaging!, focus: later } })).toBe(false);
+    // So much wider is not from any glow.
+    f.imaging!.run!.focus!.reading = 9;
+    expect(focused(f)).toBe(false);
+    expect(say(focusView(f))).toEqual(["Softer than before", "Focus again"]);
+  });
+
   it("gives widths in the sensor's pixels, as on the screen where the focuser is turned", () => {
     const f = over({ verdict: "good", median: { value: 2, readings: 3 } }, (f) => {
       f.imaging!.focus = { ...f.imaging!.focus!, unit: "arcsec", arcsec_per_px: 0.5 };
       f.imaging!.focus.record = { tonight: { value: 2, at: f.now - 5 } };
     });
-    expect(focusView(f).line).toBe("Stars are 4.0 px across.");
+    expect(focusView(f).line).toBe("4.0 px across.");
   });
 });
 
@@ -688,7 +737,7 @@ describe("the second night on", () => {
       main: { deed: "focus.start", label: "Focus the camera" },
       more: [{ deed: "focus.keep", label: "Use last time's focus" }],
     });
-    expect(focusView(f).line).toMatch(/Your best is 3\.1 px, from last night\.$/);
+    expect(focusView(f).line).toBe("Any patch of stars, away from a bright nebula. Your best is 3.1 px, last night.");
     expect(focusView(f).more.map((m) => m.deed)).toEqual(["focus.keep"]);
   });
 
@@ -788,13 +837,10 @@ describe("photographing", () => {
   const SOFTER = [8, 8.1, 8, 7.9, 8.1, 8.8, 9.7, 10.7, 11.8];
 
   it("goes on saying why it stopped until the focuser has been turned", () => {
+    const asks = /^6\.2 px, 3\.1 last night\. It waits for you until \d+:\d\d\s[AP]M\.$/;
     const still = focusView(paused([8, 8.1, 8, 7.9, 8.1], 540));
-    expect(still).toMatchObject({
-      title: "The stars have gone soft",
-      line: "Turn the focuser. M42 waits 9 min more.",
-      main: { label: "Check, then photograph" },
-    });
-    expect(focusView(paused([8], 540)).line).toBe("Hold still. M42 waits 9 min more.");
+    expect(still).toMatchObject({ title: "The stars have gone soft", main: { label: "Check, then photograph" } });
+    for (const view of [still, focusView(paused([8], 540))]) expect(view.line).toMatch(asks);
     expect(focusView(paused(SOFTER, 540))).toMatchObject({
       title: "Turn the other way",
       line: "It's getting bigger. The best was 7.9 px.",
@@ -1050,6 +1096,13 @@ describe("a night plan", () => {
     expect(stopped(facts("runEnded").imaging!.run!.id)).toMatchObject({ title: "Ending the night", more: [] });
     // Gone on with since, what was stopped is an earlier one.
     expect(stopped("another").title).toBe("Going on to M35");
+    // Or it is the very same, which was only held up.
+    const again = (current: object | null) =>
+      between("running", { current, expected: [{ item: 0 }] }, (f) => {
+        f.imaging!.run!.ended!.reason = "stopped";
+      });
+    for (const f of [again({ item: 0, run: "another" }), again(null)])
+      expect(shootView(f).title).toBe("Going back to M42");
   });
 
   it("says who asked for the night, and never that they asked for its end", () => {

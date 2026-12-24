@@ -176,7 +176,7 @@ describe("what happened on the way", () => {
 
   it("is told once where it came again and again, with how often and between when", () => {
     const [restarts] = said([alert("restarted", 4 * H), alert("restarted", 3 * H), alert("restarted", 2 * H)]);
-    expect(restarts).toMatch(/^The computer restarted 3 times, \d+:\d\d to \d+:\d\d\s[AP]M$/);
+    expect(restarts).toMatch(/^The computer restarted 3 times, \d+:\d\d(\s[AP]M)? to \d+:\d\d\s[AP]M$/);
     expect(said([alert("plan_paused", 4 * H, PAUSED), alert("plan_paused", 2 * H, PAUSED)])[0]).toMatch(
       /^2 times two tries without a picture, /,
     );
@@ -239,6 +239,9 @@ describe("where a list has left the telescope", () => {
       failed: false,
     });
     expect(leftAt(facts(true), ended("done", true)).line).toBe("It has put itself away, but the cooler is still on.");
+    // The word that it is off comes a moment after the one that all is over.
+    const just = ended("done", true, { ended: { reason: "done", at: NOW - 1, message: "", rested: true } });
+    expect(leftAt(facts(true), just).line).toBe("It has put itself away.");
   });
 
   it("is where it was, and has to be capped by hand before the Sun comes up", () => {

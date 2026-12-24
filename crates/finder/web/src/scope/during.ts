@@ -4,7 +4,7 @@
 import type { ImagingRun, StackDropped, StackView } from "../api";
 import { savedBefore } from "./alone";
 import { warm } from "./gear";
-import { lost, progress, stackOf, type Act, type Facts } from "./guide";
+import { judged, lost, progress, stackOf, type Act, type Facts } from "./guide";
 import { apart, celsius, count, sentence, span } from "./words";
 
 // ---------------------------------------------------------------- photos that were not used
@@ -77,11 +77,10 @@ export function seen(before: Recent | null | undefined, stack: StackView | null 
 /** The finder sees stars it knows, so there is no cloud. */
 export const matching = (f: Facts) => f.now - (f.session?.pointing?.time ?? 0) < 60;
 
-/** What to do about it: on a night's list that ends the photograph only for as long as it takes. */
-const acts = ({ by }: ImagingRun): Record<"focus" | "longer", Act> =>
-  by === "plan"
-    ? { focus: { deed: "plan.focus", label: "Focus again" }, longer: { deed: "plan.change", label: "Change" } }
-    : { focus: { deed: "focus.start", label: "Focus again" }, longer: { deed: "run.longer", label: "Longer photos" } };
+/** What to do about it. How long its photos are, a night's list says for all of its targets at once. */
+const REFOCUS: Act = { deed: "focus.start", label: "Focus again" };
+const longer = ({ by }: ImagingRun): Act =>
+  by === "plan" ? { deed: "plan.change", label: "Change" } : { deed: "run.longer", label: "Longer photos" };
 
 /** What most of the photos that were no good had in common. */
 export const DROPS_CAUSE: Record<string, "soft" | "stars" | "steady"> = {
@@ -108,10 +107,10 @@ function losing(f: Facts, run: ImagingRun, recent: Recent): Amiss {
   const were = n > 1 ? "were" : "was";
   switch (why) {
     case "soft":
-      return { line: `${so} ${were} soft. Check the focus.`, more: acts(run).focus };
+      return { line: `${so} ${were} soft. Check the focus.`, more: REFOCUS };
     case "stars":
       return matching(f)
-        ? { line: `${so} had too few stars.`, more: acts(run).longer }
+        ? { line: `${so} had too few stars.`, more: longer(run) }
         : { line: `${so} had no stars. Cloud or dew?` };
     case "steady":
       return { line: `${so} ${n > 1 ? "weren't" : "wasn't"} steady. Wind, or a cable?` };
@@ -183,7 +182,7 @@ export function amiss(f: Facts, run: ImagingRun): Amiss | null {
     const why = f.imaging?.steering?.pause ?? "";
     return { line: WAITS[why] ?? "It waits until the telescope is steady again." };
   }
-  if (slipped(f, run)) return { line: "The stars have gone soft since it began.", more: acts(run).focus };
+  if (slipped(f, run)) return { line: "The stars have gone soft since it began.", more: REFOCUS };
   return run.stacking_since != null && f.now - run.stacking_since < NEWS_S ? asItBegan(f, run) : null;
 }
 
@@ -206,7 +205,7 @@ function tooMany(f: Facts): boolean {
 function well(f: Facts, run: ImagingRun): string | undefined {
   const temp = f.imaging?.settings?.cooler_on ? f.imaging.status?.temp_c : null;
   const focus = { good: "focus sharp", slightly_soft: "focus a little soft", clearly_out: "focus is out" }[
-    run.focus?.verdict as string
+    judged(f, run) as string
   ];
   // Read before the first photo, the focus says nothing once photos are being thrown away as soft. And with no
   // stars matched for a while the console's error is a nought, which is not the same as steady.

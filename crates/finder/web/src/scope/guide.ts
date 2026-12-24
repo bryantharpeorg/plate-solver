@@ -21,14 +21,20 @@ import { whileAlone } from "./alone";
 import { whilePlain, type Grown } from "./bare";
 import { doneView, type Whose, type Witness } from "./done";
 import { soFar, type Recent } from "./during";
+import { nothingYet, slow, type Retry, type Search } from "./faint";
 import { exactly, framed, itself, plainly } from "./framing";
 import { byHandTonight, coolingAgain, gear, gearUp, helpWith, homeless, type Cooled, type Drift } from "./gear";
+import { besideWhich } from "./glow";
 import { leftAt } from "./got";
+import { lastLook, lastLookView, type Look } from "./lastlook";
 import { pictured, placeOf, tally } from "./mosaic";
+import { asks, inItsGlow, waits, whyItGoesOn, type GoesOn } from "./pause";
+import { photographed } from "./photographed";
 import { nameOf, unfinished } from "./several";
+import { glows } from "./sky/sights";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
-import { apart, capital, clock, compass, count, degrees, join, sentence, span, way, whenKept } from "./words";
+import { apart, capital, clock, compass, count, degrees, join, onNight, sentence, span, way, whenKept } from "./words";
 
 export interface Facts {
   /** The console answered its last read. */
@@ -45,10 +51,20 @@ export interface Facts {
   alone?: PlanView | null;
   /** This page has told a paused run to carry on, and the run has not said so yet. */
   carriedOn?: boolean;
+  /** The page answers a paused run by itself, or has done so. */
+  goesOn?: GoesOn | null;
   /** When someone said, on this phone, that an earlier night's focus will do. */
   asItWas?: number;
   /** When someone last said here that something about the optics was changed. Flats from before that no longer fit. */
   optics?: number;
+  /** When the focusing began that was let go of where this phone said that it was in focus. */
+  sharp?: number;
+  /** What the camera's photos have shown while it looks for a star to focus on. */
+  search?: Search;
+  /** The focusing is being begun again, with photos of another length. */
+  retry?: Retry | null;
+  /** Somebody has let go of the focuser, and the camera is not done yet. */
+  look?: Look | null;
   /** How wide the star being focused was in each photo this phone has seen of it. */
   widths?: Widths;
   /** The last star, as `starOf` names it, that the console measured together with another. */
@@ -146,6 +162,8 @@ export type Deed =
   | "focus.another"
   | "focus.skip"
   | "focus.keep"
+  | "focus.beside"
+  | "focus.back"
   | "finder.start"
   | "finder.finish"
   | "align.swing"
@@ -161,7 +179,6 @@ export type Deed =
   | "run.longer"
   | "plan.on"
   | "plan.change"
-  | "plan.focus"
   | "night.close"
   | "night.trim"
   | "darks.take"
@@ -268,6 +285,8 @@ export const planning = (f: Facts): PlanView | null => (camera(f) && planActive(
 
 /** A run is waiting for someone to put its focus right. */
 export const paused = (f: Facts) => running(f)?.state === "focus_pause";
+/** It asks for that. Where the page knows the answer it doesn't. */
+export const asking = (f: Facts) => paused(f) && f.goesOn?.why == null;
 
 /** A set of darks or flats that is being taken. It has the camera to itself until it is done. */
 export const atWork = (set: CalibrationSet | undefined): CalibrationSet | null =>
@@ -328,9 +347,18 @@ export const located = (f: Facts) => settled(step(f, "first_solve"));
 export const NIGHT_S = 12 * 3600;
 const tonight = (f: Facts, at: number | undefined) => at != null && f.now - at < NIGHT_S;
 
+/** What the console makes of the camera's focus, but for a check that a nebula's glow has misled: that changes nothing. */
+function focusStep(f: Facts): SetupStep | undefined {
+  const s = step(f, "imaging_focus");
+  if (s?.state !== "not_done" || !/clearly_out/.test(s.reason ?? "") || !misled(f, f.imaging?.run)) return s;
+  // Somebody may have focused since then, and have left it as wide.
+  const aid = f.imaging?.focus?.aid;
+  return aid?.check === false && aid.verdict === "clearly_out" ? s : { ...s, state: "done", reason: null };
+}
+
 /** Why the console has set the camera's focus aside, when it has. Its own words are for a log. */
 function unfit(f: Facts): "changed" | "soft" | "stuck" | null {
-  const s = step(f, "imaging_focus");
+  const s = focusStep(f);
   if (s?.state !== "not_done" || s.reason == null || s.reason === s.unavailable) return null;
   return /changed/.test(s.reason) ? "changed" : /clearly_out/.test(s.reason) ? "soft" : "stuck";
 }
@@ -349,16 +377,28 @@ function brokeOff(f: Facts) {
 }
 
 /**
+ * This phone has seen the star at its best tonight, past it and back again, and has said so. With nothing to compare it
+ * with the console can't tell: it goes by five photos at a time, and a quick hand is there and back in less. A
+ * photograph's own check changes nothing about that, but whatever is measured by hand later has the last word.
+ */
+function seenSharp(f: Facts): boolean {
+  if (f.sharp == null || !tonight(f, f.sharp)) return false;
+  const aid = f.imaging?.focus?.aid;
+  if (aid?.ended_reason === "done" && !aid.check) return aid.since === f.sharp && aid.verdict === "no_record";
+  return f.sharp > (brokeOff(f)?.since ?? 0);
+}
+
+/**
  * The camera's focus is settled for tonight. The console counts an earlier night's as done, but the
  * camera has been out of the focuser since, or the tube has cooled. So every night begins with it,
  * until it is read, or passed over, or someone says it is still as it was, or photos have been taken.
  */
 export const focused = (f: Facts) => {
   if (!camera(f)) return true;
-  const s = step(f, "imaging_focus");
+  const s = focusStep(f);
   if (s === undefined || s.state === "skipped") return true;
   if (unfit(f) != null) return false;
-  const { focus, stack } = f.imaging ?? {};
+  const focus = f.imaging?.focus;
   const aid = focus?.aid;
   // One that broke off leaves the focuser wherever it had been turned to, so only what came after it counts.
   const broke = brokeOff(f)?.since ?? 0;
@@ -370,8 +410,10 @@ export const focused = (f: Facts) => {
   return (
     (s.state === "done" && (focus?.record?.tonight?.at ?? 0) > broke) ||
     (read && tonight(f, aid.since)) ||
+    seenSharp(f) ||
     (bestBefore(f) != null && (f.asItWas ?? 0) > broke && tonight(f, f.asItWas)) ||
-    (stack != null && stack.stacked > 0 && stack.started_at > broke && tonight(f, stack.started_at))
+    // Only the phone it was tapped on knows of that. Every other one knows of the photos.
+    photographed(f, Math.max(broke, f.now - NIGHT_S))
   );
 };
 
@@ -433,6 +475,18 @@ export const arrived = (f: Facts) => {
   if (track?.wanted) return !camera(f) || track.target?.id !== "here";
   if (outdated(f) && target.id === f.imaging?.run?.target.id) return false;
   return g?.state === "done" && g.target_id === target.id;
+};
+
+/** The bright nebula that the telescope stands beside, for the camera to be focused: M42. */
+const besideOf = (f: Facts): string | null => (arrived(f) ? besideWhich(f.session?.target) : null);
+/** It is there, or on its way. Nobody wants a photograph of that place. */
+export const aside = (f: Facts) =>
+  besideWhich(f.session?.target) != null && (moving(f) || broken(f) || besideOf(f) != null);
+
+/** It is on one, and the glow is in the way of the focus. What is being photographed is not left for that. */
+const inGlow = (f: Facts) => {
+  const at = held(f);
+  return running(f) == null && arrived(f) && besideWhich(at) == null && glows(wholeOf(f, short(at)));
 };
 
 /** The last photograph was one of a night's list, and there is another list since. */
@@ -504,7 +558,7 @@ export const photographOn = (f: Facts) => running(f) != null || planning(f) != n
 export function stageNow(f: Facts, finderAid = false): Stage {
   if (f.setup == null || f.session == null || !f.online) return "start";
   // A run that wants its focus put right opens the focus aid itself, so that is the screen to show.
-  if (running(f)) return paused(f) && !f.carriedOn && focusing(f, false) ? "focus" : "shoot";
+  if (running(f)) return asking(f) && !f.carriedOn && focusing(f, false) ? "focus" : "shoot";
   if (planning(f)) return "shoot";
   if (moving(f)) return "move";
   if (focusing(f, finderAid)) return "focus";
@@ -533,7 +587,8 @@ function nightNow(f: Facts): Stage {
   if (broken(f)) return "move";
   if (!camera(f) && arrived(f)) return "look";
   if (!gearUp(f)) return "start";
-  if (!focused(f)) return "focus";
+  // Beside a bright nebula there is nothing to do but to focus, and to go back.
+  if (!focused(f) || besideOf(f) != null) return "focus";
   if (!located(f) || !linedUp(f)) return "align";
   return arrived(f) ? "aim" : "choose";
 }
@@ -579,7 +634,7 @@ export function road(f: Facts, at: Stage): Stop[] {
   // The camera can look at the sky wherever the telescope stands. What the telescope is at by itself comes first, and so
   // does a photograph that has ended while darks are taken.
   const own = running(f) != null || planning(f) != null || moving(f);
-  const look = camera(f) && !own && beside !== "shoot" ? "aim" : beside;
+  const look = camera(f) && !own && !aside(f) && beside !== "shoot" ? "aim" : beside;
   const stops: (Omit<Stop, "state"> & { done: boolean; hidden?: boolean })[] = [
     { id: "start", to: "start", label: "Start", done: ready },
     { id: "focus", to: "focus", label: "Focus", done: focused(f) && ready, hidden: !camera(f) },
@@ -630,7 +685,7 @@ export function startView(f: Facts, readable: boolean): View {
       more: [],
     };
   const parts = gear(f);
-  const next = after(f);
+  const next = goesOn(f) ?? after(f);
   // Nobody has to wait for the mount to focus a camera.
   const needed = NEEDS[next.deed] ?? [];
   const held = parts.some((p) => (p.state === "down" || p.state === "waiting") && needed.includes(p.key));
@@ -691,36 +746,39 @@ export function focusView(f: Facts, rings: number[] = []): View {
   if (run == null && view.main?.deed === "focus.finish" && resuming(f))
     return { ...view, main: { ...view.main, label: CARRY_ON } };
   if (run == null || aid == null || aid.state === "ended") return view;
-  // With nothing on record to check against, checking again would only ask the same thing again.
-  const record = f.imaging?.focus?.record;
-  const blind = run.focus?.verdict === "no_record" || (record?.tonight == null && record?.earlier == null);
+  const { record } = f.imaging!.focus!;
   const name = runName(f, run);
-  const carryOn: Act = blind
-    ? { deed: "run.anyway", label: `Photograph ${name}` }
-    : { deed: "run.recheck", label: "Check, then photograph" };
+  const target = subject(f, run);
+  // With nothing on record to check against, or in a nebula's glow, checking again would only ask the same thing again.
+  const glow = misled(f, run);
+  const blind = glow || run.focus?.verdict === "no_record" || (record?.tonight == null && record?.earlier == null);
+  const anyway: Act = { deed: "run.anyway", label: "Photograph anyway" };
+  const carryOn: Act = !blind
+    ? { deed: "run.recheck", label: "Check, then photograph" }
+    : glow && view.tone !== "good"
+      ? anyway
+      : { ...anyway, label: `Photograph ${name}` };
   const more: Act[] = [
     ...view.more.filter((a) => a.deed === "focus.another"),
-    ...(blind ? [] : [{ deed: "run.anyway" as const, label: "Photograph anyway" }]),
+    ...(blind ? [] : [anyway]),
     { ...calledOff(run), ...(run.by !== "plan" && { label: `Cancel ${name}` }) },
   ];
-  const why = pauseWhy(run);
+  const why = asks(f, run, target, (width) => wide(f, width));
+  const wait = waits(run, target, f.now);
   if (aid.stage !== "fine" || aid.star == null)
     return {
       ...view,
       title: why.title,
-      line: join(aid.rough_frame == null ? why.line : view.line, waits(f, run)),
+      // One that is only a little too wide is found at once. Where it isn't, there is more to say than why it stopped.
+      line: view.tone === "warn" || rings.length > 1 ? join(view.line, wait) : why.line,
       tone: "warn",
       main: blind ? carryOn : undefined,
       more,
     };
   if (view.tone === "warn" || view.tone === "good") return { ...view, main: carryOn, more };
-  // All of it is one line long: a second one would move the buttons under someone's hand.
-  const wait = waits(f, run);
   // Until the focuser has been turned, why the photograph stopped is what whoever looks up wants to know.
-  if (heading(widthsOf(aid.star, f.widths)).way == null) {
-    const hand = view.tone === "busy" ? "Hold still." : "Turn the focuser.";
-    return { ...view, title: why.title, line: join(hand, wait), tone: "warn", main: carryOn, more };
-  }
+  if (heading(widthsOf(aid.star, f.widths)).way == null) return { ...view, ...why, tone: "warn", main: carryOn, more };
+  // From then on it is one line long: a second one would move the buttons under someone's hand.
   const soon = run.by === "plan" || run.alone != null || (run.pause_ends_at ?? Infinity) - f.now < 300;
   return { ...view, line: soon ? (wait ?? view.line) : view.line, main: carryOn, more };
 }
@@ -744,11 +802,13 @@ const past = (f: Facts, label: string): Act => ({
   label,
 });
 const AS_BEFORE = "Use last time's focus";
+/** The way out of the glow. */
+const besideIt = (f: Facts): Act[] => (inGlow(f) ? [{ deed: "focus.beside", label: "Focus beside it" }] : []);
 
 /** How the camera's focus stands while nobody is turning it. */
 function standing(f: Facts): View {
   const focus = f.imaging?.focus;
-  const s = step(f, "imaging_focus");
+  const s = focusStep(f);
   const now = focus?.record?.tonight;
   const before = bestBefore(f);
   const why = unfit(f);
@@ -757,7 +817,7 @@ function standing(f: Facts): View {
   // A run's own check is the run's business, and last night's focusing is history.
   const aid = focus?.aid;
   const last = aid != null && !aid.check && tonight(f, aid.since) ? aid : null;
-  const best = (b: { value: number; at: number }) => `Your best is ${wide(f, b.value)}, from ${whenKept(b.at, f.now)}.`;
+  const best = (b: { value: number; at: number }) => `Your best is ${wide(f, b.value)}, ${onNight(b.at, f.now)}.`;
 
   const broke = brokeOff(f);
   if (broke != null)
@@ -792,17 +852,19 @@ function standing(f: Facts): View {
           line: "The stars are too wide to measure. Keep turning.",
           tone: "warn",
           main: again,
-          more: [past(f, "Use it anyway")],
+          more: [past(f, "Use it anyway"), ...besideIt(f)],
         }
       : {
           title: "Too few stars to put on record",
           line: "If yours got as small as it would go, carry on. Or point at more stars and focus again.",
           tone: "plain",
           main: next(f),
-          more: [again],
+          more: [again, ...besideIt(f)],
         };
+  // Other nights were with the optics as they were then.
+  const changed: Act = { deed: "optics.changed", label: "I changed the optics" };
   if (width != null) {
-    const across = `Stars are ${wide(f, width)} across`;
+    const across = `${wide(f, width)} across`;
     if (last?.ended_reason === "stopped" && now != null)
       return {
         title: "Focusing stopped early",
@@ -813,26 +875,30 @@ function standing(f: Facts): View {
       };
     // Against tonight's own best where that was better, or else the best there has been.
     const rival = now != null && now.value < width * 0.995 ? now : before;
+    const beside = rival != null ? best(rival).replace(" px", "") : undefined;
+    const optics = rival != null && rival === before ? [changed] : [];
+    // Stars that look wide on a bright nebula do so for its glow, sooner than for anything that was changed.
+    const wider = inGlow(f) ? besideIt(f) : optics;
     const [out, soft] = [read?.verdict === "clearly_out" || why === "soft", read?.verdict === "slightly_soft"];
     if (out && s?.state !== "skipped")
       return {
         title: "Softer than before",
-        line: join(`${across}.`, rival != null ? best(rival) : undefined),
+        line: join(`${across}.`, beside),
         tone: "warn",
         main: again,
-        more: [{ deed: "focus.skip", label: "Use it anyway" }],
+        more: [{ deed: "focus.skip", label: "Use it anyway" }, ...wider],
       };
     // Nothing to compare with, and the star never grew again: only the person who turned it can say.
-    if (s?.state === "not_done" && !/good|soft/.test(read?.verdict ?? ""))
+    if (s?.state === "not_done" && !/good|soft/.test(read?.verdict ?? "") && !seenSharp(f))
       return {
-        title: across,
+        title: `Stars are ${across}`,
         line: join(
-          before != null ? best(before) : "There's no earlier night to compare with.",
-          "If they were still shrinking when you stopped, go a little further.",
+          beside ?? "There's no earlier night to compare with.",
+          "Were they still shrinking? Go a little further.",
         ),
         tone: "plain",
         main: { deed: "focus.skip", label: "Sharp enough" },
-        more: [again],
+        more: [again, ...wider],
       };
     return {
       title: soft ? "A little softer than before" : "In focus",
@@ -841,10 +907,10 @@ function standing(f: Facts): View {
           ? `${across}.`
           : width < rival.value * 0.995
             ? `${across}, your best yet.`
-            : join(`${across}.`, best(rival)),
+            : join(`${across}.`, beside),
       tone: "good",
       main: next(f),
-      more: [again],
+      more: [again, ...(soft ? wider : optics)],
     };
   }
 
@@ -854,7 +920,10 @@ function standing(f: Facts): View {
       line: join("The last check found the stars wider than before.", before != null ? best(before) : undefined),
       tone: "warn",
       main: again,
-      more: [{ deed: "focus.skip", label: "Use it anyway" }],
+      more: [
+        { deed: "focus.skip", label: "Use it anyway" },
+        ...(inGlow(f) ? besideIt(f) : before != null ? [changed] : []),
+      ],
     };
   if (s?.state === "skipped")
     return {
@@ -884,13 +953,13 @@ function standing(f: Facts): View {
     title: "Focus the camera",
     quiet: true,
     line: join(
-      why === "changed" ? "The camera or its spacers have changed, so this starts afresh." : undefined,
-      "Point at any patch of stars. It picks one and shows how wide it is while you turn the focuser.",
+      why === "changed" ? "The camera or its spacers have changed." : undefined,
+      "Any patch of stars, away from a bright nebula.",
       before != null ? best(before) : undefined,
     ),
     tone: "plain",
     main: start,
-    more: [past(f, before != null ? AS_BEFORE : "Skip")],
+    more: [past(f, before != null ? AS_BEFORE : "Skip"), ...besideIt(f)],
   };
 }
 
@@ -902,22 +971,12 @@ function turning(f: Facts, rings: number[]): View {
   const aid = focus?.aid;
   const live = aid != null && aid.state !== "ended";
   if (!live) return standing(f);
-  if (aid.field)
-    return {
-      title: "Measuring the whole picture",
-      line: "Ten seconds or so. Later nights are compared with this.",
-      tone: "busy",
-      more: [],
-    };
-  const stopIt: Act = { deed: "focus.finish", label: "Stop focusing" };
+  const look = lastLook(f);
+  if (look != null) return lastLookView(look, aid.exposure_ms, f.now);
   if (aid.stage !== "fine" || aid.star == null) {
-    if (aid.rough_frame == null)
-      return {
-        title: "Finding a star",
-        line: "Taking a first photo of the whole field.",
-        tone: "busy",
-        more: [stopIt],
-      };
+    const more: Act[] = [{ deed: "focus.finish", label: "Stop focusing" }, ...besideIt(f)];
+    const nothing = nothingYet(f, aid);
+    if (nothing != null) return { ...nothing, more };
     // A ring that size hardly minds the air.
     const { way: going, ago } = heading(rings, 0.025);
     if (going === "smaller" && ago < 5)
@@ -925,20 +984,20 @@ function turning(f: Facts, rings: number[]): View {
         title: "Keep going",
         line: "Getting smaller, still a long way out.",
         tone: "plain",
-        more: [stopIt],
+        more,
       };
     if (going === "bigger" && ago < 2)
       return {
         title: "Turn the other way",
         line: "It's getting bigger. The ring should shrink to a dot.",
         tone: "plain",
-        more: [stopIt],
+        more,
       };
     return {
       title: "Make the ring smaller",
-      line: "Turn the focuser slowly. If it grows, turn the other way.",
+      line: `${slow(f, aid) ?? "Turn the focuser slowly."} If it grows, turn the other way.`,
       tone: "plain",
-      more: [stopIt],
+      more,
     };
   }
   const star = aid.star;
@@ -946,12 +1005,20 @@ function turning(f: Facts, rings: number[]): View {
   const best = narrowest(star, shown);
   const another: Act = { deed: "focus.another", label: "Another star" };
   const done: Act = { deed: "focus.finish", label: "Done" };
+  // What is worth knowing until the star itself says which way to turn.
+  const aside = holding(f) ? slow(f, aid) : "The star will drift off: the mount isn't following.";
   // Whatever a reading brings, the buttons stay where they are: someone's eyes are on the focuser.
   // One photo without it says nothing yet: a gust or a passing cloud does that.
   if (star.lost > 1)
-    return { title: "Star lost", line: "Hold still, or pick another.", tone: "warn", main: done, more: [another] };
+    return {
+      title: "Star lost",
+      line: holding(f) ? "Hold still, or pick another." : "It drifted off: the mount isn't following.",
+      tone: "warn",
+      main: done,
+      more: [another],
+    };
   if (star.px == null || star.held < 3)
-    return { title: "Hold still", line: "Measuring the star.", tone: "busy", main: done, more: [another] };
+    return { title: "Hold still", line: aside ?? "Measuring the star.", tone: "busy", main: done, more: [another] };
   if (f.two === starOf({ since: aid.since, star }))
     return {
       title: "More than one star",
@@ -993,7 +1060,10 @@ function turning(f: Facts, rings: number[]): View {
   if (came || (going === "smaller" && ago < 7)) return say("Keep going", "Slowly, until it starts to grow again.");
   const was = best != null && (shown.at(-1) ?? 0) > best * 1.1 ? ` The best was ${px(best)}.` : "";
   if (going === "bigger" && ago < 2) return say("Turn the other way", `It's getting bigger.${was}`);
-  return say("Turn the focuser slowly", was ? `Smaller is sharper.${was}` : "Either way. Smaller is sharper.");
+  return say(
+    "Turn the focuser slowly",
+    was ? `Smaller is sharper.${was}` : (aside ?? "Either way. Smaller is sharper."),
+  );
 }
 
 /** The finder camera's own focuser: only needed when it cannot match its stars. */
@@ -1097,8 +1167,20 @@ function farOut(f: Facts, fits: Act | null, stopIt: Act): View {
   return say("Make the star smaller", "Turn the finder's focuser a little, then wait for the next picture.");
 }
 
+/** The way back to what is photographed meanwhile, for whoever only wanted to look at another step. */
+function goesOn(f: Facts): Act | null {
+  const run = running(f);
+  if (run == null && planning(f) == null) return null;
+  return { deed: "go.shoot", label: `Back to ${run != null ? subject(f, run) : "the night"}` };
+}
+
+/** What comes after the focus. Where the telescope went aside for it, that is the way back. */
 export function next(f: Facts): Act {
-  const a = after(f);
+  const meanwhile = goesOn(f);
+  if (meanwhile != null) return meanwhile;
+  const [a, beside] = [after(f), besideOf(f)];
+  // A list that goes on finds its own way.
+  if (beside != null && a.deed !== "plan.on") return { deed: "focus.back", label: `Back to ${beside}` };
   return a.deed === "focus.start" ? { deed: "go.choose", label: "Choose a target" } : a;
 }
 
@@ -1233,20 +1315,23 @@ export function moveView(f: Facts): View {
   const g = f.session?.goto;
   const target = f.session?.target;
   const swinging = swings(f);
-  const name = short(target);
+  const beside = besideWhich(target);
+  const name = beside != null ? `the place beside ${beside}` : short(target);
   const place = swinging ? "across the sky" : `to ${name || "the target"}`;
   if (g == null) return { title: "Not moving", tone: "plain", more: [] };
+  // Beside a target there is nothing to have in the middle.
+  const centring = beside != null ? `Moving ${place}` : `Centring ${name || "the target"}`;
   // After the first landing it looks at the stars and moves a little, two or three times over. That is one thing to
   // whoever is watching, so it keeps one title.
   if (g.correction > 0 && (g.state === "slewing" || g.state === "solving" || g.state === "correcting"))
-    return { title: `Centring ${name || "the target"}`, line: offBy(g), tone: "busy", more: [] };
+    return { title: centring, line: offBy(g), tone: "busy", more: [] };
   switch (g.state) {
     case "slewing":
       return { title: `Moving ${place}`, tone: "busy", more: [] };
     case "solving":
       return { title: "Checking where it landed", tone: "busy", more: [] };
     case "correcting":
-      return { title: `Centring ${name || "the target"}`, line: offBy(g), tone: "busy", more: [] };
+      return { title: centring, line: offBy(g), tone: "busy", more: [] };
     case "failed": {
       const lost = swinging ? null : astray(f, name || "the target");
       return {
@@ -1294,7 +1379,7 @@ function halted(f: Facts, reason: string | null, swinging: boolean, name: string
   const again: Act | undefined = swinging
     ? { deed: "align.swing", label: "Swing again" }
     : name
-      ? { deed: "move.again", label: `Carry on to ${name}` }
+      ? { deed: "move.again", label: besideWhich(f.session?.target) != null ? "Carry on" : `Carry on to ${name}` }
       : undefined;
   const more = swinging && !linedUp(f) ? [{ deed: "go.align" as const, label: "Go on without it" }] : [elsewhere];
   const why = reason != null && !/observer/.test(reason) ? cutShort(reason) : null;
@@ -1529,6 +1614,13 @@ export interface Part {
   words: string;
 }
 
+/** What a photograph is of, also where that is one panel of a mosaic, was framed, or has no name. */
+const subject = (f: Facts, run: ImagingRun) => capital(plainly(wholeOf(f, run.target.name)));
+/** The stars looked wide to a photograph's own check, and that was the glow of what it is of. */
+const misled = (f: Facts, run?: ImagingRun | null) => run != null && inItsGlow(run, subject(f, run));
+/** What that check has found, as far as it can be believed. */
+export const judged = (f: Facts, run: ImagingRun) => (misled(f, run) ? "unmeasurable" : run.focus?.verdict);
+
 const FOCUS: Record<string, string> = {
   good: "Sharp",
   slightly_soft: "A little soft",
@@ -1556,6 +1648,7 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
       { name: `Follow ${runName(f, run)}`, state: "now", words: "Settling" },
       { name: "Photograph", state: "ahead", words: `${span(duration_s)}, to ${clock(ends)}` },
     ];
+  const verdict = judged(f, run);
   return [
     {
       name: `Go to ${panel != null ? placeOf(panel.plan, panel.plan.items[panel.item]!) : runName(f, run)}`,
@@ -1575,8 +1668,8 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
       name: "Check the focus",
       state: state(1),
       words:
-        at > 1
-          ? (FOCUS[run.focus?.verdict ?? ""] ?? "Done")
+        at > 1 || run.state === "focus_pause"
+          ? (FOCUS[verdict ?? ""] ?? "Done")
           : at === 1
             ? run.state === "first_frame"
               ? "First photo"
@@ -1667,7 +1760,7 @@ function betweenView(f: Facts, plan: PlanView): View {
         ),
         tone: "warn",
         // The camera is not in use meanwhile, and a focuser that has slipped is one of the reasons.
-        more: [more[0]!, { deed: "plan.focus", label: "Focus" }, CHANGE],
+        more: [more[0]!, { deed: "focus.start", label: "Focus" }, CHANGE],
       };
     case "waiting":
       return {
@@ -1689,9 +1782,12 @@ function betweenView(f: Facts, plan: PlanView): View {
           tone: "busy",
           more,
         };
+      // Held up by hand, to focus or for a change, it often goes on with the very target it was at.
+      const [at, to] = [plan.current?.item ?? -1, plan.items[plan.current?.item ?? first ?? -1]];
+      if (run?.ended?.reason === "stopped" && to?.name === run.target.name)
+        return { title: `Going back to ${subject(f, run)}`, line, tone: "busy", more };
       // Asked a moment before the last photograph ended, the plan still names that one.
-      const at = plan.current?.item ?? -1;
-      const known = plan.items[at] != null && plan.items[at].name !== f.imaging?.run?.target.name;
+      const known = plan.items[at] != null && plan.items[at].name !== run?.target.name;
       const name = known ? nameOf(plan, at) : null;
       // Of a mosaic mostly the next panel comes after one, and that is no other target.
       const last = run != null ? panelOf(f, run) : null;
@@ -1843,13 +1939,10 @@ export function shootView(f: Facts): View {
   const end = run.by === "plan" ? cancel : { ...cancel, label: "End and save" };
   const ends = [end, ...listed];
   // Getting ready is a short list of its own, with where it has got to: see `lead`.
-  const ready = (title: string): View => ({
-    title,
-    quiet: true,
-    line: coolingAgain(f) ?? stay(f, run),
-    tone: "busy",
-    more: stops,
-  });
+  const ready = (title: string): View => {
+    const { line = coolingAgain(f) ?? stay(f, run), more } = unjudged(f, run);
+    return { title, quiet: true, line, tone: "busy", more: [...stops, ...more] };
+  };
   /** It photographs, or waits for a moment until the telescope is steady. */
   const under = (): View => {
     const p = progress(f, run);
@@ -1876,7 +1969,7 @@ export function shootView(f: Facts): View {
     case "focus_check":
       return ready("Checking the focus");
     case "focus_pause":
-      return f.carriedOn ? ready("Carrying on") : focusPause(f, run, cancel);
+      return f.carriedOn || !asking(f) ? ready("Carrying on") : focusPause(f, run, cancel);
     case "solving":
       return ready("Checking the aim");
     case "centring":
@@ -1935,42 +2028,20 @@ function stay(f: Facts, run: ImagingRun): string | undefined {
   return `Stay until the first photo is in, up to ${Math.max(4, Math.ceil(each / 3.125))} min.`;
 }
 
-/** Ten minutes before the run itself would give up, a list goes on with the focus as it is, also a list of one. */
-const PLAN_GOES_ON_S = 600;
-
-/** A paused run does not wait for ever, and someone at the focuser cannot know that. */
-function waits(f: Facts, run: ImagingRun): string | undefined {
-  if (run.pause_ends_at == null) return undefined;
-  const left = run.pause_ends_at - f.now;
-  const its = run.by === "plan" ? "The night" : capital(runName(f, run));
-  if (run.by !== "plan" && run.alone == null) return `${its} waits ${span(left)} more.`;
-  return left > PLAN_GOES_ON_S ? `${its} goes on in ${span(left - PLAN_GOES_ON_S)}.` : undefined;
-}
-
-/** Why a run stopped to ask about focus. */
-function pauseWhy(run: ImagingRun): { title: string; line: string } {
-  switch (run.focus?.verdict) {
-    case "clearly_out":
-    case "slightly_soft":
-      return { title: "The stars have gone soft", line: "Put it right, or photograph as it is." };
-    case "unmeasurable":
-      return {
-        title: "Too few stars to judge the focus",
-        line: "If it was sharp before, go ahead.",
-      };
-    default:
-      return { title: "Focus not measured yet", line: "If the camera is sharp, go ahead. If not, turn the focuser." };
-  }
+/** It goes on by itself although nobody knows how sharp it is, and whoever wants to know can still see to that. */
+function unjudged(f: Facts, run: ImagingRun): { line?: string; more: Act[] } {
+  const why = f.goesOn?.why;
+  if (why == null) return { more: [] };
+  return { line: whyItGoesOn(why, subject(f, run)), more: [{ deed: "focus.start", label: "Focus again" }] };
 }
 
 function focusPause(f: Facts, run: ImagingRun, cancel: Act): View {
-  const { title, line } = pauseWhy(run);
+  const target = subject(f, run);
   const refocus: Act = { deed: "focus.start", label: "Refocus" };
   const anyway: Act = { deed: "run.anyway", label: "Photograph anyway" };
-  const sure = run.focus?.verdict === "unmeasurable";
+  const sure = judged(f, run) === "unmeasurable";
   return {
-    title,
-    line: join(line, waits(f, run)),
+    ...asks(f, run, target, (width) => wide(f, width)),
     tone: "warn",
     main: sure ? anyway : refocus,
     more: [sure ? refocus : anyway, cancel],

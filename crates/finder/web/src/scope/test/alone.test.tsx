@@ -298,6 +298,31 @@ describe("a list of one", () => {
     await waitFor(() => expect(headline()).toBe("Moving to M42"));
   });
 
+  it("leaves the camera warm at its end, so the next one cools it again first", async () => {
+    const { at, end, orders, photos } = await begin();
+    const its = at.now.imaging["settings"] as Body;
+    Object.assign(its, { cooler_on: true, set_temp_c: -10 });
+    await look();
+    await later(300);
+    await then("puts itself away");
+    await tap("Photograph M42");
+    await waitFor(() => expect(headline()).toBe("Moving to M42"));
+    await photos(40);
+    end("done", true);
+    await look();
+    await waitFor(() => expect(headline()).toBe("M42 is done"));
+    at.told.length = 0;
+    at.answer["PUT /api/imaging/settings"] = () => {
+      Object.assign(its, JSON.parse(/\{.*/.exec(at.told.at(-1)!)![0]));
+      return at.now.imaging;
+    };
+    await tap("Shoot again");
+    await tap("Photograph M42");
+    await waitFor(() =>
+      expect(orders()).toEqual(['PUT /api/imaging/settings {"cooler_on":true,"set_temp_c":-10}', LIST, START]),
+    );
+  });
+
   it("is stopped on its way to be put away where something else is asked for", async () => {
     const { at, kept, orders, end } = await going(40);
     at.now.session["goto"] = { state: "slewing", target_id: null, correction: 0 };

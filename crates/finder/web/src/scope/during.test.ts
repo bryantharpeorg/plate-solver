@@ -178,7 +178,7 @@ describe("what is wrong while it photographs", () => {
 
   it("ends no night for it: on a list it goes on afterwards", () => {
     const list: Change = (f) => void (f.imaging!.run!.by = "plan");
-    expect(said(list, recently("ssssssssssss"))[1]).toBe("Focus again plan.focus");
+    expect(said(list, recently("ssssssssssss"))[1]).toBe("Focus again focus.start");
     expect(said(list, recently("ffffffffffff"))[1]).toBe("Change plan.change");
   });
 

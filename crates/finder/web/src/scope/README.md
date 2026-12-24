@@ -28,6 +28,10 @@ and offers one button for it.
 | `viewfinder.ts`, `framing.ts` | What the camera sees, before a photograph: which of its photos that is, what is said of it, and which place in the sky a finger on it means.                             |
 | `aiming.ts`                   | The camera has one owner here: whoever needs it waits for the photo that is on its way. Also the viewfinder's own photos, and what the telescope does about them.        |
 | `pushed.ts`                   | What is said of a telescope that somebody has pushed by hand, or that follows no more.                                                                                   |
+| `faint.ts`, `lastlook.ts`     | How long each photo takes while the camera is focused, and the last look over the whole field that ends it.                                                              |
+| `glow.ts`, `pause.ts`         | Focusing beside a nebula that is too bright for it, and what to tell a photograph that can't check its own focus.                                                        |
+| `refocus.ts`                  | Carries out what those four decide. Some of it only on the phone that began the focusing or the photograph.                                                              |
+| `photographed.ts`             | Whether anything was photographed tonight, on any phone. Then nobody is asked for the focus once more.                                                                   |
 | `darks.ts`                    | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
 | `recording.ts`                | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
 | `width.ts`                    | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |

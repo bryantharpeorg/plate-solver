@@ -143,6 +143,9 @@ describe("a night's list that is changed on the way", () => {
     await tap("Change the list");
     await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/));
     expect(at.told).toEqual([STOP]);
+    // Nobody has ended the night, and how far it has got is on the list.
+    await later(300);
+    expect(document.querySelector(".away button")).toBeNull();
     // It has half an hour of its two.
     expect(row(/^Orion Nebula/).textContent).toMatch(/, 1 h 30 min$/);
     await tap("Carry on with the night");
@@ -227,6 +230,59 @@ describe("a night's list that waits for the clouds", () => {
     await waitFor(() => expect(at.told.at(-1)).toBe(ON));
     await waitFor(() => expect(headline()).toMatch(/^Going on to /));
   });
+
+  // Its stars have gone soft since it began, and the page says so.
+  const soft = (n: Recorded) => {
+    Object.assign(n.imaging["run"] as Body, { focus: { verdict: "good", reading: 3, unit: "px" } });
+    Object.assign(n.imaging["focus"] as Body, { arcsec_per_px: 1 });
+    Object.assign(n.imaging["stack"] as Body, { focus_median_arcsec: 6 });
+  };
+  it.each([
+    ["under the picture", ""],
+    ["on the step Focus", "#focus"],
+  ])("stays on its target for that, asked for %s, although a list lets go of it at its end", async (_, hash) => {
+    const { at } = await under(soft, hash);
+    at.answer["POST /api/track"] = () => {
+      at.now.session["track"] = { wanted: true, state: "tracking", target: at.now.session["target"] };
+      return at.now.session;
+    };
+    const small = () => document.querySelector<HTMLElement>(".others")!;
+    await press(within(small()).getByRole("button", { name: "Focus again" }));
+    // The question's own button says the same as the one that has asked it.
+    const asked = document.querySelector<HTMLElement>(".over")!;
+    expect(asked.textContent).toContain("is kept. After that the night goes on.");
+    await press(within(asked).getByRole("button", { name: "Focus again" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}'));
+    expect(at.told).toEqual([STOP, 'POST /api/track {"on":true}', 'POST /api/imaging/focus {"star":true}']);
+  });
+
+  it("shows the step Focus the way back to itself, and there its last photo until the next is in", async () => {
+    const frame = (id: number, state: string) => ({
+      id,
+      state,
+      purpose: "sub",
+      exposure_ms: 20_000,
+      width: 1236,
+      height: 822,
+      start: T + id,
+      requested_at: T + id,
+      ...(state === "saved" && { preview: `/api/imaging/frames/${id}/preview.jpg` }),
+    });
+    const { at } = await under((n) => {
+      n.imaging["frame"] = frame(1, "saved");
+      // None of them is good enough yet.
+      n.imaging["stack"] = null;
+    }, "#focus");
+    const photos = () => screen.queryAllByRole("img", { name: "The camera's last photo" }).length;
+    expect(photos()).toBe(1);
+    await passes(at, 5, (n) => (n.imaging["frame"] = frame(2, "exposing")));
+    expect(photos()).toBe(1);
+    // It stays there just as well, once the one has faded into the other.
+    await tap("Back to M42");
+    expect(photos()).toBeGreaterThan(0);
+    await waitFor(() => expect(photos()).toBe(1));
+    expect(at.told).toEqual([]);
+  });
 });
 
 describe("the telescope at the end of a night's list", () => {
@@ -286,6 +342,20 @@ describe("the camera's cold on a night's list", () => {
 });
 
 describe("the picture between two targets of a night's list", () => {
+  it("is of the very one it goes back to, where that was only held up", async () => {
+    const { at, kept } = await under();
+    await passes(at, 20, (n) => {
+      const { run, stack } = n.imaging as { run: Body; stack: Body };
+      const ended = { reason: "stopped", at: T + 10, message: "Stopped", saved: true, track_on: true };
+      Object.assign(run, { state: "ended", ended });
+      stack["state"] = "ended";
+      Object.assign((kept.plan["items"] as Body[])[0]!, SAVED);
+      Object.assign(kept.plan, { current: null });
+    });
+    await waitFor(() => expect(headline()).toBe("Going back to M42"));
+    expect(screen.getByText("Orion Nebula, M42, so far")).toBeTruthy();
+  });
+
   it("is the one just finished, by its own name, until the next one's first photo", async () => {
     const { at, kept } = await under();
     const M42 = () => screen.queryByRole("img", { name: "M42, just finished" });

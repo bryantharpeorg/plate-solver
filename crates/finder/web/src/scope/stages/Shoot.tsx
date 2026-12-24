@@ -6,13 +6,13 @@ import type { Night } from "../console";
 import { asTaken } from "../darks";
 import { exactly, itself } from "../framing";
 import {
+  asking,
   cutAt,
   inTheChat,
   lastPhoto,
   lead,
   moving,
   panelOf,
-  paused,
   planning,
   planOver,
   progress,
@@ -101,7 +101,10 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   const sight = target != null ? choiceOf(n) : null;
   const hill = sight != null && site != null ? hillOf(sight, site, n.now) : null;
   const frame = frameOf(n);
-  const shot = run != null && mine ? lastPhoto(n)?.preview : undefined;
+  // While the next photo is on its way, the last one that has come in stays.
+  const { on } = n.photos;
+  const latest = lastPhoto(n)?.preview ?? (on != null && on.began >= (run?.started_at ?? 0) ? on.src : undefined);
+  const shot = run != null && mine ? latest : undefined;
   const floor = (box: Box) => (hill != null ? hill.edge(box.w / 2, box) : 0);
   // Of the one that a power cut has ended nobody knows any more for how long it was to be. So the button says for how
   // long the next one is.
@@ -137,8 +140,9 @@ export function shootSlots(n: Night, ui: Ui): Slots {
     return withPanels(n, ui, growing(n, ui, waiting));
   return withPanels(n, ui, {
     scene: waiting.scene,
-    sheet: over != null ? roomFor(over, n.now) : ready ? leadRoom(view) : "low",
-    turn: running(n) != null && !paused(n) ? "scope" : "you",
+    // What it asks about the focus stands where the steps were and will be again, so the picture stays as it is.
+    sheet: over != null ? roomFor(over, n.now) : ready ? leadRoom(view) : asking(n) ? "pair" : "low",
+    turn: running(n) != null && !asking(n) ? "scope" : "you",
     loud: stirring(n),
     view,
     onMain:
@@ -167,13 +171,14 @@ export function shootSlots(n: Night, ui: Ui): Slots {
 }
 
 /** The picture that a night's list has just finished, while it goes on to the next. */
-const staying = ({ url, name, run }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
+const staying = ({ url, name, run, held }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
   const kept = run != null && getShots().has(run);
+  const words = held ? "so far" : "just finished";
   return {
     scene: "photo",
-    picture: (box) => <Photo src={url} alt={`${name}, just finished`} place={cover(box, { turn: true })} />,
+    picture: (box) => <Photo src={url} alt={`${name}, ${words}`} place={cover(box, { turn: true })} />,
     onPicture: kept ? () => lookCloser(name, run) : undefined,
-    caption: <span>{`${named(name)}, just finished${kept ? `. ${TAP}` : ""}`}</span>,
+    caption: <span>{`${named(name)}, ${words}${kept ? `. ${TAP}` : ""}`}</span>,
     edge: flat,
     marks: undefined,
   };
@@ -187,9 +192,12 @@ const SHEETS = [
   [undefined, 128],
   ["tall", Infinity],
 ] as const;
-/** The steps up to the first photo, with a line over them or without, and with small buttons under them or without. */
+/**
+ * The steps up to the first photo, with a line over them or without, and with small buttons under them or without. The
+ * first of what it offers is the wide one.
+ */
 const leadRoom = ({ line, more }: View) =>
-  (["rows", "pair", undefined] as const)[Number(line != null) + Number(more.length > 0)];
+  (["rows", "pair", undefined] as const)[Number(line != null) + Number(more.length > 1)];
 /** How far the sheet has to come up for the whole of a night's list. */
 const roomFor = (plan: PlanView, now: number) => {
   // One target by itself has no row: all of it is said above.

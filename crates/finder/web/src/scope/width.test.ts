@@ -36,8 +36,8 @@ function told(widths: Widths, own = widths.length) {
     online: true,
     now: 0,
     setup: { steps: [] },
-    session: { session_kind: "imaging" },
-    imaging: { focus: { aid: { state: "running", stage: "fine", star, rough_frame: 1, since: 1 } } },
+    session: { session_kind: "imaging", track: { wanted: true, state: "tracking" } },
+    imaging: { focus: { aid: { state: "running", stage: "fine", star, rough_frame: 1, since: 1, exposure_ms: 1000 } } },
     widths: own > 0 ? widths.slice(-own) : [],
   } as unknown as Facts);
   return `${title}: ${line}`;

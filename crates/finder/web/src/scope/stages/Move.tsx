@@ -1,6 +1,7 @@
 // On the way. The real sky with the tube's path across it, how far is left, and Stop.
 import type { Night } from "../console";
 import { exactly, framed } from "../framing";
+import { besideWhich } from "../glow";
 import { IN_CHAT, inTheChat, moveView, moving, stirring, toGo, tube, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
@@ -10,6 +11,8 @@ import { project, type Area, type Look } from "../sky/map";
 import { degrees, join, span } from "../words";
 
 interface Course {
+  /** The target that it leads to, by the console's name for it. */
+  of?: string;
   from: { alt: number; az: number };
   to: { alt: number; az: number };
   /** When and how far out it was first seen, to say how long is left. */
@@ -23,17 +26,18 @@ let course: Course | null = null;
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
 
 /** The move under way, from where it was first seen to where it is going. */
-function follow(n: Night): Course | null {
-  const to = n.session?.goto?.destination;
+export function follow(n: Night): Course | null {
+  const { destination: to, target_id: of } = n.session?.goto ?? {};
   const at = tube(n);
   if (to == null || at == null) return moving(n) ? course : null;
   if (course != null && !moving(n)) course.stood = true;
   const same =
     course != null &&
+    course.of === of &&
     !(course.stood && moving(n)) &&
     Math.abs(turn(course.to.az, to.az_deg)) < 1.5 &&
     Math.abs(course.to.alt - to.alt_deg) < 1.5;
-  if (!same) course = { from: at, to: { alt: to.alt_deg, az: to.az_deg }, since: n.now, far: toGo(n)! };
+  if (!same) course = { of, from: at, to: { alt: to.alt_deg, az: to.az_deg }, since: n.now, far: toGo(n)! };
   return course;
 }
 
@@ -83,8 +87,9 @@ export function moveSlots(n: Night): Slots {
   const lookIn = (box: Box) => lookFor(c ?? { from: here, to: here }, box);
   // On its way to rest, or swinging across the sky, it is going nowhere that has a name. A bare spot has none either.
   const target = n.session?.goto?.target_id != null ? n.session.target : null;
+  const beside = besideWhich(target);
   const whole = target != null ? wholeOf(n, exactly(target)) : "";
-  const name = framed(whole) == null ? whole : "";
+  const name = beside != null ? `Beside ${beside}` : framed(whole) == null ? whole : "";
   return {
     scene: "sky",
     turn: going ? "scope" : "you",

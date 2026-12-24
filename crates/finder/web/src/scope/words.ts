@@ -132,14 +132,26 @@ function evening(unix: number): Date {
 /** Whether two moments belong to the same night. */
 export const sameNight = (one: number, other: number) => evening(one).getTime() === evening(other).getTime();
 
+const nightsAgo = (from: number, now: number) =>
+  Math.round((evening(now).getTime() - evening(from).getTime()) / 86_400_000);
+
 /** The night something was kept from, as a person would say it: "earlier tonight", "last night", "Saturday", "2 Dec". */
 export function whenKept(from: number | null | undefined, now: number): string {
   if (from == null) return "an earlier night";
-  const day = evening(from);
-  const nights = Math.round((evening(now).getTime() - day.getTime()) / 86_400_000);
+  const nights = nightsAgo(from, now);
   if (nights < 1) return "earlier tonight";
   if (nights === 1) return "last night";
-  return day.toLocaleDateString(LOCALE, nights < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+  const how = nights < 7 ? { weekday: "long" as const } : { day: "numeric" as const, month: "short" as const };
+  return evening(from).toLocaleDateString(LOCALE, how);
+}
+
+/** The night something happened in: "earlier tonight", "last night", "on Saturday", "on 12 November". */
+export function onNight(at: number, now: number): string {
+  const nights = nightsAgo(at, now);
+  if (nights < 7) return nights < 2 ? whenKept(at, now) : `on ${whenKept(at, now)}`;
+  // Without its year, a day of last winter would be taken for one of this.
+  const year = nights > 300 ? { year: "numeric" as const } : {};
+  return `on ${evening(at).toLocaleDateString(LOCALE, { day: "numeric", month: "long", ...year })}`;
 }
 
 /** A few sentences, of those that there are. */

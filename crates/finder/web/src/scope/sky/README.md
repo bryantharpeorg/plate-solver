@@ -20,6 +20,8 @@ The choice of targets, their names, the two ranks (`look` and `shoot`) and the n
 written by hand. The ranks are a judgement, not a measurement. `shoot` already allows for how a
 thing fills a frame of 46 by 31 arcminutes, and `tonight.ts` makes up for a camera with another.
 The console does not know every name used here, such as the Heart Nebula, so always send it the id.
+`GLOWING` is written by hand too: the few with a middle so bright that the camera is better
+focused beside them.
 
 The rest comes from `crates/finder/data/openngc.csv` by script: the id, which is always what
 the console itself calls the object, then its kind, place, size, position angle and

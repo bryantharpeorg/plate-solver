@@ -331,13 +331,14 @@ figure {
 .layer > .touch:focus-visible {
   outline-offset: -6px;
 }
-.edge {
+.paper {
   fill: var(--sheet);
+  transition: fill 1.2s;
+}
+.edge {
   stroke: var(--cut);
   stroke-width: 1.5;
-  transition:
-    d 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
-    fill 1.2s;
+  transition: d 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .drawn {
   animation: appear 0.25s 0.12s ease-out backwards;
@@ -1335,7 +1336,7 @@ figure {
 .tune :is(.step, .quiet) {
   background: var(--sheet);
 }
-.tune .step b {
+.tune .step :is(b, .exact) {
   white-space: nowrap;
 }
 /* A mosaic's panels are changed on a page of their own. The way there takes what is left of the second line. */
@@ -1345,7 +1346,7 @@ figure {
 .tune:has(> :nth-child(3)) > :is(:first-child, :nth-child(3)) {
   flex: 1 1 auto;
 }
-.tune:has(> :nth-child(3)) > .step b {
+.tune:has(> :nth-child(3)) > .step :is(b, .exact) {
   flex: 1;
 }
 .list .rows {
@@ -2294,6 +2295,7 @@ input.exact {
     gap: 6px;
   }
   .others .quiet {
+    min-width: 44px;
     padding: 0 6px;
     font-size: var(--note);
   }

@@ -157,6 +157,18 @@ describe("a night of several targets", () => {
     await waitFor(() => expect(at.told.at(-1)).toBe("POST /api/imaging/plan/start"));
   });
 
+  it("goes on where a photograph on it can't check its focus, without a word from anybody", async () => {
+    const { at, kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
+    await tap("Plan 2 targets");
+    await waitFor(() => expect(kept.plan).not.toBeNull());
+    await tap("Start the night");
+    await waitFor(() => expect(button("End the night")).toBeTruthy());
+    const run = night("runFocusPause").imaging["run"] as Body;
+    const few = { verdict: "unmeasurable", unit: "px" };
+    at.now.imaging["run"] = { ...run, by: "plan", started_at: T, pause_ends_at: T + 880, focus: few, message: "" };
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/run/continue {"anyway":true}'));
+  });
+
   it("gives one of them longer without another word about the others", async () => {
     const { kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
     await tap("Plan 2 targets");
