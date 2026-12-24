@@ -1,7 +1,7 @@
 // What the pages of the telescope's parts have in common: how the part is, in one line that says what to do about it,
 // and what can be done with it.
 import type { ReactNode } from "react";
-import { useNight } from "../console";
+import { known, useNight } from "../console";
 import { lineOf, type Gear, type Part as Which } from "../gear";
 import { Icon, Mark } from "../look/icons";
 import { open } from "../ui";
@@ -22,7 +22,7 @@ export function Part(p: { part: Which; now?: string | null; children?: ReactNode
     <>
       <h2>{NAMES[part]}</h2>
       <Said>
-        <p>{now ?? lineOf(n, part)}</p>
+        <p>{now ?? (known(n) ? lineOf(n, part) : "This phone can't reach it now. It keeps trying.")}</p>
       </Said>
       <div className="settings">{children}</div>
       {foot}

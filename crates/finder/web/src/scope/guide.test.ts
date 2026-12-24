@@ -207,6 +207,8 @@ describe("align", () => {
   it("offers the swing only while it would help", () => {
     expect(swing(facts("focused")).map((a) => a.deed)).toEqual(["align.swing"]);
     expect(swing(facts("swung"))).toEqual([]);
+    // It would leave what is being photographed, and that would be the end of it.
+    expect(swing(facts("runStacking"))).toEqual([]);
   });
 });
 

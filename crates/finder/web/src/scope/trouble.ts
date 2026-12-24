@@ -8,11 +8,13 @@ import {
   gone,
   LOW,
   NO_STARS_S,
+  pushed,
   room,
   runsOn,
   starless,
   sunlight,
   unpowered,
+  unsure,
   type Part,
 } from "./gear";
 import { camera, planOver, running, type Facts } from "./guide";
@@ -80,7 +82,7 @@ function gear(f: Facts): Trouble[] {
       mark: down("The 12 V may be off"),
       told: /12 V/,
     });
-  else lost("mount", "mount", "The mount doesn't answer", "mount", "Mount: not answering", /mount/i);
+  else if (!pushed(f)) lost("mount", "mount", "The mount doesn't answer", "mount", "Mount: not answering", /mount/i);
   if (camera(f))
     lost("camera", "imaging_camera", "The camera doesn't answer", "camera", "Camera: not answering", /camera/i);
   lost("finder", "finder_camera", "No pictures from the finder", "finder", "Finder camera: no pictures", /finder/i);
@@ -138,11 +140,13 @@ export function listened(before: Heard, f: Facts): Heard {
   // Until everything has answered nobody can tell what is over.
   if (f.session == null || f.status == null || f.imaging == null) return before;
   const on = new Set(troubles(f, before).map((t) => t.id));
+  // On a page that has just been opened again nothing counts as gone for a while. What was heard before stays heard.
+  const early = unsure(f);
   const fresh = (then: number) => (Math.abs(f.now - then) < NOTED_S ? then : f.now);
   const off = Object.fromEntries(
     Object.entries(before.off)
       .map(([id, last]) => [id, on.has(id) ? fresh(last) : last] as const)
-      .filter(([, last]) => Math.abs(f.now - last) < OVER_S + NOTED_S),
+      .filter(([, last]) => Math.abs(f.now - last) < (early ? NIGHT_S : OVER_S + NOTED_S)),
   );
   const next = { mains: runsOn(f)?.mains ? fresh(before.mains) : before.mains, off };
   return JSON.stringify(next) === JSON.stringify(before) ? before : next;

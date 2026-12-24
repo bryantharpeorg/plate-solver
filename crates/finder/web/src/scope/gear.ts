@@ -78,8 +78,11 @@ const HAD: Record<string, RegExp> = {
 export const gone = (f: Facts, key: string) =>
   !homeless(f) && down(f, key) && (HAD[key]?.test(row(f, key)!.words) ?? true) && since(f, key, GONE_S);
 
+/** One of them has been silent for so short a time that nobody can tell yet whether it is gone. */
+export const unsure = (f: Facts) => Object.values(f.missed ?? {}).some((since) => f.now - since <= GONE_S);
+
 /** Tonight somebody pushes the telescope by hand. The console forgets that as soon as a mount answers. */
-const pushed = (f: Facts) => step(f, "first_solve")?.note === "Push-to only";
+export const pushed = (f: Facts) => step(f, "first_solve")?.note === "Push-to only";
 /** The way on for a night without its motors. */
 export const byHandTonight = (f: Facts, after = WITHOUT_S): Act[] =>
   !silent(f) && !pushed(f) && down(f, "mount") && since(f, "mount", after)
@@ -165,7 +168,7 @@ export function runsOn(f: Facts): { mains: boolean; left: number | null } | null
 /** A battery with no more than this left, in percent, will not last. */
 export const LOW = 20;
 /** It gets too little power now, not at some time since it was switched on. */
-const starved = (f: Facts) => /^low voltage now/i.test(row(f, "power")?.words ?? "");
+const starved = (f: Facts) => /^low voltage\b.* now\b/i.test(row(f, "power")?.words ?? "");
 
 // ---------------------------------------------------------------- the rows
 
@@ -185,7 +188,9 @@ const HANDS = {
   computer: "Is it switched on? It keeps trying.",
   mount: "Check its power and its cable.",
   newMount: "Give it its 12 V first, then plug in the USB cable.",
-  camera: "Check its cable.",
+  finder: "Check its cable.",
+  // Whether a cable came off, or it was switched on after the computer and is not looked for any more, nobody can tell.
+  camera: "Check its cable. If it stays away, start the telescope's computer again.",
   newCamera: "Give it its power first, then start the telescope's computer again.",
 };
 
@@ -277,7 +282,7 @@ function sayMount(f: Facts, r: Row): Said {
 function sayFinder(f: Facts, r: Row): Said {
   const name = "Finder camera";
   if (r.state === "down")
-    return { name, state: "down", words: "No pictures", title: "No pictures from the finder", help: HANDS.camera };
+    return { name, state: "down", words: "No pictures", title: "No pictures from the finder", help: HANDS.finder };
   if (byHand(f).length > 0) return { name, state: "look", words: "Set by hand" };
   if (recording(f)) return { name, state: "up", words: "Recording" };
   const stars = f.session?.node?.stars;
@@ -441,7 +446,7 @@ const LINES: Record<Part, (f: Facts) => string> = {
   },
   finder(f) {
     const it = row(f, "finder_camera");
-    if (it?.state === "down") return `No pictures. ${HANDS.camera}`;
+    if (it?.state === "down") return `No pictures. ${HANDS.finder}`;
     if (it?.words.includes("outside its range")) return "It is set by hand to what this camera can't do.";
     if (/outside the range/.test(row(f, "star_database")?.words ?? ""))
       return "Its list of stars is for another lens, so it can't match any.";
@@ -464,7 +469,9 @@ const LINES: Record<Part, (f: Facts) => string> = {
     const tonight = f.imaging?.focus?.record?.tonight;
     const wide = tonight != null ? inPixels(f, tonight.value) : null;
     const since = tonight != null && `In focus since ${clock(tonight.at)}${wide != null ? `, ${px(wide)}` : ""}.`;
-    return join(it != null && `${it.words}.`, since || (!focused(f) && "Not focused tonight."));
+    // The best of tonight says nothing of now, once it was judged to be out or the focusing was given up.
+    const out = tonight != null ? "Not in focus." : "Not focused tonight.";
+    return join(it != null && `${it.words}.`, focused(f) ? since : out);
   },
 };
 /** How a part is, in one line, and what to do about it. */
@@ -500,9 +507,9 @@ const FELL: [reason: RegExp, words: string][] = [
   [/cannot send raw frames/, "the telescope's computer is too old a version for it"],
 ];
 
-/** A mount that answers can be told to swing across the sky. */
+/** A mount that answers can be told to swing across the sky, though not away from what is being photographed. */
 export const swinging = (f: Facts) =>
-  f.session?.mount?.connected === true && step(f, "improve_goto") !== undefined && located(f);
+  f.session?.mount?.connected === true && step(f, "improve_goto") !== undefined && located(f) && !engaged(f);
 
 /** Which program it is, for whoever asks for help. */
 export const version = (f: Facts): string | null =>

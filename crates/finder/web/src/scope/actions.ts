@@ -300,13 +300,16 @@ async function startOver() {
   const { track } = getNight().session ?? {};
   if (track != null && track.state !== "off") await change(() => postTrack(false), session);
   for (const way of ["up", "right"] as const) await order(() => postNudge(way, "coarse", "mount"));
+  // The last step is still being made when it is answered.
+  await still();
   await change(
     () => resetModel("night"),
     () => ({ session: { ...getNight().session!, model: undefined }, slips: { n: 0, on: true } }),
   );
   set({ note: "It is finding itself again." });
   for (const until = performance.now() + AGAIN_MS; performance.now() < until; await nap(250))
-    if (getNight().session?.model != null) return;
+    // What it knows of how the mount is built stays, so there is a model all the same.
+    if ((getNight().session?.model?.syncs ?? 0) > 0) return;
   refuse("It can't see the stars. It finds itself again as soon as it does");
 }
 const nap = (ms: number) => new Promise((then) => setTimeout(then, ms));

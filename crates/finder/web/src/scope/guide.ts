@@ -1064,10 +1064,12 @@ export function alignView(f: Facts): View {
   };
 }
 
-/** One optional swing across the sky, which teaches the console how the base leans. */
+/** One optional swing across the sky, which teaches the console how the base leans. It would end what is photographed. */
 export function swing(f: Facts): Act[] {
   const s = step(f, "improve_goto");
-  return s !== undefined && !settled(s) && located(f) ? [{ deed: "align.swing", label: "Sharpen GoTo" }] : [];
+  return s !== undefined && !settled(s) && located(f) && !engaged(f)
+    ? [{ deed: "align.swing", label: "Sharpen GoTo" }]
+    : [];
 }
 
 // ---------------------------------------------------------------- moving

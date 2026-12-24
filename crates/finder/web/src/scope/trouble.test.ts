@@ -70,6 +70,16 @@ describe("what goes wrong", () => {
     expect(words(row("finder_camera", "down", "No frame yet · check its cable"))).toEqual([]);
   });
 
+  it("is not a mount on a night that somebody pushes the telescope by hand", () => {
+    const byHand: Change = (f) =>
+      void Object.assign(
+        f.setup!.steps.find((s) => s.id === "first_solve")!,
+        { note: "Push-to only" },
+      );
+    expect(words(GONE.mount, byHand)).toEqual([]);
+    expect(words(GONE.finder, byHand)).toEqual(["No pictures from the finder"]);
+  });
+
   it("is said once where it has one cause", () => {
     const gone = ["mount", "finder", "camera"] as const;
     const everything = [
@@ -161,6 +171,21 @@ describe("what was heard", () => {
     expect(speaks(later(f, 3640), heard, "")).toBeNull();
     heard = listened(heard, later(well, 3700));
     expect(speaks(later(f, 3710), heard, "")!.words).toBe("The mount doesn't answer");
+  });
+
+  it("stays heard on a page that was closed for a while, and needs a moment to see that it is still so", () => {
+    const f = ill();
+    const heard = hear(UNHEARD, speaks(f, UNHEARD, "")!, f.now);
+    // Opened again after ten minutes, it has seen the mount silent for no time at all.
+    const again = later({ ...f, missed: { mount: f.now + 600 } }, 600);
+    expect(speaks(again, listened(heard, again), "")).toBeNull();
+    const [soon, sure] = [later(again, 15), later(again, 25)];
+    const kept = listened(listened(heard, again), soon);
+    expect(speaks(sure, kept, "")).toBeNull();
+    expect(stillSo(sure, kept)).toEqual({ state: "down", words: "Mount: not answering" });
+    // The next night it is news.
+    const next = later({ ...f, missed: { mount: f.now + 80_000 } }, 80_000);
+    expect(speaks(later(next, 25), listened(heard, next), "")!.words).toBe("The mount doesn't answer");
   });
 
   it("is kept as it is while nobody knows how things are", () => {
