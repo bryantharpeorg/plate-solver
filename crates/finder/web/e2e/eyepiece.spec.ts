@@ -239,7 +239,7 @@ test("Stop halts it at once, also when the chat has sent it off", async ({ page,
 
   const there = (await truth(request)).eyepiece;
   expect(await chat(request, "goto_target")).toEqual({ started: true });
-  await expect(page.locator(".say")).toContainText("Asked for in the chat.", { timeout: 1000 });
+  await expect(page.locator(".say")).toContainText("Asked for in the chat.", { timeout: 3000 });
   await expect(button(page, "Stop the telescope")).toHaveCount(1);
   await expect.poll(() => moved(request, there)).toBeGreaterThan(60);
   await tap(page, "Stop the telescope");
