@@ -19,6 +19,7 @@ import {
   useDoing,
 } from "../actions";
 import { getNight, type Night } from "../console";
+import { asFramed, plainly } from "../framing";
 import { focused } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
@@ -54,7 +55,7 @@ import {
 } from "../several";
 import { tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
-import { count, span } from "../words";
+import { capital, count, span } from "../words";
 import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
 import { squareOf } from "./Mosaic";
 
@@ -82,7 +83,7 @@ export function sharedOut(n: Night, ui: Ui, at: NonNullable<ReturnType<typeof te
   const goesOn = leftOver(n);
   const wants = windows(listed(n), n, at, from).map((w): Want => ({ ...w, goesOn }));
   const turns = share(wants, from);
-  const items = asking(turns, ui.keep);
+  const items = asking(turns, ui.keep, (id) => asFramed(ui.framings, id, n.now));
   // What the console expects is what will happen. By day it counts from this minute, and of what another night left it
   // still says what that night had time for: then the page's own sums stand in.
   const counts = plan?.state === "ready" || (plan?.night?.end ?? 0) > n.now;
@@ -148,12 +149,13 @@ export function nightSlots(n: Night, ui: Ui): Slots {
         <Portrait sight={sight} box={box} floor={highest(edge, box)} />
       ),
     onPicture: photo?.open,
-    caption: <span>{sight == null ? "" : `${picked.id}. ${photo?.words ?? "Star chart"}`}</span>,
+    caption: <span>{sight == null ? "" : `${capital(plainly(picked.id))}. ${photo?.words ?? "Star chart"}`}</span>,
     edge,
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (
       <>
-        {ui.several != null && places(list) <= MOST_PANELS && <Telling items={items} />}
+        {/* It is told anew once the photograph is over that the console takes no list for. */}
+        {ui.several != null && places(list) <= MOST_PANELS && <Telling key={n.alone?.state} items={items} />}
         <div className="list">
           {shown.map((t, i) => (
             <Slot
@@ -235,6 +237,7 @@ function Slot({
     if (sight == null) meet(target);
   }, [sight == null, target]);
   const named = sight != null && sight.name !== "" && sight.name !== target;
+  const name = capital(plainly(t.id));
   const until = want?.until ?? 0;
   const [less, more] = [stepped(t, false, until), stepped(t, true, until)];
   const now =
@@ -251,8 +254,8 @@ function Slot({
     <div className="turn" data-on={here || undefined}>
       <button className="row" aria-current={here || undefined} onClick={() => setUi({ picked: t.id })}>
         {sight != null ? <Thumb sight={sight} size={52} /> : <span className="thumb" />}
-        <b>{named ? sight.name : t.id}</b>
-        <i>{named ? t.id : ""}</i>
+        <b>{named ? sight.name : name}</b>
+        <i>{named ? name : ""}</i>
         <span className="when">
           {t.start != null
             ? `${between(t.start, t.end!)}, ${t.grid != null ? panelsOf(t) : lasting(t)}`
@@ -265,8 +268,8 @@ function Slot({
         <div className="tune">
           <Step
             now={t.grid != null ? `${now} each` : now}
-            less={`Less time for ${t.id}`}
-            more={`More time for ${t.id}`}
+            less={`Less time for ${plainly(t.id)}`}
+            more={`More time for ${plainly(t.id)}`}
             onLess={less === undefined ? null : () => give(t.id, less, n)}
             onMore={more === undefined ? null : () => give(t.id, more, n)}
           />

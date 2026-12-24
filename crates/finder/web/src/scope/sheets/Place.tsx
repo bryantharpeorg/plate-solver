@@ -1,7 +1,9 @@
 // Where the telescope stands, to put right what was mistyped, or after a drive to a darker sky. How low it goes belongs
 // to the place, because that is what has the trees and the house.
+import { planActive } from "../../api";
 import { useDoing } from "../actions";
 import { useNight, type Night } from "../console";
+import { plainly } from "../framing";
 import { follows } from "../gear";
 import { planning } from "../guide";
 import { Step } from "../parts/Pick";
@@ -17,6 +19,8 @@ const STEP_DEG = 5;
 /** Raised over what is followed, it would end that at once, and a photograph with it. */
 function why(n: Night): string | null {
   if (planning(n) != null) return "Not higher while tonight's list is on.";
+  // It may have let go of its target for a moment, and goes back to it.
+  if (planActive(n.alone)) return `Not higher while it photographs ${plainly(n.alone!.items[0]!.name)}.`;
   const target = follows(n);
   return target != null ? `Not higher while it follows ${target}.` : null;
 }

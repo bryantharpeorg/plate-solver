@@ -17,12 +17,15 @@ import {
   type StackView,
   type StatusView,
 } from "../api";
+import { aloneEnd, leftAt, savedBefore, whileAlone } from "./alone";
+import { plainEnd, whilePlain, type Grown } from "./bare";
+import { exactly, framed, itself, plainly } from "./framing";
 import { byHandTonight, gear, gearUp, helpWith, homeless, type Drift } from "./gear";
 import { finished, placeOf, tally } from "./mosaic";
 import { nameOf } from "./several";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { course, heading, narrowest, shownOf, type Widths, widthsOf } from "./width";
-import { apart, clock, compass, count, degrees, join, sentence, span, way, whenKept } from "./words";
+import { apart, capital, clock, compass, count, degrees, join, sentence, span, way, whenKept } from "./words";
 
 export interface Facts {
   /** The console answered its last read. */
@@ -35,6 +38,8 @@ export interface Facts {
   imaging: ImagingView | null;
   /** Tonight's list of targets to photograph in turn, when somebody has made one. */
   plan?: PlanView | null;
+  /** The photograph on show is a list of one to the console, and this is what that says of it. */
+  alone?: PlanView | null;
   /** This page has told a paused run to carry on, and the run has not said so yet. */
   carriedOn?: boolean;
   /** When someone said, on this phone, that an earlier night's focus will do. */
@@ -67,6 +72,8 @@ export interface Facts {
   clearSince?: number;
   /** Moves that came out wrong, one after the other. The console only knows of the last. */
   slips?: Slips | null;
+  /** How the stack that is going on has grown, as far as this phone has seen. */
+  grown?: Grown | null;
 }
 
 /** How far the camera was from that temperature, in degrees, and when: at first, and the last time it was half a degree nearer. */
@@ -103,7 +110,7 @@ export interface Filling {
  * the road. `darks` is for darks and flats, which can be taken at any time.
  */
 export type Stage =
-  "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "shoot" | "darks";
+  "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "aim" | "shoot" | "darks";
 
 /** Everything a button can do. The page's actions module carries each one out. */
 export type Deed =
@@ -151,6 +158,14 @@ export type Deed =
   | "finder.auto"
   | "mount.byhand"
   | "mount.moved"
+  | "go.aim"
+  | "frame.look"
+  | "frame.move"
+  | "frame.back"
+  | "frame.middle"
+  | "frame.hold"
+  | "frame.spot"
+  | "frame.longer"
   | "gear.open"
   | "retry";
 
@@ -179,20 +194,27 @@ export const camera = (f: Facts) => (f.session?.session_kind ?? f.setup?.kind) =
 export const step = (f: Facts, id: string): SetupStep | undefined => f.setup?.steps.find((s) => s.id === id);
 const settled = (s: SetupStep | undefined) => s === undefined || s.state === "done" || s.state === "skipped";
 
-/** The target's short name, as the sky-watcher knows it: M42, NGC 281, Saturn. */
+/** The target's short name, as the sky-watcher knows it: M42, NGC 281, Saturn. However it is framed, that is its name. */
 export function short(target: { id: string; messier?: string | null } | null | undefined): string {
   if (target == null) return "";
   // A planet's body is its name in small letters; its id is the name itself.
-  return target.messier ?? target.id;
+  return plainly(target.messier ?? target.id);
 }
 
 // ---------------------------------------------------------------- where the night is
 
 const RUNNING_GOTO = new Set<GoToProgress["state"]>(["slewing", "solving", "correcting"]);
 
+/** Put away at the end of a list. The console says that a moment before it says that the move there is over. */
+const atRest = (f: Facts) => {
+  const { ended } = f.plan ?? f.alone ?? {};
+  // Without a word of when it was last told to move, it may be on its way again. Stop is there then.
+  return ended?.rested === true && (f.session?.motion?.since ?? Infinity) <= ended.at;
+};
+
 export const moving = (f: Facts) => {
   const g = f.session?.goto;
-  return g != null && RUNNING_GOTO.has(g.state);
+  return g != null && RUNNING_GOTO.has(g.state) && !atRest(f);
 };
 
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
@@ -279,7 +301,7 @@ export const lost = (f: Facts) =>
 export const located = (f: Facts) => settled(step(f, "first_solve"));
 
 /** How long a night's last news stays news: a photograph that ended at four is still there at breakfast. */
-const NIGHT_S = 12 * 3600;
+export const NIGHT_S = 12 * 3600;
 const tonight = (f: Facts, at: number | undefined) => at != null && f.now - at < NIGHT_S;
 
 /** Why the console has set the camera's focus aside, when it has. Its own words are for a log. */
@@ -339,7 +361,7 @@ export const linedUp = (f: Facts) => camera(f) || settled(step(f, "line_up"));
  * The last move was cut short, by Stop or by itself, and nothing has taken its place. Following
  * that was asked for with the move stays armed after it fails, and holds nothing.
  */
-const broken = (f: Facts) => {
+export const broken = (f: Facts) => {
   const g = f.session?.goto;
   return g != null && (g.state === "failed" || g.state === "halted") && !holding(f);
 };
@@ -380,7 +402,7 @@ export const drawn = (f: Facts): string | null =>
   f.session?.mount_sky != null ? "Drawn sky, real mount" : f.setup?.simulated ? "Drawn sky, for practice" : null;
 
 /** The telescope is where the chosen target is, or was until it was stopped. */
-const arrived = (f: Facts) => {
+export const arrived = (f: Facts) => {
   const { goto: g, target, track } = f.session ?? {};
   if (target == null) return false;
   // Held on a bare patch of sky, for a steady star to focus on, it is at no target.
@@ -392,12 +414,26 @@ const arrived = (f: Facts) => {
 /** The last photograph was one of a night's list, and there is another list since. */
 const outdated = (f: Facts) => f.imaging?.run?.by === "plan" && f.plan?.state === "ready";
 
+/** An order this soon after the end still belongs to it, in seconds: that the target is to be followed as before. */
+const AT_ITS_END_S = 20;
+
+/**
+ * On a camera night: the telescope was sent to a target after that moment, and has come to stand on it. The camera can look
+ * at it then. A bare spot that is only held, for a steady star to focus on, says nothing of what somebody wants to see.
+ */
+const cameTo = (f: Facts, after: number) =>
+  camera(f) &&
+  holding(f) &&
+  f.session?.track?.target?.id !== "here" &&
+  (f.session?.motion?.since ?? 0) > after + AT_ITS_END_S &&
+  running(f) == null;
+
 /** A photograph has ended and nobody has gone anywhere else since, or made another list than the one it was on. */
 export const justEnded = (f: Facts) => {
   const run = f.imaging?.run;
   const target = f.session?.target;
   if (run?.state !== "ended" || run.ended == null || f.now - run.ended.at > NIGHT_S) return false;
-  return !outdated(f) && (target == null || target.id === run.target.id);
+  return !outdated(f) && (target == null || target.id === run.target.id) && !cameTo(f, run.ended.at);
 };
 
 /** The telescope is at something of its own: a move, a photograph, a list of them, or what became of one. */
@@ -420,9 +456,25 @@ export function cutOff(f: Facts): string | null {
       : null;
   if (said == null) return null;
   const at = Date.parse(`${said[1]}T${said[2]}:${said[3]}:${said[4]}Z`) / 1000;
-  const name = said[5]!.replaceAll("-", " ");
-  return f.now - at >= NIGHT_S ? null : GAPS.test(name) ? `One panel of ${name.replace(GAPS, "")}` : name;
+  if (f.now - at >= NIGHT_S) return null;
+  // The folder has the name's letters and figures, and a hyphen for anything else. Whether it is a panel of a mosaic
+  // the list says that it was on: a target that somebody has framed lies beside itself as well.
+  const its = f.plan?.items.find((i) => i.name.replace(/[^a-z\d]/gi, "-") === said[5]);
+  const name = plainly(said[5]!.replaceAll("-", " "));
+  return its?.panel != null ? `One panel of ${wholeOf(f, its.name)}` : name;
 }
+
+/** The same for as long as it is news: until something else is chosen, or the telescope stands on it again. */
+export function cutNews(f: Facts): string | null {
+  const [name, { target }] = [cutOff(f), f.session ?? {}];
+  const its = target == null || name === short(target) || name === `One panel of ${short(target)}`;
+  return its && !cameTo(f, 0) ? name : null;
+}
+
+/** How a photograph has ended, or a night of several, is still the news. */
+const isNews = (f: Facts) => camera(f) && (justEnded(f) || planOver(f) != null || cutNews(f) != null);
+/** There is one to look at: it goes on, or how it has ended is still the news. */
+export const photographOn = (f: Facts) => running(f) != null || planning(f) != null || isNews(f);
 
 /** What is true right now, before anyone taps anything. */
 export function stageNow(f: Facts, finderAid = false): Stage {
@@ -453,13 +505,13 @@ function nightNow(f: Facts): Stage {
   if (f.setup.needs_kind || f.session.site == null) return "start";
   // What has happened comes before what was left undone: a night can be begun by hand, or from a chat. It also
   // comes before a part that has gone quiet: what became of the photograph is the first thing to say.
-  if (camera(f) && (justEnded(f) || planOver(f) != null || cutOff(f) != null)) return "shoot";
+  if (isNews(f)) return "shoot";
   if (broken(f)) return "move";
   if (!camera(f) && arrived(f)) return "look";
   if (!gearUp(f)) return "start";
   if (!focused(f)) return "focus";
   if (!located(f) || !linedUp(f)) return "align";
-  return arrived(f) ? "shoot" : "choose";
+  return arrived(f) ? "aim" : "choose";
 }
 
 // ---------------------------------------------------------------- the road
@@ -484,6 +536,7 @@ const PLACE: Record<Stage, Stop["id"]> = {
   night: "choose",
   move: "finish",
   look: "finish",
+  aim: "finish",
   shoot: "finish",
   darks: "darks",
 };
@@ -499,6 +552,10 @@ export function road(f: Facts, at: Stage): Stop[] {
   const aligned = located(f) && linedUp(f);
   const beside = nightBeside(f);
   const end = beside ?? stageNow(f);
+  // The camera can look at the sky wherever the telescope stands. What the telescope is at by itself comes first, and so
+  // does a photograph that has ended while darks are taken.
+  const own = running(f) != null || planning(f) != null || moving(f);
+  const look = camera(f) && !own && beside !== "shoot" ? "aim" : beside;
   const stops: (Omit<Stop, "state"> & { done: boolean; hidden?: boolean })[] = [
     { id: "start", to: "start", label: "Start", done: ready },
     { id: "focus", to: "focus", label: "Focus", done: focused(f) && ready, hidden: !camera(f) },
@@ -514,10 +571,10 @@ export function road(f: Facts, at: Stage): Stop[] {
     {
       id: "finish",
       // Whoever waits for darks to be done can look at the photograph meanwhile.
-      to: beside,
+      to: look,
       label: camera(f) ? "Shoot" : "Look",
       done: false,
-      ...(here !== "finish" && PLACE[end] !== "finish" && { idle: true }),
+      ...(here !== "finish" && PLACE[end] !== "finish" && !(look === "aim" && located(f)) && { idle: true }),
     },
     { id: "darks", to: "darks", label: "Darks", done: false, hidden: true },
   ];
@@ -632,7 +689,7 @@ export function focusView(f: Facts, rings: number[] = []): View {
     const hand = view.tone === "busy" ? "Hold still." : "Turn the focuser.";
     return { ...view, title: why.title, line: join(hand, wait), tone: "warn", main: carryOn, more };
   }
-  const soon = run.by === "plan" || (run.pause_ends_at ?? Infinity) - f.now < 300;
+  const soon = run.by === "plan" || run.alone != null || (run.pause_ends_at ?? Infinity) - f.now < 300;
   return { ...view, line: soon ? (wait ?? view.line) : view.line, main: carryOn, more };
 }
 
@@ -1296,7 +1353,7 @@ export function lookView(f: Facts): View {
     const letGo: Act = { deed: "track.off", label: "Stop following" };
     if (place?.class === "too_low")
       return {
-        title: `${sentence(name).slice(0, -1)} is getting low`,
+        title: `${capital(name)} is getting low`,
         line: where != null ? `Look now. It's ${where}.` : "Look now.",
         tone: "warn",
         main: another,
@@ -1348,13 +1405,14 @@ const gone = (from: number, now: number, to: number) => Math.min(1, Math.max(0, 
 
 /** The part of the night the plan's own list gives to what is being photographed. */
 const planned = (f: Facts) => {
+  if (f.alone != null) return f.alone.expected[0];
   const plan = planning(f);
   return plan?.current != null ? plan.expected.find((r) => r.item === plan.current!.item) : undefined;
 };
 
 /** When one of a night's photographs has to end although its time is not up: its target sinks, or the Sun rises. */
 export const cutAt = (f: Facts, run: ImagingRun): number | null => {
-  const its = run.by === "plan" ? planned(f) : undefined;
+  const its = run.by === "plan" || run.alone != null ? planned(f) : undefined;
   return its != null && (openEnded(run) || its.until === "set" || its.until === "dawn") ? its.end : null;
 };
 
@@ -1375,30 +1433,29 @@ export const panelOf = (f: Facts, run: ImagingRun): { plan: PlanView; item: numb
   return panel != null ? { plan, item, mosaic: panel.mosaic } : null;
 };
 
+/** A list that was changed since has the rest of the mosaic, without the panels that are finished. This was one of those. */
+const strayPanel = (f: Facts, run: ImagingRun): boolean => {
+  const { name } = run.target;
+  if (run.by !== "plan" || framed(name) == null || f.plan?.items.some((i) => i.name === name)) return false;
+  return f.plan?.mosaics?.some((m) => m.name === wholeOf(f, name)) === true;
+};
+/** Whether it is one panel of a mosaic. That it lies beside its target doesn't say so: somebody may have framed it like that. */
+export const isPanel = (f: Facts, run: ImagingRun) => panelOf(f, run) != null || strayPanel(f, run);
+
 /** What is being photographed, in the words people know it by. A mosaic's panels are places in the sky to the console. */
 export const runName = (f: Facts, run: ImagingRun): string => {
   const at = panelOf(f, run);
   if (at != null) return nameOf(at.plan, at.item);
-  const { name } = run.target;
-  // A place that the list has by itself is called what it is called there.
-  if (run.by !== "plan" || f.plan?.items.some((i) => i.name === name)) return name;
-  const whole = wholeOf(f, name);
-  // A list that was changed since has the rest of the mosaic, without the panels that are finished.
-  return f.plan?.mosaics?.some((m) => m.name === whole) ? `One panel of ${whole}` : whole;
+  const name = plainly(run.target.name);
+  return strayPanel(f, run) ? `One panel of ${name}` : name;
 };
 
-/** What a place in the sky is called on a map of it: one of a mosaic's panels by what the mosaic is of. */
-export function onMap(f: Facts, name: string): string {
+/** What a place in the sky is a part of: one of a mosaic's panels by what the mosaic is of. A bare spot is only itself. */
+export function wholeOf(f: Facts, name: string): string {
   const panel = f.plan?.items.find((i) => i.name === name)?.panel;
-  return (panel && f.plan?.mosaics?.[panel.mosaic]?.name) ?? name;
+  // A panel whose list is gone still says so itself: "M42 19' W 9.5' N".
+  return itself((panel && f.plan?.mosaics?.[panel.mosaic]?.name) ?? name);
 }
-
-/** How far beside its target a panel lies, at the end of its name: "NGC 281 19' W 9.5' N". */
-const BESIDE = /( [\d.]+' [EWNS]){1,2}$/;
-/** The same in the name of a folder, where every mark is a gap. It is so many minutes, or half a one more. */
-const GAPS = /( \d+( 5)? {2}[EWNS]){1,2}$/;
-/** What a place in the sky is a part of. A panel whose list is gone still says so itself: "M42 19' W 9.5' N". */
-export const wholeOf = (f: Facts, name: string): string => onMap(f, name).replace(BESIDE, "");
 
 /** The earlier of two moments, of which there may be only one, or none. */
 const earlier = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.min(a, b));
@@ -1414,8 +1471,9 @@ export function progress(f: Facts, run: ImagingRun): Progress {
   const asked = run.settings.subs;
   if (asked != null && since != null) {
     // Until the first photo is in, its exposure is all there is to go by.
-    const exposure = f.imaging?.settings?.exposure_ms;
-    const each = stacked > 0 ? (f.now - since) / (stacked + dropped) : exposure != null ? exposure / 1000 : null;
+    const { settings } = f.imaging ?? {};
+    const exposure = stackOf(f)?.shortened?.taken_s ?? (settings != null ? settings.exposure_ms / 1000 : null);
+    const each = stacked > 0 ? (f.now - since) / (stacked + dropped) : exposure;
     if (each != null) {
       const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, (asked - stacked) * each));
       return { stacked, dropped, since, left, endsAt: f.now + left, share: Math.min(1, stacked / asked) };
@@ -1482,6 +1540,12 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
   const rest = toGo(f);
   const { duration_s, subs } = run.settings;
   const ends = earlier(f.now + duration_s, cutAt(f, run))!;
+  // From where it stands it only has to come to rest first.
+  if (run.bare != null)
+    return [
+      { name: `Follow ${runName(f, run)}`, state: "now", words: "Settling" },
+      { name: "Photograph", state: "ahead", words: `${span(duration_s)}, to ${clock(ends)}` },
+    ];
   return [
     {
       name: `Go to ${panel != null ? placeOf(panel.plan, panel.plan.items[panel.item]!) : runName(f, run)}`,
@@ -1527,7 +1591,7 @@ export function lead(f: Facts, run: ImagingRun): Part[] {
       words:
         subs != null
           ? count(subs, "photo")
-          : openEnded(run)
+          : openEnded(run) && cutAt(f, run) == null
             ? "As long as it can"
             : `${span(ends - f.now)}, to ${clock(ends)}`,
     },
@@ -1550,13 +1614,13 @@ function ending(
   switch (ended.reason) {
     case "duration_limit":
     case "count_limit":
-      return { title: `${name} is done`, line: kept, tone: "good" };
+      return { title: `${capital(name)} is done`, line: kept, tone: "good" };
     case "stopped":
       return got > 0 && ended.saved
         ? { title: `${count(got, "photo")} of ${name}`, line: "Stacked and saved. You ended it.", tone: "plain" }
         : { title: "You stopped it", line: kept, tone: "plain" };
     case "too_low":
-      return { title: `${name} got too low`, line: kept, tone: "good" };
+      return { title: `${capital(name)} got too low`, line: kept, tone: "good" };
     case "sun_up":
       return { title: "The Sun came up", line: kept, tone: "good" };
     case "pushed_away":
@@ -1611,7 +1675,7 @@ const calledOff = (run: ImagingRun): Act => ({
 const ENDING: View = { title: "Ending the night", tone: "busy", more: [] };
 
 /** What to look at when two photographs in a row came to nothing, by how the last one ended. */
-const LOOK_AT: Record<string, string> = {
+export const LOOK_AT: Record<string, string> = {
   mount_failed: "Check the mount for a snag or a slipping clutch.",
   link_lost: "Check the mount's power and cable.",
   camera_failed: "Check the camera's power and cable.",
@@ -1647,7 +1711,7 @@ function betweenView(f: Facts, plan: PlanView): View {
       };
     case "waiting":
       return {
-        title: next != null ? `${next} is next` : "Waiting for the next target",
+        title: next != null ? `${capital(next)} is next` : "Waiting for the next target",
         line: at != null ? `It starts at ${at}, once it's high enough.` : undefined,
         tone: "busy",
         more,
@@ -1693,7 +1757,7 @@ export const planOver = (f: Facts): PlanView | null => {
   // It lets go of the sky at its end. So whatever is followed now was asked for since, like any later photograph.
   if (session?.track?.wanted || (run != null && run.started_at > plan.ended.at)) return null;
   const target = session?.target;
-  const its = target == null || target.id === run?.target.id || plan.items.some((i) => i.name === short(target));
+  const its = target == null || target.id === run?.target.id || plan.items.some((i) => i.name === exactly(target));
   return its ? plan : null;
 };
 
@@ -1768,7 +1832,7 @@ function overView(f: Facts, plan: PlanView): View {
   const cut = items.filter((i) => (i.cut_runs?.length ?? 0) > 0);
   const some = cut.filter((i) => i.panel != null).length;
   const whose = [
-    ...cut.flatMap((i) => (i.panel != null ? [] : [i.name])),
+    ...cut.flatMap((i) => (i.panel != null ? [] : [plainly(i.name)])),
     ...(some > 0 ? [some > 1 ? `${some} panels` : "one panel"] : []),
   ];
   const loose = whose.length > 0 && `Some photos of ${whose.join(" and ")} are on the disk, not stacked.`;
@@ -1799,41 +1863,50 @@ export function shootView(f: Facts): View {
   if (plan != null && running(f) == null) return betweenView(f, plan);
   const over = planOver(f);
   if (over != null) return overView(f, over);
-  const cut = cutOff(f);
-  if (cut != null && (target == null || short(target) === cut))
+  const cut = cutNews(f);
+  if (cut != null) {
+    // A panel is of no use without the others.
+    const again = target != null && short(target) === cut;
     return {
-      title: `${cut} was cut short`,
+      title: `${capital(cut)} was cut short`,
       line: "The telescope's computer went down in the middle of it. The photos up to then are on its disk, not stacked.",
       tone: "warn",
-      main:
-        target != null
-          ? { deed: "run.start", label: `Photograph ${cut} again` }
-          : { deed: "go.choose", label: "Choose a target" },
-      more: target != null ? [{ deed: "go.choose", label: "Another target" }] : [],
+      main: again
+        ? { deed: "run.start", label: `Photograph ${cut} again` }
+        : { deed: "go.choose", label: "Choose a target" },
+      more: again ? [{ deed: "go.choose", label: "Another target" }] : [],
     };
+  }
+  // Before the first one of a night the page is somewhere else.
   if (run == null || (run.state === "ended" && (run.ended == null || (target != null && target.id !== run.target.id))))
-    return readyView(f);
+    return {
+      title: "Nothing is being photographed",
+      tone: "plain",
+      main: { deed: "go.choose", label: "Choose a target" },
+      more: [],
+    };
+  const between = whileAlone(f, run);
+  if (between != null) return between;
   const name = runName(f, run);
   const cancel = calledOff(run);
   const end = run.by === "plan" ? cancel : { ...cancel, label: "End and save" };
+  // Getting ready is a short list of its own, with where it has got to: see `lead`.
+  const ready = (title: string): View => ({ title, quiet: true, line: stay(f, run), tone: "busy", more: [cancel] });
   switch (run.state) {
-    // Getting ready is a short list of its own, with where it has got to: see `lead`.
     case "slewing":
-      return { title: `Moving to ${name}`, quiet: true, tone: "busy", more: [cancel] };
+      return ready(`Moving to ${name}`);
     case "tracking":
-      return { title: `On ${name}`, quiet: true, tone: "busy", more: [cancel] };
+      return ready(`On ${name}`);
     case "first_frame":
-      return { title: "Taking a first photo", quiet: true, tone: "busy", more: [cancel] };
+      return ready("Taking a first photo");
     case "focus_check":
-      return { title: "Checking the focus", quiet: true, tone: "busy", more: [cancel] };
+      return ready("Checking the focus");
     case "focus_pause":
-      return f.carriedOn
-        ? { title: "Carrying on", quiet: true, tone: "busy", more: [cancel] }
-        : focusPause(f, run, cancel);
+      return f.carriedOn ? ready("Carrying on") : focusPause(f, run, cancel);
     case "solving":
-      return { title: "Checking the aim", quiet: true, tone: "busy", more: [cancel] };
+      return ready("Checking the aim");
     case "centring":
-      return { title: `Centring ${name}`, quiet: true, tone: "busy", more: [cancel] };
+      return ready(`Centring ${name}`);
     case "going_back":
     case "paused_by_tracker": {
       const track = f.session?.track;
@@ -1858,7 +1931,7 @@ export function shootView(f: Facts): View {
             };
       return track?.state === "keyhole_wait"
         ? {
-            title: `${name} is passing overhead`,
+            title: `${capital(name)} is passing overhead`,
             line: "This mount can't follow straight up. Photos start again by themselves.",
             tone: "busy",
             more: [end],
@@ -1875,26 +1948,31 @@ export function shootView(f: Facts): View {
       const left = p.left != null ? `${span(p.left)} left` : null;
       // With others to come, that is only how long this one has.
       const several = run.by === "plan" && (f.plan?.items.length ?? 0) > 1;
+      const plain = run.bare != null ? whilePlain(f, run, left, end) : null;
+      if (plain != null) return plain;
       return {
-        title: left == null ? `Photographing ${name}` : several ? `${name}, ${left}` : left,
-        line: sofar(p.stacked, run.subs.dropped),
+        title: left == null ? `Photographing ${name}` : several ? `${capital(name)}, ${left}` : left,
+        line: join(sofar(p.stacked, run.subs.dropped), savedBefore(f)),
         tone: "good",
         more: [end],
       };
     }
     case "ended": {
-      const e = ending(run, name, f.session?.goto);
+      const e = (run.bare != null ? plainEnd(run) : aloneEnd(f, run)) ?? ending(run, name, f.session?.goto);
+      const left = leftAt(f);
       // Whoever has nothing to show for it, or was broken off, is not done with it.
       const undone = e.tone === "warn" || run.subs.stacked === 0;
       const other: Act = { deed: "go.choose", label: "Next target" };
       // It begins a new picture. Nothing is added to the one that has ended.
-      const again: Act = {
-        deed: "run.start",
-        label: run.subs.stacked === 0 ? "Try again" : undone ? `Photograph ${name} again` : "Shoot again",
-      };
+      const again: Act =
+        run.subs.stacked === 0
+          ? { deed: "run.start", label: "Try again" }
+          : undone
+            ? { deed: "run.start", label: `Photograph ${name} again` }
+            : // Before another one, there is a look at how it is framed, and at how long it is to be.
+              { deed: "go.aim", label: "Shoot again" };
       // A panel belongs to its mosaic, and by itself it is of no use to anybody.
-      const panel = run.by === "plan" && (panelOf(f, run) != null || name !== run.target.name);
-      const acts = panel ? [other] : undone ? [again, other] : [other, again];
+      const acts = isPanel(f, run) ? [other] : undone ? [again, other] : [other, again];
       const sets = lacking(f, run.ended?.reason === "sun_up");
       const turned = run.subs.stacked > 0 ? turnedBy(f) : null;
       const lost =
@@ -1903,8 +1981,11 @@ export function shootView(f: Facts): View {
           : null;
       return {
         ...e,
+        title: capital(e.title),
+        tone: left.failed ? "warn" : e.tone,
         line: join(
           e.line,
+          left.line,
           turned != null && `Its flats no longer fit: the camera has turned ${degrees(turned)} since.`,
         ),
         ...lost,
@@ -1920,21 +2001,33 @@ export function shootView(f: Facts): View {
   }
 }
 
+/**
+ * Until its first photo is in, a photograph can still ask something, and whoever has put the phone away does not hear
+ * it. With a list the phone can go at once: that takes care of itself. The longer the photos are, the longer it takes.
+ */
+function stay(f: Facts, run: ImagingRun): string | undefined {
+  if (run.by === "plan") return undefined;
+  if (run.bare != null) return "Stay until the first photo is in.";
+  const each = (f.imaging?.settings?.exposure_ms ?? 0) / 1000;
+  return `Stay until the first photo is in, up to ${Math.max(4, Math.ceil(each / 3.125))} min.`;
+}
+
 function sofar(stacked: number, dropped: Record<string, number>): string {
   if (stacked > 0) return `${count(stacked, "photo")}, ${thrown(dropped)}.`;
   const lost = Object.values(dropped).some((n) => n > 0);
   return lost ? `No photo kept yet, ${thrown(dropped)}.` : "Taking the first photo.";
 }
 
-/** Ten minutes before the run itself would give up, a night plan goes on with the focus as it is. */
+/** Ten minutes before the run itself would give up, a list goes on with the focus as it is, also a list of one. */
 const PLAN_GOES_ON_S = 600;
 
 /** A paused run does not wait for ever, and someone at the focuser cannot know that. */
 function waits(f: Facts, run: ImagingRun): string | undefined {
   if (run.pause_ends_at == null) return undefined;
   const left = run.pause_ends_at - f.now;
-  if (run.by !== "plan") return `${run.target.name} waits ${span(left)} more.`;
-  return left > PLAN_GOES_ON_S ? `The night goes on in ${span(left - PLAN_GOES_ON_S)}.` : undefined;
+  const its = run.by === "plan" ? "The night" : capital(runName(f, run));
+  if (run.by !== "plan" && run.alone == null) return `${its} waits ${span(left)} more.`;
+  return left > PLAN_GOES_ON_S ? `${its} goes on in ${span(left - PLAN_GOES_ON_S)}.` : undefined;
 }
 
 /** Why a run stopped to ask about focus. */
@@ -1964,48 +2057,5 @@ function focusPause(f: Facts, run: ImagingRun, cancel: Act): View {
     tone: "warn",
     main: sure ? anyway : refocus,
     more: [sure ? refocus : anyway, cancel],
-  };
-}
-
-/** Before a run: the camera on a chosen target. */
-function readyView(f: Facts): View {
-  const target = f.session?.target;
-  if (target == null)
-    return {
-      title: "Choose what to photograph",
-      tone: "plain",
-      main: { deed: "go.choose", label: "Choose a target" },
-      more: [],
-    };
-  const view = f.imaging;
-  if (view != null && view.state !== "ready" && view.state !== "off")
-    return {
-      title: "Camera not ready",
-      line: helpWith(f, "imaging_camera"),
-      tone: "warn",
-      more: [],
-    };
-  const refusal = f.session?.goto_refusal;
-  if (refusal)
-    return {
-      title: `Can't reach ${short(target)} right now`,
-      line: sentence(refusal),
-      tone: "warn",
-      main: { deed: "go.choose", label: "Another target" },
-      more: [],
-    };
-  const there = holding(f) && short(held(f)) === short(target);
-  return {
-    title: there ? `On ${short(target)}` : `Photograph ${short(target)}`,
-    line: !focused(f)
-      ? "The camera hasn't been focused tonight."
-      : there
-        ? "It centres it and starts."
-        : "It goes there, centres it and starts.",
-    tone: "plain",
-    main: focused(f)
-      ? { deed: "run.start", label: `Photograph ${short(target)}` }
-      : { deed: "focus.start", label: "Focus first" },
-    more: focused(f) ? [] : [{ deed: "run.start", label: "Photograph anyway" }],
   };
 }

@@ -1,5 +1,7 @@
 // The last photograph of each target, small, kept on this phone. The console has no list of
 // past pictures, and the list of what to shoot next is far better with your own in it.
+import { itself } from "../framing";
+
 const KEY = "finder.album";
 const MOST = 60;
 
@@ -41,13 +43,14 @@ function renew(): Album {
   return (album = all);
 }
 
-export const printOf = (id: string): Print | null => open()[id] ?? null;
+/** However a target was framed, there is one print of it. */
+export const printOf = (id: string): Print | null => open()[itself(id)] ?? null;
 
 /** The runs its pictures came from. */
 export const bestRuns = () => new Set(Object.values(renew()).flatMap(({ run }) => run ?? []));
 
-export function keepPrint(id: string, print: Print) {
-  const all = renew();
+export function keepPrint(target: string, print: Print) {
+  const [id, all] = [itself(target), renew()];
   // A few minutes on a cloudy night do not take the place of the one that took two hours.
   if (all[id] != null && poorer(print, all[id])) return;
   const newest = Object.entries({ ...all, [id]: print }).sort(([, a], [, b]) => b.at - a.at);

@@ -12,26 +12,31 @@ and offers one button for it.
 
 ## How it is put together
 
-| File                       | What it does                                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `guide.ts`                 | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
-| `console.ts`               | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
-| `actions.ts`               | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
-| `gear.ts`                  | The telescope's parts: how each of them is, what to do about it with your hands, and what was set by hand elsewhere.                                                     |
-| `trouble.ts`               | The one line that comes up by itself when something goes wrong, and that somebody has heard it.                                                                          |
-| `several.ts`, `plan.ts`    | A night of several targets, and what each one gets of it.                                                                                                                |
-| `mosaic.ts`, `finished.ts` | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
-| `darks.ts`                 | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
-| `recording.ts`             | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
-| `width.ts`                 | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
-| `soft.ts`                  | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
-| `Scope.tsx`                | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
-| `look/`                    | The one frame every screen fills, its colours, how photographs are drawn and moved, and a tap beside a thumb that rests there.                                           |
-| `stages/`, `sheets/`       | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
-| `parts/`                   | What both are made of.                                                                                                                                                   |
-| `parts/shots.ts`           | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |
-| `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
-| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
+| File                          | What it does                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `guide.ts`                    | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
+| `console.ts`                  | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
+| `actions.ts`                  | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
+| `gear.ts`                     | The telescope's parts: how each of them is, what to do about it with your hands, and what was set by hand elsewhere.                                                     |
+| `trouble.ts`                  | The one line that comes up by itself when something goes wrong, and that somebody has heard it.                                                                          |
+| `several.ts`, `plan.ts`       | A night of several targets, and what each one gets of it.                                                                                                                |
+| `mosaic.ts`, `finished.ts`    | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
+| `each.ts`                     | How each photo is taken: which lengths suit it, what is said of one that doesn't, and how those of the last photograph were taken.                                       |
+| `bare.ts`, `alone.ts`         | What is no photograph to the console: a few minutes from where it stands, and one that puts the telescope away at its end. The page gives both the shape of one.         |
+| `viewfinder.ts`, `framing.ts` | What the camera sees, before a photograph: which of its photos that is, what is said of it, and which place in the sky a finger on it means.                             |
+| `aiming.ts`                   | The camera has one owner here: whoever needs it waits for the photo that is on its way. Also the viewfinder's own photos, and what the telescope does about them.        |
+| `pushed.ts`                   | What is said of a telescope that somebody has pushed by hand, or that follows no more.                                                                                   |
+| `darks.ts`                    | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
+| `recording.ts`                | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
+| `width.ts`                    | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
+| `soft.ts`                     | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
+| `Scope.tsx`                   | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
+| `look/`                       | The one frame every screen fills, its colours, how photographs are drawn and moved, and a tap beside a thumb that rests there.                                           |
+| `stages/`, `sheets/`          | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
+| `parts/`                      | What both are made of.                                                                                                                                                   |
+| `parts/shots.ts`              | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |
+| `sky/`                        | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
+| `test/`                       | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
 
 To try it without a telescope, run `npm run build`, then `cargo run -p finder -- --simulate`,
 and open `/new.html`.

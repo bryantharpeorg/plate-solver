@@ -109,6 +109,19 @@ describe("a night of several targets", () => {
     expect(localStorage.getItem("finder.list")).toBeNull();
   });
 
+  it("waits for a photo that is still on its way: begun in the middle of one, the night would end at once", async () => {
+    const { at, kept } = await picked(/^Orion Nebula/);
+    await tap("Plan 1 target");
+    await waitFor(() => expect(kept.plan).not.toBeNull());
+    const frame = { id: 90, state: "exposing", purpose: "frame", exposure_ms: 5000, requested_at: at.now.session.time };
+    at.now.imaging["frame"] = frame;
+    await tap("Start the night");
+    await later(700);
+    expect(at.told).not.toContain("POST /api/imaging/plan/start");
+    at.now.imaging["frame"] = { ...frame, state: "saved" };
+    await waitFor(() => expect(at.told.at(-1)).toBe("POST /api/imaging/plan/start"));
+  });
+
   it("gives one of them longer without another word about the others", async () => {
     const { kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
     await tap("Plan 2 targets");
@@ -223,10 +236,11 @@ describe("a night of several targets", () => {
     await tap("Plan 1 target");
     await waitFor(() => expect(kept.plan).not.toBeNull());
     await tap("Start the night");
-    await waitFor(() => expect(button("End the night")).toBeTruthy());
+    // With one target on its list the night is a photograph of that.
+    await waitFor(() => expect(headline()).toBe("Moving to M42"));
     // Ended and cleared in the chat, it is gone from the console, and here it is to be photographed again.
     kept.plan = null;
-    await waitFor(() => expect(screen.queryByRole("button", { name: "End the night" })).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(headline()).not.toBe("Moving to M42"), { timeout: 4000 });
     at.told.length = 0;
     await tap("Choose");
     await tap("Pick several");

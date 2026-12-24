@@ -3,16 +3,16 @@ import { useEffect, type ReactNode } from "react";
 import { dismiss, useDoing } from "../actions";
 import { useNight, type Night } from "../console";
 import { silent } from "../gear";
-import { camera, taking } from "../guide";
+import { camera } from "../guide";
 import { lay } from "../place";
 import { Address } from "../sheets/Address";
 import { Ask } from "../sheets/Ask";
 import { Camera } from "../sheets/Camera";
 import { Computer } from "../sheets/Computer";
+import { Each } from "../sheets/Each";
 import { Finder } from "../sheets/Finder";
 import { Menu } from "../sheets/Menu";
 import { Mount } from "../sheets/Mount";
-import { Photo } from "../sheets/Photo";
 import { Place } from "../sheets/Place";
 import { Recording } from "../sheets/Recording";
 import { Sheet, useHold, Veil } from "../sheets/Veil";
@@ -27,8 +27,8 @@ const SHEETS: Record<Exclude<Lying, "picture">, { label: string; Body: () => Rea
   finder: { label: "Finder camera", Body: Finder, clear: true },
   camera: { label: "Camera", Body: Camera },
   address: { label: "The telescope's computer", Body: Address },
+  photo: { label: "Each photo", Body: Each, clear: true },
   place: { label: "Place", Body: Place },
-  photo: { label: "Each photo", Body: Photo },
   recording: { label: "Recording", Body: Recording },
 };
 
@@ -40,7 +40,7 @@ function Picture() {
 /** What can go while it is open: the camera's settings, the photograph, a reason to ask for something. */
 const GONE: Partial<Record<Lying, (n: Night) => boolean>> = {
   camera: (n) => !camera(n),
-  photo: (n) => n.imaging?.settings == null || taking(n) != null,
+  photo: (n) => n.imaging?.settings == null,
   // It has answered after all, so it is where it was.
   address: (n) => !silent(n),
   picture: (n) => !canShow(n),

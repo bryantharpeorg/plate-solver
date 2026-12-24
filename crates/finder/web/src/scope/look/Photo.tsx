@@ -138,6 +138,18 @@ export const across = (box: { w: number; h: number }, w: number, h: number) =>
   Math.max(box.w / h, box.h / w) < 0.85 * Math.max(box.w / w, box.h / h);
 
 /**
+ * All of the picture and nothing cut off, in the middle of the window. One that can be shown a good deal larger on its
+ * side is turned, as it is on a phone.
+ */
+export function whole(box: { w: number; h: number }): (w: number, h: number) => At {
+  return (w, h) => {
+    const [up, side] = [Math.min(box.w / w, box.h / h), Math.min(box.w / h, box.h / w)];
+    if (side > 1.1 * up) return { x: (box.w + h * side) / 2, y: (box.h - w * side) / 2, s: side, turned: true };
+    return { x: (box.w - w * up) / 2, y: (box.h - h * up) / 2, s: up };
+  };
+}
+
+/**
  * Fill the window, keeping one point of the picture where it can be seen: clear of the steps
  * above and of the sheet's edge below. The point and its place are shares from 0 to 1. A photo
  * that shows more of itself lying on its side is turned; then its middle is what is kept.

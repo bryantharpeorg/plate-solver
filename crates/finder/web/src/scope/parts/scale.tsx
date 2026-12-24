@@ -31,7 +31,8 @@ export function Hours({ from, to, box, last }: { from: number; to: number; box: 
   const offset = -new Date(from * 1000).getTimezoneOffset() * 60;
   const marks: number[] = [];
   for (let t = Math.ceil((from + offset) / step) * step - offset; t <= to; t += step) marks.push(t);
-  const end = last != null ? box.w - box.m - last.length * (box.wide ? 8 : 7.2) : Infinity;
+  // In red light its letters are wider than otherwise.
+  const end = last != null ? box.w - box.m - last.length * (box.wide ? 9 : 8.2) : Infinity;
   return (
     <>
       <line className="base" x1={box.m} x2={box.w - box.m} y1={box.h} y2={box.h} />

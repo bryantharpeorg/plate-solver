@@ -1,11 +1,16 @@
 // What someone has touched on this phone and the console has no need to know: which target's
 // picture is on show, how long they want, which light the page is in.
 import { useSyncExternalStore } from "react";
+import type { Then } from "./alone";
+import type { Bare } from "./bare";
 import type { Alike, Before, Side } from "./darks";
+import type { Last } from "./each";
+import type { Framings } from "./framing";
 import type { Was } from "./recording";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 import { UNHEARD, type Heard } from "./trouble";
+import type { Dragged } from "./viewfinder";
 
 export type Filter = "All" | "Nebulae" | "Galaxies" | "Clusters";
 
@@ -24,6 +29,10 @@ export interface Ui {
   unanswered: boolean;
   /** How long to photograph: seconds, null for as long as it is up, undefined until chosen. */
   seconds: number | null | undefined;
+  /** The hour somebody typed for its end in place of that, or null. */
+  until: number | null;
+  /** What is to come after that hour, where somebody has said so. Otherwise it goes by the hour. */
+  then: Then | null;
   /** The star tapped to line up on, in the finder camera's own pixels. */
   tapped: { frame: number; x: number; y: number } | null;
   /** Where the telescope stands, as typed, and how low it goes there: null for as low as it did. */
@@ -40,6 +49,10 @@ export interface Ui {
   shot: { target: string; run?: string } | null;
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
+  /** How the photos of the last photograph were taken. The console forgets that whenever it is switched off. */
+  last: Last | null;
+  /** The last plain stack: what it is of, and when it is to end if it was begun here. The console knows neither. */
+  bare: Bare | null;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
   several: Wanted[] | null;
   /** A mosaic that is being put together and is not on the list yet. */
@@ -65,11 +78,17 @@ export interface Ui {
   alike: Alike | null;
   /** What spoke up by itself and was heard. */
   heard: Heard;
+  /** How each target was framed tonight. */
+  framings: Framings;
+  /** The camera's photo that was moved aside with a finger, and what has become of that. */
+  dragged: Dragged | null;
 }
 
 /** What is still to be known after this phone has dropped the page, and what it is called there. */
 const KEPT = {
   keep: "finder.keep",
+  last: "finder.last",
+  bare: "finder.bare",
   away: "finder.away",
   sideSeen: "finder.side",
   recordingSeen: "finder.recording",
@@ -77,6 +96,7 @@ const KEPT = {
   before: "finder.before",
   alike: "finder.alike",
   heard: "finder.said",
+  framings: "finder.framed",
 } as const;
 function kept<K extends keyof typeof KEPT>(part: K, otherwise: Ui[K]): Ui[K] {
   try {
@@ -93,6 +113,8 @@ let ui: Ui = {
   found: null,
   unanswered: false,
   seconds: undefined,
+  until: null,
+  then: null,
   tapped: null,
   site: { lat: "", lon: "", low: null },
   home: { address: "", code: "" },
@@ -101,6 +123,8 @@ let ui: Ui = {
   over: [],
   shot: null,
   keep: kept("keep", true),
+  last: kept("last", null),
+  bare: kept("bare", null),
   several: null,
   mosaic: null,
   away: kept("away", null),
@@ -113,6 +137,8 @@ let ui: Ui = {
   before: kept("before", null),
   alike: kept("alike", null),
   heard: kept("heard", UNHEARD),
+  framings: kept("framings", {}),
+  dragged: null,
 };
 const watchers = new Set<() => void>();
 

@@ -17,8 +17,9 @@ import {
   unsure,
   type Part,
 } from "./gear";
+import { plainly } from "./framing";
 import { camera, planOver, running, type Facts } from "./guide";
-import { celsius, clock, span } from "./words";
+import { capital, celsius, clock, span } from "./words";
 
 export interface Trouble {
   id: string;
@@ -170,8 +171,12 @@ export const stillSo = (f: Facts, heard: Heard) =>
  * A list of targets that waits for its first one on a night with an eyepiece: the chat can change what is in the
  * focuser and leave it on. Hours later it would move and photograph by itself, and until then it lets nobody go anywhere.
  */
-export function leftOn(f: Facts): { at: number | null; words: string } | null {
-  if (camera(f) || !planActive(f.plan) || f.plan!.state === "resting") return null;
-  const at = f.plan!.next?.at ?? null;
-  return { at, words: at != null ? `The list starts at ${clock(at)}` : "Tonight's list is still on" };
+export function leftOn(f: Facts): { at: number | null; name: string | null; words: string } | null {
+  const plan = f.alone ?? f.plan;
+  if (camera(f) || !planActive(plan) || plan!.state === "resting") return null;
+  const at = plan!.next?.at ?? null;
+  // One target by itself is called no list anywhere else.
+  const name = f.alone != null ? plainly(f.alone.items[0]!.name) : null;
+  const words = name != null ? capital(name) : at != null ? "The list" : "Tonight's list";
+  return { at, name, words: `${words} ${at != null ? `starts at ${clock(at)}` : "is still on"}` };
 }

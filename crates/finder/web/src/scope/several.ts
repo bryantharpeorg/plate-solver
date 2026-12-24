@@ -1,6 +1,7 @@
 // Several targets in one night. The console puts them in order and says when each will be. The page only
 // proposes how to share the night out, so that nobody has to do sums in the dark. Pure, like the guide.
 import type { ImagingCameraInfo, ImagingSettings, PlanItem, PlanRequestItem, PlanView } from "../api";
+import { itself, plainly } from "./framing";
 import type { Act, Part, View } from "./guide";
 import {
   asked as asMosaic,
@@ -25,7 +26,7 @@ import {
   type Grid,
   type Had,
 } from "./mosaic";
-import { clock, count, sentence, span } from "./words";
+import { capital, clock, count, sentence, span } from "./words";
 
 /** What one press adds to a target's time, and the least a target gets. */
 export const STEP_S = 1800;
@@ -33,6 +34,8 @@ export const STEP_S = 1800;
 /** One of tonight's targets, on the list this phone is putting together. */
 export interface Wanted {
   id: string;
+  /** What the console calls it, where the list it comes from has it framed: "M42 6.2' W 2.1' N". */
+  as?: string;
   /**
    * The time someone gave it: seconds, null for as long as it is up. Without one the page proposes it. For a mosaic
    * it is what each panel gets.
@@ -51,7 +54,7 @@ export interface Wanted {
 /** What a mosaic goes by on the list. A single photograph of the same target can be on it too. */
 export const mosaicId = (around: string) => `${around} mosaic`;
 /** The target itself, whichever way it is photographed. */
-export const targetOf = (w: Pick<Wanted, "id" | "grid">) => w.grid?.around ?? w.id;
+export const targetOf = (w: Pick<Wanted, "id" | "grid">) => w.grid?.around ?? itself(w.id);
 
 export interface Want extends Wanted {
   /** When it is high enough, in the dark that is left. */
@@ -224,10 +227,17 @@ export const tooLate = (now: number, dawn: number) => dawn - now < GOING_S + LEA
 export const sunk = (wants: Want[], now: number): string[] =>
   wants.filter((w) => tooLate(Math.max(now, w.from), w.until)).map((w) => w.id);
 
-/** The list as the console takes it, in the order they come: of two that sink together it takes the first. */
-export const asking = (turns: Turn[], keep: boolean): PlanRequestItem[] =>
-  turns.map(({ id, grid, had, asked, each = asked, subs, keep: own }) => ({
-    target: targetOf({ id, grid }),
+/**
+ * The list as the console takes it, in the order they come: of two that sink together it takes the first. `placed` says
+ * how a target was framed tonight, if it was: the list goes there as well.
+ */
+export const asking = (
+  turns: Turn[],
+  keep: boolean,
+  placed: (id: string) => string | null = () => null,
+): PlanRequestItem[] =>
+  turns.map(({ id, as = id, grid, had, asked, each = asked, subs, keep: own }) => ({
+    target: grid?.around ?? placed(id) ?? as,
     ...(grid != null && { mosaic: asMosaic(panelled({ grid, had }, each ?? MOST_S).grid) }),
     keep_subs: own ?? keep,
     ...(subs != null
@@ -241,7 +251,13 @@ export const asking = (turns: Turn[], keep: boolean): PlanRequestItem[] =>
 export function nameOf(plan: PlanView, i: number): string {
   const item = plan.items[i]!;
   const mosaic = item.panel && plan.mosaics?.[item.panel.mosaic];
-  return mosaic == null ? item.name : `${mosaic.name}, ${placeOf(plan, item)}`;
+  return mosaic == null ? plainly(item.name) : `${mosaic.name}, ${placeOf(plan, item)}`;
+}
+
+/** One target can be on the list twice, framed in two ways. Then each goes by the name the console has for it. */
+function idOf(plan: PlanView, name: string): string {
+  const same = plan.items.filter((i) => i.panel == null && itself(i.name) === itself(name));
+  return same.length > 1 ? name : itself(name);
 }
 
 /** What is on the console's list, the way people count it: a mosaic is one, however many panels it has. */
@@ -262,8 +278,10 @@ function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
     const { subs = null } = share as { subs?: number | null };
     const { duration_s = null } = share as { duration_s?: number | null };
     const own = item.until_set ? null : (duration_s ?? takes(subs, items));
+    const id = mosaic == null ? idOf(plan, item.name) : mosaicId(mosaic.name);
     const want: Wanted = {
-      id: mosaic == null ? item.name : mosaicId(mosaic.name),
+      id,
+      ...(mosaic == null && item.name !== id && { as: item.name }),
       ...(own !== undefined && { own }),
       ...(subs != null && { subs }),
       keep: item.keep_subs,
@@ -384,7 +402,7 @@ export const places = (list: Pick<Wanted, "grid">[]) =>
 
 /** A few names, and how many more there are. */
 export const few = (names: string[], most = 2) =>
-  `${names.slice(0, most).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
+  `${names.slice(0, most).map(plainly).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
 
 /**
  * What a list takes of the disk: every stacked picture, the photos that are to be kept, and for a while those of one
@@ -421,7 +439,7 @@ export function addView(ids: string[]): View {
       ids.length > 1
         ? `${ids.length} targets tonight`
         : one != null
-          ? `${one}, and what else?`
+          ? `${capital(plainly(one))}, and what else?`
           : "Pick tonight's targets",
     line: "Tap one to add it, or to take it off.",
     tone: "plain",
@@ -459,7 +477,8 @@ export function nightView(
 ): View {
   const several = turns.length > 1;
   const end = Math.max(0, ...turns.map((t) => t.end ?? 0));
-  const title = `${several ? count(turns.length, "target") : turns[0]!.id}${end > 0 ? `, until ${clock(end)}` : ""}`;
+  const only = capital(plainly(turns[0]!.id));
+  const title = `${several ? count(turns.length, "target") : only}${end > 0 ? `, until ${clock(end)}` : ""}`;
   const over = places(turns) - MOST_PANELS;
   if (over > 0) {
     const each = turns.some((t) => t.grid != null) ? ", and every panel is one" : "";
@@ -519,7 +538,7 @@ export function nightView(
     const [are, them, they] = sunken.length > 1 ? ["are", "them", "They wait"] : ["is", "it", "It waits"];
     const then = sunken === single ? `Take ${them} off the list.` : `${they} for another night.`;
     const tone = sunken === single ? "warn" : "plain";
-    return say(`${few(sunken.map((t) => t.id))} ${are} too low for the rest of tonight. ${then}`, tone);
+    return say(`${capital(few(sunken.map((t) => t.id)))} ${are} too low for the rest of tonight. ${then}`, tone);
   }
   if (out.length > 0) {
     const spare = turns.some((t) => t.start != null && stepped(t, false, 0) !== undefined);
@@ -569,7 +588,7 @@ export function tonightsRows(plan: PlanView): Got[] {
     // Each of a mosaic's is of one panel, and none is of the whole of it.
     const runs = panel == null ? all.flatMap((i) => i.saved_runs ?? []) : [];
     const row: Got = {
-      name: want.id,
+      name: capital(plainly(want.id)),
       of: targetOf(want),
       ...(runs.length > 0 && { runs }),
       state: on

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordinate, figure, sentence, whenKept } from "./words";
+import { celsius, clock, coordinate, figure, hour, sentence, shutter, tied, whenKept } from "./words";
 
 describe("reading a place as people type it", () => {
   it.each([
@@ -38,6 +38,8 @@ describe("a sentence from the server", () => {
   it.each([
     ["the scope node is not connected", "The telescope's computer is not connected."],
     ["this scope node has no imaging camera", "The telescope's computer has no imaging camera."],
+    ["the imaging camera is not answering: timed out", "The camera is silent. Check its USB cable and its 12 V."],
+    ["the imaging camera is held by the focus aid", "Something else has the camera just now. Let that finish first."],
     ["The Sun is up.", "The Sun is up."],
     ["  ", ""],
   ])("%s", (said, shown) => expect(sentence(said)).toBe(shown));
@@ -51,7 +53,70 @@ describe("a number as somebody types it", () => {
     [".5", 0.5],
     ["\u221210 °C", -10],
     ["-10", -10],
+    ["1/2", 0.5],
+    ["1/10 s", 0.1],
+    ["1 / 4", 0.25],
     ["", null],
     ["soon", null],
+    ["1/0", null],
   ])("%s", (typed, is) => expect(figure(typed)).toBe(is));
 });
+
+describe("an hour, as somebody types it", () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m).getTime() / 1000;
+  const NOW = at(20, 55);
+
+  it.each([
+    // The pad for numbers has digits and a point.
+    ["1105", at(23, 5)],
+    ["150", at(25, 50)],
+    ["2", at(26)],
+    ["11.05", at(23, 5)],
+    ["11,05", at(23, 5)],
+    // A keyboard has everything.
+    ["11:05", at(23, 5)],
+    ["2305", at(23, 5)],
+    ["1:50 am", at(25, 50)],
+    ["11 p.m.", at(23)],
+    ["0:30", at(24, 30)],
+    ["24", at(24)],
+    // Eight o'clock is past, and the next one is in the morning.
+    ["8", at(32)],
+    ["8 pm", at(44)],
+    // Half typed, it says already what it is going to be.
+    ["11:", at(23)],
+    ["11:0", at(23)],
+    ["11:3", at(23, 30)],
+  ])("%s", (typed, is) => expect(hour(typed, NOW)).toBe(is));
+
+  it.each(["", "25", "1175", "soon", "13 pm", "-2", "11:055"])("%s is none", (typed) =>
+    expect(hour(typed, NOW)).toBeNull(),
+  );
+
+  it("is the next one to come, also late in the night", () => {
+    expect(clock(hour("150", at(25))!)).toMatch(/^1:50.AM$/);
+    expect(hour("150", at(25))).toBe(at(25, 50));
+    expect(hour("150", at(26))).toBe(at(37, 50));
+  });
+});
+
+describe("how long a photo is open", () => {
+  it.each([
+    [0.5, "1/2 s"],
+    [0.1, "1/10 s"],
+    [1 / 3, "1/3 s"],
+    // No photographer would call it a part of a second.
+    [0.3, "0.3 s"],
+    [1, "1 s"],
+    [7.5, "7.5 s"],
+    [1.875, "1.88 s"],
+    [12.5, "12.5 s"],
+  ])("%s", (seconds, said) => expect(shutter(seconds)).toBe(said));
+});
+
+it("a line never breaks between a number and its unit", () =>
+  expect(tied("You have them for 3 and 12.5 s photos, at −10 °C.")).toBe(
+    "You have them for 3 and 12.5\u00a0s photos, at −10\u00a0°C.",
+  ));
+
+it("a temperature has a real minus sign", () => expect([celsius(-9.7), celsius(4)]).toEqual(["−10 °C", "4 °C"]));

@@ -1,6 +1,7 @@
 // On the way. The real sky with the tube's path across it, how far is left, and Stop.
 import type { Night } from "../console";
-import { IN_CHAT, inTheChat, moveView, moving, onMap, short, stirring, toGo, tube } from "../guide";
+import { exactly, framed } from "../framing";
+import { IN_CHAT, inTheChat, moveView, moving, stirring, toGo, tube, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { lookAt, SkyView } from "../parts/Sky";
@@ -80,8 +81,10 @@ export function moveSlots(n: Night): Slots {
   const at = tube(n);
   const here = at ?? { alt: 0, az: 180 };
   const lookIn = (box: Box) => lookFor(c ?? { from: here, to: here }, box);
-  // On its way to rest, or swinging across the sky, it is going nowhere that has a name.
-  const name = n.session?.goto?.target_id != null ? onMap(n, short(n.session.target)) : "";
+  // On its way to rest, or swinging across the sky, it is going nowhere that has a name. A bare spot has none either.
+  const target = n.session?.goto?.target_id != null ? n.session.target : null;
+  const whole = target != null ? wholeOf(n, exactly(target)) : "";
+  const name = framed(whole) == null ? whole : "";
   return {
     scene: "sky",
     turn: going ? "scope" : "you",

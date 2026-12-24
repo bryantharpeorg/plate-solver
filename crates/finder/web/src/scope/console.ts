@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import {
   ApiError,
   deleteFinderFocus,
+  planActive,
   postFinderFocus,
   type FinderFocus,
   type ImagingView,
@@ -14,7 +15,10 @@ import {
   type SetupView,
   type StatusView,
 } from "../api";
+import { asOne } from "./alone";
+import { grown, noted, ownRun, withPlain, type Bare } from "./bare";
 import { chilled, paced } from "./darks";
+import { asAsked, lastSeen } from "./each";
 import { recalled } from "./finished";
 import { drifting, gearUp } from "./gear";
 import {
@@ -34,6 +38,17 @@ import {
 import { getPlace, remember, remembered } from "./place";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
+import { getUi, setUi } from "./ui";
+import {
+  inFlight,
+  matching,
+  photos,
+  trip,
+  UNSEEN as NO_PHOTOS,
+  type Aiming,
+  type Photos,
+  type Trip,
+} from "./viewfinder";
 import { photoByPhoto, UNSEEN } from "./width";
 
 export interface Night extends Facts {
@@ -54,6 +69,11 @@ export interface Night extends Facts {
   looks: number | null;
   /** When the pause that was last carried on from would have ended: the next one is another. */
   answered: number;
+  /** The camera's newest photo, and whether the telescope has moved since. */
+  photos: Photos;
+  /** What this page is having the camera do for its viewfinder, or null while that is nothing. */
+  aiming: Aiming | null;
+  trip: Trip | null;
 }
 
 let night: Night = {
@@ -75,6 +95,9 @@ let night: Night = {
   rings: [],
   looks: null,
   answered: 0,
+  photos: NO_PHOTOS,
+  aiming: null,
+  trip: null,
   asItWas: remembered("finder.focus"),
   optics: remembered("finder.optics"),
 };
@@ -90,6 +113,12 @@ export const useNight = () => useSyncExternalStore(subscribe, getNight);
 
 export function setNight(change: Partial<Night>) {
   night = { ...night, ...change };
+  // Either answer can make a photograph of a list of one, or no longer one.
+  if (change.imaging !== undefined || change.plan !== undefined)
+    night = { ...night, ...asOne(night, change.plan !== undefined ? change.plan : (night.alone ?? night.plan)) };
+  // Whatever the answer was to, there may be another photo in it, or a telescope that has moved.
+  if (change.session != null || change.imaging != null)
+    night = { ...night, photos: photos(night.photos, night), trip: trip(night.trip, night) };
   for (const watcher of watchers) watcher();
 }
 
@@ -128,9 +157,16 @@ const active = (n: Night) => {
     running(n) != null ||
     (aid != null && aid.state !== "ended") ||
     n.imaging?.stack?.state === "stacking" ||
+    n.imaging?.align?.state === "running" ||
     taking(n) != null
   );
 };
+/** A photo that somebody waits for is on its way, or being matched. Half a second would seem like three. */
+const soon = (n: Night) =>
+  focusing(n, false) != null ||
+  inFlight(n.imaging) != null ||
+  matching(n.imaging) ||
+  (n.aiming != null && n.aiming.step !== "stand");
 const waking = (n: Night) => n.setup == null || !gearUp(n) || Object.keys(n.missed ?? {}).length > 0;
 
 /** Something other than the sky keeps the finder camera from its stars: a hand on its focuser, a cover, a move. */
@@ -153,14 +189,15 @@ const SETUP: Question = {
 const PLAN: Question = {
   path: "/api/imaging/plan",
   // On a night with an eyepiece too: a list that the chat has left on begins to photograph all the same.
-  every: (n) => (planning(n) != null || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000),
+  every: (n) =>
+    planning(n) != null || planActive(n.alone) || running(n)?.by === "plan" ? 2500 : reading() ? 3000 : 15_000,
   take: (body) => ({ plan: planOf(body) }),
 };
 
 const QUESTIONS: Question[] = [
   {
     path: "/api/session",
-    every: (n) => (moving(n) ? 500 : 1000),
+    every: (n) => (moving(n) || n.aiming != null ? 500 : 1000),
     take: (body) => {
       const session = body as ObservingSession;
       const now = session.time ?? Date.now() / 1000;
@@ -180,8 +217,7 @@ const QUESTIONS: Question[] = [
     path: "/api/imaging",
     // A star being focused is worth every frame; an eyepiece night only needs to know the camera is off. Between two
     // of a night's photographs the next one is about to begin.
-    every: (n) =>
-      focusing(n, false) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000,
+    every: (n) => (soon(n) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000),
     take: (body) => {
       const imaging = asSet(body as ImagingView);
       const { state, pause_ends_at: pause } = imaging.run ?? {};
@@ -196,6 +232,7 @@ const QUESTIONS: Question[] = [
           pace: paced(night.pace, imaging.calibration?.set, night.now),
           chilling: chilled(night.chilling, imaging, night.now),
           drift: drifting(night.drift, imaging, night.now),
+          grown: grown(night.grown, imaging, night.now),
         }),
       };
     },
@@ -224,8 +261,11 @@ const QUESTIONS: Question[] = [
   },
 ];
 
-/** Which of a night plan's photographs is on, if any. */
-const onPlan = (n: Night) => (running(n)?.by === "plan" ? running(n)!.id : null);
+/** Which of a night plan's photographs is on, if any. Of a list of one that is the console's own. */
+function onPlan({ imaging }: Night): string | null {
+  const run = imaging != null ? ownRun(imaging) : undefined;
+  return run?.by === "plan" && run.state !== "ended" ? run.id : null;
+}
 
 const PATIENCE_MS = 5000;
 /** This long without a word is a telescope out of reach. Less is Wi-Fi being Wi-Fi. */
@@ -285,18 +325,35 @@ function next(q: Question) {
 
 let star = UNSEEN;
 
+/** The console's answer as the rest of the page is to have it. */
+export function asSet(view: ImagingView): ImagingView {
+  const { bare: before } = getUi();
+  const bare = noted(view, before, night);
+  if (bare !== before) setUi({ bare });
+  return withPlain(asMeant(view), bare, night);
+}
+
+/** What this phone keeps of a plain stack has changed, without a word from the console. */
+export function noteBare(bare: Bare | null) {
+  setUi({ bare });
+  if (night.imaging != null) setNight({ imaging: withPlain(night.imaging, bare, night) });
+}
+
 /**
  * While the camera is being focused, or takes darks or flats, the console sets it as that needs. It lets nobody change it
  * then, and puts it back at the end. What somebody set it to is what counts everywhere else on the page.
  */
-export function asSet(view: ImagingView): ImagingView {
+function asMeant(view: ImagingView): ImagingView {
   const set = atWork(view.calibration?.set);
   const aid = view.focus?.aid;
-  if (view.settings == null || (set == null && (aid == null || aid.state === "ended"))) return view;
-  const settings = night.imaging?.settings ?? view.settings;
+  const { last: before } = getUi();
+  const last = lastSeen(view, before);
+  if (last !== before) setUi({ last });
+  if (view.settings == null || (set == null && (aid == null || aid.state === "ended"))) return asAsked(view, last);
+  const { settings = view.settings, ahead } = night.imaging ?? {};
   // Whoever opens the page in the middle of it can go by this at least.
   const known = set != null && (set.kind === "dark" || set.state === "search");
-  return { ...view, settings: known ? { ...settings, exposure_ms: set.exposure_ms } : settings };
+  return { ...view, ahead, settings: known ? { ...settings, exposure_ms: set.exposure_ms } : settings };
 }
 
 let ringsOf = { since: 0, frame: 0 };
