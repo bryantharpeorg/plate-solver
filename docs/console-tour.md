@@ -62,6 +62,9 @@ full dot in front of a part means that all is well with it, and a triangle that 
 look, such as a battery that runs low. One that doesn't answer has a cross: then the title says
 which, and the line below it what to try. Tap a part for [its own page](#behind-the-dots).
 
+On a later evening **Place** stands below the parts, with the night it was last saved. Tap it if
+you have taken the telescope somewhere else since. Otherwise leave it: the place still holds.
+
 ## A night with the camera
 
 ### Focus

@@ -2,7 +2,7 @@
 // night itself will go, with the Moon's path as the edge.
 import { act, chooseKind, useDoing } from "../actions";
 import type { Night } from "../console";
-import { gear, homeless } from "../gear";
+import { gear, homeless, placedAs } from "../gear";
 import { camera, drawn, startView } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box } from "../look/edge";
@@ -12,10 +12,10 @@ import { Home, saveHere } from "../parts/Home";
 import { across, Hours, NowDot, perDegree } from "../parts/scale";
 import { altAz, moon, nightOf, type Night as Dark } from "../sky/astro";
 import { PAST, stretch } from "../parts/hill";
-import { canAsk, savePlace, Site } from "../parts/Site";
+import { canAsk, savePlace, Site, toPlace } from "../parts/Site";
 import { lookAt, SkyView } from "../parts/Sky";
 import { Door } from "../sheets/Part";
-import type { Ui } from "../ui";
+import { open, type Ui } from "../ui";
 import { clock } from "../words";
 import { LIST, onward, waiting } from "./Choose";
 
@@ -24,6 +24,8 @@ export function startSlots(n: Night, ui: Ui): Slots {
   const asksKind = n.online && n.setup?.needs_kind === true;
   const asksHome = n.online && !asksKind && n.setup != null && homeless(n);
   const asksSite = n.online && !asksKind && !asksHome && n.setup != null && n.session != null && site == null;
+  const lists = n.online && !asksKind && !asksHome && !asksSite && n.setup != null && n.session != null;
+  const rows = lists ? gear(n).length + (placedAs(n) != null ? 1 : 0) : 0;
   const dark = site != null ? nightOf({ lat: site.lat_deg, lon: site.lon_deg }, n.now) : null;
   const seen = startView(n, n.online);
   // By day there is nothing to focus on, and a list that waits for the evening can be looked through.
@@ -43,9 +45,11 @@ export function startSlots(n: Night, ui: Ui): Slots {
     turn: "you",
     sheet: asksKind
       ? "low"
-      : n.online && (view.tone === "warn" || view.more.length > 0 || gear(n).length > 5)
+      : n.online && (view.tone === "warn" || view.more.length > 0 || rows > 5)
         ? "tall"
-        : undefined,
+        : rows === 5
+          ? "more"
+          : undefined,
     bare: path == null,
     view,
     onMain: asksHome
@@ -72,7 +76,7 @@ export function startSlots(n: Night, ui: Ui): Slots {
       <Home home={ui.home} onSave={saveHere} />
     ) : asksSite ? (
       <Site site={ui.site} onSave={savePlace} />
-    ) : n.online && n.setup != null && n.session != null ? (
+    ) : lists ? (
       <Parts n={n} />
     ) : null,
   };
@@ -87,6 +91,37 @@ function moonPath(site: { lat: number; lon: number }, [from, to]: [number, numbe
     path.push(Math.max(0, altAz(ra, dec, site, t).alt));
   }
   return path;
+}
+
+/**
+ * Where the Moon's name and the hours of the dark stand, each whole and neither over the other. The name goes over the
+ * Moon's path where that is `highest`, and the hours inside the path, or in the sky beside the name where it doesn't hold
+ * them. `lift`: how high the path is there. Without a name `highest` is null.
+ */
+export function labels(box: Box, lift: (x: number) => number, highest: number | null) {
+  // Half of how wide each is at the most, which is in red light, with a little room.
+  const [name, hours] = box.wide ? [62, 90] : [54, 87];
+  const [first, last] = [box.m, box.w - box.m];
+  const within = (at: number, half: number) => Math.min(last - half, Math.max(first + half, at));
+  const along = (at: number, half: number) => Array.from({ length: 9 }, (_, i) => lift(at + (i / 4 - 1) * half));
+  const over = (at: number, half: number) => box.h - Math.max(...along(at, half)) - 12;
+  const peak = within(highest ?? 0, name);
+  const inside = within(highest ?? 0, hours);
+  const named = { half: name, x: peak, y: over(peak, name) };
+  if (highest != null && Math.min(...along(inside, hours - 5)) > 24)
+    return { moon: named, dark: { from: "middle" as const, x: inside, y: box.h - 12 } };
+  const free = (at: number) => highest == null || Math.abs(at - peak) >= name + hours;
+  const right = free(last - hours);
+  const beside = right ? last - hours : first + hours;
+  const y = over(beside, hours);
+  // With no room on either side of it the name moves over, away from the dot that marks now. Where even that is too
+  // narrow it goes above the hours.
+  const x = beside + hours + name;
+  const moved = x <= last - name ? { ...named, x, y: over(x, name) } : { ...named, y: Math.min(named.y, y - 20) };
+  return {
+    moon: free(beside) ? named : moved,
+    dark: { from: right ? ("end" as const) : ("start" as const), x: right ? last : first, y },
+  };
 }
 
 function NightMarks({
@@ -110,37 +145,29 @@ function NightMarks({
   const lit = Math.round(moon(now).lit * 100);
   const words = lit > 97 ? "Full Moon" : `Moon, ${lit}% lit`;
   const t = Math.min(to, Math.max(from, now));
-  const half = box.wide ? 62 : 52;
-  const peak = Math.min(
-    box.w - box.m - half,
-    Math.max(box.m + half, box.m + (seen.indexOf(top) / 60) * (box.w - 2 * box.m)),
-  );
+  const named = top > 8 && lit >= 3;
+  const highest = box.m + (seen.indexOf(top) / 60) * (box.w - 2 * box.m);
+  const at = labels(box, lift, named ? highest : null);
   // Keep the Moon's name clear of the dot that marks now, and of what is written at the top.
-  const name = box.h - lift(peak) - 12;
+  const { half, x: peak, y: name } = at.moon;
   const clear = name > 75 && (Math.abs(peak - x(t)) > half + 12 || lift(peak) - lift(x(t)) > 26);
   return (
     <>
       <Hours from={from} to={to} box={box} />
       <line className="span" x1={tidy(Math.max(box.m, x(dark.dark)))} x2={tidy(x(dark.light))} y1={box.h} y2={box.h} />
-      {top > 8 && lit >= 3 && clear && (
+      {named && clear && (
         <text className="tx big sky" x={tidy(peak)} y={tidy(name)} textAnchor="middle">
           {words}
         </text>
       )}
-      {top > 24 ? (
-        <text className="tx" x={tidy(peak)} y={box.h - 12} textAnchor="middle">
-          {`Dark ${clock(dark.dark)} to ${clock(dark.light)}`}
-        </text>
-      ) : (
-        <text
-          className="tx sky"
-          x={box.w - box.m}
-          y={tidy(box.h - Math.max(...path) * perDegree(box) - 12)}
-          textAnchor="end"
-        >
-          {`Dark ${clock(dark.dark)} to ${clock(dark.light)}`}
-        </text>
-      )}
+      <text
+        className={at.dark.from === "middle" ? "tx" : "tx sky"}
+        x={tidy(at.dark.x)}
+        y={tidy(at.dark.y)}
+        textAnchor={at.dark.from}
+      >
+        {`Dark ${clock(dark.dark)} to ${clock(dark.light)}`}
+      </text>
       <NowDot x={x(t)} up={lift(x(t))} box={box} />
     </>
   );
@@ -149,12 +176,13 @@ function NightMarks({
 function Parts({ n }: { n: Night }) {
   const { busy } = useDoing();
   const kind = camera(n) ? "imaging" : "visual";
+  const [site, placed] = [n.session?.site, placedAs(n)];
   return (
     <>
       <ul className="gear">
         {gear(n).map((part) => (
           <li key={part.key}>
-            <Door of={part} beside={part.act != null} />
+            <Door of={part} beside={part.act != null} onTap={() => open(part.part)} />
             {part.act != null && (
               <button className="quiet" disabled={busy != null} onClick={() => void act(part.act!.deed)}>
                 {part.act.label}
@@ -162,6 +190,11 @@ function Parts({ n }: { n: Night }) {
             )}
           </li>
         ))}
+        {site != null && placed != null && (
+          <li>
+            <Door of={{ name: "Place", state: "up", words: placed }} onTap={() => toPlace(site)} />
+          </li>
+        )}
       </ul>
       <div className="choice foot" role="group" aria-label="What is in the focuser">
         {(["imaging", "visual"] as const).map((k) => (

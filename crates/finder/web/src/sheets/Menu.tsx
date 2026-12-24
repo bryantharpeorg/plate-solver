@@ -5,7 +5,7 @@ import { known, useNight } from "../console";
 import { doors } from "../gear";
 import { chooseGround, chosenLight, useGround, type Ground } from "../look/ground";
 import { Pick } from "../parts/Pick";
-import { close } from "../ui";
+import { close, open } from "../ui";
 import { Door } from "./Part";
 
 const LIGHT: readonly (readonly [Exclude<Ground, "red">, string])[] = [
@@ -46,7 +46,7 @@ export function Menu() {
           />
         </div>
       )}
-      {known(n) && doors(n).map((part) => <Door key={part.key} of={part} />)}
+      {known(n) && doors(n).map((it) => <Door key={it.key} of={it} onTap={() => open(it.part)} />)}
       <button
         className="halt"
         onClick={() => {

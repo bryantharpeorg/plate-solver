@@ -282,7 +282,7 @@ function Slot({
             typed={
               t.subs == null
                 ? {
-                    what: `Minutes for ${t.grid != null ? `each panel of ${target}` : t.id}`,
+                    what: `Minutes for ${t.grid != null ? `each panel of ${target}` : plainly(t.id)}`,
                     value: Math.round((t.each ?? t.asked ?? t.seconds) / 60),
                     least: Math.ceil((t.grid != null ? leastEach(t.grid) : LEAST_S) / 60),
                     most: MOST_S / 60,

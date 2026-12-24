@@ -2,7 +2,7 @@
 import { act, useDoing } from "../actions";
 import { useNight } from "../console";
 import { byHandTonight, leaning, movable, swinging } from "../gear";
-import { open, setUi } from "../ui";
+import { toPlace } from "../parts/Site";
 import { written } from "../words";
 import { Part, Row } from "./Part";
 
@@ -19,11 +19,7 @@ export function Mount() {
         <Row
           name="Place"
           small={`${written(site.lat_deg, "NS", 1)}, ${written(site.lon_deg, "EW", 1)}`}
-          onTap={() => {
-            const [lat, lon] = [written(site.lat_deg, "NS", 4), written(site.lon_deg, "EW", 4)];
-            setUi({ site: { lat, lon, low: null } });
-            open("place");
-          }}
+          onTap={() => toPlace(site)}
         />
       )}
       {swinging(n) && (

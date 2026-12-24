@@ -2,7 +2,7 @@
 // the page does by itself, to bring a target into the middle, is over as soon as anything else is wanted.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { button, fresh, headline, later, night, press, stop, tap, type Body } from "./page";
+import { button, fresh, headline, later, night, part, press, stop, tap, type Body } from "./page";
 import {
   drag,
   framing,
@@ -303,6 +303,20 @@ describe("the camera, while a photo is on its way", () => {
     await tap("Photograph M42");
     // The console gives it up by itself after two and a half minutes.
     await waitFor(() => expect(refused()).toBe("The camera is silent. Check its cables, then try again in 2 min."));
+    expect(it.told).toEqual([]);
+  });
+
+  it("is not blamed for a photo that never comes when all of the telescope has gone silent", async () => {
+    const it = await taken();
+    Object.assign(it.v.frame!, { exposure_ms: 1000, requested_at: it.s.time });
+    await tap("Photograph M42");
+    await waitFor(() => expect(line()).toBe("Waiting for the last photo."), { timeout: 4000 });
+    it.s.node = { ...it.s.node!, address: "192.168.1.20:50051", connected: false };
+    part(it.at.now, "scope_node", "down", "Not connected · check that scope-node is running");
+    const { refresh } = await import("../console");
+    await act(async () => refresh());
+    const silent = "The telescope doesn't answer. Try again in a few seconds.";
+    await waitFor(() => expect(refused()).toBe(silent), { timeout: 8000 });
     expect(it.told).toEqual([]);
   });
 

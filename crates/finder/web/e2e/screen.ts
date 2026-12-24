@@ -106,11 +106,15 @@ export const misfits = (page: Page) =>
       // What finds no room on such a line is left out as a whole.
       const line = on.closest(".oneline")?.getBoundingClientRect().bottom ?? Infinity;
       for (const r of range.getClientRects()) if (r.top < line - 1) say("words", cut(r, on), words);
+      // Words that need a second line make their row taller, and don't run into the next one.
+      const row = on.closest(".gear > li")?.getBoundingClientRect();
+      const { top, bottom } = range.getBoundingClientRect();
+      if (row != null) say("words, by their own row,", Math.round(Math.max(row.top - top, bottom - row.bottom)), words);
     }
     for (const b of document.querySelectorAll("button, a, input"))
       if (seen(b)) say("button", cut(b.getBoundingClientRect(), b.parentElement), b.ariaLabel ?? b.textContent ?? "");
-    // A list is there to be scrolled. Of anything else nobody would see that there is more.
-    for (const e of document.querySelectorAll(".work, .over"))
+    // A list is there to be scrolled. Of anything else nobody would see that there is more, nor of the telescope's parts.
+    for (const e of document.querySelectorAll(".work, .over, .gear:not(.night)"))
       if (e.querySelector(".list") == null && seen(e) && e.scrollHeight > e.clientHeight + 1)
         out.push(`${e.scrollHeight - e.clientHeight} px of .${e.className} can only be scrolled to`);
     return [...new Set(out)];

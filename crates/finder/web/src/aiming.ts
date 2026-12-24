@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { asSet, change, getNight, setNight, type Night } from "./console";
 import { exactly } from "./framing";
+import { unheard } from "./gear";
 import { broken, held, moving } from "./guide";
 import {
   ARRIVES_S,
@@ -87,6 +88,9 @@ export async function free(wanted: () => boolean, tell: (note: string) => void):
     const [frame, waited, { now }] = [inFlight(view), Date.now() - began, getNight()];
     if (frame == null && (!matching(view) || waited > MATCH_MS)) return wanted() && awake();
     if (frame != null && now > dueAt(frame) + LATE_S) {
+      // With all of the telescope silent it isn't the camera's cables.
+      const all = unheard(getNight());
+      if (all != null) throw new ApiError(all);
       const left = givenUpAt(frame) - now;
       const when = left > 0 ? `, then try again in ${span(left)}` : "";
       throw new ApiError(`The camera is silent. Check its cables${when}`);

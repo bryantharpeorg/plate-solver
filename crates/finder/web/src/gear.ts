@@ -25,7 +25,7 @@ import {
 } from "./guide";
 import { altAz, sun } from "./sky/astro";
 import { recording } from "./recording";
-import { celsius, clock, count, degrees, join, sentence, span, whole } from "./words";
+import { celsius, clock, count, degrees, join, onNight, sameNight, sentence, span, whole } from "./words";
 
 /** The parts that have a page of their own behind the dots. Whatever else there is to say of the telescope is inside one of them. */
 export type Part = "computer" | "mount" | "finder" | "camera";
@@ -487,6 +487,24 @@ export function sunlight(f: Facts): { alt: number; rising: boolean } | null {
 }
 /** From here on the finder camera has nothing but the sky to keep it from its stars. */
 export const DARK_DEG = -12;
+
+/**
+ * Which night the place is from, while that isn't tonight. The console speaks of it once the Sun has been highest since
+ * it was saved, and nothing here can tell whether somebody has driven elsewhere in the meantime. Of a place that was
+ * saved long ago it doesn't know when that was.
+ */
+export function placedAs(f: Facts): string | null {
+  const kept = step(f, "equipment")?.kept;
+  if (kept?.what !== "site") return null;
+  if (kept.from == null) return "As on an earlier night";
+  const saved = new Date(kept.from * 1000);
+  // Saved in the morning it was for the night to come, not for the one that had just ended.
+  const morning = saved.getHours() >= 6 && saved.getHours() < 12;
+  const night = morning ? kept.from + 6 * 3600 : kept.from;
+  if (!sameNight(night, f.now)) return night > f.now ? null : `As ${onNight(night, f.now)}`;
+  if (!morning) return null;
+  return saved.toDateString() === new Date(f.now * 1000).toDateString() ? "As this morning" : "As yesterday morning";
+}
 
 /** How long ago the finder camera last matched its stars, in seconds, or null while it has not yet. */
 export function unmatched(f: Facts): number | null {
