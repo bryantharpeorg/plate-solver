@@ -99,29 +99,28 @@ function moonPath(site: { lat: number; lon: number }, [from, to]: [number, numbe
  * them. `lift`: how high the path is there. Without a name `highest` is null.
  */
 export function labels(box: Box, lift: (x: number) => number, highest: number | null) {
-  // Half of how wide each is, with a little room.
-  const [name, hours] = box.wide ? [62, 86] : [52, 81];
+  // Half of how wide each is at the most, with a little room. Only on the narrowest phones is red light no wider.
+  const [name, hours] = box.wide ? [62, 90] : box.w < 340 ? [50, 81] : [54, 87];
   const [first, last] = [box.m, box.w - box.m];
   const within = (at: number, half: number) => Math.min(last - half, Math.max(first + half, at));
   const along = (at: number, half: number) => Array.from({ length: 9 }, (_, i) => lift(at + (i / 4 - 1) * half));
   const over = (at: number, half: number) => box.h - Math.max(...along(at, half)) - 12;
   const peak = within(highest ?? 0, name);
   const inside = within(highest ?? 0, hours);
+  const named = { half: name, x: peak, y: over(peak, name) };
   if (highest != null && Math.min(...along(inside, hours - 5)) > 24)
-    return {
-      moon: { half: name, x: peak, y: over(peak, 0) },
-      dark: { from: "middle" as const, x: inside, y: box.h - 12 },
-    };
+    return { moon: named, dark: { from: "middle" as const, x: inside, y: box.h - 12 } };
   const free = (at: number) => highest == null || Math.abs(at - peak) >= name + hours;
-  const left = !free(last - hours) && free(first + hours);
-  const beside = left ? first + hours : last - hours;
-  // With no room on either side of it the name moves over.
-  const moon = free(beside)
-    ? { x: peak, y: over(peak, 0) }
-    : { x: beside - hours - name, y: over(beside - hours - name, name) };
+  const right = free(last - hours);
+  const beside = right ? last - hours : first + hours;
+  const y = over(beside, hours);
+  // With no room on either side of it the name moves over, away from the dot that marks now. Where even that is too
+  // narrow it goes above the hours.
+  const x = beside + hours + name;
+  const moved = x <= last - name ? { ...named, x, y: over(x, name) } : { ...named, y: Math.min(named.y, y - 20) };
   return {
-    moon: { half: name, ...moon },
-    dark: { from: left ? ("start" as const) : ("end" as const), x: left ? first : last, y: over(beside, hours) },
+    moon: free(beside) ? named : moved,
+    dark: { from: right ? ("end" as const) : ("start" as const), x: right ? last : first, y },
   };
 }
 

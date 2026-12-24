@@ -35,6 +35,7 @@ it("names the Moon over its path, and not where that would run into the words at
 
 it("writes the Moon's name and the dark's hours whole, neither over the other, wherever the Moon is highest", () => {
   const boxes: Box[] = [
+    { w: 278, h: 320, strip: 0, m: 18, wide: false, beside: true },
     { w: 320, h: 196, strip: 30, m: 18, wide: false, beside: false },
     { w: 390, h: 452, strip: 30, m: 18, wide: false, beside: false },
     { w: 958, h: 880, strip: 40, m: 28, wide: true, beside: true },
@@ -48,8 +49,8 @@ it("writes the Moon's name and the dark's hours whole, neither over the other, w
         const lift = (x: number) => Math.max(0, high * Math.cos(((x - highest) / (box.w - 2 * box.m)) * 3.8));
         const { moon, dark } = labels(box, lift, highest);
         placed.add(dark.from);
-        // As wide as they are on the page.
-        const [name, hours] = box.wide ? [102, 162] : [98, 152];
+        // As wide as they are on the page at the most, which is in red light wherever that has its own letters.
+        const [name, hours] = box.w < 340 ? [98, 160] : [105, 171];
         const from = { start: dark.x, middle: dark.x - hours / 2, end: dark.x - hours }[dark.from];
         const where = JSON.stringify({ w: box.w, high, at, moon, dark });
         for (const [left, wide] of [
@@ -66,13 +67,16 @@ it("writes the Moon's name and the dark's hours whole, neither over the other, w
   expect([...placed].sort()).toEqual(["end", "middle", "start"]);
 });
 
+/** The console says here whether the place is from tonight. */
+const equipment = (n: Recorded) => (n.setup["steps"] as Body[]).find((s) => s["id"] === "equipment")!;
 /** The row of the place, as somebody reads it. */
 const place = () => screen.queryByRole("button", { name: /^Place/ })?.textContent ?? null;
 const fields = () => [...document.querySelectorAll<HTMLInputElement>(".over .fields input")];
 
 it("says which night the place is from, and changes it from there", async () => {
-  const at = await open(night("nextNight"), { begun: false });
-  await waitFor(() => expect(place()).toMatch(/^Place\s*As last night$/));
+  const old = night("nextNight", (n) => void (equipment(n)["kept"] = { what: "site", from: null }));
+  const at = await open(old, { begun: false });
+  await waitFor(() => expect(place()).toMatch(/^Place\s*As on an earlier night$/));
   await tap(/^Place/);
   expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Place");
   expect(fields().map((f) => f.value)).toEqual(["40 N", "75 W"]);
@@ -83,7 +87,7 @@ it("says which night the place is from, and changes it from there", async () => 
   expect(screen.queryByRole("dialog")).toBeNull();
   await passes(at, 5, (n) => {
     n.session["site"] = { lat_deg: 41.5, lon_deg: -75 };
-    (n.setup["steps"] as Body[]).find((s) => s["id"] === "equipment")!["kept"] = null;
+    equipment(n)["kept"] = null;
   });
   expect(place()).toBeNull();
 });

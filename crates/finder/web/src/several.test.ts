@@ -9,6 +9,7 @@ import {
   comesTo,
   expected,
   few,
+  lastList,
   listOf,
   nameOf,
   nightView,
@@ -208,6 +209,15 @@ describe("the night as the console expects it", () => {
     const one = plan({ items: plan().items.slice(1), expected: [{ ...plan().expected[0]!, item: 0 }] });
     expect(say(one).line).toBe("Then the telescope puts itself away.");
     expect(say(plan()).main?.label).toBe("Start the night");
+  });
+
+  it("names a target of last night's list once, also where that was on it twice and framed in two ways", () => {
+    const items = ["M42 30' E", "M42 30' W", "M81"].map((name) =>
+      item(name, { duration_s: H, stacked_s: H, done: true }),
+    );
+    const over = plan({ state: "ended", ended: { at: T, reason: "done" }, items, expected: [] } as never);
+    expect(lastList(over, T + 24 * H)).toMatchObject({ name: "Last night's list", of: "M42 and M81" });
+    expect(lastList(over, T + 24 * H)?.list.map((w) => w.id)).toEqual(["M42 30' E", "M42 30' W", "M81"]);
   });
 
   it("goes on where the night was under way already, whatever there is to say about it", () => {

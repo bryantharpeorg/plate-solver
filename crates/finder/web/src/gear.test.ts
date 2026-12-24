@@ -553,24 +553,32 @@ describe("the base", () => {
 });
 
 describe("the place", () => {
-  const DAY = 86_400;
-  /** The console still has it from then, or from nobody knows when. */
-  const kept = (nights: number | null) => (f: Facts) =>
-    step("equipment", { kept: { what: "site", from: nights == null ? null : f.now - nights * DAY } })(f);
-  const placed = (...changes: ((f: Facts) => void)[]) => placedAs(facts("nextNight", ...changes));
+  /** By the clock of whatever this runs on, as on the page. The 24th is a Thursday. */
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 30).getTime() / 1000;
+  const placed = (now: number, change: (f: Facts) => void) =>
+    placedAs(facts("nextNight", (f) => void (f.now = now), change));
+  /** Saved then, or nobody knows when. */
+  const from = (then: number | null) => step("equipment", { kept: { what: "site", from: then } });
 
   it("is said to be as on the night it was saved", () => {
-    expect(placed()).toBe("As last night");
-    expect(placed(kept(4))).toBe("As on Saturday");
-    expect(placed(kept(30))).toBe("As on November 23");
-    expect(placed(kept(null))).toBe("As on an earlier night");
+    expect(placed(at(24, 19), from(at(23, 20)))).toBe("As last night");
+    expect(placed(at(24, 19), from(at(24, 2)))).toBe("As last night");
+    expect(placed(at(24, 19), from(at(19, 20)))).toBe("As on Saturday");
+    expect(placed(at(24, 19), from(null))).toBe("As on an earlier night");
+  });
+
+  it("belongs to the night to come when it was saved in the morning", () => {
+    expect(placed(at(24, 19), from(at(24, 9)))).toBe("As this morning");
+    expect(placed(at(25, 2), from(at(24, 9)))).toBe("As yesterday morning");
+    expect(placed(at(24, 19), from(at(23, 9)))).toBe("As last night");
+    expect(placed(at(24, 19), from(at(19, 9)))).toBe("As on Saturday");
   });
 
   it("is not spoken of once somebody has saved it tonight, or where the console says nothing of it", () => {
-    expect(placed(kept(0))).toBeNull();
-    expect(placed(step("equipment", { kept: null }))).toBeNull();
-    expect(placed(step("equipment", { kept: { what: "something else", from: null } }))).toBeNull();
-    expect(placed((f) => void (f.setup = null))).toBeNull();
+    expect(placed(at(24, 19), from(at(24, 18)))).toBeNull();
+    expect(placed(at(24, 19), step("equipment", { kept: null }))).toBeNull();
+    expect(placed(at(24, 19), step("equipment", { kept: { what: "something else", from: null } }))).toBeNull();
+    expect(placed(at(24, 19), (f) => void (f.setup = null))).toBeNull();
   });
 });
 

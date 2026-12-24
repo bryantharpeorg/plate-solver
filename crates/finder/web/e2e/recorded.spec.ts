@@ -201,6 +201,34 @@ test("a photograph stays on the phone, whole, when the console has it no more", 
   expect(await colours()).toContain("#red-light");
 });
 
+/**
+ * The first screen at its fullest: the finder camera looks for its first match, the place is from the night before, and
+ * so is a focus that can be used again.
+ */
+const fullest = () => {
+  const { session, setup, status } = structuredClone(nights["nextNight"]);
+  session.pointing = null;
+  setup.steps.find((step: { id: string }) => step.id === "first_solve").state = "not_done";
+  status.groups[0].rows.push({ key: "star_database", name: "Stars", state: "look", words: "Not solved yet" });
+  return { session, setup, status };
+};
+
+test("the first screen at its fullest fits, also on a phone held sideways", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("finder.night", "true"));
+  await open(page, "nextNight", "#start", fullest());
+  await expect(page.locator(".gear > li")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "Use last time's focus" })).toBeVisible();
+  await screen(page, "the fullest first screen");
+  for (const [width, height] of [
+    [844, 390],
+    [844, 340],
+    [640, 360],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => misfits(page), `${width} by ${height}`).toEqual([]);
+  }
+});
+
 test("every moment of a night fits, and is red in red light", async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(() => localStorage.setItem("finder.night", "true"));
@@ -212,7 +240,6 @@ test("every moment of a night fits, and is red in red light", async ({ page }) =
   for (const [name, stages] of [
     ["runStacking", ["start", "focus", "choose", "shoot", "choose/M42", "mosaic/M42", "night", "add", "darks"]],
     ["there", ["start", "align", "choose", "look", "choose/M42"]],
-    // The first screen at its fullest: the place is from the night before, and so is a focus that can be used again.
     ["nextNight", ["start"]],
   ] as const)
     for (const stage of stages) {

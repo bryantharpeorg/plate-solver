@@ -494,8 +494,15 @@ export const DARK_DEG = -12;
  */
 export function placedAs(f: Facts): string | null {
   const kept = step(f, "equipment")?.kept;
-  if (kept?.what !== "site" || (kept.from != null && sameNight(kept.from, f.now))) return null;
-  return `As ${kept.from == null ? "on an earlier night" : onNight(kept.from, f.now)}`;
+  if (kept?.what !== "site") return null;
+  if (kept.from == null) return "As on an earlier night";
+  const saved = new Date(kept.from * 1000);
+  // Saved in the morning it was for the night to come, not for the one that had just ended.
+  const morning = saved.getHours() >= 6 && saved.getHours() < 12;
+  const night = morning ? kept.from + 6 * 3600 : kept.from;
+  if (!sameNight(night, f.now)) return `As ${onNight(night, f.now)}`;
+  if (!morning) return null;
+  return saved.toDateString() === new Date(f.now * 1000).toDateString() ? "As this morning" : "As yesterday morning";
 }
 
 /** How long ago the finder camera last matched its stars, in seconds, or null while it has not yet. */

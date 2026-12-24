@@ -952,18 +952,19 @@ figure {
   min-height: 50px;
 }
 .gear {
+  --row: 40px;
   flex: none;
 }
 .gear li {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: var(--row);
   border-bottom: 1px solid var(--rule);
 }
 /* Before the first photo there is a line over them, and Stop under them is taller than any other button. */
-:where([data-sheet="rows"]) .gear:where(:not(.night)) li {
-  min-height: 38px;
+:where([data-sheet="rows"]) .gear:where(:not(.night)) {
+  --row: 38px;
 }
 /* One that is only read: its mark, what it is, and at the right edge how that is. */
 .gear li:has(> b) {
@@ -972,13 +973,42 @@ figure {
   column-gap: 12px;
 }
 /* A finger's worth each where they are touched, for as long as that leaves room for the rest. */
-.gear:has(.door):not(:has(:nth-child(5))) li {
-  min-height: 44px;
+.gear:has(.door):not(:has(:nth-child(5))) {
+  --row: 44px;
 }
 .gear .door {
   flex: 1;
   min-width: 0;
   min-height: inherit;
+}
+/* The first screen's list, with the switch under it and maybe a small button. Where there is too little room for all of
+   them the rows give way, and then the list scrolls by itself: what can be pressed under it stays whole. */
+.gear:has(~ .foot) {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 84px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* Room for the ring around whatever has the keyboard. */
+  margin: -4px -6px;
+  padding: 4px 6px;
+}
+.gear:has(~ .foot) li {
+  flex: 0 1 var(--row);
+  min-height: 26px;
+}
+.gear:has(~ .foot) li:has(.quiet) {
+  min-height: 34px;
+}
+/* And a little air before the switch. */
+.gear:has(~ .foot)::after {
+  content: "";
+  flex: 0 1 8px;
+}
+.gear:has(~ .foot) .door {
+  align-self: stretch;
+  min-height: 0;
 }
 .gear .quiet {
   position: relative;
@@ -2310,9 +2340,9 @@ input.exact {
   .work:has(.list) {
     margin-top: 18px;
   }
-  .gear li,
-  .gear:has(.door):not(:has(:nth-child(5))) li {
-    min-height: 50px;
+  .gear,
+  .gear:has(.door):not(:has(:nth-child(5))) {
+    --row: 50px;
   }
   .choice button {
     min-height: 46px;
@@ -2397,9 +2427,12 @@ input.exact {
   .settings small {
     line-height: 18px;
   }
+  [data-sheet="more"] {
+    --window: clamp(150px, calc(100dvh - 412px), 56dvh);
+  }
   /* The larger words of red light take a few pixels more, and here there are none to spare. */
   [data-theme="red"] [data-sheet="more"] {
-    --window: clamp(188px, calc(100dvh - 420px), 56dvh);
+    --window: clamp(150px, calc(100dvh - 420px), 56dvh);
   }
 }
 @media (max-height: 600px) and (max-width: 899px) and (orientation: portrait) {
@@ -2409,13 +2442,6 @@ input.exact {
   }
   .settings > .halt {
     min-height: calc(44px + var(--foot));
-  }
-  /* On the first screen five parts, the switch and a small button under them are all there, a little closer together. */
-  .gear:has(:nth-child(5)):has(~ .foot + .others) li {
-    min-height: 36px;
-  }
-  .gear:has(:nth-child(5)) ~ .foot:has(+ .others) {
-    margin-bottom: 0;
   }
 }
 @media (max-width: 379px) {
@@ -2606,8 +2632,8 @@ input.exact {
   .away ~ .work .lengths ~ .others {
     margin-top: 6px;
   }
-  .gear li {
-    min-height: 34px;
+  .gear {
+    --row: 34px;
   }
   .choice button {
     min-height: 38px;
@@ -2659,18 +2685,18 @@ input.exact {
     grid-template-rows: repeat(3, 46px);
     gap: 2px 3px;
   }
-  /* On the first screen the parts, the switch and a small button under them are all there without scrolling. */
+  /* On the first screen a small button under the switch leaves the list as much as it can. */
   .work:has(> .gear ~ .foot + .others) {
     margin-top: 0;
-  }
-  .gear:has(.door):has(~ .foot + .others) li {
-    min-height: 32px;
   }
   .gear ~ .foot:has(+ .others) {
     margin-bottom: 0;
   }
   .gear ~ .foot + .others {
     margin-top: 6px;
+  }
+  .gear ~ .foot + .others .quiet {
+    min-height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

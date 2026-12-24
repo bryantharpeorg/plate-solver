@@ -109,8 +109,8 @@ export const misfits = (page: Page) =>
     }
     for (const b of document.querySelectorAll("button, a, input"))
       if (seen(b)) say("button", cut(b.getBoundingClientRect(), b.parentElement), b.ariaLabel ?? b.textContent ?? "");
-    // A list is there to be scrolled. Of anything else nobody would see that there is more.
-    for (const e of document.querySelectorAll(".work, .over"))
+    // A list is there to be scrolled. Of anything else nobody would see that there is more, nor of the telescope's parts.
+    for (const e of document.querySelectorAll(".work, .over, .gear:not(.night)"))
       if (e.querySelector(".list") == null && seen(e) && e.scrollHeight > e.clientHeight + 1)
         out.push(`${e.scrollHeight - e.clientHeight} px of .${e.className} can only be scrolled to`);
     return [...new Set(out)];
