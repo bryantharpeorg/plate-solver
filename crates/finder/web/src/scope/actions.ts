@@ -77,6 +77,7 @@ import {
   planning,
   running,
   short,
+  step,
   stackOf,
   taking,
   uncovered,
@@ -328,6 +329,12 @@ const changed = (stop: boolean): Promise<unknown> =>
         go: () => changed(true),
       });
     }
+    // The console goes on taking a focus that was skipped for skipped.
+    if (step(getNight(), "imaging_focus")?.state === "skipped")
+      await change(
+        () => postSetupStep("imaging_focus", "unskip"),
+        (setup) => ({ setup }),
+      );
     noteOptics();
     close();
     visit("focus");

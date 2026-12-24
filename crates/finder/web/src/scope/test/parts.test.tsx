@@ -327,6 +327,23 @@ describe("the camera", () => {
     await waitFor(() => expect(document.querySelector(".steps [aria-current]")?.textContent).toMatch(/Focus/));
   });
 
+  it("is focused after that even where tonight's focus had been skipped", async () => {
+    const skipped = (n: Recorded) =>
+      void Object.assign(
+        (n.setup["steps"] as Body[]).find((s) => s["id"] === "imaging_focus")!,
+        { state: "skipped" },
+      );
+    const at = await open(night("focused", skipped));
+    await more(/^Camera/, /^I changed the optics/);
+    await tap("Start over");
+    await waitFor(() =>
+      expect(told(at)).toEqual([
+        'POST /api/setup/reset {"what":"optics"}',
+        'POST /api/setup/steps/imaging_focus {"action":"unskip"}',
+      ]),
+    );
+  });
+
   it("asks once more when it is busy with something the page didn't know of", async () => {
     const at = await open(night("focused"));
     at.refuse.push(["/api/setup/reset", 409, "the camera is busy: ask again with stop true to end it"]);
