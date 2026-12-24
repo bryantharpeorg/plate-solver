@@ -794,7 +794,7 @@ fn equipment(status: &StatusView, kind: Kind, record: &Record, night: f64) -> St
     .collect();
     let reason = missing.first().map(|key| {
         if *key == "site" && redo_site {
-            return "Set the site again on Start".into();
+            return "Set the site again on the page, under Mount".into();
         }
         status.row(key).map_or_else(
             || match *key {

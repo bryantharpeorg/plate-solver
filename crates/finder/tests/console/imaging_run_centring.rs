@@ -90,7 +90,7 @@ async fn three_tries_end_far_target_in_arcminutes_without_a_stack() {
     let view = start(&runner).await;
     assert_eq!(view.state, "ended");
     assert_eq!(view.ended.as_ref().unwrap().reason, "not_centred");
-    assert_eq!(view.message, "Ended: M42 is still 10.0′ from the sensor's centre after 3 tries. Check the aim point on the console page, then start again.");
+    assert_eq!(view.message, "Ended: M42 is still 10.0′ from the sensor's centre after 3 tries. Solve an imaging frame, then start again.");
     centre(&view, 3, 600.0);
     assert_eq!(count(&script, "mount.repoint"), 3);
     assert_eq!(count(&script, "solver.solve"), 4);

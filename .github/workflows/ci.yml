@@ -293,10 +293,10 @@ jobs:
 
   # The finder console's page (crates/finder/web). Its build (dist/) is not committed
   # (2026-12-05); `npm run e2e` builds it from this source before the release binary that
-  # embeds it. Then the real thing: the release binary with the real database and
-  # samples, driven in Chromium (the phone's first screen, night mode's red-only pixels,
-  # offline use, the solve paths). The night check carries its own control, so it cannot
-  # pass vacuously.
+  # embeds it. Then the real thing: the release binary with the real database and two
+  # simulated telescopes, driven in Chromium (every screen of a night on three phones and a
+  # laptop, red light's red-only pixels, nothing loaded from another host, Stop). The red
+  # check looks at the page in daylight too, so it cannot pass vacuously.
   finder-page:
     name: finder-page
     needs: detect

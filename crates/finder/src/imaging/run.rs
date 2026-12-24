@@ -184,7 +184,7 @@ impl Ending {
                     format!("{:.1}′", offset_arcsec / 60.0)
                 };
                 if *measured {
-                    format!("Ended: {name} is still {offset} from the sensor's centre after 3 tries. Check the aim point on the console page, then start again.")
+                    format!("Ended: {name} is still {offset} from the sensor's centre after 3 tries. Solve an imaging frame, then start again.")
                 } else {
                     format!("Ended: {name} is {offset} from the sensor's centre and no new aim point could be measured.")
                 }
@@ -538,7 +538,7 @@ impl FocusNote {
         let advice = match self.verdict {
             "unmeasurable" => "Check for cloud or dew, then check focus again or go on anyway.",
             "no_record" => "Focus with the focus aid, then check focus again or go on anyway.",
-            _ => "Turn the focuser while watching the focus aid below, then check focus again or go on anyway.",
+            _ => "Turn the focuser while watching the focus aid, then check focus again or go on anyway.",
         };
         format!("{} {advice}", self.sentence())
     }

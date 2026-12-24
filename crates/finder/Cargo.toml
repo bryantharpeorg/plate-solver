@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Finder console: a local web page that plate-solves a frame and shows where it points, what is in the field and what to look at next."
+description = "Finder console: a local web page that focuses and points a telescope, follows a target and photographs it, plate-solving its finder camera to know where it looks."
 
 [dependencies]
 base64 = "=0.23.1"
