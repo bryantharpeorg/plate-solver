@@ -87,10 +87,16 @@ export function silence(f: Facts): { title: string; help: string } | null {
   const { title, help } = sayComputer(f, r);
   return { title: title!, help: help! };
 }
-/** The same in one line, for an order that came to nothing. */
-export function unheard(f: Facts): string | null {
-  const all = silence(f);
-  return all && `${all.title}. ${all.help}`;
+/** What the console says where the mount, a camera or the telescope's computer was asked for something and didn't answer. */
+const UNHEARD =
+  /not connected|^no mount|lost link|link was lost|did not answer|doesn't answer|(not|stopped) answering/i;
+/**
+ * The same in one line, for an order that came to nothing. It may stand there for a while after the telescope is back.
+ * What came to nothing for any other `reason` than that something didn't answer is not explained by it.
+ */
+export function unheard(f: Facts, reason?: string): string | null {
+  const all = reason == null || UNHEARD.test(reason) ? silence(f) : null;
+  return all && `${all.title}. ${since(f, "scope_node", WAKE_S) ? all.help : "Try again in a few seconds."}`;
 }
 /** For so many seconds now, and not only while it wakes up or has its cable moved. Either clock may be put right meanwhile. */
 const since = (f: Facts, key: string, s: number) => Math.abs(f.now - (f.missed?.[key] ?? 0)) >= s;

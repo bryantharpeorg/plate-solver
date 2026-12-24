@@ -286,12 +286,11 @@ export async function run(name: string, go: () => Promise<void>): Promise<boolea
   }
 }
 
-/** The mount, the camera or the telescope's computer was asked, and didn't answer. */
-const UNHEARD = /not connected|^no mount|did not answer|doesn't answer|not answering/i;
 /** Why an order came to nothing, in the console's words where it gave any. */
 function why(error: unknown): string {
   if (!(error instanceof ApiError)) return NO_ANSWER;
-  if (UNHEARD.test(error.message)) return unheard(getNight()) ?? error.message;
+  const all = unheard(getNight(), error.message);
+  if (all != null) return all;
   // The plan was begun elsewhere a moment ago. By the time this is read, the page shows it, and how to end it.
   if (PLANNED.test(error.message)) return "It is photographing already. End that first";
   if (SETS.test(error.message)) return "It is taking darks or flats. Let it finish, or cancel that first";

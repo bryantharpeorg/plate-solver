@@ -224,7 +224,12 @@ describe("the telescope's parts", () => {
     expect(unheard(facts("siteSet"))).toBeNull();
     // Whatever only starts anew is back in a moment, and nobody has to look after a cable for that.
     f.missed = { scope_node: f.now - 3 };
-    expect(at("127.0.0.1:50051")).toBe("The telescope doesn't answer. Give it a few seconds.");
+    expect(at("127.0.0.1:50051")).toBe("The telescope doesn't answer. Try again in a few seconds.");
+    f.missed = {};
+    // Nor does it explain what came to nothing for a reason of its own.
+    for (const said of ["the scope node is not connected", "no mount is connected", "the scope link was lost"])
+      expect(unheard(f, said)).toMatch(/^Can't find the finder camera\./);
+    for (const said of ["no star was found in the field", "no target is selected"]) expect(unheard(f, said)).toBeNull();
   });
 
   it("are looked for at an address, and that is asked for only while there is none", () => {

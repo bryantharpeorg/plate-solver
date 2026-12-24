@@ -374,6 +374,18 @@ describe("moving and looking", () => {
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
     expect(silent.line).toMatch(/Check its power and its cable\.$/);
+    // Where nothing answers that is one fault, and it is said once. What went wrong before that is still true.
+    const quiet = (reason: string) =>
+      moveView(
+        facts("going", (f) => {
+          mute(f);
+          f.session!.goto = { ...f.session!.goto!, state: "failed", reason, error_arcsec: null };
+        }),
+      ).line;
+    expect(quiet("mount did not answer")).toMatch(/^Can't find the finder camera\. Check its cable\./);
+    expect(quiet("no frame solved after settling")).toMatch(
+      /^It can't see enough stars there\..* Can't find the finder/,
+    );
     expect(v.line).toBe("It came out 4.5° off. Check the mount for a snag or a slipping clutch.");
   });
 
@@ -539,7 +551,7 @@ describe("a move that was cut short", () => {
     // The mount is not to blame where nothing answers.
     const all = moveView(cut("the observer stopped it", mute));
     expect(say(all)).toEqual(["Can't find the finder camera", null]);
-    expect(all.line).toMatch(/^Check its cable\..* If the telescope's still moving, switch it off there\.$/);
+    expect(all.line).toMatch(/^Check its cable\..* If the telescope keeps moving, use the switch on the mount\.$/);
   });
 
   it("knows the swing from a trip to a target, though the console no longer names it", () => {
@@ -756,6 +768,11 @@ describe("once focusing is over", () => {
     const gear = f.setup!.steps.find((s) => s.id === "equipment")!;
     [gear.state, gear.missing] = ["not_done", ["scope_node"]];
     expect(focusView(f).line).toBe("The telescope's computer is not connected.");
+    // It says why nothing answers now, but not where the focusing had ended for a reason of its own.
+    mute(f);
+    expect(focusView(f).line).toMatch(/^Can't find the finder camera\./);
+    f.imaging!.focus!.aid!.error = "no star was found in the field";
+    expect(focusView(f).line).toBe("No star was found in the field.");
   });
 
   it("goes on from one that broke off once it is passed over, measured, or photographed with", () => {
