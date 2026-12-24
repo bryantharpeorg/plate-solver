@@ -60,6 +60,9 @@ const says = (f: Facts) => {
   return [title, line ?? "", main?.label ?? "", ...more.map((a) => a.label)];
 };
 
+/** While nothing is wrong with it, as of any photograph. */
+const FINE = "14 photos, 5 s of light, none thrown away. Tracking steady, camera not cooled.";
+
 describe("a plain stack", () => {
   it("is shown as a photograph of what is followed", () => {
     const { f, note, run } = going(120, {}, null);
@@ -74,7 +77,7 @@ describe("a plain stack", () => {
   it("has as long as it was asked for on the phone that began it, whatever number the console was given", () => {
     const { f, run } = going(120, { options: { ...recorded.options, subs: 42 } });
     expect(progress(f, run)).toMatchObject({ left: 180, endsAt: f.now + 180, share: 0.4 });
-    expect(says(f)).toEqual(["3 min left", "14 photos, none thrown away.", "", "End and save"]);
+    expect(says(f)).toEqual(["3 min left", FINE, "", "End and save"]);
   });
 
   it("goes by that number on every other one", () => {
@@ -265,7 +268,7 @@ describe("what is said of a plain stack", () => {
 
   it("is that nothing can be used, once two minutes have gone by like that", () => {
     const { f, run } = going(200, {}, {});
-    expect(says(since(f, run, 119))[1]).toBe("14 photos, none thrown away.");
+    expect(says(since(f, run, 119))[1]).toBe(FINE);
     expect(says(since(f, run, 121))).toEqual([
       "2 min left",
       "Nothing can be used: too few stars, or a cloud.",
@@ -273,7 +276,7 @@ describe("what is said of a plain stack", () => {
     ]);
     // With photos of a minute each that is only two of them.
     f.imaging.settings!.exposure_ms = 60_000;
-    expect(says(since(f, run, 121))[1]).toBe("14 photos, none thrown away.");
+    expect(says(since(f, run, 121))[1]).toBe(FINE);
   });
 
   it("counts those two minutes from the last photo that this phone has seen come in", () => {
@@ -292,16 +295,18 @@ describe("what is said of a plain stack", () => {
     says(going(400, over(stack), note).f).slice(0, 2);
 
   it("is how it ended, and never that you ended it where that is not known", () => {
-    expect(ends({}, { why: "time" })).toEqual(["M42 is done", "14 photos stacked and saved."]);
-    expect(ends({ ended_reason: "count" }, null)).toEqual(["M42 is done", "14 photos stacked and saved."]);
-    expect(ends({}, { why: "hand" })).toEqual(["14 photos of M42", "Stacked and saved. You ended it."]);
-    expect(ends({}, null)).toEqual(["14 photos of M42", "Stacked and saved."]);
+    const done = ["M42 is done", "14 photos, 5 s of light. It still follows M42."];
+    expect(ends({}, { why: "time" })).toEqual(done);
+    expect(ends({ ended_reason: "count" }, null)).toEqual(done);
+    const ended = ["14 photos of M42", "5 s of light. It still follows M42."];
+    expect(ends({}, { why: "hand" })).toEqual(ended);
+    expect(ends({}, null)).toEqual(ended);
     expect(ends({}, { why: "moved" })).toEqual(["M42 ended when the telescope moved", "14 photos are saved."]);
     expect(ends({}, { why: "let go" })).toEqual(["M42 ended", "The telescope stopped following. 14 photos are saved."]);
     expect(ends({ ended_reason: "camera" })[0]).toBe("The camera stopped answering");
     expect(ends({ stacked: 0 }, { why: "time" })).toEqual([
       "It lost sight of the stars",
-      "Cloud, dew or a tree, most likely. Nothing was saved.",
+      "Cloud, dew, or photos too short for enough stars.",
     ]);
   });
 

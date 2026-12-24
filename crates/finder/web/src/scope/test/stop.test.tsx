@@ -175,12 +175,17 @@ describe("Stop", () => {
 
 describe("ending a photograph", () => {
   const planned = (n: Recorded) => void ((n.imaging["run"] as Body)["by"] = "plan");
+  const item = (name: string) => {
+    const nothing = { stacked_s: 0, stacked_subs: 0, runs: 0, failures: 0, saved_runs: [], done: false };
+    return { target: name, name, duration_s: 7200, ...nothing };
+  };
   const plan = (more: Body = {}): Body => ({
     state: "running",
-    items: ["M42", "M81"].map((name) => ({ name, stacked_s: 0, stacked_subs: 0, done: false })),
+    items: [item("M42"), item("M81")],
     expected: [],
     current: { item: 0 },
     rest_at_end: true,
+    alerts: [],
     ...more,
   });
 
@@ -226,16 +231,16 @@ describe("ending a photograph", () => {
   it("waits until a night plan has closed its books before it asks for anything else", async () => {
     const at = await open(night("runStacking", planned));
     // It answers at once, and is busy saving for a while after that.
-    let plan: Body | null = { state: "running", items: [{ name: "M42" }], expected: [], current: null };
-    at.answer["/api/imaging/plan"] = () => plan;
-    at.answer["POST /api/imaging/plan/stop"] = () => (plan = { ...plan!, state: "resting" });
+    let now = plan({ items: [item("M42")], current: null });
+    at.answer["/api/imaging/plan"] = () => now;
+    at.answer["POST /api/imaging/plan/stop"] = () => (now = { ...now, state: "resting" });
     await tap("Choose");
     await tap(/^Choose /);
     await tap(/^Photograph /);
     await press(within(screen.getByRole("dialog")).getByRole("button", { name: /^Photograph / }));
     await later(300);
     expect(at.told).toEqual(['POST /api/imaging/plan/stop {"rest":false}']);
-    plan = { ...plan!, state: "ended", ended: null };
+    now = { ...now, state: "ended", ended: null };
     await waitFor(() => expect(at.told.at(-1)).toMatch(/^POST \/api\/imaging\/run/), { timeout: 3000 });
     expect(at.told[1]).toMatch(/^PUT \/api\/session/);
   });
@@ -263,9 +268,13 @@ describe("ending a photograph", () => {
   });
 
   it("goes on with a night the way it was to end", async () => {
-    let plan_: Body = plan({ state: "ended", rest_at_end: false, night: { end: 4e9, sunrise: 4e9 } });
+    let plan_: Body = plan({ state: "ended", rest_at_end: false });
     const over = night("runEnded", (n) => {
       planned(n);
+      const { time } = n.session;
+      plan_["night"] = { end: time + 9 * 3600, sunrise: time + 10 * 3600 };
+      const got = { runs: 1, stacked_s: 8, stacked_subs: 8, saved_runs: ["r"] };
+      plan_["items"] = [{ ...item("M42"), ...got }, item("M81")];
       // At its end it lets go of the sky.
       n.session.track = { ...(n.session.track as Body), wanted: false, state: "off" };
       n.session["mount"] = { ...(n.session["mount"] as Body), moving: false };

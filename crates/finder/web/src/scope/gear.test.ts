@@ -5,12 +5,14 @@ import {
   byHandTonight,
   chatAt,
   chilliness,
+  coolingAgain,
   doors,
   drifting,
   focusFell,
   gear,
   gone,
   inside,
+  keptCold,
   leaning,
   lineOf,
   movable,
@@ -19,6 +21,7 @@ import {
   roughly,
   starless,
   swinging,
+  toCool,
   type Part,
 } from "./gear";
 import { startView, type Facts } from "./guide";
@@ -306,6 +309,43 @@ describe("the camera's cold", () => {
     early.imaging!.focus!.record = f.imaging!.focus!.record;
     early.imaging!.focus!.aid = { ...early.imaging!.focus!.aid, state: "failed", since: f.now - 5 } as never;
     expect(lineOf(early, "camera")).toBe("−10 °C. Not in focus.");
+  });
+});
+
+describe("a cooler that went off without a word", () => {
+  const settings = (on: boolean, to: number | null) => ({ settings: { cooler_on: on, set_temp_c: to } }) as never;
+
+  it("is remembered with what it was set to, once every ten minutes", () => {
+    const first = keptCold(null, settings(true, -10), 1000);
+    expect(first).toEqual({ at: 1000, to: -10 });
+    expect(keptCold(first, settings(true, -10), 1500)).toBe(first);
+    expect(keptCold(first, settings(true, -10), 1700)).toEqual({ at: 1700, to: -10 });
+    expect(keptCold(first, settings(true, -15), 1010)).toEqual({ at: 1010, to: -15 });
+    // Off, or not heard of: what was known stays.
+    expect(keptCold(first, settings(false, null), 1800)).toBe(first);
+    expect(keptCold(first, { state: "no_link" } as never, 1800)).toBe(first);
+    expect(keptCold(undefined, settings(false, null), 1800)).toBeNull();
+  });
+
+  const off = (f: Facts) => void Object.assign(f.imaging!.settings!, { cooler_on: false, set_temp_c: -10 });
+  const was = (hours: number) => (f: Facts) => void (f.cooled = { at: f.now - hours * 3600, to: -10 });
+
+  it("goes on again for what comes next, where it was on tonight", () => {
+    expect(toCool(facts("focused", off, was(1)))).toBe(-10);
+    // Last night's cold is nothing somebody asked for tonight, and neither is one that never was.
+    expect(toCool(facts("focused", off, was(20)))).toBeNull();
+    expect(toCool(facts("focused", off))).toBeNull();
+    // It is on, or there is no camera in it.
+    expect(toCool(facts("focused", failing(-10, true), was(1)))).toBeNull();
+    expect(toCool(facts("focused", off, was(1), eyepiece))).toBeNull();
+  });
+
+  it("is said for as long as it takes to get there", () => {
+    const again = (f: Facts) => void (f.again = f.now - 60);
+    expect(coolingAgain(facts("focused", failing(3, true), again))).toBe("Cooling again: 3 °C, going to −10 °C.");
+    expect(coolingAgain(facts("focused", failing(-10, true), again))).toBeUndefined();
+    // Switched on by somebody it is their doing, and the camera's page says how far it is.
+    expect(coolingAgain(facts("focused", failing(3, true)))).toBeUndefined();
   });
 });
 

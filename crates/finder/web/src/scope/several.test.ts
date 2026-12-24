@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PlanView } from "../api";
+import { tonightsRows } from "./got";
 import {
   addView,
   asking,
   between,
+  comesTo,
   expected,
   few,
   listOf,
@@ -13,7 +15,6 @@ import {
   stepped,
   sunk,
   targetOf,
-  tonightsRows,
   tooLate,
   type Want,
 } from "./several";
@@ -119,6 +120,31 @@ describe("a night shared out", () => {
   });
 });
 
+describe("what a target's turn comes to", () => {
+  const turn = (more: object) => ({
+    id: "M42",
+    from: T,
+    until: T + 10 * H,
+    start: T,
+    end: T + H,
+    seconds: H,
+    asked: H,
+    ...more,
+  });
+
+  it("is its time, and what was asked for where it does not get that", () => {
+    expect(comesTo(turn({}))).toBe("1 h");
+    expect(comesTo(turn({ asked: null, seconds: 5400 }))).toBe("1 h 30 min");
+    expect(comesTo(turn({ asked: 2.5 * H, seconds: 72 * 60 }))).toBe("not 2 h 30 min");
+  });
+
+  it("is so many of its panels for a mosaic", () => {
+    const grid = { around: "M31", columns: 3, rows: 2, less: {}, step: 19 };
+    expect(comesTo(turn({ grid, fit: 6 }))).toBe("6 panels");
+    expect(comesTo(turn({ grid, fit: 4 }))).toBe("4 of 6 panels");
+  });
+});
+
 describe("a target's time", () => {
   const turn = { id: "M42", start: T, end: T + 2 * H + 240, seconds: 2 * H, asked: 2 * H };
   it("goes up and down in half hours, and past the last of them for as long as it is up", () => {
@@ -173,10 +199,23 @@ describe("the night as the console expects it", () => {
     expect(say(plan()).line).toBe(
       "Whichever sets first goes first. After the last one the telescope puts itself away.",
     );
-    expect(say(plan(), { away: false }).line).toContain("cap the tube before sunrise");
+    expect(say(plan(), { away: false }).line).toContain("cap the tube before sunrise.");
+    // Where that is known, by the hour that somebody has to be out there.
+    expect(say(plan(), { away: false, sunrise: T + 10 * H }).line).toMatch(
+      /cap the tube before sunrise, \d+:\d\d\s[AP]M\.$/,
+    );
     const one = plan({ items: plan().items.slice(1), expected: [{ ...plan().expected[0]!, item: 0 }] });
     expect(say(one).line).toBe("Then the telescope puts itself away.");
     expect(say(plan()).main?.label).toBe("Start the night");
+  });
+
+  it("goes on where the night was under way already, whatever there is to say about it", () => {
+    const begin = "Carry on with the night";
+    expect(say(plan(), { begin }).main?.label).toBe(begin);
+    const full = plan({ disk: { need_bytes: 92e9, free_bytes: 60e9 } });
+    expect(say(full, { begin }).main?.label).toBe("Carry on anyway");
+    const soft = say(plan(), { begin, sharp: false });
+    expect([soft.main?.label, soft.more[0]?.label]).toEqual(["Focus first", "Carry on anyway"]);
   });
 
   it("does not start by day, and says what will not work out", () => {
@@ -348,10 +387,17 @@ describe("the list while it runs", () => {
       state: "running",
       current: { item: 1 },
       items: [
-        { name: "M1", stacked_s: 0, stacked_subs: 0, done: false },
-        { name: "M42", stacked_s: 40 * 60, stacked_subs: 190, done: false },
-        { name: "M31", stacked_s: 2 * H, stacked_subs: 570, done: true },
-        { name: "M33", stacked_s: 0, stacked_subs: 0, done: false },
+        { name: "M1", stacked_s: 0, stacked_subs: 0, runs: 0, done: false },
+        { name: "M42", stacked_s: 40 * 60, stacked_subs: 190, runs: 1, done: false },
+        {
+          name: "M31",
+          stacked_s: 2 * H,
+          stacked_subs: 570,
+          runs: 1,
+          saved_runs: ["2026-12-22T18-04-00Z-M31"],
+          done: true,
+        },
+        { name: "M33", stacked_s: 0, stacked_subs: 0, runs: 0, done: false },
       ],
       expected: [
         { item: 1, start: at(2), end: at(4), until: "share" },
@@ -362,7 +408,7 @@ describe("the list while it runs", () => {
 
   it("has what is done first, then what is on, then what comes", () => {
     expect(tonightsRows(run()).map((p) => `${p.name}: ${p.words} (${p.state})`)).toEqual([
-      "M31: 2 h (done)",
+      "M31: 2 h, 570 photos (done)",
       "M42: Until 10:00\u00a0PM (now)",
       "M1: 10:00\u00a0PM to 1:00\u00a0AM (ahead)",
       "M33: No time left (ahead)",

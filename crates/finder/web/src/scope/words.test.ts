@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { celsius, clock, coordinate, figure, hour, sentence, shutter, tied, whenKept } from "./words";
+import { celsius, clock, coordinate, figure, hour, minutes, onNight, sentence, shutter, tied, whenKept } from "./words";
 
 describe("reading a place as people type it", () => {
   it.each([
@@ -31,6 +31,13 @@ describe("the night something was kept from", () => {
     [at(2, 20), at(22, 19), "Dec 2"],
   ])("%#", (from, now, when) => {
     expect(whenKept(from, now)).toBe(when);
+  });
+
+  it("is said of what happened in it too, with its year once it could be taken for one of this winter", () => {
+    const now = at(22, 19);
+    expect(
+      [at(22, 18), at(21, 20), at(19, 20), at(2, 20), at(2, 20) - 365 * 86_400].map((t) => onNight(t, now)),
+    ).toEqual(["earlier tonight", "last night", "on Saturday", "on December 2", "on December 2, 2025"]);
   });
 });
 
@@ -120,3 +127,19 @@ it("a line never breaks between a number and its unit", () =>
   ));
 
 it("a temperature has a real minus sign", () => expect([celsius(-9.7), celsius(4)]).toEqual(["−10 °C", "4 °C"]));
+
+describe("a length of time as somebody types it", () => {
+  it.each([
+    ["90", 90],
+    ["90 min", 90],
+    ["1 h 30", 90],
+    ["1h30m", 90],
+    ["1:30", 90],
+    ["1.5 h", 90],
+    ["1,5 h", 90],
+    ["2 h", 120],
+    ["2 hours", 120],
+    ["", null],
+    ["until dawn", null],
+  ])("%s", (typed, is) => expect(minutes(typed)).toBe(is));
+});

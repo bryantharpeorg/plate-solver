@@ -4,7 +4,22 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanMosaicRequest, PlanRequestItem } from "../../api";
 import { clock } from "../words";
-import { button, fresh, headline, later, night, open, poke, press, stop, tap, type Body, type Recorded } from "./page";
+import {
+  button,
+  fresh,
+  headline,
+  later,
+  night,
+  open,
+  passes,
+  poke,
+  press,
+  stop,
+  tap,
+  toList,
+  type Body,
+  type Recorded,
+} from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -49,6 +64,8 @@ function planOf(asked: PlanRequestItem[], from: number, more: Body = {}): Body {
       stacked_s: 0,
       stacked_subs: 0,
       runs: 0,
+      failures: 0,
+      saved_runs: [],
       done: false,
       short: false,
       expected_s: duration_s,
@@ -82,7 +99,8 @@ function planOf(asked: PlanRequestItem[], from: number, more: Body = {}): Body {
     return { item, start, stacking_from: start + 240, end: from, until: "share" };
   });
   const disk = { need_bytes: 9e9, free_bytes: 9e11 };
-  return { state: "ready", by: "page", items, mosaics, expected, rest_at_end: true, disk, message: "", ...more };
+  const same = { state: "ready", by: "page", rest_at_end: true, disk, message: "", alerts: [] };
+  return { ...same, items, mosaics, expected, ...more };
 }
 
 /** The page, with a console that keeps a night's list the way the real one does, and may have one already. */
@@ -348,8 +366,7 @@ describe("a mosaic on tonight's list", () => {
       { target: "M81", keep_subs: true, duration_s: H },
     ] as PlanRequestItem[];
     const { at, kept } = await begin(evening(), planOf(full, T));
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M31 mosaic and 1 more/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M31 mosaic and 1 more");
     await tap(/^Add another/);
     await press(row(/^Pleiades/));
     await tap("Plan 4 targets");
@@ -370,8 +387,7 @@ describe("a mosaic on tonight's list", () => {
     localStorage.clear();
     history.replaceState(null, "", "/");
     const other = await begin(evening(), plan);
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic");
     expect(row(/^Orion Nebula/).textContent).toMatch(/8 panels/);
     await later(100);
     expect(other.at.told).toEqual([]);
@@ -439,6 +455,8 @@ describe("following a mosaic", () => {
     expect(rows.map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^M42 mosaic Orion NebulaUntil \d/),
       expect.stringMatching(/^M81 Bode's Galaxy\d/),
+      // And where all of it leaves the telescope.
+      expect.stringMatching(/^At the end/),
     ]);
   });
 
@@ -477,6 +495,36 @@ describe("following a mosaic", () => {
     await tap("Show the picture");
     await tap("Look closer");
     expect(screen.getByRole("dialog").textContent).toMatch(/^M42, panel 3 of 9\. \d+ photos/);
+  });
+
+  it("shows the panels of one that is not on with a tap on its row, until the next photograph", async () => {
+    const plan = under(4);
+    const first = onIt(plan);
+    // M81 goes first tonight, and the mosaic waits with four panels from another night.
+    const at81 = (plan["items"] as Body[]).findIndex((i) => i["target"] === "M81");
+    const run = { id: "r81", target: { id: "NGC 3031", name: "M81", ra_deg: 148.9, dec_deg: 69.07 } };
+    Object.assign(plan, { current: { item: at81, target: "M81", run: "r81", stacking_since: T - 600 } });
+    Object.assign(first.imaging["run"] as Body, run);
+    first.session["target"] = { ...(first.session["target"] as Body), ...run.target, messier: "M81", common_names: [] };
+    const { at } = await begin(first, plan);
+    await waitFor(() => expect(headline()).toMatch(/^M81, /));
+    // Its panels are none of what is on, so they are not in the corner of its picture.
+    expect(screen.queryByRole("button", { name: "Show all panels" })).toBeNull();
+    const panels = () => screen.queryByRole("group", { name: "Panels" });
+    await press(row(/^M42 mosaic/));
+    expect(panels()).not.toBeNull();
+    expect(headline()).toMatch(/^M81, /);
+    await press(row(/^M42 mosaic/));
+    // They fade.
+    await waitFor(() => expect(panels()).toBeNull());
+    // Left open it makes way for the next photograph by itself.
+    await press(row(/^M42 mosaic/));
+    expect(button("Show the picture")).toBeTruthy();
+    await passes(at, 30, (n) => {
+      Object.assign(n.imaging["run"] as Body, { id: "r82", started_at: T + 20 });
+      Object.assign(plan["current"] as Body, { run: "r82" });
+    });
+    await waitFor(() => expect(panels()).toBeNull());
   });
 
   it("shows the panels by themselves until there is a picture of the one that is on", async () => {
@@ -708,14 +756,9 @@ describe("a mosaic that takes more than a night", () => {
     Object.assign(two, { stacked_s: 840, stacked_subs: 28, runs: 1, saved_runs: ["2026-12-22T22-40-00"] });
     return plan;
   };
-  const toTheList = async () => {
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
-  };
-
   it("goes on with a panel that has some of its time, and says how much more it gets", async () => {
     const { at } = await begin(evening(undefined, NEXT), half());
-    await toTheList();
+    await toList("M42 mosaic, M81");
     await tap("Change the panels");
     expect([gets(9), gets(2), gets(7)]).toEqual(["Done", "+6 min", "20 min"]);
     expect(line()).toContain(`The 4 left are done by ${clock(NEXT + 4 * 240 + 3 * 1200 + 360)}.`);
@@ -740,7 +783,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("asks for no more of that panel than it lacks once the list is another", async () => {
     const { kept } = await begin(evening(undefined, NEXT), half());
-    await toTheList();
+    await toList("M42 mosaic, M81");
     await tap(/^Add another/);
     await press(row(/^Pleiades/));
     await tap("Plan 3 targets");
@@ -772,7 +815,7 @@ describe("a mosaic that takes more than a night", () => {
       if (item["done"] === true)
         Object.assign(item, { stacked_s: 0, stacked_subs: 0, runs: 0, done: false, saved_runs: undefined });
     const { at } = await begin(evening(undefined, NEXT), plan);
-    await toTheList();
+    await toList("M42 mosaic, M81");
     const lost = "The M42 mosaic has 14 min so far. It would have to start over.";
     await tap("Clear the list");
     expect(screen.getByText(`All 2 targets come off it. ${lost}`)).toBeTruthy();
@@ -790,7 +833,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("begins from nothing once it is taken off all the same", async () => {
     const { kept } = await begin(evening(undefined, NEXT), half());
-    await toTheList();
+    await toList("M42 mosaic, M81");
     await press(row(/^Orion Nebula/));
     await tap("Remove");
     await tap("Take it off");
@@ -805,7 +848,9 @@ describe("a mosaic that takes more than a night", () => {
   it("says at the end how many are left", async () => {
     await over("night_end", 0);
     await waitFor(() => expect(headline()).toBe("The night is done"));
-    expect(line()).toBe("It went on until dawn. 4 panels are left for another night. The telescope is put away.");
+    expect(line()).toBe(
+      "It went on until dawn. 4 panels are left for another night. It has put itself away and the cooler is off.",
+    );
     expect(screen.getByText("5 of 9 panels")).toBeTruthy();
   });
 
@@ -828,7 +873,9 @@ describe("a mosaic that takes more than a night", () => {
   it("says when all of them are done that they are for a computer to put together", async () => {
     await over("done", 9);
     await waitFor(() => expect(headline()).toBe("The night is done"));
-    expect(line()).toBe("All 9 panels are done. Join them on a computer. The telescope is put away.");
+    expect(line()).toBe(
+      "All 9 panels are done. Join them on a computer. It has put itself away and the cooler is off.",
+    );
   });
 
   it("isn't done while there is no picture of one of them, and that one can be taken the same night", async () => {
@@ -846,8 +893,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("is on the next night's list by itself, and goes on from what it has", async () => {
     const { at } = await begin(evening(undefined, NEXT), left({ rest_at_end: false }));
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     expect(row(/^Orion Nebula/).textContent).toMatch(/4 panels left/);
     // Looked at, it is still the console's own list, which knows how far everything had got.
     await later(100);
@@ -870,8 +916,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("takes a panel again whose time went by without a picture of it", async () => {
     const { at, kept } = await begin(evening(undefined, NEXT), clouded(left()));
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     expect(row(/^Orion Nebula/).textContent).toMatch(/5 panels left/);
     await later(100);
     expect(at.told).toEqual([]);
@@ -908,8 +953,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("is not lost with one tap: what is done would have to be done again", async () => {
     const { at, kept } = await begin(evening(undefined, NEXT), left());
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     const lost = "5 of the M42 mosaic's 9 panels are done. It would have to start over.";
     await tap("Clear the list");
     expect(screen.getByText(`All 2 targets come off it. ${lost}`)).toBeTruthy();
@@ -939,16 +983,14 @@ describe("a mosaic that takes more than a night", () => {
     kept.plan = clouded(left());
     at.now = evening(undefined, NEXT);
     document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     await later(100);
     expect(at.told).toEqual([]);
   });
 
   it("isn't stopped by a second phone that wants to go on with it as well", async () => {
     const { at, kept } = await begin(evening(undefined, NEXT), left());
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     // Begun on the laptop a moment ago, the telescope is on its way. This phone has only heard of that.
     at.now = evening((n) => {
       n.session["goto"] = {
@@ -970,8 +1012,7 @@ describe("a mosaic that takes more than a night", () => {
   it("says beforehand when the disk is too small for what is left", async () => {
     const plan = left({ disk: { need_bytes: 0, free_bytes: 5e9 } });
     const { at, kept } = await begin(evening(undefined, NEXT), plan);
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     expect(line()).toMatch(/^Every photo would take \d+\sGB and the disk has 5\sGB left\.$/);
     expect(button("Start anyway")).toBeTruthy();
     expect(at.told).toEqual([]);
@@ -982,8 +1023,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("leaves the telescope where it is told to, as on any other night", async () => {
     const { at } = await begin(evening(undefined, NEXT), left());
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     const end = within(screen.getByRole("group", { name: "At the end" }));
     const picked = (name: string) => end.getByRole("button", { name }).getAttribute("aria-pressed");
     expect(picked("Put it away")).toBe("true");
@@ -1039,8 +1079,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("still leaves it there when something about the list is changed after that", async () => {
     const { at, kept } = await begin(evening(undefined, NEXT), left());
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     await tap("Leave it");
     await press(row(/^Bode's Galaxy/));
     await tap("Remove");
@@ -1054,8 +1093,7 @@ describe("a mosaic that takes more than a night", () => {
 
   it("is begun anew without what is done when something about the list is changed", async () => {
     const { at, kept } = await begin(evening(undefined, NEXT), left());
-    await waitFor(() => expect(button(/^Tonight: M42 mosaic, M81/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42 mosaic, M81");
     await press(row(/^Bode's Galaxy/));
     await tap("Remove");
     await waitFor(() => expect(kept.asked).toHaveLength(1));

@@ -133,13 +133,13 @@ export const lastRough = () => rough;
 
 const GREY_WIDTH = 412;
 
-/** Read the brightest ring out of a picture that has just arrived. */
-function measure(img: HTMLImageElement, w: number, h: number): Ring | null {
+/** Read the brightest ring out of a picture that has just arrived. Undefined where this browser can't. */
+function measure(img: HTMLImageElement, w: number, h: number): Ring | null | undefined {
   const canvas = document.createElement("canvas");
   canvas.width = GREY_WIDTH;
   canvas.height = Math.round((h / w) * GREY_WIDTH);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (ctx == null) return null;
+  if (ctx == null) return undefined;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const grey = new Float32Array(canvas.width * canvas.height);
@@ -156,16 +156,18 @@ export function RoughView({ box, frame, sensor, since }: { box: Box; frame: numb
       smooth
       src={`/api/imaging/frames/${frame}/preview.jpg`}
       alt="The camera's picture, moved in on its brightest star"
-      onSize={(w, h, img) => {
-        let ring: Ring | null = null;
+      onSize={(w, h, img, shown) => {
+        // On a slow link the picture that has come is not always the newest.
+        const its = Number(/frames\/(\d+)/.exec(shown)?.[1] ?? frame);
+        let ring: Ring | null | undefined;
         try {
           ring = measure(img, w, h);
         } catch {
           // A picture whose pixels may not be read still shows; there is just no number with it.
         }
         const scale = sensor / GREY_WIDTH;
-        rough = ring && { x: ring.x / GREY_WIDTH, y: ring.y / ((h / w) * GREY_WIDTH), width: ring.width * scale };
-        noteRing(since, frame, rough?.width ?? null);
+        rough = ring ? { x: ring.x / GREY_WIDTH, y: ring.y / ((h / w) * GREY_WIDTH), width: ring.width * scale } : null;
+        noteRing(since, its, ring && ring.width * scale);
       }}
       place={(w, h) => {
         const seen = rough != null && getNight().rings.length > 0 ? rough : null;

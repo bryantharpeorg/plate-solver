@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
 import { halt } from "../actions";
 import { useNight, type Night } from "../console";
+import { pictureOf } from "../done";
 import { itself } from "../framing";
 import { justEnded, planning, runName, running, shootView, stirring } from "../guide";
 import { useGround } from "../look/ground";
@@ -10,7 +11,7 @@ import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
 import { capital, count, span, whenKept } from "../words";
 import { printOf } from "./album";
-import { getShots, pictureOf, shotOf, takenBy, useShots, type Shot } from "./shots";
+import { getShots, shotOf, takenBy, useShots, type Shot } from "./shots";
 
 /** What people call a target, and its number: "Orion Nebula, M42". */
 export function named(id: string): string {

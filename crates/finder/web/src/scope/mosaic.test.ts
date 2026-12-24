@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PlanView } from "../api";
 import { recalled, rememberDone } from "./finished";
+import { tonightsRows } from "./got";
 import {
   asked,
   fitting,
@@ -31,7 +32,6 @@ import {
   places,
   share,
   stepped,
-  tonightsRows,
   unfinished,
 } from "./several";
 import { SIGHTS } from "./sky/sights";
@@ -39,6 +39,8 @@ import { SIGHTS } from "./sky/sights";
 const MIN = 60;
 const H = 3600;
 const T = Date.UTC(2026, 11, 23, 2, 0) / 1000;
+/** The evening after. */
+const NEXT = T + 24 * H;
 const M42: Grid = { around: "M42", columns: 3, rows: 3, less: {}, step: 19 };
 const sight = (id: string) => SIGHTS.find((s) => s.id === id)!;
 
@@ -254,11 +256,11 @@ describe("a mosaic and the console", () => {
   it("counts a panel only when there is a picture of it: under cloud its time goes by as well", () => {
     const every = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 20 * MIN]));
     const at = plan(M42, 20 * MIN, every, { state: "ended" });
-    expect(unfinished(at)).toBe(false);
+    expect(unfinished(at, NEXT)).toBe(false);
     Object.assign(at.items[5]!, { stacked_subs: 0, saved_runs: undefined });
     expect(followed(at, 0)[5]).toEqual({ number: 6, state: "ahead", seconds: 0, photos: 0 });
     expect(tally(at, 0)).toEqual({ done: 8, all: 9 });
-    expect(unfinished(at)).toBe(true);
+    expect(unfinished(at, NEXT)).toBe(true);
     expect(asked(listOf(at)[0]!.grid!).leave_out).toEqual([1, 2, 3, 4, 5, 7, 8, 9]);
   });
 });
@@ -365,7 +367,7 @@ describe("a mosaic on a second night", () => {
   const stopped = plan(M42, 20 * MIN, got, { state: "ended" });
 
   it("is still on the list, with what is left of it", () => {
-    expect(unfinished(stopped)).toBe(true);
+    expect(unfinished(stopped, NEXT)).toBe(true);
     const [mosaic, m81] = listOf(stopped);
     expect(mosaic).toMatchObject({ id: "M42 mosaic", own: 20 * MIN });
     expect(mosaic!.grid!.less).toEqual({ 9: "done", 6: "done", 3: "done", 8: "done" });
@@ -375,10 +377,10 @@ describe("a mosaic on a second night", () => {
 
   it("leaves nothing on the list when every panel is done, or when there was no mosaic on it", () => {
     const all = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 20 * MIN]));
-    expect(unfinished(plan(M42, 20 * MIN, all, { state: "ended" }))).toBe(false);
+    expect(unfinished(plan(M42, 20 * MIN, all, { state: "ended" }), NEXT)).toBe(false);
     const single = { ...stopped, items: stopped.items.slice(-1), mosaics: [] } as PlanView;
-    expect(unfinished(single)).toBe(false);
-    expect(unfinished(null)).toBe(false);
+    expect(unfinished(single, NEXT)).toBe(false);
+    expect(unfinished(null, NEXT)).toBe(false);
   });
 
   it("says what would be lost with it, once there is something to lose", () => {
@@ -401,7 +403,7 @@ describe("a mosaic on a second night", () => {
 
   it("says in one row how far it got", () => {
     expect(tonightsRows(stopped).map((r) => [r.name, r.of, r.state, r.words])).toEqual([
-      ["M42 mosaic", "M42", "now", "4 of 9 panels"],
+      ["M42 mosaic", "M42", "ahead", "4 of 9 panels"],
       ["M81", "M81", "ahead", "Nothing"],
     ]);
   });

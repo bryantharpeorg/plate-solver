@@ -4,7 +4,6 @@ import { useSyncExternalStore } from "react";
 import {
   ApiError,
   deleteCalibration,
-  deleteImagingFocus,
   deleteImagingRun,
   deleteImagingStack,
   deleteOverride,
@@ -15,12 +14,10 @@ import {
   postCalibrationDarks,
   postCalibrationFlatDarks,
   postCalibrationFlats,
-  postImagingFocus,
   postImagingFocusPick,
   postImagingPlanStart,
   postImagingPlanStop,
   postImagingRun,
-  postImagingRunContinue,
   postImagingStack,
   postMotion,
   postNudge,
@@ -50,9 +47,10 @@ import {
   type PlanView,
   type SessionKind,
   type StackStart,
+  type Target,
 } from "../api";
 import { bound, drop, free, lands, look, resettled, sendAhead, settled, SHOT } from "./aiming";
-import { savedBefore } from "./alone";
+import { asOne, savedBefore } from "./alone";
 import { careFor, followed, inPassing, ofNow, photosIn, PLAIN_S, plainEnd, standsOn, steady, type Why } from "./bare";
 import {
   asSet,
@@ -63,6 +61,9 @@ import {
   getNight,
   keepFocus,
   lastChange,
+  noteClosed,
+  noteCooler,
+  noteResume,
   type Night,
   noteBare,
   noteOptics,
@@ -70,10 +71,11 @@ import {
   setNight,
 } from "./console";
 import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
-import { forgotten, setHere } from "./each";
+import { beside, forgotten, setHere } from "./each";
 import { rememberDone } from "./finished";
-import { byHand } from "./gear";
+import { byHand, chilliness, toCool } from "./gear";
 import {
+  asFramed,
   dragged as pulled,
   exactly,
   framed,
@@ -85,10 +87,12 @@ import {
   toMiddle,
   writtenOut,
 } from "./framing";
+import { besideWhich, northOf } from "./glow";
 import {
   atWork,
   broken,
   camera,
+  CARRY_ON,
   engaged,
   focusing,
   held,
@@ -100,6 +104,7 @@ import {
   moving,
   paused,
   planning,
+  resuming,
   running,
   runName,
   short,
@@ -107,16 +112,19 @@ import {
   stackOf,
   taking,
   uncovered,
+  wholeOf,
   type Deed,
 } from "./guide";
+import { overField } from "./lastlook";
 import { finished, LEAST_S } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { FULL_SIZE } from "./recording";
+import { beginFocus, endFocus, focusThere, goOn, listBegun, seeToIt, shotBegun } from "./refocus";
 import { listOf, loss, unfinished, type Wanted } from "./several";
 import { leftOn } from "./trouble";
 import { close, getUi, setUi } from "./ui";
 import { longer, loose, matchable, photoOn, spotOf, taken, type Dragged } from "./viewfinder";
-import { capital, clock, count, sentence, whenKept } from "./words";
+import { capital, clock, count, sentence, span, whenKept } from "./words";
 
 /** A question that has to be answered before something is lost or the tube swings. */
 export interface Question {
@@ -178,21 +186,26 @@ export const forget = () => {
   if (doing.refusal != null && performance.now() - refused.at > 1500) set({ refusal: null });
 };
 
-/** No order takes longer to answer than this, and none that has a night's photograph to save longer than that. */
+/**
+ * No order takes longer to answer than this, and none that has a night's photograph to save, or has let go of the
+ * focuser, longer than that.
+ */
 const [PATIENCE_MS, SAVING_MS] = [20_000, 90_000];
 /** A small move is waited for to its end as well. */
-const SAVES = /^(run\.end|set\.over|kind\.|frame\.m)/;
+const SAVES = /^(run\.end|plan\.hold|set\.over|kind\.|frame\.m)/;
 /** How many orders have been given up for lost. What was to follow them is not done either. */
 let lapses = 0;
 
 /** An order whose answer never comes, or that went out just as the telescope went out of reach, ends all the same. */
 function answered<T>(name: string, work: Promise<T>): Promise<T> {
   const began = performance.now();
-  const most = SAVES.test(name) ? SAVING_MS : PATIENCE_MS;
   return new Promise<T>((done, fail) => {
     const watch = setInterval(() => {
-      // One thing to do may be several orders, and each of them has its time.
-      if (getNight().online && performance.now() - Math.max(began, lastChange()) < most) return;
+      const n = getNight();
+      const most = SAVES.test(name) || n.look != null ? SAVING_MS : PATIENCE_MS;
+      // One thing to do may be several orders, and each of them has its time. While the console says that it is still
+      // looking over the whole field, that order lives.
+      if (n.online && (overField(n) || performance.now() - Math.max(began, lastChange()) < most)) return;
       // Given up once: whatever is asked for after that is another matter, although this may stay unanswered for long.
       clearInterval(watch);
       lapses += 1;
@@ -255,6 +268,8 @@ const MOVES = new Set([
   "frame.move",
   "frame.middle",
   "frame.spot",
+  "focus.beside",
+  "focus.back",
 ]);
 export const setsOff = (busy: string | null) => busy != null && MOVES.has(busy);
 
@@ -264,6 +279,7 @@ const CAMERA = new Set<string>([
   "run.start",
   "plan.on",
   "stack",
+  "run.longer",
   "focus.start",
   "darks.take",
   "darks.anyway",
@@ -321,11 +337,14 @@ const putSession = (edit: object) =>
 
 /** Whichever focuser is being turned, let it go: nothing moves while someone's hand is on it. A plain stack ends, too. */
 async function letGo() {
+  const before = halts;
   await endPlain("hand");
   const f = getNight();
   const which = focusing(f, finderAid(f));
-  if (which === "camera") await change(deleteImagingFocus, imaging);
+  if (which === "camera") await endFocus();
   if (which === "finder") await endFinder();
+  // That can take half a minute. Stop, pressed meanwhile, was for all that was to follow.
+  if (halts !== before) throw new Halted();
 }
 
 /**
@@ -380,7 +399,12 @@ const setTo = (edit: ImagingSettingsEdit) =>
     },
   );
 export const setCamera = async (edit: ImagingSettingsEdit) => {
-  if (await run("camera", async () => void (await setTo(edit)))) resettled(orders);
+  const done = await run("camera", async () => {
+    await setTo(edit);
+    // Whoever has switched it off wants no photograph to switch it on again.
+    if (edit.cooler_on === false) noteCooler(false);
+  });
+  if (done) resettled(orders);
 };
 
 // ---------------------------------------------------------------- the telescope's parts
@@ -577,24 +601,31 @@ async function setOut(order: Order, off?: () => void) {
 }
 
 /** The choice is made. The next visit to the list starts afresh, with the best of what is left. */
-const CHOSEN = { picked: null, query: null, found: null, raised: false, panels: false, then: null };
+const CHOSEN = { picked: null, query: null, found: null, raised: false, panels: null, then: null };
 
 /** Where whoever has sent the telescope somewhere waits for it: on a camera night that is at the viewfinder. */
 const follow = () => visit(camera(getNight()) ? "aim" : null);
 
-/** Send the telescope to a target and hold it there. Asked for in the middle of another move, it ends that one. */
-export const goTo = (target: string) =>
-  run("move", async () => {
-    const order = orders();
-    await letGo();
-    if (moving(getNight())) await change(postStop);
-    await putSession({ target });
-    await setOut(order, () => {
-      setUi(CHOSEN);
-      follow();
-    });
-    onItsWay();
+/**
+ * Send the telescope to a place and hold it there. Asked for in the middle of another move, it ends that one. `off`: what
+ * the page does as soon as it is on its way.
+ */
+async function go(target: string, off: () => void) {
+  const order = orders();
+  await letGo();
+  if (moving(getNight())) await change(postStop);
+  await putSession({ target });
+  await setOut(order, () => {
+    setUi(CHOSEN);
+    off();
   });
+}
+/** Where somebody wants to see it, and photograph it. */
+async function goThere(target: string) {
+  await go(target, follow);
+  onItsWay();
+}
+export const goTo = (target: string) => run("move", () => goThere(target));
 
 // ---------------------------------------------------------------- framing
 
@@ -636,6 +667,24 @@ async function pointAt(name: string, shift: Dragged | null) {
   }
   setUi({ framings: framing(getUi().framings, name, getNight().now) });
   onItsWay();
+}
+
+/** Before another photograph of the same: to the viewfinder. False: it has to be sent there first. */
+function toViewfinder(): boolean {
+  const n = getNight();
+  const name = chosen() ?? n.imaging?.run?.target.name ?? null;
+  // Put away or let go of since, that begins on the target's own page.
+  const away = name != null && framed(name)?.of !== null && !standsOn(n, name);
+  visit(away ? "choose" : "aim", away ? itself(name) : null);
+  return !away;
+}
+
+/** The next longer photo is picked, and the viewfinder shows what the camera sees with that before anything begins. */
+async function longerPhotos() {
+  const { settings, camera: info } = getNight().imaging ?? {};
+  const { more } = beside((settings?.exposure_ms ?? 0) / 1000, info);
+  if (more != null) await setTo({ exposure_ms: more * 1000 });
+  if (toViewfinder()) await look({ orders });
 }
 
 /**
@@ -728,12 +777,14 @@ async function shootSpot(shot: Shot) {
 async function askFor({ seconds, keep, away }: Shot, order: Order) {
   if (away == null) {
     await sendAhead();
-    return order(() => postImagingRun({ duration_s: duration(seconds), keep_subs: keep }), imaging);
+    await coolAgain();
+    return order(() => postImagingRun({ duration_s: duration(seconds), keep_subs: keep }), shotBegun);
   }
   // It takes the place of the console's list, and by now that may be one that somebody still wants.
   await unchanged();
   await still();
   await sendAhead();
+  await coolAgain();
   const target = chosen() ?? "";
   // Until it is begun the page isn't told of it: for that moment it would be tonight's list.
   const plan = await putImagingPlan([{ target, ...away, keep_subs: keep }]);
@@ -741,6 +792,7 @@ async function askFor({ seconds, keep, away }: Shot, order: Order) {
     // The console wants it a little higher for a list than for a photograph, and would put the telescope away at once.
     if (plan?.expected.length === 0)
       throw new ApiError(`${capital(plainly(target))} is low too soon for that. Have it stay there instead`);
+    listBegun();
     return await order(
       () => postImagingPlanStart(),
       (plan) => ({ plan: planOf(plan) }),
@@ -775,6 +827,7 @@ export async function stackHere(seconds: number) {
 async function beginPlain() {
   try {
     await sendAhead();
+    await coolAgain();
     const [n, { bare }] = [getNight(), getUi()];
     if (bare?.seconds == null || bare.id != null) return;
     const subs = photosIn(bare.seconds, (n.imaging?.settings?.exposure_ms ?? 1000) / 1000);
@@ -847,17 +900,16 @@ export async function tend(n: Night) {
 // ---------------------------------------------------------------- several targets in one night
 
 /**
- * What tells one list from another. Only one that has not begun is a list still to be made, or one that a night has
- * left with a mosaic to finish: what that night has done is not to be undone by an older list. One that is at work
- * is nobody's to change.
+ * What tells one list from another. Only one that has not begun is a list still to be made, or one that has ended: what
+ * that night has done is not to be undone by an older list. One that is at work is nobody's to change.
  */
 const keyOf = (plan: PlanView | null | undefined) =>
   plan?.state === "ready"
     ? JSON.stringify(plan.items.map((i) => [i.name, i.duration_s, i.until_set, i.subs, i.keep_subs]))
-    : unfinished(plan)
-      ? `left ${plan.ended?.at}`
-      : planActive(plan)
-        ? "on"
+    : planActive(plan)
+      ? "on"
+      : plan?.ended != null
+        ? `left ${plan.ended.at}`
         : "";
 /** The console's list as it was when this phone last changed it, or read it to change it. */
 let base = "";
@@ -891,15 +943,15 @@ const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
 /** Tonight's list. */
 export function listed(n: Night): Wanted[] {
   if (mine(n)) return getUi().several!;
-  return n.plan?.state === "ready" || unfinished(n.plan) ? listOf(n.plan!) : [];
+  return n.plan?.state === "ready" || unfinished(n.plan, n.now) ? listOf(n.plan!) : [];
 }
 
 /**
- * It is what another night left of its list, nobody has changed anything about that, and the console would go on with
- * all of it. A panel whose time went by without a picture it would not take again.
+ * It is what is left of a list that has ended, nobody has changed anything about that, and the console would go on with
+ * all of it. What had its time without a picture it would not take again.
  */
 export const leftOver = (n: Night) =>
-  !mine(n) && unfinished(n.plan) && !n.plan.items.some((i) => i.panel != null && i.done && !finished(i));
+  !mine(n) && unfinished(n.plan, n.now) && !n.plan.items.some((i) => i.done && !finished(i));
 
 const gridsOf = (list: Wanted[]) => list.flatMap((w) => w.grid ?? []);
 
@@ -924,7 +976,9 @@ async function unchanged() {
   const shown = keyOf(getNight().plan);
   // Everything that is to be told waits for this, so it cannot take for ever.
   const plan = planOf(await answered("list", getImagingPlan()));
-  if (keyOf(plan) === shown) return;
+  // A list of one is a photograph here, whether it is over or not.
+  const now = asOne(getNight(), plan);
+  if (keyOf(now.plan) === shown && !planActive(now.alone)) return;
   setNight({ plan });
   // Begun by somebody else, the page goes there by itself.
   if (planActive(plan)) throw new Halted();
@@ -945,7 +999,7 @@ async function put(items: PlanRequestItem[]): Promise<PlanView | null> {
   const { plan: left } = getNight();
   let plan = await putImagingPlan(items);
   let away = true;
-  while (plan != null && unfinished(left) && putAway({ plan: left }) !== away) {
+  while (plan != null && unfinished(left, getNight().now) && putAway({ plan: left }) !== away) {
     away = !away;
     plan = await putImagingPlanRestAtEnd(away);
   }
@@ -962,7 +1016,7 @@ let telling: Promise<void> | null = null;
  */
 export function agreed(items: PlanRequestItem[]): boolean {
   const n = getNight();
-  if (!mine(n)) return !unfinished(n.plan) || leftOver(n);
+  if (!mine(n)) return !unfinished(n.plan, n.now) || leftOver(n);
   return telling == null && JSON.stringify(items) === told && keyOf(n.plan) === made;
 }
 
@@ -1062,16 +1116,26 @@ export const restAtEnd = (on: boolean) =>
   run("night", async () => {
     // Of a list that has ended the console takes no word on that. It is told once it goes on.
     const { plan } = getNight();
-    if (unfinished(plan)) return setUi({ away: { after: plan.ended!.at, on } });
+    if (unfinished(plan, getNight().now)) return setUi({ away: { after: plan.ended!.at, on } });
     await change(
       () => putImagingPlanRestAtEnd(on),
       (plan) => ({ plan: planOf(plan) }),
     );
   });
 
+/** The camera was cold tonight, and what somebody did since has switched its cooler off without a word. */
+async function coolAgain() {
+  const to = toCool(getNight());
+  if (to == null) return;
+  await change(() => putImagingSettings({ cooler_on: true, set_temp_c: to }), imaging);
+  noteCooler(true);
+}
+
 /** The console goes from target to target by itself from here on. `on`: from what each has got already. */
 async function setGoing(order: Order, on: boolean) {
   const stays = on && !putAway(getNight());
+  await coolAgain();
+  listBegun();
   await order(
     () => postImagingPlanStart(on),
     (plan) => ({ plan: planOf(plan) }),
@@ -1120,7 +1184,7 @@ async function first(name: string, end: () => Promise<void>, then?: () => void) 
 const SAVED = "What it has so far is saved.";
 
 /** Before leaving a run in progress for something else, or darks or flats, say what that costs. */
-export function guarded(next: string, go: () => void) {
+export function guarded(next: string, go: () => void, end = () => endRun()) {
   const f = getNight();
   const current = running(f);
   const plan = planned(f);
@@ -1146,7 +1210,7 @@ export function guarded(next: string, go: () => void) {
           : "It has no photos yet.",
     yes: next,
     no: "Keep going",
-    go: () => first("run.end", () => endRun(), go),
+    go: () => first("run.end", end, go),
     open: under(f),
   });
 }
@@ -1245,21 +1309,17 @@ async function stopResting() {
   await endRun();
 }
 
-/** End it and stay on its target. A list of one lets go of that at its end, and a photograph doesn't. */
+/** End it and stay on its target. A list lets go of that at its end, also one of a single target. A photograph doesn't. */
 async function endHere() {
-  const held = planActive(getNight().alone) && holding(getNight());
+  const n = getNight();
+  const held = (planActive(n.alone) || planActive(n.plan)) && holding(n);
   const order = orders();
   await endRun();
   if (held) await order(() => postTrack(true), session).catch(() => {});
 }
 
-/** The run lets go of the focuser a moment before it says what it does next. */
 async function carryOn(anyway: boolean) {
-  const pause = running(getNight())?.pause_ends_at ?? 0;
-  await change(
-    () => postImagingRunContinue(anyway),
-    (view) => ({ imaging: view, carriedOn: true, answered: pause }),
-  );
+  await goOn(anyway);
   visit(null);
 }
 
@@ -1443,8 +1503,39 @@ function remove(side: Side) {
 
 async function focus() {
   await hold();
-  await change(() => postImagingFocus({ star: true }), imaging);
+  await beginFocus();
   visit(null);
+}
+
+/** Leave a target, and have it as it was where that is refused: the console has the new one by then. */
+async function leave(target: Target, go: () => Promise<void>) {
+  try {
+    await go();
+  } catch (error) {
+    await putSession({ target: exactly(target) }).catch(() => {});
+    throw error;
+  }
+}
+
+/** Focus one degree beside the bright nebula that the telescope is on. That begins by itself once it is there. */
+async function focusBeside() {
+  const n = getNight();
+  const target = n.session?.target;
+  if (target == null) return;
+  const name = exactly(target);
+  await leave(target, () => go(northOf(wholeOf(n, name)), () => visit(null)));
+  // Whatever leads back to it leads to how it was framed, on whichever phone that was. A panel is only a part of it.
+  const panel = n.plan?.items.some((i) => i.name === name && i.panel != null);
+  if (!panel) setUi({ framings: framing(getUi().framings, name, n.now) });
+  focusThere(() => void run("focus.start", focus));
+}
+
+/** And back to it, as it was framed. */
+async function focusBack() {
+  const { session, now } = getNight();
+  const [place, target] = [session?.target, besideWhich(session?.target)];
+  if (place == null || target == null) return;
+  await leave(place, () => goThere(asFramed(getUi().framings, target, now) ?? target));
 }
 
 /** How long to photograph when nobody has said: as long as the last one was asked for, or two hours. */
@@ -1488,8 +1579,8 @@ function awayAgain(seconds: number): PlanShare | undefined {
 }
 
 async function nightOn() {
-  // With something changed about it, or a panel to take again, it is another list. That is begun on its own page.
-  if (unfinished(getNight().plan) && !leftOver(getNight())) return visit("night");
+  // With something changed about it, or a target to take again, it is another list. That is begun on its own page.
+  if (unfinished(getNight().plan, getNight().now) && !leftOver(getNight())) return visit("night");
   const order = orders();
   await still();
   await sendAhead();
@@ -1497,11 +1588,36 @@ async function nightOn() {
   visit(null);
 }
 
+/**
+ * End what the list is at, without a word about the others: what is missing stays on it. The telescope stays where it is
+ * and the camera stays cold. `then` is what somebody wants to do before it goes on, and `end` how it is ended for that.
+ */
+function holdUp(next: string, line: string, then: () => void, end = () => endRun()) {
+  const f = getNight();
+  const current = running(f);
+  const go = () => void first("plan.hold", end, then);
+  // Between two photographs nothing is lost by it. The order that led here has to be over first.
+  if (current == null) return void setTimeout(go);
+  const got = current.subs.stacked;
+  const name = capital(runName(f, current));
+  const whose = isPanel(f, current) ? "This panel" : name;
+  const light = stackOf(f)?.exposure_s ?? 0;
+  ask({
+    title: next,
+    line: `${got > 0 ? `${whose}'s picture ends here with ${light >= 60 ? span(light) : count(got, "photo")} and is kept.` : `${name} has no photo yet.`} ${line}`,
+    yes: next.replace(/\?$/, ""),
+    no: "Keep going",
+    go,
+    open: under(f),
+  });
+}
+
 const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "go.start": () => visit("start"),
   "go.focus": () => visit("focus"),
   "go.align": () => visit("align"),
   "go.choose": () => visit("choose"),
+  "go.night": () => visit("night"),
   "go.shoot": () => visit(null),
   "go.darks": () => {
     setUi({ side: "dark" });
@@ -1517,17 +1633,27 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "focus.start": () => {
     // In its own pause for focus a photograph lends the camera. At any other time it has to end first.
     const f = getNight();
+    if (paused(f)) seeToIt();
     // Somebody has begun it already, on another phone or in the chat.
     if (focusing(f, false) != null) return visit(null);
-    if (!paused(f) && engaged(f))
-      return guarded(taking(f) ? "Focus the camera" : "Focus again", () => void run("focus.start", focus));
-    return focus();
+    if (paused(f) || !engaged(f)) return focus();
+    const go = () => void run("focus.start", focus);
+    // The star to focus on would drift off if the telescope let go of its target with that.
+    if (!planned(f)) return guarded(taking(f) ? "Focus the camera" : "Focus again", go, endHere);
+    // Done with the focuser, a night's list goes on by itself: see `focus.finish`.
+    const resume = () => {
+      const { ended } = getNight().plan ?? {};
+      if (ended != null) noteResume(ended.at);
+      go();
+    };
+    holdUp("Focus again?", "After that the night goes on.", resume, endHere);
   },
   "focus.another": async () => void (await change(() => postImagingFocusPick({}), imaging)),
   "focus.finish": async () => {
     // First, or the page is off to the next step for a moment.
     visit("focus");
-    await change(deleteImagingFocus, imaging);
+    await endFocus();
+    if (resuming(getNight())) await nightOn();
   },
   "focus.skip": async () => {
     await change(
@@ -1541,6 +1667,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     begin(getNight().now);
     visit(null);
   },
+  "focus.beside": focusBeside,
+  "focus.back": focusBack,
   "finder.start": async () => {
     await beginFinder();
     visit("align");
@@ -1586,13 +1714,7 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     onItsWay();
   },
 
-  "go.aim": () => {
-    const n = getNight();
-    const name = chosen() ?? n.imaging?.run?.target.name ?? null;
-    // Put away or let go of since, it has to be sent there first, and that begins on the target's own page.
-    const away = name != null && framed(name)?.of !== null && !standsOn(n, name);
-    return visit(away ? "choose" : "aim", away ? itself(name) : null);
-  },
+  "go.aim": () => void toViewfinder(),
   "frame.look": () => {
     visit("aim");
     // One that is on its way already will do.
@@ -1650,11 +1772,24 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
       open: under(f),
     });
   },
+  "run.longer": () =>
+    running(getNight()) != null ? guarded("Longer photos", () => void run("run.longer", longerPhotos)) : longerPhotos(),
   "run.recheck": () => carryOn(false),
   "run.anyway": () => carryOn(true),
   "plan.on": () => {
-    if (taking(getNight())) return guarded("Carry on with the night", () => void run("plan.on", nightOn));
+    if (taking(getNight())) return guarded(CARRY_ON, () => void run("plan.on", nightOn));
     return nightOn();
+  },
+  "plan.change": () =>
+    holdUp("Change the list?", "What is missing goes back on the list.", () => {
+      setUi({ held: getNight().plan?.night?.end ?? null });
+      visit("night");
+    }),
+  // Whoever is done for tonight needs neither.
+  "night.close": async () => {
+    if (getNight().session?.track?.wanted) await change(() => postTrack(false), session);
+    if (chilliness(getNight()) != null) await change(() => putImagingSettings({ cooler_on: false }), imaging);
+    noteClosed();
   },
   // Of this list alone. Another night's photos are kept as before.
   "night.trim": () => relist(listed(getNight()).map((w) => ({ ...w, keep: false }))),

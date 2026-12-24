@@ -2,22 +2,19 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
 import { brighten, guarded, photograph } from "../actions";
-import { savedBefore } from "../alone";
 import type { Night } from "../console";
 import { asTaken } from "../darks";
 import { exactly, itself } from "../framing";
-import { warm } from "../gear";
 import {
+  asking,
   cutAt,
   inTheChat,
   lastPhoto,
   lead,
   moving,
   panelOf,
-  paused,
   planning,
   planOver,
-  lost,
   progress,
   running,
   runName,
@@ -38,15 +35,18 @@ import { lookCloser, named, SavePicture, TAP } from "../parts/Closer";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
+import { Rest } from "../parts/Rest";
 import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
-import { stackUrl, useShots } from "../parts/shots";
+import { getShots, stackUrl, useShots } from "../parts/shots";
 import { followed, gridOf, type Panel } from "../mosaic";
 import { spoken, type Choice } from "../plan";
-import { mosaicId, tonightsRows } from "../several";
+import { justFinished } from "../done";
+import { happened, tonightsRows } from "../got";
+import { mosaicId } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
-import { capital, clock, count, sentence, span } from "../words";
+import { capital, clock, count, span } from "../words";
 import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
@@ -72,9 +72,16 @@ export function shootSlots(n: Night, ui: Ui): Slots {
       // Ended on its way to the next target, a night's last picture is still that of the one before.
       (over != null && run.by === "plan"));
 
+  const last = justFinished(n);
   // The way there looks the same whether it was asked for by an eye or a camera.
   if (run?.state === "slewing" && moving(n))
-    return withPanels(n, ui, { ...moveSlots(n), view, sheet: leadRoom(view), work: <Lead n={n} /> });
+    return withPanels(n, ui, {
+      ...moveSlots(n),
+      ...(last != null && staying(last)),
+      view,
+      sheet: leadRoom(view),
+      work: <Lead n={n} />,
+    });
   // It puts itself away, and that is something to see from outside.
   if (n.alone?.state === "resting" && moving(n))
     return { ...moveSlots(n), view, sheet: "low", turn: "scope", work: undefined };
@@ -83,17 +90,21 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   if (plan != null && running(n) == null)
     return withPanels(n, ui, {
       ...moveSlots(n),
+      ...(last != null && staying(last)),
       view,
-      sheet: roomFor(plan),
+      sheet: roomFor(plan, n.now),
       turn: "scope",
-      work: plan.state === "resting" ? undefined : <Tonight plan={plan} />,
+      work: plan.state === "resting" ? undefined : <Tonight n={n} ui={ui} plan={plan} />,
     });
 
   const site = siteOf(n.session?.site);
   const sight = target != null ? choiceOf(n) : null;
   const hill = sight != null && site != null ? hillOf(sight, site, n.now) : null;
   const frame = frameOf(n);
-  const shot = run != null && mine ? lastPhoto(n)?.preview : undefined;
+  // While the next photo is on its way, the last one that has come in stays.
+  const { on } = n.photos;
+  const latest = lastPhoto(n)?.preview ?? (on != null && on.began >= (run?.started_at ?? 0) ? on.src : undefined);
+  const shot = run != null && mine ? latest : undefined;
   const floor = (box: Box) => (hill != null ? hill.edge(box.w / 2, box) : 0);
   // Of the one that a power cut has ended nobody knows any more for how long it was to be. So the button says for how
   // long the next one is.
@@ -126,18 +137,19 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   // Between two of its photographs the picture so far stays.
   const begun = run != null && (STARTED.has(run.state) || run.alone === "between");
   if (run != null && mine && (stackUrl(n) != null ? begun : run.state === "stacking"))
-    return withPanels(n, ui, growing(n, waiting));
+    return withPanels(n, ui, growing(n, ui, waiting));
   return withPanels(n, ui, {
     scene: waiting.scene,
-    sheet: over != null ? roomFor(over) : ready ? leadRoom(view) : "low",
-    turn: running(n) != null && !paused(n) ? "scope" : "you",
+    // What it asks about the focus stands where the steps were and will be again, so the picture stays as it is.
+    sheet: over != null ? roomFor(over, n.now) : ready ? leadRoom(view) : asking(n) ? "pair" : "low",
+    turn: running(n) != null && !asking(n) ? "scope" : "you",
     loud: stirring(n),
     view,
     onMain:
       length != null
         ? () => guarded(`Photograph ${short(target)}`, () => void photograph(null, asked(length, ui)))
         : undefined,
-    work: over != null ? <Tonight plan={over} /> : ready ? <Lead n={n} /> : undefined,
+    work: over != null ? <Tonight n={n} ui={ui} plan={over} /> : ready ? <Lead n={n} /> : undefined,
     picture: (box) => waiting.picture(box, floor(box)),
     caption: waiting.caption,
     edge: hill?.edge ?? flat,
@@ -154,43 +166,85 @@ export function shootSlots(n: Night, ui: Ui): Slots {
             />
           )
         : undefined,
+    ...(last != null && staying(last)),
   });
 }
 
-const SHEETS = ["low", "rows", "pair", undefined, "tall"] as const;
-/** The steps up to the first photo, with a line over them or without. */
-const leadRoom = (view: View) => (view.line != null ? "pair" : "rows");
+/** The picture that a night's list has just finished, while it goes on to the next. */
+const staying = ({ url, name, run, held }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
+  const kept = run != null && getShots().has(run);
+  const words = held ? "so far" : "just finished";
+  return {
+    scene: "photo",
+    picture: (box) => <Photo src={url} alt={`${name}, ${words}`} place={cover(box, { turn: true })} />,
+    onPicture: kept ? () => lookCloser(name, run) : undefined,
+    caption: <span>{`${named(name)}, ${words}${kept ? `. ${TAP}` : ""}`}</span>,
+    edge: flat,
+    marks: undefined,
+  };
+};
+
+/** How far the sheet comes up, and how much there is room for then between its words and its small buttons. */
+const SHEETS = [
+  ["low", 0],
+  ["rows", 48],
+  ["pair", 80],
+  [undefined, 128],
+  ["tall", Infinity],
+] as const;
 /**
- * How far the sheet has to come up for the whole of a night's list. `more`: it offers something besides what can be
- * done with the picture, and that takes a second line of small buttons.
+ * The steps up to the first photo, with a line over them or without, and with small buttons under them or without. The
+ * first of what it offers is the wide one.
  */
-const roomFor = (plan: PlanView, more = false) => {
-  const { length } = tonightsRows(plan);
-  const step = length > 2 ? 4 : more ? 3 : length > 1 ? 2 : plan.items.length > 1 ? 1 : 0;
+const leadRoom = ({ line, more }: View) =>
+  (["rows", "pair", undefined] as const)[Number(line != null) + Number(more.length > 1)];
+/** How far the sheet has to come up for the whole of a night's list. */
+const roomFor = (plan: PlanView, now: number) => {
+  // One target by itself has no row: all of it is said above.
+  const rows = plan.items.length > 1 ? 40 * tonightsRows(plan).length : 0;
   // What a power cut left behind takes a line or two more to say.
   const cut = plan.state === "ended" && plan.items.some((i) => (i.cut_runs?.length ?? 0) > 0);
-  return SHEETS[Math.min(step + Number(cut), SHEETS.length - 1)];
+  const need = rows + 26 * happened(plan, now).length + 44 * Number(ends(plan)) + 48 * Number(cut);
+  return SHEETS.find(([, room]) => need <= room)![0];
 };
+/** Until it begins to end, what is to be done with the telescope then can still be changed. */
+const ends = (plan: PlanView) => plan.state !== "ended" && plan.state !== "resting";
+
+/**
+ * The mosaic whose panels somebody has asked to see, by its place among them: the one that is photographed through all
+ * of its panels, and any other for as long as this photograph lasts.
+ */
+function openMap(n: Night, ui: Ui, plan: PlanView | null): number | undefined {
+  const run = n.imaging?.run;
+  const at = plan?.mosaics?.findIndex(({ name }) => name === ui.panels?.of) ?? -1;
+  const on = run != null ? panelOf(n, run)?.mosaic : undefined;
+  return at >= 0 && (at === on || ui.panels?.run === (run?.id ?? null)) ? at : undefined;
+}
 
 /**
  * All of a mosaic's panels, small, in a corner of the picture of one of them: how far it has got, at a glance. A tap
  * puts the two in each other's place, and then each panel says what it has. While there is no picture of that one yet
- * they fill the window by themselves.
+ * they fill the window by themselves. Those of another mosaic on the list come up with a tap on its row.
  */
 function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const run = n.imaging?.run;
   const at = run != null ? panelOf(n, run) : null;
-  const mosaic = at?.plan.mosaics?.[at.mosaic];
+  const plan = at?.plan ?? planOver(n) ?? planning(n);
+  const open = openMap(n, ui, plan);
+  const which = open ?? at?.mosaic;
+  const mosaic = which != null ? plan?.mosaics?.[which] : undefined;
   const sight = mosaic != null ? sightOf(mosaic.name, n.now) : null;
   if (mosaic != null && sight == null) meet(mosaic.name);
-  if (at == null || mosaic == null || sight == null) return slots;
-  const all = followed(at.plan, at.mosaic);
+  if (plan == null || which == null || mosaic == null || sight == null) return slots;
+  const all = followed(plan, which);
   const exposure = (asTaken(n.imaging!).settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
-  const photo = stackUrl(n) ?? lastPhoto(n)?.preview;
-  const alone = slots.scene.startsWith("frame ");
-  const large = ui.panels || alone;
+  const photo = stackUrl(n) ?? justFinished(n)?.url ?? lastPhoto(n)?.preview;
+  const alone = which === at?.mosaic && slots.scene.startsWith("frame ");
+  const large = open != null || alone;
+  // Of what is on there may be no picture yet, and then its stars stand for it.
+  const on = which === at?.mosaic ? sight : (choiceOf(n) ?? sight);
   const corner = (box: Box) => {
     const side = box.wide ? 132 : 84;
     // The picture is as wide as it is high there, whatever the mosaic is.
@@ -225,14 +279,14 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
               className="swap"
               aria-label={large ? "Show the picture" : "Show all panels"}
               style={{ left: tidy(x), top: tidy(y), width: tidy(w), height: tidy(h) }}
-              onClick={() => setUi({ panels: !large })}
+              onClick={() => setUi({ panels: large ? null : { of: mosaic.name, run: run?.id ?? null } })}
             >
               {!large ? (
                 <Little columns={grid.columns} rows={grid.rows} panels={all} />
               ) : photo != null ? (
                 <img src={photo} alt="" />
               ) : (
-                <Thumb sight={sight} size={w} />
+                <Thumb sight={on} size={w} />
               )}
             </button>
           )}
@@ -273,16 +327,17 @@ function Lead({ n }: { n: Night }) {
   return run != null ? (
     <ul className="gear">
       {lead(n, run).map((part) => (
-        <Row key={part.name} part={part} now="waiting" />
+        <Row key={part.name} part={part} />
       ))}
     </ul>
   ) : null;
 }
 
-function Row({ part, now, onTap }: { part: Part; now: "waiting" | "look"; onTap?: () => void }) {
+const MARKS = { done: "up", now: "waiting", ahead: "ahead", none: "look" } as const;
+function Row({ part, onTap }: { part: Part; onTap?: (() => void) | undefined }) {
   const row = (
     <>
-      <Mark state={part.state === "done" ? "up" : part.state === "now" ? now : "ahead"} />
+      <Mark state={MARKS[part.state]} />
       <b>
         {part.name}
         {part.also != null && <i> {part.also}</i>}
@@ -308,18 +363,20 @@ function Row({ part, now, onTap }: { part: Part; now: "waiting" | "look"; onTap?
 const known = (id: string) => SIGHTS.find((s) => s.id === id)?.name || undefined;
 
 /**
- * A night's list while it goes on, and what came of it. However long it is, the one that is on stays in sight. What is
- * done is a tap away, where there is a picture of it to be had.
+ * A night's list while it goes on, and what came of it. However long it is, the one that is on stays in sight. A tap on a
+ * mosaic shows how far each of its panels has got, and one on what is done its picture, where there is one to be had.
  */
-function Tonight({ plan }: { plan: PlanView }) {
+function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
   const shots = useShots();
   const rows = tonightsRows(plan);
-  const open = ({ name, runs = [] }: (typeof rows)[number]) => {
+  const shown = plan.mosaics?.[openMap(n, ui, plan) ?? -1]?.name;
+  const door = ({ name, mosaic: of, runs = [] }: (typeof rows)[number]) => {
+    if (of != null && sightOf(of, n.now) != null)
+      return () => setUi({ panels: of === shown ? null : { of, run: n.imaging?.run?.id ?? null } });
     const run = runs.filter((id) => shots.has(id)).at(-1);
     return run != null ? () => lookCloser(name, run) : undefined;
   };
-  const over = plan.state === "ended";
-  const at = over ? 0 : rows.findIndex((part) => part.state !== "done");
+  const at = plan.state === "ended" ? 0 : rows.findIndex((part) => !part.past);
   const ref = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const row = ref.current?.children[at] as HTMLElement | undefined;
@@ -329,13 +386,19 @@ function Tonight({ plan }: { plan: PlanView }) {
   return (
     <ul className="gear night" ref={ref}>
       {rows.map((part, i) => (
-        <Row
-          key={i}
-          part={{ ...part, also: known(part.of ?? part.name) }}
-          now={over ? "look" : "waiting"}
-          onTap={open(part)}
-        />
+        <Row key={i} part={{ ...part, also: known(part.of ?? part.name) }} onTap={door(part)} />
       ))}
+      {happened(plan, n.now).map(({ words, when }) => (
+        <li key={words} className="was">
+          <span>{words}</span>
+          <span>{when}</span>
+        </li>
+      ))}
+      {ends(plan) && (
+        <li className="end">
+          <Rest away={plan.rest_at_end} />
+        </li>
+      )}
     </ul>
   );
 }
@@ -369,7 +432,7 @@ function light(n: Night): number {
   return LIGHTS.find((l) => l > now * 1.05) ?? LIGHTS[0]!;
 }
 
-function growing(n: Night, waiting: Waiting): Slots {
+function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
   const run = n.imaging!.run!;
   const view = shootView(n);
   const p = progress(n, run);
@@ -381,25 +444,15 @@ function growing(n: Night, waiting: Waiting): Slots {
   const url = stackUrl(n);
   const plan = planOver(n) ?? (run.by === "plan" ? planning(n) : null);
   const several = plan != null && plan.items.length > 1;
-  const live = run.state === "stacking";
   const name = named(runName(n, run));
-  // What there is to say of a plain stack that has no end, or gets nowhere, is all there is room for. So it is with a
-  // second picture.
-  const own = (run.bare != null && (p.left == null || view.tone === "warn")) || savedBefore(n) != null;
   // In the last seconds a change of light could come too late, and begin a new stack.
   const brighter = url != null && !over && run.alone !== "between" && (p.left == null || p.left > 5);
   return {
     scene: url != null ? "photo" : waiting.scene,
-    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, over && view.more.length > 0),
+    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, n.now),
     turn: over || view.main != null ? "you" : "scope",
     loud: stirring(n),
-    view: live
-      ? {
-          ...view,
-          line: own ? view.line : [view.line, facts(n, run)].filter(Boolean).join(" "),
-          more: slipped(n, run) ? [...view.more, { deed: "focus.start", label: "Focus again" }] : view.more,
-        }
-      : view,
+    view,
     picture: (box) =>
       url != null ? (
         <Photo
@@ -435,7 +488,7 @@ function growing(n: Night, waiting: Waiting): Slots {
         }
       />
     ),
-    work: several ? <Tonight plan={plan} /> : undefined,
+    work: several ? <Tonight n={n} ui={ui} plan={plan} /> : undefined,
     aside: brighter ? (
       <button className="quiet" onClick={() => void brighten(light(n))}>
         {light(n) === LIGHTS[0] ? "Darker" : "Brighter"}
@@ -444,35 +497,4 @@ function growing(n: Night, waiting: Waiting): Slots {
       <SavePicture url={url} name={name} />
     ) : undefined,
   };
-}
-
-/**
- * The photos' stars have grown well past what the run's own check found. The console throws away what is softer
- * than the photos before it, so a focuser that slipped right after the check shows nowhere else. On real nights
- * the photos came to between 0.8 and 1.3 times the check.
- */
-function slipped(n: Night, run: ImagingRun): boolean {
-  const now = stackOf(n)?.focus_median_arcsec;
-  const { reading, unit } = run.focus ?? {};
-  const scale = unit === "px" ? n.imaging?.focus?.arcsec_per_px : 1;
-  return now != null && reading != null && scale != null && now > 1.4 * reading * scale;
-}
-
-/** What would be worth knowing if it went wrong, said while it is going right. */
-function facts(n: Night, run: ImagingRun): string | undefined {
-  if (slipped(n, run)) return "The stars have gone soft since it began.";
-  const temp = n.imaging?.settings?.cooler_on ? n.imaging.status?.temp_c : null;
-  const focus = { good: "Focus sharp", slightly_soft: "Focus a little soft", clearly_out: "Focus is out" }[
-    run.focus?.verdict as string
-  ];
-  // Read before the first photo, the focus says nothing once photos are being thrown away as soft. And with no
-  // stars matched for a while the console's error is a nought, which is not the same as steady.
-  const soft = (run.subs.dropped.soft ?? 0) > 0;
-  const rms = lost(n) ? null : n.session?.track?.readout?.rms_arcsec;
-  const said = [
-    soft ? null : focus?.toLowerCase(),
-    rms ? (rms < 6 ? "tracking steady" : "tracking a little loose") : null,
-    temp != null ? `camera at ${Math.round(temp)} °C`.replace("-", "−") : warm(n) ? "camera not cooled" : null,
-  ].filter(Boolean);
-  return said.length > 0 ? sentence(said.join(", ")) : undefined;
 }

@@ -115,6 +115,8 @@ export const there = (n: Night) => {
   const { track, target } = n.session ?? {};
   return track?.state === "tracking" && track.target?.id === target?.id && !moving(n);
 };
+/** A hand has pushed it elsewhere since. It stays where that has left it, and nothing here brings it back. */
+const pushed = (n: Night) => n.session?.track?.push != null;
 /** It never will. */
 const fell = (n: Night) => broken(n) || (!moving(n) && n.session?.track?.wanted !== true);
 /** Wait for the end of a move that was ordered here. False when it doesn't get there. */
@@ -177,6 +179,7 @@ async function go({ orders, moved = false, wait = 0 }: Look, over: () => boolean
     if (!(await lands(over))) return;
     await swing();
   }
+  if (pushed(getNight())) bound(null);
   // Moved by somebody else since, or not following at all, it is brought nowhere.
   const at = held(getNight());
   const bring = unsure != null && at != null && exactly(at) === unsure && there(getNight());
@@ -196,7 +199,7 @@ async function go({ orders, moved = false, wait = 0 }: Look, over: () => boolean
     if (!bring || over() || on?.id !== id || on.match == null || typeof on.match !== "object") return;
     const far = beside(n, on);
     // Once it was told where the camera looks it comes no nearer than this.
-    if (far == null || told) return bound(null);
+    if (far == null || told || pushed(n)) return bound(null);
     say({ far });
     const { last } = n.imaging?.relation ?? {};
     if (last?.frame_id === id && (last.outcome === "measured" || last.outcome === "replaced")) {

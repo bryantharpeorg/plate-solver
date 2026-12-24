@@ -17,20 +17,24 @@ import { lookAt, SkyView } from "../parts/Sky";
 import { Door } from "../sheets/Part";
 import type { Ui } from "../ui";
 import { clock } from "../words";
+import { LIST, onward, waiting } from "./Choose";
 
 export function startSlots(n: Night, ui: Ui): Slots {
   const site = n.session?.site ?? null;
   const asksKind = n.online && n.setup?.needs_kind === true;
   const asksHome = n.online && !asksKind && n.setup != null && homeless(n);
   const asksSite = n.online && !asksKind && !asksHome && n.setup != null && n.session != null && site == null;
-  const view = startView(n, n.online);
+  const dark = site != null ? nightOf({ lat: site.lat_deg, lon: site.lon_deg }, n.now) : null;
+  const seen = startView(n, n.online);
+  // By day there is nothing to focus on, and a list that waits for the evening can be looked through.
+  const early = dark != null && n.now < dark.set && seen.main?.deed === "focus.start" && waiting(n);
+  const view = early ? { ...seen, main: LIST, more: [] } : onward(n, seen);
   if (asksHome) view.main = { deed: "go.start", label: "Connect" };
   if (asksSite)
     view.main = {
       deed: "go.start",
       label: canAsk() && ui.site.lat + ui.site.lon === "" ? "Use my location" : "Save this place",
     };
-  const dark = site != null ? nightOf({ lat: site.lat_deg, lon: site.lon_deg }, n.now) : null;
   const span = dark != null ? stretch(dark, n.now) : null;
   const path = span != null && site != null ? moonPath({ lat: site.lat_deg, lon: site.lon_deg }, span) : null;
   const seeing = n.online && n.session?.node?.connected === true;
@@ -49,7 +53,11 @@ export function startSlots(n: Night, ui: Ui): Slots {
       : asksSite
         ? savePlace
         : view.main
-          ? () => (begin(n.now), void act(view.main!.deed))
+          ? () => {
+              // To look through a list is no beginning of the night.
+              if (view.main!.deed !== "go.night") begin(n.now);
+              void act(view.main!.deed);
+            }
           : undefined,
     picture: (box) => (seeing ? <FinderView box={box} /> : <SkyView box={box} look={lookAt(180, box)} />),
     caption: seeing ? <LiveSince n={n} /> : <span>{drawn(n) ?? "Tonight's sky, looking south"}</span>,

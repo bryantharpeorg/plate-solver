@@ -95,6 +95,13 @@ export function hour(text: string, now: number): number | null {
   return Math.min(...next.filter((at) => at > now));
 }
 
+/** A length of time as somebody types it, in minutes: "90", "90 min", "1 h 30", "1:30" and "1,5 h" are all the same. */
+export function minutes(text: string): number | null {
+  const said = /^\s*(\d+(?:[.,]\d+)?)\s*(?:h[a-z]*|:)\s*(\d{1,2})?\s*(?:m[a-z]*)?\s*$/i.exec(text);
+  if (said == null) return figure(text);
+  return Math.round(figure(said[1]!)! * 60) + Number(said[2] ?? 0);
+}
+
 /** Whether it says which side of the line it is on, by a sign or a letter: "74 W" and "−74" do, "74" does not. */
 export const sided = (text: string) => /^\s*[+\-\u2212]|[NSEW]\s*$/i.test(text);
 
@@ -125,14 +132,26 @@ function evening(unix: number): Date {
 /** Whether two moments belong to the same night. */
 export const sameNight = (one: number, other: number) => evening(one).getTime() === evening(other).getTime();
 
+const nightsAgo = (from: number, now: number) =>
+  Math.round((evening(now).getTime() - evening(from).getTime()) / 86_400_000);
+
 /** The night something was kept from, as a person would say it: "earlier tonight", "last night", "Saturday", "2 Dec". */
 export function whenKept(from: number | null | undefined, now: number): string {
   if (from == null) return "an earlier night";
-  const day = evening(from);
-  const nights = Math.round((evening(now).getTime() - day.getTime()) / 86_400_000);
+  const nights = nightsAgo(from, now);
   if (nights < 1) return "earlier tonight";
   if (nights === 1) return "last night";
-  return day.toLocaleDateString(LOCALE, nights < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+  const how = nights < 7 ? { weekday: "long" as const } : { day: "numeric" as const, month: "short" as const };
+  return evening(from).toLocaleDateString(LOCALE, how);
+}
+
+/** The night something happened in: "earlier tonight", "last night", "on Saturday", "on 12 November". */
+export function onNight(at: number, now: number): string {
+  const nights = nightsAgo(at, now);
+  if (nights < 7) return nights < 2 ? whenKept(at, now) : `on ${whenKept(at, now)}`;
+  // Without its year, a day of last winter would be taken for one of this.
+  const year = nights > 300 ? { year: "numeric" as const } : {};
+  return `on ${evening(at).toLocaleDateString(LOCALE, { day: "numeric", month: "long", ...year })}`;
 }
 
 /** A few sentences, of those that there are. */
@@ -168,9 +187,12 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
 /** At the start of a sentence: "This spot is done". */
 export const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1);
 
+/** That reason in this page's words, or none for one that the page has no words for. */
+export const reason = (text: string) => PLAINLY.find(([said]) => said.test(text.trim()))?.[1];
+
 /** A sentence from the server, in this page's words, made to start with a capital and end with a full stop. */
 export function sentence(text: string): string {
-  const plain = PLAINLY.find(([reason]) => reason.test(text.trim()))?.[1];
+  const plain = reason(text);
   if (plain != null) return plain;
   const t = text
     .trim()

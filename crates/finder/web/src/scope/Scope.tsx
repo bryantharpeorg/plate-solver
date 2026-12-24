@@ -6,6 +6,7 @@ import { drop } from "./aiming";
 import { finderAid, getNight, known, refresh, setNight, start, useNight, type Night } from "./console";
 import { alikeFor, setNews, sideOf, takingWords } from "./darks";
 import {
+  aside,
   camera,
   cutNews,
   finderFocusView,
@@ -15,6 +16,7 @@ import {
   moveView,
   moving,
   nightBeside,
+  paused,
   planning,
   photographOn,
   planOver,
@@ -30,6 +32,7 @@ import {
   type Stop,
   type View,
 } from "./guide";
+import { lastLook } from "./lastlook";
 import { Frame, type Slots } from "./look/Frame";
 import { useShade } from "./look/ground";
 import { Icon } from "./look/icons";
@@ -40,9 +43,10 @@ import { lookAt, SkyView } from "./parts/Sky";
 import { useKeeper } from "./parts/shots";
 import { begin, getPlace, hasBegun, usePlace, visit, type Place } from "./place";
 import { recordingNews } from "./recording";
+import { tendFocus } from "./refocus";
 import { few } from "./several";
 import { alignSlots } from "./stages/Align";
-import { chooseSlots } from "./stages/Choose";
+import { chooseSlots, listFirst, onward } from "./stages/Choose";
 import { darksSlots } from "./stages/Darks";
 import { focusSlots } from "./stages/Focus";
 import { lookSlots } from "./stages/Look";
@@ -80,6 +84,8 @@ const begun = (n: Night) => busy(n) || underWay(n);
 
 export function stageFor(n: Night, place: Place): Stage {
   if (!n.online || n.setup == null || n.session == null) return "start";
+  // Whatever was pressed waits for that, so that is what there is to see.
+  if (lastLook(n) != null) return "focus";
   const plans = place.stage === "add" || place.stage === "night" || place.stage === "mosaic";
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
@@ -100,7 +106,7 @@ export function stageFor(n: Night, place: Place): Stage {
  * at, and a photograph or a night of several has a screen of its own.
  */
 const aimFor = (n: Night, now: Stage): Stage =>
-  !camera(n) || running(n) != null || planning(n) != null
+  !camera(n) || running(n) != null || planning(n) != null || aside(n)
     ? now
     : (moving(n) || cutShort(n, n.trip)) && !nearby(n.trip)
       ? "move"
@@ -150,7 +156,9 @@ const news = (n: Night) =>
  * What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. What goes on
  * comes before what has ended.
  */
-function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: string; to: Stage | null } | null {
+function elsewhere(n: Night, stage: Stage, { seen, sideSeen, held }: Ui): { words: string; to: Stage | null } | null {
+  // Held up to be changed, tonight's list shows itself how far it has got.
+  if (stage === "night" && n.now < (held ?? 0) && (running(n)?.by ?? "plan") === "plan" && !moving(n)) return null;
   const [words, to] = [goingOn(n, stage), nightBeside(n, finderAid(n))];
   if (words != null) return { words, to };
   const [set, sides] = [taking(n), camera(n) && stage !== "darks"];
@@ -177,6 +185,8 @@ function recordingEnded(n: Night, { recordingSeen, recordingWas }: Ui): { words:
 function goingOn(n: Night, stage: Stage): string | null {
   if (!busy(n) || HERE[stageNow(n, finderAid(n))] === HERE[stage]) return null;
   const run = running(n);
+  // What a photograph waits for at the focuser is said there.
+  if (run != null && paused(n) && stage === "focus") return null;
   if (run != null) {
     const { title, tone } = shootView(n);
     const name = runName(n, run);
@@ -222,7 +232,8 @@ function strip(n: Night, stage: Stage, place: Place, ui: Ui, title: string, loud
   const beside = elsewhere(n, stage, ui);
   if (beside != null) return { words: beside.words, onTap: go(beside.to) };
   // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
-  const waiting = stage === "choose" && place.target == null && camera(n) ? listed(n).map((w) => w.id) : [];
+  const second = stage === "choose" && place.target == null && camera(n) && !listFirst(n, ui);
+  const waiting = second ? listed(n).map((w) => w.id) : [];
   if (waiting.length > 0) return { words: `Tonight: ${few(waiting)}`, onTap: go("night"), list: true };
   const ended = recordingEnded(n, ui);
   if (ended != null) return { words: ended.words, onTap: () => open("recording") };
@@ -273,6 +284,7 @@ export function Scope() {
   const place = usePlace();
   const ui = useUi();
   useEffect(start, []);
+  useEffect(tendFocus, []);
   useShade(siteOf(n.session?.site), n.now);
   useKeeper(n);
   // Whatever it was busy with is not forgotten when it ends.
@@ -352,6 +364,8 @@ export function Scope() {
     n.imaging?.run?.state,
     n.imaging?.calibration?.set?.state,
   ]);
+  // What was tapped to put it on the list is not what somebody wants to go to.
+  useEffect(() => (stage === "add" ? () => setUi({ picked: null }) : undefined), [stage]);
   // Tonight's list may have been changed in the chat since it was last asked for.
   const list = stage === "add" || stage === "night" || stage === "mosaic" ? stage : null;
   useEffect(() => {
@@ -367,6 +381,7 @@ export function Scope() {
   const away = useStill(strip(n, stage, place, ui, slots.view.title, loud));
   // The way to tonight's list stands there too. While something else has that place it is found among the others.
   if (stage === "choose" && away != null && !away.list) slots = slotsFor(stage, n, ui, place, true, doing);
+  if (slots.onMain == null) slots = { ...slots, view: onward(n, slots.view) };
   // What the finder camera sees is part of its page.
   if (lying(n, ui.over).at(-1) === "finder")
     slots = {

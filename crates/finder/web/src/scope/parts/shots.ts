@@ -1,8 +1,9 @@
 // The photographs themselves, whole, kept on this phone. The console has only the last one, and that until the next one
 // begins. So each target's best stays here as it came, and so does everything from tonight, to be looked at up close.
 import { useEffect, useSyncExternalStore } from "react";
-import type { ImagingRun, ImagingView, StackView } from "../../api";
+import type { ImagingView } from "../../api";
 import type { Night } from "../console";
+import { pictureOf } from "../done";
 import { framed, itself } from "../framing";
 import { isPanel, stackOf } from "../guide";
 import { bestRuns, keepPrint, shrink } from "./album";
@@ -21,21 +22,12 @@ export interface Shot {
   jpeg: ArrayBuffer;
 }
 
-/** The stack's own picture, once there is one. The console gives it a new number each time it is drawn again. */
-export const pictureOf = (stack: StackView | null | undefined): string | null =>
-  stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
 export const stackUrl = (n: Night) => pictureOf(stackOf(n));
-
-let taken: { stack: string; run: ImagingRun } | null = null;
 /**
  * The run that took what is in the console's stack. A list goes on to its next target at once, and until that one is
  * photographed the console still has the picture of the one before.
  */
-export function takenBy(n: Night): ImagingRun | null {
-  const [own, run] = [stackOf(n), n.imaging?.run];
-  if (own != null && run != null) taken = { stack: own.id, run };
-  return taken != null && taken.stack === n.imaging?.stack?.id ? taken.run : null;
-}
+export const takenBy = (n: Night) => n.whose?.run ?? null;
 
 // ---------------------------------------------------------------- where they are kept
 

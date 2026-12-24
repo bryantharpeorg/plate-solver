@@ -127,6 +127,7 @@ test("a line above the sheet takes no button away", async ({ page }) => {
         end: at.end + s,
       })),
       current: { item: 0, target: "M42", run: imaging.run.id, stacking_since: at.stacking_from },
+      alerts: [],
       message: "",
     },
   };
@@ -136,7 +137,7 @@ test("a line above the sheet takes no button away", async ({ page }) => {
     ["any", "focused", "#choose/M42"],
     ["tall", "nextNight", "#start"],
     ["pair", "runSlewing", ""],
-    ["pair", "runStacking", "", two],
+    ["any", "runStacking", "", two],
     ["more", "runStacking", "#choose/M42"],
     ["more", "there", ""],
     ["rows sides", "runStacking", "#mosaic/M42"],

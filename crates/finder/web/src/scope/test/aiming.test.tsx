@@ -86,6 +86,26 @@ describe("bringing a target into the middle", () => {
     expect(it.told).toEqual([]);
   });
 
+  it.each(["before its first photo", "between two photos"])("leaves it where a hand has pushed it %s", async (when) => {
+    const it = await look({ beside: 66, edit: (n) => (n.session["target"] = null) });
+    it.s.track = { wanted: false, state: "off" };
+    await goThere();
+    const first = when.startsWith("before");
+    // Nobody waits for that photo, so none is taken yet.
+    if (first) await tap("Choose");
+    else await waitFor(() => expect(headline()).toBe("Centring M42"));
+    await waitFor(() => expect(it.s.track?.state).toBe("tracking"));
+    it.told.length = 0;
+    it.s.track!.push = { state: "following", ra_deg: 81.5, dec_deg: -5.7, at: it.s.time };
+    if (first) await tap("Shoot");
+    await waitFor(() => expect(headline()).toBe("Holding where you left it"));
+    // One photo shows what it is on now, and that is all.
+    await waitFor(() => expect(it.told).toEqual(PHOTO), { timeout: 8000 });
+    await later(1200);
+    expect(headline()).toBe("Holding where you left it");
+    expect(it.told).toEqual(PHOTO);
+  });
+
   it.each(["a photograph", "another move"])(
     "has %s wait until the telescope follows again that it has just let go of",
     async (what) => {

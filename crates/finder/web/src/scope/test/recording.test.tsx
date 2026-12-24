@@ -12,6 +12,7 @@ import {
   night,
   open,
   poke,
+  press,
   stop,
   tap,
   type Body,
@@ -243,7 +244,11 @@ describe("recording what the finder sees", () => {
         },
       },
     );
-    await waitFor(() => expect(button("Tonight: M81")).toBeTruthy());
+    // The wide button leads to that list, until another target is what somebody wants.
+    await waitFor(() => expect(button("Tonight's list")).toBeTruthy());
+    expect(button("The recording is full")).toBeTruthy();
+    await press(screen.getAllByRole("button").find((b) => b.className === "row")!);
+    expect(button("Tonight: M81")).toBeTruthy();
     expect(screen.queryByText("The recording is full")).toBeNull();
     await tap("Start");
     expect(button("The recording is full")).toBeTruthy();

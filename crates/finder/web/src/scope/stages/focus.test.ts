@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getNight, noteLook, type Night } from "../console";
-import { rise, sharpest } from "./Focus";
+import nights from "../test/nights.json";
+import { focusSlots, rise, sharpest } from "./Focus";
 
 const with_ = (focus: object) => sharpest({ imaging: { focus } } as unknown as Night);
 
@@ -52,5 +53,25 @@ describe("two stars measured as one", () => {
     expect(seen("b", true, true)).toBe(false);
     expect(seen("c", true)).toBe(false);
     expect(seen("b", true, false, true)).toBe(false);
+  });
+});
+
+describe("the last look over the whole field", () => {
+  it("keeps its first photo on show, for the ones after it are of one part and have none to show", () => {
+    const { imaging, ...rest } = structuredClone(nights.star) as unknown as Night;
+    const scene = (aid: object, preview?: string) => {
+      const focus = { ...imaging!.focus, aid: { ...imaging!.focus!.aid, ...aid } };
+      const frame = { ...imaging!.frame, preview };
+      const n = { ...getNight(), ...rest, now: rest.session!.time, imaging: { ...imaging, focus, frame } } as Night;
+      return focusSlots(n).scene;
+    };
+    const field = { field: true, stage: undefined, star: undefined };
+    expect([
+      scene({}),
+      scene(field),
+      scene(field, "/1.jpg"),
+      scene(field),
+      scene({ ...field, state: "ended" }),
+    ]).toEqual(["star", "star", "whole", "whole", "whole"]);
   });
 });

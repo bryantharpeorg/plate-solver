@@ -331,13 +331,14 @@ figure {
 .layer > .touch:focus-visible {
   outline-offset: -6px;
 }
-.edge {
+.paper {
   fill: var(--sheet);
+  transition: fill 1.2s;
+}
+.edge {
   stroke: var(--cut);
   stroke-width: 1.5;
-  transition:
-    d 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
-    fill 1.2s;
+  transition: d 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .drawn {
   animation: appear 0.25s 0.12s ease-out backwards;
@@ -991,6 +992,22 @@ figure {
 .night .door {
   grid-template-columns: 9px minmax(0, 1fr) auto 18px;
 }
+/* What happened on the way, small and under the names. */
+.gear .was {
+  min-height: 26px;
+  padding-left: 21px;
+  border-bottom: 0;
+  font-size: var(--note);
+  color: var(--ink-2);
+}
+.was > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.night .setting {
+  flex: 1;
+  min-height: 44px;
+}
 /* A setting: what it is, what it is set to, and a tap to change it. */
 .rows button {
   width: 100%;
@@ -1319,7 +1336,7 @@ figure {
 .tune :is(.step, .quiet) {
   background: var(--sheet);
 }
-.tune .step b {
+.tune .step :is(b, .exact) {
   white-space: nowrap;
 }
 /* A mosaic's panels are changed on a page of their own. The way there takes what is left of the second line. */
@@ -1329,7 +1346,7 @@ figure {
 .tune:has(> :nth-child(3)) > :is(:first-child, :nth-child(3)) {
   flex: 1 1 auto;
 }
-.tune:has(> :nth-child(3)) > .step b {
+.tune:has(> :nth-child(3)) > .step :is(b, .exact) {
   flex: 1;
 }
 .list .rows {
@@ -2195,6 +2212,18 @@ input.exact {
     --window: clamp(170px, calc(100dvh - 320px), 74dvh);
   }
 }
+/* On a narrow phone, what is said over a night's list runs to a third line. */
+@media (min-width: 340px) and (max-width: 379px) and (orientation: portrait) {
+  .app:not([data-sheet]):has(.gear.night) {
+    --window: clamp(170px, calc(100dvh - 412px), 58dvh);
+  }
+  .app[data-sheet="rows"]:has(.gear.night) {
+    --window: clamp(216px, calc(100dvh - 332px), 70dvh);
+  }
+  .app[data-sheet="pair"]:has(.gear.night) {
+    --window: clamp(196px, calc(100dvh - 360px), 66dvh);
+  }
+}
 /* A phone set to show everything larger is a narrow phone: here too the picture gives way first. */
 @media (max-width: 339px) and (orientation: portrait) {
   .tune {
@@ -2266,6 +2295,7 @@ input.exact {
     gap: 6px;
   }
   .others .quiet {
+    min-width: 44px;
     padding: 0 6px;
     font-size: var(--note);
   }

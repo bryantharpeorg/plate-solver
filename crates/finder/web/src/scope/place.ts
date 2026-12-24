@@ -153,6 +153,22 @@ export function remember(key: string, now: number) {
   }
 }
 
+/** The same for more than a moment in time. */
+export function stored<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+}
+export function store(key: string, what: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(what));
+  } catch {
+    // Said above.
+  }
+}
+
 const BEGUN = "finder.begun";
 let begunAt = remembered(BEGUN);
 

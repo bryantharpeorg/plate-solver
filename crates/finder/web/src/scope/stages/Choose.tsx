@@ -5,7 +5,7 @@ import { getTargets, type TargetMatch } from "../../api";
 import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing } from "../actions";
 import { getNight, type Night } from "../console";
 import { asFramed, exactly, framed } from "../framing";
-import { camera, held, justEnded, planning, running, wholeOf } from "../guide";
+import { camera, held, justEnded, planning, planOver, running, wholeOf, type Act, type View } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -16,7 +16,7 @@ import { asked, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
 import { lay, type Place, visit } from "../place";
 import { chooseView, handle, isUp, lookUp, outOf, targetView, when, type Choice, type Listing } from "../plan";
-import { addView, targetOf, type Wanted } from "../several";
+import { addView, few, lastList, targetOf, type Wanted } from "../several";
 import { altAz, nightOf } from "../sky/astro";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
@@ -24,6 +24,7 @@ import { tonight } from "../sky/tonight";
 import { getUi, setUi, type Filter, type Ui } from "../ui";
 import { count } from "../words";
 import { mosaicOf } from "./Mosaic";
+import { nightSlots } from "./Night";
 
 // ---------------------------------------------------------------- what is up
 
@@ -177,6 +178,15 @@ const nothing = (ui: Ui) => ui.query != null && ui.query.trim() !== "" && ui.fou
 
 // ---------------------------------------------------------------- the list
 
+export const LIST: Act = { deed: "go.night", label: "Tonight's list" };
+/** A list has been made and not begun, or has something left: that is what this night is for. */
+export const waiting = (n: Night) => camera(n) && free(n) && listed(n).length > 0 && terms(n)?.night != null;
+/** While one waits, the way on to a target is the way to that. Of one that has just been ended there is no word there. */
+export const onward = (n: Night, view: View): View =>
+  view.main?.deed === "go.choose" && waiting(n) && planOver(n) == null ? { ...view, main: LIST } : view;
+/** It has the wide button for as long as nobody has tapped another target. */
+export const listFirst = (n: Night, { picked, query }: Ui) => picked == null && query == null && waiting(n);
+
 /** `taken`: something going on elsewhere has the line above the list, where tonight's own would be. */
 export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slots {
   const cam = camera(n);
@@ -188,6 +198,25 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
   const best = some.find((t) => isUp(t, n.now) && t.id !== done) ?? some[0] ?? null;
   const opened = find(place.target, n, ui);
   if (opened != null && cam) return targetSlots(n, ui, opened);
+  if (chosen == null && listFirst(n, ui))
+    return {
+      ...nightSlots(n, ui),
+      sheet: undefined,
+      raised: ui.raised,
+      view: {
+        title: `Tonight: ${few(listed(n).map((w) => w.id))}`,
+        quiet: true,
+        tone: "plain",
+        main: LIST,
+        more: [],
+      },
+      onMain: () => {
+        setUi({ raised: false });
+        visit("night");
+      },
+      work: <List n={n} ui={ui} list={list} picked={null} chosen={null} taken={false} />,
+      aside: undefined,
+    };
   // What was just typed is what is wanted: its first match is already picked.
   const found = ui.query ? (ui.found ?? []) : [];
   const picked =
@@ -228,6 +257,31 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
         : undefined,
     work: <List n={n} ui={ui} list={list} picked={picked} chosen={chosen} taken={taken} />,
   };
+}
+
+/** Another night's list, with whatever of it is not on tonight's yet. A tap puts that on. */
+function Again({ n }: { n: Night }) {
+  const last = lastList(n.plan, n.now);
+  const on = new Set(listed(n).map((w) => w.id));
+  const more = last?.list.filter((w) => !on.has(w.id)) ?? [];
+  if (last == null || more.length === 0) return null;
+  return (
+    <ul className="rows">
+      <li>
+        <button
+          onClick={() => {
+            relist([...listed(getNight()), ...more]);
+            setUi({ raised: false, picked: null });
+            visit("night");
+          }}
+        >
+          {last.name}
+          <span>{last.of}</span>
+          <Icon name="next" />
+        </button>
+      </li>
+    </ul>
+  );
 }
 
 /** Put one on tonight's list, or take it off. `off`: what these taps have taken off, for a second one to put back. */
@@ -327,6 +381,7 @@ function List({
       </div>
       <div className="list" ref={ref} onScroll={scroll} onKeyDown={(e) => arrows(e, chosen == null)}>
         {ui.query === "" && <p>Planets work too, and places in the sky, like 05h33m −05d.</p>}
+        {chosen != null && ui.query == null && <Again n={n} />}
         {ui.query != null && ui.query.trim() !== "" && ui.found == null && (
           <p className="soon">{ui.unanswered ? "No answer from the telescope. Trying again." : "Looking it up"}</p>
         )}

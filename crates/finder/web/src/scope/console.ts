@@ -19,8 +19,11 @@ import { asOne } from "./alone";
 import { grown, noted, ownRun, withPlain, type Bare } from "./bare";
 import { chilled, paced } from "./darks";
 import { asAsked, lastSeen } from "./each";
+import { carriedOver, looked, searched, UNSEARCHED } from "./faint";
 import { recalled } from "./finished";
-import { drifting, gearUp } from "./gear";
+import { whosePicture, witnessed } from "./done";
+import { seen, waits } from "./during";
+import { drifting, gearUp, keptCold } from "./gear";
 import {
   atWork,
   camera,
@@ -33,9 +36,12 @@ import {
   step,
   stirring,
   taking,
+  wholeOf,
   type Facts,
 } from "./guide";
-import { getPlace, remember, remembered } from "./place";
+import { looking } from "./lastlook";
+import { goesOn, LIST, SHOT } from "./pause";
+import { getPlace, remember, remembered, store, stored } from "./place";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
 import { getUi, setUi } from "./ui";
@@ -93,6 +99,7 @@ let night: Night = {
   paired: true,
   locked: false,
   rings: [],
+  search: UNSEARCHED,
   looks: null,
   answered: 0,
   photos: NO_PHOTOS,
@@ -100,10 +107,15 @@ let night: Night = {
   trip: null,
   asItWas: remembered("finder.focus"),
   optics: remembered("finder.optics"),
+  closed: remembered("finder.closed"),
+  resume: remembered("finder.resume"),
+  again: remembered("finder.again"),
+  cooled: stored("finder.cooled"),
+  sharp: remembered("finder.sharp"),
 };
 
 const watchers = new Set<() => void>();
-const subscribe = (watcher: () => void) => {
+export const subscribe = (watcher: () => void) => {
   watchers.add(watcher);
   return () => watchers.delete(watcher);
 };
@@ -114,8 +126,10 @@ export const useNight = () => useSyncExternalStore(subscribe, getNight);
 export function setNight(change: Partial<Night>) {
   night = { ...night, ...change };
   // Either answer can make a photograph of a list of one, or no longer one.
-  if (change.imaging !== undefined || change.plan !== undefined)
+  if (change.imaging !== undefined || change.plan !== undefined) {
     night = { ...night, ...asOne(night, change.plan !== undefined ? change.plan : (night.alone ?? night.plan)) };
+    night = { ...night, whose: whosePicture(night.whose, night) };
+  }
   // Whatever the answer was to, there may be another photo in it, or a telescope that has moved.
   if (change.session != null || change.imaging != null)
     night = { ...night, photos: photos(night.photos, night), trip: trip(night.trip, night) };
@@ -132,6 +146,31 @@ export function keepFocus() {
 export function noteOptics() {
   setNight({ optics: night.now });
   remember("finder.optics", night.now);
+}
+
+/** Somebody is done for tonight: nothing is followed any more, and the camera may get warm. */
+export function noteClosed() {
+  setNight({ closed: night.now });
+  remember("finder.closed", night.now);
+}
+
+/** The list that has just ended goes on once the camera is focused. */
+export function noteResume(ended: number) {
+  setNight({ resume: ended });
+  remember("finder.resume", ended);
+}
+
+/** The cooler was switched on again here for what is about to be photographed, or somebody has switched it off. */
+export function noteCooler(on: boolean) {
+  setNight(on ? { again: night.now } : { cooled: null });
+  if (on) remember("finder.again", night.now);
+  else store("finder.cooled", null);
+}
+
+/** This phone has seen the focusing that began then come to its best, go past it and come back. */
+export function keepSharp(since: number) {
+  setNight({ sharp: since });
+  remember("finder.sharp", since);
 }
 
 /** What the console says of its night plan. None is an answer too. */
@@ -219,20 +258,32 @@ const QUESTIONS: Question[] = [
     // of a night's photographs the next one is about to begin.
     every: (n) => (soon(n) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000),
     take: (body) => {
-      const imaging = asSet(body as ImagingView);
-      const { state, pause_ends_at: pause } = imaging.run ?? {};
+      const view = body as ImagingView;
+      const imaging = asSet(view);
+      const { state, pause_ends_at: pause, target } = imaging.run ?? {};
       const same = state === "focus_pause" && (pause == null || pause === night.answered);
+      const begun = { shot: remembered(SHOT), list: remembered(LIST) };
       star = photoByPhoto(star, imaging.focus?.aid);
+      // Until the console has said what time it is, `now` is by this phone's own clock.
+      const cooled = night.session != null ? keptCold(night.cooled, imaging, night.now) : night.cooled;
+      if (cooled !== night.cooled) store("finder.cooled", cooled);
       return {
         imaging,
         carriedOn: night.carriedOn === true && same,
+        goesOn: goesOn({ ...night, widths: star.widths }, imaging, wholeOf(night, target?.name ?? ""), begun),
         widths: star.widths,
+        recent: seen(night.recent, imaging.stack),
+        cooled,
+        ...searched(night, view, imaging, holding(night)),
+        look: looking({ ...night, imaging }),
         // Until the console has said what time it is, `now` is by this phone's own clock.
         ...(night.session != null && {
           pace: paced(night.pace, imaging.calibration?.set, night.now),
           chilling: chilled(night.chilling, imaging, night.now),
           drift: drifting(night.drift, imaging, night.now),
           grown: grown(night.grown, imaging, night.now),
+          waits: waits(night.waits, imaging.run, night.now),
+          witness: witnessed(night.witness, { ...night, imaging }),
         }),
       };
     },
@@ -343,7 +394,8 @@ export function noteBare(bare: Bare | null) {
  * While the camera is being focused, or takes darks or flats, the console sets it as that needs. It lets nobody change it
  * then, and puts it back at the end. What somebody set it to is what counts everywhere else on the page.
  */
-function asMeant(view: ImagingView): ImagingView {
+function asMeant(answer: ImagingView): ImagingView {
+  const view = carriedOver(night, answer, holding(night));
   const set = atWork(view.calibration?.set);
   const aid = view.focus?.aid;
   const { last: before } = getUi();
@@ -371,12 +423,15 @@ export function noteLook(star: string, looks: number | null, two: boolean) {
   setNight({ looks, two: pictures.two.filter(Boolean).length > 2 ? star : night.two });
 }
 
-/** One more width read from a rough picture. A new focusing starts a new list. */
-export function noteRing(since: number, frame: number, width: number | null) {
+/** One more rough picture, with the width of the ring in it: null for none, undefined where nothing can be read. */
+export function noteRing(since: number, frame: number, width: number | null | undefined) {
   if (since === ringsOf.since && frame <= ringsOf.frame) return;
   const before = since === ringsOf.since ? night.rings : [];
   ringsOf = { since, frame };
-  setNight({ rings: width == null ? before : [...before.slice(-59), width] });
+  setNight({
+    rings: width == null ? before : [...before.slice(-59), width],
+    search: looked(night.search ?? UNSEARCHED, since, frame, width),
+  });
 }
 
 /** How long a run may take to come back that was let go of for a moment only. */

@@ -123,6 +123,31 @@ export function chilliness(f: Facts): Cold | null {
   return { now, to, how: now < to ? "stuck" : now > to + 10 || warming ? "warm" : "limit" };
 }
 
+/** The cooler was seen on then, and kept the camera at this. */
+export interface Cooled {
+  at: number;
+  to: number;
+}
+/** One more answer about the camera. */
+export function keptCold(before: Cooled | null | undefined, { settings: s }: ImagingView, now: number): Cooled | null {
+  if (!s?.cooler_on || s.set_temp_c == null) return before ?? null;
+  return before?.to === s.set_temp_c && now - before.at < 600 ? before : { at: now, to: s.set_temp_c };
+}
+/** A night is no longer than this, and what was wanted before it says nothing about it. */
+const TONIGHT_S = 12 * 3600;
+/**
+ * What the camera is to be cooled to again. A push, a Stop and giving up switch its cooler off without a word, and
+ * neither a photograph nor a list that goes on switches it on. Null where it is on, or was not on tonight.
+ */
+export const toCool = (f: Facts): number | null =>
+  warm(f) && f.cooled != null && f.now - f.cooled.at < TONIGHT_S ? f.cooled.to : null;
+
+/** It has been switched on again for a photograph, and that begins all the same. */
+export function coolingAgain(f: Facts): string | undefined {
+  const cold = f.again != null && f.now - f.again < 3600 ? chilliness(f) : null;
+  return cold?.how === "going" ? `Cooling again: ${celsius(cold.now)}, going to ${celsius(cold.to)}.` : undefined;
+}
+
 /** The camera has a cooler and it is off. */
 export const warm = (f: Facts) =>
   camera(f) && f.imaging?.camera?.cooler === true && f.imaging.settings?.cooler_on === false;

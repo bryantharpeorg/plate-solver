@@ -1,8 +1,9 @@
 // The map of the way there: both ends in sight, and the name of the place it is going to clear of it all.
 import { describe, expect, it } from "vitest";
+import type { Night } from "../console";
 import type { Box } from "../look/edge";
 import { project } from "../sky/map";
-import { goal, lookFor } from "./Move";
+import { follow, goal, lookFor } from "./Move";
 
 const boxes: [string, Box][] = [
   ["a phone", { w: 390, h: 580, strip: 30, m: 18, wide: false, beside: false }],
@@ -49,5 +50,16 @@ describe.each(boxes)("on %s", (_, box) => {
       });
     });
     expect(wrong.map(said)).toEqual([]);
+  });
+});
+
+describe("the way there", () => {
+  it("begins where the telescope sets out, also for a place close to the last one", () => {
+    const from = (target_id: string, az_deg: number) => {
+      const goto = { state: "slewing", target_id, destination: { alt_deg: 30, az_deg: 120 } };
+      const session = { goto, mount: { counted: { alt_deg: 30, az_deg } } };
+      return follow({ now: 1_765_800_000, session } as unknown as Night)?.from.az;
+    };
+    expect([from("NGC 1976", 80), from("NGC 1976", 100), from("M42 60' N", 119)]).toEqual([80, 80, 119]);
   });
 });

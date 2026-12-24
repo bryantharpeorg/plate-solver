@@ -191,7 +191,10 @@ export function Frame({
         </Layers>
       </section>
       <svg className="marks" viewBox={`0 0 ${box.w} ${box.h + strip}`} aria-hidden="true">
-        <path className="edge" d={cut(edge, box)} />
+        <g className="paper">
+          {/* It goes over into the next one's shape, but not from another width: just opened, or turned, it is there at once. */}
+          <path key={box === PHONE ? 0 : box.w} className="edge" d={cut(edge, box)} />
+        </g>
         <g key={slots.scene} className="drawn">
           {slots.marks?.(box)}
         </g>

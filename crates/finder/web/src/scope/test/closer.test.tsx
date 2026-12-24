@@ -892,8 +892,20 @@ describe("what a list is done with", () => {
     expect(words()).toMatch(/^Orion Nebula, M42\. 12 photos/);
   });
 
+  it("opens from the window as well, while the telescope is on its way to the next one", async () => {
+    shelf();
+    const { next } = await open(ended(100), { plan: list(item("M42", { saved_runs: [M42] }), on) });
+    await next(onToM45("slewing"));
+    await waitFor(() => expect(caption()).toBe("Orion Nebula, M42, just finished. Tap to look closer."));
+    expect(headline()).toBe("Moving to M45");
+    await tap("Look closer");
+    // The console still has it.
+    expect(picture()).toMatch(/preview\.jpg\?n=100&of=/);
+    expect(words()).toMatch(/^Orion Nebula, M42\. 100 photos/);
+  });
+
   it("has no picture of a mosaic, only of its panels", async () => {
-    const { tonightsRows } = await import("../several");
+    const { tonightsRows } = await import("../got");
     const request = { target: "M42", keep_subs: true, mosaic: { columns: 2, rows: 1 } };
     const mosaics = [{ name: "M42", columns: 2, rows: 1, step_arcmin: 19, panels: [1, 2], request }];
     const panel = (number: number) =>
@@ -1236,7 +1248,9 @@ describe("what is kept on the phone", () => {
         const run = n.imaging["run"] as Body;
         Object.assign(run, { by, target: { ...(run["target"] as Body), name: "M42 19' W" } });
       });
-    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics: [{ name: "M42" }] };
+    const request = { target: "M42", keep_subs: true, mosaic: { columns: 2, rows: 1 } };
+    const mosaics = [{ name: "M42", columns: 2, rows: 1, step_arcmin: 19, panels: [1, 2], request }];
+    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics };
     await say(beside("plan"), panels);
     expect(console_.asked).toEqual([]);
     await say(beside("page"));

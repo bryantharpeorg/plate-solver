@@ -234,3 +234,10 @@ export const SIGHTS: Sight[] = ROWS.map(
     note,
   }),
 );
+
+/**
+ * The targets with a very bright middle. Its glow lies behind the stars and makes each of them look wider than it is. So
+ * the camera is better focused beside one, and what a check of the focus finds there is no proof that it has slipped.
+ */
+const GLOWING = ["M42", "M31", "M8"];
+export const glows = (id: string) => GLOWING.includes(id);

@@ -84,7 +84,11 @@ describe("a list of one", () => {
   it("is a photograph like any other while it is at work", () => {
     const f = alone("runStacking", "running");
     expect(f).toMatchObject({ plan: null, imaging: { run: { state: "stacking", by: "page" }, ran: { by: "plan" } } });
-    expect(says(f)).toEqual(["2 h left", "5 photos, none thrown away.", "End and save"]);
+    expect(says(f)).toEqual([
+      "2 h left",
+      "5 photos, 5 s of light, none thrown away. Tracking steady, camera not cooled.",
+      "End and save",
+    ]);
     // The console gives it twelve hours. It ends when the target is low, and only the list knows when.
     expect(progress(f, f.imaging.run!)).toMatchObject({ endsAt: f.now + 2 * H });
     const early = alone("runStacking", "running", ({ run }) => (run.state = "focus_check"));
@@ -135,7 +139,7 @@ describe("a list of one between two photographs", () => {
     const next = alone("runStacking", "running", ({ item }) =>
       Object.assign(item, { runs: 2, saved_runs: ["1", "2"] }),
     );
-    expect(says(next)[1]).toBe("5 photos, none thrown away. 2 earlier pictures are saved too.");
+    expect(says(next)[1]).toBe("5 photos, 5 s of light, none thrown away. 2 earlier pictures are saved too.");
     // The one that is on is not an earlier one, although the list has it as saved already.
     const itself = alone("runStacking", "running", ({ item, run }) => (item.saved_runs = [run.id]));
     expect(says(itself)[1]).not.toMatch(/earlier/);
@@ -205,7 +209,7 @@ describe("the end of a list of one", () => {
     const f = over("done", ({ item }) => (item.stacked_subs = 280));
     expect(says(f)).toEqual([
       "M42 is done",
-      "280 photos stacked and saved. It has put itself away and the cooler is off.",
+      "280 photos, 8 s of light. It has put itself away and the cooler is off.",
       "Next target",
       "Shoot again",
     ]);
@@ -240,7 +244,7 @@ describe("the end of a list of one", () => {
     });
     expect(says(ended).slice(0, 2)).toEqual([
       "You ended M42",
-      "2 pictures saved, more photos on the disk. The cooler is off.",
+      `2 pictures saved, more photos on the disk. The cooler is off. Cap the tube before ${clock(ended.alone!.night!.sunrise!)}.`,
     ]);
   });
 
@@ -253,19 +257,19 @@ describe("the end of a list of one", () => {
       });
     expect(shootView(failed(H))).toMatchObject({
       title: "M42 is done",
-      line: "8 photos stacked and saved. It couldn't put itself away. Cap the tube before sunrise.",
+      line: `8 photos, 8 s of light. It couldn't put itself away. Cap the tube before ${clock(failed(H).now + H)}.`,
       tone: "warn",
     });
     expect(says(failed(-H))[1]).toMatch(/ If the tube is still open, cap it now\.$/);
     // Stopped on the way there by somebody, it has not failed.
     const stopped = over("done", ({ plan }) => (plan.ended!.rested = false));
     expect(shootView(stopped)).toMatchObject({
-      line: "8 photos stacked and saved. Cap the tube before sunrise.",
+      line: `8 photos, 8 s of light. The cooler is off. Cap the tube before ${clock(stopped.alone!.night!.sunrise!)}.`,
       tone: "good",
     });
   });
 
-  it("says nothing about that where somebody has ended it to stay", () => {
+  it("says that it still follows where somebody has ended it to stay", () => {
     const f = over("plan_stopped", ({ plan, run, f }) => {
       plan.ended!.rested = false;
       run.ended!.reason = "stopped";
@@ -273,7 +277,7 @@ describe("the end of a list of one", () => {
       f.session.track!.state = "tracking";
       f.imaging.settings!.cooler_on = true;
     });
-    expect(says(f).slice(0, 2)).toEqual(["8 photos of M42", "Stacked and saved. You ended it."]);
+    expect(says(f).slice(0, 2)).toEqual(["8 photos of M42", "8 s of light. It still follows M42."]);
   });
 
   it("says what came between where a photograph has no word for it", () => {
