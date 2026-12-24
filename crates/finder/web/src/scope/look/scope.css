@@ -831,6 +831,10 @@ figure {
   min-height: 40px;
   border-bottom: 1px solid var(--rule);
 }
+/* A finger's worth each, for as long as that leaves room for the rest. */
+.gear:not(:has(:nth-child(5))) li {
+  min-height: 44px;
+}
 .gear .door {
   flex: 1;
   min-width: 0;
@@ -1841,7 +1845,8 @@ figure {
   .work:has(.list) {
     margin-top: 18px;
   }
-  .gear li {
+  .gear li,
+  .gear:not(:has(:nth-child(5))) li {
     min-height: 50px;
   }
   .choice button {
