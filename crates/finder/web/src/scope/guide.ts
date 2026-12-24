@@ -65,6 +65,8 @@ export interface Facts {
   drift?: Drift | null;
   /** Since when nothing has kept the finder camera from its stars but the sky, as far as this phone has seen. */
   clearSince?: number;
+  /** Moves that came out wrong, one after the other. The console only knows of the last. */
+  slips?: Slips | null;
 }
 
 /** How far the camera was from that temperature, in degrees, and when: at first, and the last time it was half a degree nearer. */
@@ -81,6 +83,12 @@ export interface Pace {
   of: string;
   first: [photos: number, at: number];
   last: [photos: number, at: number];
+}
+
+/** How many moves in a row the telescope did not turn as far as its motors did, and whether the last of them is still on show. */
+export interface Slips {
+  n: number;
+  on: boolean;
 }
 
 /** A recording every ten seconds of the last two minutes: how many frames there were, and when the last of them came. */
@@ -352,6 +360,20 @@ export const stirring = (f: Facts) => {
   if (axis_move?.state === "moving" && motion?.by === "mcp") return true;
   return broken(f) && mount?.moving === true;
 };
+
+export const IN_CHAT = "Asked for in the chat.";
+/** What goes on was asked for there, and whoever comes to look does not have to wonder at it. */
+export function inTheChat(f: Facts): boolean {
+  const run = running(f);
+  if (run != null && run.by !== "plan") return run.by === "mcp";
+  if (planning(f) != null) return f.plan!.by === "mcp";
+  // The console goes on saying who asked for a move for as long as the target is followed.
+  return run == null && moving(f) && f.session?.motion?.by === "mcp";
+}
+
+/** There is a sky over the telescope, or only a drawn one: all of it for practice, or with a mount that is real and moves. */
+export const drawn = (f: Facts): string | null =>
+  f.session?.mount_sky != null ? "Drawn sky, real mount" : f.setup?.simulated ? "Drawn sky, for practice" : null;
 
 /** The telescope is where the chosen target is, or was until it was stopped. */
 const arrived = (f: Facts) => {
@@ -1071,10 +1093,35 @@ export const swings = (f: Facts) => {
  * settles that, and turns the telescope only by what is left. From farther off, look at the mount first.
  */
 const CLOSE_ARCSEC = 1800;
+const SLIPPED = "but the telescope moved";
+/** One more look at the last move. */
+export function slips(before: Slips | null | undefined, g: GoToProgress | null | undefined): Slips | null {
+  if (g?.state === "failed" && g.reason?.includes(SLIPPED))
+    return before?.on ? before : { n: (before?.n ?? 0) + 1, on: true };
+  // It has arrived, or could not for some other reason. What was stopped, or is on its way, says nothing yet.
+  if (g?.state === "done" || g?.state === "failed") return null;
+  return before?.on ? { ...before, on: false } : (before ?? null);
+}
+/** The telescope stands otherwise than it thinks: twice in a row it came out far from where its motors went. */
+function astray(f: Facts, name: string): Pick<View, "title" | "line"> | null {
+  const off = f.session?.goto?.error_arcsec;
+  if ((f.slips?.n ?? 0) < 2 || (off ?? Infinity) < CLOSE_ARCSEC) return null;
+  return {
+    title: off != null ? `It came out ${apart(off)} off again` : `Didn't reach ${name} again`,
+    line: "Was the base moved?",
+  };
+}
+const MOVED: Act = { deed: "mount.moved", label: "I moved the base" };
+
 function missed(reason: string, off?: number | null): string {
+  const look = "heck the mount for a snag or a slipping clutch.";
+  if (reason.includes(SLIPPED))
+    return off == null
+      ? `The motors turned, but the telescope did not go with them. C${look}`
+      : off < CLOSE_ARCSEC
+        ? `It's ${apart(off)} away. Try again, and if that fails too, c${look}`
+        : `It came out ${apart(off)} off. C${look}`;
   if (off == null) return sentence(reason);
-  if (off < CLOSE_ARCSEC && reason.includes("but the telescope moved"))
-    return `It's ${apart(off)} away. Try again, and if that fails too, check the mount for a snag or a slipping clutch.`;
   if (reason.startsWith("failed after")) return `It couldn't get closer than ${apart(off)}.`;
   return sentence(reason);
 }
@@ -1105,7 +1152,8 @@ export function moveView(f: Facts): View {
       return { title: "Checking where it landed", tone: "busy", more: [] };
     case "correcting":
       return { title: `Centring ${name || "the target"}`, line: offBy(g), tone: "busy", more: [] };
-    case "failed":
+    case "failed": {
+      const lost = swinging ? null : astray(f, name || "the target");
       return {
         title: swinging ? "The swing didn't work" : `Didn't reach ${name || "the target"}`,
         line: join(
@@ -1113,14 +1161,17 @@ export function moveView(f: Facts): View {
           // Trying again can't help while the mount is silent, so what might is said here too.
           f.session?.mount?.connected === false ? helpWith(f, "mount") : undefined,
         ),
+        ...lost,
         tone: "warn",
         main: { deed: swinging ? "align.swing" : "move.again", label: "Try again" },
         more: [
+          ...(lost != null ? [MOVED] : []),
           swinging && !linedUp(f)
             ? { deed: "go.align", label: "Go on without it" }
             : { deed: "go.choose", label: swinging ? "Go on without it" : "Another target" },
         ],
       };
+    }
     case "halted":
       if (f.session?.mount?.moving) return { title: "Stopping", tone: "busy", more: [] };
       return halted(f, g.reason, swinging, name);
@@ -1840,14 +1891,19 @@ export function shootView(f: Facts): View {
       const acts = panel ? [other] : undone ? [again, other] : [other, again];
       const sets = lacking(f, run.ended?.reason === "sun_up");
       const turned = run.subs.stacked > 0 ? turnedBy(f) : null;
+      const lost =
+        run.ended?.reason === "mount_failed" && run.subs.stacked === 0 && f.session?.goto?.state === "failed"
+          ? astray(f, name)
+          : null;
       return {
         ...e,
         line: join(
           e.line,
           turned != null && `Its flats no longer fit: the camera has turned ${degrees(turned)} since.`,
         ),
+        ...lost,
         main: acts[0],
-        more: [...acts.slice(1), ...sets],
+        more: [...(lost != null ? [MOVED] : []), ...acts.slice(1), ...sets],
       };
     }
     default: {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getMcp, type McpStatus } from "../../api";
 import { useNight } from "../console";
-import { chatAt, inside, lineOf, silent, version } from "../gear";
+import { chatAt, inside, lineOf, plainly, silent, version } from "../gear";
 import { engaged } from "../guide";
 import { Mark } from "../look/icons";
 import { open, setUi } from "../ui";
@@ -34,7 +34,7 @@ export function Computer() {
         <Row
           name="Its address or code has changed"
           onTap={() => {
-            setUi({ home: { address: n.session?.node?.address ?? "", code: "" } });
+            setUi({ home: { address: plainly(n.session?.node?.address), code: "" } });
             open("address");
           }}
         />

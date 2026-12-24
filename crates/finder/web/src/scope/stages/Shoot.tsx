@@ -6,6 +6,8 @@ import type { Night } from "../console";
 import { warm } from "../gear";
 import {
   cutAt,
+  IN_CHAT,
+  inTheChat,
   lastPhoto,
   lead,
   moving,
@@ -23,6 +25,7 @@ import {
   stirring,
   wholeOf,
   type Part,
+  type View,
 } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box } from "../look/edge";
@@ -63,6 +66,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   const run = n.imaging?.run;
   const target = n.session?.target;
   const view = shootView(n);
+  if (view.tone === "busy" && view.line == null && inTheChat(n)) view.line = IN_CHAT;
   const over = planOver(n);
   const mine =
     run != null &&
@@ -74,7 +78,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
 
   // The way there looks the same whether it was asked for by an eye or a camera.
   if (run?.state === "slewing" && moving(n))
-    return withPanels(n, ui, { ...moveSlots(n), view, sheet: "rows", work: <Lead n={n} /> });
+    return withPanels(n, ui, { ...moveSlots(n), view, sheet: leadRoom(view), work: <Lead n={n} /> });
   // A night plan's own moves are to its next target, or away to rest: neither is the target of the last one.
   const plan = planning(n);
   if (plan != null && running(n) == null)
@@ -122,7 +126,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
     return withPanels(n, ui, growing(n, waiting));
   return withPanels(n, ui, {
     scene: waiting.scene,
-    sheet: over != null ? roomFor(over) : ready ? "rows" : "low",
+    sheet: over != null ? roomFor(over) : ready ? leadRoom(view) : "low",
     turn: running(n) != null && !paused(n) ? "scope" : "you",
     loud: stirring(n),
     view,
@@ -151,6 +155,8 @@ export function shootSlots(n: Night, ui: Ui): Slots {
 }
 
 const SHEETS = ["low", "rows", "pair", undefined, "tall"] as const;
+/** The steps up to the first photo, with a line over them or without. */
+const leadRoom = (view: View) => (view.line != null ? "pair" : "rows");
 /**
  * How far the sheet has to come up for the whole of a night's list. `more`: it offers something besides what can be
  * done with the picture, and that takes a second line of small buttons.
@@ -378,7 +384,13 @@ function growing(n: Night, waiting: Waiting): Slots {
       ) : (
         waiting.picture(box, 0)
       ),
-    caption: url == null ? waiting.caption : <span>{fullName(n, run)}</span>,
+    // While it photographs its own line is full, and the name of what it is on has room to spare.
+    caption:
+      url == null ? (
+        waiting.caption
+      ) : (
+        <span>{`${fullName(n, run)}${inTheChat(n) ? ", asked for in the chat" : ""}`}</span>
+      ),
     marks: (box) => (
       <Timeline
         box={box}

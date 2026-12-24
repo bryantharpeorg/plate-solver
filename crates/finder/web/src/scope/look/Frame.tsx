@@ -33,6 +33,8 @@ export interface Slots {
   onMain?: () => void;
   /** The sheet has come up over most of the picture, for a long list. */
   raised?: boolean;
+  /** Only the picture is shown. What lies over the page has the words. */
+  mute?: boolean;
 }
 
 /** How long a press may still be meant for the button that was there before: Stop, or the first of a double tap. */
@@ -153,6 +155,7 @@ export function Frame({
       data-tone={view.tone}
       data-loud={loud || undefined}
       data-raised={slots.raised || undefined}
+      data-mute={slots.mute || undefined}
       inert={covered}
     >
       <section className="window" ref={ref} aria-label="What the telescope sees">

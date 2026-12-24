@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ImagingRun } from "../api";
+import type { GoToProgress, ImagingRun, PlanView } from "../api";
 import {
   after,
   alignView,
   cutOff,
+  drawn,
   finderFocusView,
   focusView,
+  inTheChat,
   justEnded,
   lead,
   linedUp,
@@ -14,6 +16,7 @@ import {
   progress,
   road,
   shootView,
+  slips,
   stageNow,
   starOf,
   startView,
@@ -22,6 +25,7 @@ import {
   thrown,
   toGo,
   type Facts,
+  type Slips,
   type View,
   planOver,
   runName,
@@ -228,13 +232,92 @@ describe("moving and looking", () => {
     expect(moveView(facts("solving")).title).toBe("Checking where it landed");
   });
 
-  it("offers another try with the console's own reason", () => {
+  it("says how far out it came, and offers another try", () => {
     const v = moveView(facts("failed"));
     expect(say(v)).toEqual(["Didn't reach M42", "Try again"]);
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
     expect(silent.line).toMatch(/Check its power and its cable\.$/);
-    expect(v.line).toMatch(/^The altitude axis turned/);
+    expect(v.line).toBe("It came out 4.5° off. Check the mount for a snag or a slipping clutch.");
+  });
+
+  it("asks about the base once it has come out wrong twice in a row, and not before", () => {
+    const { goto: went } = facts("failed").session!;
+    const on = { ...went!, state: "slewing" as const, reason: null, error_arcsec: null };
+    const seen = (...moves: GoToProgress[]) => moves.reduce<Slips | null>(slips, null);
+    const say = (...moves: GoToProgress[]) =>
+      moveView(
+        facts("failed", (f) => {
+          f.session!.goto = moves.at(-1)!;
+          f.slips = seen(...moves);
+        }),
+      );
+    // However often the console repeats it, a move that failed is one move.
+    expect(say(went!, went!, went!).title).toBe("Didn't reach M42");
+    const twice = say(went!, on, on, went!, went!);
+    expect(twice).toMatchObject({ title: "It came out 4.5° off again", line: "Was the base moved?" });
+    expect(twice.main).toEqual({ deed: "move.again", label: "Try again" });
+    expect(twice.more[0]).toEqual({ deed: "mount.moved", label: "I moved the base" });
+
+    // In between it got there, or was kept from it by something that has nothing to do with where it stands.
+    const there = { ...on, state: "done" as const };
+    const blind = { ...went!, reason: "no frame solved after settling", error_arcsec: null };
+    expect(say(went!, on, there, on, went!).title).toBe("Didn't reach M42");
+    expect(say(went!, on, blind, on, went!).title).toBe("Didn't reach M42");
+    // One that was stopped tells nothing either way.
+    expect(say(went!, on, { ...on, state: "halted" as const }, on, went!).title).toBe("It came out 4.5° off again");
+    // A few minutes of arc are no moved base.
+    const near = { ...went!, error_arcsec: 834 };
+    expect(say(near, on, near).title).toBe("Didn't reach M42");
+  });
+
+  it("asks the same of a photograph that never got to its target", () => {
+    const f = facts("runEnded", (x) => {
+      x.slips = { n: 2, on: true };
+      x.session!.goto = facts("failed").session!.goto!;
+      const run = x.imaging!.run!;
+      const why = x.session!.goto.reason;
+      const message = `Ended: Track ended and the run with it: ${why}. Check the mount, then start again.`;
+      run.ended = { ...run.ended!, reason: "mount_failed", message, saved: false };
+      run.subs.stacked = 0;
+    });
+    expect(shootView(f)).toMatchObject({ title: "It came out 4.5° off again", line: "Was the base moved?" });
+    expect(shootView(f).more[0]!.label).toBe("I moved the base");
+    // What it photographed before that counts for more than a question.
+    f.imaging!.run!.subs.stacked = 12;
+    f.imaging!.run!.ended!.saved = true;
+    expect(shootView(f)).toMatchObject({ title: "It had to stop" });
+  });
+
+  it("says when what goes on was asked for in the chat", () => {
+    const asked = (name: Name, by: "page" | "mcp", edit?: (f: Facts) => void) =>
+      inTheChat(
+        facts(name, (f) => {
+          if (f.session!.motion != null) f.session!.motion!.by = by;
+          if (f.imaging?.run != null) f.imaging.run.by = by;
+          edit?.(f);
+        }),
+      );
+    for (const name of ["going", "solving", "runSlewing", "runCentring", "runStacking"] as const)
+      expect([asked(name, "mcp"), asked(name, "page")]).toEqual([true, false]);
+    // It has arrived, and the console goes on naming who asked for as long as it follows.
+    expect(asked("there", "mcp")).toBe(false);
+    expect(asked("runEnded", "mcp")).toBe(false);
+    // The photographs of a list are the list's, and it is the list that somebody asked for.
+    const list = (by: "page" | "mcp") =>
+      asked("runStacking", "page", (f) => {
+        f.imaging!.run!.by = "plan";
+        f.plan = { by, state: "running", items: [] } as unknown as PlanView;
+      });
+    expect([list("mcp"), list("page")]).toEqual([true, false]);
+  });
+
+  it("never passes a drawn sky off as a real one", () => {
+    const of = (edit: (f: Facts) => void) => drawn(facts("there", edit));
+    expect(of((f) => (f.setup!.simulated = false))).toBeNull();
+    expect(of((f) => (f.setup!.simulated = true))).toBe("Drawn sky, for practice");
+    // The mount is a real one then, and really moves.
+    expect(of((f) => (f.session!.mount_sky = { tube_alt_deg: 40, zero_counts: null }))).toBe("Drawn sky, real mount");
   });
 
   it("sends nobody to the mount for a landing that came close", () => {
@@ -246,7 +329,8 @@ describe("moving and looking", () => {
       "It's 87″ away. Try again, and if that fails too, check the mount for a snag or a slipping clutch.",
     );
     expect(line(slip, 834)).toMatch(/^It's 14′ away\. Try again, /);
-    expect(line(slip, 7200)).toMatch(/^The azimuth axis turned 3\.6′ but the telescope moved 1\.7′: check the mount/);
+    expect(line(slip, 7200)).toBe("It came out 2.0° off. Check the mount for a snag or a slipping clutch.");
+    expect(line(slip, null)).toMatch(/^The motors turned, but the telescope did not go with them\. Check the mount/);
     expect(line("failed after 5 corrections", 540)).toBe("It couldn't get closer than 9′.");
     // A branch in the way reads like this too.
     expect(line("no frame solved after settling", null)).toBe(

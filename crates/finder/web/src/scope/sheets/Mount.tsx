@@ -1,8 +1,7 @@
 // The mount: where it stands, how it finds its way, and what to do on a night when it doesn't.
 import { act, useDoing } from "../actions";
 import { useNight } from "../console";
-import { byHandTonight, leaning, movable } from "../gear";
-import { located, step } from "../guide";
+import { byHandTonight, leaning, movable, swinging } from "../gear";
 import { open, setUi } from "../ui";
 import { written } from "../words";
 import { Part, Row } from "./Part";
@@ -27,7 +26,7 @@ export function Mount() {
           }}
         />
       )}
-      {step(n, "improve_goto") !== undefined && located(n) && (
+      {swinging(n) && (
         <Row name="Sharpen GoTo" small={leaning(n)} off={busy != null} onTap={() => void act("align.swing")} />
       )}
       {(movable(n) || busy === "mount.moved") && (

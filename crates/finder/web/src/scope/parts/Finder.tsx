@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { getNight, notePicture, useNight, watchLive, type Night } from "../console";
 import { develop, lifted, regrey } from "../look/develop";
+import { drawn } from "../guide";
 import type { Box } from "../look/edge";
 import { cover, Photo } from "../look/Photo";
 import { recording } from "../recording";
@@ -34,7 +35,7 @@ export function finderMap(n: Night, box: Box, keep: Keep) {
 export function LiveSince({ n, live, more = "" }: { n: Night; live?: string; more?: string }) {
   if (n.live?.preview_seq == null) return <span>Waiting for the finder camera's picture</span>;
   const age = n.now - n.live.time;
-  const now = live ?? (recording(n) ? "Recording the finder" : "Finder camera, live");
+  const now = live ?? (recording(n) ? "Recording the finder" : (drawn(n) ?? "Finder camera, live"));
   return <span>{age < STALE_S ? now + more : `Finder camera, ${span(age)} ago`}</span>;
 }
 const STALE_S = 15;

@@ -324,6 +324,8 @@ export function Scope() {
     slots = {
       ...slots,
       scene: "finder",
+      sheet: "low",
+      mute: true,
       bare: true,
       edge: undefined,
       marks: undefined,
@@ -356,7 +358,8 @@ export function Scope() {
         onMore={() => open("menu")}
         mark={known(n) && stage !== "start" ? stillSo(n, ui.heard) : null}
         banner={
-          away != null && (
+          away != null &&
+          slots.mute !== true && (
             <div className="away">
               <button onClick={away.onTap}>
                 <span>{away.words}</span>

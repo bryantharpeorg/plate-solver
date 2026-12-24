@@ -25,6 +25,7 @@ import {
   moving,
   planning,
   running,
+  slips,
   step,
   stirring,
   taking,
@@ -170,6 +171,7 @@ const QUESTIONS: Question[] = [
         now,
         filling: filled(night.filling, session, now),
         ...(blinded({ ...night, session }) && { clearSince: now }),
+        slips: slips(night.slips, session.goto),
         ...(first && { missed: Object.fromEntries(Object.keys(night.missed!).map((key) => [key, now])) }),
       };
     },

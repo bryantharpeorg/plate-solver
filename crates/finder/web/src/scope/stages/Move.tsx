@@ -1,12 +1,12 @@
 // On the way. The real sky with the tube's path across it, how far is left, and Stop.
 import type { Night } from "../console";
-import { moveView, moving, onMap, short, stirring, toGo, tube } from "../guide";
+import { IN_CHAT, inTheChat, moveView, moving, onMap, short, stirring, toGo, tube } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { lookAt, SkyView } from "../parts/Sky";
 import { labelY } from "../parts/scale";
 import { project, type Area, type Look } from "../sky/map";
-import { degrees, span } from "../words";
+import { degrees, join, span } from "../words";
 
 interface Course {
   from: { alt: number; az: number };
@@ -87,7 +87,11 @@ export function moveSlots(n: Night): Slots {
     turn: going ? "scope" : "you",
     sheet: "low",
     loud: stirring(n),
-    view: seconds != null && view.line == null ? { ...view, line: `About ${span(seconds)} left.` } : view,
+    view: {
+      ...view,
+      line:
+        join(view.line ?? (seconds != null && `About ${span(seconds)} left.`), inTheChat(n) && IN_CHAT) || undefined,
+    },
     work: n.session?.goto?.state === "slewing" && n.session.goto.correction === 0 ? <Left {...toGo(n)} /> : undefined,
     picture: (box) => {
       const look = lookIn(box);

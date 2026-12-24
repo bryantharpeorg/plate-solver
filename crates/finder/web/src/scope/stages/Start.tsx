@@ -3,7 +3,7 @@
 import { act, chooseKind, useDoing } from "../actions";
 import type { Night } from "../console";
 import { gear, homeless } from "../gear";
-import { camera, startView } from "../guide";
+import { camera, drawn, startView } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box } from "../look/edge";
 import { begin } from "../place";
@@ -52,7 +52,7 @@ export function startSlots(n: Night, ui: Ui): Slots {
           ? () => (begin(n.now), void act(view.main!.deed))
           : undefined,
     picture: (box) => (seeing ? <FinderView box={box} /> : <SkyView box={box} look={lookAt(180, box)} />),
-    caption: seeing ? <LiveSince n={n} /> : <span>Tonight's sky, looking south</span>,
+    caption: seeing ? <LiveSince n={n} /> : <span>{drawn(n) ?? "Tonight's sky, looking south"}</span>,
     edge: path != null ? (x, box) => through(path, box, PAST)(x) * perDegree(box) : flat,
     marks:
       dark != null && path != null && span != null

@@ -719,7 +719,7 @@ export interface PlanAlert {
 
 export interface PlanView {
   state: PlanState;
-  /** Who started it; the page does not read it. */
+  /** Who started it. */
   by: "page" | "mcp" | null;
   items: PlanItem[];
   /** Absent when the list holds no mosaic. */

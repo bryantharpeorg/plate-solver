@@ -500,6 +500,10 @@ const FELL: [reason: RegExp, words: string][] = [
   [/cannot send raw frames/, "the telescope's computer is too old a version for it"],
 ];
 
+/** A mount that answers can be told to swing across the sky. */
+export const swinging = (f: Facts) =>
+  f.session?.mount?.connected === true && step(f, "improve_goto") !== undefined && located(f);
+
 /** Which program it is, for whoever asks for help. */
 export const version = (f: Facts): string | null =>
   /\b((?:version|kit) \S+)/.exec(row(f, "console")?.words ?? "")?.[1] ?? null;
@@ -513,12 +517,15 @@ export function chatAt(
   return said.local_only ? null : (said.urls?.find((u) => !/\/\/(localhost|127\.|\[::1\])/.test(u)) ?? null);
 }
 
+const PORT = "50051";
+/** An address as it is shown: nobody has to know of the usual port. */
+export const plainly = (address: string | null | undefined) => address?.replace(`:${PORT}`, "") ?? "";
 /** An address as somebody types it, made into what the console takes: a name or a number, and the usual port. */
 export function address(typed: string): string | null {
   const plain = typed
     .trim()
     .replace(/^[a-z]+:\/\//i, "")
     .replace(/\/.*$/, "");
-  const [, host, port = "50051"] = /^(\[[0-9a-f:]+\]|[^\s:/@]+)(?::(\d{1,5}))?$/i.exec(plain) ?? [];
+  const [, host, port = PORT] = /^(\[[0-9a-f:]+\]|[^\s:/@]+)(?::(\d{1,5}))?$/i.exec(plain) ?? [];
   return host == null || Number(port) < 1 || Number(port) > 65535 ? null : `${host}:${port}`;
 }

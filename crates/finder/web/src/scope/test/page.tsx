@@ -19,6 +19,8 @@ export interface Recorded {
 
 export const night = (name: Name, edit?: (n: Recorded) => void): Recorded => {
   const n = structuredClone(recorded[name]) as unknown as Recorded;
+  // They were recorded with a drawn sky, and stand for nights under a real one.
+  n.setup["simulated"] = false;
   const { time } = n.session;
   edit?.(n);
   // Whatever hour a test makes of it, the finder camera has matched its stars a moment before.

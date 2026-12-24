@@ -1480,9 +1480,12 @@ figure {
     appear 0.16s ease-out,
     still 0.4s;
 }
-/* What the window shows belongs to what lies over it. */
+/* What the window shows belongs to what lies over it, and the page's own words would run into those. */
 .veil[data-clear] {
   background: none;
+}
+.app[data-mute] .sheet > * {
+  visibility: hidden;
 }
 /* The second tap of a double one is not for what has only just come up under it, nor for what lay under a sheet that
    the first one closed: "Done" lies right over the page's own button. Stop is always ready. */

@@ -301,7 +301,7 @@ async function startOver() {
   for (const way of ["up", "right"] as const) await order(() => postNudge(way, "coarse", "mount"));
   await change(
     () => resetModel("night"),
-    () => ({ session: { ...getNight().session!, model: undefined } }),
+    () => ({ session: { ...getNight().session!, model: undefined }, slips: { n: 0, on: true } }),
   );
   set({ note: "It is finding itself again." });
   for (const until = performance.now() + AGAIN_MS; performance.now() < until; await nap(250))
