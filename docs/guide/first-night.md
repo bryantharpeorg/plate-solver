@@ -45,7 +45,7 @@ leaves the mount moving.
    camera's 12 V before its USB, too.
 3. **Start the scope node and open the page.** The first time, **Start** asks what is in the
    focuser, where the telescope's computer is, and where you are observing from. On a later night
-   at another site, change the last one first: the dots, **Mount**, **Place**.
+   at another site, change the last one first: **Place**, below the telescope's parts.
 4. **Wait until every part answers.** Start lists the telescope's parts, with a full dot in front
    of each that is well. One that doesn't answer has a cross, and the title names it: do what the
    line below the title says before you go on.

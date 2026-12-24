@@ -2410,6 +2410,13 @@ input.exact {
   .settings > .halt {
     min-height: calc(44px + var(--foot));
   }
+  /* On the first screen five parts, the switch and a small button under them are all there, a little closer together. */
+  .gear:has(:nth-child(5)):has(~ .foot + .others) li {
+    min-height: 36px;
+  }
+  .gear:has(:nth-child(5)) ~ .foot:has(+ .others) {
+    margin-bottom: 0;
+  }
 }
 @media (max-width: 379px) {
   .lengths button {
@@ -2651,6 +2658,19 @@ input.exact {
   .pad {
     grid-template-rows: repeat(3, 46px);
     gap: 2px 3px;
+  }
+  /* On the first screen the parts, the switch and a small button under them are all there without scrolling. */
+  .work:has(> .gear ~ .foot + .others) {
+    margin-top: 0;
+  }
+  .gear:has(.door):has(~ .foot + .others) li {
+    min-height: 32px;
+  }
+  .gear ~ .foot:has(+ .others) {
+    margin-bottom: 0;
+  }
+  .gear ~ .foot + .others {
+    margin-top: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

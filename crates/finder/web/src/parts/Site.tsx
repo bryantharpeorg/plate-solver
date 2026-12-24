@@ -1,10 +1,17 @@
-// Where the telescope stands: asked for once, on the first screen, and put right from the menu.
+// Where the telescope stands: asked for once, on the first screen, and changed there on a later night or from the menu.
 import { ask, refuse, saveSite } from "../actions";
-import { back, getUi, setUi, type Ui } from "../ui";
-import { coordinate, sided } from "../words";
+import type { SessionSite } from "../api";
+import { back, getUi, open, setUi, type Ui } from "../ui";
+import { coordinate, sided, written } from "../words";
 
 /** A phone gives its own place only to pages served securely, so numbers are always asked for as well. */
 export const canAsk = () => typeof isSecureContext === "boolean" && isSecureContext && "geolocation" in navigator;
+
+/** Look at the place that is saved, and change it: it stands in the fields as somebody would type it. */
+export function toPlace({ lat_deg, lon_deg }: SessionSite) {
+  setUi({ site: { lat: written(lat_deg, "NS", 4), lon: written(lon_deg, "EW", 4), low: null } });
+  open("place");
+}
 
 /** The fields are done with, and so is what was over the page to show them. */
 const save = async (lat: number, lon: number) => {

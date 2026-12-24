@@ -103,7 +103,7 @@ answers. [The tour](../console-tour.md#start) goes on from there. What you typed
 behind the dots at the top right:
 
 - **Mount**, **Place**: where you observe from, and **Goes no lower than**. Keep 15° or set your
-  own horizon.
+  own horizon. On a later evening Start has **Place** too, until you save it again.
 - **Telescope computer**, **Its address or code has changed**. That is there for as long as the
   node doesn't answer.
 

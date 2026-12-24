@@ -505,6 +505,26 @@ describe("a night of several targets", () => {
     expect(asked(kept).find(([id]) => id === "M81")).toEqual(["M81", 1.5]);
   });
 
+  it("writes a spot in the sky of last night's list the way people do", async () => {
+    const at = await open(evening());
+    const kept = planner(at);
+    kept.plan = lastNight();
+    const spot = "05h33m00.0s -05d03m00s";
+    Object.assign((kept.plan["items"] as Body[])[1]!, { target: spot, name: spot });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Orion Nebula/ })).toBeTruthy());
+    await tap("Pick several");
+    await waitFor(() =>
+      expect(row(/^Last night's list/).textContent).toBe("Last night's listM42 and 05h\u00a033m, −5°\u00a003′"),
+    );
+    await press(row(/^Last night's list/));
+    // And so does its row on the page of the list, with what changes its time.
+    await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/));
+    await press(row(/^05h\u00a033m, −5°\u00a003′/));
+    expect(button(/^Minutes for/).getAttribute("aria-label")).toMatch(
+      /^Minutes for 05h\u00a033m, −5°\u00a003′: 1 h 30 min\./,
+    );
+  });
+
   it("says nothing of a list once all of it is on tonight's, or of one that waits by itself", async () => {
     const at = await open(evening());
     const kept = planner(at);

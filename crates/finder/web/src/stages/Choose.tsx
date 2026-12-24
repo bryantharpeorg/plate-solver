@@ -29,6 +29,7 @@ import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { asked, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
 import { getPlace, lay, type Place, visit } from "../place";
+import { plainly } from "../position";
 import {
   chooseView,
   glance,
@@ -646,7 +647,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
     turn: "you",
     sheet: options.length > 0 && (mosaic != null || unmeasured) ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
-    line: comes(n, ui, picked, t.id),
+    line: comes(n, ui, picked, plainly(t.id)),
     onMain: () => {
       if (picked == null && listing != null && !t.out) {
         if (listing !== "on") relist([...list, { id: t.id }]);

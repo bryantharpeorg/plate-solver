@@ -231,6 +231,17 @@ describe("the search", () => {
     await tap("Go to 05h\u00a033m, −5°\u00a003′");
     await waitFor(() => expect(sent(at)).toEqual([SPOT]));
   });
+
+  it("calls it the same where it says what comes after a photograph", async () => {
+    await search("5h33m -5d3m", [PLACE], byCamera());
+    await best("05h\u00a033m, −5°\u00a003′");
+    await tap("Choose 05h\u00a033m, −5°\u00a003′");
+    await tap(/^Until/);
+    const then = button(/^(stays on|puts itself away)/);
+    if (/^puts/.test(then.textContent)) await press(then);
+    const line = document.querySelector("header.say p:not([aria-hidden])")!;
+    expect(line.textContent).toBe("Then it stays on 05h\u00a033m, −5°\u00a003′.");
+  });
 });
 
 describe("on the Moon", () => {

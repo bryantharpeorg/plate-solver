@@ -212,6 +212,8 @@ test("every moment of a night fits, and is red in red light", async ({ page }) =
   for (const [name, stages] of [
     ["runStacking", ["start", "focus", "choose", "shoot", "choose/M42", "mosaic/M42", "night", "add", "darks"]],
     ["there", ["start", "align", "choose", "look", "choose/M42"]],
+    // The first screen at its fullest: the place is from the night before, and so is a focus that can be used again.
+    ["nextNight", ["start"]],
   ] as const)
     for (const stage of stages) {
       await open(page, name, `#${stage}`);

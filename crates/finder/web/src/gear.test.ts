@@ -16,6 +16,7 @@ import {
   leaning,
   lineOf,
   movable,
+  placedAs,
   plainly,
   room,
   roughly,
@@ -548,6 +549,28 @@ describe("the base", () => {
       f.session!.model = { ...f.session!.model!, base_tilt: { deg: 2.96 } as never };
     });
     expect(leaning(done)).toBe("Done tonight. The base leans 3.0°.");
+  });
+});
+
+describe("the place", () => {
+  const DAY = 86_400;
+  /** The console still has it from then, or from nobody knows when. */
+  const kept = (nights: number | null) => (f: Facts) =>
+    step("equipment", { kept: { what: "site", from: nights == null ? null : f.now - nights * DAY } })(f);
+  const placed = (...changes: ((f: Facts) => void)[]) => placedAs(facts("nextNight", ...changes));
+
+  it("is said to be as on the night it was saved", () => {
+    expect(placed()).toBe("As last night");
+    expect(placed(kept(4))).toBe("As on Saturday");
+    expect(placed(kept(30))).toBe("As on November 23");
+    expect(placed(kept(null))).toBe("As on an earlier night");
+  });
+
+  it("is not spoken of once somebody has saved it tonight, or where the console says nothing of it", () => {
+    expect(placed(kept(0))).toBeNull();
+    expect(placed(step("equipment", { kept: null }))).toBeNull();
+    expect(placed(step("equipment", { kept: { what: "something else", from: null } }))).toBeNull();
+    expect(placed((f) => void (f.setup = null))).toBeNull();
   });
 });
 

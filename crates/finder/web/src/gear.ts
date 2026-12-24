@@ -25,7 +25,7 @@ import {
 } from "./guide";
 import { altAz, sun } from "./sky/astro";
 import { recording } from "./recording";
-import { celsius, clock, count, degrees, join, sentence, span, whole } from "./words";
+import { celsius, clock, count, degrees, join, onNight, sameNight, sentence, span, whole } from "./words";
 
 /** The parts that have a page of their own behind the dots. Whatever else there is to say of the telescope is inside one of them. */
 export type Part = "computer" | "mount" | "finder" | "camera";
@@ -487,6 +487,16 @@ export function sunlight(f: Facts): { alt: number; rising: boolean } | null {
 }
 /** From here on the finder camera has nothing but the sky to keep it from its stars. */
 export const DARK_DEG = -12;
+
+/**
+ * Which night the place is from, while that isn't tonight. Nothing here can tell whether somebody has driven elsewhere
+ * since. Of a place that was saved long ago the console doesn't know when that was.
+ */
+export function placedAs(f: Facts): string | null {
+  const kept = step(f, "equipment")?.kept;
+  if (kept?.what !== "site" || (kept.from != null && sameNight(kept.from, f.now))) return null;
+  return `As ${kept.from == null ? "on an earlier night" : onNight(kept.from, f.now)}`;
+}
 
 /** How long ago the finder camera last matched its stars, in seconds, or null while it has not yet. */
 export function unmatched(f: Facts): number | null {

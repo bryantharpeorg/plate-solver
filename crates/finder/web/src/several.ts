@@ -376,7 +376,7 @@ export function lastList(plan: PlanView | null | undefined, now: number) {
   if (tonights(plan, now) || offered(plan, now)) return null;
   const left = new Map(toDo(plan).map(({ want }) => [want.id, want]));
   const list = wholes(plan).map(({ want }) => left.get(want.id) ?? want);
-  return { name: nameFor(plan.ended.at, now), of: named(list.map((w) => w.id)), list };
+  return { name: nameFor(plan.ended.at, now), of: capital(named(list.map((w) => plainly(w.id)))), list };
 }
 
 /** The runs of these items that are still to come, as one: from the first to the last. */
