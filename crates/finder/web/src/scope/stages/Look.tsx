@@ -28,6 +28,8 @@ export function lookSlots(n: Night, ui: Ui): Slots {
   return {
     scene: "finder",
     turn: "you",
+    // Three small buttons do not fit side by side.
+    sheet: view.more.length > 1 ? "more" : undefined,
     bare: true,
     view,
     picture: (box) => <FinderView box={box} keep={keep} />,

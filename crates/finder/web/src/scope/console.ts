@@ -18,6 +18,7 @@ import { chilled, paced } from "./darks";
 import { recalled } from "./finished";
 import { atWork, camera, focusing, gearUp, moving, planning, running, taking, type Facts } from "./guide";
 import { getPlace, remember, remembered } from "./place";
+import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
 import { photoByPhoto, UNSEEN } from "./width";
 
@@ -133,6 +134,7 @@ const QUESTIONS: Question[] = [
       return {
         session,
         now,
+        filling: filled(night.filling, session, now),
         ...(first && { missed: Object.fromEntries(Object.keys(night.missed!).map((key) => [key, now])) }),
       };
     },

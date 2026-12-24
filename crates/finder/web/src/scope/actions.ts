@@ -22,6 +22,8 @@ import {
   postImagingStack,
   postMotion,
   postNudge,
+  postRecord,
+  postRecordRaw,
   postSetupStep,
   postStop,
   postTrack,
@@ -76,6 +78,7 @@ import {
 } from "./guide";
 import { finished } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
+import { FULL_SIZE } from "./recording";
 import { listOf, loss, unfinished, type Wanted } from "./several";
 import { getUi, setUi } from "./ui";
 import { count, sentence, whenKept } from "./words";
@@ -263,6 +266,13 @@ export const saveSite = (lat: number, lon: number) =>
 
 export const setCamera = (edit: ImagingSettingsEdit) =>
   run("camera", async () => void (await change(() => putImagingSettings(edit), imaging)));
+
+/** Keep what the finder camera sees from now on, or no more of it. */
+export const record = (on: boolean) => run("record", async () => void (await change(() => postRecord(on), session)));
+
+/** And some of its next pictures in full size. */
+export const recordFull = () =>
+  run("record.full", async () => void (await change(() => postRecordRaw(FULL_SIZE), session)));
 
 // ---------------------------------------------------------------- going places
 

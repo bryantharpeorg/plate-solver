@@ -20,13 +20,14 @@ and offers one button for it.
 | `several.ts`, `plan.ts`    | A night of several targets, and what each one gets of it.                                                                                                                |
 | `mosaic.ts`, `finished.ts` | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
 | `darks.ts`                 | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
+| `recording.ts`             | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
 | `width.ts`                 | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
 | `soft.ts`                  | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
 | `Scope.tsx`                | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
 | `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
 | `stages/`, `parts/`        | The screens, and what they are made of.                                                                                                                                  |
 | `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
-| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`).                                                                                             |
+| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
 
 To try it without a telescope, run `npm run build`, then `cargo run -p finder -- --simulate`,
 and open `/new.html`.
@@ -46,5 +47,5 @@ and open `/new.html`.
 
 ## What it does not have yet
 
-Recording, and finishing a picture: its stretch and its colour. **All the controls**, in the
-menu, opens the other page for those.
+Finishing a picture: its stretch and its colour. **All the controls**, in the menu, opens the
+other page for that.

@@ -35,6 +35,7 @@ import { siteOf } from "./parts/hill";
 import { covering, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
 import { begin, hasBegun, usePlace, visit, type Place } from "./place";
+import { recordingNews } from "./recording";
 import { few } from "./several";
 import { alignSlots } from "./stages/Align";
 import { chooseSlots } from "./stages/Choose";
@@ -136,6 +137,15 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: str
   return ended != null && ended.id !== sideSeen ? { words: ended.words, to: "darks" } : null;
 }
 
+/**
+ * A recording that ended without anybody ending it, until somebody has looked at how. It can wait for a hand to come
+ * off the focuser.
+ */
+function recordingEnded(n: Night, { recordingSeen, recordingWas }: Ui): { words: string; to: "recording" } | null {
+  const ended = focusing(n, finderAid(n)) == null ? recordingNews(n, recordingWas) : null;
+  return ended != null && ended.id !== recordingSeen ? { words: ended.words, to: "recording" } : null;
+}
+
 function goingOn(n: Night, stage: Stage): string | null {
   if (!busy(n) || HERE[stageNow(n, finderAid(n))] === HERE[stage]) return null;
   const run = running(n);
@@ -149,6 +159,13 @@ function goingOn(n: Night, stage: Stage): string | null {
   // Lining up is where the finder is focused, and that screen says so itself.
   if (finderAid(n)) return stage === "align" ? null : finderFocusView(n, n.finder).title;
   return "Still focusing";
+}
+
+/** Go to what the line above the sheet is about. */
+function leave(to: Stage | "recording" | null) {
+  if (to === "recording") setUi({ over: to });
+  else if (to === "darks") toDarks();
+  else visit(to);
 }
 
 const unpaired: View = {
@@ -200,6 +217,11 @@ export function Scope() {
   useEffect(() => {
     if (flats != null) setUi({ alike: flats });
   }, [JSON.stringify(flats)]);
+  // A console that is started again in the middle of a recording says nothing of it, and it has ended.
+  const { on, folder, since } = n.session?.recording ?? {};
+  useEffect(() => {
+    if (folder != null && since != null) setUi({ recordingWas: on === true ? { folder, since } : null });
+  }, [on, folder]);
   // Which of the two is on show stays so until somebody picks the other one or has it taken, whatever comes in meanwhile.
   const side = n.online && stage === "darks" && n.imaging?.calibration != null ? sideOf(n, ui.side) : null;
   useEffect(() => {
@@ -223,13 +245,15 @@ export function Scope() {
   useEffect(() => {
     if (list != null) refresh();
   }, [list]);
-  const away = n.paired && n.online ? elsewhere(n, stage, ui) : null;
+  const heard = n.paired && n.online;
+  const beside = heard ? elsewhere(n, stage, ui) : null;
+  // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
+  const waiting =
+    beside == null && stage === "choose" && place.target == null && camera(n) ? listed(n).map((w) => w.id) : [];
+  const away = beside ?? (heard && waiting.length === 0 ? recordingEnded(n, ui) : null);
   const slots: Slots = !n.paired
     ? { scene: "sky", turn: "you", view: unpaired, picture: (box) => <SkyView box={box} look={lookAt(180, box)} /> }
     : slotsFor(stage, n, ui, place, away != null);
-  // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
-  const waiting =
-    away == null && stage === "choose" && place.target == null && camera(n) ? listed(n).map((w) => w.id) : [];
   // Losing touch is not the night ending: what the telescope was doing, it still does.
   const lost = n.paired && !n.online;
   const still = !lost
@@ -257,12 +281,12 @@ export function Scope() {
         banner={
           (away != null || waiting.length > 0) && (
             <div className="away">
-              <button onClick={() => (away?.to === "darks" ? toDarks() : visit(away == null ? "night" : away.to))}>
+              <button onClick={() => leave(away == null ? "night" : away.to)}>
                 <span>{away?.words ?? `Tonight: ${few(waiting)}`}</span>
                 <Icon name="next" />
               </button>
               {/* Whatever someone is looking at meanwhile, the telescope can be stopped in one press. */}
-              {stirring(n) && doubt == null && (
+              {stirring(n) && doubt == null && slots.loud !== true && (
                 <button className="halt" aria-label="Stop the telescope" onClick={() => void halt()}>
                   Stop
                 </button>

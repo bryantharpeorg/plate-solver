@@ -95,14 +95,15 @@ function NightMarks({
     box.w - box.m - half,
     Math.max(box.m + half, box.m + (seen.indexOf(top) / 60) * (box.w - 2 * box.m)),
   );
-  // Keep the Moon's name clear of the dot that marks now.
-  const clear = Math.abs(peak - x(t)) > half + 12 || lift(peak) - lift(x(t)) > 26;
+  // Keep the Moon's name clear of the dot that marks now, and of what is written at the top.
+  const name = box.h - lift(peak) - 12;
+  const clear = name > 75 && (Math.abs(peak - x(t)) > half + 12 || lift(peak) - lift(x(t)) > 26);
   return (
     <>
       <Hours from={from} to={to} box={box} />
       <line className="span" x1={tidy(Math.max(box.m, x(dark.dark)))} x2={tidy(x(dark.light))} y1={box.h} y2={box.h} />
       {top > 8 && lit >= 3 && clear && (
-        <text className="tx big sky" x={tidy(peak)} y={tidy(box.h - lift(peak) - 12)} textAnchor="middle">
+        <text className="tx big sky" x={tidy(peak)} y={tidy(name)} textAnchor="middle">
           {words}
         </text>
       )}

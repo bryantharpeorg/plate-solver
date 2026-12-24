@@ -8,6 +8,8 @@ import {
   halt,
   keepPhotos,
   listed,
+  record,
+  recordFull,
   setCamera,
   toDarks,
   useDoing,
@@ -20,6 +22,7 @@ import { camera, chill, located, stackOf, step, taking } from "../guide";
 import { chooseGround, useGround, type Ground } from "../look/ground";
 import { across } from "../look/Photo";
 import { lay, usePlace, visit } from "../place";
+import { fullSize, recording, recordingLines, recordingNews, recordingNote } from "../recording";
 import { setUi, useUi, type Ui } from "../ui";
 import { SavePicture, stackUrl } from "../stages/Shoot";
 import { written } from "../words";
@@ -80,6 +83,7 @@ const LIGHT: readonly (readonly [Exclude<Ground, "red">, string])[] = [
 
 function Menu() {
   const n = useNight();
+  const { recordingWas: was } = useUi();
   const ground = useGround();
   const eyepiece = !camera(n) && located(n);
   const site = n.session?.site;
@@ -158,8 +162,13 @@ function Menu() {
             </small>
           </button>
         )}
+        {n.session?.node != null && (
+          <button onClick={() => setUi({ over: "recording" })}>
+            Recording <small>{recordingNote(n, was)}</small>
+          </button>
+        )}
         <a href="/">
-          All the controls <small>Recording, and a picture's colours</small>
+          All the controls <small>A picture's stretch and colours</small>
         </a>
         <button className="halt" onClick={go(() => void halt())}>
           Stop the telescope <small>Both motors</small>
@@ -301,6 +310,62 @@ function Camera() {
   );
 }
 
+/** What the finder camera sees, kept for testing at home. */
+function Recording() {
+  const n = useNight();
+  const { busy, refusal } = useDoing();
+  const on = recording(n);
+  const full = fullSize(n);
+  const { recordingWas: was } = useUi();
+  // Whoever has read how it ended needs no line about it any more.
+  const news = recordingNews(n, was)?.id;
+  useEffect(() => {
+    if (news != null) setUi({ recordingSeen: news });
+  }, [news]);
+  return (
+    <Veil label="Recording" onClose={close}>
+      <div className="settings">
+        <div>
+          Recording
+          <Pick
+            label="Recording"
+            of={[
+              ["off", "Off"],
+              ["on", "On"],
+            ]}
+            now={on ? "on" : "off"}
+            off={busy != null}
+            onPick={(v) => (v === "on") !== on && void record(v === "on")}
+          />
+        </div>
+        {on && (
+          <div>
+            Full-size pictures
+            <button className="quiet" disabled={busy != null || !full.ready} onClick={() => void recordFull()}>
+              {full.words}
+            </button>
+          </div>
+        )}
+      </div>
+      {refusal != null ? (
+        <p className="refused" role="alert">
+          {refusal}
+        </p>
+      ) : (
+        <>
+          {recordingLines(n, was).map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          {on && full.line != null && <p>{full.line}</p>}
+        </>
+      )}
+      <div className="buttons">
+        <button onClick={close}>Done</button>
+      </div>
+    </Veil>
+  );
+}
+
 /** The photograph, full screen: drag to move it, pinch or double-tap to go in. */
 function Closer({ url }: { url: string }) {
   const n = useNight();
@@ -413,6 +478,7 @@ export function Over() {
   if (on === "menu") return <Menu />;
   if (on === "camera") return <Camera />;
   if (on === "place") return <Place />;
+  if (on === "recording") return <Recording />;
   if (on === "picture") return <Closer url={stackUrl(n)!} />;
   return null;
 }
