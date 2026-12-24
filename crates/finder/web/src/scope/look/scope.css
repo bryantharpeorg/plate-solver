@@ -1767,7 +1767,9 @@ figure {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 48px var(--m) calc(var(--m) + env(safe-area-inset-bottom));
+  /* Held sideways, a phone has its notch on one side. */
+  padding: 48px max(var(--m), env(safe-area-inset-right)) calc(var(--m) + env(safe-area-inset-bottom))
+    max(var(--m), env(safe-area-inset-left));
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.5) 40%, rgba(0, 0, 0, 0.78));
   /* The second tap of a double one is not for a button that has only just come up under it. */
   animation: still 0.4s;
@@ -1784,6 +1786,7 @@ figure {
 }
 .closer .plate {
   z-index: 1;
+  left: max(var(--m), env(safe-area-inset-left));
 }
 .closer .plate span {
   display: inline-block;
