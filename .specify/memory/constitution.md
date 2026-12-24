@@ -109,8 +109,8 @@ its license and any credit its data asks for.
   committed (amended 2026-12-05: a committed build collided between page stories built
   side by side). A release binary embeds it, so build the page before a release build;
   `npm run e2e` does. cargo compiles without it, so Rust-only work never needs Node. The
-  page adds no npm packages. UI work follows `DESIGN.md`, including the red-only night
-  mode.
+  page adds no npm packages. UI work follows `crates/finder/web/src/README.md`, including
+  the red light.
 - **Secrets:** none, ever. Test tokens use low-entropy values, because `ripsecrets` scans
   the whole tree.
 - **Vocabulary:** use the terms in `GLOSSARY.md` exactly, in code, specs and messages.
@@ -161,4 +161,4 @@ Amending this document is the maintainer's act, in its own PR, never part of a s
 So is amending `ergane.yaml`, `ENVIRONMENT.md` § Enforcement status, or the oracle files
 named in `.github/CODEOWNERS`.
 
-**Version**: 1.5.0 | **Ratified**: 2026-10-28 | **Last Amended**: 2026-12-05
+**Version**: 1.5.1 | **Ratified**: 2026-10-28 | **Last Amended**: 2026-12-24
