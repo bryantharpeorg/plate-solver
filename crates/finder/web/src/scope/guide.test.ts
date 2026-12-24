@@ -29,6 +29,7 @@ import {
   type View,
   planOver,
   runName,
+  saidWho,
 } from "./guide";
 import { tonightsRows } from "./several";
 import nights from "./test/nights.json";
@@ -966,6 +967,19 @@ describe("a night plan", () => {
     expect(stopped(facts("runEnded").imaging!.run!.id)).toMatchObject({ title: "Ending the night", more: [] });
     // Gone on with since, what was stopped is an earlier one.
     expect(stopped("another").title).toBe("Going on to M35");
+  });
+
+  it("says who asked for the night, and never that they asked for its end", () => {
+    const said = (state: string) => {
+      const f = between(state, { by: "mcp" });
+      return saidWho(f, shootView(f));
+    };
+    expect(said("resting")).toMatchObject({ title: "Ending the night" });
+    expect(said("resting").line).toBeUndefined();
+    expect(said("running")).toMatchObject({ title: "Going on to the next target", line: "Asked for in the chat." });
+    // What there is to say goes first.
+    const waits = between("waiting", { by: "mcp", next: { at: 1_000_000 } });
+    expect(saidWho(waits, shootView(waits)).line).toMatch(/^It starts at/);
   });
 
   it("says what it is waiting for after the telescope's computer has restarted", () => {

@@ -370,6 +370,10 @@ export function inTheChat(f: Facts): boolean {
   // The console goes on saying who asked for a move for as long as the target is followed.
   return run == null && moving(f) && f.session?.motion?.by === "mcp";
 }
+/** What the page says while something goes on, with who asked for it where there is nothing else to say. */
+export const saidWho = (f: Facts, view: View): View =>
+  // Whoever ends a night need not be the one who began it.
+  view.tone === "busy" && view.line == null && view !== ENDING && inTheChat(f) ? { ...view, line: IN_CHAT } : view;
 
 /** There is a sky over the telescope, or only a drawn one: all of it for practice, or with a mount that is real and moves. */
 export const drawn = (f: Facts): string | null =>
