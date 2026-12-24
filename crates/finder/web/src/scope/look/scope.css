@@ -843,6 +843,12 @@ figure {
   min-height: 40px;
   border-bottom: 1px solid var(--rule);
 }
+/* One that is only read: its mark, what it is, and at the right edge how that is. */
+.gear li:has(> b) {
+  display: grid;
+  grid-template-columns: 9px auto minmax(0, 1fr);
+  column-gap: 12px;
+}
 /* A finger's worth each where they are touched, for as long as that leaves room for the rest. */
 .gear:has(.door):not(:has(:nth-child(5))) li {
   min-height: 44px;
@@ -874,15 +880,14 @@ figure {
   column-gap: 12px;
   text-align: left;
 }
-.door b {
+:is(.door, .gear) b {
   font-weight: var(--name);
 }
-.door span {
+:is(.door, .gear li) > span {
   text-align: right;
   color: var(--ink-2);
 }
-.door .icon,
-.fault .icon {
+:is(.door, .fault, .gear li) > .icon {
   width: 9px;
   height: 9px;
   stroke-width: 2.5;
@@ -894,7 +899,7 @@ figure {
   stroke-width: 2;
   color: var(--ink-2);
 }
-.door[data-state="ahead"] b {
+:is(.door, .gear li)[data-state="ahead"] b {
   font-weight: var(--fine);
   color: var(--ink-2);
 }
@@ -921,7 +926,7 @@ figure {
   padding-top: 10px;
 }
 /* The times are what it is read for: a long name gives way to them. */
-.night li {
+.night li:has(> b) {
   grid-template-columns: 9px minmax(0, 1fr) auto;
 }
 .night b {

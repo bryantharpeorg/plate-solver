@@ -370,6 +370,10 @@ export function inTheChat(f: Facts): boolean {
   // The console goes on saying who asked for a move for as long as the target is followed.
   return run == null && moving(f) && f.session?.motion?.by === "mcp";
 }
+/** What the page says while something goes on, with who asked for it where there is nothing else to say. */
+export const saidWho = (f: Facts, view: View): View =>
+  // Whoever ends a night need not be the one who began it.
+  view.tone === "busy" && view.line == null && view !== ENDING && inTheChat(f) ? { ...view, line: IN_CHAT } : view;
 
 /** There is a sky over the telescope, or only a drawn one: all of it for practice, or with a mount that is real and moves. */
 export const drawn = (f: Facts): string | null =>
@@ -1064,10 +1068,12 @@ export function alignView(f: Facts): View {
   };
 }
 
-/** One optional swing across the sky, which teaches the console how the base leans. */
+/** One optional swing across the sky, which teaches the console how the base leans. It would end what is photographed. */
 export function swing(f: Facts): Act[] {
   const s = step(f, "improve_goto");
-  return s !== undefined && !settled(s) && located(f) ? [{ deed: "align.swing", label: "Sharpen GoTo" }] : [];
+  return s !== undefined && !settled(s) && located(f) && !engaged(f)
+    ? [{ deed: "align.swing", label: "Sharpen GoTo" }]
+    : [];
 }
 
 // ---------------------------------------------------------------- moving
