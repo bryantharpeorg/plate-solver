@@ -6,7 +6,6 @@ import type { Night } from "../console";
 import { warm } from "../gear";
 import {
   cutAt,
-  IN_CHAT,
   inTheChat,
   lastPhoto,
   lead,
@@ -19,6 +18,7 @@ import {
   progress,
   running,
   runName,
+  saidWho,
   shootView,
   short,
   stackOf,
@@ -65,8 +65,7 @@ const STARTED = new Set<ImagingRun["state"]>(["stacking", "going_back", "paused_
 export function shootSlots(n: Night, ui: Ui): Slots {
   const run = n.imaging?.run;
   const target = n.session?.target;
-  const view = shootView(n);
-  if (view.tone === "busy" && view.line == null && inTheChat(n)) view.line = IN_CHAT;
+  const view = saidWho(n, shootView(n));
   const over = planOver(n);
   const mine =
     run != null &&

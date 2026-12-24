@@ -1,6 +1,7 @@
 // The telescope's computer: asked for on the first screen of a console that has never been told of one, and put right
 // from its own page.
 import { refuse, saveHome } from "../actions";
+import { getNight } from "../console";
 import { address } from "../gear";
 import { back, getUi, setUi, type Ui } from "../ui";
 
@@ -8,6 +9,8 @@ export async function saveHere() {
   const { home } = getUi();
   const at = address(home.address);
   if (at == null) return refuse("Give its number or its name, like 192.168.1.20");
+  // Without one the console never tries, and would only say that it can't reach it.
+  if (home.code.trim() === "" && !getNight().session?.node?.token_set) return refuse("It needs the code too");
   if (!(await saveHome(at, home.code.trim()))) return;
   setUi({ home: { address: "", code: "" } });
   back();

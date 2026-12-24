@@ -131,7 +131,11 @@ describe("the telescope's parts", () => {
     ]);
     expect(
       start(row("imaging_camera", "down", "Not answering · check its cable, and turn it on before INDI starts")),
-    ).toEqual(["Camera not answering", "Check its cable."]);
+    ).toEqual([
+      "Camera not answering",
+      // Or it was switched on too late, and that looks the same from here.
+      "Check its cable. If it stays away, start the telescope's computer again.",
+    ]);
     expect(start(row("indi", "down", "Not answering · check that indiserver is running"))[0]).toBe(
       "The camera software isn't running",
     );
@@ -295,6 +299,13 @@ describe("the camera's cold", () => {
     const f = facts("focused", failing(-10, true));
     expect(lineOf(f, "camera")).toMatch(/^−10 °C\. In focus since \d+:\d\d(\s[AP]M)?, 3\.1 px\.$/);
     expect(lineOf(facts("siteSet"), "camera")).toBe("20 °C, not cooled. Not focused tonight.");
+    // The sharpest it was tonight says nothing of now: here somebody has begun to focus and given up.
+    const early = structuredClone(f);
+    early.imaging!.focus!.record = null as never;
+    step("imaging_focus", { state: "not_done" })(early);
+    early.imaging!.focus!.record = f.imaging!.focus!.record;
+    early.imaging!.focus!.aid = { ...early.imaging!.focus!.aid, state: "failed", since: f.now - 5 } as never;
+    expect(lineOf(early, "camera")).toBe("−10 °C. Not in focus.");
   });
 });
 
@@ -332,6 +343,18 @@ describe("the telescope's computer", () => {
       state: "look",
       words: "On battery, 18%",
     });
+  });
+
+  it("is short of power however the console puts it, as long as that is so now", () => {
+    const power = (words: string) => {
+      const f = facts("focused", row("power", "look", words));
+      return inside(f).map((g) => g.words);
+    };
+    // A computer that gets too little is slowed down at the same time, so that is how it mostly comes.
+    expect(power("Low voltage and throttled now")).toEqual(["Too little"]);
+    expect(power("Low voltage, speed capped and throttled now")).toEqual(["Too little"]);
+    expect(power("Throttled now")).toEqual([]);
+    expect(power("Low voltage and throttled since the computer started")).toEqual([]);
   });
 
   it("has words of its own for each of them", () => {

@@ -112,11 +112,22 @@ describe("the telescope's computer", () => {
     expect(told(at)).toEqual(['PUT /api/session {"node":{"address":"telescope.local:6000","token":"abc123"}}']);
   });
 
+  it("asks for the code where it never had one, for without that nobody would try", async () => {
+    const at = await open(night("focused", (n) => part(n, "scope_node", "down", SILENT)));
+    await more(/^Telescope computer/, "Its address or code has changed");
+    await type(fields()[0]!, "192.168.1.44");
+    await tap("Connect");
+    expect(refused()).toBe("It needs the code too.");
+    expect(told(at)).toEqual([]);
+    expect(on()).toBe("The telescope's computer");
+  });
+
   it("stays where it is while the console refuses, with why, and what was typed", async () => {
     const at = await open(night("focused", (n) => part(n, "scope_node", "down", SILENT)));
     at.refuse.push(["/api/session", 400, "node: that address is not one"]);
     await more(/^Telescope computer/, "Its address or code has changed");
     await type(fields()[0]!, "192.168.1.44");
+    await type(fields()[1]!, "abc123");
     await tap("Connect");
     expect(refused()).toMatch(/address/);
     expect(fields()[0]!.value).toBe("192.168.1.44");
@@ -149,6 +160,10 @@ describe("the mount", () => {
     await tap("Start over");
     await waitFor(() => expect(told(at)).toEqual([UP, RIGHT, RESET]));
     await waitFor(() => expect(line()).toBe("It is finding itself again."));
+    // What it once learned of how the mount is built stays, and says nothing of where it points.
+    await passes(at, 2, (n) => (n.session["model"] = { syncs: 0, epoch: 2, rms_arcsec: 0, needs: 0, fixed: {} }));
+    await later(600);
+    expect(line()).toBe("It is finding itself again.");
     await passes(at, 2, found);
     await waitFor(() => expect(line()).not.toBe("It is finding itself again."));
     expect(refused()).toBeNull();
@@ -217,6 +232,18 @@ describe("the mount", () => {
     await more(/^Mount/);
     expect(sheet().queryByRole("button", { name: /^I moved the base/ })).toBeNull();
     expect(sheet().getByRole("button", { name: /^Place/ })).toBeTruthy();
+  });
+
+  it("can swing across the sky while nothing else is going on", async () => {
+    await open(night("focused"));
+    await more(/^Mount/);
+    expect(sheet().getByRole("button", { name: /^Sharpen GoTo/ })).toBeTruthy();
+  });
+
+  it("offers no swing while a photograph is under way, for that would end it", async () => {
+    await open(night("runStacking"));
+    await more(/^Mount/);
+    expect(sheet().queryByRole("button", { name: /^Sharpen GoTo/ })).toBeNull();
   });
 
   it("goes as low as the place allows, which is saved with it", async () => {
@@ -309,11 +336,19 @@ describe("the camera", () => {
     expect(told(at)).toEqual(['PUT /api/imaging/settings {"roi":null}', 'PUT /api/imaging/settings {"binning":1}']);
   });
 
-  it("has neither while all of it is used, and does not change them in the middle of a photograph", async () => {
+  it("has neither while all of it is used", async () => {
     await open(night("focused"));
     await more(/^Camera/);
     expect(sheet().queryByRole("button", { name: "Use all of it" })).toBeNull();
     expect(sheet().queryByRole("button", { name: "Full size" })).toBeNull();
+  });
+
+  it("does not change them in the middle of a photograph", async () => {
+    await open(night("runStacking", (n) => settings(n, { roi: { x: 0, y: 0, width: 800, height: 600 }, binning: 2 })));
+    await more(/^Camera/);
+    // How it is set can be read, and is nothing to press now.
+    expect((button("Use all of it") as HTMLButtonElement).disabled).toBe(true);
+    expect((button("Full size") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("is focused from the start again after a change in the light's way", async () => {
