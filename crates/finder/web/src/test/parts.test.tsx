@@ -440,6 +440,7 @@ describe("the camera", () => {
     const at = await open(night("focused"));
     await more(/^Camera/, /^I changed the optics/);
     expect(on()).toBe("Focus again from the start?");
+    expect(sheet().getByText(/photos go without flats until you take new ones/)).toBeTruthy();
     expect(told(at)).toEqual([]);
     await tap("Start over");
     expect(told(at)).toEqual(['POST /api/setup/reset {"what":"optics"}']);

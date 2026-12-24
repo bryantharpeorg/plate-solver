@@ -796,6 +796,8 @@ export interface CalibrationMaster {
   origin_y?: number;
   bits?: number;
   bayer?: string | null;
+  /** Flats from before the optics changed. No photo gets them any more. */
+  set_aside?: true;
 }
 
 export interface CalibrationMatch {

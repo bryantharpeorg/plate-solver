@@ -119,7 +119,6 @@ let night: Night = {
   trip: null,
   been: stored("finder.been") ?? {},
   asItWas: remembered("finder.focus"),
-  optics: remembered("finder.optics"),
   closed: remembered("finder.closed"),
   resume: remembered("finder.resume"),
   again: remembered("finder.again"),
@@ -168,12 +167,6 @@ export function setNight(change: Partial<Night>) {
 export function keepFocus() {
   setNight({ asItWas: night.now });
   remember("finder.focus", night.now);
-}
-
-/** Something about the optics was changed just now. The console does not say later when that was. */
-export function noteOptics() {
-  setNight({ optics: night.now });
-  remember("finder.optics", night.now);
 }
 
 /** Somebody is done for tonight: nothing is followed any more, and the camera may get warm. */
