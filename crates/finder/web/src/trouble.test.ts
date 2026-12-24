@@ -87,6 +87,9 @@ describe("what goes wrong", () => {
       ...gone.map((part) => row(part === "mount" ? part : `${part}_camera`, "down", "No scope node")),
     ];
     expect(words(...everything)).toEqual(["The computer is silent"]);
+    // Where this page comes from the same computer, that one is well, and what is missing is the finder camera.
+    const here: Change = (f) => void Object.assign(f.session!.node!, { connected: false, address: "127.0.0.1:50051" });
+    expect(words(...everything, here)).toEqual(["The finder camera is gone"]);
     // The mount and the camera's cooler hang on the same 12 V.
     expect(words(GONE.mount, failing(10))).toEqual(["Is the 12 V off?"]);
     expect(words(failing(10))).toEqual(["The camera isn't cold: 10 °C"]);

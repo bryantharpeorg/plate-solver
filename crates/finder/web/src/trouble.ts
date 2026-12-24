@@ -3,6 +3,7 @@
 // the dots, and is only said again once it has been over for a while. Pure, like the guide.
 import { planActive } from "./api";
 import {
+  blind,
   chilliness,
   DARK_DEG,
   gone,
@@ -61,6 +62,16 @@ export function troubles(f: Facts, { mains }: Heard): Trouble[] {
 
 /** Parts that had answered and are gone. Without the telescope's computer nobody can tell of the others. */
 function gear(f: Facts): Trouble[] {
+  if (gone(f, "scope_node") && blind(f))
+    return [
+      {
+        id: "computer",
+        words: "The finder camera is gone",
+        part: "computer",
+        mark: down("Finder camera: not found"),
+        told: /finder camera/i,
+      },
+    ];
   if (gone(f, "scope_node"))
     return [
       {

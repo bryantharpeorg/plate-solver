@@ -69,6 +69,12 @@ export const homeless = (f: Facts) =>
   f.session != null && f.session.node?.connected !== true && f.session.node?.address == null;
 /** Nobody can say how anything on the telescope is while its computer says nothing. */
 export const silent = (f: Facts) => down(f, "scope_node") || homeless(f);
+/**
+ * The program that runs the telescope is on the computer this page comes from, so that computer is on. The program gives
+ * up and starts anew for as long as it finds no finder camera, and until then nothing on the telescope answers.
+ */
+export const blind = (f: Facts) =>
+  down(f, "scope_node") && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]):/.test(f.session?.node?.address ?? "");
 /** For so many seconds now, and not only while it wakes up or has its cable moved. Either clock may be put right meanwhile. */
 const since = (f: Facts, key: string, s: number) => Math.abs(f.now - (f.missed?.[key] ?? 0)) >= s;
 
@@ -223,6 +229,7 @@ function motors(f: Facts): string | null {
 
 const HANDS = {
   computer: "Is it switched on? It keeps trying.",
+  first: "Check its cable. Nothing else answers without it.",
   mount: "Check its power and its cable.",
   newMount: "Give it its 12 V first, then plug in the USB cable.",
   finder: "Check its cable.",
@@ -290,6 +297,8 @@ const DOORS = new Set(["scope_node", "mount", "finder_camera", "imaging_camera"]
 function sayComputer(f: Facts, r: Row): Said {
   const name = "Telescope computer";
   if (homeless(f)) return { name, state: "down", words: "No address yet" };
+  if (blind(f))
+    return { name, state: "down", words: "No finder camera", title: "Can't find the finder camera", help: HANDS.first };
   if (r.state === "down")
     return {
       name,
@@ -436,6 +445,7 @@ export const gearUp = (f: Facts) => {
 // ---------------------------------------------------------------- what stands at the head of each part's page
 
 const NOBODY = "Nobody can tell while the telescope's computer doesn't answer.";
+const NOT_YET = "Nobody can tell before the finder camera is found.";
 const ONE_CAUSE =
   "The mount doesn't answer and the camera isn't cold. Both hang on the same 12 V. Is the power station on?";
 
@@ -464,6 +474,7 @@ export const NO_STARS_S = 180;
 const LINES: Record<Part, (f: Facts) => string> = {
   computer(f) {
     if (homeless(f)) return "It has to be told where that is.";
+    if (blind(f)) return `It is on, but can't find the finder camera. ${HANDS.camera}`;
     if (down(f, "scope_node")) return `It doesn't answer. ${HANDS.computer}`;
     if (starved(f)) return "It gets too little power. Try another plug or cable.";
     const [on, left] = [runsOn(f), room(f)];
@@ -513,7 +524,11 @@ const LINES: Record<Part, (f: Facts) => string> = {
   },
 };
 /** How a part is, in one line, and what to do about it. */
-export const lineOf = (f: Facts, part: Part): string => (part !== "computer" && silent(f) ? NOBODY : LINES[part](f));
+export function lineOf(f: Facts, part: Part): string {
+  if (part === "computer" || !silent(f)) return LINES[part](f);
+  if (!blind(f)) return NOBODY;
+  return part === "finder" ? `Not found. ${HANDS.finder}` : NOT_YET;
+}
 
 // ---------------------------------------------------------------- moving the base, and the chat's address
 

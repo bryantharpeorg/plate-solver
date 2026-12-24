@@ -178,6 +178,37 @@ describe("the telescope's parts", () => {
     expect(lineOf(f, "mount")).toMatch(/^Nobody can tell/);
   });
 
+  it("wait for the finder camera where the telescope's own program is on the computer that this page comes from", () => {
+    const f = facts("siteSet", SILENT, (g) => void Object.assign(g.session!.node!, { connected: false }));
+    for (const address of ["127.0.0.1:50051", "localhost:50051", "[::1]:50051"]) {
+      f.session!.node!.address = address;
+      expect(startView(f, true)).toMatchObject({
+        title: "Can't find the finder camera",
+        line: "Check its cable. Nothing else answers without it.",
+      });
+    }
+    // Nothing can be begun without it, and nobody is told that the others are missing as well.
+    expect(startView(f, true).main).toBeUndefined();
+    expect(gear(f).map((g) => [g.name, g.state, g.words])).toEqual([
+      ["Telescope computer", "down", "No finder camera"],
+      ["Mount", "ahead", ""],
+      ["Finder camera", "ahead", ""],
+      ["Camera", "ahead", ""],
+    ]);
+    expect(lineOf(f, "computer")).toMatch(/^It is on, but can't find the finder camera\. Check its cable\./);
+    expect(lineOf(f, "finder")).toBe("Not found. Check its cable.");
+    expect(lineOf(f, "mount")).toBe("Nobody can tell before the finder camera is found.");
+    // It gets as long to wake as the others.
+    f.missed = { scope_node: f.now - 3 };
+    expect(startView(f, true).title).toBe("Starting up");
+    // On a computer of its own it may as well be switched off.
+    f.missed = {};
+    for (const address of ["192.168.1.20:50051", "127.example.org:50051", "localhost.example.org:50051"]) {
+      f.session!.node!.address = address;
+      expect(startView(f, true).title).toBe("Can't reach the telescope's computer");
+    }
+  });
+
   it("are looked for at an address, and that is asked for only while there is none", () => {
     const nowhere = facts("siteSet", (f) => void Object.assign(f.session!.node!, { connected: false, address: null }));
     row("scope_node", "down", "Not paired · pair it on Start")(nowhere);

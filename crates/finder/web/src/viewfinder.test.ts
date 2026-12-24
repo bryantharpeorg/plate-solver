@@ -603,6 +603,29 @@ describe("what the viewfinder says", () => {
     expect(said(watched(withPhoto(f, photo(f, 6, { state: "failed", requested_at: f.now - 3000 }))))[0]).toBe("On M42");
     const gone = facts((g) => (g.imaging!.state = "no_camera"));
     expect(said(watched(gone))).toEqual(SILENT);
+    const silent = (address: string) =>
+      facts((g) => {
+        g.imaging!.state = "no_link";
+        Object.assign(g.session!.node!, { connected: false, address });
+        const rows = g.status!.groups.flatMap((group) => group.rows);
+        Object.assign(
+          rows.find((r) => r.key === "scope_node")!,
+          { state: "down", words: "Not connected" },
+        );
+      });
+    expect(said(watched(silent("192.168.1.20:50051")))).toEqual([
+      "Telescope computer not answering",
+      "Is it switched on? It keeps trying.",
+      "Try again",
+      [],
+    ]);
+    // It is on where this page comes from it, and waits for the finder camera.
+    expect(said(watched(silent("127.0.0.1:50051")))).toEqual([
+      "Can't find the finder camera",
+      "Check its cable. Nothing else answers without it.",
+      "Try again",
+      [],
+    ]);
     // Before anybody has said where the telescope's computer is there is no cable to look after.
     const nowhere = facts((g) => {
       g.imaging!.state = "no_camera";

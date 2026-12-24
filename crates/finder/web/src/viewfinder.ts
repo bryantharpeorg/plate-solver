@@ -27,7 +27,7 @@ import {
   type Facts,
   type View,
 } from "./guide";
-import { gear, homeless } from "./gear";
+import { blind, gear, homeless } from "./gear";
 import { IN_IT, letGo, movedOff, overhead, pushed } from "./pushed";
 import { overFor } from "./plan";
 import { nameOf } from "./several";
@@ -551,8 +551,9 @@ function mute(v: Viewed): View {
       more: [],
     };
   const down = gear(v).find((g) => g.state === "down" && (g.key === "scope_node" || g.key === "indi"));
+  const title = down != null ? `${down.name} not answering` : "The camera is silent";
   return {
-    title: down != null ? `${down.name} not answering` : "The camera is silent",
+    title: (blind(v) && down?.title) || title,
     line: down?.help ?? "Check its USB cable and its 12 V.",
     tone: "warn",
     main: { ...LOOK, label: "Try again" },

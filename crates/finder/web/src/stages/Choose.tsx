@@ -59,6 +59,9 @@ import { nightSlots } from "./Night";
 // ---------------------------------------------------------------- what is up
 
 const FRAME = "finder.frame";
+/** Older pages kept the name of a picture there. */
+const isFrame = (kept: unknown): kept is [number, number] =>
+  Array.isArray(kept) && kept.length === 2 && kept.every((side) => Number.isFinite(side) && side > 0);
 /**
  * The camera's frame in arcminutes: measured by its first solved photo, and remembered for while it is off. A camera
  * that is on and has none yet is another one, or looks through something else now.
@@ -70,7 +73,10 @@ export function frameOf(n: Night): [number, number] | null {
   try {
     if (frame != null) localStorage.setItem(FRAME, JSON.stringify(frame));
     else if (state === "ready") localStorage.removeItem(FRAME);
-    else return JSON.parse(localStorage.getItem(FRAME) ?? "null") as [number, number] | null;
+    else {
+      const kept: unknown = JSON.parse(localStorage.getItem(FRAME) ?? "null");
+      return isFrame(kept) ? kept : null;
+    }
   } catch {
     // Known for as long as the console says it.
   }
