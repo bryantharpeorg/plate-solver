@@ -5,8 +5,13 @@ import type { Alike, Before, Side } from "./darks";
 import type { Was } from "./recording";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
+import { UNHEARD, type Heard } from "./trouble";
 
 export type Filter = "All" | "Nebulae" | "Galaxies" | "Clusters";
+
+/** What can lie over the page: what is behind the dots, the telescope's parts, and what is opened from there. */
+export type Lying =
+  "menu" | "computer" | "mount" | "finder" | "camera" | "address" | "place" | "photo" | "recording" | "picture";
 
 export interface Ui {
   /** The target on show in the list, or null for tonight's best. */
@@ -15,18 +20,22 @@ export interface Ui {
   /** What is typed in the search box, or null while it is shut. */
   query: string | null;
   found: Tonight[] | null;
+  /** The telescope's computer did not answer the search that is typed. */
+  unanswered: boolean;
   /** How long to photograph: seconds, null for as long as it is up, undefined until chosen. */
   seconds: number | null | undefined;
   /** The star tapped to line up on, in the finder camera's own pixels. */
   tapped: { frame: number; x: number; y: number } | null;
-  /** Where the telescope stands, as typed. */
-  site: { lat: string; lon: string };
+  /** Where the telescope stands, as typed, and how low it goes there: null for as low as it did. */
+  site: { lat: string; lon: string; low: number | null };
+  /** Where the telescope's computer is, and the code it asks for, as typed. */
+  home: { address: string; code: string };
   /** The arrows move a big step instead of a small one. */
   big: boolean;
   /** The list has been scrolled, so the sheet has come up to give it room. */
   raised: boolean;
-  /** What lies over the page. */
-  over: "menu" | "camera" | "place" | "recording" | "picture" | null;
+  /** What lies over the page: what was opened first, what was opened from there, and so on. The last is on top. */
+  over: readonly Lying[];
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
@@ -52,6 +61,8 @@ export interface Ui {
   recordingWas: Was | null;
   before: Before | null;
   alike: Alike | null;
+  /** What spoke up by itself and was heard. */
+  heard: Heard;
 }
 
 /** What is still to be known after this phone has dropped the page, and what it is called there. */
@@ -63,6 +74,7 @@ const KEPT = {
   recordingWas: "finder.recording.on",
   before: "finder.before",
   alike: "finder.alike",
+  heard: "finder.said",
 } as const;
 function kept<K extends keyof typeof KEPT>(part: K, otherwise: Ui[K]): Ui[K] {
   try {
@@ -77,12 +89,14 @@ let ui: Ui = {
   filter: "All",
   query: null,
   found: null,
+  unanswered: false,
   seconds: undefined,
   tapped: null,
-  site: { lat: "", lon: "" },
+  site: { lat: "", lon: "", low: null },
+  home: { address: "", code: "" },
   big: false,
   raised: false,
-  over: null,
+  over: [],
   keep: kept("keep", true),
   several: null,
   mosaic: null,
@@ -95,6 +109,7 @@ let ui: Ui = {
   recordingWas: kept("recordingWas", null),
   before: kept("before", null),
   alike: kept("alike", null),
+  heard: kept("heard", UNHEARD),
 };
 const watchers = new Set<() => void>();
 
@@ -119,3 +134,10 @@ export function setUi(change: Partial<Ui>) {
       }
   for (const watcher of watchers) watcher();
 }
+
+/** Open something over the page, or over what lies there already. */
+export const open = (what: Lying) => setUi({ over: [...ui.over, what] });
+/** One level back. */
+export const back = () => setUi({ over: ui.over.slice(0, -1) });
+/** All the way back, to the night. */
+export const close = () => setUi({ over: [] });

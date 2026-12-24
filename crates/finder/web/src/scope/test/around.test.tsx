@@ -278,6 +278,72 @@ describe("the search", () => {
   });
 });
 
+describe("what is typed into the search", () => {
+  const type = (words: string) =>
+    act(async () => void fireEvent.change(screen.getByRole("searchbox"), { target: { value: words } }));
+
+  it("can be a name, a planet or a place in the sky, and it says so before anything is typed", async () => {
+    await open(night("focused", moved));
+    await tap("Search");
+    expect(screen.getByText(/^Planets work too, and places in the sky/)).toBeTruthy();
+    await type("m81");
+    expect(screen.queryByText(/^Planets work too/)).toBeNull();
+  });
+
+  it("is asked for again when the telescope's computer did not answer", async () => {
+    const at = await open(night("focused", moved));
+    await tap("Search");
+    at.down = true;
+    await type("sh2-101");
+    await waitFor(() => expect(screen.getByText("No answer from the telescope. Trying again.")).toBeTruthy());
+    at.down = false;
+    await waitFor(() => expect(screen.getAllByText(/^Nothing by that name/).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/^No answer/)).toBeNull();
+  });
+});
+
+describe("a setting with a number", () => {
+  const sheet = async () => {
+    const at = await open(night("focused", moved));
+    await press(row(/^Orion Nebula/));
+    await tap("Choose M42");
+    await tap(/^Each photo/);
+    return at;
+  };
+  const type = async (name: string, words: string, key: string) => {
+    const field = screen.getByRole("textbox", { name });
+    await act(async () => void fireEvent.change(field, { target: { value: words } }));
+    await act(async () => void fireEvent.keyDown(field, { key }));
+    if (key === "Enter") await act(async () => void fireEvent.blur(field));
+  };
+  const set = (at: { told: string[] }) => at.told.filter((t) => t.startsWith("PUT /api/imaging/settings"));
+
+  it("can be typed, and is no more than the camera can do", async () => {
+    const at = await sheet();
+    await tap(/^Gain: 120/);
+    await type("Gain", "252", "Enter");
+    await waitFor(() => expect(set(at)).toEqual(['PUT /api/imaging/settings {"gain":252}']));
+    await tap(/^Gain: 120/);
+    await type("Gain", "900", "Enter");
+    await waitFor(() => expect(set(at).at(-1)).toBe('PUT /api/imaging/settings {"gain":300}'));
+    await tap(/^Seconds for each photo/);
+    await type("Seconds for each photo", "0,5 s", "Enter");
+    await waitFor(() => expect(set(at).at(-1)).toBe('PUT /api/imaging/settings {"exposure_ms":500}'));
+    await tap("Done");
+  });
+
+  it("stays as it was when the typing is given up, and so does the sheet", async () => {
+    const at = await sheet();
+    await tap(/^Gain: 120/);
+    await type("Gain", "252", "Escape");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await tap(/^Gain: 120/);
+    await type("Gain", "no idea", "Enter");
+    expect(set(at)).toEqual([]);
+  });
+});
+
 describe("the last step", () => {
   const last = () => button("Shoot") as HTMLButtonElement;
 

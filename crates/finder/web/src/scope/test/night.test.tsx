@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanRequestItem } from "../../api";
-import { button, fresh, headline, later, night, open, press, tap, type Body } from "./page";
+import { button, fresh, headline, later, more, night, open, press, tap, type Body } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -159,7 +159,7 @@ describe("a night of several targets", () => {
     await tap("Plan 1 target");
     await waitFor(() => expect(kept.plan).not.toBeNull());
     // As if it had been made in the chat: each target with a word of its own on that.
-    await tap(/^Each photo/);
+    await more(/^Camera/);
     const every = within(screen.getByRole("group", { name: "Keep every photo" }));
     expect(every.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("true");
     await press(every.getByRole("button", { name: "No" }));

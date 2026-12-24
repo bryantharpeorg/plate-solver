@@ -1,6 +1,6 @@
 // The whole page against recorded answers from the console: a stand-in for the console, and a
 // few words for what a person sees and presses.
-import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import recorded from "./nights.json";
 
@@ -19,9 +19,28 @@ export interface Recorded {
 
 export const night = (name: Name, edit?: (n: Recorded) => void): Recorded => {
   const n = structuredClone(recorded[name]) as unknown as Recorded;
+  // They were recorded with a drawn sky, and stand for nights under a real one.
+  n.setup["simulated"] = false;
+  const { time } = n.session;
   edit?.(n);
+  // Whatever hour a test makes of it, the finder camera has matched its stars a moment before.
+  const seen = n.session["pointing"] as { time: number } | null | undefined;
+  if (seen != null) seen.time += n.session.time - time;
   return n;
 };
+
+/** The console says this of one of the telescope's parts. Without words that part has never been seen. */
+export function part(n: Recorded, key: string, state: "up" | "look" | "down", words?: string) {
+  const { groups } = n.status as { groups: { rows: Body[] }[] };
+  for (const g of groups) g.rows = g.rows.filter((r) => r["key"] !== key);
+  if (words != null) groups[0]!.rows.push({ key, name: key, state, words });
+  const steps = n.setup["steps"] as Body[];
+  if (words == null)
+    Object.assign(
+      steps.find((s) => s["id"] === "equipment")!,
+      { state: "not_done", missing: [key] },
+    );
+}
 
 /** A console that answers from a recorded night, keeps what it is told, and can say no. */
 export function serve(first: Recorded) {
@@ -97,6 +116,24 @@ export async function press(it: HTMLElement) {
 }
 /** A press that comes before anyone can have read what it is on. */
 export const poke = (it: HTMLElement) => act(async () => void fireEvent.click(it));
+/** Behind the dots, and on through these rows. */
+export async function more(...rows: (string | RegExp)[]) {
+  await tap(/^More(\.|$)/);
+  for (const name of rows) await press(within(screen.getByRole("dialog")).getByRole("button", { name }));
+}
+/** So many seconds later by the console's clock, with what has changed there meanwhile, once the page has been told. */
+export async function passes(at: { now: Recorded }, seconds: number, change?: (n: Recorded) => void) {
+  const { session } = at.now;
+  session.time += seconds;
+  const seen = session["pointing"] as { time: number } | null | undefined;
+  if (seen != null) seen.time += seconds;
+  change?.(at.now);
+  const { refresh, getNight } = await import("../console");
+  await act(async () => refresh());
+  await waitFor(() => expect(getNight().now).toBe(at.now.session.time));
+  // The other answers come in at about the same time.
+  await later(20);
+}
 /** Let that many milliseconds go by. */
 export const later = (ms: number) => act(async () => void (await new Promise((then) => setTimeout(then, ms))));
 
@@ -126,6 +163,10 @@ export function fresh() {
     vi.stubGlobal("fetch", async () => new Response('{"stopped":true,"acknowledged":true}'));
     await act(halt);
     vi.unstubAllGlobals();
+    // What still lay over the page goes with it, and the browser takes its time over the steps back from there.
+    cleanup();
+    const lid = () => (history.state as { lid?: number } | null)?.lid;
+    for (let i = 0; lid() != null && i < 50; i += 1) await new Promise((then) => setTimeout(then, 10));
     history.replaceState(null, "", "/");
   });
 }

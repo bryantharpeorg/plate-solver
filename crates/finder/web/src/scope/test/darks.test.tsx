@@ -8,6 +8,7 @@ import {
   fresh,
   headline,
   later,
+  more,
   night,
   open,
   poke,
@@ -165,8 +166,7 @@ describe("taking darks", () => {
         Object.assign(n.imaging["status"] as Body, { temp_c: 20, set_temp_c: null });
       },
     });
-    await tap("More");
-    await tap(/^Darks and flats/);
+    await more(/^Camera/, /^Darks and flats/);
     expect(here()).toBe("Darks");
     expect(headline()).toBe("No darks for 1 s photos");
     expect(offered()).toEqual(["Take them warm", "Cool to −10 °C"]);
@@ -301,8 +301,7 @@ describe("taking darks", () => {
     await waitFor(() => expect(headline()).toBe("The darks came to nothing"));
     await tap("Focus");
     expect(away()).toBeNull();
-    await tap("More");
-    await tap(/^Darks and flats/);
+    await more(/^Camera/, /^Darks and flats/);
     expect(headline()).toBe("No darks for 1 s photos");
     // The same again is news again.
     await tap("Take darks");
@@ -397,8 +396,7 @@ describe("giving darks up", () => {
     await tap("Focus again");
     await tap("Focus the camera");
     await waitFor(() => expect(orders().at(-1)).toMatch(/^DELETE/));
-    await tap("More");
-    await tap(/^Stop the telescope/);
+    await more(/^Stop the telescope/);
     await step({ state: "stopped" });
     await later(250);
     expect(orders().at(-1)).toMatch(/^DELETE/);
@@ -620,8 +618,7 @@ describe("darks and flats there are", () => {
     };
     await tap("Focus again");
     await waitFor(() => expect(at.told.at(-1)).toMatch(/^POST \/api\/imaging\/focus/));
-    await tap("More");
-    await tap(/^Darks and flats/);
+    await more(/^Camera/, /^Darks and flats/);
     expect(headline()).toBe("Darks from Sunday");
   });
 
@@ -665,8 +662,8 @@ describe("darks and flats there are", () => {
     await waitFor(() => expect(line()).toBe("For 2 s photos at gain 120 and −10 °C."));
     await tap("Take new darks");
     await step({ state: "frames", taken: 1 });
-    await tap("More");
-    expect(screen.queryByRole("button", { name: /^Camera/ })).toBeNull();
+    await more(/^Camera/);
+    expect((button(/^Each photo/) as HTMLButtonElement).disabled).toBe(true);
     expect(button(/^Darks and flats/)).toBeTruthy();
   });
 });
@@ -699,8 +696,7 @@ describe("where darks belong in a night", () => {
     const { at, step } = await begin();
     await tap("Focus");
     expect(screen.getByText("The camera's last photo")).toBeTruthy();
-    await tap("More");
-    await tap(/^Darks and flats/);
+    await more(/^Camera/, /^Darks and flats/);
     await tap("Take darks");
     const frame = at.now.imaging["frame"] as Body & { id: number };
     at.now.imaging["frame"] = {
@@ -737,8 +733,7 @@ describe("where darks belong in a night", () => {
     await waitFor(() => expect(here()).toBe("Shoot"));
     expect(away()).toBeNull();
     // Whoever looks at them all the same is not sent to cover the telescope.
-    await tap("More");
-    await tap(/^Darks and flats/);
+    await more(/^Camera/, /^Darks and flats/);
     expect(headline()).toBe("The flats need their darks");
     expect(offered()).toEqual([]);
     expect(screen.queryByRole("button", { name: /^Each photo/ })).toBeNull();
@@ -788,7 +783,7 @@ describe("where darks belong in a night", () => {
   it("have no place on an eyepiece night", async () => {
     await begin({ edit: (n) => void Object.assign(n.session, { session_kind: "visual" }) });
     await waitFor(() => expect(here()).not.toBe("Darks"));
-    await tap("More");
-    expect(screen.queryByRole("button", { name: /^Darks and flats/ })).toBeNull();
+    await more();
+    expect(screen.queryByRole("button", { name: /^Camera/ })).toBeNull();
   });
 });

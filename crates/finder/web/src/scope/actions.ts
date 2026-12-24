@@ -7,6 +7,7 @@ import {
   deleteImagingFocus,
   deleteImagingRun,
   deleteImagingStack,
+  deleteOverride,
   getCalibration,
   getImagingPlan,
   planActive,
@@ -24,13 +25,16 @@ import {
   postNudge,
   postRecord,
   postRecordRaw,
+  postSetupReset,
   postSetupStep,
   postStop,
   postTrack,
   putImagingPlan,
   putImagingPlanRestAtEnd,
   putImagingSettings,
+  putImagingWholeSensor,
   putSetupKind,
+  resetModel,
   setAim,
   type CalibrationSet,
   type ImagingCalibration,
@@ -54,11 +58,13 @@ import {
   keepFocus,
   lastChange,
   type Night,
+  noteOptics,
   planOf,
   setNight,
 } from "./console";
 import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
 import { rememberDone } from "./finished";
+import { byHand } from "./gear";
 import {
   atWork,
   engaged,
@@ -71,6 +77,7 @@ import {
   planning,
   running,
   short,
+  step,
   stackOf,
   taking,
   uncovered,
@@ -80,8 +87,9 @@ import { finished } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { FULL_SIZE } from "./recording";
 import { listOf, loss, unfinished, type Wanted } from "./several";
-import { getUi, setUi } from "./ui";
-import { count, sentence, whenKept } from "./words";
+import { leftOn } from "./trouble";
+import { close, getUi, setUi } from "./ui";
+import { clock, count, sentence, whenKept } from "./words";
 
 /** A question that has to be answered before something is lost or the tube swings. */
 export interface Question {
@@ -261,11 +269,123 @@ export function chooseKind(kind: SessionKind, stop = false): Promise<unknown> | 
   });
 }
 
-export const saveSite = (lat: number, lon: number) =>
-  run("site", async () => void (await putSession({ site: { lat_deg: lat, lon_deg: lon } })));
+/** `low`: how low the telescope goes there, where that is another height than before. */
+export const saveSite = (lat: number, lon: number, low: number | null = null) =>
+  run(
+    "site",
+    async () =>
+      void (await putSession({ site: { lat_deg: lat, lon_deg: lon }, ...(low != null && { min_alt_deg: low }) })),
+  );
 
 export const setCamera = (edit: ImagingSettingsEdit) =>
   run("camera", async () => void (await change(() => putImagingSettings(edit), imaging)));
+
+// ---------------------------------------------------------------- the telescope's parts
+
+/** Where its computer is, and the code that one asks for. Without another code it keeps the one it was given before. */
+export const saveHome = (address: string, code: string) =>
+  run("address", async () => void (await putSession({ node: { address, ...(code !== "" && { token: code }) } })));
+
+/** How long the finder camera may take to match its stars again. */
+const AGAIN_MS = 10_000;
+
+/**
+ * Forget how the base stands and where the telescope pointed. The console learns both anew from the next stars it
+ * matches. But after a move down or to the left it takes none of them, unless it knows how much slack the gears have,
+ * and would then go nowhere for the rest of the night. So each motor makes a small step up and to the right first, and
+ * where one of them is refused nothing is forgotten.
+ */
+async function startOver() {
+  const order = orders();
+  const { track } = getNight().session ?? {};
+  if (track != null && track.state !== "off") await change(() => postTrack(false), session);
+  for (const way of ["up", "right"] as const) await order(() => postNudge(way, "coarse", "mount"));
+  await change(
+    () => resetModel("night"),
+    () => ({ session: { ...getNight().session!, model: undefined }, slips: { n: 0, on: true } }),
+  );
+  set({ note: "It is finding itself again." });
+  for (const until = performance.now() + AGAIN_MS; performance.now() < until; await nap(250))
+    if (getNight().session?.model != null) return;
+  refuse("It can't see the stars. It finds itself again as soon as it does");
+}
+const nap = (ms: number) => new Promise((then) => setTimeout(then, ms));
+
+/** Tonight's focus counts no more, and nor do the flats of before. */
+const changed = (stop: boolean): Promise<unknown> =>
+  run("optics.changed", async () => {
+    try {
+      await change(
+        () => postSetupReset("optics", stop),
+        (setup) => ({ setup }),
+      );
+    } catch (error) {
+      if (stop || !(error instanceof ApiError) || !/with stop true/.test(error.message)) throw error;
+      return ask({
+        title: "The camera is busy",
+        line: "What it is doing has to end first.",
+        yes: "End it and start over",
+        no: "Leave it",
+        go: () => changed(true),
+      });
+    }
+    // The console goes on taking a focus that was skipped for skipped.
+    if (step(getNight(), "imaging_focus")?.state === "skipped")
+      await change(
+        () => postSetupStep("imaging_focus", "unskip"),
+        (setup) => ({ setup }),
+      );
+    noteOptics();
+    close();
+    visit("focus");
+  });
+
+/** Something in the way of the light is another one now, or sits elsewhere. The console can't tell, and it can't be undone. */
+export const changedOptics = () =>
+  ask({
+    title: "Focus again from the start?",
+    line: "Tonight's focus no longer counts. Darks stay. Flats only fit the optics they were taken with: take new ones.",
+    yes: "Start over",
+    no: "No",
+    go: () => (engaged(getNight()) ? guarded("Start over", () => void changed(true)) : changed(false)),
+  });
+
+export const wholeSensor = () =>
+  ask({
+    title: "Use the whole sensor?",
+    line: "Darks and flats taken with only a part of it no longer fit.",
+    yes: "Use all of it",
+    no: "Leave it",
+    go: () => run("camera", async () => void (await change(putImagingWholeSensor, imaging))),
+  });
+export const fullPhotos = () =>
+  ask({
+    title: "Photos at full size?",
+    line: "Darks and flats taken at the size they have now no longer fit.",
+    yes: "Full size",
+    no: "Leave it",
+    go: () => setCamera({ binning: 1 }),
+  });
+
+/** A list that was left on waits for its first target, on a night with an eyepiece. */
+export function endLeftOn() {
+  const at = leftOn(getNight())?.at;
+  if (at === undefined) return;
+  ask({
+    title: "End tonight's list?",
+    line: `${at != null ? `At ${clock(at)} it` : "It"} would move and photograph by itself.`,
+    yes: "End it",
+    no: "Leave it",
+    go: () =>
+      run("list.end", async () => {
+        await change(
+          () => postImagingPlanStop(false),
+          (plan) => ({ plan: planOf(plan) }),
+        );
+      }),
+    open: (n) => leftOn(n) != null,
+  });
+}
 
 /** Keep what the finder camera sees from now on, or no more of it. */
 export const record = (on: boolean) => run("record", async () => void (await change(() => postRecord(on), session)));
@@ -1158,6 +1278,25 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     if (now != null) await change(() => putImagingSettings({ cooler_on: true, set_temp_c: Math.round(now) }), imaging);
   },
   "camera.warm": async () => void (await change(() => putImagingSettings({ cooler_on: false }), imaging)),
+
+  "optics.changed": changedOptics,
+  "finder.auto": async () => {
+    for (const { setting } of byHand(getNight())) await change(() => deleteOverride(setting));
+  },
+  "mount.byhand": async () => {
+    await change(
+      () => postSetupStep("equipment", "push_to_only"),
+      (setup) => ({ setup }),
+    );
+  },
+  "mount.moved": () =>
+    ask({
+      title: "Was the base moved or levelled?",
+      line: "It forgets where it was pointing and finds itself again in a few seconds. Pushing the tube is no reason.",
+      yes: "Start over",
+      no: "No",
+      go: () => run("mount.moved", startOver),
+    }),
 };
 
 export const act = (deed: Deed) => run(deed, async () => void (await DEEDS[deed]()));

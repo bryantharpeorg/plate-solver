@@ -6,15 +6,16 @@ import {
   fresh,
   headline,
   later,
+  more,
   night,
   open,
+  poke,
   press,
   stop,
   stoppedOnTheWay,
   tap,
   type Body,
   type Name,
-  poke,
 } from "./test/page";
 
 fresh();
@@ -300,15 +301,15 @@ describe("the arrows", () => {
 
   it("make five steps in a row at most, and none once Stop is pressed", async () => {
     const at = await open(night("there"));
-    at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
+    // The mount takes the first one only after a while, so that all twelve are there before it is made.
+    for (let i = 0; i < 4; i += 1) at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
     for (let i = 0; i < 12; i += 1) await poke(button("Move up"));
-    await waitFor(() => expect(button("Move up").dataset["on"]).toBeUndefined(), { timeout: 2000 });
-    expect(at.told).toHaveLength(6);
+    await waitFor(() => expect(button("Move up").dataset["on"]).toBeUndefined(), { timeout: 4000 });
+    expect(at.told).toHaveLength(4 + 5);
     at.told.length = 0;
     for (let i = 0; i < 9; i += 1) at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
     for (let i = 0; i < 3; i += 1) await poke(button("Move up"));
-    await tap("More");
-    await press(within(screen.getByRole("dialog")).getByRole("button", { name: /^Stop the telescope/ }));
+    await more(/^Stop the telescope/);
     const asked = at.told.length;
     await later(900);
     expect(at.told).toHaveLength(asked);
@@ -352,7 +353,7 @@ describe("what lies over the page", () => {
     await open(night("focused"));
     await tap("Choose M42");
     await tap(/^Each photo/);
-    expect(screen.getByRole("dialog", { name: "Camera" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Each photo" })).toBeTruthy();
     await back();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button("Photograph M42")).toBeTruthy();
@@ -385,8 +386,7 @@ describe("what lies over the page", () => {
         n.session["site"] = { lat_deg: 40.1234, lon_deg: 75.5 };
       }),
     );
-    await tap("More");
-    await tap(/^Place 40\.1 N, 75\.5 E$/);
+    await more(/^Mount/, /^Place 40\.1 N, 75\.5 E$/);
     const sheet = within(screen.getByRole("dialog", { name: "Place" }));
     const [lat, lon] = sheet.getAllByRole<HTMLInputElement>("textbox");
     expect([lat!.value, lon!.value]).toEqual(["40.1234 N", "75.5 E"]);
@@ -396,14 +396,13 @@ describe("what lies over the page", () => {
     expect(sheet.getByRole("alert").textContent).toBe("The disk is full.");
     await press(sheet.getByRole("button", { name: "Save this place" }));
     expect(at.told.at(-1)).toBe('PUT /api/session {"site":{"lat_deg":40.1234,"lon_deg":-75.5}}');
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Mount" })).toBeTruthy();
   });
 
   it("leads on to another step, and back from there to where it was opened", async () => {
     await open(night("there", (n) => ((n.setup.steps as Body[]).find((s) => s.id === "line_up")!.state = "skipped")));
     const was = headline();
-    await tap("More");
-    await press(within(screen.getByRole("dialog")).getByRole("button", { name: /^Line up the eyepiece/ }));
+    await more(/^Finder camera/, /^Line up the eyepiece/);
     await settled();
     expect(headline()).not.toBe(was);
     await back();

@@ -8,7 +8,7 @@ import { act, halt, setsOff, useDoing } from "../actions";
 import type { Stop, View } from "../guide";
 import { visit } from "../place";
 import { cut, flat, type Box, type Height } from "./edge";
-import { Dots } from "./icons";
+import { Dots, Mark } from "./icons";
 
 export interface Slots {
   /** What the picture is of; when it changes the old one fades into the new. */
@@ -33,6 +33,8 @@ export interface Slots {
   onMain?: () => void;
   /** The sheet has come up over most of the picture, for a long list. */
   raised?: boolean;
+  /** Only the picture is shown. What lies over the page has the words. */
+  mute?: boolean;
 }
 
 /** How long a press may still be meant for the button that was there before: Stop, or the first of a double tap. */
@@ -110,6 +112,7 @@ export function Frame({
   here,
   clock,
   onMore,
+  mark,
   banner,
   covered,
 }: {
@@ -118,6 +121,8 @@ export function Frame({
   here: Stop["id"];
   clock: string;
   onMore: () => void;
+  /** Something about the telescope still is not as it should be: how bad it is, and what it is for somebody who cannot see it. */
+  mark?: { state: "down" | "look"; words: string } | null;
   banner?: ReactNode;
   /** Something lies over the page and has the keyboard to itself. */
   covered?: boolean;
@@ -150,6 +155,7 @@ export function Frame({
       data-tone={view.tone}
       data-loud={loud || undefined}
       data-raised={slots.raised || undefined}
+      data-mute={slots.mute || undefined}
       inert={covered}
     >
       <section className="window" ref={ref} aria-label="What the telescope sees">
@@ -176,7 +182,8 @@ export function Frame({
           ))}
         </ol>
         <span className="clock">{clock}</span>
-        <button className="dots" aria-label="More" onClick={onMore}>
+        <button className="dots" aria-label={mark != null ? `More. ${mark.words}` : "More"} onClick={onMore}>
+          {mark != null && <Mark state={mark.state} />}
           <Dots />
         </button>
       </nav>

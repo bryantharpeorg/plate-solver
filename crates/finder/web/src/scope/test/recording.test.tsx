@@ -1,4 +1,4 @@
-// Keeping what the finder camera sees: switched on in the menu, and told of where it matters.
+// Keeping what the finder camera sees: switched on where that camera is, and told of where it matters.
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveReport, SessionRecording } from "../../api";
@@ -8,6 +8,7 @@ import {
   fresh,
   headline,
   later,
+  more,
   night,
   open,
   poke,
@@ -24,10 +25,7 @@ beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
 const FOLDER = "2026-12-23T02-12-00Z";
 const failed = { on: false, ended_reason: "write_failed" } as const;
 const sheet = () => within(screen.getByRole("dialog"));
-const menu = async (row: RegExp) => {
-  await tap("More");
-  await tap(row);
-};
+const FINDER = /^Finder camera/;
 const orders = (at: { told: string[] }) => at.told.filter((t) => t.includes("/api/record"));
 
 /** A console that keeps what it is told to, at eight in the evening, or later when a recording is there `already`. */
@@ -65,9 +63,9 @@ async function evening(already?: Partial<SessionRecording>, edit?: (n: Recorded)
 }
 
 describe("recording what the finder sees", () => {
-  it("is switched on in the menu, and off again, and says where it is", async () => {
+  it("is switched on where the finder camera is, and off again, and says where it is", async () => {
     const at = await evening();
-    await menu(/^Recording What the finder sees/);
+    await more(FINDER, /^Record What it sees/);
     expect(sheet().getByText(/^It keeps what the finder camera sees/)).toBeTruthy();
     // There is nothing to keep them with yet.
     expect(sheet().queryByText("Full-size pictures")).toBeNull();
@@ -84,7 +82,7 @@ describe("recording what the finder sees", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("says so in the menu and over the live picture for as long as it is on", async () => {
+  it("says so behind the dots and over the live picture for as long as it is on", async () => {
     await evening({});
     const page = await import("../console");
     const { time } = page.getNight().session!;
@@ -92,7 +90,7 @@ describe("recording what the finder sees", () => {
       page.take({ time, preview_seq: 4, stars: 40, report: { detected: [] } } as unknown as LiveReport),
     );
     expect(screen.getByText(/^Recording the finder/)).toBeTruthy();
-    await menu(/^Recording On since /);
+    await more(/^Finder camera Recording$/, /^Record On since /);
     await tap("Off");
     expect(sheet().getByText(`recordings/${FOLDER}`)).toBeTruthy();
     await tap("Done");
@@ -102,7 +100,7 @@ describe("recording what the finder sees", () => {
 
   it("keeps three pictures in full size, once and not while they come", async () => {
     const at = await evening({});
-    await menu(/^Recording/);
+    await more(FINDER, /^Record/);
     await tap("Keep 3");
     expect((button("0 of 3") as HTMLButtonElement).disabled).toBe(true);
     expect(orders(at)).toEqual(['POST /api/record/raw {"frames":3}']);
@@ -110,14 +108,14 @@ describe("recording what the finder sees", () => {
 
   it("offers none while the telescope follows the sky, and says why", async () => {
     await evening({}, (n) => void (n.session["track"] = { wanted: true, state: "tracking" }));
-    await menu(/^Recording/);
+    await more(FINDER, /^Record/);
     expect((button("Keep 3") as HTMLButtonElement).disabled).toBe(true);
     expect(sheet().getByText(/has to stand still/)).toBeTruthy();
   });
 
   it("takes no second order before the first is answered", async () => {
     const at = await evening({});
-    await menu(/^Recording/);
+    await more(FINDER, /^Record/);
     at.down = "silent";
     await poke(button("Off"));
     for (const name of ["Off", "On", "Keep 3"]) expect((button(name) as HTMLButtonElement).disabled).toBe(true);
@@ -132,8 +130,8 @@ describe("recording what the finder sees", () => {
     // Nor after this phone has dropped the page.
     cleanup();
     await evening(failed);
-    await tap("More");
-    expect(button(/^Recording Ended by itself/)).toBeTruthy();
+    await more(FINDER);
+    expect(button(/^Record Ended by itself/)).toBeTruthy();
     expect(screen.queryByText("The recording has stopped")).toBeNull();
     // The next one is news again.
     cleanup();
@@ -143,7 +141,7 @@ describe("recording what the finder sees", () => {
 
   it("says when it will be full once it has seen how fast it fills", async () => {
     const at = await evening({ frames: 600 });
-    await menu(/^Recording On since/);
+    await more(FINDER, /^Record On since/);
     expect(sheet().getByText(/It ends by itself when it is full\.$/)).toBeTruthy();
     // Each time it asks, ten seconds have gone by and ten more have come.
     at.answer["/api/session"] = () => {
@@ -165,12 +163,12 @@ describe("recording what the finder sees", () => {
     expect(sheet().getByText(`recordings/${FOLDER}`)).toBeTruthy();
     await tap("Done");
     expect(screen.queryByText("The recording has stopped")).toBeNull();
-    await tap("More");
-    expect(button(/^Recording/).textContent).toContain("No longer on");
+    await more(FINDER);
+    expect(button(/^Record/).textContent).toContain("No longer on");
     // One that somebody had ended before that is no news.
     cleanup();
     await evening({ folder: "2026-12-23T04-00-00Z" });
-    await menu(/^Recording/);
+    await more(FINDER, /^Record/);
     await tap("Off");
     cleanup();
     await evening();
@@ -254,7 +252,7 @@ describe("recording what the finder sees", () => {
   it("says why it cannot be begun", async () => {
     const at = await evening();
     at.refuse.push(["/api/record", 500, "cannot make the recording folder: No space left on device (os error 28)"]);
-    await menu(/^Recording/);
+    await more(FINDER, /^Record/);
     await tap("On");
     expect(sheet().getByRole("alert").textContent).toBe("It can't be saved. Check that the disk has room.");
     expect(button("Off").getAttribute("aria-pressed")).toBe("true");
@@ -262,8 +260,8 @@ describe("recording what the finder sees", () => {
 
   it("is not there without a finder camera to keep anything of", async () => {
     await evening(undefined, (n) => void (n.session["node"] = null));
-    await tap("More");
-    expect(screen.queryByRole("button", { name: /^Recording/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /^All the controls/ })).toBeTruthy();
+    await more(FINDER);
+    expect(screen.queryByRole("button", { name: /^Record/ })).toBeNull();
+    expect(button(/^Focus it/)).toBeTruthy();
   });
 });

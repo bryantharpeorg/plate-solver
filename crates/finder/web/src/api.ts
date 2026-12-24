@@ -121,12 +121,18 @@ export async function postSetupStep(
     : null;
 }
 
-/** A setup reset answers the view under setup, or null; a refusal throws its error. */
-export async function postSetupReset(what: "setup" | "aim_point" | "optics"): Promise<SetupView | null> {
+/**
+ * A setup reset answers the view under setup, or null; a refusal throws its error. One of the optics is refused while
+ * something has the camera, unless it is to be stopped first.
+ */
+export async function postSetupReset(
+  what: "setup" | "aim_point" | "optics",
+  stop?: boolean,
+): Promise<SetupView | null> {
   const response = await fetch("/api/setup/reset", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ what }),
+    body: JSON.stringify({ what, ...(stop ? { stop: true } : {}) }),
   });
   const body = (await response.json().catch(() => null)) as { setup?: unknown; error?: string } | null;
   if (response.status !== 200) throw new ApiError(body?.error || `${response.status} ${response.statusText}`);
@@ -713,7 +719,7 @@ export interface PlanAlert {
 
 export interface PlanView {
   state: PlanState;
-  /** Who started it; the page does not read it. */
+  /** Who started it. */
   by: "page" | "mcp" | null;
   items: PlanItem[];
   /** Absent when the list holds no mosaic. */
@@ -1280,6 +1286,10 @@ export interface McpStatus {
   local_only: boolean;
   urls: string[];
   allowed_hosts: string[];
+}
+
+export async function getMcp(): Promise<McpStatus> {
+  return json(await fetch("/api/mcp"));
 }
 
 export interface MountSky {

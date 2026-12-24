@@ -30,6 +30,7 @@ import { stretch } from "../parts/hill";
 import { Panels } from "../parts/Panels";
 import { Pick, Step } from "../parts/Pick";
 import { skyline, SkylineMarks, type Piece } from "../parts/skyline";
+import { EachPhoto } from "../parts/Lengths";
 import { visit } from "../place";
 import {
   asking,
@@ -54,7 +55,7 @@ import {
 import { tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { count, span } from "../words";
-import { chooseSlots, EachPhoto, highest, meet, sightOf, terms } from "./Choose";
+import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
 import { squareOf } from "./Mosaic";
 
 /** The console sends a GoTo only this much above the lowest height it allows, in degrees. */

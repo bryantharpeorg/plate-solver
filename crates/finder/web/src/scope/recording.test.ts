@@ -48,7 +48,7 @@ function watched(frames: Frames, asked: [from: number, to: number][], set = (s: 
   return f;
 }
 const NEVER = {
-  note: "What the finder sees, for testing at home",
+  note: "What it sees, for testing at home",
   news: null,
   lines: ["It keeps what the finder camera sees and where the telescope points, for testing at home."],
 };

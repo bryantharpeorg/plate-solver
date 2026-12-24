@@ -1,14 +1,16 @@
 // Where the telescope stands: asked for once, on the first screen, and put right from the menu.
 import { ask, refuse, saveSite } from "../actions";
-import { getUi, setUi, type Ui } from "../ui";
+import { back, getUi, setUi, type Ui } from "../ui";
 import { coordinate, sided } from "../words";
 
 /** A phone gives its own place only to pages served securely, so numbers are always asked for as well. */
 export const canAsk = () => typeof isSecureContext === "boolean" && isSecureContext && "geolocation" in navigator;
 
-/** The two fields are done with, and so is what was over the page to show them. */
+/** The fields are done with, and so is what was over the page to show them. */
 const save = async (lat: number, lon: number) => {
-  if (await saveSite(lat, lon)) setUi({ site: { lat: "", lon: "" }, over: null });
+  if (!(await saveSite(lat, lon, getUi().site.low))) return;
+  setUi({ site: { lat: "", lon: "", low: null } });
+  back();
 };
 
 export function herePlease() {

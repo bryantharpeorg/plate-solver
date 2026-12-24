@@ -17,6 +17,8 @@ and offers one button for it.
 | `guide.ts`                 | Decides everything that is said and offered. The console's answers go in, a line and a button come out. It asks nothing and draws nothing, so its tests need no browser. |
 | `console.ts`               | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
 | `actions.ts`               | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
+| `gear.ts`                  | The telescope's parts: how each of them is, what to do about it with your hands, and what was set by hand elsewhere.                                                     |
+| `trouble.ts`               | The one line that comes up by itself when something goes wrong, and that somebody has heard it.                                                                          |
 | `several.ts`, `plan.ts`    | A night of several targets, and what each one gets of it.                                                                                                                |
 | `mosaic.ts`, `finished.ts` | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
 | `darks.ts`                 | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
@@ -25,7 +27,8 @@ and offers one button for it.
 | `soft.ts`                  | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
 | `Scope.tsx`                | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
 | `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
-| `stages/`, `parts/`        | The screens, and what they are made of.                                                                                                                                  |
+| `stages/`, `sheets/`       | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
+| `parts/`                   | What both are made of.                                                                                                                                                   |
 | `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
 | `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
 

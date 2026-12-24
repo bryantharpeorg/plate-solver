@@ -27,6 +27,11 @@ export function degrees(deg: number): string {
   return d >= 9.95 ? `${Math.round(d)}°` : `${d.toFixed(1)}°`;
 }
 
+/** A whole number with a real minus sign: "−10". */
+export const whole = (n: number) => String(Math.round(n)).replace("-", "−");
+/** A temperature: "−10 °C". */
+export const celsius = (deg: number) => `${whole(deg)} °C`;
+
 /** A small distance in the sky, given in arcseconds: "8″", "10′", "2.6°". */
 export function apart(arcsec: number): string {
   const a = Math.abs(arcsec);
@@ -44,6 +49,12 @@ export function coordinate(text: string, limit: number): number | null {
   const size = Number(said[2]!.replace(",", "."));
   const minus = said[1] === "-" || said[1] === "\u2212" || /[SW]/i.test(said[3]!);
   return size > limit ? null : minus ? -size : size;
+}
+
+/** A number as somebody types it, with a comma or a point, and with its unit or without: "12,5", "45 min", "−10". */
+export function figure(text: string): number | null {
+  const said = /^\s*([-\u2212]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(?:°|[a-z]*)/i.exec(text);
+  return said == null ? null : Number(`${said[1] === "" ? "" : "-"}${said[2]!.replace(",", ".")}`);
 }
 
 /** Whether it says which side of the line it is on, by a sign or a letter: "74 W" and "−74" do, "74" does not. */
@@ -82,6 +93,9 @@ export function whenKept(from: number | null | undefined, now: number): string {
   if (nights === 1) return "last night";
   return day.toLocaleDateString(LOCALE, nights < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
 }
+
+/** A few sentences, of those that there are. */
+export const join = (...said: (string | false | null | undefined)[]) => said.filter(Boolean).join(" ");
 
 /** A count and its noun: "1 photo", "100 photos". */
 export function count(n: number, one: string, many = `${one}s`): string {
