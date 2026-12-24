@@ -345,6 +345,39 @@ describe("the photograph up close", () => {
     expect(orders()).not.toEqual([]);
   });
 
+  it.each([
+    ["on it, also where it has gone and come back meanwhile", (halt: Element) => halt],
+    // A browser may move a tap onto the button that it has only just missed.
+    ["just beside it", (halt: Element) => halt.closest(".bar")!],
+  ])("takes a finger for Stop that came down %s", async (_, spot) => {
+    shelf();
+    const { at, next } = await open(ended(100));
+    await tap("Look closer");
+    await next(onToM45("slewing"));
+    const halt = await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    fireEvent.pointerDown(spot(halt));
+    await next(ended(100));
+    await within(photo()).findByRole("link", { name: "Save picture" });
+    await next(onToM45("slewing"));
+    const again = await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    expect(again).not.toBe(halt);
+    await act(async () => void fireEvent.click(again, { detail: 1 }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(at.told.some((order) => /DELETE|stop/.test(order))).toBe(true);
+  });
+
+  it("does not take a finger for Stop that came down on Close, though both were there", async () => {
+    const { at, next } = await open(ended(100));
+    await tap("Look closer");
+    await next(onToM45("slewing"));
+    const halt = await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    // The phone is turned under it, and the buttons lie elsewhere.
+    fireEvent.pointerDown(within(photo()).getByRole("button", { name: "Close" }));
+    await act(async () => void fireEvent.click(halt, { detail: 1 }));
+    expect(photo()).toBeTruthy();
+    expect(at.told.filter((order) => /DELETE|stop/.test(order))).toEqual([]);
+  });
+
   it("does not take a finger that was on Stop for what comes in its place either", async () => {
     shelf();
     const { next } = await open(ended(100));
@@ -393,6 +426,16 @@ describe("the photograph up close", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.querySelector(".app")!.hasAttribute("inert")).toBe(false);
     expect(asked).toEqual([]);
+  });
+
+  it("says when the telescope is out of reach, for nobody sees the page behind it say so", async () => {
+    const { next } = await open(going(100));
+    const { setNight } = await import("../console");
+    await tap("Look closer");
+    act(() => setNight({ online: false }));
+    expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light. Can't reach the telescope.");
+    await next(going(101));
+    await waitFor(() => expect(words()).toBe("Orion Nebula, M42. 101 photos, 25 min of light."));
   });
 
   it("keeps the picture that it has until the next one has come, however slow the link", async () => {
@@ -635,6 +678,179 @@ describe("the photograph up close", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  /** Fingers in the window, by their numbers. The second one opens it, and the browser goes on telling of them there. */
+  const inWindow = () => {
+    const window_ = closer()!;
+    return (what: "pointerDown" | "pointerMove" | "pointerUp", pointerId: number, clientX: number) =>
+      fireEvent[what](window_, { pointerId, isPrimary: pointerId === 1, clientX, clientY: 300 });
+  };
+
+  it("counts a finger that only rests there, and none beyond the first two that move", async () => {
+    await open(going(100));
+    const finger = inWindow();
+    finger("pointerDown", 1, 400);
+    finger("pointerDown", 2, 500);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    const { s } = lies();
+    finger("pointerMove", 2, 600);
+    expect(lies().s).toBeCloseTo(s * 2);
+    finger("pointerMove", 1, 420);
+    expect(lies().s).toBeCloseTo(s * 1.8);
+    finger("pointerDown", 3, 700);
+    finger("pointerMove", 3, 780);
+    expect(lies().s).toBeCloseTo(s * 1.8);
+    // With one of the two gone it is their second.
+    finger("pointerUp", 1, 420);
+    finger("pointerMove", 3, 690);
+    expect(lies().s).toBeCloseTo(s * 0.9);
+  });
+
+  it("goes by the two that move beside a thumb that was there before them", async () => {
+    await open(going(100));
+    const finger = inWindow();
+    finger("pointerDown", 1, 40);
+    await later(250);
+    finger("pointerDown", 2, 400);
+    finger("pointerDown", 3, 500);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    const { x, s } = lies();
+    // A thumb trembles.
+    finger("pointerMove", 1, 44);
+    finger("pointerMove", 2, 350);
+    finger("pointerMove", 3, 550);
+    finger("pointerMove", 1, 38);
+    // Twice as large, and what lay between the two still does.
+    const between = 450 - innerWidth / 2;
+    expect(lies()).toMatchObject({ x: expect.closeTo(between - (between - x) * 2), s: expect.closeTo(s * 2) });
+  });
+
+  it("goes by the two that move where a palm came between them", async () => {
+    await open(going(100));
+    const finger = inWindow();
+    for (const [id, x] of [
+      [1, 400],
+      [2, 900],
+      [3, 500],
+    ] as const)
+      finger("pointerDown", id, x);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    finger("pointerMove", 3, 510);
+    const { s } = lies();
+    finger("pointerMove", 1, 290);
+    // From 110 apart to 220.
+    expect(lies().s).toBeCloseTo(s * 2);
+    // Even if it does not lie still after that.
+    finger("pointerMove", 2, 800);
+    expect(lies().s).toBeCloseTo(s * 2);
+    finger("pointerMove", 1, 345);
+    finger("pointerMove", 3, 455);
+    expect(lies().s).toBeCloseTo(s);
+  });
+
+  it("goes along with one finger from its first pixel on", async () => {
+    await open(going(100));
+    await tap("Look closer");
+    const { x } = lies();
+    fireEvent.pointerDown(photo(), { pointerId: 1, isPrimary: true, clientX: 400, clientY: 300 });
+    for (const clientX of [399, 398]) fireEvent.pointerMove(photo(), { pointerId: 1, clientX, clientY: 300 });
+    expect(lies().x).toBeCloseTo(x - 2);
+  });
+
+  it("has no size to go by from two fingers in the very same place", async () => {
+    await open(going(100));
+    const finger = inWindow();
+    finger("pointerDown", 1, 400);
+    finger("pointerDown", 2, 400);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    const { s } = lies();
+    finger("pointerMove", 1, 400);
+    expect(lies().s).toBe(s);
+    finger("pointerMove", 2, 500);
+    finger("pointerMove", 2, 600);
+    expect(lies().s).toBeCloseTo(s * 2);
+  });
+
+  it("tells nobody of the fingers any more once it is closed", async () => {
+    vi.resetModules();
+    const { came, onPull } = await import("../look/hand");
+    const told = vi.fn();
+    const enough = onPull(told);
+    came({ pointerId: 1, clientX: 400, clientY: 300 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 410, clientY: 300 });
+    enough();
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 420, clientY: 300 });
+    expect(told.mock.calls).toEqual([
+      [
+        [400, 300],
+        [410, 300],
+      ],
+    ]);
+  });
+
+  it("opens under two fingers as large as ever where somebody has made the page itself larger", async () => {
+    vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { scale: 1.5 }));
+    await open(going(100));
+    const finger = inWindow();
+    finger("pointerDown", 1, 400);
+    finger("pointerDown", 2, 600);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    const before = lies();
+    finger("pointerMove", 1, 450);
+    finger("pointerMove", 2, 550);
+    expect(lies()).toEqual(before);
+  });
+
+  it("lets go of a finger that is lifted just as the page draws itself anew", async () => {
+    await open(going(100));
+    const { setNight } = await import("../console");
+    let now = T;
+    // The page hears of it as well, and what that changes is drawn before the next listener is told.
+    const draws = () => act(() => setNight({ now: (now += 1) }));
+    addEventListener("pointerup", draws);
+    const [window_, finger] = [closer()!, inWindow()];
+    finger("pointerDown", 1, 400);
+    finger("pointerDown", 2, 500);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    finger("pointerMove", 1, 390);
+    finger("pointerMove", 2, 510);
+    for (const pointerId of [1, 2]) window_.dispatchEvent(new PointerEvent("pointerup", { pointerId, bubbles: true }));
+    removeEventListener("pointerup", draws);
+    expect(now).toBe(T + 2);
+    const { x, y, s } = lies();
+    fireEvent.pointerDown(photo(), { pointerId: 3, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(photo(), { pointerId: 3, clientX: 260, clientY: 300 });
+    expect(lies()).toEqual({ x: expect.closeTo(x - 40), y: expect.closeTo(y), s });
+  });
+
+  it("forgets a finger that went without a word, as soon as the first of a hand comes down again", async () => {
+    await open(going(100));
+    await tap("Look closer");
+    fireEvent.pointerDown(photo(), { pointerId: 1, isPrimary: true, clientX: 400, clientY: 300 });
+    // The photo goes away under it.
+    await press(within(photo()).getByRole("button", { name: "Close" }));
+    await tap("Look closer");
+    const { x, y, s } = lies();
+    fireEvent.pointerDown(photo(), { pointerId: 2, isPrimary: true, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(photo(), { pointerId: 2, clientX: 260, clientY: 300 });
+    expect(lies()).toEqual({ x: expect.closeTo(x - 40), y: expect.closeTo(y), s });
+  });
+
+  it("does not follow a mouse or a pen whose button nobody holds any more", async () => {
+    await open(going(100));
+    await tap("Look closer");
+    for (const pointerType of ["mouse", "pen"]) {
+      const held = (what: "pointerDown" | "pointerMove", buttons: number, clientX: number) =>
+        fireEvent[what](photo(), { pointerId: 1, isPrimary: true, pointerType, buttons, clientX, clientY: 300 });
+      const { x } = lies();
+      held("pointerDown", 1, 400);
+      held("pointerMove", 1, 380);
+      expect(lies().x).toBeCloseTo(x - 20);
+      // It has opened a menu, and only that was told of its release.
+      for (const clientX of [390, 370, 360]) held("pointerMove", 0, clientX);
+      expect(lies().x).toBeCloseTo(x - 20);
+    }
+  });
+
   it("goes in as far as two fingers open on a trackpad, and the page around it stays as it is", async () => {
     await open(going(100));
     await tap("Look closer");
@@ -799,6 +1015,64 @@ describe("a photograph from another night", () => {
     await tap("Look closer");
     await waitFor(() => expect(words()).toMatch(/412 photos\. Only this small copy is left\.$/));
     expect(picture()).toBe("data:,M42");
+  });
+
+  /** It has it, and won't hand it out. */
+  const refusal = () => {
+    const opening = { error: new DOMException("The connection is lost.", "UnknownError"), onerror: () => undefined };
+    setTimeout(() => opening.onerror());
+    return opening as unknown as IDBOpenDBRequest;
+  };
+
+  it("is not called gone where a phone that has only just woken up refuses to say", async () => {
+    shelf(shot(M42, "M42", 412));
+    album({ M42: { photos: 412, at: T, run: M42 } });
+    await open(tonight(), { stage: "#choose/M42" });
+    const asked = vi.spyOn(indexedDB, "open");
+    const close = () => press(within(photo()).getByRole("button", { name: "Close" }));
+    // It is asked a second time at once.
+    asked.mockImplementationOnce(refusal);
+    await tap("Look closer");
+    await waitFor(() => expect(picture()).toBe("blob:412"));
+    await close();
+    asked.mockImplementationOnce(refusal).mockImplementationOnce(refusal);
+    await tap("Look closer");
+    await later(20);
+    expect(asked).toHaveBeenCalledTimes(4);
+    expect(picture()).toBe("data:,M42");
+    expect(words()).toBe("Orion Nebula, M42, from last night. 412 photos. Only this small copy can be read right now.");
+    await close();
+    await tap("Look closer");
+    await waitFor(() => expect(picture()).toBe("blob:412"));
+  });
+
+  it("is never saved from the console once that has another one", async () => {
+    shelf(shot(M42, "M42", 100));
+    const { at, next } = await open(ended(100));
+    await tap("Look closer");
+    const save = (what: "picture" | "FITS") => within(photo()).queryByText(`Save ${what}`);
+    expect(save("picture")!.getAttribute("href")).toMatch(/^\/api\/imaging\/stack\/preview\.jpg\?n=100&of=/);
+    expect(save("FITS")).toBeTruthy();
+    store.held = [];
+    const plan = list(item("M42", { saved_runs: [M42] }), item("M45", { done: false }));
+    at.answer["/api/imaging/plan"] = () => plan;
+    await next(onToM45("stacking"));
+    // It is still the one on show, until the phone has handed out its own.
+    expect(picture()).toContain("?n=100&");
+    expect(save("picture")!.getAttribute("href")).toBeNull();
+    expect(save("FITS")).toBeNull();
+    // Whoever does not wait for it leaves nothing behind.
+    const made = vi.spyOn(URL, "createObjectURL").mockClear();
+    await press(within(photo()).getByRole("button", { name: "Close" }));
+    await act(async () => store.held!.forEach((go) => go()));
+    await later(20);
+    expect(made).not.toHaveBeenCalled();
+    vi.spyOn(indexedDB, "open").mockImplementation(refusal);
+    // There is no small copy of it either.
+    await press(await screen.findByRole("button", { name: /^M42/ }));
+    await waitFor(() => expect(words()).toBe("Orion Nebula, M42. This phone can't read it right now."));
+    expect(picture()).toBeUndefined();
+    expect(save("picture")).toBeNull();
   });
 
   it("is never first the small copy of another night, where its target has a better one", async () => {
@@ -969,6 +1243,17 @@ describe("what is kept on the phone", () => {
     await say(onToM45("stacking"));
     expect(console_.asked).toEqual([64, 100]);
     expect([...rows.keys()]).toEqual([M42]);
+  });
+
+  it("is kept also where the browser lets no page remember a word", async () => {
+    const rows = shelf();
+    for (const what of ["getItem", "setItem"] as const)
+      vi.spyOn(Storage.prototype, what).mockImplementation(() => {
+        throw new DOMException("The user has said no.", "SecurityError");
+      });
+    const { say } = await keeper();
+    await say(ended(100));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
   });
 
   it("is never a stack that was begun by hand, which nobody can say the target of", async () => {

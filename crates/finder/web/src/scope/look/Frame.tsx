@@ -8,6 +8,7 @@ import { act, halt, setsOff, useDoing } from "../actions";
 import type { Stop, View } from "../guide";
 import { visit } from "../place";
 import { cut, flat, type Box, type Height } from "./edge";
+import { came } from "./hand";
 import { Dots, Mark } from "./icons";
 
 export interface Slots {
@@ -108,7 +109,10 @@ function Layers({ scene, onTap, children }: { scene: string; onTap?: () => void;
           className="touch"
           aria-label="Look closer"
           onClick={onTap}
-          onPointerDown={(e) => !e.isPrimary && onTap()}
+          onPointerDown={(e) => {
+            came(e);
+            if (!e.isPrimary) onTap();
+          }}
         />
       )}
     </div>,

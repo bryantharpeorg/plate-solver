@@ -80,10 +80,17 @@ export const useShots = () =>
 export const getShots = () => runs;
 
 export async function shotOf(run: string): Promise<Shot | null> {
-  const shot = here.get(run) ?? (await ask<Shot | undefined>("readonly", (shots) => shots.get(run)).catch(() => null));
-  // A browser that runs out of room throws things away without a word.
-  if (shot == null) show([...runs].filter((id) => id !== run));
-  return shot ?? null;
+  const read = () => ask<Shot | undefined>("readonly", (shots) => shots.get(run));
+  try {
+    // A phone that has only just woken up may refuse once.
+    const shot = here.get(run) ?? (await read().catch(read));
+    // A browser that runs out of room throws things away without a word.
+    if (shot == null) show([...runs].filter((id) => id !== run));
+    return shot ?? null;
+  } catch {
+    // Nobody can say that it is gone.
+    return null;
+  }
 }
 
 /** A day before, the way a run's name begins. */
