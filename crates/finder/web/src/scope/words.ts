@@ -84,6 +84,9 @@ function evening(unix: number): Date {
   return day;
 }
 
+/** Whether two moments belong to the same night. */
+export const sameNight = (one: number, other: number) => evening(one).getTime() === evening(other).getTime();
+
 /** The night something was kept from, as a person would say it: "earlier tonight", "last night", "Saturday", "2 Dec". */
 export function whenKept(from: number | null | undefined, now: number): string {
   if (from == null) return "an earlier night";
@@ -116,11 +119,16 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
   [/^taken as a slip/, "The mount seems to have slipped on the way, so nothing came of it."],
   [/^tracking ended$/, "The telescope stopped following it."],
   [/^cannot make the recording folder/, "It can't be saved. Check that the disk has room."],
+  [/^the imaging camera is not answering/, "The camera is silent. Check its USB cable and its 12 V."],
+  [/^the imaging camera is held by/, "Something else has the camera just now. Let that finish first."],
   [
     /^no path keeps clear of/,
     "There's no way there that keeps clear of the Sun and the horizon without twisting its cable.",
   ],
 ];
+
+/** At the start of a sentence: "This spot is done". */
+export const capital = (words: string) => (words === "" ? words : words[0]!.toUpperCase() + words.slice(1));
 
 /** A sentence from the server, in this page's words, made to start with a capital and end with a full stop. */
 export function sentence(text: string): string {
@@ -131,6 +139,6 @@ export function sentence(text: string): string {
     .replace(/\b(the|this) scope node\b/gi, "the telescope's computer")
     .replace(/\bscope node\b/g, "telescope computer");
   if (t === "") return t;
-  const s = t[0]!.toUpperCase() + t.slice(1);
+  const s = capital(t);
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }

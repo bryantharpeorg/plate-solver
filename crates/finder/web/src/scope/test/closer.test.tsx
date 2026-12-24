@@ -915,11 +915,11 @@ describe("what is kept on the phone", () => {
       return null;
     };
     render(<Keeper />);
-    const say = (n: Recorded) =>
+    const say = (n: Recorded, plan: Body | null = null) =>
       act(async () => {
         at.now = n;
         const [session, imaging] = [n.session as unknown as ObservingSession, n.imaging as unknown as ImagingView];
-        setNight({ now: n.session.time, session, imaging });
+        setNight({ now: n.session.time, session, imaging, plan: plan as unknown as PlanView | null });
       });
     return { ...shots, at, console_, say, setNight };
   }
@@ -1224,18 +1224,19 @@ describe("what is kept on the phone", () => {
     await waitFor(() => expect(gone).toEqual(["blob:100"]));
   });
 
-  it("is not a mosaic's panel beside its target", async () => {
+  it("is not a mosaic's panel beside its target, and is one that somebody has framed like that", async () => {
     const rows = shelf();
     const { console_, say } = await keeper();
-    const panel = (name: string) =>
+    const beside = (by: "plan" | "page") =>
       night("runEnded", (n) => {
         const run = n.imaging["run"] as Body;
-        run["target"] = { ...(run["target"] as Body), name };
+        Object.assign(run, { by, target: { ...(run["target"] as Body), name: "M42 19' W" } });
       });
-    await say(panel("M42 19' W"));
+    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics: [{ name: "M42" }] };
+    await say(beside("plan"), panels);
     expect(console_.asked).toEqual([]);
-    await say(ended(8));
-    await waitFor(() => expect(rows.size).toBe(1));
+    await say(beside("page"));
+    await waitFor(() => expect([...rows.values()].map((shot) => shot.target)).toEqual(["M42"]));
   });
 
   it("is each target's best and all of the last day, and nothing else", async () => {

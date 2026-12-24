@@ -109,6 +109,19 @@ describe("a night of several targets", () => {
     expect(localStorage.getItem("finder.list")).toBeNull();
   });
 
+  it("waits for a photo that is still on its way: begun in the middle of one, the night would end at once", async () => {
+    const { at, kept } = await picked(/^Orion Nebula/);
+    await tap("Plan 1 target");
+    await waitFor(() => expect(kept.plan).not.toBeNull());
+    const frame = { id: 90, state: "exposing", purpose: "frame", exposure_ms: 5000, requested_at: at.now.session.time };
+    at.now.imaging["frame"] = frame;
+    await tap("Start the night");
+    await later(700);
+    expect(at.told).not.toContain("POST /api/imaging/plan/start");
+    at.now.imaging["frame"] = { ...frame, state: "saved" };
+    await waitFor(() => expect(at.told.at(-1)).toBe("POST /api/imaging/plan/start"));
+  });
+
   it("gives one of them longer without another word about the others", async () => {
     const { kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
     await tap("Plan 2 targets");

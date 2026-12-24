@@ -48,6 +48,7 @@ import {
   type PlanView,
   type SessionKind,
 } from "../api";
+import { bound, drop, free, lands, look, resettled, settled } from "./aiming";
 import {
   asSet,
   beginFinder,
@@ -66,16 +67,32 @@ import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from 
 import { rememberDone } from "./finished";
 import { byHand } from "./gear";
 import {
+  dragged as pulled,
+  exactly,
+  framing,
+  homeOf,
+  itself,
+  placeFor,
+  plainly,
+  toMiddle,
+  writtenOut,
+} from "./framing";
+import {
   atWork,
+  broken,
+  camera,
   engaged,
   focusing,
+  held,
   holding,
   LONGEST_S,
+  isPanel,
+  moveView,
   moving,
-  panelOf,
   paused,
   planning,
   running,
+  runName,
   short,
   step,
   stackOf,
@@ -89,7 +106,8 @@ import { FULL_SIZE } from "./recording";
 import { listOf, loss, unfinished, type Wanted } from "./several";
 import { leftOn } from "./trouble";
 import { close, getUi, setUi } from "./ui";
-import { clock, count, sentence, whenKept } from "./words";
+import { longer, loose, photoOn, spotOf, taken, type Dragged } from "./viewfinder";
+import { capital, clock, count, sentence, whenKept } from "./words";
 
 /** A question that has to be answered before something is lost or the tube swings. */
 export interface Question {
@@ -153,7 +171,8 @@ export const forget = () => {
 
 /** No order takes longer to answer than this, and none that has a night's photograph to save longer than that. */
 const [PATIENCE_MS, SAVING_MS] = [20_000, 90_000];
-const SAVES = /^(run\.end|set\.over|kind\.)/;
+/** A small move is waited for to its end as well. */
+const SAVES = /^(run\.end|set\.over|kind\.|frame\.m)/;
 /** How many orders have been given up for lost. What was to follow them is not done either. */
 let lapses = 0;
 
@@ -181,16 +200,23 @@ const FULL = /at most 20 targets/i;
 /** And to one for the camera while darks or flats are taken. */
 const SETS = /a set of darks or flats/i;
 const [SHOT, SHOOTING] = [
-  /an exposure is in progress/i,
+  /an exposure is (already )?in progress/i,
   "The camera is in the middle of a photo. Try again in a moment",
 ];
 
 /** Run one deed: busy while it lasts, its refusal afterwards. A second tap meanwhile does nothing. */
 export async function run(name: string, go: () => Promise<void>): Promise<boolean> {
   if (doing.busy != null) return false;
-  set({ busy: name, refusal: null, question: null });
+  const waits = CAMERA.has(name);
+  set({ busy: waits ? WAITING : name, refusal: null, question: null });
   try {
-    await answered(name, go());
+    // Where the telescope goes is for this to say now, and what the viewfinder was about to do about that is not done.
+    if (MOVES.has(name)) bound(null);
+    if (waits) await withCamera(name, go);
+    else {
+      if (MOVES.has(name)) await settled().then(drop);
+      await answered(name, go());
+    }
     return true;
   } catch (error) {
     if (error instanceof Halted) return false;
@@ -212,8 +238,64 @@ function why(error: unknown): string {
 }
 
 /** The deeds that set the telescope moving. From the tap on, the button on the screen is Stop. */
-const MOVES = new Set(["move", "shoot", "move.again", "track.back", "align.swing", "run.start", "plan.on"]);
+const MOVES = new Set([
+  "move",
+  "shoot",
+  "move.again",
+  "track.back",
+  "align.swing",
+  "run.start",
+  "plan.on",
+  "frame.move",
+  "frame.middle",
+  "frame.spot",
+]);
 export const setsOff = (busy: string | null) => busy != null && MOVES.has(busy);
+
+/** The deeds that need the camera to themselves. In the middle of a photo it takes no other order, and the photo is let be. */
+const CAMERA = new Set<string>([
+  "shoot",
+  "run.start",
+  "plan.on",
+  "focus.start",
+  "darks.take",
+  "darks.anyway",
+  "darks.match",
+  "flats.take",
+  "flats.darks",
+  "flats.anyway",
+  "flats.back",
+  "camera",
+  "camera.cool",
+  "camera.stay",
+  "camera.warm",
+  "frame.look",
+  "frame.longer",
+  "frame.spot",
+] satisfies (Deed | "shoot" | "camera")[]);
+/** What the page is at while such a deed waits. Nothing moves yet, so the button is only busy. */
+const WAITING = "camera.free";
+
+/** Wait until the camera is free, then do it. Between the two somebody else may have begun another photo. */
+async function withCamera(name: string, go: () => Promise<void>) {
+  const before = halts + lapses;
+  for (let tries = 0; ; tries += 1) {
+    if (
+      !(await free(
+        () => halts + lapses === before,
+        (note) => set({ note }),
+      ))
+    )
+      throw new Halted();
+    set({ busy: name, note: null });
+    try {
+      return await answered(name, go());
+    } catch (error) {
+      if (tries === 2 || !(error instanceof ApiError) || !SHOT.test(error.message)) throw error;
+      set({ busy: WAITING });
+    }
+  }
+}
 
 const session = (s: ObservingSession) => ({ session: s, now: s.time ?? Date.now() / 1000 });
 const imaging = (view: ImagingView) => ({ imaging: asSet(view) });
@@ -277,8 +359,10 @@ export const saveSite = (lat: number, lon: number, low: number | null = null) =>
       void (await putSession({ site: { lat_deg: lat, lon_deg: lon }, ...(low != null && { min_alt_deg: low }) })),
   );
 
-export const setCamera = (edit: ImagingSettingsEdit) =>
-  run("camera", async () => void (await change(() => putImagingSettings(edit), imaging)));
+export const setCamera = async (edit: ImagingSettingsEdit) => {
+  const done = await run("camera", async () => void (await change(() => putImagingSettings(edit), imaging)));
+  if (done) resettled(orders);
+};
 
 // ---------------------------------------------------------------- the telescope's parts
 
@@ -474,6 +558,9 @@ async function setOut(order: Order, off?: () => void) {
 /** The choice is made. The next visit to the list starts afresh, with the best of what is left. */
 const CHOSEN = { picked: null, query: null, found: null, raised: false, panels: false };
 
+/** Where whoever has sent the telescope somewhere waits for it: on a camera night that is at the viewfinder. */
+const follow = () => visit(camera(getNight()) ? "aim" : null);
+
 /** Send the telescope to a target and hold it there. Asked for in the middle of another move, it ends that one. */
 export const goTo = (target: string) =>
   run("move", async () => {
@@ -483,9 +570,86 @@ export const goTo = (target: string) =>
     await putSession({ target });
     await setOut(order, () => {
       setUi(CHOSEN);
-      visit(null);
+      follow();
     });
+    onItsWay();
   });
+
+// ---------------------------------------------------------------- framing
+
+/**
+ * The telescope is on its way to what is chosen, and somebody here has sent it there. Once it stands the camera takes a
+ * photo, and what was meant to be in its middle is brought there. Of a photo that comes to nothing the viewfinder says so.
+ */
+function onItsWay() {
+  const n = getNight();
+  if (!camera(n) || n.session?.target == null) return;
+  bound(exactly(n.session.target));
+  look({ orders, moved: true }).catch(() => {});
+}
+
+/**
+ * Point it a little beside where it is, or back. The viewfinder stays, and says how it goes. `shift`: how the picture
+ * lies meanwhile. When nothing comes of it, what was chosen before is chosen again: the name of a place that it never
+ * got to is of no use to anybody.
+ */
+async function pointAt(name: string, shift: Dragged | null) {
+  const [{ dragged }, { target }] = [getUi(), getNight().session ?? {}];
+  const before = halts + lapses;
+  const order = orders();
+  await putSession({ target: name });
+  setUi({ dragged: shift && { ...shift, sent: name } });
+  try {
+    await setOut(order);
+    if (!(await lands(() => halts + lapses !== before))) {
+      // Why it is not followed the viewfinder says by itself.
+      const [n, why] = [getNight(), moveView(getNight()).line];
+      throw halts + lapses === before && broken(n) && why != null ? new ApiError(why) : new Halted();
+    }
+  } catch (error) {
+    setUi({ dragged });
+    await putSession({ target: target != null ? exactly(target) : null }).catch(() => {});
+    // Told to follow once it was there, it holds nothing, and would still pass for following.
+    if (getNight().session?.track?.state === "armed") await change(() => postTrack(false), session).catch(() => {});
+    throw error;
+  }
+  setUi({ framings: framing(getUi().framings, name, getNight().now) });
+  onItsWay();
+}
+
+/** The viewfinder was opened by a hand. The camera takes a photo for it, unless the last one was taken here. */
+export function glance() {
+  const n = getNight();
+  if (getPlace().stage !== "aim" || navigator.userActivation?.isActive === false) return;
+  // The tap that has led here may still be under way.
+  if (doing.busy != null && doing.busy !== "go.aim") return;
+  if (n.aiming == null && photoOn(n, null) == null && !moving(n) && !taken(n)) look({ orders }).catch(() => {});
+}
+
+/** What was dragged to the middle of the photo is where to point. */
+async function moveThere() {
+  const n = getNight();
+  const { dragged } = getUi();
+  const { match } = photoOn(n, dragged) ?? {};
+  if (!loose(dragged, photoOn(n, dragged)) || match == null || typeof match !== "object") return;
+  visit("aim");
+  // Let go of somewhere else, or on a bare spot, it is beside nothing that has a name.
+  const { track } = n.session ?? {};
+  const from = track?.push != null || track?.target?.id === "here" ? null : held(n);
+  await pointAt(placeFor(from ?? null, pulled(match, dragged.by)), dragged);
+}
+
+/** Back to the target itself, and the picture goes back by as much as that is off its middle. */
+async function middleAgain() {
+  const n = getNight();
+  const at = held(n);
+  if (at == null) return;
+  visit("aim");
+  const [photo, home] = [photoOn(n, null), homeOf(at)];
+  const match = photo?.match;
+  const known = home != null && match != null && typeof match === "object";
+  await pointAt(itself(exactly(at)), known ? { photo: photo!, by: toMiddle(match, home) } : null);
+}
 
 export interface Shot {
   /** Seconds of photographing. It ends sooner by itself if the target sinks too low. */
@@ -497,17 +661,25 @@ export interface Shot {
 /** As the console takes it: whole seconds, a minute at least. */
 const duration = (seconds: number) => Math.round(Math.min(LONGEST_S, Math.max(60, seconds)));
 
+async function shoot(target: string | null, shot: Shot) {
+  const order = orders();
+  await letGo();
+  if (moving(getNight())) await change(postStop);
+  if (target != null) await putSession({ target });
+  await order(() => postImagingRun({ duration_s: duration(shot.seconds), keep_subs: shot.keep }), imaging);
+  setUi(CHOSEN);
+  visit(null);
+}
+
 /** Photograph a target, or the one already chosen: the console goes there, checks focus, centres it and stacks. */
-export const photograph = (target: string | null, shot: Shot) =>
-  run("shoot", async () => {
-    const order = orders();
-    await letGo();
-    if (moving(getNight())) await change(postStop);
-    if (target != null) await putSession({ target });
-    await order(() => postImagingRun({ duration_s: duration(shot.seconds), keep_subs: shot.keep }), imaging);
-    setUi(CHOSEN);
-    visit(null);
-  });
+export const photograph = (target: string | null, shot: Shot) => run("shoot", () => shoot(target, shot));
+
+/** The same of what the camera sees where that has no name. The console takes its place in the sky for one. */
+export const photographSpot = (shot: Shot) => run("shoot", () => shootSpot(shot));
+async function shootSpot(shot: Shot) {
+  const spot = spotOf(getNight());
+  if (spot != null) await shoot(writtenOut(spot), shot);
+}
 
 // ---------------------------------------------------------------- several targets in one night
 
@@ -791,7 +963,7 @@ export function guarded(next: string, go: () => void) {
   }
   const got = current?.subs.stacked ?? 0;
   ask({
-    title: plan ? "End the night?" : `End the photograph of ${current!.target.name}?`,
+    title: plan ? "End the night?" : `End the photograph of ${runName(f, current!)}?`,
     line: plan
       ? `${planEnds(f, current)}.`
       : got > 0
@@ -816,7 +988,7 @@ const planned = (f: Night) => running(f)?.by === "plan" || planning(f) != null;
 /** What ending a run costs when it is one of a night plan's: the others go with it. A mosaic waits to be finished. */
 const planEnds = (f: Night, current: ImagingRun | null) => {
   const got = current?.subs.stacked ?? 0;
-  const whose = current != null && (panelOf(f, current) != null ? "This panel" : current.target.name);
+  const whose = current != null && (isPanel(f, current) ? "This panel" : capital(runName(f, current)));
   const saved = got > 0 ? `${whose}'s ${count(got, "photo")} will be saved. ` : "";
   // The one that is on has its picture once it has had its time.
   const waits = f.plan?.items.some(
@@ -926,6 +1098,8 @@ const STUBBORN_MS = 60_000;
 export async function halt() {
   halts += 1;
   steps = [];
+  bound(null);
+  drop();
   const [mine, since, began] = [halts, given, performance.now()];
   /** Pressed again, that one sees to it. Told to go somewhere since, nobody wants it any more. */
   const over = () => mine !== halts || since !== given;
@@ -1100,6 +1274,9 @@ async function shootAgain() {
   visit(null);
 }
 
+/** Told to follow the sky, it takes so long until the stars stand still in the picture. */
+const STEADY_S = 3;
+
 async function nightOn() {
   // With something changed about it, or a panel to take again, it is another list. That is begun on its own page.
   if (unfinished(getNight().plan) && !leftOver(getNight())) return visit("night");
@@ -1184,15 +1361,44 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
 
   "move.again": async () => {
     await setOut(orders());
-    visit(null);
+    follow();
+    onItsWay();
   },
   "track.on": async () => void (await orders()(() => postTrack(true), session)),
   "track.off": async () => void (await change(() => postTrack(false), session)),
-  "track.back": () => setOut(orders()),
+  "track.back": async () => {
+    await setOut(orders());
+    onItsWay();
+  },
+
+  "go.aim": () => visit("aim"),
+  "frame.look": () => {
+    visit("aim");
+    // One that is on its way already will do.
+    return getNight().aiming == null ? look({ orders }) : undefined;
+  },
+  "frame.back": () => setUi({ dragged: null }),
+  "frame.move": moveThere,
+  "frame.middle": middleAgain,
+  "frame.hold": async () => {
+    visit("aim");
+    await orders()(() => postTrack(true, true), session);
+    // What the last photo shows has drifted on since.
+    look({ orders, wait: STEADY_S }).catch(() => {});
+  },
+  "frame.spot": () => shootSpot({ seconds: usual(undefined), keep: getUi().keep }),
+  "frame.longer": async () => {
+    visit("aim");
+    const photo = photoOn(getNight(), null);
+    const seconds = photo && longer(getNight(), photo);
+    if (seconds == null) return;
+    await change(() => putImagingSettings({ exposure_ms: seconds * 1000 }), imaging);
+    await look({ orders });
+  },
 
   "run.start": () => {
     const f = getNight();
-    const name = short(f.session?.target) || (f.imaging?.run?.target.name ?? "");
+    const name = short(f.session?.target) || plainly(f.imaging?.run?.target.name ?? "");
     return taking(f) ? guarded(`Photograph ${name}`, () => void run("run.start", shootAgain)) : shootAgain();
   },
   "run.end": () => {
@@ -1215,7 +1421,7 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     const got = current.subs.stacked;
     if (got === 0) return endRun();
     ask({
-      title: `End ${current.target.name} now?`,
+      title: `End ${runName(f, current)} now?`,
       line: `${count(got, "photo")} ${got === 1 ? "is" : "are"} stacked and will be saved.`,
       yes: "End and save",
       no: "Keep going",

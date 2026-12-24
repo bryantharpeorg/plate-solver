@@ -340,6 +340,17 @@ describe("taking darks", () => {
     expect(orders().at(-1)).toBe('POST /api/imaging/calibration/darks {"count":20,"anyway":true}');
   });
 
+  it("lets the photo come in first that somebody else is having taken", async () => {
+    const { at, orders } = await begin();
+    const frame = { id: 90, state: "exposing", purpose: "frame", exposure_ms: 5000, requested_at: T };
+    at.now.imaging["frame"] = frame;
+    await tap("Take darks");
+    await later(700);
+    expect([orders(), button("Take darks").getAttribute("aria-busy")]).toEqual([[], "true"]);
+    at.now.imaging["frame"] = { ...frame, state: "saved" };
+    await waitFor(() => expect(orders()).toEqual(['POST /api/imaging/calibration/darks {"count":20}']));
+  });
+
   it("says why the console will not, in words for the person at the telescope", async () => {
     const { at } = await begin();
     at.refuse.push(["/api/imaging/calibration/darks", 409, "a set of darks or flats is running"]);

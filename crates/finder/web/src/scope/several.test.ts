@@ -12,6 +12,7 @@ import {
   share,
   stepped,
   sunk,
+  targetOf,
   tonightsRows,
   tooLate,
   type Want,
@@ -237,6 +238,41 @@ describe("the night as the console expects it", () => {
     ]);
   });
 
+  it("calls a framed target by its name, and keeps where it lies", () => {
+    const framed = "M42 6.2' W 2.1' N";
+    const made = (...names: string[]) =>
+      plan({
+        items: names.map((name) => item(name, { duration_s: 2 * H })) as unknown as PlanView["items"],
+        expected: names.map((_, i) => ({
+          item: i,
+          start: T + i * 2 * H,
+          stacking_from: 0,
+          end: T + (i + 1) * 2 * H,
+          until: "share",
+        })) as PlanView["expected"],
+      });
+    expect(listOf(made(framed, "M81"))).toMatchObject([{ id: "M42", as: framed }, { id: "M81" }]);
+    expect(nameOf(made(framed), 0)).toBe("M42");
+    expect(say(made(framed)).title).toMatch(/^M42, until/);
+    // It goes back as it came. How it was framed on this phone tonight comes before that, and in the middle again too.
+    const back = (placed?: string) =>
+      asking(expected(made(framed, "M81")), true, (id) => (id === "M42" ? (placed ?? null) : null)).map(
+        (i) => i.target,
+      );
+    expect(back()).toEqual([framed, "M81"]);
+    expect(back("M42 12' E")).toEqual(["M42 12' E", "M81"]);
+    expect(back("M42")).toEqual(["M42", "M81"]);
+    // Framed in two ways it is two targets, and each keeps its place.
+    const twice = expected(made(framed, "M42"));
+    expect(new Set(twice.map((t) => t.id)).size).toBe(2);
+    expect(twice.map(targetOf)).toEqual(["M42", "M42"]);
+    expect(asking(twice, true).map((i) => i.target)).toEqual([framed, "M42"]);
+    // A bare spot has no name to go by, but it is still that one.
+    const bare = expected(made("05h34m36.0s -05d18m28s"));
+    expect(say(made("05h34m36.0s -05d18m28s")).title).toMatch(/^This spot, until/);
+    expect(asking(bare, true)[0]!.target).toBe("05h34m36.0s -05d18m28s");
+  });
+
   /** Two targets and between them a mosaic of two pieces, the way the console has it. */
   const request = { target: "IC 1805", keep_subs: true, duration_s: H, mosaic: { columns: 2, rows: 1 } };
   const tiled = (more: Partial<PlanView> = {}) =>
@@ -331,5 +367,11 @@ describe("the list while it runs", () => {
       "M1: 10:00\u00a0PM to 1:00\u00a0AM (ahead)",
       "M33: No time left (ahead)",
     ]);
+  });
+
+  it("has a target under its own name, however it was framed", () => {
+    const { items } = run();
+    const rows = tonightsRows(run({ items: items.map((i) => (i.name === "M42" ? { ...i, name: "M42 30' E" } : i)) }));
+    expect(rows[1]).toMatchObject({ name: "M42", of: "M42", state: "now" });
   });
 });

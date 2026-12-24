@@ -83,6 +83,11 @@
 [data-sheet="list"] {
   --window: clamp(170px, calc(100dvh - 566px), 40dvh);
 }
+/* What the camera sees, with a finger on it: neither the picture nor anything under it may move when there is less to
+   say or to press. So this has room for a second line, and whatever is missing leaves its place empty: see .through. */
+[data-sheet="aim"] {
+  --window: clamp(150px, calc(100dvh - 336px - env(safe-area-inset-bottom) * 0.6), 66dvh);
+}
 /* Nothing is printed under the edge, so the sheet's words move up to it. */
 [data-bare] {
   --strip: 12px;
@@ -401,6 +406,9 @@ figure {
   }
   .app[data-sheet="tall"]:has(.away) {
     --window: clamp(120px, calc(100dvh - 536px), 50dvh);
+  }
+  .app[data-sheet="aim"]:has(.away) {
+    --window: clamp(120px, calc(100dvh - 390px - env(safe-area-inset-bottom) * 0.6), 60dvh);
   }
 }
 /* What the telescope is doing meanwhile, with the way back to it; and Stop, while it moves. */
@@ -971,6 +979,57 @@ figure {
 }
 .foot + .others {
   margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------ what the camera sees goes with a finger */
+.through {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* A mouse would take hold of the image itself, as of one that is to be dragged out of the page. */
+.through > * {
+  pointer-events: none;
+}
+.through[data-free] {
+  cursor: grab;
+}
+.through[data-held] {
+  cursor: grabbing;
+}
+/* Everything in the sheet stands at its foot, each on its own place, whether the others are there or not. */
+[data-sheet="aim"] {
+  --lengths: 56px;
+  --others: 54px;
+  --button: calc(var(--tap) + 12px);
+}
+[data-sheet="aim"] .rows {
+  margin-top: auto;
+}
+[data-sheet="aim"] .lengths {
+  margin-top: 0;
+}
+[data-sheet="aim"] .others {
+  margin-top: 10px;
+}
+[data-sheet="aim"] .work:not(:has(.lengths)) .rows {
+  margin-bottom: var(--lengths);
+}
+[data-sheet="aim"] .work:not(:has(.others))::after,
+[data-sheet="aim"] .sheet:not(:has(.act))::after {
+  content: "";
+  flex: none;
+  height: var(--others);
+}
+[data-sheet="aim"] .sheet:not(:has(.act))::after {
+  height: var(--button);
+}
+/* It is a little higher than the button it takes the place of, and has that from the gap above. */
+[data-sheet="aim"] .stop {
+  margin-top: -8px;
 }
 
 /* ------------------------------------------------------------ the star's size, to be read from the focuser */
@@ -1897,6 +1956,20 @@ figure {
   .answers {
     margin-top: 22px;
   }
+  [data-sheet="aim"] {
+    --lengths: 70px;
+    --others: 66px;
+  }
+  /* A second line, or a second one of the title. */
+  [data-sheet="aim"] .say {
+    min-height: calc(2 * var(--head-lh) + 5px + var(--body-lh));
+  }
+  [data-sheet="aim"] .lengths {
+    margin-top: 8px;
+  }
+  [data-sheet="aim"] .others {
+    margin-top: 22px;
+  }
   .steps {
     top: 8px;
     padding: 0 18px 0 var(--m);
@@ -2085,6 +2158,12 @@ figure {
   .app[data-sheet="pair"]:has(.away) {
     --window: clamp(140px, calc(100dvh - 466px), 66dvh);
   }
+  [data-sheet="aim"] {
+    --window: clamp(150px, calc(100dvh - 344px), 66dvh);
+  }
+  .app[data-sheet="aim"]:has(.away) {
+    --window: clamp(110px, calc(100dvh - 398px), 60dvh);
+  }
   .rows button {
     gap: 4px;
     font-size: 14.5px;
@@ -2158,6 +2237,10 @@ figure {
   }
   .act {
     margin-top: 8px;
+  }
+  [data-sheet="aim"] {
+    --lengths: 50px;
+    --button: calc(var(--tap) + 8px);
   }
   /* With a line about something else above it, everything moves up a little. */
   .sheet:has(> .away) {

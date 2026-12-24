@@ -48,7 +48,7 @@ export function serve(first: Recorded) {
     now: first,
     told: [] as string[],
     refuse: [] as [string, number, string][],
-    /** What it answers to an order, or to a question, where that is not the night itself. */
+    /** What it answers to an order, or to a question, where that is not the night itself. A response is given as it is. */
     answer: {} as Record<string, () => unknown>,
     /** Out of reach: refused at once, or never answered. */
     down: false as boolean | "silent",
@@ -68,8 +68,8 @@ export function serve(first: Recorded) {
         return body({ error }, status);
       }
     }
-    const own = at.answer[method === "GET" ? path : `${method} ${path}`];
-    if (own != null) return body(own());
+    const own = at.answer[method === "GET" ? path : `${method} ${path}`]?.();
+    if (own != null) return own instanceof Response ? own : body(own);
     if (path === "/api/setup" || path.startsWith("/api/setup/")) return body({ setup: at.now.setup });
     if (path === "/api/status") return body(at.now.status);
     if (path.startsWith("/api/imaging")) return body(at.now.imaging);

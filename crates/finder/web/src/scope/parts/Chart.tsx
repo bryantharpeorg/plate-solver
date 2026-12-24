@@ -133,9 +133,14 @@ export function Portrait({ sight, box, floor }: { sight: Sight; box: Box; floor:
  * Where the camera's frame falls in the window, and how large the field behind it is drawn. A target bigger than
  * the frame is drawn whole with the frame on it, as far as that leaves the frame a fair size.
  */
-export function frameOn(box: Box, floor: number, frame: [number, number], sight: Sight) {
-  const across = printOf(sight.id) != null ? 0 : widthOf(sight);
-  return placed(box, floor, frame, across, (full) => full * 0.36);
+export function frameOn(
+  box: Box,
+  floor: number,
+  frame: [number, number],
+  sight: Sight,
+  chart = printOf(sight.id) == null,
+) {
+  return placed(box, floor, frame, chart ? widthOf(sight) : 0, (full) => full * 0.36);
 }
 
 /** How wide a target is drawn, in arcminutes. */
@@ -160,22 +165,33 @@ export function placed(
   return { x: (box.w - w) / 2, y: top + (room.h - h) / 2, w, h, scale };
 }
 
-/** What the camera will take in: the frame as large as it fits, and what lies past its edges, faint. */
+/**
+ * What the camera will take in: the frame as large as it fits, and what lies past its edges, faint. `beside`: how far east
+ * and north of the target somebody has framed it, in arcminutes. `chart`: its stars, and not the last photograph of it.
+ */
 export function Framed({
   sight,
   box,
   floor,
   frame,
+  beside,
+  chart = beside != null || printOf(sight.id) == null,
 }: {
   sight: Sight;
   box: Box;
   floor: number;
   frame: [number, number];
+  beside?: { east: number; north: number } | null | undefined;
+  chart?: boolean;
 }) {
-  const print = printOf(sight.id);
+  const print = chart ? null : printOf(sight.id);
   const field = useField(sight.id);
-  const at = frameOn(box, floor, frame, sight);
-  const [cx, cy] = [at.x + at.w / 2, at.y + at.h / 2];
+  const at = frameOn(box, floor, frame, sight, chart);
+  // North is up and east is left, so what lies west of the middle of the frame is on its right.
+  const [cx, cy] = [
+    at.x + at.w / 2 + (beside?.east ?? 0) * at.scale,
+    at.y + at.h / 2 + (beside?.north ?? 0) * at.scale,
+  ];
   if (print != null) {
     // A photograph taken with this camera is one frame wide already.
     const s = at.w / print.w;

@@ -2,7 +2,8 @@
 // and a tap on a step only looks somewhere else for a while.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dismiss, endLeftOn, forget, halt, listed, settle, toDarks, useDoing } from "./actions";
-import { finderAid, getNight, known, refresh, start, useNight, type Night } from "./console";
+import { drop } from "./aiming";
+import { finderAid, getNight, known, refresh, setNight, start, useNight, type Night } from "./console";
 import { alikeFor, setNews, sideOf, takingWords } from "./darks";
 import {
   camera,
@@ -36,7 +37,7 @@ import { siteOf } from "./parts/hill";
 import { lying, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
 import { useKeeper } from "./parts/shots";
-import { begin, hasBegun, usePlace, visit, type Place } from "./place";
+import { begin, getPlace, hasBegun, usePlace, visit, type Place } from "./place";
 import { recordingNews } from "./recording";
 import { few } from "./several";
 import { alignSlots } from "./stages/Align";
@@ -49,9 +50,11 @@ import { moveSlots } from "./stages/Move";
 import { nightSlots } from "./stages/Night";
 import { shootSlots } from "./stages/Shoot";
 import { startSlots } from "./stages/Start";
+import { aimSlots } from "./stages/Viewfinder";
 import { hear, leftOn, listened, speaks, stillSo } from "./trouble";
 import { getUi, open, setUi, useUi, type Ui } from "./ui";
-import { clock } from "./words";
+import { cutShort, nearby } from "./viewfinder";
+import { capital, clock } from "./words";
 
 const HERE: Record<Stage, Stop["id"]> = {
   start: "start",
@@ -63,6 +66,7 @@ const HERE: Record<Stage, Stop["id"]> = {
   night: "choose",
   move: "finish",
   look: "finish",
+  aim: "finish",
   shoot: "finish",
   darks: "darks",
 };
@@ -79,13 +83,27 @@ export function stageFor(n: Night, place: Place): Stage {
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
   if (place.stage === "darks" && !camera(n)) return stageNow(n, finderAid(n));
+  if (place.stage === "aim") return aimFor(n, stageNow(n, finderAid(n)));
   if (place.stage != null) return place.stage;
   // Darks can be taken on any afternoon, and are no beginning of a night.
   const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null));
-  return going ? stageNow(n, finderAid(n)) : "start";
+  if (!going) return "start";
+  const now = stageNow(n, finderAid(n));
+  return now === "move" && camera(n) ? aimFor(n, now) : now;
 }
 
-function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean): Slots {
+/**
+ * Whoever is at the viewfinder stays there while the telescope only shifts a little. On a long way there is a map to look
+ * at, and a photograph or a night of several has a screen of its own.
+ */
+const aimFor = (n: Night, now: Stage): Stage =>
+  !camera(n) || running(n) != null || planning(n) != null
+    ? now
+    : (moving(n) || cutShort(n, n.trip)) && !nearby(n.trip)
+      ? "move"
+      : "aim";
+
+function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean, doing: string | null): Slots {
   switch (stage) {
     case "start":
       return startSlots(n, ui);
@@ -104,6 +122,8 @@ function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean):
       return moveSlots(n);
     case "look":
       return lookSlots(n, ui);
+    case "aim":
+      return aimSlots(n, ui, doing);
     case "shoot":
       return shootSlots(n, ui);
     case "darks":
@@ -132,7 +152,9 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen }: Ui): { words: str
   if (words != null) return { words, to };
   const [set, sides] = [taking(n), camera(n) && stage !== "darks"];
   if (sides && set != null) return { words: takingWords(set), to: "darks" };
-  if (HERE[stage] !== "finish" && news(n) != null && news(n) !== seen) return { words: shootView(n).title, to };
+  // Whoever is at the viewfinder has not seen how the last one ended, unless that is where the page would be by itself.
+  const other = stage === "aim" ? stageNow(n, finderAid(n)) === "shoot" : HERE[stage] !== "finish";
+  if (other && news(n) != null && news(n) !== seen) return { words: shootView(n).title, to };
   // Whoever has gone on to something else has made up their mind about them.
   if (!sides || busy(n)) return null;
   if (halfDone(n) != null) return { words: "The flats need their darks", to: "darks" };
@@ -155,7 +177,8 @@ function goingOn(n: Night, stage: Stage): string | null {
   if (run != null) {
     const { title, tone } = shootView(n);
     const name = runName(n, run);
-    return tone === "warn" || title.includes(name) ? title : `${name}: ${title[0]!.toLowerCase()}${title.slice(1)}`;
+    const plain = `${capital(name)}: ${title[0]!.toLowerCase()}${title.slice(1)}`;
+    return tone === "warn" || title.toLowerCase().includes(name.toLowerCase()) ? title : plain;
   }
   if (planning(n) != null) return shootView(n).title;
   if (moving(n)) return moveView(n).title;
@@ -255,7 +278,7 @@ export function Scope() {
   }, [going]);
 
   // A Stop the mount has not confirmed stays on the screen until a later reading shows it at rest.
-  const { doubt, question } = useDoing();
+  const { busy: doing, doubt, question } = useDoing();
   useEffect(() => {
     const { session } = getNight();
     if (session?.mount?.connected === true && session.mount.moving === false && !moving(getNight())) settle();
@@ -263,7 +286,7 @@ export function Scope() {
 
   const stage = stageFor(n, place);
   // How a photograph ended is news until its own screen has been up.
-  const ended = n.online && HERE[stage] === "finish" ? news(n) : null;
+  const ended = n.online && HERE[stage] === "finish" && stage !== "aim" ? news(n) : null;
   useEffect(() => {
     if (ended != null) setUi({ seen: ended });
   }, [ended]);
@@ -293,6 +316,22 @@ export function Scope() {
   useEffect(() => {
     if (side != null) setUi({ side });
   }, [side]);
+  // The viewfinder is up until a photograph or a list begins, or until the camera is wanted for its focus or for darks.
+  const shooting = n.online && (running(n) != null || planning(n) != null);
+  const lent = n.online && (focusing(n, false) != null || set != null);
+  useEffect(() => {
+    if ((shooting || lent) && getPlace().stage === "aim") visit(null);
+  }, [shooting, lent]);
+  // Whoever goes on to the camera's picture from a move that came to nothing has read about that.
+  useEffect(() => {
+    const { trip } = getNight();
+    if (place.stage === "aim" && trip?.over === true) setNight({ trip: { ...trip, left: true } });
+  }, [place]);
+  // What it was about to do with the camera is for somebody who is there, or on the way there.
+  const left = n.online && stage !== "aim" && stage !== "move";
+  useEffect(() => {
+    if (left) drop();
+  }, [left]);
   // Nobody has to answer a question about something that has ended by itself.
   useEffect(() => {
     if (question?.open != null && !question.open(getNight())) dismiss();
@@ -316,11 +355,11 @@ export function Scope() {
     const heard = known(n) ? listened(getUi().heard, n) : getUi().heard;
     if (heard !== getUi().heard) setUi({ heard });
   }, [n]);
-  let slots: Slots = !n.paired ? shut(unpaired) : n.locked ? shut(locked) : slotsFor(stage, n, ui, place, false);
+  let slots: Slots = !n.paired ? shut(unpaired) : n.locked ? shut(locked) : slotsFor(stage, n, ui, place, false, doing);
   const loud = slots.loud === true || doubt != null;
   const away = useStill(strip(n, stage, place, ui, slots.view.title, loud));
   // The way to tonight's list stands there too. While something else has that place it is found among the others.
-  if (stage === "choose" && away != null && !away.list) slots = slotsFor(stage, n, ui, place, true);
+  if (stage === "choose" && away != null && !away.list) slots = slotsFor(stage, n, ui, place, true, doing);
   // What the finder camera sees is part of its page.
   if (lying(n, ui.over).at(-1) === "finder")
     slots = {

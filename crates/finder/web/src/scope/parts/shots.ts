@@ -3,8 +3,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { ImagingRun, ImagingView, StackView } from "../../api";
 import type { Night } from "../console";
-import { stackOf, wholeOf } from "../guide";
-import { SIGHTS } from "../sky/sights";
+import { framed, itself } from "../framing";
+import { isPanel, stackOf } from "../guide";
 import { bestRuns, keepPrint, shrink } from "./album";
 
 /** One photograph, by the run that took it: its name begins with the day and the hour. */
@@ -152,8 +152,10 @@ async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
 export function useKeeper(n: Night) {
   const [run, stack] = [takenBy(n), n.imaging?.stack];
   const url = pictureOf(stack);
-  // A panel is a place beside the target, with no name anybody would look it up by. Only the middle one is the target.
-  const beside = run != null && wholeOf(n, run.target.name) !== run.target.name;
+  // A panel shows a part of the target, and only the middle one goes by its name. As somebody has framed it, it is still
+  // the target. A bare spot has no name anybody would look it up by.
+  const at = run != null ? framed(run.target.name) : null;
+  const beside = at != null && (at.of == null || isPanel(n, run!));
   const enough = stack != null && url != null && !beside && (stack.stacked >= 20 || stack.state === "ended");
   // Until the console has said what time it is, there is only this phone's own clock, and by that tonight may be long ago.
   const dated = n.session != null;
@@ -164,7 +166,7 @@ export function useKeeper(n: Night) {
     if (mark == null || url == null || run == null || stack == null) return;
     const shot = {
       run: run.id,
-      target: SIGHTS.find((s) => s.id === run.target.name)?.id ?? run.target.name,
+      target: itself(run.target.name),
       folder: run.folder ?? `runs/${stack.id}`,
       at: run.ended?.at ?? n.now,
       photos: stack.stacked,

@@ -125,19 +125,20 @@ describe("before a photograph", () => {
   it("already on the target, says so, for how long, and asks for just that", async () => {
     const at = await open(there());
     expect(headline()).toBe("On M42");
-    await tap("Photograph M42, 2 h");
+    expect(screen.getByRole("button", { pressed: true }).textContent).toMatch(/^2 h/);
+    await tap("Photograph M42");
     expect(at.told).toEqual(['POST /api/imaging/run {"duration_s":7200,"keep_subs":true}']);
   });
 
-  it("keeps the length that was picked before going there without photos", async () => {
+  it("keeps the length that was picked before going there first", async () => {
     const at = await open(there());
     await tap("Choose");
     await press(row(/^Orion Nebula/));
     await tap("Choose M42");
     await press(row(/^30 min/));
-    await tap("Go there without photos");
+    await tap("Go there first");
     await waitFor(() => expect(headline()).toBe("On M42"));
-    await tap("Photograph M42, 30 min");
+    await tap("Photograph M42");
     expect(at.told.at(-1)).toBe('POST /api/imaging/run {"duration_s":1800,"keep_subs":true}');
   });
 
@@ -347,9 +348,13 @@ describe("a setting with a number", () => {
 describe("the last step", () => {
   const last = () => button("Shoot") as HTMLButtonElement;
 
-  it("leads nowhere while there is nothing there", async () => {
-    await open(night("focused"));
+  it("leads nowhere while nobody knows where the telescope points, and then to what the camera sees there", async () => {
+    const at = await open(night("siteSet"));
     expect(last().disabled).toBe(true);
+    at.now = night("focused");
+    await waitFor(() => expect(last().disabled).toBe(false));
+    await press(last());
+    expect(headline()).toBe("Standing still");
   });
 
   it("is the way back to a photograph under way", async () => {
@@ -399,5 +404,8 @@ describe("the album", () => {
     expect(printOf("M33")?.photos).toBe(96);
     keepPrint("M33", print(120, T + 2 * H));
     expect(printOf("M33")?.photos).toBe(120);
+    // However it was framed, it is a picture of M33.
+    keepPrint("M33 12' W 3.5' N", print(200, T + 3 * H));
+    expect([printOf("M33")?.photos, printOf("M33 8' E")?.photos]).toEqual([200, 200]);
   });
 });

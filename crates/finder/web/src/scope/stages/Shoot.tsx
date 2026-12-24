@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
 import { brighten, guarded, photograph } from "../actions";
 import type { Night } from "../console";
+import { exactly, itself } from "../framing";
 import { warm } from "../gear";
 import {
   cutAt,
@@ -43,7 +44,7 @@ import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
-import { clock, count, sentence, span } from "../words";
+import { capital, clock, count, sentence, span } from "../words";
 import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
@@ -330,11 +331,11 @@ function Tonight({ plan }: { plan: PlanView }) {
   );
 }
 
-function choiceOf(n: Night): Choice | null {
-  const target = n.session?.target;
+export function choiceOf(n: Night, target = n.session?.target): Choice | null {
   if (target == null) return null;
-  const sight = SIGHTS.find((s) => s.id === short(target)) ?? {
-    id: short(target),
+  const id = itself(exactly(target));
+  const sight = SIGHTS.find((s) => s.id === id) ?? {
+    id,
     name: target.common_names[0] ?? "",
     kind: "star" as const,
     ra: target.ra_deg,
@@ -413,7 +414,7 @@ function growing(n: Night, waiting: Waiting): Slots {
                 several
                 ? cutAt(n, run) === p.endsAt
                   ? `Until ${clock(p.endsAt)}`
-                  : `${panelOf(n, run) != null ? "Panel" : run.target.name} done ${clock(p.endsAt)}`
+                  : `${panelOf(n, run) != null ? "Panel" : capital(runName(n, run))} done ${clock(p.endsAt)}`
                 : `Done ${clock(p.endsAt)}`
         }
       />

@@ -142,7 +142,7 @@ describe("tonight's list, left on when somebody changed to an eyepiece", () => {
   const waiting = (n: Recorded) => ({
     state: "running",
     by: "mcp",
-    items: [{ target: { id: "NGC 1976", messier: "M42" }, state: "waiting" }],
+    items: [{ target: "M42", name: "M42", stacked_s: 0, stacked_subs: 0, runs: 0, done: false }],
     current: null,
     rest: { alt_deg: 45, az_deg: 180 },
     rest_at_end: true,

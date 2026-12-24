@@ -26,6 +26,7 @@ import {
   toGo,
   type Facts,
   type Slips,
+  type Stage,
   type View,
   planOver,
   runName,
@@ -95,6 +96,68 @@ describe("where the night is", () => {
   it("stays on the target while it is being followed", () => {
     const f = facts("there", (x) => (x.setup!.steps.find((s) => s.id === "line_up")!.state = "skipped"));
     expect(stageNow(f)).toBe("look");
+  });
+});
+
+describe("what the camera sees", () => {
+  type Change = (f: Facts) => void;
+  /** M42 is followed, on a night whose photograph ended five minutes ago. */
+  const ended = (change: Change = () => {}) =>
+    facts("runEnded", (f) => {
+      f.setup!.steps.find((s) => s.id === "imaging_focus")!.state = "skipped";
+      f.imaging!.run!.ended!.at = f.now - 300;
+      f.session!.motion!.since = f.now - 4000;
+      change(f);
+    });
+  /** The same, and nothing has been photographed. */
+  const there = (change: Change = () => {}) =>
+    ended((f) => {
+      Object.assign(f.imaging!, { run: undefined, stack: undefined });
+      change(f);
+    });
+  const last = (f: Facts, at: Stage = "choose") => road(f, at).find((s) => s.id === "finish")!;
+
+  it("is on show by itself once the telescope stands on a target, and what was left undone comes first", () => {
+    expect(stageNow(there())).toBe("aim");
+    const undone = there((f) => (f.setup!.steps.find((s) => s.id === "imaging_focus")!.state = "not_done"));
+    expect(stageNow(undone)).toBe("focus");
+    // Whoever wants to see it all the same has one tap to it.
+    expect(last(undone, "focus")).toMatchObject({ to: "aim" });
+    expect(last(undone, "focus")).not.toHaveProperty("idle");
+  });
+
+  it("is the last step wherever the telescope points, as soon as that is known", () => {
+    expect(last(facts("focused"))).toMatchObject({ to: "aim" });
+    expect(last(facts("focused"))).not.toHaveProperty("idle");
+    expect(last(facts("siteSet"))).toMatchObject({ idle: true });
+    // To an eyepiece there is nothing to show.
+    expect(last(facts("swung"))).toMatchObject({ to: null, idle: true });
+  });
+
+  it("leaves that step to a photograph or a move for as long as it goes on", () => {
+    const moving = there((f) => (f.session!.goto!.state = "slewing"));
+    for (const f of [facts("runStacking"), facts("runSlewing"), moving]) expect(last(f)).toMatchObject({ to: null });
+  });
+
+  it("comes back after a photograph once somebody has sent the telescope to a target since", () => {
+    expect(stageNow(ended())).toBe("shoot");
+    const sent = (change: Change = () => {}) =>
+      ended((f) => {
+        f.session!.motion!.since = f.now - 60;
+        change(f);
+      });
+    expect(stageNow(sent())).toBe("aim");
+    // Not while it is still on its way, nor for a bare spot that it holds for a steady star to focus on.
+    expect(justEnded(sent((f) => (f.session!.track!.state = "armed")))).toBe(true);
+    expect(stageNow(sent((f) => (f.session!.track!.target!.id = "here")))).toBe("shoot");
+    // A photograph that a power cut has ended is the news until then too.
+    const cut = (since?: number) =>
+      there((f) => {
+        const at = new Date((f.now - 3600) * 1000).toISOString().slice(0, 19).replaceAll(":", "-");
+        f.imaging!.unfinished_run = `runs/${at}Z-M42`;
+        f.session!.motion = since != null ? { by: "page", tool: "goto", since: f.now - since } : undefined;
+      });
+    expect([stageNow(cut()), stageNow(cut(60))]).toEqual(["shoot", "aim"]);
   });
 });
 
@@ -1063,6 +1126,13 @@ describe("a night plan", () => {
     const following = nights.there.session.track as unknown as NonNullable<Facts["session"]>["track"];
     expect(done((f) => void (f.session!.track = { ...following!, wanted: true }))).toBeNull();
     expect(done((f) => void (f.session!.target = { ...f.session!.target!, id: "Vega", messier: null }))).toBeNull();
+    // Another place beside the last target was asked for since, too. The one that was on the list was not.
+    const beside = (east: number) => (f: Facts) => {
+      f.plan!.items = [{ ...f.plan!.items[0]!, name: "M42 12' E" }];
+      f.session!.target = { ...f.session!.target!, id: `M42 ${east}' E`, messier: null };
+    };
+    expect(done(beside(12))).not.toBeNull();
+    expect(done(beside(30))).toBeNull();
     expect(done((f) => void (f.imaging!.run!.started_at = at + 5))).toBeNull();
   });
 
@@ -1135,15 +1205,26 @@ describe("a night plan", () => {
     expect(title(0, "M42 19' E", last)).toBe("Going on to the next target");
   });
 
-  it("calls a place that is on the list by itself what it is called there", () => {
-    const on = (list: string[]) => {
-      const f = both(null)("ended", "NGC 281 19' W 9.5' N");
-      f.plan = plan("running", { items: list.map((name) => item(name)), expected: [] });
-      return called(f);
+  it("calls a target that somebody framed by its own name, on a list or not, and lets them have another one", () => {
+    const over = (name: string, by: "plan" | "page", list: string[]) => {
+      const f = both(null)("ended", name, { by, started_at: facts("runEnded").now - 600 });
+      const ended = { reason: "stopped", at: f.now - 86_400, message: "", rested: true };
+      f.plan = plan("ended", { items: list.map((name) => item(name)), expected: [], ended });
+      return f;
     };
-    expect(on(["NGC 281 19' W 9.5' N"])).toBe("NGC 281 19' W 9.5' N");
-    // Of a panel whose list is gone only its own name is left to go by.
-    expect(on(["M81"])).toBe("NGC 281");
+    const framed = "NGC 281 19' W 9.5' N";
+    for (const f of [over(framed, "plan", [framed]), over(framed, "plan", ["M81"]), over(framed, "page", [])]) {
+      expect(called(f)).toBe("NGC 281");
+      const { title, main, more } = shootView(f);
+      expect(title).toMatch(/NGC 281/);
+      expect(title).not.toMatch(/['\u2032]/);
+      expect([main, ...more].map((a) => a?.label)).toContain("Shoot again");
+    }
+    // Beside nothing that has a name, it is this spot.
+    const bare = over("05h34m36.0s -05d18m28s", "page", []);
+    expect(called(bare)).toBe("this spot");
+    bare.imaging!.run!.ended!.reason = "duration_limit";
+    expect(shootView(bare).title).toBe("This spot is done");
   });
 
   it("names a panel that is on the list no more by its mosaic, which still is", () => {
@@ -1158,19 +1239,30 @@ describe("a night plan", () => {
     expect([main, ...more].map((a) => a?.label)).not.toContain("Shoot again");
   });
 
-  it("says of a panel that a power cut ended what it is one of", () => {
-    const name = (folder: string) =>
+  it("says of what a power cut ended whose it is: a target, however it was framed, or a panel of one", () => {
+    const name = (folder: string, items: object[] = []) =>
       cutOff(
         facts("runEnded", (f) => {
           f.imaging!.run = null as never;
           const at = new Date((f.now - 600) * 1000).toISOString().slice(0, 19).replaceAll(":", "-");
           f.imaging!.unfinished_run = `runs/${at}Z-${folder}`;
+          f.plan = plan("running", { items, mosaics: [{ name: "NGC 281" }] });
         }),
       );
     // In a folder's name every mark is a hyphen.
-    expect(["NGC-281", "HD-5-W"].map(name)).toEqual(["NGC 281", "HD 5 W"]);
-    for (const beside of ["19--W-9-5--N", "9-5--E", "19--S"])
-      expect(name(`NGC-281-${beside}`)).toBe("One panel of NGC 281");
+    expect(["NGC-281", "HD-5-W"].map((folder) => name(folder))).toEqual(["NGC 281", "HD 5 W"]);
+    for (const [folder, place] of [
+      ["NGC-281-19--W-9-5--N", "NGC 281 19' W 9.5' N"],
+      ["NGC-281-9-5--E", "NGC 281 9.5' E"],
+      ["NGC-281-19--S", "NGC 281 19' S"],
+    ] as const) {
+      expect(name(folder)).toBe("NGC 281");
+      expect(name(folder, [item("M81"), item(place)])).toBe("NGC 281");
+      // It is a panel only where the list has it as one.
+      const panel = { ...item(place), panel: { mosaic: 0, number: 1 } };
+      expect(name(folder, [item("M81"), panel])).toBe("One panel of NGC 281");
+    }
+    expect(name("05h34m36-0s--05d18m28s")).toBe("this spot");
   });
 
   /** One of the night's photographs, asked for so many minutes, that the console expects to end in so many. */

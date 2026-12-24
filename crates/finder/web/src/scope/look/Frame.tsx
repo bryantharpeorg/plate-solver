@@ -15,8 +15,11 @@ export interface Slots {
   scene: string;
   /** Whose turn it is. While the telescope works, its button is only a way out. */
   turn: "you" | "scope";
-  /** How much room the sheet takes: less than usual for a few words or a short list, more when something is wrong or it is all list. */
-  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list";
+  /**
+   * How much room the sheet takes: less than usual for a few words or a short list, more when something is wrong or it is
+   * all list. `aim`: always the same, whatever is in it, since somebody has a finger on the picture above it.
+   */
+  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list" | "aim";
   /** No scale is printed under the edge. */
   bare?: boolean;
   /** The telescope is moving: the button at the foot of the screen is Stop, and nothing else is. */

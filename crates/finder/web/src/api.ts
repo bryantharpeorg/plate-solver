@@ -489,6 +489,8 @@ export interface ImagingFrame {
   state: "exposing" | "receiving" | "saved" | "shown" | "failed" | "aborted";
   purpose: string;
   exposure_ms: number;
+  /** When it was asked for. Its exposure begins with that, a moment before `start` is known. */
+  requested_at?: number;
   start?: number;
   /** The part of the sensor this frame reads out. */
   roi?: ImagingSettings["roi"];

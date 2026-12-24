@@ -1,0 +1,286 @@
+// Before a photograph: what the camera sees, all of it. A finger moves the picture to where it is to be, and the
+// telescope follows once that is wanted. Whatever is said and offered here, everything keeps its place.
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { act, glance, guarded, photograph, photographSpot } from "../actions";
+import { drop, match, onShow } from "../aiming";
+import { watchLive, type Night } from "../console";
+import { exactly, framed, onPhoto, onScreen, type Way } from "../framing";
+import { held, step, stirring, type Act } from "../guide";
+import type { Slots } from "../look/Frame";
+import { tidy, type Box } from "../look/edge";
+import { Photo, whole, type Place } from "../look/Photo";
+import { Framed, frameOn, Portrait } from "../parts/Chart";
+import { FinderView, LiveSince } from "../parts/Finder";
+import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
+import { across } from "../parts/scale";
+import { getPlace, usePlace, visit } from "../place";
+import type { Choice } from "../plan";
+import { setUi, type Ui } from "../ui";
+import {
+  aimView,
+  bare,
+  captionOf,
+  coming,
+  drags,
+  loose,
+  matching,
+  photoOn,
+  spotOf,
+  type Dragged,
+  type Taken,
+} from "../viewfinder";
+import { asChoice, Corners, frameOf } from "./Choose";
+import { choiceOf } from "./Shoot";
+
+export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
+  const { dragged } = ui;
+  const target = held(n);
+  const photo = photoOn(n, dragged);
+  const view = aimView(n, dragged, busy);
+  const choice = bare(target) ? spotChoice(n) : choiceOf(n, target);
+  // Without motors nothing is photographed, for however long.
+  const byHand = step(n, "first_solve")?.note === "Push-to only";
+  const { options, picked } = choice != null && !byHand ? lasting(n, ui, choice) : { options: [], picked: undefined };
+  const until = options.at(-1)?.ends;
+  const chosen = n.session?.target;
+  const press = (a: Act) => {
+    // What was picked above the button is how long.
+    if (picked == null || (a.deed !== "run.start" && a.deed !== "frame.spot")) return void act(a.deed);
+    const shot = asked(picked, ui);
+    // What it follows is not always what was chosen last.
+    const other = target != null && target.id !== chosen?.id ? exactly(target) : null;
+    guarded(a.label, () => void (a.deed === "run.start" ? photograph(other, shot) : photographSpot(shot)));
+  };
+  const chart = bare(target) || choice == null ? null : choice;
+  const frame = frameOf(n);
+  const beside = target != null ? framed(exactly(target)) : null;
+  return {
+    scene: "aim",
+    turn: "you",
+    sheet: "aim",
+    bare: true,
+    loud: stirring(n),
+    view: { ...view, more: [] },
+    onMain: view.main != null ? () => press(view.main!) : undefined,
+    aside:
+      view.more.length > 0
+        ? view.more.map((a) => (
+            <button
+              key={a.deed}
+              className="quiet"
+              disabled={busy != null || (a.deed === "frame.look" && coming(n))}
+              onClick={() => press(a)}
+            >
+              {a.label}
+            </button>
+          ))
+        : undefined,
+    picture: (box) => (
+      <Through n={n} box={box} photo={photo} dragged={dragged} free={drags(n, photo, busy)}>
+        {chart == null ? (
+          <FinderView box={box} />
+        ) : frame != null ? (
+          <Framed chart sight={chart} box={box} floor={0} frame={frame} beside={beside} />
+        ) : (
+          <Portrait sight={chart} box={box} floor={0} />
+        )}
+      </Through>
+    ),
+    marks: (box) => (
+      <>
+        {photo == null && chart != null && frame != null && (
+          <Corners box={box} at={frameOn(box, 0, frame, chart, true)} />
+        )}
+        <Rest box={box} now={n.now} until={until} ends={picked?.ends} />
+      </>
+    ),
+    caption: <Caption n={n} photo={photo} chart={chart != null} beside={beside != null} />,
+    work: (
+      <>
+        <ul className="rows">
+          <li>
+            <EachPhoto n={n} />
+          </li>
+        </ul>
+        <Lengths of={options} picked={picked} />
+      </>
+    ),
+  };
+}
+
+/** A place that has no name, as the night has it: until when it is up. */
+function spotChoice(n: Night): Choice | null {
+  const at = spotOf(n);
+  if (at == null) return null;
+  const size: [number, number] = [1, 1];
+  const sight = { id: "", name: "", kind: "star" as const, ra: at.ra_deg, dec: at.dec_deg, size, pa: null, mag: null };
+  return asChoice({ ...sight, look: 1, shoot: 1, note: "" }, n);
+}
+
+/** What fills the window, and since when. */
+function Caption({ n, photo, chart, beside }: { n: Night; photo: Taken | null; chart: boolean; beside: boolean }) {
+  const said = captionOf(n, photo);
+  if (said != null) return <span>{said}</span>;
+  if (!chart) return <LiveSince n={n} />;
+  return <span>{frameOf(n) == null ? "Star chart" : `Camera frame${beside ? ", as you framed it" : ""}`}</span>;
+}
+
+/** The time that is left before it is too low, along the edge, and in yellow the part of it that was picked. */
+function Rest({
+  box,
+  now,
+  until,
+  ends,
+}: {
+  box: Box;
+  now: number;
+  until?: number | undefined;
+  ends?: number | undefined;
+}) {
+  // Beside the sheet the edge is the foot of the screen, and half of the line would be past it.
+  const y = box.h - (box.beside ? 2 : 0);
+  const x = until != null ? across(now, until, box) : null;
+  return (
+    <>
+      <line className="base" x1={box.m} x2={box.w - box.m} y1={y} y2={y} />
+      {x != null && ends != null && (
+        <path className="plan" d={`M${tidy(x(now))} ${y}H${tidy(x(Math.min(ends, until!)))}`} />
+      )}
+    </>
+  );
+}
+
+/** So far a finger has to go before it means to move the picture. */
+const MEANT = 12;
+/** A photo that somebody else has taken is matched here once they have had so long to do it. */
+const THEIRS_MS = 2000;
+
+interface Pull {
+  photo: Taken;
+  x: number;
+  y: number;
+  /** How far it was moved before this finger, and what to go back to if that is lost. */
+  from: Way;
+  before: Dragged | null;
+  on: boolean;
+}
+
+/**
+ * What the camera sees, under a finger. Until there is a photo of this place, what is inside stands in for it: the stars
+ * that a photo would have, or the finder's picture.
+ */
+function Through({
+  n,
+  box,
+  photo,
+  dragged,
+  free,
+  children,
+}: {
+  n: Night;
+  box: Box;
+  photo: Taken | null;
+  dragged: Dragged | null;
+  /** It goes with a finger just now. */
+  free: boolean;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    onShow(true);
+    return () => onShow(false);
+  }, []);
+  // A tap on the step asks for a photo, also where the page has got here before by itself.
+  const opened = usePlace();
+  useEffect(() => {
+    if (opened.stage === "aim") glance();
+  }, [opened]);
+  // Which constellation a place without a name is in, only the finder's own report says.
+  const nameless = bare(held(n));
+  useEffect(() => (nameless ? watchLive() : undefined), [nameless]);
+
+  const unmatched = photo?.match === null && n.aiming == null && !matching(n.imaging) ? photo.id : null;
+  useEffect(() => {
+    if (unmatched == null) return;
+    const timer = setTimeout(() => match(unmatched).catch(() => {}), THEIRS_MS);
+    return () => clearTimeout(timer);
+  }, [unmatched]);
+
+  const [had, setHad] = useState(false);
+  const none = photo == null;
+  useEffect(() => {
+    if (none) setHad(false);
+  }, [none]);
+
+  const pull = useRef<Pull | null>(null);
+  /** Where the picture is under the finger. Once that is up, it is kept with everything else that was touched. */
+  const [at, setAt] = useState<Way | null>(null);
+  const down = (e: PointerEvent<HTMLElement>) => {
+    if (!free || photo == null || !e.isPrimary || e.button !== 0) return;
+    const from: Way = loose(dragged, photo) ? dragged.by : [0, 0];
+    pull.current = { photo, x: e.clientX, y: e.clientY, from, before: dragged, on: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const p = pull.current;
+    if (p == null) return;
+    const way: Way = [e.clientX - p.x, e.clientY - p.y];
+    if (p.on) return setAt(within(p.photo, p.from, onPhoto(way, lieOf(p.photo, box))));
+    if (Math.hypot(...way) < MEANT) return;
+    // From here on the picture goes along, and whatever the page was about to do with the telescope waits for this.
+    Object.assign(p, { x: e.clientX, y: e.clientY, on: true });
+    drop();
+    if (getPlace().stage !== "aim") visit("aim");
+    setUi({ dragged: { photo: p.photo, by: p.from } });
+  };
+  const end = (kept: boolean) => () => {
+    const p = pull.current;
+    pull.current = null;
+    if (p?.on !== true) return;
+    setUi({ dragged: kept ? { photo: p.photo, by: at ?? p.from } : p.before });
+    setAt(null);
+  };
+
+  const place: Place = (w, h, src) => {
+    const lies = whole(box)(w, h);
+    if (dragged == null || src !== dragged.photo.src) return lies;
+    const [right, foot] = onScreen(at ?? dragged.by, lieOf(dragged.photo, box));
+    return { ...lies, x: lies.x + right, y: lies.y + foot };
+  };
+  return (
+    <div
+      className="through"
+      data-free={free || undefined}
+      data-held={at != null || undefined}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={end(true)}
+      onPointerCancel={end(false)}
+    >
+      {(none || !had) && children}
+      {photo != null && (
+        <Photo
+          src={photo.src}
+          alt="What the camera sees"
+          place={place}
+          onSize={(_w, _h, _img, src) => {
+            setHad(true);
+            // The telescope is there, and this is what it sees now.
+            if (dragged?.sent != null && src !== dragged.photo.src) setUi({ dragged: null });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** How a photo lies in the window. */
+const lieOf = ({ w, h }: Taken, box: Box) => {
+  const { s, turned = false } = whole(box)(w, h);
+  return { scale: s, turned };
+};
+
+/** Only what is in the picture can come to its middle. */
+const within = ({ w, h }: Taken, [right, foot]: Way, [x, y]: Way): Way => {
+  const most = (v: number, size: number) => Math.min(size / 2, Math.max(-size / 2, v));
+  return [most(right + x, w), most(foot + y, h)];
+};

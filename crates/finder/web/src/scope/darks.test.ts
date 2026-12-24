@@ -890,7 +890,8 @@ describe("where they stand in the night", () => {
   const ended = (missing: ("dark" | "flat" | "bad_pixels")[], reason = "duration_limit") => {
     const f = structuredClone(nights.runEnded) as unknown as Facts;
     Object.assign(f, { online: true, now: f.session!.time });
-    f.imaging!.run!.ended = { ...f.imaging!.run!.ended!, reason, at: f.now! - 30 } as never;
+    // The recorded one had gone on for half a minute.
+    f.imaging!.run!.ended = { ...f.imaging!.run!.ended!, reason, at: f.now! - 20 } as never;
     f.imaging!.calibration = {
       masters: [],
       match: { frame: 9, dark: null, flat: null, bad_pixels: null, missing },

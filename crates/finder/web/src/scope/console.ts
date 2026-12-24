@@ -34,6 +34,16 @@ import {
 import { getPlace, remember, remembered } from "./place";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
+import {
+  inFlight,
+  matching,
+  photos,
+  trip,
+  UNSEEN as NO_PHOTOS,
+  type Aiming,
+  type Photos,
+  type Trip,
+} from "./viewfinder";
 import { photoByPhoto, UNSEEN } from "./width";
 
 export interface Night extends Facts {
@@ -54,6 +64,11 @@ export interface Night extends Facts {
   looks: number | null;
   /** When the pause that was last carried on from would have ended: the next one is another. */
   answered: number;
+  /** The camera's newest photo, and whether the telescope has moved since. */
+  photos: Photos;
+  /** What this page is having the camera do for its viewfinder, or null while that is nothing. */
+  aiming: Aiming | null;
+  trip: Trip | null;
 }
 
 let night: Night = {
@@ -75,6 +90,9 @@ let night: Night = {
   rings: [],
   looks: null,
   answered: 0,
+  photos: NO_PHOTOS,
+  aiming: null,
+  trip: null,
   asItWas: remembered("finder.focus"),
   optics: remembered("finder.optics"),
 };
@@ -90,6 +108,9 @@ export const useNight = () => useSyncExternalStore(subscribe, getNight);
 
 export function setNight(change: Partial<Night>) {
   night = { ...night, ...change };
+  // Whatever the answer was to, there may be another photo in it, or a telescope that has moved.
+  if (change.session != null || change.imaging != null)
+    night = { ...night, photos: photos(night.photos, night), trip: trip(night.trip, night) };
   for (const watcher of watchers) watcher();
 }
 
@@ -128,9 +149,16 @@ const active = (n: Night) => {
     running(n) != null ||
     (aid != null && aid.state !== "ended") ||
     n.imaging?.stack?.state === "stacking" ||
+    n.imaging?.align?.state === "running" ||
     taking(n) != null
   );
 };
+/** A photo that somebody waits for is on its way, or being matched. Half a second would seem like three. */
+const soon = (n: Night) =>
+  focusing(n, false) != null ||
+  inFlight(n.imaging) != null ||
+  matching(n.imaging) ||
+  (n.aiming != null && n.aiming.step !== "stand");
 const waking = (n: Night) => n.setup == null || !gearUp(n) || Object.keys(n.missed ?? {}).length > 0;
 
 /** Something other than the sky keeps the finder camera from its stars: a hand on its focuser, a cover, a move. */
@@ -160,7 +188,7 @@ const PLAN: Question = {
 const QUESTIONS: Question[] = [
   {
     path: "/api/session",
-    every: (n) => (moving(n) ? 500 : 1000),
+    every: (n) => (moving(n) || n.aiming != null ? 500 : 1000),
     take: (body) => {
       const session = body as ObservingSession;
       const now = session.time ?? Date.now() / 1000;
@@ -180,8 +208,7 @@ const QUESTIONS: Question[] = [
     path: "/api/imaging",
     // A star being focused is worth every frame; an eyepiece night only needs to know the camera is off. Between two
     // of a night's photographs the next one is about to begin.
-    every: (n) =>
-      focusing(n, false) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000,
+    every: (n) => (soon(n) ? 350 : active(n) || planning(n)?.state === "running" ? 1000 : camera(n) ? 3000 : 8000),
     take: (body) => {
       const imaging = asSet(body as ImagingView);
       const { state, pause_ends_at: pause } = imaging.run ?? {};

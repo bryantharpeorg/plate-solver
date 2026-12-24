@@ -38,6 +38,8 @@ describe("a sentence from the server", () => {
   it.each([
     ["the scope node is not connected", "The telescope's computer is not connected."],
     ["this scope node has no imaging camera", "The telescope's computer has no imaging camera."],
+    ["the imaging camera is not answering: timed out", "The camera is silent. Check its USB cable and its 12 V."],
+    ["the imaging camera is held by the focus aid", "Something else has the camera just now. Let that finish first."],
     ["The Sun is up.", "The Sun is up."],
     ["  ", ""],
   ])("%s", (said, shown) => expect(sentence(said)).toBe(shown));

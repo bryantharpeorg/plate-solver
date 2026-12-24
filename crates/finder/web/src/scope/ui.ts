@@ -2,10 +2,12 @@
 // picture is on show, how long they want, which light the page is in.
 import { useSyncExternalStore } from "react";
 import type { Alike, Before, Side } from "./darks";
+import type { Framings } from "./framing";
 import type { Was } from "./recording";
 import type { Wanted } from "./several";
 import type { Tonight } from "./sky/tonight";
 import { UNHEARD, type Heard } from "./trouble";
+import type { Dragged } from "./viewfinder";
 
 export type Filter = "All" | "Nebulae" | "Galaxies" | "Clusters";
 
@@ -65,6 +67,10 @@ export interface Ui {
   alike: Alike | null;
   /** What spoke up by itself and was heard. */
   heard: Heard;
+  /** How each target was framed tonight. */
+  framings: Framings;
+  /** The camera's photo that was moved aside with a finger, and what has become of that. */
+  dragged: Dragged | null;
 }
 
 /** What is still to be known after this phone has dropped the page, and what it is called there. */
@@ -77,6 +83,7 @@ const KEPT = {
   before: "finder.before",
   alike: "finder.alike",
   heard: "finder.said",
+  framings: "finder.framed",
 } as const;
 function kept<K extends keyof typeof KEPT>(part: K, otherwise: Ui[K]): Ui[K] {
   try {
@@ -113,6 +120,8 @@ let ui: Ui = {
   before: kept("before", null),
   alike: kept("alike", null),
   heard: kept("heard", UNHEARD),
+  framings: kept("framings", {}),
+  dragged: null,
 };
 const watchers = new Set<() => void>();
 
