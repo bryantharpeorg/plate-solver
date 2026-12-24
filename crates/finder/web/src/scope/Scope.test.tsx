@@ -301,10 +301,11 @@ describe("the arrows", () => {
 
   it("make five steps in a row at most, and none once Stop is pressed", async () => {
     const at = await open(night("there"));
-    at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
+    // The mount takes the first one only after a while, so that all twelve are there before it is made.
+    for (let i = 0; i < 4; i += 1) at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
     for (let i = 0; i < 12; i += 1) await poke(button("Move up"));
-    await waitFor(() => expect(button("Move up").dataset["on"]).toBeUndefined(), { timeout: 2000 });
-    expect(at.told).toHaveLength(6);
+    await waitFor(() => expect(button("Move up").dataset["on"]).toBeUndefined(), { timeout: 4000 });
+    expect(at.told).toHaveLength(4 + 5);
     at.told.length = 0;
     for (let i = 0; i < 9; i += 1) at.refuse.push(["/api/mount/nudge", 409, "the mount is already moving"]);
     for (let i = 0; i < 3; i += 1) await poke(button("Move up"));

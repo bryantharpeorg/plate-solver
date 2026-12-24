@@ -80,7 +80,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
       const go = page.getByRole("button", { name: /^Go to/ });
       await expect(go).toBeVisible();
       await page.getByRole("button", { name: "More" }).tap();
-      expect((await ready(page, "Recording", ["On"]))["On"]).toBeGreaterThan(350);
+      await page.getByRole("button", { name: /^Finder camera/ }).tap();
+      expect((await ready(page, "Record", ["On"]))["On"]).toBeGreaterThan(350);
       // "Done" lies right over the button that sends the telescope off.
       const [over, under] = [await page.getByRole("button", { name: "Done" }).boundingBox(), await go.boundingBox()];
       expect(Math.abs(over!.y - under!.y)).toBeLessThan(over!.height / 2);
@@ -102,9 +103,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
 test("Stop is ready before anything else is", async ({ page }) => {
   await open(page, "going");
   await expect(page.getByRole("button", { name: "Stop the telescope" })).toBeVisible();
-  const menu = await ready(page, ".dots", ["Stop the telescope", "Recording"]);
-  expect(menu["Recording"]! - menu["Stop the telescope"]!).toBeGreaterThan(300);
-  await page.getByRole("button", { name: /^Recording/ }).tap();
+  const menu = await ready(page, ".dots", ["Stop the telescope", "Finder camera"]);
+  expect(menu["Finder camera"]! - menu["Stop the telescope"]!).toBeGreaterThan(300);
+  await page.getByRole("button", { name: /^Finder camera/ }).tap();
   const at = await ready(page, "Done", ["Stop", "Choose"]);
   expect(at["Choose"]! - at["Stop"]!).toBeGreaterThan(300);
 });

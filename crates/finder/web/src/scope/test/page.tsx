@@ -29,6 +29,19 @@ export const night = (name: Name, edit?: (n: Recorded) => void): Recorded => {
   return n;
 };
 
+/** The console says this of one of the telescope's parts. Without words that part has never been seen. */
+export function part(n: Recorded, key: string, state: "up" | "look" | "down", words?: string) {
+  const { groups } = n.status as { groups: { rows: Body[] }[] };
+  for (const g of groups) g.rows = g.rows.filter((r) => r["key"] !== key);
+  if (words != null) groups[0]!.rows.push({ key, name: key, state, words });
+  const steps = n.setup["steps"] as Body[];
+  if (words == null)
+    Object.assign(
+      steps.find((s) => s["id"] === "equipment")!,
+      { state: "not_done", missing: [key] },
+    );
+}
+
 /** A console that answers from a recorded night, keeps what it is told, and can say no. */
 export function serve(first: Recorded) {
   const at = {
@@ -107,6 +120,19 @@ export const poke = (it: HTMLElement) => act(async () => void fireEvent.click(it
 export async function more(...rows: (string | RegExp)[]) {
   await tap(/^More(\.|$)/);
   for (const name of rows) await press(within(screen.getByRole("dialog")).getByRole("button", { name }));
+}
+/** So many seconds later by the console's clock, with what has changed there meanwhile, once the page has been told. */
+export async function passes(at: { now: Recorded }, seconds: number, change?: (n: Recorded) => void) {
+  const { session } = at.now;
+  session.time += seconds;
+  const seen = session["pointing"] as { time: number } | null | undefined;
+  if (seen != null) seen.time += seconds;
+  change?.(at.now);
+  const { refresh, getNight } = await import("../console");
+  await act(async () => refresh());
+  await waitFor(() => expect(getNight().now).toBe(at.now.session.time));
+  // The other answers come in at about the same time.
+  await later(20);
 }
 /** Let that many milliseconds go by. */
 export const later = (ms: number) => act(async () => void (await new Promise((then) => setTimeout(then, ms))));

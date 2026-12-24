@@ -14,13 +14,15 @@ const NAMES: Record<Which, string> = {
   camera: "Camera",
 };
 
-export function Part({ part, children, foot }: { part: Which; children?: ReactNode; foot?: ReactNode }) {
+/** `now`: what it is being asked to do this moment, in place of how it is. */
+export function Part(p: { part: Which; now?: string | null; children?: ReactNode; foot?: ReactNode }) {
+  const { part, now, children, foot } = p;
   const n = useNight();
   return (
     <>
       <h2>{NAMES[part]}</h2>
       <Said>
-        <p>{lineOf(n, part)}</p>
+        <p>{now ?? lineOf(n, part)}</p>
       </Said>
       <div className="settings">{children}</div>
       {foot}

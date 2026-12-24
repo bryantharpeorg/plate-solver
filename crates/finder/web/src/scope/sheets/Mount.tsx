@@ -8,10 +8,10 @@ import { Part, Row } from "./Part";
 
 export function Mount() {
   const n = useNight();
-  const { busy } = useDoing();
+  const { busy, note } = useDoing();
   const site = n.session?.site;
   return (
-    <Part part="mount">
+    <Part part="mount" now={busy === "mount.moved" ? note : null}>
       {byHandTonight(n, 0).map(({ deed, label }) => (
         <Row key={deed} name={label} small="Until a mount answers" off={busy != null} onTap={() => void act(deed)} />
       ))}

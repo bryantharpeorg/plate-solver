@@ -14,9 +14,11 @@ import {
   leaning,
   lineOf,
   movable,
+  plainly,
   room,
   roughly,
   starless,
+  swinging,
   type Part,
 } from "./gear";
 import { startView, type Facts } from "./guide";
@@ -400,7 +402,10 @@ describe("the base", () => {
     expect(can((f) => (f.session!.mount!.connected = false))).toBe(false);
   });
 
-  it("is measured by a swing across the sky", () => {
+  it("is measured by a swing across the sky, once there is a mount to swing and it knows where it points", () => {
+    expect(swinging(facts("found"))).toBe(true);
+    expect(swinging(facts("found", (f) => (f.session!.mount!.connected = false)))).toBe(false);
+    expect(swinging(facts("siteSet"))).toBe(false);
     expect(leaning(facts("found"))).toBe("Swings across the sky, about a minute");
     const done = facts("found", step("improve_goto", { state: "done" }), (f) => {
       f.session!.model = { ...f.session!.model!, base_tilt: { deg: 2.96 } as never };
@@ -410,6 +415,14 @@ describe("the base", () => {
 });
 
 describe("the ways in", () => {
+  it("shows an address without the number that is always the same", () => {
+    expect(plainly("192.168.1.20:50051")).toBe("192.168.1.20");
+    expect(plainly("telescope.local:6000")).toBe("telescope.local:6000");
+    expect(plainly(null)).toBe("");
+    // As it is shown it can be given back.
+    expect(address(plainly("192.168.1.20:50051"))).toBe("192.168.1.20:50051");
+  });
+
   it("takes an address as people write them", () => {
     expect(address(" 192.168.1.20 ")).toBe("192.168.1.20:50051");
     expect(address("http://scope.local/")).toBe("scope.local:50051");
