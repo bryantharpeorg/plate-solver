@@ -66,8 +66,11 @@ function rig({ beside = 0, edit }: Rig) {
     fails: null as string | null,
     /** Photos shorter than ten seconds show too few stars. */
     faint: false,
-    /** What takes until the test lets it end. `pointing`: nothing new is heard of where the telescope points. */
-    kept: null as "match" | "pointing" | "run" | null,
+    /**
+     * What takes until the test lets it end. `later match`: of every photo but the first after a move. `pointing`: nothing
+     * new is heard of where the telescope points.
+     */
+    kept: null as "match" | "later match" | "pointing" | "run" | null,
     /** Somebody else has the camera take a photo. It takes so many seconds, or until the test has it arrive. */
     begins: (seconds = 3600) => expose(seconds * 1000),
     arrives: () => arrives(v.frame!.id),
@@ -138,7 +141,7 @@ function rig({ beside = 0, edit }: Rig) {
     if (v.frame?.id === id) v.frame = { ...v.frame, state: "saved", preview: `/api/imaging/frames/${id}/preview.jpg` };
   };
   const matched = (frame: ImagingFrame): unknown => {
-    if (it.kept === "match") return after(1, () => matched(frame));
+    if (it.kept === "match" || (it.kept === "later match" && !early)) return after(1, () => matched(frame));
     const [{ ra_deg, dec_deg }, frame_id] = [s.pointing!, frame.id];
     if (it.faint && frame.exposure_ms < 10_000)
       return (v.solve = { frame_id, state: "failed", reason: "too_few_stars" } as ImagingSolve);

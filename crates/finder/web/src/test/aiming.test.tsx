@@ -28,8 +28,9 @@ const asked = (order: RegExp, told: string[]) => told.filter((t) => order.test(t
 describe("bringing a target into the middle", () => {
   const OFF = "1.1° off the middle. A photograph centres it.";
   /** Sent to M42 from here, with a camera that looks somewhere else than the console thinks, up to the first photo of it. */
-  const centring = async () => {
+  const centring = async (kept: "later match" | null = null) => {
     const it = await look({ beside: 66, edit: (n) => (n.session["target"] = null) });
+    it.kept = kept;
     it.s.track = { wanted: false, state: "off" };
     await goThere();
     await waitFor(() => expect([headline(), line()]).toEqual(["Centring M42", "1.1° off."]));
@@ -176,10 +177,9 @@ describe("bringing a target into the middle", () => {
   it.each(["a photograph is asked for here", "its photos are stacked for the chat"])(
     "lets go of nothing any more once %s",
     async (what) => {
-      const it = await centring();
-      it.told.length = 0;
-      it.kept = "match";
-      await waitFor(() => expect(it.told).toEqual(PHOTO));
+      const it = await centring("later match");
+      // Told since the first photo, however long it took to see that on the page.
+      await waitFor(() => expect(it.told.slice(it.told.indexOf(PHOTO[1]!) + 1)).toEqual(PHOTO));
       // The next photo is on show, and it is not known yet where that one points.
       expect([headline(), line()]).toEqual(["Centring M42", "1.1° off."]);
       const here = what.endsWith("here");
