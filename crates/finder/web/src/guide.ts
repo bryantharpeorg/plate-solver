@@ -227,7 +227,6 @@ export type Deed =
   | "set.stop"
   | "camera.cool"
   | "camera.stay"
-  | "camera.warm"
   | "optics.changed"
   | "finder.auto"
   | "mount.byhand"
@@ -240,7 +239,6 @@ export type Deed =
   | "frame.hold"
   | "frame.spot"
   | "frame.longer"
-  | "gear.open"
   | "retry";
 
 export interface Act {
@@ -1836,10 +1834,15 @@ function betweenView(f: Facts, plan: PlanView): View {
       const last = run != null ? panelOf(f, run) : null;
       const then = plan.items[plan.expected.find((r) => r.item !== last?.item)?.item ?? -1];
       const same = last != null && then?.panel?.mosaic === last.mosaic;
+      // After the last of them nothing is left, and the plan has not come to that yet.
+      const left = plan.expected.some((r) => r.item !== at);
+      const on = name ?? (same ? "the next panel" : left ? "the next target" : null);
       const title =
         unbegun(plan) && !past
           ? `Starting ${name != null ? `with ${name}` : "the night"}`
-          : `Going on to ${name ?? (same ? "the next panel" : "the next target")}`;
+          : on != null
+            ? `Going on to ${on}`
+            : "Going on";
       return { title, line, tone: "busy", more };
     }
   }

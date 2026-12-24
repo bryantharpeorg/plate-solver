@@ -28,7 +28,7 @@ import {
   type View,
 } from "./guide";
 import { gear, homeless } from "./gear";
-import { letGo, overhead, pushed } from "./pushed";
+import { IN_IT, letGo, movedOff, overhead, pushed } from "./pushed";
 import { overFor } from "./plan";
 import { nameOf } from "./several";
 import { separation } from "./sky/astro";
@@ -304,9 +304,6 @@ export const cutShort = (f: Facts, t: Trip | null) =>
 
 // ---------------------------------------------------------------- what is said and offered
 
-/** How far beside the middle is as good as in it, in arcseconds: a photograph starts closer than that by itself. */
-const IN_IT = 120;
-
 /** Told to hold wherever it was pointing, or sent to a place that has no name, it is on no target. */
 export function bare(v: Facts): boolean {
   const target = held(v);
@@ -468,6 +465,9 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null,
   if (!track?.wanted || broken(v)) return adrift(v, target, spot ? "" : name);
   if (track.state !== "tracking" && !landed(v))
     return { title: `Finding ${name} again`, line: "Hands off the tube for a moment.", tone: "busy", more: [] };
+  const off = movedOff(spot ? "" : name, v);
+  if (off != null)
+    return { ...off, tone: "plain", main: { deed: "track.back", label: `Back to ${name}` }, more: [LOOK] };
   if (onMoon(v))
     return {
       title: "On the Moon",

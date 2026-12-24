@@ -1160,6 +1160,15 @@ describe("a night plan", () => {
     expect(start({ item: 0, run: facts("runEnded").imaging!.run!.id })).toBe("Going on to the next target");
   });
 
+  it("speaks of no next one after the last, while the plan has not come to its end yet", () => {
+    const { id } = facts("runEnded").imaging!.run!;
+    const title = (expected: object[]) =>
+      shootView(between("running", { current: { item: 0, run: id }, expected })).title;
+    // Until it has counted the last photograph the plan expects that one again, or nothing at all.
+    expect([title([{ item: 0 }]), title([])]).toEqual(["Going on", "Going on"]);
+    expect(title([{ item: 0 }, { item: 2 }])).toBe("Going on to the next target");
+  });
+
   it("says when it tries again after two that saved nothing, and what to look at meanwhile", () => {
     const view = shootView(between("paused", { next: { at: 1_000_000 } }));
     expect(view).toMatchObject({ title: "Nothing saved, twice in a row", tone: "warn" });

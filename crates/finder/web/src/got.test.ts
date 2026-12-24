@@ -283,6 +283,15 @@ describe("where a list has left the telescope", () => {
     expect(leftAt(facts(true), ended("stopped", false)).line).toBe(`The cooler is still on. ${CAP}`);
   });
 
+  it("is where it was with its cooler on when the night was ended to leave it there", () => {
+    expect(leftAt(facts(true), ended("plan_stopped", false)).line).toBe(`The cooler is still on. ${CAP}`);
+    // Nobody has switched off what was off.
+    expect(leftAt(facts(false), ended("plan_stopped", false)).line).toBe(CAP);
+    // Until the console has said how it is with the cooler, neither is this.
+    const just = ended("stopped", false, { ended: { reason: "stopped", at: NOW - 1, message: "", rested: false } });
+    expect(leftAt(facts(true), just).line).toBe(CAP);
+  });
+
   it("is where it was because it couldn't get away from there, with why", () => {
     const failed = (why: string): Partial<PlanView> => ({
       alerts: [{ kind: "rest_failed", at: NOW, message: `The rest move failed: ${why}. Cap the tube before sunrise.` }],

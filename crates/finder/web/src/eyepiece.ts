@@ -21,7 +21,7 @@ import {
 } from "./guide";
 import type { Named } from "./framing";
 import { moonLine, plainly, underfoot } from "./position";
-import { letGo, overhead, pushed } from "./pushed";
+import { letGo, movedOff, overhead, pushed } from "./pushed";
 import { moon, separation } from "./sky/astro";
 import { MOON } from "./sky/moon";
 import type { Kind, Sight } from "./sky/sights";
@@ -120,7 +120,8 @@ export function holdable(f: Facts): boolean {
 export function steerable(f: Facts): boolean {
   const { track, mount } = f.session ?? {};
   if (pushOnly(f) || moving(f)) return false;
-  return holding(f) ? track?.state === "tracking" && track.push?.state !== "moving" : mount?.connected === true;
+  if (!holding(f)) return mount?.connected === true;
+  return track?.state === "tracking" && track.push?.state !== "moving" && movedOff("it", f) == null;
 }
 
 /** Why it would not hold the spot, or take a step from it, for somebody who has never read the console's log. */
@@ -178,6 +179,9 @@ export function lookView(f: Facts, known: (id: string) => Known | null = () => n
       tone: "busy",
       more: [NEXT],
     };
+  const off = movedOff(from, f);
+  if (off != null)
+    return { ...off, tone: "plain", main: { deed: "track.back", label: `Back to ${from}` }, more: [NEXT] };
   return name !== "" ? following(f, target!, name, known(name)) : holdingSpot(f, target!);
 }
 

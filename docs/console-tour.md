@@ -42,8 +42,8 @@ console**: type the **Console token** once and press **Pair**
 - **The dots** at the top right open the menu: red light, the telescope's parts one by one, and
   **Stop the telescope**, which stops both motors whatever is going on.
 
-The console does the work, not the page. Once a photograph is on you can put the phone away, and
-it goes on.
+The console does the work, not the page. Once a photograph has its first photo, you can put the
+phone away and it goes on. Until then it may still ask about the focus.
 
 ## Start
 
@@ -146,14 +146,15 @@ imaging plan.
 - **Sharing the night.** Each target has its hours. Tap one to give it more or less time, or to
   **Remove** it.
 - **At the end**, **Put it away** turns the telescope low towards the pole, away from the Sun's
-  path. **Leave it** leaves it where it points, so cap the tube before sunrise. The tracking and
-  the cooler go off either way.
+  path. **Leave it** leaves it where it points, so cap the tube before sunrise. When the list is
+  done, the tracking and the cooler go off either way.
 - **Start the night** starts it. If the camera hasn't been focused tonight, it says so and offers
   **Focus first**.
 - **While it goes on**, the page says which target is on and what comes after it. **Change** ends
   the photograph that is on, keeps its picture and puts what is missing back on the list, and
   **Carry on with the night** goes on from there. **End the night** asks where to leave the
-  telescope.
+  telescope. Left where it is, it stops tracking, and the camera's cooler stays on until you switch
+  it off (the dots, **Camera**, **Each photo**).
 - **A mosaic.** **Mosaic** on a target's page lays a grid of panels over the star chart, once a
   first photo has measured the camera's frame. Choose how many across and down, and the minutes
   for each. Tap a panel to give it less time, or to leave it out. A list takes up to twenty
@@ -243,7 +244,7 @@ Tap a photograph to see it over the whole screen. Drag it, pinch it, or tap it t
 says what is in the picture, how many photos and how much light, and once it is over, in which
 folder it is kept, and whether every single photo is there as well.
 
-**Clean up** takes the glow out of the sky and gives the stars their own colours. Two lines then
+**Clean up** takes the glow out of the sky and gives the stars their own colours. Two sliders then
 set how bright the picture is and how dark its sky. It changes how the picture looks on this
 phone and deletes nothing, so tap it again to see the picture as it came. **Save picture** puts it
 on your phone the way you see it. A laptop has **Save FITS** as well, for finishing it there.

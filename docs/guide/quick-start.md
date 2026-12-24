@@ -84,7 +84,9 @@ session.
 the simulated site (40° N, 75° W, unless you saved another site), the Sun guard refuses GoTo and
 Track.
 
-Open <http://127.0.0.1:8080>, best in a narrow window or on a phone. Then:
+Open <http://127.0.0.1:8080>, best in a window as narrow as a phone. For a phone itself, add
+`--listen 0.0.0.0:8080` to the command: the console then prints the address to open, and the file
+with the code that the phone asks for. Then:
 
 1. **Say what is in the focuser, and where you are.** Tap **A camera**, then type `40 N` and
    `75 W`, the simulator's place, and press **Save this place**. Alternatively, type your own

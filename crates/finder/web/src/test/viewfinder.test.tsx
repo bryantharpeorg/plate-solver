@@ -177,6 +177,17 @@ describe("the viewfinder", () => {
     ]);
   });
 
+  it("goes back also where the console doesn't know that it was moved, and would go nowhere", async () => {
+    const it = await look();
+    it.s.track!.readout = { ...it.s.track!.readout!, distance_arcsec: 3600 };
+    it.s.pointing!.dec_deg += 1;
+    await waitFor(() => expect([headline(), main()]).toEqual(["Moved off M42", "Back to M42"]));
+    await later(1200);
+    await tap("Back to M42");
+    // It lets go of that, and goes there as it takes hold again.
+    await waitFor(() => expect(it.told).toEqual(['POST /api/track {"on":false}', 'POST /api/track {"on":true}']));
+  });
+
   it("says what comes after a photograph also of a place that a hand has pushed it to", async () => {
     const it = await look();
     await press(within(screen.getByRole("group", { name: "How long" })).getByRole("button", { name: /^Until/ }));

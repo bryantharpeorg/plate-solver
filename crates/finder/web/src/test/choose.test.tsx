@@ -258,6 +258,11 @@ describe("on the Moon", () => {
     expect(document.body.textContent).not.toMatch(/\d\dh\d\dm/);
     // There is room for two small buttons, and this one is what it takes here.
     expect(screen.queryByRole("button", { name: "Stop following" })).toBeNull();
+    // What it is told to go to next is its target from then on, though it still follows the last one.
+    at.answer["PUT /api/session"] = () => {
+      const target = { ...PLACE, id: sent(at)[0]! };
+      return Object.assign(at.now.session, { target });
+    };
     await tap("Centre it again");
     await waitFor(() => expect(at.told.length).toBeGreaterThan(2));
     expect(offMoon(sent(at)[0]!, T)).toBeLessThan(0.01);
