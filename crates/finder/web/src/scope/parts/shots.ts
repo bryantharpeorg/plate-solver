@@ -6,7 +6,10 @@ import type { Night } from "../console";
 import { pictureOf } from "../done";
 import { framed, itself } from "../framing";
 import { isPanel, stackOf } from "../guide";
-import { bestRuns, keepPrint, shrink } from "./album";
+import { drawnWith, redrawable } from "../look/redraw";
+import { useUi } from "../ui";
+import { bestRuns, keepPrint, printOf, shrink } from "./album";
+import { begin, begun, lookOf } from "./looks";
 
 /** One photograph, by the run that took it: its name begins with the day and the hour. */
 export interface Shot {
@@ -19,8 +22,13 @@ export interface Shot {
   photos: number;
   /** How many seconds of light are in it. */
   light: number;
+  /** How strongly the console had brightened it, where that was not as usual. */
+  stretch?: number;
   jpeg: ArrayBuffer;
 }
+
+/** How strongly it does that unless somebody has told it something else. */
+export const USUAL = 10;
 
 export const stackUrl = (n: Night) => pictureOf(stackOf(n));
 /**
@@ -112,6 +120,32 @@ export async function keepShot(shot: Shot) {
   show([...[...runs].filter((run) => !old.includes(run)), shot.run]);
 }
 
+/** Make its small copy for the list, which looks as somebody wants to see that target. */
+function shrunk({ jpeg, ...shot }: Shot) {
+  const own = URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" }));
+  drawnWith(own, shot.stretch ?? USUAL);
+  const img = new Image();
+  img.onload = () => {
+    begin(shot.target);
+    const [look, drawn] = [lookOf(shot.target), redrawable(img)];
+    drawn?.draw(look);
+    const print = shrink(drawn?.shown() ?? img, shot.at, shot.photos);
+    if (print != null) keepPrint(shot.target, { ...print, light: shot.light, run: shot.run, look: look ?? undefined });
+    URL.revokeObjectURL(own);
+  };
+  img.src = own;
+}
+
+/** Make those anew that do not look so any more. That may be of another photograph than the one that was up close. */
+async function follow() {
+  for (const target of begun()) {
+    const { run, look } = printOf(target) ?? {};
+    if (run == null || JSON.stringify(look) === JSON.stringify(lookOf(target) ?? undefined)) continue;
+    const shot = await shotOf(run);
+    if (shot != null) shrunk(shot);
+  }
+}
+
 // ---------------------------------------------------------------- when
 
 /** The last one that came of the run that is on. */
@@ -123,8 +157,7 @@ const PATIENCE_MS = 20_000;
 async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
   const signal = AbortSignal.timeout(PATIENCE_MS);
   const answer = await fetch(url, { signal });
-  const type = answer.headers.get("content-type") ?? "";
-  if (!answer.ok || !type.startsWith("image/")) return;
+  if (!answer.ok || !answer.headers.get("content-type")?.startsWith("image/")) return;
   // That address gives the console's last picture, whichever that is by now, and this page may not have heard of the next
   // one yet. It is asked while the picture still comes over the link: by the end of that the next one may be on.
   const now = fetch("/api/imaging", { signal }).then((word) => {
@@ -136,14 +169,7 @@ async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
   // A later one may have got here first.
   if (latest?.run === shot.run && latest.photos > shot.photos) return;
   latest = shot;
-  const own = URL.createObjectURL(new Blob([jpeg], { type }));
-  const img = new Image();
-  img.onload = () => {
-    const print = shrink(img, shot.at, shot.photos);
-    if (print != null) keepPrint(shot.target, { ...print, light: shot.light, run: shot.run });
-    URL.revokeObjectURL(own);
-  };
-  img.src = own;
+  shrunk({ ...shot, jpeg });
   await keepShot({ ...shot, jpeg });
 }
 
@@ -151,6 +177,7 @@ async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
 export function useKeeper(n: Night) {
   const [run, stack] = [takenBy(n), n.imaging?.stack];
   const url = pictureOf(stack);
+  if (stack != null && url != null) drawnWith(url, stack.options.stretch);
   // A panel shows a part of the target, and only the middle one goes by its name. As somebody has framed it, it is still
   // the target. A bare spot has no name anybody would look it up by.
   const at = run != null ? framed(run.target.name) : null;
@@ -161,6 +188,13 @@ export function useKeeper(n: Night) {
   // Once for each doubling, and once at the end.
   const mark =
     enough && dated ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
+  const up = useUi().over.includes("picture");
+  useEffect(() => {
+    if (up) return;
+    // Somebody is done with it. The page has come back by then, and can wait for as long as this takes.
+    const late = setTimeout(() => void follow(), 300);
+    return () => clearTimeout(late);
+  }, [up]);
   useEffect(() => {
     if (mark == null || url == null || run == null || stack == null) return;
     const shot = {
@@ -170,6 +204,7 @@ export function useKeeper(n: Night) {
       at: run.ended?.at ?? n.now,
       photos: stack.stacked,
       light: stack.exposure_s,
+      stretch: stack.options.stretch !== USUAL ? stack.options.stretch : undefined,
     };
     // The last one of a run can be had for a minute only.
     let wanted = true;

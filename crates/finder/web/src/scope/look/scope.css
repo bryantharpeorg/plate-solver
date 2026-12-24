@@ -298,6 +298,13 @@ figure {
 .photo[data-smooth] {
   transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+/* Cleaned up, it lies over the picture that came. While a slider moves it has fewer pixels, and is as large. */
+.photo > div > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 /* The console stretches a close-up until its faint skirt shows. The width is measured at half
    the light, so the skirt and the grain around it are taken back down. */
 .photo[data-star] {
@@ -2059,15 +2066,115 @@ input.exact {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The button stays where it is when the two lines come up beside it: the second one is level with it. */
+.closer .bar > .clean {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.clean > p {
+  align-self: center;
+  font-size: var(--note);
+  line-height: var(--note-lh);
+  color: var(--on-sky);
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+}
+.clean > div {
+  flex: 1;
+  min-width: 0;
+}
+.clean label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--note);
+  color: var(--on-sky);
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+}
+.clean label span {
+  flex: none;
+  width: 6em;
+}
+/* A line like the ones on the page's edge: strong as far as it has got, and thin beyond that. */
+.clean input {
+  --dot: 20px;
+  --to: calc(var(--dot) / 2 + (100% - var(--dot)) * var(--at));
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  /* A finger that comes from the very edge of the glass means the phone's own Back. */
+  margin: 0 24px 0 0;
+  appearance: none;
+  background:
+    linear-gradient(var(--on-sky), var(--on-sky)) left / var(--to) 3px no-repeat,
+    linear-gradient(var(--on-sky-2), var(--on-sky-2)) center / 100% 1px no-repeat;
+  cursor: pointer;
+}
+.clean input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--on-sky);
+}
+.clean input::-moz-range-thumb {
+  width: var(--dot);
+  height: var(--dot);
+  border: 0;
+  border-radius: 50%;
+  background: var(--on-sky);
+}
 .closer .quiet {
   background: rgba(38, 44, 47, 0.92);
   color: #e8ebeb;
 }
-.closer .quiet:last-child {
+.closer .quiet[aria-pressed="true"] {
+  background: #e8ebeb;
+  color: #15181a;
+}
+.closer .bar > :not(.clean) > .quiet:last-child {
   margin-left: auto;
 }
-[data-theme="red"] .closer:not([data-colour]) img {
+[data-theme="red"] .closer:not([data-colour]) :is(img, canvas) {
   filter: url(#red-light);
+}
+/* Held sideways there is little height to spare: the two lines go beside each other, and then all of it into one row. */
+@media (min-width: 700px) {
+  .clean > div {
+    display: flex;
+    gap: 24px;
+  }
+  .clean label {
+    flex: 1;
+    max-width: 380px;
+  }
+}
+@media (min-width: 980px) {
+  .closer .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    column-gap: 24px;
+  }
+  .closer .bar > p {
+    flex: 0 0 100%;
+  }
+  .closer .bar > div {
+    flex: 1;
+  }
+  .closer .bar > .clean {
+    margin-bottom: 0;
+  }
+  .clean input {
+    margin-right: 0;
+  }
+  .closer .clean ~ div {
+    flex: none;
+  }
+  .closer .clean ~ div .stop {
+    min-width: 200px;
+  }
 }
 /* A finger resting on it means just that, not a word to be picked out or a menu. */
 .closer .hold {
@@ -2082,6 +2189,10 @@ input.exact {
 [data-theme="red"] .closer .quiet {
   background: var(--wash);
   color: var(--ink);
+}
+[data-theme="red"] .closer .quiet[aria-pressed="true"] {
+  background: var(--ink);
+  color: #000;
 }
 
 /* ------------------------------------------------------------ a tablet or a laptop: the sheet stands beside the window */

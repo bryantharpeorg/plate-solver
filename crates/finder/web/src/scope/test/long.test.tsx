@@ -309,6 +309,39 @@ describe("five minutes of what the telescope is on", () => {
     await waitFor(() => expect(orders().at(-1)).toBe('POST /api/imaging/stack {"subs":314}'));
   });
 
+  it("get none where they have just ended somewhere else, or the console would begin anew", async () => {
+    const { at, stack, orders, pass } = await begin();
+    await five();
+    await waitFor(() => expect(headline()).toBe("5 min left"));
+    const before = orders().length;
+    // This page hears of twenty photos, and the next time that it asks they have ended.
+    let asked = 0;
+    at.answer["/api/imaging"] = () => {
+      asked += 1;
+      if (asked === 2) Object.assign(stack(), { state: "ended", ended_reason: "stopped", ended_at: T + 20 });
+      return at.now.imaging;
+    };
+    await pass(20, 20);
+    await waitFor(() => expect(headline()).toBe("20 photos of M42"));
+    expect(orders().slice(before)).toEqual([]);
+  });
+
+  it("are ended again where that comes to a new beginning all the same", async () => {
+    const { at, stack, orders, pass } = await begin();
+    await five();
+    await waitFor(() => expect(headline()).toBe("5 min left"));
+    const plain = at.answer["POST /api/imaging/stack"]!;
+    // They end between the question and the order.
+    at.answer["POST /api/imaging/stack"] = () => {
+      Object.assign(stack(), { state: "ended", ended_reason: "stopped", ended_at: T + 20 });
+      return (plain as () => unknown)() as Body;
+    };
+    await pass(20, 20);
+    await waitFor(() =>
+      expect(orders().slice(-2)).toEqual(['POST /api/imaging/stack {"subs":314}', "DELETE /api/imaging/stack"]),
+    );
+  });
+
   it("end with what they have once the telescope is sent elsewhere", async () => {
     const { at, orders, pass } = await begin();
     await five();
@@ -387,12 +420,16 @@ describe("five minutes of what the telescope is on", () => {
     const ended = structuredClone(at.now.imaging);
     Object.assign(ended["stack"] as Body, { state: "ended", ended_reason: "stopped", ended_at: T + 21 });
     at.answer["/api/imaging"] = () => ended;
-    await tap("Brighter");
+    await tap("Look closer");
+    await tap("Clean up");
+    fireEvent.input(screen.getByRole("slider", { name: "Brightness" }), { target: { value: 90 } });
+    await waitFor(() => expect(localStorage.getItem("finder.looks")).toContain("0.9"));
+    await tap("Close");
     await waitFor(() => expect(headline()).toBe("90 photos of M42"));
     expect(
       orders()
         .slice(before)
-        .filter((o) => o.includes("stretch")),
+        .filter((o) => o.startsWith("POST /api/imaging/stack")),
     ).toEqual([]);
   });
 

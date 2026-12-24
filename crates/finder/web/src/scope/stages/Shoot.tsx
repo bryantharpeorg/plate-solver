@@ -1,7 +1,7 @@
 // Photographing. The picture so far fills the window and the edge is the time it is taking.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
-import { brighten, guarded, photograph } from "../actions";
+import { guarded, photograph } from "../actions";
 import type { Night } from "../console";
 import { asTaken } from "../darks";
 import { exactly, itself } from "../framing";
@@ -22,7 +22,6 @@ import {
   runName,
   saidWho,
   shootView,
-  stackOf,
   stirring,
   type Part,
   type View,
@@ -32,14 +31,15 @@ import { flat, tidy, type Box } from "../look/edge";
 import { Icon, Mark } from "../look/icons";
 import { cover, Photo } from "../look/Photo";
 import { Framed, Portrait, Thumb } from "../parts/Chart";
-import { lookCloser, named, SavePicture, TAP } from "../parts/Closer";
+import { SoFar } from "../parts/CleanUp";
+import { lookCloser, named, TAP } from "../parts/Closer";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
 import { Rest } from "../parts/Rest";
 import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
-import { getShots, stackUrl, useShots } from "../parts/shots";
+import { getShots, stackUrl, takenBy, useShots } from "../parts/shots";
 import { followed, gridOf, type Panel } from "../mosaic";
 import { spoken, type Choice } from "../plan";
 import { justFinished } from "../done";
@@ -79,7 +79,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   if (run?.state === "slewing" && moving(n))
     return withPanels(n, ui, {
       ...moveSlots(n),
-      ...(last != null && staying(last)),
+      ...(last != null && staying(n, last)),
       view,
       sheet: leadRoom(view),
       work: <Lead n={n} />,
@@ -92,7 +92,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   if (plan != null && running(n) == null)
     return withPanels(n, ui, {
       ...moveSlots(n),
-      ...(last != null && staying(last)),
+      ...(last != null && staying(n, last)),
       view,
       sheet: roomFor(n, plan),
       turn: "scope",
@@ -168,18 +168,20 @@ export function shootSlots(n: Night, ui: Ui): Slots {
             />
           )
         : undefined,
-    ...(last != null && staying(last)),
+    ...(last != null && staying(n, last)),
   });
 }
 
 /** The picture that a night's list has just finished, while it goes on to the next. */
-const staying = ({ url, name, run, held }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
+const staying = (n: Night, { url, name, run, held }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
   const kept = run != null && getShots().has(run);
   const words = held ? "so far" : "just finished";
+  // Of a mosaic's panel the name says which one it is.
+  const target = takenBy(n)?.target.name ?? name;
   return {
     scene: "photo",
-    picture: (box) => <Photo src={url} alt={`${name}, ${words}`} place={cover(box, { turn: true })} />,
-    onPicture: kept ? () => lookCloser(name, run) : undefined,
+    picture: (box) => <SoFar target={target} src={url} alt={`${name}, ${words}`} place={cover(box, { turn: true })} />,
+    onPicture: kept ? () => lookCloser(target, run) : undefined,
     caption: <span>{`${named(name)}, ${words}${kept ? `. ${TAP}` : ""}`}</span>,
     edge: flat,
     marks: undefined,
@@ -286,7 +288,12 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
               {!large ? (
                 <Little columns={grid.columns} rows={grid.rows} panels={all} />
               ) : photo != null ? (
-                <img src={photo} alt="" />
+                <SoFar
+                  target={takenBy(n)?.target.name ?? mosaic.name}
+                  src={photo}
+                  alt=""
+                  place={cover({ w, h, wide: false }, {})}
+                />
               ) : (
                 <Thumb sight={on} size={w} />
               )}
@@ -428,14 +435,6 @@ export function choiceOf(n: Night, target = n.session?.target): Choice | null {
 
 // ---------------------------------------------------------------- the picture so far
 
-const LIGHTS = [10, 30, 90];
-
-/** One step brighter, round to the start. The console draws the picture again; the photos are untouched. */
-function light(n: Night): number {
-  const now = stackOf(n)?.options.stretch ?? LIGHTS[0]!;
-  return LIGHTS.find((l) => l > now * 1.05) ?? LIGHTS[0]!;
-}
-
 function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
   const run = n.imaging!.run!;
   const view = shootView(n);
@@ -449,8 +448,6 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
   const plan = planOver(n) ?? (run.by === "plan" ? planning(n) : null);
   const several = plan != null && plan.items.length > 1;
   const name = named(runName(n, run));
-  // In the last seconds a change of light could come too late, and begin a new stack.
-  const brighter = url != null && !over && run.alone !== "between" && (p.left == null || p.left > 5);
   return {
     scene: url != null ? "photo" : waiting.scene,
     sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(n, plan),
@@ -459,7 +456,8 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
     view,
     picture: (box) =>
       url != null ? (
-        <Photo
+        <SoFar
+          target={run.target.name}
           src={url}
           alt={`${capital(runName(n, run))} so far, ${count(p.stacked, "photo")} stacked`}
           place={cover(box, { turn: true })}
@@ -493,12 +491,5 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
       />
     ),
     work: several ? <Tonight n={n} ui={ui} plan={plan} /> : undefined,
-    aside: brighter ? (
-      <button className="quiet" onClick={() => void brighten(light(n))}>
-        {light(n) === LIGHTS[0] ? "Darker" : "Brighter"}
-      </button>
-    ) : over && url != null ? (
-      <SavePicture url={url} name={name} />
-    ) : undefined,
   };
 }

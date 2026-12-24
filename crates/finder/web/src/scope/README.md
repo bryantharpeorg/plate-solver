@@ -45,7 +45,7 @@ and offers one button for it.
 | `upright.ts`                  | Which way is up in the finder camera's picture, and what to go by while its stars match nothing.                                                                         |
 | `inview.ts`                   | What else is in that picture and worth a look, and where its name stands so that it lies on nothing.                                                                     |
 | `Scope.tsx`                   | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
-| `look/`                       | The one frame every screen fills, its colours, how photographs are drawn and moved, a tap beside a thumb that rests there, and which second tap is no order.             |
+| `look/`                       | The one frame every screen fills, its colours, how photographs are drawn, moved and cleaned up, a tap beside a thumb that rests there, and which second tap is no order. |
 | `stages/`, `sheets/`          | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
 | `parts/`                      | What both are made of.                                                                                                                                                   |
 | `parts/shots.ts`              | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |
@@ -75,7 +75,12 @@ it is on. So **Change** and **Focus** hold it up: the photograph that is on ends
 saved, the telescope stays where it is, and what is missing goes back on the list. **Carry on with
 the night** goes on from there, after focusing by itself.
 
-## What it does not have yet
+## Cleaning up a photograph
 
-Finishing a picture: its stretch and its colour. **All the controls**, in the menu, opens the
-other page for that.
+**Clean up**, on the photograph up close, takes the glow out of its sky and gives the stars their
+own colours, and two lines set how bright it is and how dark its sky. The phone does all of it, from
+the picture it already has. The console could draw that another way only while it is being taken, and
+asked just as a photograph ends it would begin a new one, so the page never asks. How somebody wants
+to see a target is kept on this phone, and a new target begins as the last one was left. The window,
+the small copies and **Save picture** follow it, and what lies on the telescope's computer stays as
+it is.

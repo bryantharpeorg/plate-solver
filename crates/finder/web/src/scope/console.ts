@@ -127,6 +127,7 @@ let night: Night = {
   kept: stored("finder.kept") ?? [],
   sharp: remembered("finder.sharp"),
   toward: stored("finder.toward"),
+  whose: stored("finder.whose"),
 };
 
 const watchers = new Set<() => void>();
@@ -143,7 +144,10 @@ export function setNight(change: Partial<Night>) {
   // Either answer can make a photograph of a list of one, or no longer one.
   if (change.imaging !== undefined || change.plan !== undefined) {
     night = { ...night, ...asOne(night, change.plan !== undefined ? change.plan : (night.alone ?? night.plan)) };
-    night = { ...night, whose: whosePicture(night.whose, night) };
+    const whose = whosePicture(night.whose, night);
+    // A phone may open the page anew just when a list has gone on, and then the console names the next run alone.
+    if (whose != null && whose.of !== night.whose?.of) store("finder.whose", whose);
+    night = { ...night, whose };
     const [before, { plan }] = [night.kept ?? [], night];
     const kept = plan != null ? keptOf(before, plan, night.now) : before;
     if (kept !== before) store("finder.kept", kept);

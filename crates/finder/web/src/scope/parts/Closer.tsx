@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import { halt } from "../actions";
@@ -13,15 +14,20 @@ import { useNight, type Night } from "../console";
 import { pictureOf } from "../done";
 import { itself } from "../framing";
 import { justEnded, planning, runName, running, shootView, startView, stirring } from "../guide";
+import type { Look } from "../look/clean";
+import { Cleaned } from "../look/Cleaned";
 import { useGround } from "../look/ground";
 import { came, larger, onPull, type Pair, type Pull } from "../look/hand";
-import { across, Photo } from "../look/Photo";
+import { across } from "../look/Photo";
 import { buttonAt, BUTTONS } from "../look/press";
+import { drawnWith, type Picture, type Redraw } from "../look/redraw";
 import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
 import { capital, count, span, whenKept } from "../words";
 import { printOf } from "./album";
-import { getShots, shotOf, takenBy, useShots, type Shot } from "./shots";
+import { CleanUp } from "./CleanUp";
+import { set, turn, useLook } from "./looks";
+import { getShots, shotOf, takenBy, USUAL, useShots, type Shot } from "./shots";
 
 /** What people call a target, and its number: "Orion Nebula, M42". */
 export function named(id: string): string {
@@ -46,9 +52,24 @@ export function lookCloser(target: string, run?: string) {
   if (getUi().over.at(-1) !== "picture") open("picture");
 }
 
-export function SavePicture({ url, name }: { url: string | null; name: string }) {
+/** `seen` gives the picture as it is on the screen. */
+function SavePicture({ url, name, seen }: { url: string | null; name: string; seen: () => Picture | null }) {
+  const file = `${name.replaceAll(/,? /g, "-")}.jpg`;
+  const save = (e: MouseEvent) => {
+    const canvas = seen();
+    // The one that came can be had at its own address.
+    if (canvas == null || !("toBlob" in canvas)) return;
+    e.preventDefault();
+    const keep = (jpeg: Blob | null) => {
+      if (jpeg == null) return;
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(jpeg), download: file });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    };
+    canvas.toBlob(keep, "image/jpeg", 0.92);
+  };
   return (
-    <a className="quiet" href={url ?? undefined} download={`${name.replaceAll(/,? /g, "-")}.jpg`}>
+    <a className="quiet" href={url ?? undefined} download={file} onClick={save}>
       Save picture
     </a>
   );
@@ -78,6 +99,8 @@ interface Shown {
   name: string;
   /** What it is of, from when if not from now, and how much is in it. */
   words: string[];
+  /** Not only its small copy. That one looks already as it should, and only this can be drawn another way. */
+  whole?: boolean;
   /** Where it lies on the telescope's computer, once it does. */
   folder?: string;
   /** All that the camera got can be had as well, to finish it on a computer. */
@@ -94,6 +117,7 @@ function own(n: Night): Shown {
     url: pictureOf(stack)!,
     name,
     words: [`${name}.`, light(stack.stacked, stack.exposure_s)],
+    whole: true,
     folder: fits ? run.folder : undefined,
     fits,
   };
@@ -102,7 +126,8 @@ function own(n: Night): Shown {
 /** One that this phone has kept. */
 function kept({ target, at, photos, light: seconds, folder }: Shot, url: string, now: number): Shown {
   const name = named(target);
-  return { url, name, words: [`${name}, from ${whenKept(at, now)}.`, light(photos, seconds)], folder };
+  const words = [`${name}, from ${whenKept(at, now)}.`, light(photos, seconds)];
+  return { url, name, words, whole: true, folder };
 }
 
 /** The small copy of it, for as long as the whole one takes to come, or because there is no other to be had. */
@@ -136,6 +161,7 @@ function useShown(n: Night): Shown | null {
       if (gone) return;
       if (found == null) return setStuck(true);
       url = URL.createObjectURL(new Blob([found.jpeg], { type: "image/jpeg" }));
+      drawnWith(url, found.stretch ?? USUAL);
       setWhole({ shot: found, url });
     });
     return () => {
@@ -202,6 +228,30 @@ function Colour({ onHold }: { onHold: (on: boolean) => void }) {
   );
 }
 
+/** So long after the last touch of a slider it is drawn as finely as it can be, and noted down. */
+const REST_MS = 250;
+/** How it is to look: as it was left the last time, and as a finger on a slider asks for just now. */
+function useSet(target: string) {
+  const left = useLook(target);
+  const [now, setNow] = useState<Look | null>(null);
+  const rest = useEffectEvent(() => {
+    if (now != null) set(target, now);
+    setNow(null);
+  });
+  useEffect(() => {
+    if (now == null) return;
+    const late = setTimeout(() => rest(), REST_MS);
+    return () => clearTimeout(late);
+  }, [now]);
+  // Closed before that, it is noted down all the same.
+  useEffect(() => () => rest(), []);
+  const press = () => {
+    rest();
+    turn(target, left == null);
+  };
+  return { look: left && (now ?? left), moving: now != null, press, set: setNow };
+}
+
 /** The whole of it can be seen with black around it, and its pixels large. */
 const [LEAST, MOST] = [0.5, 6];
 
@@ -218,6 +268,9 @@ interface View {
   spot: Pair;
 }
 
+/** Whether that is something to be pressed or set. */
+const controlAt = (on: EventTarget) => buttonAt(on) != null || (on as Element).closest("label") != null;
+
 /** A phone is turned to see more of it. */
 const turning = (then: () => void) => {
   const both = [window, window.visualViewport];
@@ -232,6 +285,10 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
   const shown = useShown(n);
   const red = useGround() === "red";
   const [colour, setColour] = useState(false);
+  const { look, moving, ...to } = useSet(shot!.target);
+  const it = useRef<Redraw | null>(null);
+  /** Nothing before the whole one has come. */
+  const [dark, setDark] = useState<number | null>(null);
   // Over a slow link the small copy of it stands there until the whole one has come.
   const [first, setFirst] = useState(() => smallOf(shot!)?.url ?? null);
   useEffect(() => setFirst(null), []);
@@ -280,6 +337,11 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
     return () => removeEventListener("wheel", turned);
   }, []);
   useEffect(() => onPull((was, now, by) => pulled(was, now, by)), []);
+  /** As it is to look, and finely, although a finger may have left the slider only just now. */
+  const seen = () => {
+    it.current?.draw(look);
+    return it.current?.shown() ?? null;
+  };
   return (
     <div
       className="closer"
@@ -305,17 +367,23 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
       }}
       onPointerDown={(e) => {
         // What lies on the picture is not the picture.
-        if (buttonAt(e.target) != null) return;
+        if (controlAt(e.target)) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
         came(e);
       }}
       onDragStart={(e) => e.preventDefault()}
-      onDoubleClick={(e) => !larger() && buttonAt(e.target) == null && zoom(at.z > 1.6 ? 1 / at.z : 2.4, e)}
+      onDoubleClick={(e) => !larger() && !controlAt(e.target) && zoom(at.z > 1.6 ? 1 / at.z : 2.4, e)}
     >
       {shown != null && (
-        <Photo
+        <Cleaned
           src={first ?? shown.url}
           alt={shown.name}
+          look={look}
+          rough={moving}
+          onDrawn={(drawn) => {
+            it.current = drawn;
+            setDark(drawn.dark() ?? 0);
+          }}
           onSize={(w, h) => setSize([w, h])}
           place={(w, h) => {
             const [wide, high] = screen();
@@ -338,6 +406,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
             On the telescope's computer: <span>{shown.folder}</span>
           </p>
         )}
+        {shown?.whole && <CleanUp look={look} dark={dark ?? 0} onPress={to.press} onSet={to.set} />}
         <div>
           {stirring(n) ? (
             // A night's list goes on to its next target by itself, whoever is still looking at the last one.
@@ -353,7 +422,13 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
             </button>
           ) : (
             <>
-              {shown?.url != null && <SavePicture url={shown.past ? null : shown.url} name={shown.name} />}
+              {shown?.url != null && (
+                <SavePicture
+                  url={shown.past || (look != null && dark == null) ? null : shown.url}
+                  name={shown.name}
+                  seen={seen}
+                />
+              )}
               {shown?.fits && (
                 <a className="quiet fits" href="/api/imaging/stack/stack.fits" download>
                   Save FITS

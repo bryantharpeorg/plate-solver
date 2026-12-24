@@ -984,15 +984,12 @@ async function endPlain(why: Why) {
 
 /**
  * Change something about the stack that is going on. Asked for just as that ends, the console takes it for the start of
- * a new one with no end to it. A photograph's own end is known beforehand, and a plain stack's is not.
+ * a new one with no end to it.
  */
 async function alter(edit: StackStart) {
-  const n = getNight();
-  const its = stackOf(n)?.id;
-  if (running(n)?.bare != null) {
-    const { stack } = await answered("stack", getImaging());
-    if (stack?.id !== its || stack?.state !== "stacking") return;
-  }
+  const its = stackOf(getNight())?.id;
+  const before = await answered("stack", getImaging());
+  if (before.stack?.id !== its || before.stack?.state !== "stacking") return;
   const { stack } = await change(() => answered("stack", postImagingStack(edit)), imaging);
   if (stack != null && stack.id !== its) await change(deleteImagingStack, imaging);
 }
@@ -1468,20 +1465,6 @@ async function endHere() {
 async function carryOn(anyway: boolean) {
   await goOn(anyway);
   visit(null);
-}
-
-let brightening = false;
-/** Draw the picture so far brighter or darker. The photos are untouched, and nothing else waits for it. */
-export async function brighten(stretch: number) {
-  if (brightening) return;
-  brightening = true;
-  try {
-    await alter({ stretch });
-  } catch (error) {
-    refuse(why(error));
-  } finally {
-    brightening = false;
-  }
 }
 
 /** Nobody presses Stop for nothing: without an answer by then, the page says so and asks again. */

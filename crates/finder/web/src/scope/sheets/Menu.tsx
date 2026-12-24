@@ -47,9 +47,6 @@ export function Menu() {
         </div>
       )}
       {known(n) && doors(n).map((part) => <Door key={part.key} of={part} />)}
-      <a href="/">
-        All the controls <small>A picture's stretch and colours</small>
-      </a>
       <button
         className="halt"
         onClick={() => {

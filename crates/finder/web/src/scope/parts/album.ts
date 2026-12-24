@@ -1,6 +1,9 @@
 // The last photograph of each target, small, kept on this phone. The console has no list of
 // past pictures, and the list of what to shoot next is far better with your own in it.
 import { itself } from "../framing";
+import type { Look } from "../look/clean";
+import type { Picture } from "../look/redraw";
+import { stored } from "../place";
 
 const KEY = "finder.album";
 const MOST = 60;
@@ -17,18 +20,14 @@ export interface Print {
   light?: number;
   /** The run that took it, by which the whole picture may be here too. */
   run?: string;
+  /** How it was drawn, where not as the console does. */
+  look?: Look;
 }
 
 type Album = Record<string, Print>;
 let album: Album | null = null;
 
-function read(): Album {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Album;
-  } catch {
-    return {};
-  }
-}
+const read = () => stored<Album>(KEY) ?? {};
 const open = () => (album ??= read());
 
 /** There is less in it than in the other: less light, or fewer photos where nobody knows that. */
@@ -68,11 +67,12 @@ export function keepPrint(target: string, print: Print) {
 const WIDTH = 720;
 
 /** Make a small print of a picture on screen. */
-export function shrink(img: HTMLImageElement, at: number, photos: number): Print | null {
+export function shrink(img: Picture, at: number, photos: number): Print | null {
   try {
+    const [w, h] = "naturalWidth" in img ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height];
     const canvas = document.createElement("canvas");
-    canvas.width = Math.min(WIDTH, img.naturalWidth);
-    canvas.height = Math.round((canvas.width * img.naturalHeight) / img.naturalWidth);
+    canvas.width = Math.min(WIDTH, w);
+    canvas.height = Math.round((canvas.width * h) / w);
     const ctx = canvas.getContext("2d");
     if (ctx == null || canvas.height === 0) return null;
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
