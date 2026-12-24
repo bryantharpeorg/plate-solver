@@ -454,10 +454,11 @@ line-up is kept, then choose a target, or a mosaic around one, and photograph it
 it. It says what is happening in one line and offers one button for what comes next. Darks and
 flats are in its menu, and at the end of a photograph that went without them. Recording is in
 its menu too. The console serves only its last stack, so the page keeps the photographs it has
-seen in the phone's own storage: each target's best, and all of the last day.
+seen in the phone's own storage: each target's best, and all of the last day. **Clean up** takes
+the glow out of one and sets how bright it is, in the browser alone: the stack's own stretch and
+colour stay as they are.
 
-It does not have everything yet. A stack's stretch and colour, and the solver's test frames
-are still only at `/`, which its menu opens as **All the controls**.
+It does not have everything yet: the solver's test frames are still only at `/`.
 [`web/src/scope/README.md`](web/src/scope/README.md) says how it is put together and how it
 should look.
 

@@ -392,12 +392,17 @@ describe("a photograph with no picture of its own yet", () => {
     );
     const mine = at.now.imaging["stack"] as Body;
     at.answer["POST /api/imaging/stack"] = () => ({ ...at.now.imaging, stack: { ...mine, id: "0999", stacked: 0 } });
-    await tap("Brighter");
-    expect(at.told).toEqual(['POST /api/imaging/stack {"stretch":30}', "DELETE /api/imaging/stack"]);
+    await tap("Look closer");
+    await tap("Clean up");
+    fireEvent.input(screen.getByRole("slider", { name: "Brightness" }), { target: { value: 90 } });
+    // That is the phone's own affair, and noted down there.
+    await waitFor(() => expect(localStorage.getItem("finder.looks")).toContain("0.9"));
+    expect(at.told).toEqual([]);
   });
 
   it("shows its own from the moment there is one", async () => {
     await open(night("runEnded"));
+    await tap("Look closer");
     expect(screen.getByRole("link", { name: "Save picture" })).toBeTruthy();
   });
 });
