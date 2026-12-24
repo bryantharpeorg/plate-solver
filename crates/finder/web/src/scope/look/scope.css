@@ -319,6 +319,8 @@ figure {
   inset: 0;
   width: 100%;
   cursor: zoom-in;
+  /* Two fingers on it are for the picture. The browser would make the whole page larger. */
+  touch-action: pan-x pan-y;
 }
 /* The ring of the keyboard would lie outside the picture, where nothing of it is seen. */
 .layer > .touch:focus-visible {
@@ -1753,15 +1755,12 @@ figure {
   touch-action: none;
   overflow: hidden;
 }
+/* Somebody has made the whole page larger, and only their fingers can bring its edges back. */
+.closer[data-larger] {
+  touch-action: auto;
+}
 .closer:focus-visible {
   outline: 0;
-}
-.closer img {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  max-width: none;
-  transform-origin: 0 0;
 }
 .closer .bar {
   position: absolute;

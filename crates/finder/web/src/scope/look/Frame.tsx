@@ -97,7 +97,15 @@ function Layers({ scene, onTap, children }: { scene: string; onTap?: () => void;
   const layers = [
     <div key={scene} className="layer">
       {children}
-      {onTap != null && <button className="touch" aria-label="Look closer" onClick={onTap} />}
+      {onTap != null && (
+        // Two fingers on it are meant to go in, and there they go on: see `Closer`.
+        <button
+          className="touch"
+          aria-label="Look closer"
+          onClick={onTap}
+          onPointerDown={(e) => !e.isPrimary && onTap()}
+        />
+      )}
     </div>,
   ];
   if (gone != null && gone.scene !== scene)

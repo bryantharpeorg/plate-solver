@@ -1,7 +1,8 @@
 // The photographs themselves, whole, kept on this phone. The console has only the last one, and that until the next one
 // begins. So each target's best stays here as it came, and so does everything from tonight, to be looked at up close.
 import { useEffect, useSyncExternalStore } from "react";
-import { getNight, type Night } from "../console";
+import type { ImagingRun, ImagingView, StackView } from "../../api";
+import type { Night } from "../console";
 import { stackOf, wholeOf } from "../guide";
 import { SIGHTS } from "../sky/sights";
 import { bestRuns, keepPrint, shrink } from "./album";
@@ -21,9 +22,19 @@ export interface Shot {
 }
 
 /** The stack's own picture, once there is one. The console gives it a new number each time it is drawn again. */
-export function stackUrl(n: Night): string | null {
-  const stack = stackOf(n);
-  return stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
+export const pictureOf = (stack: StackView | null | undefined): string | null =>
+  stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
+export const stackUrl = (n: Night) => pictureOf(stackOf(n));
+
+let taken: { stack: string; run: ImagingRun } | null = null;
+/**
+ * The run that took what is in the console's stack. A list goes on to its next target at once, and until that one is
+ * photographed the console still has the picture of the one before.
+ */
+export function takenBy(n: Night): ImagingRun | null {
+  const [own, run] = [stackOf(n), n.imaging?.run];
+  if (own != null && run != null) taken = { stack: own.id, run };
+  return taken != null && taken.stack === n.imaging?.stack?.id ? taken.run : null;
 }
 
 // ---------------------------------------------------------------- where they are kept
@@ -95,6 +106,7 @@ export async function keepShot(shot: Shot) {
       for (const run of old) shots.delete(run);
       return shots.put(shot);
     });
+    here.delete(shot.run);
   } catch {
     here.set(shot.run, shot);
   }
@@ -103,18 +115,33 @@ export async function keepShot(shot: Shot) {
 
 // ---------------------------------------------------------------- when
 
+/** The last one that came of the run that is on. */
+let latest: Omit<Shot, "jpeg"> | null = null;
+
+/** A connection that has said nothing for so long never will. The next one may. */
+const PATIENCE_MS = 20_000;
+
 async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
-  const answer = await fetch(url);
+  const signal = AbortSignal.timeout(PATIENCE_MS);
+  const answer = await fetch(url, { signal });
   const type = answer.headers.get("content-type") ?? "";
   if (!answer.ok || !type.startsWith("image/")) return;
-  const jpeg = await answer.arrayBuffer();
-  // That address gives whatever the console's last picture is by now.
-  if (stackOf(getNight())?.id !== id) return;
+  // That address gives the console's last picture, whichever that is by now, and this page may not have heard of the next
+  // one yet. It is asked while the picture still comes over the link: by the end of that the next one may be on.
+  const now = fetch("/api/imaging", { signal }).then((word) => {
+    if (!word.ok) throw new Error(word.statusText);
+    return word.json() as Promise<ImagingView>;
+  });
+  const [{ stack }, jpeg] = await Promise.all([now, answer.arrayBuffer()]);
+  if (stack?.id !== id) return;
+  // A later one may have got here first.
+  if (latest?.run === shot.run && latest.photos > shot.photos) return;
+  latest = shot;
   const own = URL.createObjectURL(new Blob([jpeg], { type }));
   const img = new Image();
   img.onload = () => {
     const print = shrink(img, shot.at, shot.photos);
-    if (print != null) keepPrint(shot.target, { ...print, run: shot.run });
+    if (print != null) keepPrint(shot.target, { ...print, light: shot.light, run: shot.run });
     URL.revokeObjectURL(own);
   };
   img.src = own;
@@ -123,14 +150,16 @@ async function keep(url: string, id: string, shot: Omit<Shot, "jpeg">) {
 
 /** Keeps the picture now and then, small for the list and whole for a closer look, whichever screen is up. */
 export function useKeeper(n: Night) {
-  const stack = stackOf(n);
-  const run = n.imaging?.run;
-  const url = stackUrl(n);
+  const [run, stack] = [takenBy(n), n.imaging?.stack];
+  const url = pictureOf(stack);
   // A panel is a place beside the target, with no name anybody would look it up by. Only the middle one is the target.
   const beside = run != null && wholeOf(n, run.target.name) !== run.target.name;
   const enough = stack != null && url != null && !beside && (stack.stacked >= 20 || stack.state === "ended");
+  // Until the console has said what time it is, there is only this phone's own clock, and by that tonight may be long ago.
+  const dated = n.session != null;
   // Once for each doubling, and once at the end.
-  const mark = enough ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
+  const mark =
+    enough && dated ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
   useEffect(() => {
     if (mark == null || url == null || run == null || stack == null) return;
     const shot = {
@@ -141,7 +170,7 @@ export function useKeeper(n: Night) {
       photos: stack.stacked,
       light: stack.exposure_s,
     };
-    // The last one of a run can be had for a minute only, before a list goes on to its next target.
+    // The last one of a run can be had for a minute only.
     let wanted = true;
     const go = (): Promise<void> =>
       keep(url, stack.id, shot).catch(async () => {

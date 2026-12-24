@@ -1,9 +1,9 @@
 // The photograph up close, and how it stays on the phone when the console has the next one.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImagingView, PlanView } from "../../api";
+import type { ImagingView, ObservingSession, PlanView } from "../../api";
 import type { Shot } from "../parts/shots";
-import { fresh, headline, more, night, press, serve, tap, type Body, type Recorded } from "./page";
+import { fresh, headline, later, more, night, press, serve, tap, type Body, type Recorded } from "./page";
 
 fresh();
 
@@ -70,11 +70,16 @@ const list = (...items: Body[]): Body => ({
   ended: null,
 });
 
+/** Whether anything more goes into it, and what it still thinks about. As a rule it is quick. */
+const store = { full: false, held: null as (() => void)[] | null };
 /** As much of a browser's own store as the page asks of it. It outlives the page. */
 function shelf(...first: Shot[] | ["empty"]) {
   const rows = new Map(first.flatMap((shot) => (shot === "empty" ? [] : [[shot.run, shot]])));
   const shots = {
-    put: (shot: Shot) => ({ result: rows.set(shot.run, shot) && shot.run }),
+    put: (shot: Shot) => {
+      if (store.full) throw new DOMException("There is no room left.", "QuotaExceededError");
+      return { result: rows.set(shot.run, shot) && shot.run };
+    },
     get: (run: string) => ({ result: rows.get(run) }),
     delete: (run: string) => ({ result: void rows.delete(run) }),
     getAllKeys: () => ({ result: [...rows.keys()] }),
@@ -91,7 +96,9 @@ function shelf(...first: Shot[] | ["empty"]) {
   vi.stubGlobal("indexedDB", {
     open: () => {
       const opening = { result: db, onsuccess: () => undefined };
-      queueMicrotask(() => opening.onsuccess());
+      const go = () => opening.onsuccess();
+      if (store.held != null) store.held.push(go);
+      else queueMicrotask(go);
       return opening;
     },
   });
@@ -108,7 +115,7 @@ const shot = (run: string, target: string, photos: number, at = T): Shot => ({
   light: 15 * photos,
   jpeg: new ArrayBuffer(photos),
 });
-const album = (prints: Record<string, { photos: number; at: number; run?: string }>) => {
+const album = (prints: Record<string, { photos: number; at: number; light?: number; run?: string }>) => {
   const small = Object.entries(prints).map(([id, print]) => [id, { url: `data:,${id}`, w: 720, h: 478, ...print }]);
   localStorage.setItem("finder.album", JSON.stringify(Object.fromEntries(small)));
 };
@@ -118,21 +125,47 @@ function pictures() {
   const plain = fetch;
   const at = {
     asked: [] as number[],
-    draw: async (photos: number) =>
+    draw: async (photos: number, _signal?: AbortSignal | null) =>
       new Response(new Uint8Array(photos), { headers: { "content-type": "image/jpeg" } }) as Response,
   };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const photos = /preview\.jpg\?n=(\d+)/.exec(String(input))?.[1];
     if (photos == null) return plain(input, init);
     at.asked.push(Number(photos));
-    return at.draw(Number(photos));
+    return at.draw(Number(photos), init?.signal);
   });
   return at;
 }
 
+/** How large pictures are, and what a slow link still has on its way. Without one they are there at once. */
+const link = { size: [1236, 824], held: null as HTMLImageElement[] | null };
+/** The first of them has come, or is lost. Behind the photo up close the page's own window asks for the same ones. */
+const over = (what: "load" | "error", n: string) =>
+  act(async () => {
+    const those = link.held!.filter((img) => img.src.includes(`?n=${n}&`));
+    link.held = link.held!.filter((img) => !those.includes(img));
+    for (const img of those) img.dispatchEvent(new Event(what));
+  });
+
+// A clock or a stand-in that a test has put in place goes with it, before anything else waits for the time.
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  Object.assign(store, { full: false, held: null });
+});
 beforeEach(() => {
   URL.createObjectURL = (what) => `blob:${(what as Blob).size}`;
   URL.revokeObjectURL = () => undefined;
+  Object.assign(link, { size: [1236, 824], held: null });
+  vi.stubGlobal("Image", function () {
+    const img = document.createElement("img");
+    Object.defineProperties(img, { naturalWidth: { value: link.size[0] }, naturalHeight: { value: link.size[1] } });
+    queueMicrotask(() => {
+      if (link.held != null && img.src.includes("?n=")) link.held.push(img);
+      else img.dispatchEvent(new Event("load"));
+    });
+    return img;
+  });
 });
 
 /** The whole page, on a console with a picture to give. */
@@ -156,7 +189,9 @@ async function open(first: Recorded, { stage = "", plan = null as Body | null } 
 
 const photo = () => screen.getByRole("dialog", { name: "The photo up close" });
 const words = () => photo().querySelector(".plate")!.textContent!.trim();
-const picture = () => within(photo()).getByRole<HTMLImageElement>("img").getAttribute("src");
+/** Where the picture lies, under its name, and which one is on show there. */
+const plane = () => within(photo()).getByRole("img", { name: /\w/ });
+const picture = () => plane().querySelector("img")?.getAttribute("src");
 const caption = () => document.querySelector(".app .plate")!.textContent;
 const closer = () => screen.queryByRole("button", { name: "Look closer" });
 
@@ -191,26 +226,94 @@ describe("the photograph up close", () => {
     expect(caption()).toBe("Orion Nebula, M42, asked for in the chat. Tap to look closer.");
   });
 
+  it("says when it stands still until somebody comes, which only the page behind has a button for", async () => {
+    const { next } = await open(going(40));
+    await press(closer()!);
+    expect(words()).toBe("Orion Nebula, M42. 40 photos, 10 min of light.");
+    const still = going(40);
+    Object.assign(still.imaging["run"] as Body, { state: "paused_by_tracker" });
+    still.session["track"] = {
+      ...(still.session["track"] as Body),
+      wanted: false,
+      state: "off",
+      ended_reason: "stopped",
+    };
+    await next(still);
+    await waitFor(() =>
+      expect(words()).toBe("Orion Nebula, M42. 40 photos, 10 min of light. It stopped following M42."),
+    );
+    await tap("Close");
+    expect(headline()).toBe("It stopped following M42");
+    expect(screen.getByRole("button", { name: "Go back to M42" })).toBeTruthy();
+  });
+
+  it("says it by name where the next target waits, and nothing of one that is only chosen", async () => {
+    const { next } = await open(ended(100));
+    await press(closer()!);
+    const set = ended(100);
+    set.session["target"] = { ...(set.session["target"] as Body), id: "M45", messier: "M45" };
+    set.session["goto_refusal"] = "M45 is below 20°.";
+    await next(set);
+    await waitFor(() => expect(headline()).toBe("Can't reach M45 right now"));
+    expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light.");
+    const on = onToM45("slewing");
+    Object.assign(on.imaging["run"] as Body, { state: "paused_by_tracker" });
+    on.session["track"] = { ...(on.session["track"] as Body), wanted: false, state: "off", ended_reason: "stopped" };
+    on.session["mount"] = { ...(on.session["mount"] as Body), moving: false };
+    await next(on);
+    const taken = "Orion Nebula, M42. 100 photos, 25 min of light.";
+    await waitFor(() => expect(words()).toBe(`${taken} It stopped following M45.`));
+    // The titles of the page behind mostly leave out whose they are.
+    Object.assign(on.imaging["run"] as Body, { state: "focus_pause", focus: { verdict: "clearly_out" } });
+    await next(on);
+    await waitFor(() => expect(headline()).toBe("The stars have gone soft"));
+    expect(words()).toBe(`${taken} M45: the stars have gone soft.`);
+    Object.assign(on.imaging["run"] as Body, { state: "slewing" });
+    await next(on);
+    await waitFor(() => expect(words()).toBe(taken));
+  });
+
+  it("says when the list waits between two, and when something broke this one off", async () => {
+    const plan = { ...list(item("M42", {}), item("M45", { done: false })), state: "paused", current: null };
+    const failed = onToM45("slewing");
+    const over = { ...(ended(100).imaging["run"] as { ended: Body }).ended, reason: "subs_failing" };
+    Object.assign(failed.imaging["run"] as Body, { state: "ended", ended: over });
+    const { at, next } = await open(ended(100));
+    await press(closer()!);
+    const taken = "Orion Nebula, M42. 100 photos, 25 min of light.";
+    expect(words()).toBe(taken);
+    at.answer["/api/imaging/plan"] = () => plan;
+    await next(failed);
+    await waitFor(() => expect(words()).toBe(`${taken} Nothing saved, twice in a row.`));
+    at.answer["/api/imaging/plan"] = () => null;
+    const pushed = ended(100);
+    Object.assign((pushed.imaging["run"] as Body)["ended"] as Body, { reason: "pushed_away" });
+    await next(pushed);
+    await waitFor(() => expect(words()).toBe(`${taken} The telescope was pushed.`));
+  });
+
   it("stays when a list goes on to its next target, with Stop at hand while the telescope moves", async () => {
     shelf();
     album({ M42: { photos: 100, at: T, run: M42 } });
     const { at, next } = await open(ended(100));
     await tap("Look closer");
-    const shown: (string | null)[] = [];
+    const shown: unknown[] = [];
     const watch = new MutationObserver(() => shown.push(picture()));
-    watch.observe(within(photo()).getByRole("img"), { attributes: true, attributeFilter: ["src"] });
+    watch.observe(plane(), { childList: true });
+    // The console has it until the next one is photographed.
     await next(onToM45("slewing"));
     const halt = await within(photo()).findByRole("button", { name: "Stop the telescope" });
-    await waitFor(() => expect(picture()).toBe("blob:100"));
+    expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light.");
+    expect(photo().textContent).toContain(LIES);
+    expect(within(photo()).queryByRole("link")).toBeNull();
+    // Then that address gives the next one's.
+    await next(onToM45("stacking"));
+    await waitFor(() => expect(within(photo()).getByRole("link").getAttribute("href")).toBe("blob:100"));
+    expect(words()).toBe("Orion Nebula, M42, from earlier tonight. 100 photos, 25 min of light.");
+    expect(photo().textContent).toContain(LIES);
     // The large one stayed until the one kept here had come. The small one was never on show.
     expect(shown).toEqual(["blob:100"]);
     watch.disconnect();
-    expect(words()).toBe("Orion Nebula, M42, from earlier tonight. 100 photos, 25 min of light.");
-    expect(photo().textContent).toContain(LIES);
-    // That address gives the last one's no more.
-    expect(within(photo()).queryByRole("link")).toBeNull();
-    await next(onToM45("stacking"));
-    await waitFor(() => expect(within(photo()).getByRole("link").getAttribute("href")).toBe("blob:100"));
     expect(within(photo()).queryByRole("button", { name: "Stop the telescope" })).toBeNull();
     expect(words()).toMatch(/^Orion Nebula, M42, from earlier tonight\./);
     await next(onToM45("slewing"));
@@ -218,6 +321,65 @@ describe("the photograph up close", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(at.told.some((order) => /DELETE|stop/.test(order))).toBe(true);
     expect(halt.isConnected).toBe(false);
+  });
+
+  it("does not take a finger for Stop that came down on what stood there before", async () => {
+    const { at, next } = await open(ended(100));
+    await tap("Look closer");
+    const orders = () => at.told.filter((order) => /DELETE|stop/.test(order));
+    /** What a finger or a mouse does. A key gives a click with no count in it. */
+    const lift = (on: Element) => fireEvent.click(on, { detail: 1 });
+    fireEvent.pointerDown(within(photo()).getByRole("link", { name: "Save picture" }));
+    await next(onToM45("slewing"));
+    const halt = await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    await act(async () => void lift(halt));
+    expect(photo()).toBeTruthy();
+    expect(orders()).toEqual([]);
+    // Nor one that was on the picture. Pressed itself it stops, whoever tells of that: a screen reader may do without the finger.
+    fireEvent.pointerDown(plane());
+    await act(async () => void lift(halt));
+    expect(orders()).toEqual([]);
+    await act(async () => void lift(halt));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(orders()).not.toEqual([]);
+  });
+
+  it("does not take a finger that was on Stop for what comes in its place either", async () => {
+    shelf();
+    const { next } = await open(ended(100));
+    await tap("Look closer");
+    await next(onToM45("slewing"));
+    fireEvent.pointerDown(await within(photo()).findByRole("button", { name: "Stop the telescope" }));
+    await next(ended(100));
+    const save = await within(photo()).findByRole("link", { name: "Save picture" });
+    expect(fireEvent.click(save, { detail: 1 })).toBe(false);
+  });
+
+  it.each([
+    ["a finger", (on: Element) => fireEvent.pointerDown(on) && fireEvent.click(on, { detail: 1 })],
+    ["a key, whatever a finger did before", (on: Element) => fireEvent.pointerDown(plane()) && fireEvent.click(on)],
+  ])("stops at once by %s", async (_, by) => {
+    const { at, next } = await open(ended(100));
+    await tap("Look closer");
+    await next(onToM45("slewing"));
+    const halt = await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    await act(async () => void by(halt));
+    expect(at.told.some((order) => /DELETE|stop/.test(order))).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("is the finished one, where the list went on before this page heard that it was over", async () => {
+    shelf();
+    const { asked, next } = await open(going(64));
+    await waitFor(() => expect(asked).toEqual([64]));
+    await press(closer()!);
+    await next(onToM45("slewing"));
+    await waitFor(() => expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light."));
+    expect(picture()).toMatch(/preview\.jpg\?n=100&of=/);
+    await waitFor(() => expect(asked).toEqual([64, 100]));
+    await next(onToM45("stacking"));
+    await waitFor(() => expect(picture()).toBe("blob:100"));
+    expect(words()).toBe("Orion Nebula, M42, from earlier tonight. 100 photos, 25 min of light.");
   });
 
   it("goes when there is nothing left to show of it, whatever there is of its target from another night", async () => {
@@ -232,62 +394,276 @@ describe("the photograph up close", () => {
     expect(asked).toEqual([]);
   });
 
-  it("goes in where it is tapped twice, and out again", async () => {
-    await open(going(100));
+  it("keeps the picture that it has until the next one has come, however slow the link", async () => {
+    const { next } = await open(going(20));
     await tap("Look closer");
-    const img = within(photo()).getByRole("img");
-    const place = () =>
-      /translate\((.+?)px, (.+?)px\).*? scale\((.+?)\)/.exec(img.style.transform)!.slice(1).map(Number);
-    /** Another copy of it has come, so large. */
-    const load = (w: number, h: number) => {
-      Object.defineProperties(img, {
-        naturalWidth: { value: w, configurable: true },
-        naturalHeight: { value: h, configurable: true },
-      });
-      fireEvent.load(img);
-    };
-    load(1648, 1094);
-    const [, , fit] = place();
+    expect(picture()).toContain("?n=20&");
+    link.held = [];
+    for (const photos of [21, 22, 23]) await next(going(photos));
+    await waitFor(() => expect(words()).toBe("Orion Nebula, M42. 23 photos, 6 min of light."));
+    expect(picture()).toContain("?n=20&");
+    // One that is on its way may come. The ones in between are skipped.
+    await over("load", "21");
+    expect(picture()).toContain("?n=21&");
+    expect(link.held.map((img) => /n=(\d+)/.exec(img.src)![1])).toEqual(["23", "23"]);
+    // Lost on the way, it is asked for again. Until then the last one stays.
+    await over("error", "23");
+    expect(link.held).toEqual([]);
+    expect(picture()).toContain("?n=21&");
+    await waitFor(() => expect(link.held).toHaveLength(2));
+    await over("load", "23");
+    expect(picture()).toContain("?n=23&");
+  });
+
+  it("is the small copy of the same one until it has come over a slow link", async () => {
+    album({ M42: { photos: 64, at: T, run: M42 } });
+    await open(going(100));
+    link.held = [];
+    await tap("Look closer");
+    expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light.");
+    expect(picture()).toBe("data:,M42");
+    expect(within(photo()).getByRole("link").getAttribute("href")).toContain("?n=100&");
+    await over("load", "100");
+    expect(picture()).toContain("?n=100&");
+  });
+
+  it("is no small copy of another night's meanwhile", async () => {
+    album({ M42: { photos: 90, at: T - 6 * DAY, run: "2026-01-10T02-00-00Z-M42" } });
+    await open(going(5));
+    link.held = [];
+    await tap("Look closer");
+    expect(picture()).toBeUndefined();
+    await over("load", "5");
+    expect(picture()).toContain("?n=5&");
+  });
+
+  /** Where its middle lies, from the middle of the screen, and how large it is. */
+  const lies = ([wide, high] = [innerWidth, innerHeight]) => {
+    const { width, height, transform } = plane().style;
+    const [, x, y, turned, scale] = /^translate\((.+?)px, (.+?)px\)( rotate\(90deg\))? scale\((.+?)\)$/.exec(
+      transform,
+    )!;
+    const [s, w, h] = [parseFloat(scale!), parseFloat(width), parseFloat(height)];
+    const [across, down] = turned ? [-h * s, w * s] : [w * s, h * s];
+    return { x: Number(x) + across / 2 - wide / 2, y: Number(y) + down / 2 - high / 2, s };
+  };
+
+  it("goes in where it is tapped twice, and out again", async () => {
+    link.size = [1648, 1094];
+    const { next } = await open(going(100));
+    await tap("Look closer");
     // It fills the screen, whole pixels or not, and so does a small copy of it.
-    expect(fit).toBeCloseTo(Math.max(innerWidth / 1648, innerHeight / 1094));
+    const fit = Math.max(innerWidth / 1648, innerHeight / 1094);
+    expect(lies()).toEqual({ x: expect.closeTo(0), y: expect.closeTo(0), s: expect.closeTo(fit) });
     fireEvent.doubleClick(photo(), { clientX: innerWidth / 2 + 100, clientY: innerHeight / 2 - 50 });
-    // What was under the finger still is.
-    expect(place()).toEqual([expect.closeTo(-140), expect.closeTo(70), expect.closeTo(fit! * 2.4)]);
-    load(824, 547);
-    expect(place()).toEqual([expect.closeTo(-140), expect.closeTo(70), expect.closeTo(fit! * 4.8)]);
+    // What was under the finger still is, and a mouse that only moves over it leaves it there.
+    for (const clientX of [300, 340]) fireEvent.pointerMove(photo(), { pointerId: 1, clientX, clientY: 300 });
+    expect(lies()).toEqual({ x: expect.closeTo(-140), y: expect.closeTo(70), s: expect.closeTo(fit * 2.4) });
+    link.size = [824, 547];
+    await next(going(128));
+    await waitFor(() =>
+      expect(lies()).toEqual({ x: expect.closeTo(-140), y: expect.closeTo(70), s: expect.closeTo(fit * 4.8) }),
+    );
     fireEvent.doubleClick(photo(), { clientX: 10, clientY: 10 });
-    expect(place()[2]).toBeCloseTo(fit! * 2);
+    expect(lies().s).toBeCloseTo(fit * 2);
     // Never beyond its edge.
     fireEvent.wheel(photo(), { deltaY: -400, clientX: 0, clientY: 0 });
     fireEvent.pointerDown(photo(), { pointerId: 1, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 9000, clientY: 9000 });
-    const [x, y, s] = place();
-    expect([x, y]).toEqual([expect.closeTo((824 * s! - innerWidth) / 2), expect.closeTo((547 * s! - innerHeight) / 2)]);
+    const { x, y, s } = lies();
+    expect([x, y]).toEqual([expect.closeTo((824 * s - innerWidth) / 2), expect.closeTo((547 * s - innerHeight) / 2)]);
+    // A hand that moves it does not drag it out of the page.
+    expect(fireEvent.dragStart(plane().querySelector("img")!)).toBe(false);
+  });
+
+  it("lies on its side where the screen is tall, and moves the way a finger does", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    await open(going(100));
+    await tap("Look closer");
+    const { transform } = plane().style;
+    expect(transform).toContain("rotate(90deg)");
+    // As high as the screen, and as wide or wider.
+    const fit = Math.max(390 / 824, 844 / 1236);
+    expect(lies()).toEqual({ x: expect.closeTo(0), y: expect.closeTo(0), s: expect.closeTo(fit) });
+    fireEvent.pointerDown(photo(), { pointerId: 1, clientX: 200, clientY: 400 });
+    fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 230, clientY: 440 });
+    // There is more of it at its sides, and nothing above or below.
+    expect(lies()).toEqual({ x: expect.closeTo(30), y: expect.closeTo(0), s: expect.closeTo(fit) });
+  });
+
+  it("has the same spot in the middle at once when the phone is turned, and no edge on the screen", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    await open(going(100));
+    await tap("Look closer");
+    const fit = lies().s;
+    // To the right on the screen is up on the picture while that lies on its side, and down is to the right.
+    fireEvent.doubleClick(photo(), { clientX: 195 + 50, clientY: 422 + 100 });
+    expect(lies()).toEqual({ x: expect.closeTo(-70), y: expect.closeTo(-140), s: expect.closeTo(fit * 2.4) });
+    vi.stubGlobal("innerWidth", 844);
+    vi.stubGlobal("innerHeight", 390);
+    fireEvent(window, new Event("resize"));
+    expect(plane().style.transform).not.toContain("rotate");
+    expect(lies()).toEqual({ x: expect.closeTo(-140), y: expect.closeTo(70), s: expect.closeTo(fit * 2.4) });
+    // As far as it goes to one side, there is less room for that on another screen.
+    fireEvent.pointerDown(photo(), { pointerId: 1, clientX: 400, clientY: 200 });
+    fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 9000, clientY: 9000 });
+    vi.stubGlobal("innerWidth", 1368);
+    vi.stubGlobal("innerHeight", 912);
+    fireEvent(window, new Event("resize"));
+    const { x, y, s } = lies();
+    expect([x, y]).toEqual([expect.closeTo((1236 * s - 1368) / 2), expect.closeTo((824 * s - 912) / 2)]);
+    // From there it goes with the finger at once.
+    fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 8980, clientY: 8990 });
+    expect(lies()).toEqual({ x: expect.closeTo(x - 20), y: expect.closeTo(y - 10), s });
+  });
+
+  it("leaves fingers and wheel to the page as long as somebody has made that larger", async () => {
+    const seen = Object.assign(new EventTarget(), { scale: 1.5 });
+    vi.stubGlobal("visualViewport", seen);
+    await open(going(100));
+    await tap("Look closer");
+    const before = lies();
+    const all = () => {
+      fireEvent.pointerDown(photo(), { pointerId: 1, clientX: 400, clientY: 300 });
+      fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 300, clientY: 250 });
+      fireEvent.pointerUp(photo(), { pointerId: 1 });
+      fireEvent.doubleClick(photo(), { clientX: 400, clientY: 300 });
+      return fireEvent.wheel(photo(), { deltaY: -100, ctrlKey: true });
+    };
+    // Else its buttons may lie beyond the edge of the screen, with no way to get there.
+    expect(photo().hasAttribute("data-larger")).toBe(true);
+    expect(all()).toBe(true);
+    expect(lies()).toEqual(before);
+    seen.scale = 1;
+    act(() => void seen.dispatchEvent(new Event("resize")));
+    expect(photo().hasAttribute("data-larger")).toBe(false);
+    expect(all()).toBe(false);
+    expect(lies().s).toBeGreaterThan(before.s * 2);
+  });
+
+  it("fills the whole screen, also where the browser counts only what is seen of a larger page", async () => {
+    vi.stubGlobal("innerWidth", 260);
+    vi.stubGlobal("innerHeight", 563);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(844);
+    await open(going(100));
+    await tap("Look closer");
+    const fit = Math.max(390 / 824, 844 / 1236);
+    expect(lies([390, 844])).toEqual({ x: expect.closeTo(0), y: expect.closeTo(0), s: expect.closeTo(fit) });
+  });
+
+  it("follows a finger beyond the edge of the screen, and one that the phone takes away is gone", async () => {
+    const held: number[] = [];
+    HTMLElement.prototype.setPointerCapture = (id) => void held.push(id);
+    await open(going(100));
+    await tap("Look closer");
+    const { x, s } = lies();
+    fireEvent.pointerDown(photo(), { pointerId: 7, clientX: 400, clientY: 300 });
+    expect(held).toEqual([7]);
+    // A call comes in, or the hand wipes over the edge.
+    fireEvent.pointerCancel(photo(), { pointerId: 7 });
+    fireEvent.pointerDown(photo(), { pointerId: 8, clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(photo(), { pointerId: 8, clientX: 460, clientY: 300 });
+    // One finger moves it. With the lost one still counted it would have become smaller.
+    expect(lies()).toEqual({ x: expect.closeTo(x - 40), y: expect.closeTo(0), s });
+    Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
   });
 
   it("goes in as far as two fingers open, but no farther than there is something to see", async () => {
+    link.size = [1648, 1094];
     await open(going(100));
     await tap("Look closer");
-    const img = within(photo()).getByRole("img");
-    const scale = () => Number(/scale\((.+?)\)/.exec(img.style.transform)![1]);
-    const of = (value: number) => ({ value, configurable: true });
-    Object.defineProperties(img, { naturalWidth: of(1648), naturalHeight: of(1094) });
-    fireEvent.load(img);
-    const fit = scale();
+    const fit = lies().s;
     const finger = (what: "pointerDown" | "pointerMove" | "pointerUp", pointerId: number, clientX: number) =>
       fireEvent[what](photo(), { pointerId, clientX, clientY: 300 });
+    /** The spot of the picture under a point of the screen, in its own pixels from its middle. */
+    const under = (clientX: number) => (clientX - innerWidth / 2 - lies().x) / lies().s;
     finger("pointerDown", 1, 400);
     finger("pointerDown", 2, 500);
+    const spots = [under(400), under(500)];
     finger("pointerMove", 2, 600);
-    expect(scale()).toBeCloseTo(fit * 2);
+    expect(lies().s).toBeCloseTo(fit * 2);
+    expect([under(400), under(600)]).toEqual(spots.map((spot) => expect.closeTo(spot)));
+    // A phone tells of both at once, and only then is anything drawn.
+    act(() => {
+      finger("pointerMove", 1, 350);
+      finger("pointerMove", 2, 550);
+    });
+    expect(lies().s).toBeCloseTo(fit * 2);
+    expect([under(350), under(550)]).toEqual(spots.map((spot) => expect.closeTo(spot)));
+    act(() => {
+      finger("pointerMove", 1, 400);
+      finger("pointerMove", 2, 600);
+    });
     finger("pointerUp", 2, 600);
     // One finger alone moves it.
     finger("pointerMove", 1, 350);
-    expect(scale()).toBeCloseTo(fit * 2);
+    expect(lies().s).toBeCloseTo(fit * 2);
     fireEvent.wheel(photo(), { deltaY: -9000 });
-    expect(scale()).toBeCloseTo(6);
+    expect(lies().s).toBeCloseTo(6);
     fireEvent.wheel(photo(), { deltaY: 9000 });
-    expect(scale()).toBeCloseTo(fit / 2);
+    expect(lies().s).toBeCloseTo(fit / 2);
+  });
+
+  it("opens under two fingers in the window as well, and goes in as they go on", async () => {
+    await open(going(100));
+    const window_ = closer()!;
+    const finger = (what: "pointerDown" | "pointerMove" | "pointerUp", pointerId: number, clientX: number) =>
+      fireEvent[what](window_, { pointerId, isPrimary: pointerId === 1, clientX, clientY: 300 });
+    // One is a tap, or a hand that rests there.
+    finger("pointerDown", 1, 400);
+    finger("pointerMove", 1, 420);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    finger("pointerDown", 2, 520);
+    finger("pointerDown", 3, 700);
+    finger("pointerUp", 3, 700);
+    await waitFor(() => expect(picture()).toBeTruthy());
+    const { s } = lies();
+    // Where they came down, the browser goes on telling of them.
+    finger("pointerMove", 1, 420);
+    finger("pointerMove", 2, 520);
+    expect(lies().s).toBeCloseTo(s);
+    finger("pointerMove", 2, 620);
+    expect(lies().s).toBeCloseTo(s * 2);
+    finger("pointerUp", 1, 420);
+    finger("pointerUp", 2, 620);
+    // It is open once, however many fingers that took.
+    await tap("Close");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("goes in as far as two fingers open on a trackpad, and the page around it stays as it is", async () => {
+    await open(going(100));
+    await tap("Look closer");
+    const fit = lies().s;
+    // That is how a browser tells of it: a wheel that turns with Ctrl held.
+    const wheel = {
+      clientX: innerWidth / 2 + 100,
+      clientY: innerHeight / 2,
+      deltaY: -100 * Math.log(1.5),
+      ctrlKey: true,
+    };
+    expect(fireEvent.wheel(photo(), wheel)).toBe(false);
+    expect(lies()).toEqual({ x: expect.closeTo(-50), y: expect.closeTo(0), s: expect.closeTo(fit * 1.5) });
+    await tap("Close");
+    expect(fireEvent.wheel(document.body, wheel)).toBe(true);
+  });
+
+  it("stays as it is where a button on it is pressed twice", async () => {
+    await open(going(100));
+    await tap("Look closer");
+    const before = lies();
+    const save = within(photo()).getByRole("link", { name: "Save picture" });
+    fireEvent.doubleClick(save);
+    expect(lies()).toEqual(before);
+    fireEvent.wheel(photo(), { deltaY: -400 });
+    const larger = lies();
+    expect(larger.s).toBeGreaterThan(before.s);
+    fireEvent.pointerDown(save, { pointerId: 1, clientX: 40, clientY: 700 });
+    fireEvent.pointerMove(photo(), { pointerId: 1, clientX: 90, clientY: 700 });
+    expect(lies()).toEqual(larger);
   });
 
   it("is not behind the finder's own picture, while that fills the window", async () => {
@@ -314,7 +690,6 @@ describe("the photograph up close", () => {
 });
 
 describe("a photograph in red light", () => {
-  afterEach(() => vi.useRealTimers());
   const colour = () => photo().hasAttribute("data-colour");
   const hold = () => within(photo()).getByRole("button", { name: "Hold for colour" });
 
@@ -402,16 +777,16 @@ describe("a photograph from another night", () => {
   });
 
   it.each([
-    ["M42", { photos: 412, at: T - 9 * DAY, run: "gone" }, "Orion Nebula, M42, from Jan 6. 412 photos."],
+    ["M42", { photos: 412, at: T - 9 * DAY, light: 6180, run: "gone" }, "from Jan 6. 412 photos, 1 h 43 min of light."],
     // From before whole ones were kept.
-    ["M45", { photos: 1, at: T }, "Pleiades, M45, from last night. 1 photo."],
+    ["M45", { photos: 1, at: T }, "from last night. 1 photo."],
   ])("shows the small copy of %s where the whole one is not here, and says so", async (id, print, said) => {
     shelf();
     album({ [id]: print });
     await open(tonight(), { stage: `#choose/${id}` });
     await tap("Look closer");
     expect(picture()).toBe(`data:,${id}`);
-    expect(words()).toBe(`${said} Only this small copy is left.`);
+    expect(words()).toMatch(new RegExp(`${id}, ${said} Only this small copy is left\\.$`));
     expect(photo().textContent).not.toMatch(/computer/);
   });
 
@@ -423,6 +798,36 @@ describe("a photograph from another night", () => {
     await tap("Look closer");
     await waitFor(() => expect(words()).toMatch(/412 photos\. Only this small copy is left\.$/));
     expect(picture()).toBe("data:,M42");
+  });
+
+  it("is never first the small copy of another night, where its target has a better one", async () => {
+    shelf(shot(M42, "M42", 60));
+    album({ M42: { photos: 900, at: T - 9 * DAY, run: "2026-01-07T02-00-00Z-M42" } });
+    await open(onToM45("stacking"), { plan: list(item("M42", { saved_runs: [M42] }), item("M45", { done: false })) });
+    const row = await screen.findByRole("button", { name: /^M42/ });
+    store.held = [];
+    await press(row);
+    expect(words()).toBe("");
+    expect(within(photo()).queryByRole("img")).toBeNull();
+    await act(async () => store.held!.forEach((go) => go()));
+    await waitFor(() => expect(picture()).toBe("blob:60"));
+    expect(words()).toBe("Orion Nebula, M42, from earlier tonight. 60 photos, 15 min of light.");
+  });
+
+  it("lets go of it a while after it was closed, for somebody may be saving it", async () => {
+    shelf(shot(M42, "M42", 412));
+    album({ M42: { photos: 412, at: T, run: M42 } });
+    await open(tonight(), { stage: "#choose/M42" });
+    await tap("Look closer");
+    await waitFor(() => expect(picture()).toBe("blob:412"));
+    const gone: string[] = [];
+    URL.revokeObjectURL = (url) => void gone.push(url);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    fireEvent.click(within(photo()).getByRole("button", { name: "Close" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    expect(gone).toEqual([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(31_000)));
+    expect(gone).toEqual(["blob:412"]);
   });
 
   it("is a tap away while a list is made", async () => {
@@ -501,7 +906,7 @@ describe("what a list is done with", () => {
 describe("what is kept on the phone", () => {
   /** Only what keeps them, on what the console says from one moment to the next. */
   async function keeper() {
-    serve(night("focused"));
+    const at = serve(night("focused"));
     const console_ = pictures();
     vi.resetModules();
     const [{ setNight, useNight }, shots] = await Promise.all([import("../console"), import("../parts/shots")]);
@@ -511,8 +916,12 @@ describe("what is kept on the phone", () => {
     };
     render(<Keeper />);
     const say = (n: Recorded) =>
-      act(async () => setNight({ now: n.session.time, imaging: n.imaging as unknown as ImagingView }));
-    return { ...shots, console_, say };
+      act(async () => {
+        at.now = n;
+        const [session, imaging] = [n.session as unknown as ObservingSession, n.imaging as unknown as ImagingView];
+        setNight({ now: n.session.time, session, imaging });
+      });
+    return { ...shots, at, console_, say, setNight };
   }
 
   it("is a picture of twenty photos and more, once for each doubling, and the last one", async () => {
@@ -530,6 +939,39 @@ describe("what is kept on the phone", () => {
     expect(rest).toEqual({ run: M42, target: "M42", folder: LIES, at, photos: 100, light: 1500 });
     expect(jpeg.byteLength).toBe(100);
     expect(rows.size).toBe(1);
+  });
+
+  it("is the last one also where the list has gone on before this page heard that it was over", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    await say(going(64));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(64));
+    // The console has its picture until the next target is photographed.
+    await say(onToM45("slewing"));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    expect(rows.get(M42)).toMatchObject({ run: M42, target: "M42", folder: LIES, light: 1500 });
+    await say(onToM45("stacking"));
+    expect(console_.asked).toEqual([64, 100]);
+    expect([...rows.keys()]).toEqual([M42]);
+  });
+
+  it("is never a stack that was begun by hand, which nobody can say the target of", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    await say(ended(100));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    const byHand = ended(100);
+    const preview = "/api/imaging/stack/preview.jpg?n=30";
+    Object.assign(byHand.imaging["stack"] as Body, {
+      id: "2026-01-16T04-00-00Z",
+      state: "stacking",
+      stacked: 30,
+      preview,
+    });
+    await say(byHand);
+    await later(20);
+    expect(console_.asked).toEqual([100]);
+    expect(rows.get(M42)?.photos).toBe(100);
   });
 
   it("is a short one too, once it is over", async () => {
@@ -555,6 +997,77 @@ describe("what is kept on the phone", () => {
     expect(rows.size).toBe(0);
   });
 
+  it("is not the next target's under its name, where the page has not heard of that one yet", async () => {
+    const rows = shelf();
+    const { at, console_, say } = await keeper();
+    const { draw } = console_;
+    // The link is gone while the list goes on, and when it is back the picture comes before the word.
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    console_.draw = () => Promise.reject(new TypeError("Failed to fetch"));
+    await say(ended(40));
+    at.now = onToM45("stacking");
+    console_.draw = draw;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
+    expect(console_.asked).toEqual([40, 40]);
+    expect(rows.size).toBe(0);
+  });
+
+  it("is the newest of its run, however long an earlier one is on its way", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    const { draw } = console_;
+    let come = (_: Response) => {};
+    console_.draw = () => new Promise((yes) => (come = yes));
+    await say(going(64));
+    console_.draw = draw;
+    await say(ended(100));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    await act(async () => come(await draw(64)));
+    await later(20);
+    expect(rows.get(M42)?.photos).toBe(100);
+  });
+
+  it("is an earlier one, however late, as long as no later one has come", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    const come: (() => void)[] = [];
+    const { draw } = console_;
+    console_.draw = (photos) => new Promise((yes) => come.push(() => yes(draw(photos))));
+    await say(going(64));
+    await say(ended(100));
+    await act(async () => come[0]!());
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(64));
+    await act(async () => come[1]!());
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    // The next target begins with few again.
+    const next = onToM45("stacking");
+    Object.assign(next.imaging["stack"] as Body, { stacked: 20, preview: "/api/imaging/stack/preview.jpg?n=20" });
+    await say(next);
+    await act(async () => come[2]!());
+    await waitFor(() => expect(rows.get(M45)?.photos).toBe(20));
+  });
+
+  it("is what the console had when it was asked, however long that takes to come over", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    let rest = () => {};
+    const body = new ReadableStream<Uint8Array>({
+      start: (stream) => {
+        rest = () => {
+          stream.enqueue(new Uint8Array(100));
+          stream.close();
+        };
+      },
+    });
+    console_.draw = async () => new Response(body, { headers: { "content-type": "image/jpeg" } });
+    await say(ended(100));
+    await later(20);
+    await say(onToM45("stacking"));
+    await act(async () => rest());
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    expect(rows.get(M42)!.jpeg.byteLength).toBe(100);
+  });
+
   it("is asked for again when the link was gone for a moment, for as long as it can be had", async () => {
     const rows = shelf();
     const { console_, say } = await keeper();
@@ -575,7 +1088,117 @@ describe("what is kept on the phone", () => {
     await say(onToM45("stacking"));
     await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
     expect(console_.asked).toEqual([40, 40, 40, 64]);
+  });
+
+  it("is asked for anew where a connection hangs and says nothing at all", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const late = new AbortController();
+      setTimeout(() => late.abort(new DOMException("It took too long.", "TimeoutError")), ms);
+      return late.signal;
+    });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const { draw } = console_;
+    const hangs = (signal?: AbortSignal | null) =>
+      new Promise<never>((_, no) => signal?.addEventListener("abort", () => no(signal.reason)));
+    console_.draw = (_, signal) => hangs(signal);
+    await say(ended(100));
+    await pass(26_000);
+    expect(console_.asked).toEqual([100, 100]);
+    // So may the question whose picture that is.
+    console_.draw = draw;
+    const plain = fetch;
+    let silent = 0;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/imaging" && silent++ === 0 ? hangs(init?.signal) : plain(input, init),
+    );
+    await pass(26_000);
+    expect(rows.size).toBe(0);
+    await pass(26_000);
     vi.useRealTimers();
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+  });
+
+  it("is asked for anew where the console cannot say just then whose picture that is", async () => {
+    const rows = shelf();
+    const { console_, say } = await keeper();
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const plain = fetch;
+    let stumbled = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/imaging" && stumbled++ === 0
+        ? new Response(JSON.stringify({ error: "busy" }), { status: 503 })
+        : plain(input, init),
+    );
+    await say(ended(100));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
+    vi.useRealTimers();
+    expect(console_.asked).toEqual([100, 100]);
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+  });
+
+  it("goes by the console's clock, not by the phone's own, which may be days ahead", async () => {
+    const rows = shelf(shot(M42, "M42", 100));
+    album({ M42: { photos: 900, at: T - 60 * DAY, run: "long ago" } });
+    const { console_, getShots, say, setNight } = await keeper();
+    await waitFor(() => expect(getShots().size).toBe(1));
+    // That is all there is before the console has said what time it is.
+    const on = onToM45("stacking");
+    Object.assign(on.imaging["stack"] as Body, { stacked: 20, preview: "/api/imaging/stack/preview.jpg?n=20" });
+    await act(async () => setNight({ now: T + 7 * DAY, imaging: on.imaging as unknown as ImagingView }));
+    await later(20);
+    expect(console_.asked).toEqual([]);
+    await say(on);
+    await waitFor(() => expect([...rows.keys()]).toEqual([M42, M45]));
+  });
+
+  it("is the newest one, also where there was no room for one before it", async () => {
+    const rows = shelf();
+    const { shotOf, say } = await keeper();
+    store.full = true;
+    await say(going(64));
+    await waitFor(async () => expect((await shotOf(M42))?.photos).toBe(64));
+    store.full = false;
+    await say(ended(100));
+    await waitFor(() => expect(rows.get(M42)?.photos).toBe(100));
+    expect((await shotOf(M42))?.photos).toBe(100);
+  });
+
+  it("knows what the same page has kept in another tab", async () => {
+    vi.resetModules();
+    const { bestRuns, keepPrint, printOf } = await import("../parts/album");
+    const taken = (id: string, photos: number, run: string) =>
+      keepPrint(id, { url: "data:,", w: 720, h: 478, at: T, photos, run });
+    const stored = () => {
+      const prints = JSON.parse(localStorage.getItem("finder.album")!) as Record<string, { run: string }>;
+      return Object.fromEntries(Object.entries(prints).map(([id, { run }]) => [id, run]));
+    };
+    taken("M42", 100, "here");
+    // It is written there all the while this one is open.
+    album({ M42: { photos: 412, at: T, run: "there" } });
+    taken("M45", 30, "here again");
+    expect(stored()).toEqual({ M42: "there", M45: "here again" });
+    expect(printOf("M42")?.photos).toBe(412);
+    album({ M1: { photos: 30, at: T, run: "there too" } });
+    expect([...bestRuns()].sort()).toEqual(["here again", "there", "there too"]);
+    // What was too much for the browser is here still, whatever stands there.
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("There is no room left.", "QuotaExceededError");
+    });
+    taken("M1", 500, "only here");
+    taken("M33", 20, "only here too");
+    expect([printOf("M1")?.run, printOf("M33")?.run]).toEqual(["only here", "only here too"]);
+  });
+
+  it("lets go of the picture that it made a small copy of", async () => {
+    shelf();
+    const gone: string[] = [];
+    URL.revokeObjectURL = (url) => void gone.push(url);
+    const { say } = await keeper();
+    await say(ended(100));
+    await waitFor(() => expect(gone).toEqual(["blob:100"]));
   });
 
   it("is not a mosaic's panel beside its target", async () => {
@@ -601,6 +1224,31 @@ describe("what is kept on the phone", () => {
     await say(ended(100));
     await waitFor(() => expect([...rows.keys()]).toEqual([best, late, M42]));
     expect([...getShots()].sort()).toEqual([best, late, M42].sort());
+  });
+
+  it("leaves a small copy for the list too, which knows its run and its light", async () => {
+    shelf();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: () => undefined } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:small");
+    const { say } = await keeper();
+    const { printOf } = await import("../parts/album");
+    await say(ended(100));
+    const small = { url: "data:small", w: 720, h: 480, photos: 100, light: 1500, run: M42 };
+    await waitFor(() => expect(printOf("M42")).toMatchObject(small));
+  });
+
+  it("is best by the light in it, not by how many photos that took", async () => {
+    vi.resetModules();
+    const { bestRuns, keepPrint } = await import("../parts/album");
+    const taken = (run: string, photos: number, light?: number) =>
+      keepPrint("M42", { url: "data:,", w: 720, h: 478, at: T, run, photos, light });
+    taken("from before that was noted down", 200);
+    taken("fewer", 100, 1500);
+    expect([...bestRuns()]).toEqual(["from before that was noted down"]);
+    taken("many short ones", 300, 600);
+    taken("long ones", 100, 1500);
+    taken("even more short ones", 400, 800);
+    expect([...bestRuns()]).toEqual(["long ones"]);
   });
 
   it.each([
