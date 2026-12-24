@@ -170,7 +170,8 @@ const news = (n: Night) =>
  * What is going on elsewhere, or has just ended there, in one line, while someone looks at another step. What goes on
  * comes before what has ended.
  */
-function elsewhere(n: Night, stage: Stage, { seen, sideSeen, held }: Ui): { words: string; to: Stage | null } | null {
+function elsewhere(n: Night, stage: Stage, ui: Ui): { words: string; to: Stage | null; list?: boolean } | null {
+  const { seen, sideSeen, held } = ui;
   // Held up to be changed, tonight's list shows itself how far it has got.
   if (stage === "night" && n.now < (held ?? 0) && (running(n)?.by ?? "plan") === "plan" && !moving(n)) return null;
   const [words, to] = [goingOn(n, stage), nightBeside(n, finderAid(n))];
@@ -179,11 +180,11 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen, held }: Ui): { word
   if (sides && set != null) return { words: takingWords(set), to: "darks" };
   // Whoever is at the viewfinder has not seen how the last one ended, unless that is where the page would be by itself.
   const other = stage === "aim" ? stageNow(n, finderAid(n)) === "shoot" : HERE[stage] !== "finish";
-  if (other && news(n) != null && news(n) !== seen)
-    // Held up to be changed, it has not been ended for good.
-    return planOver(n) != null && n.now < (held ?? 0)
-      ? { words: "Tonight's list is waiting", to: "night" }
-      : { words: shootView(n).title, to };
+  if (other && news(n) != null && news(n) !== seen) {
+    if (planOver(n) == null || n.now >= (held ?? 0)) return { words: shootView(n).title, to };
+    // Held up to be changed, it has not been ended for good. The page to choose on may have its wide button for that.
+    if (stage !== "choose" || !listFirst(n, ui)) return { words: "Tonight's list is waiting", to: "night", list: true };
+  }
   // Whoever has gone on to something else has made up their mind about them.
   if (!sides || busy(n)) return null;
   if (halfDone(n) != null) return { words: "The flats need their darks", to: "darks" };
@@ -248,7 +249,7 @@ function strip(n: Night, stage: Stage, place: Place, ui: Ui, title: string, loud
   const list = leftOn(n);
   if (list != null) return { words: list.words, onTap: endLeftOn };
   const beside = elsewhere(n, stage, ui);
-  if (beside != null) return { words: beside.words, onTap: go(beside.to) };
+  if (beside != null) return { words: beside.words, onTap: go(beside.to), list: beside.list };
   // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
   const second = stage === "choose" && place.target == null && camera(n) && !listFirst(n, ui);
   const waiting = second ? listed(n).map((w) => w.id) : [];

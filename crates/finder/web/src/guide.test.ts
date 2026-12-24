@@ -86,6 +86,12 @@ describe("where the night is", () => {
     expect(road(away, "start").map((s) => s.label)).toEqual(["Start", "Align", "Choose", "Look"]);
   });
 
+  it("has nothing to choose from before anybody has said where this is", () => {
+    const choose = (f: Facts) => road(f, "start").find((s) => s.id === "choose");
+    expect(choose(facts("noSite"))).toMatchObject({ idle: true });
+    expect(choose(facts("siteSet"))).not.toHaveProperty("idle");
+  });
+
   it("shows what is going on before what was left undone, when the night was begun from a chat", () => {
     // Nobody lined up the eyepiece or focused with the page, and the telescope is on M42 all the same.
     expect(stageNow(facts("there"))).toBe("look");
@@ -459,6 +465,10 @@ describe("moving and looking", () => {
     // A branch in the way reads like this too.
     expect(line("no frame solved after settling", null)).toBe(
       "It can't see enough stars there. Cloud, dew or a tree, most likely.",
+    );
+    // There it did see them, and nobody has to look for a tree.
+    expect(line("frame 812 solved but was not taken as a sync", null)).toBe(
+      "It saw the stars, but isn't sure of its aim yet. Another try usually gets there.",
     );
   });
 

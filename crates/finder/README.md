@@ -2587,8 +2587,8 @@ resumed; keep its files and start a new one.
 ### Field checklist: the first imaging run
 
 1. Before dark, put the imaging camera on the focuser, start the scope node and
-   the console, pair them and set the site, and check that **Start** says
-   Everything's up; write down the camera and telescope used.
+   the console, pair them and set the site, and check that every part on
+   **Start** has a full dot; write down the camera and telescope used.
 2. After dark, wait for the first sync; write down the pointing model's RMS
    (`model.rms_arcsec` in `GET /api/session`).
 3. Choose a bright target well above the minimum altitude, turn Track on for

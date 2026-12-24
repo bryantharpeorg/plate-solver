@@ -2025,7 +2025,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   },
   "plan.change": () =>
     holdUp("Change the list?", "What is missing goes back on the list.", () => {
-      setUi({ held: getNight().plan?.night?.end ?? null });
+      // Its own screen has just said that it is over. Whoever looks at another step is to know that it waits.
+      setUi({ held: getNight().plan?.night?.end ?? null, seen: null });
       visit("night");
     }),
   // Whoever is done for tonight needs neither.

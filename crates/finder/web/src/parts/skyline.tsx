@@ -49,6 +49,8 @@ export function SkylineMarks({
 }) {
   const x = across(from, to, box);
   const here = x(Math.min(to, Math.max(from, now)));
+  // A list that begins at once begins by the console's clock, which may be a second ahead. A pixel on it has begun.
+  const up = edge(here + 1, box);
   /** How much room a letter takes. The one that is picked is written larger. */
   const letter = (id: string) => (box.wide ? 8.7 : 8.4) * (id === picked ? 1.12 : 1);
   return (
@@ -87,7 +89,7 @@ export function SkylineMarks({
           </g>
         );
       })}
-      <NowDot x={here} up={edge(here, box)} box={box} />
+      <NowDot x={here} up={up} box={box} />
     </>
   );
 }

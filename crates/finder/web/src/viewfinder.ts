@@ -27,7 +27,7 @@ import {
   type Facts,
   type View,
 } from "./guide";
-import { gear } from "./gear";
+import { gear, homeless } from "./gear";
 import { letGo, overhead, pushed } from "./pushed";
 import { overFor } from "./plan";
 import { nameOf } from "./several";
@@ -542,6 +542,14 @@ function panelAt(v: Viewed, target: Target | null | undefined): string | null {
 
 /** The camera doesn't answer, and what might help. Without the telescope's computer nothing else can answer either. */
 function mute(v: Viewed): View {
+  if (homeless(v))
+    return {
+      title: "No telescope yet",
+      line: "First the page needs its computer's address.",
+      tone: "plain",
+      main: { deed: "go.start", label: "Connect it" },
+      more: [],
+    };
   const down = gear(v).find((g) => g.state === "down" && (g.key === "scope_node" || g.key === "indi"));
   return {
     title: down != null ? `${down.name} not answering` : "The camera is silent",

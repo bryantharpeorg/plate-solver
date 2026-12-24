@@ -88,8 +88,8 @@ Open <http://127.0.0.1:8080>, best in a narrow window or on a phone. Then:
 
 1. **Say what is in the focuser, and where you are.** Tap **A camera**, then type `40 N` and
    `75 W`, the simulator's place, and press **Save this place**. Alternatively, type your own
-   place and restart the console; the simulator reads the place when it starts. The page says
-   "Everything's up" once every part of the telescope answers.
+   place and restart the console; the simulator reads the place when it starts. Then
+   the telescope's parts are listed, each with a full dot once it answers.
 2. **Focus.** Press **Focus the camera**. The simulated camera is in focus already, so press
    **Done** when it asks you to turn the focuser, and then **Sharp enough**. To turn the focuser
    from the desk, use `/api/sim/focus` below.
@@ -142,8 +142,8 @@ claude mcp add --transport http finder http://localhost:8080/mcp
 Then ask, for example, "what is the telescope pointing at?" or "go to M42 and start tracking".
 (M13 is below the horizon at the `--sim-start` above, and the console would refuse it.) The
 [README](../../README.md#use-it-with-an-ai-assistant) shows a whole session against the simulator.
-Every move goes through the same guards as the page. The page shows the address to use from
-another device behind the dots, under **Telescope computer**.
+Every move goes through the same guards as the page. An assistant on another device reaches the
+console only once that [listens on your network](console.md#connect-an-ai-assistant).
 
 ## Next steps
 

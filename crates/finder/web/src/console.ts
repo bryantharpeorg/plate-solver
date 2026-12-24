@@ -391,10 +391,13 @@ async function ask(q: Question) {
     else if (response.status === 429) setNight({ locked: true });
     else if (response.ok) {
       const body: unknown = await response.json();
-      const [before, photo] = [focusing(night, false), onPlan(night)];
+      const [before, photo, first] = [focusing(night, false), onPlan(night), night.session == null];
       if (began >= changedAt) {
         heard.add(q);
         setNight({ ...q.take(body), online: true, paired: true, locked: false });
+        // The camera's answer may have been quicker, and what a plain stack is of goes by what the telescope is on.
+        if (first && night.session != null && night.imaging != null)
+          noteBare(noted(night.imaging, getUi().bare, night));
       }
       expose();
       // The focuser has just been let go: what that came to stands in the list of steps.

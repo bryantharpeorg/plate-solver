@@ -168,8 +168,13 @@ export function count(n: number, one: string, many = `${one}s`): string {
 /** What the console gives as the reason when a move comes to nothing, for somebody who has never read its code. */
 const PLAINLY: [reason: RegExp, plain: string][] = [
   [
-    /^(no frame solved after settling|frame \d+ solved but was not taken as a sync|solve did not yield an aim point)$/,
+    /^(no frame solved after settling|solve did not yield an aim point)$/,
     "It can't see enough stars there. Cloud, dew or a tree, most likely.",
+  ],
+  // Right after it has turned back, for one: how much play its gears have it still has to learn.
+  [
+    /^frame \d+ solved but was not taken as a sync$/,
+    "It saw the stars, but isn't sure of its aim yet. Another try usually gets there.",
   ],
   [/^failed after \d+ corrections$/, "It couldn't get any closer."],
   [/^mount did not answer$/, "The mount stopped answering."],

@@ -154,6 +154,27 @@ describe("a night's list that is changed on the way", () => {
     await waitFor(() => expect(at.told).toEqual([STOP, ON]));
   });
 
+  it("says that it waits while somebody looks at another step, and is one tap away", async () => {
+    await under();
+    await tap("Change");
+    await tap("Change the list");
+    await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/));
+    const strip = () => document.querySelector<HTMLElement>(".away button");
+    await tap("Start");
+    await waitFor(() => expect(strip()?.textContent).toBe("Tonight's list is waiting"));
+    await press(strip()!);
+    await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/));
+    expect(strip()).toBeNull();
+    expect(button("Carry on with the night")).toBeTruthy();
+    // Where the wide button leads to it anyway there is no line about it, until that is about another target.
+    await tap("Choose");
+    await waitFor(() => expect(button("Tonight's list")).toBeTruthy());
+    expect(strip()).toBeNull();
+    await tap(/^Pacman Nebula/);
+    await waitFor(() => expect(strip()?.textContent).toBe("Tonight's list is waiting"));
+    expect(screen.queryByRole("button", { name: "Tonight's list" })).toBeNull();
+  });
+
   it("keeps what was finished by then among the night's rows", async () => {
     const got = { duration_s: 300, stacked_s: 300, stacked_subs: 15, done: true };
     const { at, kept } = await under((_, plan) => {

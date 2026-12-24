@@ -25,7 +25,7 @@ const M45 = { ...M42, id: "NGC 1432", messier: "M45", common_names: ["Pleiades"]
  * The telescope follows M42 and the camera is ready, at a console that stacks the way the real one does: it answers with
  * what it has made of an order, takes a photo when a test says so, and never ends anything by itself.
  */
-async function begin({ off = 2, place = "#choose/M42", edit }: Begin = {}) {
+async function begin({ off = 2, place = "#choose/M42", edit, answer }: Begin = {}) {
   history.replaceState(null, "", `/${place}`);
   const at = await open(
     night("runTracking", (n) => {
@@ -44,6 +44,7 @@ async function begin({ off = 2, place = "#choose/M42", edit }: Begin = {}) {
         if (["equipment", "first_solve", "imaging_focus"].includes(String(step["id"]))) step["state"] = "done";
       edit?.(n);
     }),
+    { answer },
   );
   const stack = () => at.now.imaging["stack"] as Body;
   const said = () => JSON.parse(/\{.*/.exec(at.told.at(-1)!)![0]) as Body;
@@ -90,6 +91,8 @@ interface Begin {
   off?: number;
   place?: string;
   edit?: (n: Recorded) => void;
+  /** What it answers from the first moment on, where that is not the night itself. */
+  answer?: Record<string, () => unknown>;
 }
 /** Ask the console again at once, as a phone does that is taken out of a pocket. */
 const look = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
@@ -299,6 +302,23 @@ describe("five minutes of what the telescope is on", () => {
     await pass(7000, 900);
     await waitFor(() => expect(line()).toMatch(/^900 photos/));
     expect(orders()).toEqual([]);
+  });
+
+  it("are known by their target, whichever of the console's answers comes first", async () => {
+    const stack = {
+      ...structuredClone(nights.runStacking.imaging.stack),
+      ...{ id: "2026-12-23T02-55-00Z-M42", started_at: T - 320, taken: 24, stacked: 24 },
+      ...{ state: "ended", ended_reason: "stopped", ended_at: T - 20 },
+    };
+    // Another phone's, so this one goes by what the telescope is on, and that is the last thing it hears of.
+    const last = async () => void (await new Promise((then) => setTimeout(then, 300)));
+    await begin({
+      place: "",
+      edit: (n) => void (n.imaging["stack"] = stack),
+      answer: { "/api/session": last },
+    });
+    // The camera is asked again only seconds later.
+    await waitFor(() => expect(headline()).toBe("24 photos of M42"), { timeout: 1200 });
   });
 
   it("get more photos where those come fast, so that they last their time", async () => {

@@ -26,6 +26,9 @@ leaves the mount moving.
 - [ ] The page opens on the phone without asking for the console token.
 - [ ] The Raspberry Pi can join a network at the site: a site access point or a phone hotspot. The Raspberry Pi's
       on-board Wi-Fi has less range than a phone's.
+- [ ] If the finder camera is a Raspberry Pi camera, its [exposure is fixed by
+      hand](console.md#pair-a-scope-node). By itself it stops at 200 ms, which is too short at
+      night.
 - [ ] There is enough free disk for imaging: about 32 MB per full ASI071 photo, a quarter of that
       binned 2 × 2.
 - [ ] A spare, flashed microSD card is in the bag (on a Pi that boots from one).
@@ -36,21 +39,23 @@ leaves the mount moving.
 
 1. **Level the base.** A tilt up to about 1.2° needs nothing. 1.2–1.7° needs **Sharpen GoTo**
    (step 8) before long moves. More than about 1.7° should be shimmed. Shim before you go on; if
-   you shim later, tell the page: the dots, **Mount**, **I moved the base**, **Start over**.
+   you shim later, tell the page: the dots, **Stop the telescope** in case it follows something,
+   then **Mount**, **I moved the base**, **Start over**.
 2. **Power the mount from its 12 V supply**, then plug in its USB cable. Connect the imaging
    camera's 12 V before its USB, too.
 3. **Start the scope node and open the page.** The first time, **Start** asks what is in the
    focuser, where the telescope's computer is, and where you are observing from. On a later night
    at another site, change the last one first: the dots, **Mount**, **Place**.
-4. **Wait for "Everything's up".** Every part of the telescope is listed with how it is. If the
-   title names one that doesn't answer, do what the line below it says before you go on.
+4. **Wait until every part answers.** Start lists the telescope's parts, with a full dot in front
+   of each that is well. One that doesn't answer has a cross, and the title names it: do what the
+   line below the title says before you go on.
 
 ## The finder camera
 
-5. **The first match.** Keep your hands off the tube for a few seconds. "Finding where it points"
-   goes away when the finder camera has matched its stars, and with the mount at rest that also
-   tells the mount where it points. If it says "No match with the stars yet" and stays there, tap
-   **Focus the finder**.
+5. **The first match.** Keep your hands off the tube for a few seconds. The finder camera matches
+   its stars by itself, and with the mount at rest that also tells the mount where it points.
+   Behind the dots, **Finder camera** says whether it has: "34 stars, matched just now." If it
+   stays at "not matched yet", tap **Focus it** there.
 
    The finder camera sets its own exposure and gain. If it is in focus and still finds no match,
    fix them by hand ([console manual](console.md#pair-a-scope-node)): a dark site needs about
@@ -87,12 +92,14 @@ With an eyepiece, the wide button does: **Go to M42**.
     say "In focus" too. If it asks "Were they still shrinking?", tap **Focus again** and turn
     past the sharpest point once.
 14. **Each photo.** Choose a target and tap **Each photo**. The console starts with photos of 1 s.
-    Make them a few seconds long, such as 5 s, and at least as long as the finder camera's own
-    exposure, so that it matches its stars during every photo.
-15. **Cooling** is in the same place. Leave it off, or begin modestly, such as 10 °C below the
-    air: tap the temperature twice to type another. Watch for dew.
-16. **The camera's picture.** Tap **Go there first**. The window then shows what the camera sees,
-    with a new picture every few seconds. The stars should be round. Once the page says "Drag the
+    Make them a few seconds long, such as 5 s. They should be longer than the finder camera's own
+    photos, which are 1 s at most while it sets them itself, so that it matches its stars during
+    each one.
+15. **Cooling** is in the same place. Leave it off, or tap the temperature: the camera cools to
+    that, −10 °C at first. Tap it once more to type another. It is always below zero, so 5 means
+    −5 °C, and 0 is the warmest. On a mild night begin with 0, and watch for dew.
+16. **The camera's picture.** Tap **Go there first**. The window then shows a photo from the camera,
+    and **New photo** takes another. The stars should be round. Once the page says "Drag the
     picture to frame it.", the camera has matched its stars as well.
 17. **Darks (optional).** The dots, **Camera**, **Darks and flats**. They are for photos of one
     length at one temperature, so set those first.
@@ -103,8 +110,9 @@ With an eyepiece, the wide button does: **Go to M42**.
     telescope is on. Tap **5 min**, then the wide button, such as **Photograph M33**. Watch the
     list: it goes there, checks the focus, centres the target and photographs it.
 19. **Let it end.** The page says how many photos it has, and that it still follows the target.
-    Tap the picture to see which folder it is in, on the telescope's computer. That folder should
-    hold `run.json`, the stacked picture and every photo that `run.json` lists.
+    Tap the picture to see which folder it is in. The folder is on the computer that the console
+    runs on ([where the files go](console.md#imaging-prerequisites)). It should hold `run.json`,
+    the stacked picture, and under `subs/` every photo that `stack.json` lists.
 20. **Stop one on its way.** Photograph another target, and press the red **Stop** while the
     telescope moves. The page says "You stopped it". The mount must come to rest and stay there.
 21. **Line up the finder (optional).** Now that the camera has matched its stars, the page knows
@@ -120,7 +128,7 @@ each step: [Field checklist: the first imaging run](../../crates/finder/README.m
 |---|---|---|
 | "Can't reach the telescope's computer" | The scope node is down or unreachable, or its code is wrong | Check `journalctl -u scope-node`. To type the address and the code again: the dots, **Telescope computer**, **Its address or code has changed**. |
 | "Can't reach the telescope" | The phone has lost the console | Check the phone's Wi-Fi. What was going on goes on without the phone. |
-| "No match with the stars yet", and it stays | The finder camera is out of focus or covered, its exposure is too short, or its lens doesn't fit the star database | **Focus the finder**, then try a longer exposure (step 5). If its page behind the dots says "Its list of stars is for another lens", [make a database for your finder](console.md#a-pattern-database-for-your-finder). |
+| "No match with the stars yet", and it stays | The finder camera is out of focus or covered, its exposure is too short, or its lens doesn't fit the star database | **Focus the finder**, then try a longer exposure (step 5). If its page behind the dots says that its list of stars is, or may be, for another lens, [make a database for your finder](console.md#a-pattern-database-for-your-finder). |
 | "It stopped by itself" during a move | The link dropped for a second, and the watchdog stopped the mount | Improve the Wi-Fi. The stop is by design. |
 | "It may still be moving" after **Stop** | The mount didn't confirm it | Press **Stop** again. If it keeps moving, switch off the mount's power. |
 | The telescope doesn't start to move | A guard: Sun, altitude, cable wind, or it hasn't matched the stars yet | The line that comes up names the reason. |

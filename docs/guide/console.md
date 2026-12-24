@@ -82,7 +82,8 @@ reference's [several databases](../../crates/finder/README.md#several-databases)
 how it chooses. Every database is held in memory.
 [The solver](../solver.md#build-a-pattern-database) explains catalogs and options. If none of
 them fits the lens, the page says so once a scope node is paired: behind the dots, under
-**Finder camera**, "Its list of stars is for another lens, so it can't match any."
+**Finder camera**, "Its list of stars is for another lens, so few of them match." Where none
+match at all, it says that the list may be for another lens.
 
 ## Pair a scope node
 
@@ -97,9 +98,9 @@ Install the node first: [scope node manual](scope-node.md). Then open the page. 
    and press **Save this place**. A browser shares its location only over HTTPS or localhost, so
    **Use my location** is missing on a phone over plain HTTP.
 
-After that, Start lists the telescope's parts with how each is, and "Everything's up" once all of
-them answer. [The tour](../console-tour.md#start) goes on from there. What you typed can be
-changed behind the dots at the top right:
+After that, Start lists the telescope's parts with how each is. A full dot means that a part
+answers. [The tour](../console-tour.md#start) goes on from there. What you typed can be changed
+behind the dots at the top right:
 
 - **Mount**, **Place**: where you observe from, and **Goes no lower than**. Keep 15° or set your
   own horizon.
@@ -107,8 +108,8 @@ changed behind the dots at the top right:
   node doesn't answer.
 
 **The finder camera's exposure and gain are automatic.** A Raspberry Pi camera stops at 200 ms by
-itself, which can be too short at night, and an INDI camera at 1 s. To fix them, ask an AI
-assistant (`set_override`), or use the API:
+itself, which is too short at night, and an INDI camera at 1 s. To fix them, ask an AI assistant
+(`set_override`), or use the API:
 
 ```sh
 curl -X PUT http://localhost:8080/api/session -H 'Content-Type: application/json' \
@@ -116,6 +117,7 @@ curl -X PUT http://localhost:8080/api/session -H 'Content-Type: application/json
 ```
 
 The page then says "Set by hand" under **Finder camera**, and **Automatic** there puts them back.
+The detection threshold is set the same way: `"sigma": 6` finds more stars in short exposures.
 
 The link sends a heartbeat every 250 ms. If the console goes quiet for a second, the node stops
 the mount. The node's imaging camera uses a second connection to the same node.
@@ -202,8 +204,7 @@ camera** behind the dots, starts one.
 ## Connect an AI assistant
 
 The console serves MCP (Streamable HTTP) at `/mcp` on the same port as the page. It is
-stateless, and on the console's own machine it takes no token. The page shows the address to copy
-behind the dots, under **Telescope computer**: **For the chat (MCP)**.
+stateless, and on the console's own machine it takes no token.
 
 ```sh
 claude mcp add --transport http finder http://localhost:8080/mcp
@@ -211,7 +212,8 @@ claude mcp add --transport http finder http://localhost:8080/mcp
 
 - **From another device,** use the console's network address. `/mcp` answers only callers on
   the same machine or a private network address, and needs `--listen 0.0.0.0:8080` and the
-  console token as `Authorization: Bearer <token>`.
+  console token as `Authorization: Bearer <token>`. Once it listens, the page shows the address
+  behind the dots, under **Telescope computer**: **For the chat (MCP)**.
 - **Every moving tool passes the page's guards.** Moving tools are limited to two calls a
   second, and each call is logged to standard error as `mcp <tool> <args> -> <result>`.
 - **`stop` and `stop_all` are always accepted.**

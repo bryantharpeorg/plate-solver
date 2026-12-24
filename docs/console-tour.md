@@ -57,9 +57,10 @@ The first time, Start asks three things and keeps the answers:
    my location** where the browser allows it.
 
 After that it lists the telescope's parts, each with how it is: the finder camera with how many
-stars it sees, the camera with its temperature and a button that cools it. "Everything's up"
-means that all of them answer. If one doesn't, the title says which, and the line below it what
-to try. Tap a part for [its own page](#behind-the-dots).
+stars it sees, the camera with a button that cools it, and with its temperature once it does. A
+full dot in front of a part means that all is well with it, and a triangle that it is worth a
+look, such as a battery that runs low. One that doesn't answer has a cross: then the title says
+which, and the line below it what to try. Tap a part for [its own page](#behind-the-dots).
 
 ## A night with the camera
 
@@ -93,7 +94,9 @@ with when it is best or how long it is good for.
   says so when a length doesn't suit: "Too long here: it takes 2.5 s each."
 - **How long** to photograph it: **5 min**, **1 h**, **2 h** or **Until it's low**, each with the
   hour it ends. Tap the last one again to type an hour of your own.
-- "Then it puts itself away." or "Then it stays on M42." Tap the words to change them.
+- With that last one, the line under the target's name says what comes after: "Then it puts
+  itself away." or "Then it stays on M42." Tap the words to change them. After the shorter ones
+  the telescope goes on following its target.
 - **Go there first** moves to the target and shows what the camera sees. Drag the picture to
   frame it, then tap **Move it there**.
 - **Mosaic** is for something larger than the camera's frame, and **Add another** for a night with
@@ -105,17 +108,18 @@ with when it is best or how long it is good for.
 
 The photograph grows in the window. The sheet says how long it still takes, how many photos and
 how much light are in it, how many were thrown away, and whether the focus is sharp and the
-tracking steady. Tap the photograph to see it [up close](#the-photograph-up-close). **End and
-save** asks once more, then keeps what there is. **Save picture**, **Shoot again**, **Take darks**
-and **Next target** come after it.
+tracking steady. Tap the photograph to see it [up close](#the-photograph-up-close), and to save it
+on your phone. **End and save** asks once more, then keeps what there is. **Shoot again**, **Take
+darks** and **Next target** come after it.
 
 Three things are looked after without you:
 
-- **Focus.** It is checked before the photograph begins, against what the last look at the end
-  of focusing noted: the median of the last five readings held, once five are held, from at most
-  fifteen frames. When the stars have gone soft, it waits for your hand. **Refocus** shows the
-  star again, **Check, then photograph** goes on after that, and **Photograph anyway** goes on
-  without. A night's list goes on by itself after five minutes.
+- **Focus.** It is checked before the photograph begins. When the stars have gone soft, the page
+  shows one up close and waits for your hand. Turn the focuser until the star is small again, then
+  tap **Check, then photograph**. **Photograph anyway** goes on without. A night's list goes on by
+  itself after five minutes. A single photograph waits for a quarter of an hour and then ends,
+  with nothing saved. What it compares with is the last look at the end of focusing: the median of
+  the last five readings held, once five are held, from at most fifteen frames.
 - **Aim.** The first photo of a target is matched with the stars, and the telescope moves until
   the target is in the middle.
 - **A push.** When the telescope was knocked or pushed by hand, it goes back to its target by
@@ -201,8 +205,8 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 
 | Part | What its page says and does |
 |---|---|
-| **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. The address **For the chat (MCP)**, with **Copy**. **Its address or code has changed**, for as long as it is silent. |
-| **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points. |
+| **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. The address **For the chat (MCP)**, once the console listens to other devices. **Its address or code has changed**, for as long as it is silent. |
+| **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
 | **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
 | **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer. |
 
@@ -237,7 +241,7 @@ and dark after dusk.
 
 Tap a photograph to see it over the whole screen. Drag it, pinch it, or tap it twice to go in. It
 says what is in the picture, how many photos and how much light, and once it is over, in which
-folder on the telescope's computer it lies, and whether every single photo is there as well.
+folder it is kept, and whether every single photo is there as well.
 
 **Clean up** takes the glow out of the sky and gives the stars their own colours. Two lines then
 set how bright the picture is and how dark its sky. It changes how the picture looks on this
@@ -271,6 +275,10 @@ over MCP reaches all of it, and so does the [API](../crates/finder/README.md#api
 | Sharpen GoTo | a second sync |
 | lining up the eyepiece | the aim point |
 | the chat | an MCP client |
+
+To the page the telescope has one computer, with the console and the scope node on it, as on the
+[Raspberry Pi 5 rig](architecture.md#the-raspberry-pi-5-rig). With the console on a laptop, the
+photographs, the recordings and the page's code are on the laptop.
 
 [`crates/finder/README.md`](../crates/finder/README.md) has the exact behaviour behind every
 button: API routes, refusal messages, file formats, every state and ending.

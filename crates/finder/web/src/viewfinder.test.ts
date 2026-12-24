@@ -589,6 +589,17 @@ describe("what the viewfinder says", () => {
     expect(said(watched(withPhoto(f, photo(f, 6, { state: "failed", requested_at: f.now - 3000 }))))[0]).toBe("On M42");
     const gone = facts((g) => (g.imaging!.state = "no_camera"));
     expect(said(watched(gone))).toEqual(SILENT);
+    // Before anybody has said where the telescope's computer is there is no cable to look after.
+    const nowhere = facts((g) => {
+      g.imaging!.state = "no_camera";
+      Object.assign(g.session!.node!, { connected: false, address: null });
+    });
+    expect(said(watched(nowhere))).toEqual([
+      "No telescope yet",
+      "First the page needs its computer's address.",
+      "Connect it",
+      [],
+    ]);
 
     const set = { id: "dark-20261224T010037Z", kind: "dark", state: "frames", wanted: 20, taken: 4, exposure_ms: 5000 };
     const has = (edit: (f: Facts) => void) => said(ready(edit)).slice(0, 2);
