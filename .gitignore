@@ -3,7 +3,7 @@
 # vendored into this public repo.
 .claude/
 # Impeccable's working files: review screenshots and decision sketches stay local; the
-# product record (PRODUCT.md), surface briefs and design system (DESIGN.md) are committed.
+# product record (PRODUCT.md) and its settings are committed.
 .impeccable/review/
 .impeccable/mocks/
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fill in the numbers of the scope page's sights, and pack a star field for each one.
+"""Fill in the numbers of the page's sights, and pack a star field for each one.
 
 Usage:
     python3 scripts/data/sky-extract.py <Tycho star database.npz> [<Hipparcos one.npz>]
 
-Rewrites two files in crates/finder/web/src/scope/sky/: the rows of sights.ts, whose first
+Rewrites two files in crates/finder/web/src/sky/: the rows of sights.ts, whose first
 five columns are written by hand and kept, and all of fields.data.ts. The README.md there
 says where the data comes from and how to make the star database. Needs numpy. The output is
 the same for the same input.
@@ -23,7 +23,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / "crates/finder/data/openngc.csv"
-SKY = REPO / "crates/finder/web/src/scope/sky"
+SKY = REPO / "crates/finder/web/src/sky"
 HIPPARCOS = REPO / "reference-solutions/cedar-solve/tetra3/data/default_database.npz"
 
 KINDS = {

@@ -1,15 +1,16 @@
 # finder: the finder console
 
-A local web page for the plate solver. Give it a frame (one of cedar's sample frames, or
-your own) and it shows where the frame points (RA/Dec, the constellation, the field of
-view), the catalog stars it matched drawn on the frame as proof, the Messier objects in and
-near the field, and objects like them that are up now.
+The telescope's console: one program, on the telescope's computer or on a laptop beside it,
+that serves a web page for a phone, a JSON API and an MCP server. Paired with a scope node, it
+solves the finder camera's live stream, guides a push to a target, drives the mount for GoTo and
+tracking, runs the imaging camera from focus to a stacked image, and offers the same actions to
+MCP clients. A SkySafari link is not built yet. The [main README](../../README.md#where-it-stands)
+says what has been proven at the telescope.
 
-It is also the electronic finder's console. Paired with a scope node, it solves the finder
-camera's live stream, guides a push to a target, drives the mount for GoTo and tracking, runs
-the imaging camera from focus to a stacked image, and offers the same actions to MCP clients.
-A SkySafari link is not built yet. The [main README](../../README.md#where-it-stands) says what has been
-proven at the telescope.
+It also solves a single frame of your own, given to `POST /api/solve` or to MCP's `solve_frame`.
+The answer says where the frame points (RA/Dec, the constellation, the field of view), which
+catalog stars it matched, and which Messier objects lie in and near the field; `GET /api/similar`
+lists objects like one of them that are up now.
 
 ## Run it
 
@@ -30,7 +31,7 @@ cargo run --release -p finder -- --db my_camera.npz --samples ~/frames
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--db PATH` | cedar's `default_database.npz` | Pattern database covering your camera's field of view. Repeat it to hold several (§ Several databases). |
-| `--samples DIR` | cedar's `medium_fov` samples | Folder of frames to offer on the page. |
+| `--samples DIR` | cedar's `medium_fov` samples | Folder of sample frames, for `GET /api/samples` to list and `POST /api/solve` to take by name. |
 | `--listen ADDR` | `127.0.0.1:8080` | Address to serve on. `0.0.0.0:8080` lets other devices connect; they must present the console token (§ The console token). |
 | `--state DIR` | `$XDG_STATE_HOME/finder`, otherwise `~/.local/state/finder` | Folder holding the observing session in `session.json`. |
 | `--imaging-dir DIR` | `imaging/` in the state folder | Folder for imaging frames. |
@@ -58,9 +59,10 @@ The page is built for a phone at the telescope. Two ways to use one:
   command; the first build takes a while on a phone. Then open
   <http://127.0.0.1:8080> in the phone's browser. The server needs about 160 MB of memory.
 
-Location ("what is up now") is entered by hand on the page. Browsers only share GPS
-location with pages served over HTTPS or from the same device, so "use this device's
-location" works when the phone runs the server itself.
+The page asks once where you observe from, on Start: type the latitude and longitude and tap
+**Save this place**, or tap **Use my location**. Browsers only share a location with pages
+served over HTTPS or from the same device, so **Use my location** is there when the phone runs
+the server itself.
 
 ### The console token
 
@@ -79,7 +81,7 @@ Pair the phone once, at home: start the console with `--listen 0.0.0.0:8080` and
 dashes and spaces do not matter, and O reads as 0, I and L as 1. The browser keeps it
 in a cookie for 400 days, for that name only, so a new address or name asks again. If
 the phone cannot find the name, open the address the console's start line prints
-instead. Then turn Night on once; the page keeps it for the same name. Every page,
+instead. Then turn Red light on once; the page keeps it for the same name. Every page,
 live stream and picture then works as it does on the console's own machine. Another
 device's MCP client, or curl, sends the token as `Authorization: Bearer <token>`.
 
@@ -99,13 +101,40 @@ device's MCP client, or curl, sends the token as `Authorization: Bearer <token>`
   so the token crosses the air unencrypted on every request. Use it on a private
   network you trust, such as a phone's own hotspot, never on a public one.
 
+## The page
+
+The page at `/` leads through a night: **Start**, **Focus**, **Choose** and **Shoot** with a
+camera in the focuser, **Start**, **Align**, **Choose** and **Look** with an eyepiece. It
+follows the night by itself, says in one line what is going on, and offers one wide button for
+what comes next. Red light, the telescope's parts and **Stop the telescope** are behind the
+dots at its top right. [The tour](../../docs/console-tour.md) shows its screens, and
+[`web/src/README.md`](web/src/README.md) says how it is put together and how it should look.
+
+The page has that one address. The links that MCP's tools hand out open it at what they are
+about: `/setup` at **Start**, or at **Align** when the eyepiece has to be lined up, `/imaging`
+at the camera, `/tools` at the finder camera.
+
+The console serves only its latest stack, so the page keeps the photographs it has seen in the
+phone's own storage: of each target the one with the most light, and all of the last day.
+**Clean up** takes the glow out of one and sets how bright it is, on the phone alone: the stack's
+own stretch and colour stay as they are.
+
+Everything the page does goes through the [API](#api) below, and every phone and MCP client
+sees the same night. Some of the API the page leaves to other clients: solving a frame of your
+own, preview frames, centring from an imaging solve, the numbers that steer Track during a
+stack, and setting by hand the finder camera's exposure, gain and threshold or the imaging
+camera's binning and region. The page says when a camera was set by hand, and offers to put it
+back.
+
 ## MCP clients
 
 The console serves Streamable HTTP MCP at `/mcp` on the same port as the page.
 On the laptop, clients in WSL and Windows can use `http://localhost:8080/mcp`.
 The default `--listen 127.0.0.1:8080` is reachable only from this machine. MCP
 reaches the LAN only with `--listen 0.0.0.0:8080`; a phone then uses
-`http://<laptop-LAN-IP>:8080/mcp`. Settings' MCP section lists the URLs the console
+`http://<laptop-LAN-IP>:8080/mcp`. The page gives that address at the foot of
+**Telescope computer**, behind the dots at its top right, or says there that MCP
+answers only the computer itself. `GET /api/mcp` lists the URLs the console
 serves, its allowed host names, and whether MCP is off or local only.
 
 `--no-mcp` turns the endpoint off. `/mcp` accepts IP literals, `localhost`, and
@@ -119,14 +148,14 @@ sends the console token as `Authorization: Bearer <token>` (§ The console token
 There is no console confirmation for MCP calls. Every moving tool runs
 the page's guards: Sun guard, minimum altitude, cable wind and mount range checks,
 plus the scope link's watchdog and tracking's safe endings. Direct axis moves
-need a sync so the console can check their path on the sky. While an MCP client
-moves the telescope, the guidance block and top bar say
-“Moved by an MCP client · <tool>”. The top bar's Stop is the page's only Stop;
-it stays enabled throughout motion and ends GoTo, direct axis moves and tracking.
+need a sync so the console can check their path on the sky. While something that an
+MCP client began goes on, the page says “Asked for in the chat.” Its wide button is
+**Stop** for as long as the telescope moves, and **Stop the telescope** is always
+behind the dots; both end GoTo, direct axis moves and tracking.
 
-The imaging camera has sixteen tools of its own, which answer what the page's
-Image page does (a seventeenth, for its preview frames, follows the Tools
-page's tools below):
+The imaging camera has sixteen tools of its own, which do what its routes under
+`/api/imaging` do (a seventeenth, for preview frames, follows the finder camera's
+tools below):
 
 - `get_imaging_camera` reads the imaging view: the state, the camera's
   description, its status, the settings in force and the latest imaging frame;
@@ -174,7 +203,7 @@ console that takes no imaging frames they answer `this console takes no imaging
 frames` at once, before reading their arguments; `list_calibration` answers
 `{"masters":[]}` there.
 
-The Tools page's finder alignment has two tools:
+The finder alignment has two tools:
 
 - `get_finder_alignment` takes no arguments and reads `{"align": ...}`: the
   finder alignment's state and its last imaging frame, with where the imaging
@@ -191,7 +220,7 @@ The Tools page's finder alignment has two tools:
 On a console that takes no imaging frames both answer `this console takes no
 imaging frames` at once, before reading their arguments.
 
-The Tools page's focus aid for the finder camera has two tools:
+The finder camera's focus aid has two tools:
 
 - `get_finder_focus` takes no arguments and reads `{"focus": ...}`: the finder
   camera's focus aid, its readings in the finder camera's pixels, the best so
@@ -209,7 +238,7 @@ The page's nudge arrows have one tool:
   rate-limited and logged, and answers `up_arcsec`, `right_arcsec` and `moved`
   (`axes` or `track`), or the route's refusal as a tool error.
 
-The Image page's preview frames have one tool:
+Preview frames have one tool:
 
 - `take_preview_frame` takes no arguments, does what `POST /api/imaging/preview`
   does, waits until the frame is shown and answers the imaging view with the
@@ -246,7 +275,7 @@ The setup checklist has ten tools:
 - `setup_status` reads the kind, steps, next step, counts and named resets,
   as `GET /api/setup` does.
 - `setup_next_step` reads the next step, its procedure's tools, whether the
-  observer's hands are needed and a link to its console page.
+  observer's hands are needed and a link that opens the page there.
 - `get_overrides` reads the finder camera's settings, recommended values,
   overrides, latest automatic values and the focus aid's hold, as
   `GET /api/overrides` does.
@@ -302,8 +331,8 @@ The imaging plan has tools of its own:
 
 ### MCP under WSL2: portproxy or mirrored mode
 
-Under WSL2's default NAT networking, the WSL address listed in Settings is not the
-laptop's LAN address and the phone cannot reach it directly. Run the console
+Under WSL2's default NAT networking, the address the console gives for `/mcp` is WSL's
+own, not the laptop's LAN address, and the phone cannot reach it directly. Run the console
 with `--listen 0.0.0.0:8080`, then choose either Windows portproxy or WSL mirrored
 networking. Both carry the page and `/mcp` on the same port and preserve `Host`.
 
@@ -345,11 +374,11 @@ describes the firewall rules.
 ## Status
 
 `GET /api/status`, and the MCP tool `get_status`, read every part of the rig at
-once, in the groups the status bar shows: the scope node, the mount, the finder
-camera, the imaging camera, MCP, and the console. Each row has a `state`, `up`
-(working), `look` (working, but worth a look) or `down` (not working), `words`:
-what it is doing, or what to try, and, when it is not up, a `short` word for the
-bar. A camera's row also has its `model`, as the camera describes itself. Each
+once, in groups: the scope node, the mount, the finder camera, the imaging
+camera, MCP, and the console. Each row has a `state`, `up` (working), `look`
+(working, but worth a look) or `down` (not working), `words`: what it is doing,
+or what to try, and, when it is not up, a `short` word for where there is little
+room. A camera's row also has its `model`, as the camera describes itself. Each
 group has its worst row's `state` and `short` word. The status's own `state` is
 the worst row's, and `summary` counts the rows, such as `14 up · 1 to look at ·
 nothing down`. A row is absent when the rig has no such part, and a part reached
@@ -394,12 +423,13 @@ computer's boot are said and leave the power row up.
 No row names a network, an address or a
 host, and a camera's error text is never repeated.
 
-## Night mode
+## Red light
 
-Night mode turns the whole page, frames included, into dim red, to keep your
-eyes dark-adapted. It is a toggle in the top bar and the page remembers it. An imaging
-frame's preview is the one exception: while you hold the Hold to see colour control under
-it, the picture shows its own colours for up to 10 seconds, then goes red again.
+**Red light**, behind the dots at the page's top right, turns the whole page, pictures
+included, into dim red, to keep your eyes dark-adapted: nothing on it is brighter than
+`#e00000`. Each phone remembers it for itself. A photograph up close is the one exception:
+while you hold **Hold for colour** there, it shows its own colours for up to 10 seconds, then
+goes red again.
 
 ## How it works
 
@@ -419,15 +449,15 @@ it, the picture shows its own colours for up to 10 seconds, then goes red again.
   waits for its turn before its upload is read, so queued uploads don't pile up in memory.
   Uploads are capped at 32 MB, must arrive within 30 seconds, and are decoded with size
   limits.
-- The page is a React + TypeScript + Vite + Tailwind app in `web/`. Its production build,
+- The page is a React + TypeScript + Vite app in `web/`. Its production build,
   `web/dist/`, comes from `npm run build` and is not committed. A release binary embeds it
   at compile time, so build the page first; a debug binary reads it from disk. `cargo`
   compiles the crate without it, so Rust-only work never needs Node, but such a binary
   serves no page and says so when it starts.
 
-The page and data compiled into the binary include third-party works (React, Tailwind CSS,
-the Archivo font, the Messier list from OpenNGC, the constellation boundaries from Astropy),
-each under its own license: see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which
+The page and data compiled into the binary include third-party works (React, the Archivo
+font, the Messier list from OpenNGC, the constellation boundaries from Astropy), each under
+its own license: see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which
 `finder --licenses` also prints, and [`data/README.md`](data/README.md) for how the data was
 extracted.
 
@@ -437,30 +467,17 @@ extracted.
 cd crates/finder/web
 npm install
 npm run dev     # http://localhost:5173, hot reload; run `cargo run -p finder` alongside it
+npm test        # the unit tests
 npm run build   # writes web/dist (not committed); a release build of finder embeds it
+npm run e2e     # the browser tests, on the release binary and its simulated telescope
 ```
 
 Build the page before `cargo build --release -p finder`, or the binary serves no page.
 `npm run e2e` builds it itself.
 
-The page uses the API types in `web/src/api.ts`, which mirror the Rust structs in
-`src/solve.rs` and `src/catalog.rs`. Change both together.
-
-### The new page
-
-`/new.html` is a second page, written afresh beside the one at `/`. The same binary serves it,
-on the same API. It follows the night in order: start, focus, line up the eyepiece when no
-line-up is kept, then choose a target, or a mosaic around one, and photograph it or look at
-it. It says what is happening in one line and offers one button for what comes next. Darks and
-flats are in its menu, and at the end of a photograph that went without them. Recording is in
-its menu too. The console serves only its last stack, so the page keeps the photographs it has
-seen in the phone's own storage: each target's best, and all of the last day. **Clean up** takes
-the glow out of one and sets how bright it is, in the browser alone: the stack's own stretch and
-colour stay as they are.
-
-It does not have everything yet: the solver's test frames are still only at `/`.
-[`web/src/scope/README.md`](web/src/scope/README.md) says how it is put together and how it
-should look.
+[`web/src/README.md`](web/src/README.md) says how the page is put together, how it should look
+and how it speaks. The API's types are in `web/src/api.ts`, which mirrors the Rust structs
+behind the routes in `src/api.rs`. Change both together.
 
 ## Several databases
 
@@ -487,8 +504,8 @@ way and does not change the database in use.
 range; or `solved`, it solved a field that lies in no database's range), and lists every
 database in `databases`; `db_min_fov_deg` and `db_max_fov_deg` are the range of the one
 in use. A solve report names in `database` the database that solved the frame, or the
-last one tried. Start's First solve step and the last line of Tools › Testing show them, and MCP's `get_session`
-and `solve_frame` answer the same. With one `--db` the console works as before.
+last one tried. MCP's `get_session` and `solve_frame` answer the same. With one `--db` the
+console works as before.
 
 The simulator of `--simulate` and the drawn sky of `--mount-sky` take their stars from the
 first database given. Every database is held in memory: about 115 MB for cedar's, and
@@ -633,12 +650,11 @@ waited to rest, and the request starts a GoTo to the target and tracks it. With
 no push, Track on for the target already being tracked stays the no-op it always
 was. Track on for another target while Track is on goes the same way: the old
 tracker ends and the request starts a GoTo to the new target. While Track
-is on, the page's GoTo hands Track the session's target as Track on does,
-`goto_refusal` is absent, and Track's own refusal answers the press; the page's second
-sync answers 409 `Track is on: turn Track off first`, and MCP's `goto_target` keeps its
-`Track is on`. The page offers a
-Recenter button while a push is shown and the session's target is the tracked
-one.
+is on, `POST /api/goto` hands Track the session's target as Track on does,
+`goto_refusal` is absent, and Track's own refusal answers the request;
+`POST /api/model/second-sync` answers 409 `Track is on: turn Track off first`, and MCP's
+`goto_target` keeps its `Track is on`. After a push off a target the page offers to go
+back to it, with **Back to** and the target's name.
 
 After the first accepted Track-on request, session reads include
 `track: {wanted, state, target, ended_reason?, ended_detail?, readout?, push?, here?}`. `state` is `armed`,
@@ -778,8 +794,9 @@ restarts until reset. Without an aim, reads omit it and pointings use the frame 
 Unprojection includes the solved camera, distortion and attitude.
 
 `PUT /api/session` also takes `chart_rotation_deg`, in degrees counter-clockwise,
-stored within [0, 360); `null` clears it. Reads omit it until set. The page turns its
-live chart and photos by it. The MCP tools do not change it.
+stored within [0, 360); `null` clears it. Reads omit it until set. It turns the
+`finder_camera` view of a nudge (§ Nudging the telescope). Neither the page nor the MCP
+tools change it.
 
 After the first star frame, reads include `field`: `fov_deg` (null until solved),
 `db_min_fov_deg`, `db_max_fov_deg`, and `unsolved_s`, the console seconds of frames
@@ -815,7 +832,8 @@ hand that Track follows moves on with the planet from the place followed. An
 imaging run centres each frame on the place when it was taken. The finder camera
 still solves on the stars around the planet, which is one more bright point to the
 solve; where a planet's field has too few stars to solve, raise the finder
-camera's gain in Settings, then its exposure up to 4 s.
+camera's gain, with MCP's `set_override` or `PUT /api/session`, then its exposure
+up to 4 s.
 
 A live stack registers its subs on the stars, so a planet smears across it by its
 own motion: at the imaging camera's 0.55″ a pixel, Saturn up to 36 pixels an hour,
@@ -825,14 +843,14 @@ Jupiter 66 and Venus 343. Single frames hold it where Track holds it.
 
 A sky position is a target too: a place with no catalog entry, such as a comet's place
 tonight or one panel of a mosaic. Type it where you would type `M42`: in the page's target
-search, in the imaging plan's Target field, or as the target in `PUT /api/session`, in
-`PUT /api/imaging/plan` and in MCP's tools.
+search, or as the target in `PUT /api/session`, in `PUT /api/imaging/plan` and in MCP's
+tools.
 
 Coordinates are a right ascension and then a declination, J2000, separated by spaces, a
 comma, or nothing where a unit ends the first. These all say the target
 `05h33m00.0s -05d03m22s`:
 
-- `5h33m -5d3m22s`, or `05h 33m 00s −05° 03′ 22″` as the page prints it;
+- `5h33m -5d3m22s`, or `05h 33m 00s −05° 03′ 22″` as the console prints it;
 - `05:33:00 -05:03:22.0`;
 - `83.25d -5.0561d`, degrees marked as degrees.
 
@@ -942,7 +960,7 @@ simulate mode every `/api/sim/*` path answers 404. Unknown request fields are re
 
 The live solve takes the scope node's centroids as they come, with the saturated stars
 cedar-detect sets aside among them ([scope node README](../scope-node/README.md), Bright
-stars: saturated stars); a frame uploaded on the Tools page or through MCP is detected the
+stars: saturated stars); a frame uploaded through `POST /api/solve` or MCP is detected the
 same way.
 
 `GET /api/live` is `text/event-stream`. Each `live` event carries
@@ -1005,7 +1023,7 @@ mid-exposure, so its age is the session's `time` less `frame_time`. States are `
 A GoTo's progress names the target it was started for as `target_id`, that target's
 `id`; a second sync's names none. A session edit that changes the target's `id`
 forgets a finished GoTo's progress (`done`, `failed`, `halted`), while a running one
-is kept, and a second sync's is kept for Start's message.
+is kept, and a second sync's is kept, so that the page can say how it ended.
 With `error_arcsec` come `error_east_arcsec` and `error_north_arcsec`, its parts along
 increasing right ascension and toward the north celestial pole: the aim point's place
 less the target's, both at the moment the move aimed for. While a GoTo or second
@@ -1029,19 +1047,20 @@ is pending. When 60 s pass after settling with frames solved but none taken as a
 the GoTo or second sync ends `failed` with `frame <id> solved but was not taken as a sync`,
 naming the last; with no frame solved, `no frame solved after settling`.
 
-After the first sync, the second-sync route chooses the nearest pointable spot
-in turn and tilt at least 90° in azimuth from every sync of the night, allowing
-for the initial model's uncertainty before the base tilt is fitted. It looks first
-between 30° and 60° up, as the model predicts the altitude, and only when no spot
-there has a safe path does it take the nearest outside it. It uses the same Sun
-guard, cable-wind and approach checks as GoTo, waits for a settled solve and takes
-the sync, with no correction slews. It first checks its move against the telescope
-as a GoTo checks its first slew. When that sync is taken as a slip and no base
-tilt is fitted, it ends `failed` with `taken as a slip: no base tilt fitted`.
-It leaves the selected target unchanged and reports progress through the same
-`goto` session field. Stop also halts a second sync. No suitable spot, missing sync,
-site or mount, a moving mount, or an operation already running answers 409 with a
-JSON `error` before movement.
+After the first sync, the second-sync route (**Sharpen GoTo** on the page)
+chooses the nearest pointable spot in turn and tilt at least 90° in azimuth from
+every sync of the night, allowing for the initial model's uncertainty before the
+base tilt is fitted. It looks first between 30° and 60° up, as the model
+predicts the altitude, and only when no spot there has a safe path does it take
+the nearest outside it. It uses the same Sun guard, cable-wind and approach
+checks as GoTo, waits for a settled solve and takes the sync, with no correction
+slews. It first checks its move against the telescope as a GoTo checks its first
+slew. When that sync is taken as a slip and no base tilt is fitted, it ends
+`failed` with `taken as a slip: no base tilt fitted`. It leaves the selected
+target unchanged and reports progress through the same `goto` session field.
+Stop also halts a second sync. No suitable spot, missing sync, site or mount, a
+moving mount, or an operation already running answers 409 with a JSON `error`
+before movement.
 
 Before the base tilt is fitted, a sync at least 90° on the azimuth axis from a sync
 of the current zero-point epoch joins that epoch and fits the base tilt when the tilt
@@ -1146,13 +1165,13 @@ and the 2 to 3% shortfall seen on the sky in the real board's 1° moves.
 
 ## Nudging the telescope
 
-A nudge moves the telescope one step on the sky: fine is 30″, coarse is 4′. The
-arrows follow one of three views. `mount`: up is higher altitude and right a
-clockwise turn. `finder_camera`: up, right, down and left as the page draws the
-finder camera's live views, turned by the chart rotation; it needs a live
-pointing. `imaging_camera`: as the imaging camera's frame shows them, from the
-latest imaging solve that solved; it needs one. Without them the press is
-refused with `the finder camera has no live pointing yet`
+A nudge moves the telescope one step on the sky: fine is 30″, coarse is 4′. Its
+direction is read in one of three views. `mount`, the one the page's arrows use: up
+is higher altitude and right a clockwise turn. `finder_camera`: up, right, down
+and left as the finder camera's frame shows them, turned by the session's
+`chart_rotation_deg`; it needs a live pointing. `imaging_camera`: as the imaging
+camera's frame shows them, from the latest imaging solve that solved; it needs
+one. Without them the press is refused with `the finder camera has no live pointing yet`
 or `the imaging camera has not solved a frame yet`.
 
 Each axis a step moves goes 0.5° past its end and comes back, so its gears end
@@ -1171,8 +1190,8 @@ Track on always does: centre with Track on.
 ## Centring from an imaging solve
 
 A centring brings a place to the sensor's centre from the latest imaging solve
-alone: the session's target, or a point tapped on the solved frame's picture in
-the Image page's Centre block. It needs no live pointing, so it works when the
+alone: the session's target, or a pixel of the solved frame, such as a point
+picked on its picture. It needs no live pointing, so it works when the
 finder camera cannot solve. Take an imaging frame and solve it with Track on,
 then centre within a minute: the place Track holds becomes that place and Track
 makes the step, as a nudge's. The solve's frame must be the latest frame, or the
@@ -1359,27 +1378,25 @@ abort and the stack's stop (`DELETE /api/imaging/stack`, `set_stacking` off)
 answer 409 `an imaging plan is running: stop it first`, and Stop ends the plan
 and its run. A single imaging frame from the page or an MCP
 client holds no lease: while it is in flight a second one is refused with `an
-exposure is already in progress`, as before. The Image page's **Preview
-frames** are single frames too, taken one after another: nothing holds the
-camera between two of them, so a holder can start in the gap (§ Preview
-frames).
+exposure is already in progress`, as before. Preview frames are single frames
+too, also when a client takes one after another: nothing holds the camera
+between two of them, so a holder can start in the gap (§ Preview frames).
 
 ## Preview frames
-
-Preview frames taken on one page show on every page: the Image page's
-Preview frames block also shows the latest preview frame and its crop when
-another page is taking them. Its **Stop preview frames** stops those frames;
-**Start preview frames** starts that page's own frames.
 
 A preview frame is an imaging frame taken only to be looked at: to focus the
 imaging camera by eye on a bright star or a planet, or to frame a target. It is
 taken at the settings in force, as `POST /api/imaging/frame` takes one, and is
 refused with the same words, but nothing of it is saved: no file under the
 imaging folder, no copy at the scope node whatever `save_at_node` says, and so
-no solve. `POST /api/imaging/preview` takes one. Its `frame` in the view has
+no solve. `POST /api/imaging/preview` takes one, and so does MCP's
+`take_preview_frame`; the page takes none. Its `frame` in the view has
 the purpose `preview` and ends `shown`, with its `preview` and its `crop`, or
 `failed` or `aborted` as any frame does. Its id is the console's same count, so
 the next saved frame's id comes after it.
+
+A preview frame taken by one client shows to every client: all of them read the
+same imaging view.
 
 The crop is 200 × 200 cells of the frame around its brightest part, one picture
 pixel a cell, a cell being a 2 × 2 cell of the mosaic or one sample of a mono
@@ -1394,29 +1411,20 @@ preview is, but over its own samples and with no box average.
 `GET /api/imaging/frames/<id>/crop.jpg` answers it as `image/jpeg` while the
 frame is among the last eight preview frames, and 404 `the console no longer
 holds that crop` after; its preview is kept among the last eight previews, as a
-saved frame's is. However short the exposure, a frame comes no sooner than the
-camera's read-out, its download and the console's preview allow.
-
-On the Image page, **Preview frames** takes them one after another at the
-settings above: **Start preview frames** asks for the next as soon as the last
-is shown. The whole frame shows under **Imaging frame**, and the crop in the
-block, drawn at the block's width. Hiding the page (another tab, or a phone
-whose screen locks itself) pauses them, and showing it again asks for the next:
-lengthen the phone's auto-lock while focusing. **Stop preview frames** lets the
-frame in flight end by itself, and the block reads `Stopping: the last preview
-frame is still in flight` until it has; leaving the page ends them too. A
-refusal or a failed frame stops them with its words.
+saved frame's is. For a picture that keeps up with the focuser, ask for the next
+frame as soon as the last is `shown`. However short the exposure, a frame comes no
+sooner than the camera's read-out, its download and the console's preview allow.
 
 Nothing holds the camera between two preview frames. While one is in flight a
 holder's start (the focus aid, darks or flats, the stack, an imaging run or the
-finder alignment) is refused with `an exposure is in progress`, and a holder
-that starts in the gap stops the block with the holder's name. Before anything
-else takes the imaging camera, stop the preview frames and wait until the block
-no longer reads `Stopping`. This holds for an imaging run's **Go anyway** after
-a focus pause: the run takes the camera back at once and ends `camera_failed`
-if a preview frame is still in flight. The settings in force are the night's:
-put back the exposure and gain the night's subs use before starting a stack or
-a run.
+finder alignment) is refused with `an exposure is in progress`, and once a holder
+has started in a gap the next preview frame is refused with the holder's name.
+Before anything else takes the imaging camera, ask for no more of them and wait
+until the last preview frame is no longer in flight. This holds for an imaging
+run that is to go on unchecked after a focus pause: the run takes the camera
+back at once and ends `camera_failed` if a preview frame is still in flight.
+The settings in force are the night's: put back the exposure and gain the
+night's subs use before starting a stack or a run.
 
 ## Solving imaging frames
 
@@ -1462,7 +1470,7 @@ starts, leaves no new log. A failed solve's view and sidecar carry `log`, its
 path relative to the imaging folder, when the log exists. Read it there or call
 `solve_imaging_frame` through MCP to receive it after the solve's error words.
 
-The five reasons a solve fails, with the message the page shows for each:
+The five reasons a solve fails, with the `error` of each:
 `not_solved`, `the imaging solver found no solution`; `too_few_stars`, `the
 imaging solver found too few stars in the imaging frame`; `no_database`, `the
 imaging solver has no star database it can read`; `timed_out`, `the imaging
@@ -1545,11 +1553,11 @@ A measured aim point within 5′ of the one in force is in force from the next
 live solve, Track on or off; with Track on, Track then brings the target to it
 gradually, at no more than 10″/s on the sky, and a push by hand is read as before.
 One farther away waits while Track is on, shown as `relation.held`, until the
-first live solve after Track is off or a Track on that starts Track again, the
-page's Recenter; a restart forgets a held one. If the mount faults while Track
-is still bringing the target to a newly measured aim point, or an aim point is
-measured while Track restarts, the restart can take that move for a push and
-hold where the telescope points; the page's Recenter brings the target back.
+first live solve after Track is off or a Track on that starts Track again; a
+restart forgets a held one. If the mount faults while Track is still bringing the
+target to a newly measured aim point, or an aim point is measured while Track
+restarts, the restart can take that move for a push and hold where the telescope
+points; Track on brings the target back, as does the page's **Back to** button.
 
 Once the session's aim point is the measured one and a kept scale sizes the
 solve's field, a hint from a live pointing is narrowed to the sensor's diagonal
@@ -1569,31 +1577,32 @@ the readings at its first solve.
 
 ## Focus
 
-The Focus button follows one focus star while the observer turns the focuser.
-It needs an imaging solver, and starts `POST /api/imaging/focus` with
-`{"star": true}` and the Focus frame time as `exposure_ms`. In **Rough** it
-takes whole-sensor frames at binning 2 when the camera offers it, showing the
-whole frame and its brightest spot's close-up. The pick favours the brightest
+**Start focusing** on the page follows one focus star while the observer turns the
+focuser: `POST /api/imaging/focus` with `{"star": true}`, which needs an imaging
+solver. Its frames are 1 s long unless `exposure_ms` says otherwise; the page takes
+5 s where 1 s shows nothing. Its first stage is Rough (`rough`): it takes
+whole-sensor frames at binning 2 when the camera offers it, each with its
+preview and its brightest spot's close-up. The pick favours the brightest
 compact, unsaturated star near the middle that fits comfortably in the window;
 with none there it looks farther out. Rings too far out of focus are not
 measured: shrink them by eye, with a longer exposure or more gain if needed,
 until a star can be picked. Rough keeps looking rather than ending.
 
-With a star picked, **Fine** follows it in a window 256 sensor pixels across,
-at the camera's smallest binning. The shown size is the middle of the last
-five measured window frames, in sensor pixels, with arcseconds alongside when
-the scale is known. It shows the best so far and the pass through focus: turn
-past the smallest size until it rises, then come back. This number is never
-judged and never the focus record. It commonly runs under the imaging solver's
-size for small stars, and for a star in the middle compared with stars off
-the middle, where coma makes them larger; compare it with its own best, not
-the record. Three window frames in a row that lose the star, find it too large
-or find it too far from its last place go back to Rough. **Pick another star**
-(`POST /api/imaging/focus/pick` with `{}`) picks another from a new whole frame
-and starts its size history and best again; use it for a nebula knot or an
-unhelpful star.
+With a star picked, the second stage, Fine (`fine`), follows it in a window 256
+sensor pixels across, at the camera's smallest binning. The star's size is the
+middle of the last five measured window frames, in sensor pixels, with
+arcseconds alongside when the scale is known. Beside it stand the best so far
+and the pass through focus: turn past the smallest size until it rises, then
+come back. This number is never judged and never the focus record. It commonly
+runs under the imaging solver's size for small stars, and for a star in the
+middle compared with stars off the middle, where coma makes them larger; compare
+it with its own best, not the record. Three window frames in a row that lose the
+star, find it too large or find it too far from its last place go back to Rough.
+**Another star** (`POST /api/imaging/focus/pick` with `{}`) picks another from a
+new whole frame and starts its size history and best again; use it for a nebula
+knot or an unhelpful star.
 
-An observer's **Stop focus aid** while Fine waits for the field read: one
+An observer's stop while Fine, **Done** on the page, waits for the field read: one
 search of the whole sensor for the sharpest tile, then that focus region read
 until five readings are held, each settled reading judged against the focus
 record and the median of the five noted in it, as the focus aid notes it. It
@@ -1697,7 +1706,7 @@ exposure can refuse the settings for a moment, so a put-back the scope node
 refuses while the camera is ready is tried again once a second for up to 5 s,
 and a stop answers that much later. One that never takes is the aid's
 `restore_error`, and the camera keeps the aid's settings until they are changed
-by hand: `Use the whole sensor` on the Focus block, or `PUT /api/imaging/settings`
+by hand: **Use all of it**, on the page under **Camera**, or `PUT /api/imaging/settings`
 with `{"roi":null}`. Until then the region is named as the aid's, even after a
 later check, and the next aid or check puts the whole sensor back rather than
 keep it.
@@ -1718,30 +1727,28 @@ with that reading's verdict, at its first unmeasurable frame with that frame's,
 or after nine imaging frames
 with `unmeasurable`, and notes nothing in the record. A focus check without
 `exposure_ms` takes its frames at the imaging camera's exposure, held between
-1 s and 10 s, so it sees the stars the subs see; the focus aid and the Focus
-button keep their own Focus frame time.
+1 s and 10 s, so it sees the stars the subs see; the focus aid, following a star
+or not, takes 1 s.
 
-All of this shows in the imaging view's `focus` object and on the Image
-page's Focus block, and is kept in `focus.json` in the imaging folder: the
-camera, the focus region and the focus record, removed only by hand. Track a
-field of stars first, away from any bright nebula; a sparse field, such as one
-far from the Milky Way, may leave a tile with fewer than five stars at the
-default focus exposure, and the cure is a longer one (`exposure_ms`, the
-page's Focus frame time) or focusing on a richer field nearby first and coming
-back. `cadence_ms` is how long one reading takes, and a forwarding limit makes
-it much longer, so clear the limit while focusing. Once focus is close, the
-field read finds the sharpest tile again.
+All of this is in the imaging view's `focus` object, and is kept in `focus.json`
+in the imaging folder: the camera, the focus region and the focus record,
+removed only by hand. Track a field of stars first, away from any bright nebula;
+a sparse field, such as one far from the Milky Way, may leave a tile with fewer
+than five stars at the default focus exposure, and the cure is a longer one
+(`exposure_ms`) or focusing on a richer field nearby first and coming back.
+`cadence_ms` is how long one reading takes, and a forwarding limit makes it much
+longer, so clear the limit while focusing. Once focus is close, the field read
+finds the sharpest tile again.
 The API's `find` also searches again after a change of telescope or collimation.
 
 ## Finder alignment
 
-The Tools page, opened from the `Tools` link on Start or Settings while a scope node is paired,
-holds utilities used once a setup. Its first is the finder alignment: while the
-observer turns the finder camera's ring screws, it shows where the imaging
-camera's centre lies from the finder camera's centre, as the finder camera sees
-it, also when that is off the finder camera's frame, and says Done once that
-centre has held in the middle of the frame for two frames in a row. It moves
-nothing.
+While the observer turns the finder camera's ring screws, the finder alignment
+shows where the imaging camera's centre lies from the finder camera's centre, as
+the finder camera sees it, also when that is off the finder camera's frame, and
+is done once that centre has held in the middle of the frame for two frames in a
+row. It moves nothing. On the page it is **Line up the finder**, under **Finder
+camera** behind the dots.
 
 `POST /api/imaging/align` starts it, with the body `{}` or `{"exposure_ms": N}`.
 It holds the imaging camera's lease as `the finder alignment`, remembers the
@@ -1757,8 +1764,8 @@ the exposure asked, and `warning`, `asked <asked> ms, used <used> ms: in <asked>
 ms the stars trail about <trail>″ with Track off, over the 8.8″ an alignment
 frame may trail`, the trail to one decimal. An ask within the limit, and the
 500 ms default, run as asked with neither key. Each frame's file and solve sidecar go once
-the next frame is saved, but for the last, and not while a solve from the
-Image page reads it. Each frame is paired with the finder camera's live solve
+the next frame is saved, but for the last, and not while an imaging solve asked
+for meanwhile reads it. Each frame is paired with the finder camera's live solve
 nearest the middle of its exposure, no more than 5 s from it; with none, its
 `outcome` is `no_live_solve` and it is not solved. Otherwise it is solved with
 a hint that names that live solve's centre, a 10° radius and the field height
@@ -1789,19 +1796,18 @@ camera, with that procedure's name. Track turned on while it runs ends it,
 Turn Track off first, and back on after: a turned screw moves the pointing the
 console reads, and Track would follow it or drive the mount back. Point the
 telescope at a field of stars both cameras solve. Give the imaging camera's
-field height first: `--focal-length-mm`, or a scale kept by an imaging solve on
-the Image page. After a change of optics, solve imaging frames on the Image
-page until one solves before aligning: the alignment's frames that do not solve
+field height first: `--focal-length-mm`, or a scale kept by an imaging solve.
+After a change of optics, solve imaging frames (§ Solving imaging frames)
+until one solves before aligning: the alignment's frames that do not solve
 count no misses, so they never move the field height to its next source, while
-a solve on the Image page during a run counts as that page's own.
+an imaging solve asked for during a run counts as it always does.
 
 ## Focusing the finder camera
 
-The Tools page's Focus block focuses either camera. For the imaging camera it
-is the Image page's Focus block, the same one, under the imaging camera's
-lease (see Focus). For the finder camera it is the finder camera's own focus
-aid: `POST /api/finder-camera/focus` starts it, `DELETE` stops it, and `GET`
-reads it.
+The finder camera has a focus aid of its own, apart from the imaging camera's
+(§ Focus): `POST /api/finder-camera/focus` starts it, `DELETE` stops it, and
+`GET` reads it. On the page it is **Focus it**, under **Finder camera** behind the
+dots.
 
 The aid holds the finder camera's automatic exposure and gain while it runs,
 then returns them to automatic. A run ends `failed` when the observer changes
@@ -1823,7 +1829,7 @@ nothing (`too_few_stars`), and one whose median is above 20 pixels is far out
 camera's own arithmetic: the median of the last three since the last change,
 a reading more than 15% from it as a turn of the focuser, the trend, the best
 so far and `found` once the reading has been far from the best, near it, far
-and near again. Beside the reading the page shows how many stars the node
+and near again. Beside the reading, `last.detected` says how many stars the node
 detected in that frame.
 
 It does not stop the live solve, which goes on with the same frames; Track
@@ -2078,15 +2084,15 @@ points at. Do a GoTo and turn Track on first. Stacking does not move the
 telescope or start Track for you. A trailed sub that solves is stacked
 unless the focus gate finds it soft; there is no separate trailing test.
 
-Start from the Image page, `POST /api/imaging/stack` with `{}`, or MCP
-`set_stacking` with `{"on":true}`. The stack holds the imaging camera from
-its start until its taking task returns as the stack ends, releasing it
-before the final files are written. Single imaging frames, the focus aid and a set
-of darks or flats are refused while it holds the camera, with
-`the imaging camera is held by the stack`. A stack requested while another
-holder has the camera is refused with that holder's name. A single imaging
-frame already in flight also refuses a start. The finder camera continues
-solving while the imaging camera stacks.
+Start with `POST /api/imaging/stack` and `{}`, or MCP `set_stacking` with
+`{"on":true}`; the page starts one to photograph a spot from where the
+telescope stands. The stack holds the imaging camera from its start until its
+taking task returns as the stack ends, releasing it before the final files are
+written. Single imaging frames, the focus aid and a set of darks or flats are
+refused while it holds the camera, with `the imaging camera is held by the
+stack`. A stack requested while another holder has the camera is refused with
+that holder's name. A single imaging frame already in flight also refuses a
+start. The finder camera continues solving while the imaging camera stacks.
 
 Subs are handled in this order: check the saved frame and its settings
 against the reference sub, choose a hint, solve, take and judge a focus
@@ -2107,7 +2113,7 @@ solves. A focus gate refusal does not count as a solve miss. The live
 pointing's hint is narrow only once the aim point is measured and an
 imaging scale is kept; otherwise its radius is 3°. Each stacked sub's solve
 keeps the aim point measured while the finder camera solves too, but keeps
-no scale and does not replace the page's imaging solve. Solving a single
+no scale and does not replace the imaging view's `solve`. Solving a single
 imaging frame before stacking can keep that scale.
 
 The reference and sub's imaging solves place the sub: their full matrices
@@ -2148,8 +2154,8 @@ The twelve dropped-sub reasons are:
 The camera is never kept waiting for processing. At most four saved subs
 wait; `behind` means processing did not keep up, and the newest subs are
 kept in preference to the oldest. Three failed imaging frames in a row end
-the stack with reason `camera` and the frame's error. Stopping with the
-page, `DELETE /api/imaging/stack`, or `set_stacking` with `{"on":false}`
+the stack with reason `camera` and the frame's error. Stopping on the
+page, with `DELETE /api/imaging/stack` or `set_stacking` with `{"on":false}`
 aborts an exposure in flight and waits for processing to end and files to
 be written. The latest stack and picture remain readable after it ends,
 until the next start. Neither stacking tool writes a call-log line or is
@@ -2181,8 +2187,7 @@ with no `paused` key. A stack started without Track can go on without it.
 Before a stack exists the imaging and session views omit `stack`;
 `get_stack` answers `{"state":"none"}`. Its picture, when kept, is a second
 MCP content block containing a colour JPEG at most 1024 wide. The page's
-JPEG is at most 1920 wide. At night it is red until Hold to see colour is
-held, for at most ten seconds per hold.
+JPEG is at most 1920 wide.
 
 For display, whole blocks reduce the sums and weights directly; each
 channel has a fitted background plane taken away, then the observer's
@@ -2278,17 +2283,16 @@ with no count, at the steering's corner smear, `smear_px`, 6 px unless set (see 
 steered by the subs), measured from the set point to the farthest corner of the
 region read out, at its binning. A longer exposure is halved when the
 stack starts, the stack waits while the limit now is under half its
-exposure, and the Image page warns while the limit now is under it.
-Track's `Longest exposure (1 px smear)` is the same field rotation for one
-pixel at half the sensor's diagonal. For a full frame at binning 1 with
-the set point at the centre the two differ only by their smears, a ratio
-of 6 at the default; a region, a binning or a set point off the centre
-changes that ratio. So a sub longer than Track's reading can still be
-within the stack's limit: its corners smear by more than a pixel, and by
-less than `smear_px`. On the field kit's imaging camera, at 0.5475″ a
-pixel, 6 px is about 3.3″, two thirds of the stars' width on a field
-night. To hold subs to Track's reading, set `smear_px` to 1 before
-starting.
+exposure, and `over_limit` is true while the limit now is under it.
+Track's `Longest exposure (1 px smear)`, `longest_exposure_s` in its readout,
+is the same field rotation for one pixel at half the sensor's diagonal. For a
+full frame at binning 1 with the set point at the centre the two differ only
+by their smears, a ratio of 6 at the default; a region, a binning or a set
+point off the centre changes that ratio. So a sub longer than Track's reading
+can still be within the stack's limit: its corners smear by more than a pixel,
+and by less than `smear_px`. On the field kit's imaging camera, at 0.5475″ a
+pixel, 6 px is about 3.3″, two thirds of the stars' width on a field night. To
+hold subs to Track's reading, set `smear_px` to 1 before starting.
 
 When the steering shortens the subs, the stack's view carries `shortened`,
 `{"asked_s":…,"taken_s":…}`, to the stack's end and after it.
@@ -2406,9 +2410,10 @@ An imaging run goes to the observing session's target with GoTo, waits for
 tracking to settle, takes a first imaging frame, checks focus, centres the
 target on the imaging camera's sensor by solving imaging frames and asking
 Track again, then stacks subs until stopped or a limit is reached. Choose the
-target first; on the Image page press `Start imaging run`, or from an MCP
-client call `start_imaging_run` after `set_target`. The camera and the imaging
-solver must be ready, and Track must accept the move under its usual guards.
+target first, then start the run: with **Photograph** and the target's name on
+the page, with `POST /api/imaging/run`, or from an MCP client with
+`start_imaging_run` after `set_target`. The camera and the imaging solver must
+be ready, and Track must accept the move under its usual guards.
 
 The imaging camera is held throughout, by the run, the focus aid or the stack
 in turn. A single imaging frame, a focus aid, a set of darks or flats, or a
@@ -2418,40 +2423,44 @@ is stopped while it still slews, or while it slews back after a push by hand
 and is stopped or reaches its 10 minutes; after a run, Track is still on
 unless a guard or Stop ended the motion. A run cannot outlast Track.
 
-The state words are the same on the page, in the imaging view's `run` and over
-MCP. In the messages below, angle brackets stand for the target or a reading.
+The state words are the same in the imaging view's `run` and over MCP, and each
+comes with a `message`; the page says the same in words of its own. In the
+messages below, angle brackets stand for the target or a reading.
 
-| State | What is happening and what the page says |
-|-------|-----------------------------------------|
+| State | What is happening, and its message |
+|-------|------------------------------------|
 | `slewing` | GoTo is bringing the target to the aim point: `Slewing to <target>.` |
 | `tracking` | Track is on; the run waits for steady motion: `Tracking <target>. Waiting for the mount to settle; nothing to do.` |
 | `first_frame` | A first imaging frame is being taken: `Taking a first imaging frame.` |
 | `focus_check` | The focus check is taking its readings: `Checking focus.` |
-| `focus_pause` | Focus needs the observer, or the check could not finish. The message gives the verdict and advice; the focus aid opens below it, with `Check focus again` and `Go anyway`. |
+| `focus_pause` | Focus needs the observer, or the check could not finish. The message gives the verdict and advice, and the focus aid is open until the pause is answered. |
 | `solving` | Another imaging frame is taken and solved to measure the target's offset and the aim point: `Solving an imaging frame.` |
 | `centring` | Track is asked again using the measured aim point: `Centring <target>: <offset> from the sensor's centre, try <n> of 3.` Without a new aim point it says `no new aim point yet.` |
 | `stacking` | The stack takes subs: `Stacking <target>: <n> stacked, <n> dropped.` |
 | `paused_by_tracker` | The stack waits for steady tracking or a usable exposure limit: `Exposures paused: <n> stacked so far. They resume by themselves.` After Track ends for a link or mount fault: `Exposures paused: Track ended: <why>. <advice> <n> stacked so far.` Turn Track on to go on; the same run resumes once Track tracks steadily again. |
 | `going_back` | A push by hand took the telescope off the target; no exposure starts. `The telescope was pushed by hand. It goes back to <target> by itself once it has been still for 1 minute. <n> stacked so far.` Then `Going back to <target> after a push by hand. <n> stacked so far.`, or, when Track ended: `The telescope was pushed by hand and could not go back to <target> by itself. Turn Track on to go back. <n> stacked so far.` |
-| `ended` | The run is over. Its message says why, followed by whether anything was stacked and saved, and the folder. A new run starts from the beginning. |
+| `ended` | The run is over. Its message says why, its `ended` whether the stack was saved, and `folder` where. A new run starts from the beginning. |
 
-At a focus pause, turn the focuser while watching the aid, then press
-`Check focus again`, or call `continue_imaging_run` with `anyway` false.
-`Go anyway`, or `anyway` true, goes on without another check and keeps a
-warning. Only the first answer to a pause counts. The pause can last at most
-15 minutes; the page shows its time left. Every answer, and a Stop, closes the
-aid, which puts the camera's settings back as `## Focus` says, and the run then
-holds the camera again. When the aid could not put them back, the run ends
-`camera_failed` with the camera's own words after
+At a focus pause, turn the focuser while watching the aid, then answer with
+**Check, then photograph** on the page, or call `continue_imaging_run` with
+`anyway` false. **Photograph anyway**, or `anyway` true, goes on without another
+check and keeps a warning. Only the first answer to a pause counts. The pause can
+last at most 15 minutes, until `pause_ends_at`. The page that began the run
+answers by itself when the camera was focused tonight and only too few stars, or
+a nebula's glow, keep the focus from being judged. Every answer, and a Stop,
+closes the aid, which puts the camera's settings back as `## Focus` says, and
+the run then holds the camera again. When the aid could not put them back, the
+run ends `camera_failed` with the camera's own words after
 `the focus aid could not put the imaging camera's settings back:`. Clear the
-region with `Use the whole sensor` and start again. The check is judged against
-the record carried to the target's altitude, so a record made high in the sky
-does not call a low target's stars out of focus for the air alone; the pause's
-words and the run's `focus.record` give that carried size.
+region with **Use all of it**, on the page under **Camera**, and start again.
+The check is judged against the record carried to the target's altitude, so a
+record made high in the sky does not call a low target's stars out of focus
+for the air alone; the pause's words and the run's `focus.record` give that
+carried size.
 
 The ending's `reason` is one of the words below. The mount column describes
-the motion at the ending, before a later Stop or guard. Check the page's
-Track indication and the mount itself, especially after a lost link.
+the motion at the ending, before a later Stop or guard. Check whether Track is
+on, and the mount itself, especially after a lost link.
 
 | Ending | Meaning | Mount afterwards | What to do next |
 |--------|---------|------------------|-----------------|
@@ -2473,18 +2482,18 @@ Track indication and the mount itself, especially after a lost link.
 | `subs_failing` | No sub was stacked for 10 minutes of stacking with failed subs. The message lists the reasons. | Track on. | Check the sky for cloud, dew or a tree, then start again; call `stop` if finished. |
 | `stack_failed` | The stack stopped with a failure whose words the message carries. | Track on. | Check the message and saved subs, then start again; call `stop` if finished. |
 
-The page reports the saved stack only when the save succeeded and at least one
-sub was stacked; otherwise it says no sub was stacked, or says the stack was
-not saved and gives the subs' folder. An ending can carry warnings about a
+The page shows the picture as saved only when the save succeeded and at least one
+sub was stacked; otherwise it says that nothing was saved, or that the picture
+could not be saved, with the subs' folder. An ending can carry warnings about a
 check skipped, a target stacked off centre, a save that failed or subs kept.
-The line saying Track is still on disappears once Track ends; the `track_on`
-value in the saved record is the value at the ending.
+The ending's `track_on` turns false once Track ends; in the saved record it is
+the value at the ending.
 
 `subs` is an optional whole number from 1 to 100000, counting subs stacked,
 not exposures taken. `duration_s` is from 1 to 43200 seconds and defaults to
 7200 s (two hours). The first limit reached ends the run. Stacking time counts
-on the clock from the start of stacking, including tracker pauses; elapsed
-time on the page counts from the press. `keep_subs` defaults to true.
+on the clock from the start of stacking, including tracker pauses; the run's
+`elapsed_s` counts from its start. `keep_subs` defaults to true.
 
 The run allows three failed takes in a row of its own imaging frames, with
 5 s between retries, and three failed solves in a row. It asks at most three
@@ -2493,7 +2502,7 @@ an aim reading and measure no new aim point, or four in a row that give it
 none. After the relation sets aside one of the run's own aim readings, the run
 makes no step and solves again until the relation replaces the aim point or
 holds one of its readings; a reading set aside before the run does not count.
-The four is the session's `centre_idle`: set it from 2 to 12 on Settings, with
+The four is the session's `centre_idle`: set it from 2 to 12 with
 `PUT /api/session` or with MCP's `set_session`; a running run uses a new value
 from its next solve, and a restart restores 4.
 Ten minutes of stacking with failed subs and none stacked ends
@@ -2541,13 +2550,12 @@ latest run or null before the first one. The start takes optional `subs`,
 or true to go on unchecked. Read the imaging view or the MCP read tool to
 follow progress; starts answer at once, stops answer after the save.
 
-The run's own `Stop imaging run` button asks for a second tap within 5 s;
-it is disabled while the stack saves. It cannot resume a stopped run.
-`DELETE /api/imaging/run` and `stop_imaging_run` save the stack and leave
-Track alone except while the run still slews. The top bar's Stop,
-`POST /api/stop` and the MCP `stop` stop the mount at any time and end the
-run too; the run then saves its stack. A stop during a re-centre also waits
-for the Track off/on hand-over, up to about 7 s in addition to saving.
+**End and save** on the page, `DELETE /api/imaging/run` and `stop_imaging_run`
+save the stack and leave Track alone except while the run still slews. A
+stopped run cannot be resumed. **Stop** on the page, `POST /api/stop` and the
+MCP `stop` stop the mount at any time and end the run too; the run then saves
+its stack. A stop during a re-centre also waits for the Track off/on
+hand-over, up to about 7 s in addition to saving.
 An exposure somebody aborts is a failed take when it is the run's own
 imaging frame; when it is a sub it ends the stack and the run as `stopped`.
 
@@ -2572,27 +2580,32 @@ itself. Copy the stack before leaving the console.
 The stacked picture is written only when the stack ends. A console that
 exits mid-run leaves the saved subs in `subs/`, a `run.json` with no `ended`
 that is at most a minute old while stacking, and no stacked picture. The
-page then says the last imaging run did not finish and names the subs'
-folder. The old run cannot be resumed; keep its files and start a new one.
+imaging view then names the folder of the run that did not finish as
+`unfinished_run`, and the page says that it was cut short. The old run cannot be
+resumed; keep its files and start a new one.
 
 ### Field checklist: the first imaging run
 
 1. Before dark, put the imaging camera on the focuser, start the scope node and
-   the console, and check that the Image page shows the camera ready; write
-   down the camera and telescope used.
-2. After dark, pair, set the site and wait for the first sync; write down the
-   pointing model's RMS.
+   the console, pair them and set the site, and check that **Start** says
+   Everything's up; write down the camera and telescope used.
+2. After dark, wait for the first sync; write down the pointing model's RMS
+   (`model.rms_arcsec` in `GET /api/session`).
 3. Choose a bright target well above the minimum altitude, turn Track on for
    it and leave it for 30 minutes. Write down whether Track ended and with what
    reason, since an imaging run cannot outlast Track.
-4. Set the imaging exposure at least as long as the finder camera's exposure,
-   so that a finder solve falls inside each imaging frame, then take one
-   imaging frame by hand and solve it by hand. Write down how long the imaging
-   frame took to arrive, the scale and the time the solve took.
-5. Press `Start imaging run` with 20 subs asked for; write down the start time.
-6. Write down the time from the press to `tracking`, and GoTo's last error.
+4. Set the imaging exposure at least as long as the finder camera's exposure, so
+   that a finder solve falls inside each imaging frame, then take one imaging
+   frame by hand and solve it by hand (`POST /api/imaging/frame`, then
+   `POST /api/imaging/solve`). Write down how long the imaging frame took to
+   arrive, the scale and the time the solve took.
+5. Start imaging run 1 with 20 subs asked for (`POST /api/imaging/run` with
+   `{"subs":20}`; the page asks for minutes, not subs); write down the start
+   time.
+6. Write down the time from the start to `tracking`, and GoTo's last error.
 7. At the focus check, write down the verdict, the focus reading and the focus
-   record; if the run pauses, turn the focuser and press `Check focus again`.
+   record; if the run pauses, tap **Refocus** on the page, turn the focuser, then
+   tap **Check, then photograph**.
 8. At centring, write down each try's offset and tolerance, how many tries it
    took, and whether the telescope stayed still between the first imaging
    solve and the first re-centre's Track off: a newly measured aim point more
@@ -2604,19 +2617,20 @@ folder. The old run cannot be resumed; keep its files and start a new one.
 10. Let the run end at its 20 subs; check that Track is still on and the folder
     holds `run.json` and the stack, and that the subs it lists are on disk.
     Write down the ending, saved file names and Track state.
-11. Start a second run and press the top bar's Stop while it still slews;
+11. Start a second run and press the page's **Stop** while it still slews;
     check that the mount is at rest and stays there, and that the run ended
     `stopped`, and write down the message and mount state.
 12. Start a third run and, while it stacks, tap the tube lightly; write down
     whether the run went on and what the page said.
 13. Still in the third run, hold a hand over the front of the tube for a
     minute; write down the subs dropped by reason and whether the run went on.
-14. Press the top bar's Stop while the third run stacks; check that the mount
-    is at rest and stays there, and that the run ended `stopped`, and write
-    down the message and saved files.
+14. Press **Stop the telescope**, behind the dots, while the third run stacks;
+    check that the mount is at rest and stays there, and that the run ended
+    `stopped`, and write down the message and saved files.
 15. From an MCP client, call `set_target`, then `start_imaging_run` with
     `duration_s` set to 300; read `get_imaging_run` until it ends. Write down
-    the ending and saved files, and check that the page said who started it.
+    the ending and saved files, and check that the page said it was asked for in
+    the chat.
 16. Defocus the telescope on purpose and start a fifth run from the MCP
     client; at the focus pause, refocus and go on with `continue_imaging_run`
     and `anyway` false. Write down the verdict before and after.

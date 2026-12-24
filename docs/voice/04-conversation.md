@@ -16,7 +16,7 @@ stateDiagram-v2
   Reply --> Attentive: answered, or expired
 ```
 
-- **The wake phrase** is "Hey Finder", and can be changed in Setup. Only the whole phrase wakes it, because "finder" on its own is everyday vocabulary at the telescope.
+- **The wake phrase** is "Hey Finder", and can be changed on the page. Only the whole phrase wakes it, because "finder" on its own is everyday vocabulary at the telescope.
 - You can say it with the request in one breath ("Hey Finder, what am I looking at?") or by itself, in which case a short earcon says it's listening.
 - **While asleep,** transcripts are matched against the wake phrase, the Stop words and, during a move, the motion watch, then discarded. They are never sent to the model and never logged. Background conversation doesn't interrupt the assistant.
 - **While attentive,** follow-ups need no wake phrase. The window is 20 s after its last words, with an earcon when it closes.
@@ -71,16 +71,16 @@ The Moon and planets are out of the first version. See Q3. So are named stars, w
 
 | # | Step | Done when (session fields) | What it tells you |
 |---|---|---|---|
-| 1 | Site | `site` set | Enter the site in Setup |
-| 2 | Scope node paired | `node.address` and `node.token_set` | Pair it in Setup |
+| 1 | Site | `site` set | Tell the page where you are, on Start |
+| 2 | Scope node paired | `node.address` and `node.token_set` | Give its address and code on Start |
 | 3 | Scope node connected | `node.connected` | Check the scope node is powered and on the Wi-Fi |
 | 4 | Mount | `mount.connected` | Check the adapter and mount power |
 | 5 | Frames arriving | `node.last_frame_age_s` under 5 | Check the camera and the live loop |
 | 6 | Focus | `node.stars` at least 20 (first guess) | Adjust focus. It reads out the star count as you do. The console has no finer focus measure |
 | 7 | Live solving | `pointing.source` is `live`, `field.unsolved_s` under 10 | Check for cloud, dew or a field outside the database |
-| 8 | Aim point | `aim` set | Centre a bright star in the eyepiece, then tap it on the preview. This one is a tap |
+| 8 | Aim point | `aim` set | Centre a bright star in the eyepiece, then tap it in the picture. This one is a tap |
 | 9 | First sync | `model.syncs` at least 1 | Hold still for a solved frame |
-| 10 | More sky | `model.base_tilt` present | Use Second sync on the page. It moves the telescope, so it stays a tap |
+| 10 | More sky | `model.base_tilt` present | Tap Sharpen GoTo on the page, under Mount. It moves the telescope, so it stays a tap |
 | 11 | Ready | Mount connected, `goto_refusal` absent with a target set | "You're ready. What would you like to see?" |
 
 ### Status read-outs
@@ -124,9 +124,9 @@ At most one status sentence every 5 s, except for failures. It waits for the end
 | `{name} is below the horizon` | It isn't up | Ask when it rises, or pick another |
 | `{name} is below the minimum altitude` | It's up, but too low right now | Pick something higher |
 | `{name} is not pointable: Sun guard` | It's too close to the Sun | Pick another |
-| `a site is needed` | The console doesn't know where it is | Enter the site in Setup |
+| `a site is needed` | The console doesn't know where it is | Tell the page where you are, on Start |
 | `target changed` | The target changed after you said yes | Ask again |
-| `the position is below the minimum altitude` | That move goes too low | Nudge the other way, or lower the minimum in Setup |
+| `the position is below the minimum altitude` | That move goes too low | Nudge the other way, or lower the minimum on the page, under Mount, Place |
 | `Sun is up`, `halted by the Sun guard` | The console won't use the motors in daylight | Wait for dark |
 | `halted by a lost link` | The scope node didn't answer | Check its power and Wi-Fi |
 | `failed after 5 corrections` | It couldn't get close enough | Check for cloud or a slipping axis |

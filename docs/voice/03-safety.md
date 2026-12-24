@@ -73,7 +73,7 @@ stateDiagram-v2
 - The gate accepts at most one motion start every 2 s, and none for 3 s after a Stop.
 - The motion call is made exactly once. The gate tests `result.isError`, because the console answers a refusal with HTTP 200. If the call fails, the reason is spoken and the gate returns to Idle.
 - A GoTo names the confirmed target ([C7](02-tool-contracts.md#5-console-and-page-additions)), so a tap on the phone in that last moment can't redirect it. After Track starts, the page compares `track.target.id` with what you confirmed, and stops on a mismatch.
-- The card stays on screen throughout, in red-only night style, with large Yes and No buttons. A tap counts the same as speech.
+- The card stays on screen throughout, in red light like the rest of the page, with large Yes and No buttons. A tap counts the same as speech.
 
 **The recheck** reads the session right before the motion call. It differs by kind of move, and all three must also pass the last row.
 

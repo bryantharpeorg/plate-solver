@@ -43,31 +43,26 @@ sample frames are found by relative paths, so run it from the root or pass `--db
 
 ## 1. Solve still frames
 
+The solver alone finds where a photograph of the sky points. Try it on one of the 21 sample
+frames in the repository:
+
 ```sh
-cargo run --release -p finder
+cargo run --release -p plate-solver --example solve_image -- \
+    --db reference-solutions/cedar-solve/tetra3/data/default_database.npz \
+    reference-solutions/cedar-solve/examples/data/medium_fov/orion_belt.jpg
 ```
 
-The first build takes a while. Then the console prints the database it loaded, the
-number of sample frames (21) and its address. Open the Tools page,
-<http://127.0.0.1:8080/tools>. With no scope node the console has no link to it, so type the
-address.
+The first build takes a while. Then it answers with the RA and Dec of the frame's middle, how
+wide the frame is, how many stars matched and how well:
+`MATCH_FOUND  RA 84.0081  Dec -0.7690  Roll 2.54  FOV 10.15 deg …`.
+[The solver](../solver.md#solve-an-image) explains each number.
 
-1. Under **Testing**, press **Chart the Orion sample**, or pick another frame from **Sample
-   frames**.
-2. The page shows where the frame points:
-   - the constellation;
-   - large RA and Dec;
-   - how many stars matched, and the residual.
-3. The chart draws the frame with an RA/Dec grid, the matched catalog stars and the deep-sky
-   objects in the field. **Layers** turns each one on or off.
-4. Below the chart, **In the field** lists the named objects in the frame.
-
-**Open your own frame** solves a JPEG, PNG, BMP or PNM of up to 32 MB. The default database
-covers fields of 10–30°. For a narrower camera, build a database first (see
+Give it a frame of your own the same way: JPEG, PNG, BMP or PNM. The default database covers
+fields of 10–30°. For a narrower camera, build a database first (see
 [the solver](../solver.md#build-a-pattern-database)).
 
-Push-to directions, GoTo and the rest of the console need a live finder camera: the simulator
-below provides one.
+Push-to directions, GoTo and the rest need a live finder camera: the simulator below provides
+one.
 
 ## 2. The whole system, simulated
 
@@ -89,34 +84,51 @@ session.
 the simulated site (40° N, 75° W, unless you saved another site), the Sun guard refuses GoTo and
 Track.
 
-Then:
+Open <http://127.0.0.1:8080>, best in a narrow window or on a phone. Then:
 
-1. **Choose the kind and set the site.** On **Start**, choose **Imaging session**. Under
-   ① **Equipment & site**, type latitude 40 and longitude −75, the simulator's sky.
-   Alternatively, set your own site and restart the console; the simulator reads the site when
-   it starts. The setup checklist then takes you through every step;
-   [the console tour](../console-tour.md#start) lists them.
-2. **Watch it go live.** ③ **First solve** turns Done, and **Observe** charts each live frame,
-   with a photo from the finder camera under **More**.
-3. **Check the model.** On Start, ④ **Improve GoTo** › **Mount and pointing model** shows the
-   mount connected and one sync. Live solves become syncs automatically while the mount is
-   still.
-4. **Take a second sync.** Press **Second sync**: the telescope moves at least 90° in azimuth
-   and solves again. The model now shows the base tilt.
-5. **GoTo.** Press **Target**, pick a target such as M42, and press **GoTo M42** on Observe. Watch "Slewing…", "Solving…",
-   "Correction n" and then "On target", with the distance in arcseconds.
-6. **Track.** Turn on **Track**. The readout shows the tracking error and the field rotation.
-7. **Imaging.** Open **Image** in the page bar. Take an imaging frame, solve it (under
-   **More**), try **Focus**, and start an imaging run. [The console tour](../console-tour.md#image)
-   describes each block.
+1. **Say what is in the focuser, and where you are.** Tap **A camera**, then type `40 N` and
+   `75 W`, the simulator's place, and press **Save this place**. Alternatively, type your own
+   place and restart the console; the simulator reads the place when it starts. The page says
+   "Everything's up" once every part of the telescope answers.
+2. **Focus.** Press **Focus the camera**. The simulated camera is in focus already, so press
+   **Done** when it asks you to turn the focuser, and then **Sharp enough**. To turn the focuser
+   from the desk, use `/api/sim/focus` below.
+3. **Choose a target.** M42 is picked already: press **Choose M42**. Tap **Each photo** and make
+   each one 5 s long.
+4. **Photograph it.** Tap **5 min**, then **Photograph M42**. The telescope goes there, checks
+   the focus, centres the nebula and begins, and the photograph grows in the window.
+5. **Try Stop.** Choose another target and tap **Go there first**. If the photograph is still on,
+   the page asks before it ends it. Press the red **Stop** while the telescope moves. **Carry
+   on** and the target's name goes on.
+6. **Look behind the dots** at the top right: **Red light**, and each part of the telescope.
+   Under **Mount**, **Sharpen GoTo** turns the telescope at least 90° and learns how its base
+   leans.
+7. **Look through the eyepiece.** On **Start**, tap **Eyepiece**. If it asks for a star in the
+   eyepiece, press **Skip**. Then choose a target and press **Go to** and its name.
 
-**Desk-only controls.** A few API routes exist only under `--simulate`:
+[The tour of the page](../console-tour.md) goes through all of it, a night with several targets
+included.
+
+**Desk-only controls.** A few API routes exist only under `--simulate`. They are your hands at
+the simulated telescope:
 
 - `POST /api/sim/telescope` pushes the telescope by hand or puts the eyepiece on a star.
-- `/api/sim/frames` pauses or resumes the finder camera.
-- `/api/sim/focus` defocuses the imaging camera, to exercise the focus aid.
+- `/api/sim/focus` turns the imaging camera's focuser, and `/api/sim/finder-focus` the finder
+  camera's.
+- `/api/sim/ring-screws` turns the finder's screws.
+- `/api/sim/light-path` puts the cover on for darks, and a light panel for flats.
+- `/api/sim/frames` pauses or resumes the finder camera, like a cloud.
+- `/api/sim/mount/power-cycle` cuts the mount's power for a moment.
 
-[`crates/finder/README.md`](../../crates/finder/README.md) documents them.
+For example, this puts the camera out of focus:
+
+```sh
+curl -X POST http://127.0.0.1:8080/api/sim/focus \
+    -H 'Content-Type: application/json' -d '{"focus_error": 4}'
+```
+
+[`crates/finder/README.md`](../../crates/finder/README.md#simulated-night-and-live-stream)
+documents them.
 
 ## 3. Connect an AI assistant (optional)
 
@@ -130,8 +142,8 @@ claude mcp add --transport http finder http://localhost:8080/mcp
 Then ask, for example, "what is the telescope pointing at?" or "go to M42 and start tracking".
 (M13 is below the horizon at the `--sim-start` above, and the console would refuse it.) The
 [README](../../README.md#use-it-with-an-ai-assistant) shows a whole session against the simulator.
-Every move goes through the same guards as the page. The **MCP** section in Settings shows the
-address to use from another device.
+Every move goes through the same guards as the page. The page shows the address to use from
+another device behind the dots, under **Telescope computer**.
 
 ## Next steps
 

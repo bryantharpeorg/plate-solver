@@ -48,7 +48,7 @@ async fn us3_s1_bare_console_and_unpaired_phone() {
         view["groups"][0],
         json!({"name": "Scope node", "state": "down", "short": "not paired",
             "rows": [{"key": "scope_node", "name": "Scope node", "state": "down",
-                "words": "Not paired · pair it in Settings", "short": "not paired"}]})
+                "words": "Not paired · pair it on Start", "short": "not paired"}]})
     );
     assert_eq!(
         view["groups"][1],

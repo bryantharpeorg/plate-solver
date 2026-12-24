@@ -125,10 +125,10 @@ fn joined(text: &str) -> String {
 fn the_readme_glossary_and_tour_name_the_focus_star_and_field_read() {
     let readme = joined(include_str!("../../README.md"));
     for words in [
-        "The Focus button follows one focus star",
+        "**Start focusing** on the page follows one focus star",
         "POST /api/imaging/focus/pick",
         "the field read",
-        "Preview frames taken on one page show on every page",
+        "A preview frame taken by one client shows to every client",
     ] {
         assert!(readme.contains(words), "README is missing {words}");
     }

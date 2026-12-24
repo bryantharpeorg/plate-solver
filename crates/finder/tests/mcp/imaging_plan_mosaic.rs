@@ -325,7 +325,7 @@ fn the_product_and_the_tour_name_the_mosaic() {
     let out = product.find("\n- Still out:").expect("the Still out entry");
     let built = joined(&product[built..out]);
     let tour = include_str!("../../../../docs/console-tour.md");
-    let at = tour.find("\n### The imaging plan\n").expect("the section");
+    let at = tour.find("\n### Tonight's list\n").expect("the section");
     let tour = &tour[at + 1..];
     let tour = joined(tour.find("\n## ").map_or(tour, |end| &tour[..end]));
     for (page, text) in [("PRODUCT.md", built), ("the console tour", tour)] {

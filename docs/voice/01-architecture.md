@@ -68,17 +68,17 @@ The phone stays a display and a Stop button. Browsers only allow the mic on a se
 
 ### Part of the page, not beside it
 
-The voice service is a separate program in its own repository, but everything you see and touch belongs to the finder page. There is no second app or window, and voice uses the page's own components, its day and red-only night styles, and the glossary's words.
+The voice service is a separate program in its own repository, but everything you see and touch belongs to the finder page. There is no second app or window, and voice uses the page's own components, its light, dark and red-only colours, and the glossary's words.
 
 | Where | What voice adds |
 |---|---|
-| Top bar (`TopBar`) | A Voice control beside the existing ones: off, listening, or a problem. One tap starts it |
-| Setup (`SetupPage`) | A Voice group beside the MCP section: service URL, access token, wake phrase, and a Test button |
-| Main page | A Voice section in the page's normal flow: state, what it heard, what it's saying |
-| Say-back card | The page's own sheet, with large Yes and No buttons |
-| Chart | A proposed target shows on the chart like any other target |
-| Stop (`StopButton`) | The page's own button runs the same Stop sequence |
-| Move note (`McpNote`) | Reads "Moved by voice" on the page that started the move |
+| Top of the page | A Voice control beside the dots: off, listening, or a problem. One tap starts it |
+| Behind the dots | A Voice part under Telescope computer, where the chat's address is: service URL, access token, wake phrase, and a Test button |
+| The sheet | A Voice section in the page's normal flow: state, what it heard, what it's saying |
+| Say-back card | A question like the page's own, with large Yes and No buttons |
+| Star chart | A proposed target shows on the chart like any other target |
+| Stop | The page's own button runs the same Stop sequence |
+| The line on what goes on | Reads "Asked for by voice." on the page that started the move, where a move from the chat reads "Asked for in the chat." |
 
 **The voice profile keeps the telescope's side in this repository.** Tool definitions, the model's instructions, the word lists, the fixed sentences and the pronunciation rules ship with the page as one versioned file, and the service loads them when the page connects. So all of it is reviewed and tested here, without the speech stack, and the service itself stays a general voice runtime that anyone can host.
 
@@ -152,7 +152,7 @@ Stop takes a shorter path. The service sees the word in a partial transcript and
 | Voice relay and motion gate | Allow only listed calls, hold one move, recheck before acting | Override the console |
 | Console and scope node | Every physical guard, as today | |
 
-The console can't tell a voice-started move from any other MCP call, and it doesn't need to. The move passes the Sun guard, the minimum altitude, the cable rule, the mount range checks, the rate limit and the watchdog like every other. The page shows "Moved by an MCP client · goto_target", and the call log records it.
+The console can't tell a voice-started move from any other MCP call, and it doesn't need to. The move passes the Sun guard, the minimum altitude, the cable rule, the mount range checks, the rate limit and the watchdog like every other. The page says "Asked for in the chat.", and the call log records it.
 
 ## 6. What does not change
 

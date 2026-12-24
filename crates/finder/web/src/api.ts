@@ -62,20 +62,6 @@ export interface StatusView {
   groups: StatusGroup[];
 }
 
-/** Null unless a 200 answer holds an object under setup (FR-002); never throws. */
-export async function getSetup(): Promise<SetupView | null> {
-  try {
-    const response = await fetch("/api/setup");
-    if (response.status !== 200) return null;
-    const body = (await response.json()) as { setup?: unknown } | null;
-    return body?.setup != null && typeof body.setup === "object" && !Array.isArray(body.setup)
-      ? (body.setup as SetupView)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /** A kind write answers the checklist immediately, or names the running procedures (062). */
 export async function putSetupKind(
   kind: SessionKind,
@@ -141,26 +127,6 @@ export async function postSetupReset(
     : null;
 }
 
-export interface FinderOverride {
-  setting: string;
-  value: number | "auto";
-  recommended: number | "auto";
-  override: boolean;
-  auto_now?: number;
-}
-
-/** Null unless a 200 answer holds a list under overrides (FR-023); never throws. */
-export async function getOverrides(): Promise<FinderOverride[] | null> {
-  try {
-    const response = await fetch("/api/overrides");
-    if (response.status !== 200) return null;
-    const body = (await response.json()) as { overrides?: unknown } | null;
-    return Array.isArray(body?.overrides) ? (body.overrides as FinderOverride[]) : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function deleteOverride(setting: string): Promise<void> {
   await json(await fetch(`/api/overrides/${encodeURIComponent(setting)}`, { method: "DELETE" }));
 }
@@ -197,7 +163,7 @@ export interface DeepSkyObject {
   mag: number | null;
 }
 
-/** The OpenNGC catalog is separate from the chart's Messier catalog. */
+/** From the OpenNGC catalog, which is another one than the Messier objects in a solve's report. */
 export interface Target extends Omit<DeepSkyObject, "designation" | "name" | "constellation"> {
   messier: string | null;
   common_names: string[];
@@ -515,7 +481,7 @@ export interface ImagingView {
   camera?: ImagingCameraInfo;
   status?: ImagingStatus;
   settings?: ImagingSettings;
-  /** Not the console's: what of these settings the new page has still to tell it (scope/each.ts). */
+  /** Not the console's: what of these settings this page has still to tell it (each.ts). */
   ahead?: ImagingSettingsEdit;
   frame?: ImagingFrame;
   solve?: ImagingSolve;
@@ -612,9 +578,9 @@ export interface ImagingRun {
   warnings?: string[];
   ended?: { reason: string; at: number; message: string; saved: boolean; track_on: boolean };
   folder?: string;
-  /** It is no run: a plain stack that the new page has given the shape of one, and what was followed when it began. */
+  /** It is no run: a plain stack that this page has given the shape of one, and what was followed when it began. */
   bare?: { on: string | null };
-  /** It is a list of one, which the new page shows as a photograph, also between two of its runs (scope/alone.ts). */
+  /** It is a list of one, which this page shows as a photograph, also between two of its runs (alone.ts). */
   alone?: "on" | "between" | "over";
 }
 
@@ -1123,10 +1089,6 @@ export interface FinderFocus {
   error?: string;
 }
 
-export async function getFinderFocus(): Promise<{ focus: FinderFocus | null }> {
-  return json(await fetch("/api/finder-camera/focus"));
-}
-
 export async function postFinderFocus(): Promise<{ focus: FinderFocus | null }> {
   return json(
     await fetch("/api/finder-camera/focus", {
@@ -1207,37 +1169,8 @@ export async function putImagingSettings(edit: ImagingSettingsEdit): Promise<Ima
   );
 }
 
-export async function putImagingSteering(edit: {
-  on: boolean;
-  smear_px: number;
-  step_share: number;
-  rate_share: number;
-}): Promise<ImagingView> {
-  return json(
-    await fetch("/api/imaging/steering", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        on: edit.on,
-        smear_px: edit.smear_px,
-        step_share: edit.step_share,
-        rate_share: edit.rate_share,
-      }),
-    }),
-  );
-}
-
 export async function postImagingFrame(): Promise<ImagingView> {
   return json(await fetch("/api/imaging/frame", { method: "POST" }));
-}
-
-// One preview frame, shown and saved nowhere (058): the view's frame, in flight.
-export async function postImagingPreview(): Promise<ImagingView> {
-  return json(await fetch("/api/imaging/preview", { method: "POST" }));
-}
-
-export async function postImagingAbort(): Promise<ImagingView> {
-  return json(await fetch("/api/imaging/abort", { method: "POST" }));
 }
 
 export async function postImagingSolve(): Promise<ImagingView> {
@@ -1368,78 +1301,7 @@ export interface ObservingSession {
   mount_sky?: MountSky;
 }
 
-export interface ActivityEntry {
-  seq: number;
-  tool: string;
-  words: string;
-  target?: string;
-  at: number;
-  watch?: string;
-}
-
-export interface Observer {
-  lat: number;
-  lon: number;
-  time: number;
-}
-
-export interface Suggestion extends DeepSkyObject {
-  separation_deg: number;
-  alt_deg: number | null;
-  az_deg: number | null;
-  up: boolean | null;
-}
-
-export interface SimilarReport {
-  reference: DeepSkyObject;
-  family: string;
-  observer: Observer | null;
-  suggestions: Suggestion[];
-}
-
-export interface Sample {
-  name: string;
-  label: string;
-}
-
-export interface Health {
-  status: string;
-  version: string;
-  database: { catalog: string; stars: number; patterns: number; min_fov: number; max_fov: number };
-  databases?: {
-    name: string;
-    catalog: string;
-    stars: number;
-    patterns: number;
-    min_fov: number;
-    max_fov: number;
-  }[];
-  samples: number;
-}
-
-/** Where a frame to solve comes from. */
-export type FrameSource = { kind: "sample"; name: string } | { kind: "file"; file: File };
-
-export interface SolveSettings {
-  /** Horizontal field of view estimate in degrees, if known. */
-  fov?: number;
-  /** Detection threshold in standard deviations of the noise (the server's default is 8). */
-  sigma?: number;
-}
-
 export class ApiError extends Error {}
-
-/** The list under activity of a 200 answer, or null for any other answer; never throws. */
-export async function getActivity(): Promise<ActivityEntry[] | null> {
-  try {
-    const response = await fetch("/api/activity");
-    if (response.status !== 200) return null;
-    const body = (await response.json()) as { activity?: unknown } | null;
-    return Array.isArray(body?.activity) ? (body.activity as ActivityEntry[]) : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function postTrack(on: boolean, here?: boolean): Promise<ObservingSession> {
   return json(
@@ -1469,24 +1331,6 @@ export async function postNudge(direction: NudgeDirection, step: NudgeStep, view
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ direction, step, view }),
-    }),
-  );
-}
-
-/** A centring's answer (057): the solve's frame, how far the place was from the centre, and Track's step. */
-export interface Centred {
-  frame_id: number;
-  offset_arcsec: number;
-  moved: "track";
-}
-
-/** Centre the session's target, `{}`, or the pixel of a solved imaging frame (057). */
-export async function postCentre(point?: { frame_id: number; x: number; y: number }): Promise<Centred> {
-  return json(
-    await fetch("/api/imaging/centre", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(point ?? {}),
     }),
   );
 }
@@ -1525,29 +1369,6 @@ async function json<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-export const sampleUrl = (name: string) => `/api/samples/${encodeURIComponent(name)}`;
-export const thumbUrl = (name: string) => `${sampleUrl(name)}/thumb`;
-
-export async function getHealth(): Promise<Health> {
-  return json(await fetch("/api/health"));
-}
-
-export interface NodeCameraEdit {
-  node?: { address?: string; token?: string } | null;
-  camera_settings?: Partial<NonNullable<ObservingSession["camera_settings"]>>;
-}
-
-/** Pairing tokens are write-only; an empty token field is omitted by the caller. */
-export async function putNodeCamera(edit: NodeCameraEdit): Promise<ObservingSession> {
-  return json(
-    await fetch("/api/session", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(edit),
-    }),
-  );
-}
-
 export async function setAim(frame_id: number, x: number, y: number): Promise<ObservingSession> {
   return json(
     await fetch("/api/aim", {
@@ -1558,39 +1379,12 @@ export async function setAim(frame_id: number, x: number, y: number): Promise<Ob
   );
 }
 
-export async function resetAim(): Promise<ObservingSession> {
-  return json(await fetch("/api/aim", { method: "DELETE" }));
-}
-
-export async function getSamples(): Promise<Sample[]> {
-  return json(await fetch("/api/samples"));
-}
-
 export async function getTargets(query: string, signal?: AbortSignal): Promise<TargetMatch[]> {
   return json(await fetch(`/api/targets?${new URLSearchParams({ q: query })}`, { signal }));
 }
 
-export async function solve(source: FrameSource, settings: SolveSettings = {}): Promise<SolveReport> {
-  const body = new FormData();
-  if (source.kind === "sample") body.append("sample", source.name);
-  else body.append("image", source.file, source.file.name);
-  if (settings.fov !== undefined) body.append("fov", String(settings.fov));
-  if (settings.sigma !== undefined) body.append("sigma", String(settings.sigma));
-  return json(await fetch("/api/solve", { method: "POST", body }));
-}
-
-export async function getSimilar(id: string, observer: Omit<Observer, "time"> | null): Promise<SimilarReport> {
-  const query = new URLSearchParams({ id, limit: "6" });
-  if (observer) {
-    query.set("lat", String(observer.lat));
-    query.set("lon", String(observer.lon));
-    query.set("time", String(Date.now() / 1000));
-  }
-  return json(await fetch(`/api/similar?${query}`));
-}
-
-/** Motion requests have no body. Stop deliberately carries no bearer token. */
-export async function postMotion(route: "/api/goto" | "/api/stop" | "/api/model/second-sync"): Promise<void> {
+/** These two say all there is to say by their address. */
+export async function postMotion(route: "/api/goto" | "/api/model/second-sync"): Promise<void> {
   await json(await fetch(route, { method: "POST" }));
 }
 

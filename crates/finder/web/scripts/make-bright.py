@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write src/scope/sky/bright.data.ts: the stars anyone can see and the figures they make.
+"""Write src/sky/bright.data.ts: the stars anyone can see and the figures they make.
 
 Usage, from crates/finder/web (needs numpy; --sheet needs Pillow too):
     python3 scripts/make-bright.py [--sheet figures.png] [--table hipparcos.npz]
@@ -23,7 +23,7 @@ import numpy as np
 WEB = Path(__file__).resolve().parents[1]
 TABLE = WEB.parents[2] / "reference-solutions/cedar-solve/tetra3/data/default_database.npz"
 CONSOLE_NAMES = WEB.parent / "src/stars.rs"
-OUT = WEB / "src/scope/sky/bright.data.ts"
+OUT = WEB / "src/sky/bright.data.ts"
 
 FAINTEST = 4.6
 NEAR_DEG = 0.1  # how far a star may lie from where the figure says it is

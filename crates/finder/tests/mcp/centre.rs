@@ -398,7 +398,7 @@ fn the_readme_and_the_glossary_carry_the_centring() {
     let entry = &entry[..entry.find("\n\n").unwrap()];
     assert!(
         entry.starts_with(
-            "**Centring from an imaging solve**:\nBringing a place, the session's target or a point tapped on the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds."
+            "**Centring from an imaging solve**:\nBringing a place, the session's target or a point of the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds."
         ),
         "{entry}"
     );

@@ -1,8 +1,8 @@
-//! Finder console: a local web page that plate-solves one frame and shows where the
-//! telescope points, what is in the field and what to look at next.
+//! The finder console: it solves the finder camera's frames, points the telescope and
+//! runs the imaging camera, for its web page, for MCP clients and over its JSON API.
 //!
-//! The `finder` binary serves the page and a small JSON API over one loaded pattern
-//! database. The page is a React app in `web/`; `npm run build` writes its production
+//! The `finder` binary serves the page and the JSON API over its loaded pattern
+//! databases. The page is a React app in `web/`; `npm run build` writes its production
 //! build (`web/dist/`, not committed), which a release binary embeds. The crate compiles
 //! without it, so building it never needs Node; such a binary serves no page.
 //!

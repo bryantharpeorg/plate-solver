@@ -12,7 +12,7 @@ It runs on a laptop beside the telescope, or on the telescope's Raspberry Pi bes
 the Pi 5 rig (see [architecture](../architecture.md#the-raspberry-pi-5-rig)).
 
 Try it with no hardware first: [quick start](quick-start.md). This manual covers a real night.
-[The console tour](../console-tour.md) describes every part of the page, and
+[The tour of the page](../console-tour.md) goes through its screens, and
 [`crates/finder/README.md`](../../crates/finder/README.md) is the full reference: every API
 route, setting, file format and MCP tool.
 
@@ -44,7 +44,7 @@ WSL2 and on a Raspberry Pi 5. It needs nothing Windows-specific.
 |---|---|---|
 | `--listen ADDR` | `127.0.0.1:8080` | Where the page, API and `/mcp` listen. `0.0.0.0:8080` opens them to your network; read [network exposure](../safety-and-security.md#network-exposure) first. |
 | `--db PATH` | cedar's 10–30° database in `reference-solutions/` | A pattern database for finder frames. Give it once for each database; the console uses the one that fits the field. One of them must cover your finder camera's field. |
-| `--samples DIR` | cedar's sample frames | Frames offered on the Tools page, under Testing. |
+| `--samples DIR` | cedar's sample frames | Still frames for trying the solver over the API: `GET /api/samples` lists them, `POST /api/solve` solves one. |
 | `--state DIR` | `$XDG_STATE_HOME/finder` or `~/.local/state/finder` | The session (site, pairing, pointing model, settings) and recordings. |
 | `--imaging-dir DIR` | `imaging/` inside the state folder | Imaging frames, runs, stacks and calibration masters. |
 | `--astap PROGRAM` | none | ASTAP's command-line program, the imaging solver. Needs `--astap-db-name`. Not with `--simulate`, which brings its own solver. |
@@ -80,23 +80,42 @@ Give `--db` once for each database, in the order to try them. The console then u
 whose range holds the solved field, so one console serves either finder; the crate
 reference's [several databases](../../crates/finder/README.md#several-databases) section says
 how it chooses. Every database is held in memory.
-[The solver](../solver.md#build-a-pattern-database) explains catalogs and options. After
-pairing, the **Camera field** and **Database range** lines on Start, in ③ First solve, warn you
-if the live field is near or outside the database's range.
+[The solver](../solver.md#build-a-pattern-database) explains catalogs and options. If none of
+them fits the lens, the page says so once a scope node is paired: behind the dots, under
+**Finder camera**, "Its list of stars is for another lens, so it can't match any."
 
 ## Pair a scope node
 
-Install the node first: [scope node manual](scope-node.md). Then, in the console:
+Install the node first: [scope node manual](scope-node.md). Then open the page. The first time,
+**Start** asks three things:
 
-1. Open **Settings** from the top bar.
-2. Under **Minimum altitude**, keep 15° or set your own horizon.
-3. Under **Scope node and camera**, enter the node's address (`IP:50051`), its token, and a
-   fixed exposure and gain. Press **Save scope node and camera**.
-4. The section turns **Connected** and shows the star count of each frame.
-5. Open **Start**, choose the session kind, and under ① **Equipment & site** type the latitude
-   and longitude (east positive). A browser shares its location only over HTTPS or localhost,
-   so on a phone over plain HTTP, type the site. The setup checklist takes you on from there;
-   [the console tour](../console-tour.md#start) lists its steps.
+1. "What's in the focuser?" Tap **A camera** or **An eyepiece**. You can change it any time.
+2. "Where is the telescope's computer?" Type the node's **Address**, such as `192.168.1.20`, and
+   its **Code**, which is the `token` in the node's `/etc/scope-node/config.toml`. Press
+   **Connect**. A port other than 50051 goes after the address, as in `192.168.1.20:50052`.
+3. "Where are you observing from?" Type the latitude and longitude, such as `40 N` and `75 W`,
+   and press **Save this place**. A browser shares its location only over HTTPS or localhost, so
+   **Use my location** is missing on a phone over plain HTTP.
+
+After that, Start lists the telescope's parts with how each is, and "Everything's up" once all of
+them answer. [The tour](../console-tour.md#start) goes on from there. What you typed can be
+changed behind the dots at the top right:
+
+- **Mount**, **Place**: where you observe from, and **Goes no lower than**. Keep 15° or set your
+  own horizon.
+- **Telescope computer**, **Its address or code has changed**. That is there for as long as the
+  node doesn't answer.
+
+**The finder camera's exposure and gain are automatic.** A Raspberry Pi camera stops at 200 ms by
+itself, which can be too short at night, and an INDI camera at 1 s. To fix them, ask an AI
+assistant (`set_override`), or use the API:
+
+```sh
+curl -X PUT http://localhost:8080/api/session -H 'Content-Type: application/json' \
+    -d '{"camera_settings": {"exposure_ms": 1000, "gain": 16}}'
+```
+
+The page then says "Set by hand" under **Finder camera**, and **Automatic** there puts them back.
 
 The link sends a heartbeat every 250 ms. If the console goes quiet for a second, the node stops
 the mount. The node's imaging camera uses a second connection to the same node.
@@ -155,13 +174,14 @@ Without `--astap`:
 - the focus aid, the live stack and imaging runs are unavailable.
 
 **Disk.** A sub is 2 bytes per pixel. A full ASI071MC Pro frame is about 32 MB, and 2 × 2
-binning cuts that to a quarter. The Image page shows an estimate before a run starts.
+binning cuts that to a quarter. The page says for how long there is room, behind the dots under
+**Telescope computer**, and speaks up by itself when it gets short.
 
 - **During a run:** a reserve file of about 260 MB is held, so the stack can still be saved if
   the disk fills.
 - **Calibration:** 20 full-frame darks take about 650 MB, plus about 65 MB for their master.
-- **Nothing is deleted automatically**, except that a run with **Keep every sub** off removes
-  its stacked subs once the stack is saved.
+- **Nothing is deleted automatically**, except that a run with **Keep every photo** set to
+  **No**, under **Camera** behind the dots, removes its stacked subs once the stack is saved.
 
 **Memory.** A full-frame ASI071 stack needs roughly 0.7 GB while stacking: about 455 MB for the
 stack (with outlier rejection, the default) and about 260 MB for the sub being added. Saving
@@ -176,13 +196,14 @@ the stack needs more.
 | `calibration/` | `index.json`, `darks/` (with bad-pixel maps) and `flats/` |
 | `focus.json`, `relation.json` | The focus record, and the measured relation between the finder and imaging cameras |
 
-Finder recordings (Settings › Recording) go to `recordings/<UTC>/` in the state folder.
+Finder recordings go to `recordings/<UTC>/` in the state folder. **Record**, under **Finder
+camera** behind the dots, starts one.
 
 ## Connect an AI assistant
 
 The console serves MCP (Streamable HTTP) at `/mcp` on the same port as the page. It is
-stateless, and on the console's own machine it takes no token. Settings' **MCP** section shows the
-address to copy.
+stateless, and on the console's own machine it takes no token. The page shows the address to copy
+behind the dots, under **Telescope computer**: **For the chat (MCP)**.
 
 ```sh
 claude mcp add --transport http finder http://localhost:8080/mcp

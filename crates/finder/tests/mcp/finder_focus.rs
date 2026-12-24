@@ -206,10 +206,10 @@ fn readme_names_the_finder_camera_focus_aid_and_its_tools() {
         .expect("finder's committed README must be readable");
     assert!(readme.contains("The imaging camera has sixteen tools of its own"));
     let alignment = readme
-        .find("The Tools page's finder alignment has two tools:\n")
+        .find("The finder alignment has two tools:\n")
         .unwrap();
     let tools = readme
-        .find("The Tools page's focus aid for the finder camera has two tools:\n")
+        .find("The finder camera's focus aid has two tools:\n")
         .expect("the finder camera's focus aid has its own tool paragraph");
     let wsl = readme.find("### MCP under WSL2").unwrap();
     assert!(alignment < tools && tools < wsl);

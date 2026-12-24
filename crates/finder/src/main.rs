@@ -14,7 +14,7 @@ use finder::session::{Clock, SystemClock};
 use finder::simulate::{night_start, parse_start, SimulationTransport};
 use finder::{router, AppState};
 
-/// Serve the finder console: a page that plate-solves a frame and shows where it points.
+/// Serve the finder console: the telescope's web page, its JSON API and its MCP server.
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {

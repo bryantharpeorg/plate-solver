@@ -57,21 +57,17 @@ laptop beside it.
    - Lay the Raspberry Pi flat behind the camera, joined by the ribbon cable.
 3. **Fit the foot.** Bolt the dovetail foot through the box floor, with wide washers, and slide it
    into the finder shoe.
-   - You don't need adjusting screws. The console's aim point does the alignment in software:
-     centre a star in the eyepiece, then tap it on the live photo (Start, ⑥ **Line up**).
+   - You don't need adjusting screws. The console does the alignment in software: centre a star
+     in the eyepiece, then tap that same star in the picture on the page.
 4. **Connect the mount.** Run the SynScan USB adapter from the Raspberry Pi to the motor box's hand-control
    jack. The mount keeps its own 12 V supply.
-5. **Focus on stars.** At night, focus the lens on stars and lock its ring.
+5. **Focus on stars.** At night, focus the lens on stars and lock its ring. The page says which
+   way to turn: the dots, **Finder camera**, **Focus it**.
 
 Then put the software on the Raspberry Pi with the [scope node manual](guide/scope-node.md), and follow the
 [first-night checklist](guide/first-night.md).
 
 ## Imaging
-
-<img src="images/console-stack.png" alt="The Stack block on the Image page, on the simulator: 60 subs stacked and none dropped, with the stacked picture of stars below the gains" width="360">
-
-*The Image page's Stack block on `finder --simulate`, after a stack of 60 subs. Its camera
-renders stars only.*
 
 The imaging build moves both programs onto a Raspberry Pi 5 on the telescope. That keeps full
 imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
@@ -100,7 +96,7 @@ imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
 
 The mount is what limits the choice: it must be a Sky-Watcher alt-az GoTo mount, as above. On an
 alt-az mount the field turns during an exposure, so each sub is short. The live stack turns each
-sub back before adding it, and the page shows the longest exposure that stays sharp.
+sub back before adding it, and the page says so when a photo would be too long to stay sharp.
 
 | Part | What to buy | About | Notes |
 |---|---|---|---|
@@ -124,10 +120,16 @@ sub back before adding it, and the page shows the longest exposure that stays sh
 - **The Raspberry Pi** rides on the telescope in its case. USB cables run to the imaging camera and the
   finder camera, and the mount cable goes to the motor box.
 - **The finder camera** sits behind the guide scope in the finder shoe. Focus it on stars with
-  the guide scope's own focus. Then, with Track off, turn the guide scope's ring screws until the
-  Tools page's **Align the finder camera** says Done.
+  the guide scope's own focus. Once the imaging camera has taken a photo of the stars, line the
+  finder up with it: on the page, the dots, **Finder camera**, **Line up the finder**. Turn the
+  guide scope's ring screws until the page says "They meet", then press **Done**.
 - **The 12 V pack** powers the mount and the camera's cooler. Connect the camera's 12 V before
   its USB. The converter feeds the X1208, and the cell carries the Raspberry Pi through a bumped cable.
+
+<img src="images/page-finder-screws-phone.png" alt="The page on a phone while the finder is lined up: a cross in the middle of the finder camera's view, the frame of the imaging camera's view beside it, and the words 0.5° apart, turn its screws until the two meet" width="300">
+
+*Lining up the finder, on the simulator. The cross is the finder's middle, and the frame is what
+the imaging camera sees.*
 
 **Fitting the X1208 and its SSD:**
 

@@ -8,8 +8,8 @@ web
 
 ## Stack
 
-React + TypeScript + Vite + Tailwind CSS for the page, served by the Rust `finder` binary
-(axum). The page's production build is not committed: `npm ci && npm run build` in
+React + TypeScript + Vite for the page, with its own stylesheets, served by the Rust `finder`
+binary (axum). The page's production build is not committed: `npm ci && npm run build` in
 `crates/finder/web` writes it, and a release build of `finder` embeds it. Cargo compiles
 without it, so Rust-only work never needs Node, but such a binary serves no page. The user
 ruled out plain HTML/CSS/JS ("bland, and scalability suffers")
@@ -20,18 +20,21 @@ proved this shape in this repo.
 ## Users
 
 One amateur astronomer, the project's maintainer, with a Sky-Watcher 400P (16-inch) GoTo
-Dobsonian and a finder camera. They use the console about equally at the telescope at night
-and indoors testing frames, on an Android phone or a Windows laptop.
+Dobsonian and a finder camera. They use the console at the telescope at night and indoors at a
+desk, on an Android phone or a Windows laptop.
 
 ## Product Purpose
 
 The finder console turns one camera frame into where the telescope is pointing, what is in
-and near the field, and what to look at next. It solves still frames (the bundled samples
-or an upload) and, paired with the scope node, the finder camera's live stream. From those it
-gives push-to directions, drives GoTo and Track, runs an imaging camera from focus to a live
-stack, and lets an AI assistant steer over MCP. A SkySafari link and voice mode are still to
-come. Success: at a glance, and with proof, the user can see where the telescope points and
-what it is doing.
+and near the field, and what to look at next. Paired with the scope node it solves the finder
+camera's live stream, and over the API and MCP still frames as well. From those it gives push-to
+directions, drives GoTo and Track, runs an imaging camera from focus to a live stack, and lets
+an AI assistant steer over MCP. A SkySafari link and voice mode are still to come.
+
+Its page leads through a night. Somebody comes outside with a phone, starts up, focuses, and
+photographs a target or looks at one. The page works out what comes next, says it in one line
+and offers one button for it, so that it is as easy as asking an assistant. Success: at a
+glance, the user can see what the telescope is doing and what to do now.
 
 ## Positioning
 
@@ -66,12 +69,15 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
 
 - Solve a frame: star detection and a lost-in-space solve with no pointing prior; RA/Dec,
   roll, field of view, matched catalog stars, residuals, timing.
-- After a solve, "where it points" comes first: large RA/Dec, the constellation, and what is
-  in the field. The annotated frame comes second (user's answer).
-- The annotated frame shows detected stars, matched catalog stars with names, and Messier
-  objects in the field: the proof.
-- Next targets: objects near the field, and objects similar to one in it that are up now.
-  Rules today; AI later.
+- On the page the picture comes first: what the finder camera or the imaging camera sees, a star
+  chart, or the photograph as it grows. Below it one line says what is going on, and one wide
+  button is what comes next. The steps are Start, Focus, Choose and Shoot with a camera in the
+  focuser, and Start, Align, Choose and Look with an eyepiece.
+- A solve's answer over the API and MCP holds its proof: the detected stars, the matched catalog
+  stars with names, and the Messier objects in the field. The page says how many stars the
+  finder camera matches, and names what is in its picture.
+- Next targets: the page has the best one for right now picked already, and lists what is up now
+  and what comes up later tonight. At the eyepiece it names what is close by.
 - Works offline: the page loads nothing from another host.
 - The default database covers 10–30° fields; frames from other cameras need a matching one,
   and the console uses whichever loaded database fits (047). The Raspberry Pi 5 rig's finder
@@ -80,9 +86,9 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
 - Built in four steps (specs 012–015, landed 2026-10-30 to 11-03; `openspec/project.md` §3):
   1. Targets and push-to, with no hardware: search OpenNGC (Messier, NGC, IC, common names)
      for a target, learn whether it is pointable (above the minimum altitude, default 15°,
-     and outside the Sun guard, which is always on), and get "turn clockwise 34° · tilt up
-     12°" from where the last frame points. Today the site is set on the Start page (its
-     "Equipment & site" step) and the minimum altitude in Settings.
+     and outside the Sun guard, which is always on), and get "34° right" and "12° up" from
+     where the last frame points. The page asks for the site once, on Start. The site and the
+     minimum altitude can be changed behind the dots, under **Mount**, **Place**.
   2. Live finder: the scope node streams star lists from the finder camera, the console
      solves them live, and the aim point (the eyepiece's spot in the finder camera's frame)
      is set by tapping a centred star.
@@ -94,23 +100,23 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
 - Imaging (030–043): an imaging camera through INDI; every frame saved as FITS, with ASTAP
   solving the subs and any frame asked about; a focus aid, darks and flats, a live stack placed
   sub by sub from each sub's own solve, tracking steered from the subs, and one-button imaging
-  runs from GoTo to a saved stack. In night mode the imaging pictures (the frame preview and
-  the stack) are red-only with a hold-to-see-colour control, the one exception to the Red Torch
-  Rule.
+  runs from GoTo to a saved stack. In red light every photograph is red as well. Up close it
+  shows its own colours while a finger rests on **Hold for colour**, the one exception.
 - Imaging plan (077, 079, 092): a list of imaging targets for one night, which starts one
-  imaging run at a time.
+  imaging run at a time. The page calls it tonight's list.
 - Mosaics (095): one item of the imaging plan becomes a grid of panels around a catalog
   object, spaced to meet whatever angle the frame is at. An ended plan can carry on another
   night with what is stacked (`carry_on`, over MCP and the route). The console does not join
   the panels: their saved stacks are joined outside it.
-- Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them.
+- Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them. The
+  page finds the Moon by its name, too, and sends the telescope to where it stands.
 - Sky positions (094): J2000 coordinates, or an offset from a catalog object, are a target that
   GoTo, Track and the imaging plan take.
 - A simulated scope node (`finder --simulate`) stands in for the telescope at the desk and in
   CI.
-- Still out: named stars and the Moon as targets; a horizon that varies by direction; a field
-  derotator (Track reports the longest exposure instead); SkySafari, voice mode, the mobile
-  app.
+- Still out: named stars as targets, and the Moon by name over the API and MCP; a horizon that
+  varies by direction; a field derotator (Track reports the longest exposure instead); SkySafari,
+  voice mode, the mobile app.
 
 ## Brand Commitments
 
@@ -128,20 +134,22 @@ None yet. The repository is `plate-solver`; the app is the finder console.
 - Real-sky results from the Raspberry Pi 5 rig (`docs/hardware.md`): GoTo and Track at the
   telescope since 26 Nov 2026, with imaging focus, imaging solves and live stacks; whole imaging
   runs since 7 Dec 2026, the longest so far stacking for 2 h 20 min on 15 Dec 2026. The
-  imaging plan is built and has run only on the simulator.
+  imaging plan and the page as it is now have run only on the simulator.
 - A real night frame from the finder camera is in `fixtures/scope-node/`. Never imply hardware
   results beyond the field reports and the hardware page.
 
 ## Product Principles
 
-1. Prove, don't claim: every answer shows its evidence, the matched stars on the frame.
-2. Night is a first-class mode: nothing on screen may break dark adaptation.
+1. Prove, don't claim: the page shows what the telescope sees, and a solve's answer lists the
+   stars it matched.
+2. Night comes first: nothing on screen may break dark adaptation.
 3. Glanceable first, detail on demand.
 4. Every view is a client of the same pointing state that SkySafari, the mount and the AI
    will use.
 
 ## Accessibility & Inclusion
 
-- Night mode is red-only and dim, with no white flashes, images and embedded views included.
+- Red light is red-only and dim, with no white flashes, photographs included.
 - Large touch targets for one-handed use in the cold (inferred).
-- Day mode meets WCAG AA contrast; night mode trades contrast for dark adaptation (inferred).
+- Light and dark meet WCAG AA contrast; red light trades contrast for dark adaptation
+  (inferred).

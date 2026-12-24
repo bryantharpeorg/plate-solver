@@ -1194,7 +1194,7 @@ impl Worker {
                 self.stacker.imaging.abort().await;
             }
             if let Ok(accepted) = result {
-                // Only an accepted sub measures the aim point; page solve and
+                // Only an accepted sub measures the aim point; the view's solve and
                 // kept scale are untouched. No stack lock is held here.
                 self.stacker
                     .imaging

@@ -187,11 +187,11 @@ fn the_product_tour_and_guide_name_a_sky_position() {
     );
 
     let tour = include_str!("../../../../docs/console-tour.md");
-    let row = tour
+    let search = tour
         .lines()
-        .find(|line| line.starts_with("| **Target** |"))
-        .expect("the tour's Target row");
-    assert_holds(row, "sky position", "the tour's Target row");
+        .find(|line| line.starts_with("- **The magnifier** finds"))
+        .expect("the tour's line on the magnifier");
+    assert_holds(search, "sky position", "the tour's line on the magnifier");
     let adding = &tour[tour
         .find("\n- **Adding targets.**")
         .expect("the tour's Adding targets entry")

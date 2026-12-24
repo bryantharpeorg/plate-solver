@@ -157,7 +157,7 @@ This is the complete list the page may make for voice mode.
 | `POST /api/track` with `on: false` | `track_off` | Yes |
 | `POST /api/stop` | Stop, repeated until rest, and the `pagehide` beacon | Yes |
 
-Motion goes through `/mcp`, not `/api/goto`, because `/mcp` is where the 2-calls-a-second limit and the call log apply. No new motion route is needed. The door accepts the page's own origin, and `POST /mcp` works without an `initialize` call (see `crates/finder/web/e2e/mcp.spec.ts` and `crates/finder/src/mcp/door.rs`).
+Motion goes through `/mcp`, not `/api/goto`, because `/mcp` is where the 2-calls-a-second limit and the call log apply. No new motion route is needed. The door accepts the page's own origin, and `POST /mcp` works without an `initialize` call (see `crates/finder/tests/mcp/endpoint.rs` and `crates/finder/src/mcp/door.rs`).
 
 Requests to `/mcp` carry `Accept: application/json, text/event-stream` and `Content-Type: application/json`. **A refusal is HTTP 200 with `result.isError: true`**, so the page tests that field and not the status. `goto_target` and `goto_axis_position` return `{started: true}`. `set_tracking` returns the session.
 
@@ -176,7 +176,7 @@ Each console addition is read-only or additive and is testable with `FixedClock`
 
 | # | Change | Definition |
 |---|---|---|
-| C1 | Voice settings, `GET /api/voice` | The observing session gains `voice: {service_url, wake_phrase}`, edited in Setup and saved through `PUT /api/session` like the rest. MCP can't change it: `set_target` and `set_session` both refuse it, in the exhaustive field checks they already have. `GET /api/voice` returns `{enabled: false}` with no URL, or `{enabled: true, service_url, wake_phrase}`. No URL means no voice control on the page |
+| C1 | Voice settings, `GET /api/voice` | The observing session gains `voice: {service_url, wake_phrase}`, edited on the page and saved through `PUT /api/session` like the rest. MCP can't change it: `set_target` and `set_session` both refuse it, in the exhaustive field checks they already have. `GET /api/voice` returns `{enabled: false}` with no URL, or `{enabled: true, service_url, wake_phrase}`. No URL means no voice control on the page |
 | C2 | `GET /api/sky/place?id=` | The object, its `class`, `alt_deg`, `az_deg`, `rise`, `transit`, `set`, `never`, at the console's time. Same precedence as guidance. 404 for an unknown id. Altitude and azimuth absent with no site. Rise and set are relative to the minimum altitude, as guidance's are. This needs a small new helper for the next set and transit after now: guidance computes times only for objects that are down, and `ephemeris::next_times` starts from the next rising, which for an object already up gives tomorrow's events |
 | C3 | `GET /api/sky/here?radius_deg=` | `pointing` (or null) with `ra_deg`, `dec_deg`, `alt_deg`, `az_deg`, `time`, `age_s`, `source`, `stale`; the constellation; `fov_deg`; OpenNGC `objects` within `radius_deg` of the aim point (default 1, maximum 15, at most 10), nearest first, each with `separation_deg`. `stale` follows guidance's five-second rule |
 | C4 | `GET /api/sky/tonight?limit=&family=&max_mag=` | Objects `pointable` now and staying up at least 30 more minutes, with known magnitude ≤ `max_mag` (default 10), stars excluded by default. Each with `alt_deg`, `az_deg`, `set`, `transit`, using C2's helper. Includes `sun_up`. 409 with no site. First ranking: Messier first, then brightness and altitude, at most 3 of a family in the top 8. The tuning is for Phase 1 |
@@ -187,9 +187,8 @@ Each console addition is read-only or additive and is testable with `FixedClock`
 
 Page additions:
 
-- The Voice control, Voice section, say-back card and Setup group listed in [Architecture](01-architecture.md#part-of-the-page-not-beside-it). The access token stays in that browser's storage, and the console never sees it.
-- `axis_move` joins `ObservingSession`. The console sends it, but `useSession`'s `request()` drops it.
-- While voice mode is on, `useSession` keeps polling at 500 ms even when the tab is hidden. It stays one poller, because each read runs the GoTo planner.
+- The Voice control, Voice section, say-back card and Voice part listed in [Architecture](01-architecture.md#part-of-the-page-not-beside-it). The access token stays in that browser's storage, and the console never sees it.
+- While voice mode is on, the page (`crates/finder/web/src/console.ts`) keeps polling the session at 500 ms even when the tab is hidden. It stays one poller, because each read runs the GoTo planner.
 - The page's Stop button also runs the Stop sequence while voice mode is on.
 - `livekit-client` is imported dynamically, so it's only fetched when voice starts. It's a new dependency, so it needs the owner's approval.
 

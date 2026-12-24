@@ -62,7 +62,7 @@ pub struct LiveReport {
     pub preview_seq: Option<u64>,
     /// Number of detected stars in this frame.
     pub stars: usize,
-    /// Chart report, with no filename.
+    /// The solve's report, with no filename.
     pub report: SolveReport,
     /// Guidance at completion.
     #[serde(skip_serializing_if = "Option::is_none")]

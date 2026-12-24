@@ -70,10 +70,10 @@ about 50° × 38°, is far outside the default database's 10–30°.
 |---|---|---|
 | **The OV5647's binned mode caps exposure at about 3 s** | Enough for the finder, but there's no headroom at a dark site. | Use 1 s in town and 3 s at gain 16 at a dark site. Lower `sigma` to 6 for short exposures. |
 | **The node's default camera mode is 640 × 480** | Nearly the full field, but at a quarter of the resolution. | Set `mode = "1296x972"`, the mode every field night has used. |
-| **Auto exposure stops at 200 ms** | Too short at night. | Set exposure and gain in the console's camera settings. The console applies them every time it connects. |
+| **Auto exposure stops at 200 ms** | Too short at night. | [Fix exposure and gain in the console](guide/console.md#pair-a-scope-node). It applies them every time it connects. |
 | **USB 2 for the imaging camera** | A full ASI071 frame is about 31 MiB and takes about 3.5 s to reach the node after the exposure ends. | Bin 2 × 2 (a quarter of the data), or use a region of interest. |
-| **Every imaging frame is relayed whole over Wi-Fi** | Each full frame also has to cross the Pi 3B+'s Wi-Fi to the console. | Bin, or pace the relay with the forwarding limit. "Also keep each imaging frame at the scope node" saves a copy but still relays. |
-| **Saving at the node writes to the microSD card** | Each save adds time and wears the card. | Leave "Also keep each imaging frame at the scope node" off on this rig. |
+| **Every imaging frame is relayed whole over Wi-Fi** | Each full frame also has to cross the Pi 3B+'s Wi-Fi to the console. | Bin, or pace the relay with the forwarding limit, `forward_kib_per_s` over the API or MCP. `save_at_node` there keeps a copy at the node, but still relays. |
+| **Saving at the node writes to the microSD card** | Each save adds time and wears the card. | Leave `save_at_node` off on this rig, as it is by default. |
 | **Power** | A weak micro-USB cable undervolts the Raspberry Pi. Plugging the ASI071 into the Raspberry Pi caused a short undervoltage. | Use a good 5 V supply and cable. Connect the camera's 12 V before its USB. |
 | **microSD cards** | One card's controller failed. Power at the telescope is the suspected cause. | Keep a spare, flashed card. The Pi 5 rig boots from an SSD instead. |
 | **On-board Wi-Fi range** | From a driveway the Pi 3B+ could not reach a house network that a phone beside it could ([20 November](field/2026-11-20-driveway-track.md#problems-found-and-what-has-happened-since)). | Use a phone hotspot, or a closer access point. A link drop stops the mount after one second, by design. |
@@ -124,8 +124,8 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
 - **Power.** The Raspberry Pi logs one under-voltage early in most boots, even with nothing plugged in.
   None followed it that night.
 - **Storage.** Since 29 November the Raspberry Pi boots from the SSD in the X1208's M.2 slot.
-- **Imaging runs.** Neither finished. Both ended at the focus pause's **Go anyway**, because
-  the pause left the camera cropped.
+- **Imaging runs.** Neither finished. Both ended when they went on from the focus pause without
+  focusing, because the pause left the camera cropped.
 
 **Since then:**
 
@@ -134,8 +134,8 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
     and 53 of 53 at 1.5 s.
   - GoTo finished 51″ from Saturn, chosen by name, and 54″ from M42. Track held Saturn for ten
     minutes within about 7″.
-  - Two pushes by hand, of about 26′ and 14′, were followed, and **Recenter** went back each
-    time.
+  - Two pushes by hand, of about 26′ and 14′, were followed, and the telescope went back when
+    it was told to, each time.
   - A stack asked for 20 subs stopped itself at 20. On M42, 157 of 157 five-second subs were
     stacked while the subs steered the tracking.
   - A phone was paired and showed the console.
@@ -146,8 +146,8 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
   - After the finder camera was lined up with the imaging camera, four GoTos finished 58″,
     39″, 16″ and 11″ from their targets, each after one correction.
   - The first whole imaging runs. On M77, 20 of 20 five-second subs, ended by its count. On
-    M42, past the focus pause's **Go anyway**, 86 subs stacked and none dropped before it was
-    stopped by hand.
+    M42, which went on from the focus pause without focusing, 86 subs stacked and none dropped
+    before it was stopped by hand.
   - With steering from the subs on, 170 of 171 subs stacked and the field wandered 2.4″ on the
     sensor (standard deviation). With it off, it wandered 4.3″ to 5.1″.
   - A coma corrector at the wrong spacing left too few sharp stars: ASTAP solved no imaging
@@ -170,11 +170,11 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
 |---|---|---|
 | **Track wobbles after a target crosses due south** | On 15 December Track went 30″ to 80″ off on all three targets that crossed, starting six to seven minutes after the crossing and never before it. | Start a target early, and change to another before it crosses. A fix was merged on 20 December. It is on the telescope's computer and has not been tried under the sky. |
 | **The imaging plan has not run at the telescope** | Every run so far was started one at a time, from the page or over MCP. | Start each run yourself. |
-| **A run leaves Track on when it ends** | The telescope goes on following the target. On 15 December, with nobody connected, it followed one down to the minimum altitude, where Track ended itself. | Turn Track off when a run ends. An imaging plan rests the telescope at its end. |
+| **A run leaves Track on when it ends** | The telescope goes on following the target. On 15 December, with nobody connected, it followed one down to the minimum altitude, where Track ended itself. | On the page, "Then it puts itself away." under a target's hours rests the telescope at the end, and so does an imaging plan. After any other run, press **Stop the telescope**. |
 | **The dark check can read sensor glow as light** | Its count of bright samples was measured on capped darks up to 12.5 s. Sensor glow in a longer dark can still be refused: it was not measured. | **Take them anyway**, with the telescope covered. |
-| **A narrowband filter starves the focus check** | On 19 December the focus check paused for too few stars on four runs, and subs of 1 s did not plate-solve at all. | Use longer subs. Go on anyway when the finder camera shows plenty of stars. |
+| **A narrowband filter starves the focus check** | On 19 December the focus check paused for too few stars on four runs, and subs of 1 s did not plate-solve at all. | Use longer subs. **Photograph anyway** when the finder camera shows plenty of stars. |
 | **Short subs fall behind** | At 0.5 s, 175 of 382 subs were dropped as `behind`. | Use subs of a few seconds, or accept the drops. |
-| **The finder camera's field is narrow** | At 1.62° × 1.21° without the reducer, the imaging camera's centre leaves the finder camera's frame once the two cameras point about 0.6–0.8° apart. | Align the finder camera on the Tools page (**Align the finder camera**). The reducer widens the field to 2.61°. |
+| **The finder camera's field is narrow** | At 1.62° × 1.21° without the reducer, the imaging camera's centre leaves the finder camera's frame once the two cameras point about 0.6–0.8° apart. | Line the finder camera up with the imaging camera: on the page, the dots, **Finder camera**, **Line up the finder**. The reducer widens the field to 2.61°. |
 | **The X1208 keeps power on after a shutdown** | Its cell keeps the halted Pi and the M.2 slot powered. | Before you touch the ribbon or the drive, unplug the charger **and** take out the cell ([parts lists](parts-list.md#imaging)). |
 
 **Not built yet:**

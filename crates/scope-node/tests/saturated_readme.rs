@@ -28,7 +28,7 @@ fn readme_explains_saturated_stars_and_raw_frame_replay() {
         "placed before the first of cedar-detect's stars that is fainter, so the list stays brightest first".into(),
         "the node keeps the first 200 as before".into(),
         "A star frame does not say which centroids are saturated, nor how many regions were set aside.".into(),
-        "The console's Tools page detects an uploaded frame as the node does.".into(),
+        "The console detects an uploaded frame, sent to `POST /api/solve` or MCP's `solve_frame`, as the node does.".into(),
         "--saturated <frame>".into(),
         "It does not combine with `--dark`".into(),
     ] {

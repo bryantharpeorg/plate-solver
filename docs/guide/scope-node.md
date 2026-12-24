@@ -166,12 +166,13 @@ strict: an unknown key or a bad value is an error that names the key.
 Some things to know about the settings:
 
 - **Exposure, gain and detection are start values only.** When the console pairs, it sends
-  its own camera settings and they replace these. Set the night's exposure and gain in the
-  console's **Settings › Scope node and camera**.
+  its own camera settings and they replace these. They are automatic until you fix them, over
+  the API or with an AI assistant ([console manual](console.md#pair-a-scope-node)).
 - **`mode = "auto"` takes the camera's first listed mode.** On an OV5647 that is 640 × 480:
   nearly the full field, but at a quarter of the resolution. Name `1296x972` instead, the mode
   every field night has used.
-- **Auto exposure stops at 200 ms**, which is too short at night. Give a fixed exposure.
+- **Auto exposure stops at 200 ms**, which is too short at night. Give a fixed exposure, in the
+  console too.
 - **Use the `/dev/serial/by-id/…` path for the mount**, not `/dev/ttyUSB0`, which can change
   between boots. Find it with `ls -l /dev/serial/by-id/`.
 
@@ -253,9 +254,9 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
 
 ## 5. Check each part, in this order
 
-1. **The link.** With `adapter = "simulated"`, pair the console (step 6). The console's
-   **Settings › Scope node and camera** should show Connected. The chart goes live with the
-   detected stars and "No match": the node's simulated stars are random and never solve.
+1. **The link.** With `adapter = "simulated"`, pair the console (step 6). On the page's **Start**,
+   **Telescope computer** should read "Ready", and **Finder camera** a number of stars. The page
+   then finds no match: the node's simulated stars are random and never solve.
 2. **The finder camera.**
    - Set `adapter = "rpicam"` and `mode = "1296x972"` (or your camera's mode), restart, and
      watch the log.
@@ -296,14 +297,15 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
 
 ## 6. Pair the console
 
-In the console, open **Settings › Scope node and camera**:
+Open the console's page. The first time, **Start** asks "Where is the telescope's computer?":
 
-1. Enter the node's address as `IP:50051`.
-2. Enter the token.
-3. Set the exposure and gain.
-4. Press **Save scope node and camera**.
+1. **Address**: the Raspberry Pi's, such as `192.168.1.20`.
+2. **Code**: the `token` from `/etc/scope-node/config.toml`.
+3. Press **Connect**.
 
-The console stores the token write-only, with mode `0600`, and never shows it again.
+If one of them changes later, the page has **Its address or code has changed** under **Telescope
+computer**, behind the dots at its top right, for as long as the node doesn't answer. The console
+stores the token write-only, with mode `0600`, and never shows it again.
 
 On the [Pi 5 rig](../architecture.md#the-raspberry-pi-5-rig), the console runs on the same Raspberry Pi:
 give the node `listen = "127.0.0.1:50051"` and pair it as `127.0.0.1:50051`.

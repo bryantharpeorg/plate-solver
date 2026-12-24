@@ -117,7 +117,7 @@ The spot in the finder camera's frame where the main telescope is looking: the c
 _Avoid_: telescope boresight, frame centre
 
 **Chart rotation**:
-How far the page turns every live view of a frame, in degrees counter-clockwise, set in Settings to match how the finder camera sits in its holder. A display setting: marks, taps and the aim point stay in the frame's own pixels.
+How far a nudge turns the finder camera's frame, in degrees counter-clockwise, before its arrows are read in it, to match how the camera sits in its holder: `chart_rotation_deg` in the session, which only the API sets. Taps and the aim point stay in the frame's own pixels.
 _Avoid_: turn (the base's motion in azimuth), roll (the solve's angle to north)
 
 **Imaging angle**:
@@ -129,11 +129,11 @@ Where on the imaging camera's sensor the imaging run wants the target, and where
 _Avoid_: lock position, guide position, aim point (that is a spot in the finder camera's frame)
 
 **Imaging run**:
-The console's whole procedure from a chosen target to a saved stack: GoTo, tracking, the focus check, centring the target on the imaging camera's sensor, and stacking subs until it is stopped.
+The console's whole procedure from a chosen target to a saved stack: GoTo, tracking, the focus check, centring the target on the imaging camera's sensor, and stacking subs until it is stopped. On the page it is a photograph.
 _Avoid_: session (that is the observing session), sequence, capture, job
 
 **Imaging plan**:
-An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest.
+An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest. On the page it is tonight's list.
 _Avoid_: night plan, schedule, sequence, queue
 
 **Mosaic**:
@@ -153,6 +153,10 @@ _Avoid_: park
 **Finder console**:
 This project's app: it shows where the telescope points and what is there, and moves it to targets. "The console" for short.
 _Avoid_: Finder (alone), the app, the server
+
+**Page**:
+What the console serves at `/`, the same night on every phone and laptop: it says in one line what is going on and offers one button for what comes next. It has its own plain words for some of the terms here, and those entries say so.
+_Avoid_: UI, front end, web app
 
 **Finder camera**:
 The camera that gives the console its view of the sky, attached to the scope node, whether it looks through the finder scope or through its own lens.
@@ -183,7 +187,7 @@ One exposure as the scope node sends it: its id, exposure start and end on the n
 _Avoid_: frame (alone), image
 
 **Preview**:
-An occasional small JPEG of a star frame's image, for the page to show under the chart, or a colour JPEG of an imaging frame, for the Image page and MCP clients.
+An occasional small JPEG of a star frame's image, which the page shows as the finder camera's picture, or a colour JPEG of an imaging frame, for the page and MCP clients.
 _Avoid_: thumbnail, live view
 
 **Recording**:
@@ -207,7 +211,7 @@ The 200 × 200 cells of a preview frame around its brightest part, one picture p
 _Avoid_: zoom, close-up, full-resolution preview, region of interest (that is the camera's)
 
 **Sub**:
-An imaging frame taken for a stack.
+An imaging frame taken for a stack. On the page it is a photo.
 _Avoid_: light, light frame, subframe
 
 **Dark**:
@@ -271,7 +275,7 @@ A loop of short exposures following one focus star, reading the focus region, or
 _Avoid_: autofocus (there is no motor), focus mode
 
 **Focus star**:
-The one star the Focus button follows in a window. Its shown size is the middle of the last five measured window frames, never a focus reading and never the focus record.
+The one star the observer turns the focuser by, followed in a small window of the imaging camera's frame. Its size is the middle of the last five measured window frames, never a focus reading and never the focus record.
 _Avoid_: guide star, focus reading (for this star's size)
 
 **Field read**:
@@ -323,11 +327,11 @@ Moving an axis to an axis position, or at a rate for a set time, asked for by ax
 _Avoid_: raw move, manual slew
 
 **Nudge**:
-One press of a nudge arrow: the telescope moves one step on the sky, fine 30″ or coarse 4′, up, right, down or left in the view the arrows follow: the mount's own (up is higher altitude, right a clockwise turn), the finder camera's live views as the page turns them, or the imaging camera's frame from its latest solved imaging solve. With Track off it is a direct axis move; with Track on the place Track holds moves by the step and Track makes it. A nudge is never a sync, never a slip and never read as a push.
+One press of a nudge arrow: the telescope moves one step on the sky, fine 30″ or coarse 4′, up, right, down or left in the view the arrows follow: the mount's own, as the page's do (up is higher altitude, right a clockwise turn), the finder camera's frame turned by the chart rotation, or the imaging camera's frame from its latest solved imaging solve. With Track off it is a direct axis move; with Track on the place Track holds moves by the step and Track makes it. A nudge is never a sync, never a slip and never read as a push.
 _Avoid_: jog, slew, manual move
 
 **Centring from an imaging solve**:
-Bringing a place, the session's target or a point tapped on the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds. Once the relation has measured the aim point, a centring leaves it as it is.
+Bringing a place, the session's target or a point of the latest solved imaging frame, to the imaging camera's set point from that frame's imaging solve alone: the place Track holds becomes that place, and Track steps the telescope by what the solve says lies between them. It needs no live pointing and is never a sync; the finder camera's first solve within a minute after it takes the aim point from the place Track holds. Once the relation has measured the aim point, a centring leaves it as it is.
 _Avoid_: recentre (the imaging run's Track off and on to a new aim point), slew to solve, plate-solve sync
 
 **Purpose label**:
@@ -376,7 +380,7 @@ The median of three focus readings taken one after another at one focuser positi
 _Avoid_: average, smoothed HFD
 
 **Status**:
-Every part of the rig read at once, each a row with its state, up, look or down, and its words: what it is doing, or what to try, in groups that are the status bar's items. The console judges every row in one place, by one rule; `GET /api/status` and the MCP tool `get_status` read it.
+Every part of the rig read at once, each a row with its state, up, look or down, and its words: what it is doing, or what to try, in groups such as the mount or the finder camera. The console judges every row in one place, by one rule; `GET /api/status` and the MCP tool `get_status` read it.
 _Avoid_: health (alone), dashboard
 
 **Node health**:

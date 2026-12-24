@@ -140,8 +140,8 @@ another solver.
    the next solve's hint.
 5. A solve sets the current pointing. When the mount is connected and still, the solve is also
    a sync: a sample for the pointing model.
-6. The console pushes a live report to every open page, which redraws the chart and the
-   push-to directions.
+6. The console pushes a live report to every open page. The page's map of the sky, the names in
+   its picture and its push-to directions move with it.
 
 ### GoTo
 
@@ -180,11 +180,12 @@ One button on the page, or one MCP tool, starts the same run. The console sequen
    averages the subs with outlier rejection. The page shows a live preview of the stack.
 5. **End.** The run stops with a stated reason, such as Stop, a guard, focus, or the time
    limit. It saves `stack.fits`, `stack.png` and `stack.json` in the run's folder, with the subs
-   in `subs/` unless **Keep every sub** was off. Track stays on unless a guard or Stop ended it.
+   in `subs/` unless **Keep every photo** was set to **No**. Track stays on unless a guard or
+   Stop ended it.
 
 ### An imaging plan
 
-**Start imaging plan** on the page, or one MCP tool, starts a list of up to 20 targets for the
+**Start the night** on the page, or one MCP tool, starts a list of up to 20 targets for the
 night. The console runs it:
 
 1. **Choose.** Of the targets up now whose share is not spent, the console picks the one that
@@ -323,6 +324,8 @@ be its own piece of design, and none of it is built.
 
 - [`crates/finder/README.md`](../crates/finder/README.md): the console's full reference, with
   every API route, setting, MCP tool and imaging behaviour.
+- [`crates/finder/web/src/README.md`](../crates/finder/web/src/README.md): how the page is put
+  together, and how it should look. [The tour](console-tour.md) shows it from the outside.
 - [`crates/scope-node/README.md`](../crates/scope-node/README.md): the scope node's reference,
   including the mount link and the INDI client.
 - [`docs/adr/`](adr/): the architecture decisions.

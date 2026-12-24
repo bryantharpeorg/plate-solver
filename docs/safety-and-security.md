@@ -7,7 +7,7 @@ protects you and what does not.
 
 | What happens | What the mount does |
 |---|---|
-| You press **Stop** on the page | Both axes stop. The console retries the stop for up to two seconds. If the scope node never confirms it, the page says so: press Stop again, and switch off the mount's power if it keeps moving. |
+| You press **Stop** on the page | Both axes stop. The red **Stop** is there while the telescope moves, and **Stop the telescope** is behind the dots at any time. The console retries the stop for up to two seconds. If the scope node never confirms it, the page says "It may still be moving": press Stop again, and switch off the mount's power if it keeps moving. |
 | An MCP client calls `stop` or `stop_all` | The same stop. These tools are accepted before any other check. |
 | Anything calls `POST /api/stop` | The same stop. It takes any origin and no body, so a phone or a script can always reach it. |
 | The console goes quiet for one second (it crashes, Wi-Fi drops, the laptop sleeps) | The scope node's watchdog stops both axes. It then refuses moves until the console's heartbeat returns. A returning heartbeat never resumes a move. |
@@ -18,7 +18,8 @@ protects you and what does not.
 Every move from the page or MCP passes the same guards:
 
 - **Sun guard.** Always on, with no override.
-- **Minimum altitude.** 15° by default; set it in Settings.
+- **Minimum altitude.** 15° by default. On the page it is behind the dots, under **Mount**,
+  **Place**: **Goes no lower than**.
 - **Cable wind and axis range.** Moves that would wind the cables or leave the axes' range are
   refused.
 - **A sync tonight.** Needed before GoTo, Track or a direct axis move.
@@ -56,6 +57,9 @@ keeps it in its state folder with GoTo's cable wind and resumes it after a resta
 
 During an imaging run the telescope goes back to its target by itself after a push by hand,
 once it has been still for 1 minute. Stop the run before you move it by hand, or work at it.
+
+On the page, **Start the night** starts an imaging plan, and so does a photograph that says
+"Then it puts itself away."
 
 A running imaging plan moves the telescope by itself: a GoTo for each run, and the rest at
 dawn or after any ending but Stop and a push by hand, unless the plan is set not to rest.

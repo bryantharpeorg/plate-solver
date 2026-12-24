@@ -6,7 +6,7 @@ A hands-free assistant on the finder console's page. You talk to the computer at
 
 The design was written on 2026-11-08 against the code of that date and has not been kept up to date since. Where it describes what the console does today, the [guides under `docs/`](../README.md) win; planets, for one, have been targets since spec 060.
 
-The name is **voice mode**, not "live mode", because Live already means the camera stream here (Live finder, Live pointing, `useLive`).
+The name is **voice mode**, not "live mode", because Live already means the camera stream here (Live finder, Live pointing).
 
 **It's designed for anyone to redeploy.** No address, Wi-Fi network or model is built in. Every site-specific value is a setting, and outside services are reached through common interfaces such as OpenAI-compatible endpoints. See [Deployment](05-deployment.md).
 
@@ -36,7 +36,7 @@ These documents say "the Surface" for the computer at the telescope, after the r
 | What happens on "go to M42"? | It says it back and waits for yes | Done by fixed code, never by the model. "Stop" skips the model |
 | Does every nudge need a yes? | A yes covers 20 s | Further nudges of the same size or smaller go without asking, for 20 s from the yes |
 | What does the guide do? | Tonight's tour, setup walkthrough, status read-outs, explaining problems | All four are read-only, so all four come before motion |
-| Which controls can voice reach? | Targets and GoTo, Track on and off, nudging | Setup stays on the page |
+| Which controls can voice reach? | Targets and GoTo, Track on and off, nudging | Setting up stays on the page |
 | Where does it live? | The voice service in its own repository, and everything you see and touch in the finder page | There is no second app |
 | Which networks? | Any | Nothing depends on a particular Wi-Fi network or internet connection |
 | How do we get there? | Specs first, then test | These documents, then the proof of concept, once approved |
@@ -49,7 +49,7 @@ These would join `GLOSSARY.md` when voice mode is built. Existing glossary words
 
 | Term | Meaning |
 |---|---|
-| **Voice mode** | The feature as a whole. Off unless a voice service is set in Setup |
+| **Voice mode** | The feature as a whole. Off unless a voice service is set on the page |
 | **Voice host** | The machine that runs the voice service and speech services, reachable over a private network |
 | **Voice service** | The program on the voice host that hears, decides when you've finished, calls the model and speaks |
 | **Voice relay** | The code in the page that carries requests to the console. Nothing else can reach the console |
@@ -69,4 +69,4 @@ These would join `GLOSSARY.md` when voice mode is built. Existing glossary words
 
 **In:** the four guide functions, target selection, GoTo, Track on and off, nudges, Stop, the Surface as the one voice device.
 
-**Out of the first version:** the phone as a mic; Setup, second sync or aim tap by voice; the Moon, planets and named stars as targets (`PRODUCT.md` still rules them out, and the Moon and planets follow as a separate spec after Phase 2); the ASI071, which comes in Phase 3 and depends on its own camera work.
+**Out of the first version:** the phone as a mic; setting up, a second sync or the aim tap by voice; the Moon, planets and named stars as targets (`PRODUCT.md` still rules them out, and the Moon and planets follow as a separate spec after Phase 2); the ASI071, which comes in Phase 3 and depends on its own camera work.
