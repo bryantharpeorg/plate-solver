@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     bad_pixel_map, levels,
-    library::{FrameKey, Kind, Library, MasterEntry, Selection, SET_TEMP_TOLERANCE_C},
+    library::{FrameKey, Kind, Library, MasterEntry, MasterView, Selection, SET_TEMP_TOLERANCE_C},
     lit_samples, normalise_flat, percentile, Mosaic, NOISE_FLOOR,
 };
 use crate::{
@@ -151,7 +151,7 @@ struct SetFrame {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct CalibrationView {
-    pub masters: Vec<MasterEntry>,
+    pub masters: Vec<MasterView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
@@ -226,7 +226,7 @@ impl Calibration {
                 .expect("latest set")
                 .as_ref()
                 .map(|set| set.view.clone()),
-            masters: self.library.masters(),
+            masters: self.library.listed(),
             error: self.library.error(),
             matched: matched.map(|(id, key)| {
                 let mut selection = self.library.select(&key, None, angle);
@@ -238,31 +238,7 @@ impl Calibration {
 
     /// Remove a master and its files. Ill-formed ids never reach the disk.
     pub async fn remove(self: &Arc<Self>, id: &str) -> Result<CalibrationView, Refusal> {
-        let dropped = {
-            let mut held = self.set.lock().expect("latest set");
-            if let Some(set) = held
-                .as_mut()
-                .filter(|set| set.view.id == id && set.view.state == "needs_darks")
-            {
-                set.flats = None;
-                set.view.state = "stopped";
-                true
-            } else {
-                false
-            }
-        };
-        if dropped {
-            return Ok(self.current_view());
-        }
-        let stop = {
-            let held = self.set.lock().expect("latest set");
-            held.as_ref()
-                .filter(|set| set.view.id == id && running(set.view.state))
-                .map(|set| set.stop.clone())
-        };
-        if let Some(stop) = stop {
-            stop.store(true, Ordering::Release);
-            self.imaging.abort().await;
+        if self.end_set(|set| set.id == id).await {
             return Ok(self.current_view());
         }
         let missing = || Refusal {
@@ -286,6 +262,42 @@ impl Calibration {
             .view()
             .calibration
             .unwrap_or_else(|| self.view(None)))
+    }
+
+    /// Drop the latest set's waiting flats, or stop the step that is running,
+    /// where the set is the one asked for. False when there is nothing to end.
+    async fn end_set(&self, asked: impl Fn(&SetView) -> bool) -> bool {
+        let stop = {
+            let mut held = self.set.lock().expect("latest set");
+            let Some(set) = held.as_mut().filter(|set| asked(&set.view)) else {
+                return false;
+            };
+            if set.view.state == "needs_darks" {
+                set.flats = None;
+                set.view.state = "stopped";
+                return true;
+            }
+            if !running(set.view.state) {
+                return false;
+            }
+            set.stop.clone()
+        };
+        stop.store(true, Ordering::Release);
+        self.imaging.abort().await;
+        true
+    }
+
+    /// The observer changed the optics: the flats there are no longer fit, and
+    /// those not finished are ended, since their light is of before it too.
+    pub(crate) async fn optics_changed(self: &Arc<Self>) -> Result<(), String> {
+        self.end_set(|set| set.kind == "flat").await;
+        let calibration = self.clone();
+        let at = self.clock.now();
+        tokio::task::spawn_blocking(move || calibration.library.optics_changed(at))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|written| written.map_err(|error| error.to_string()))
+            .map_err(|error| format!("the flats could not be set aside: {error}"))
     }
 
     fn current_view(&self) -> CalibrationView {

@@ -82,6 +82,16 @@ pub struct MasterEntry {
     pub file: String,
 }
 
+/// A listed master, with what follows from the rest of the library.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MasterView {
+    #[serde(flatten)]
+    pub entry: MasterEntry,
+    /// A flat from before the optics changed: no frame gets it any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub set_aside: bool,
+}
+
 /// What a frame is matched by.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrameKey {
@@ -256,7 +266,18 @@ pub struct Applied {
 #[derive(Serialize, Deserialize)]
 struct Index {
     format: String,
+    /// Console Unix seconds when the observer last said the optics changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    optics_changed_at: Option<f64>,
     masters: Vec<MasterEntry>,
+}
+
+impl Index {
+    /// A flat records the light's way through the optics it was taken with.
+    /// A dark sees no light, so it stays good.
+    fn set_aside(&self, master: &MasterEntry) -> bool {
+        master.kind == Kind::Flat && self.optics_changed_at.is_some_and(|at| master.made_at < at)
+    }
 }
 
 struct Held {
@@ -313,6 +334,7 @@ impl Library {
             result => (
                 Index {
                     format: FORMAT.into(),
+                    optics_changed_at: None,
                     masters: Vec::new(),
                 },
                 result
@@ -333,15 +355,41 @@ impl Library {
 
     /// Oldest first, with id as the stable tie break.
     pub fn masters(&self) -> Vec<MasterEntry> {
-        let mut masters = self
-            .held
-            .lock()
-            .expect("calibration index")
+        self.listed().into_iter().map(|m| m.entry).collect()
+    }
+
+    /// The same masters as the calibration view lists them.
+    pub fn listed(&self) -> Vec<MasterView> {
+        let held = self.held.lock().expect("calibration index");
+        let mut masters: Vec<_> = held
             .index
             .masters
-            .clone();
-        masters.sort_by(|a, b| a.made_at.total_cmp(&b.made_at).then(a.id.cmp(&b.id)));
+            .iter()
+            .map(|m| MasterView {
+                entry: m.clone(),
+                set_aside: held.index.set_aside(m),
+            })
+            .collect();
+        masters.sort_by(|MasterView { entry: a, .. }, MasterView { entry: b, .. }| {
+            a.made_at.total_cmp(&b.made_at).then(a.id.cmp(&b.id))
+        });
         masters
+    }
+
+    /// The optics changed at `at`: no flat made before that is selected again.
+    /// An unreadable index lists no flats and is left for recovery; the next
+    /// master added writes the time with it.
+    pub fn optics_changed(&self, at: f64) -> io::Result<()> {
+        let mut held = self.held.lock().expect("calibration index");
+        let before = held.index.optics_changed_at.replace(at);
+        if held.error.is_some() {
+            return Ok(());
+        }
+        let written = fs::create_dir_all(&self.root).and_then(|()| self.write_index(&held.index));
+        if written.is_err() {
+            held.index.optics_changed_at = before;
+        }
+        written
     }
 
     pub fn new_id(&self, kind: Kind, unix_s: f64) -> String {
@@ -527,6 +575,7 @@ impl Library {
             .iter()
             .filter(|m| {
                 m.kind == Kind::Flat
+                    && !held.index.set_aside(m)
                     && key.fits(&FrameKey::from(*m))
                     && flat_label.is_none_or(|label| m.label.as_deref() == Some(label))
             })

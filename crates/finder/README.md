@@ -287,7 +287,7 @@ The setup checklist has ten tools:
 - `set_setup_step` takes `step` and `action` (`skip`, `unskip`, `keep`, `redo`,
   or on `equipment`, `push_to_only` and `with_mount`), as
   `POST /api/setup/steps/{id}` does, and answers the checklist.
-- `reset_setup` takes `what`: `setup` re-opens the steps and clears nothing; `aim_point` forgets the aim point and its aim readings; `optics` re-opens the focus and line-up steps and sets aside their kept results.
+- `reset_setup` takes `what`: `setup` re-opens the steps and clears nothing; `aim_point` forgets the aim point and its aim readings; `optics` re-opens the focus and line-up steps and sets aside their kept results and the master flats made until then.
   It answers the checklist, as `POST /api/setup/reset` does.
 - `set_override` takes `setting` (`finder_camera.exposure_ms`,
   `finder_camera.gain` or `finder_camera.sigma`) and `value` (a number, or
@@ -916,6 +916,10 @@ run, the stack, the focus aid or the finder alignment runs unless `stop` is true
 again, clearing nothing) or `aim_point` (*Forget aim point*: the aim point and
 its aim readings).
 `POST /api/setup/reset` also takes `optics` (*I changed the optics*: a redo of the focus and line-up steps that sets aside their kept results, and forgets tonight's focus record and the imaging scale).
+It also sets aside every master flat made until then: no imaging frame gets one
+of those any more, *Start setup again* and `keep` do not bring them back, and
+flats taken since count at once. Flats that are being taken or wait for their
+darks are ended. Darks are unaffected.
 
 `GET /api/overrides` lists the finder camera's exposure, gain and σ with their
 recommended values, which of them are overrides, and what the focus aid holds.
@@ -1915,6 +1919,11 @@ Each master's entry lists all these keys, with absent values written as null:
   label), `imaging_angle_deg`, `level_share` and `dark_frames` (the flat's darks).
 - `file`, relative to `calibration/`.
 
+The index also keeps `optics_changed_at`, the console Unix seconds of the last
+*I changed the optics*, absent before the first. A master flat made before it is
+never selected. The API lists that flat with one more key, `"set_aside": true`,
+which no other master has; its entry and its file stay as they are.
+
 The FITS structural cards are `SIMPLE`, `BITPIX` (-32), `NAXIS`, `NAXIS1` and
 `NAXIS2`. After them come `IMAGETYP` (`MASTER DARK` or `MASTER FLAT`), `CALID`,
 `NFRAMES`, `NDARKS` (flats only), `DARKTEST`, `EXPTIME` (seconds), `GAIN`,
@@ -1934,7 +1943,8 @@ newest `made_at`, then the greatest id. A flat needs only the camera, size,
 origin, bits, pattern and binning: its gain, offset, set temperature, exposure
 and sensor temperature do not restrict its match. A requested flat label
 restricts it to that label; otherwise the newest flat wins, then the greatest
-id. Masters are listed oldest first, by `made_at` then id.
+id. A flat from before the optics changed is never one of them. Masters are
+listed oldest first, by `made_at` then id.
 
 A camera turn of more than 1.0° since the selected flat produces
 `flat_turned_deg`; the flat is still selected. The imaging angle is known only

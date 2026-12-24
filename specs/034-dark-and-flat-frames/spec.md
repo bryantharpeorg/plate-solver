@@ -2119,6 +2119,9 @@ development,
   the imaging angle now and the flat's are both known and differ, the short way round,
   by more than 1.0°, the selection SHALL carry the difference as `flat_turned_deg`, and
   the flat SHALL still be chosen (US3-S4; owner decisions 7 and 8).
+  Amended 2026-12-24 (owner): a master flat made before the optics last changed (075
+  FR-018) SHALL never be chosen; the index keeps that time as `optics_changed_at`, and
+  the view lists such a flat with `"set_aside": true`.
 - **FR-016**: A selection SHALL carry the chosen dark's and flat's ids and the chosen
   dark's `bad_pixels`, and name in `missing`, in this order, those of `dark`, `flat` and
   `bad_pixels` that it lacks. `Library::calibrate` SHALL select the masters for a frame
