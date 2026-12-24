@@ -1009,7 +1009,7 @@ describe("a mosaic that takes more than a night", () => {
     }, NEXT);
     document.dispatchEvent(new Event("visibilitychange"));
     await waitFor(() => expect(stop()).not.toBeNull());
-    kept.plan = { ...left(), state: "running", ended: null };
+    kept.plan = left({ state: "running", ended: null, expected: under(5)["expected"] });
     await tap("Start the night");
     await waitFor(() => expect(headline()).toMatch(/^Going on to /));
     expect(at.told).toEqual([]);

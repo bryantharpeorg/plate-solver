@@ -14,15 +14,17 @@ lists objects like one of them that are up now.
 
 ## Run it
 
-From the repository root:
+From the repository root, with the page built first. The
+[quick start](../../docs/guide/quick-start.md#before-you-start) lists what both builds need:
 
 ```sh
+(cd crates/finder/web && npm ci && npm run build)
 cargo run --release -p finder
 ```
 
 Then open <http://127.0.0.1:8080>. The defaults are cedar's 10–30° database and its 21
-sample frames; for your own camera, pass a database built for its field of view (see the
-main README):
+sample frames; for your own camera, pass a database built for its field of view
+([how to build one](../../docs/solver.md#build-a-pattern-database)):
 
 ```sh
 cargo run --release -p finder -- --db my_camera.npz --samples ~/frames
@@ -55,8 +57,8 @@ The page is built for a phone at the telescope. Two ways to use one:
   `wsl --shutdown` and start it again. Windows may ask to allow the port through its
   firewall.
 - **The phone does everything (Android).** In [Termux](https://termux.dev), install Rust
-  and git (`pkg install rust git`), clone the repository, and run the same `cargo run`
-  command; the first build takes a while on a phone. Then open
+  and git (`pkg install rust git`), Node and `protoc`, clone the repository, and run the same
+  two commands; the first build takes a while on a phone. Then open
   <http://127.0.0.1:8080> in the phone's browser. The server needs about 160 MB of memory.
 
 The page asks once where you observe from, on Start: type the latitude and longitude and tap
@@ -2604,8 +2606,8 @@ resumed; keep its files and start a new one.
    time.
 6. Write down the time from the start to `tracking`, and GoTo's last error.
 7. At the focus check, write down the verdict, the focus reading and the focus
-   record; if the run pauses, tap **Refocus** on the page, turn the focuser, then
-   tap **Check, then photograph**.
+   record; if the run pauses, the page shows a star up close: turn the focuser,
+   then tap **Check, then photograph**.
 8. At centring, write down each try's offset and tolerance, how many tries it
    took, and whether the telescope stayed still between the first imaging
    solve and the first re-centre's Track off: a newly measured aim point more

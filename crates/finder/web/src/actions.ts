@@ -140,6 +140,7 @@ import { overField } from "./lastlook";
 import { finished, LEAST_S } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { plainly, toConsole } from "./position";
+import { inTheMiddle } from "./pushed";
 import { FULL_SIZE } from "./recording";
 import {
   beginFocus,
@@ -331,7 +332,6 @@ const CAMERA = new Set<string>([
   "camera",
   "camera.cool",
   "camera.stay",
-  "camera.warm",
   "frame.look",
   "frame.longer",
   "frame.spot",
@@ -655,7 +655,12 @@ async function still() {
 /** Go to the chosen target, and take hold of it on arrival. `off` is for once it has set out, and that can be seen. */
 async function setOut(order: Order, off?: () => void) {
   await endPlain("hand");
-  await order(() => postMotion("/api/goto"));
+  // To what it believes it is on the console sends it nowhere, though the arrows or a push have moved it off. It has to let
+  // go of that first, and goes there as it takes hold again.
+  const { track, target } = getNight().session ?? {};
+  const held = track?.state === "tracking" && track.push == null && track.target?.id === target?.id;
+  if (held && !inTheMiddle(getNight())) await order(() => postTrack(false));
+  else await order(() => postMotion("/api/goto"));
   try {
     // Asked for now, it waits its turn. The answer to this one is the first that says that it moves.
     await holdOn(order);
@@ -1847,7 +1852,6 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     setUi({ side: "flat" });
     visit("darks");
   },
-  "gear.open": () => visit("start"),
   retry: () => location.reload(),
 
   "focus.start": () => {
@@ -2086,7 +2090,6 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     const now = getNight().imaging?.status?.temp_c;
     if (now != null) await change(() => putImagingSettings({ cooler_on: true, set_temp_c: Math.round(now) }), imaging);
   },
-  "camera.warm": async () => void (await change(() => putImagingSettings({ cooler_on: false }), imaging)),
 
   "optics.changed": changedOptics,
   "finder.auto": async () => {

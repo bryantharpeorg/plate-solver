@@ -67,11 +67,13 @@ leaves the mount moving.
 
 ## The mount
 
-With a camera, **Go there first** on a target's page moves the telescope without a photograph.
+With a camera, the page would have you focus it first. **Choose** at the top leads to the targets
+all the same, and **Go there first** on a target's page moves the telescope without a photograph.
 With an eyepiece, the wide button does: **Go to M42**.
 
-7. **Stop, first.** Choose a bright target that is well up, and send the telescope there. While
-   it moves, press the red **Stop**. It must stop at once. Then **Carry on to M42**.
+7. **Stop, first.** Choose a bright target that is well up and near where the telescope points, and
+   send the telescope there. While it moves, press the red **Stop**. It must stop at once. Then
+   **Carry on to M42**.
 8. **Sharpen GoTo.** Clear the space around the telescope, then: the dots, **Mount**, **Sharpen
    GoTo**, **Swing**. The telescope turns at least 90° in azimuth and matches the stars again.
    After that, the same row says how much the base leans.
@@ -129,7 +131,7 @@ each step: [Field checklist: the first imaging run](../../crates/finder/README.m
 | "Can't reach the telescope's computer" | The scope node is down or unreachable, or its code is wrong | Check `journalctl -u scope-node`. To type the address and the code again: the dots, **Telescope computer**, **Its address or code has changed**. |
 | "Can't reach the telescope" | The phone has lost the console | Check the phone's Wi-Fi. What was going on goes on without the phone. |
 | "No match with the stars yet", and it stays | The finder camera is out of focus or covered, its exposure is too short, or its lens doesn't fit the star database | **Focus the finder**, then try a longer exposure (step 5). If its page behind the dots says that its list of stars is, or may be, for another lens, [make a database for your finder](console.md#a-pattern-database-for-your-finder). |
-| "It stopped by itself" during a move | The link dropped for a second, and the watchdog stopped the mount | Improve the Wi-Fi. The stop is by design. |
+| "It stopped by itself" during a move, and below it that the telescope's computer lost touch | The link dropped for a second, and the watchdog stopped the mount | Improve the Wi-Fi. The stop is by design. |
 | "It may still be moving" after **Stop** | The mount didn't confirm it | Press **Stop** again. If it keeps moving, switch off the mount's power. |
 | The telescope doesn't start to move | A guard: Sun, altitude, cable wind, or it hasn't matched the stars yet | The line that comes up names the reason. |
 | "No mount answers" | The mount got its USB cable before its power | Give it its 12 V, then plug in the USB cable again. |

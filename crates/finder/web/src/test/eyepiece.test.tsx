@@ -372,6 +372,23 @@ describe("looking through a telescope that merely stands there", () => {
     expect(at.told[0]).toBe('PUT /api/session {"target":"M42"}');
   });
 
+  it("goes back to what the arrows have moved it off, where the console believes that it is there", async () => {
+    const at = await open(
+      night("there", (n) => {
+        lined(n);
+        const { ra_deg, dec_deg } = (n.session.track as Body).target as { ra_deg: number; dec_deg: number };
+        Object.assign(n.session.pointing as Body, { ra_deg, dec_deg: dec_deg + 0.5 });
+      }),
+    );
+    expect(headline()).toBe("Orion Nebula M42");
+    await tap("Next target");
+    await tap(/^Orion Nebula/);
+    await tap("Go to M42");
+    // Told to go to what it follows, it would stay where it is.
+    const again = ['POST /api/track {"on":false}', 'POST /api/track {"on":true}'];
+    await waitFor(() => expect(at.told).toEqual(['PUT /api/session {"target":"M42"}', ...again]));
+  });
+
   it("holds a spot without taking the little that it gives then for somebody's hand", async () => {
     const at = await open(night("halted", lined));
     await tap("Look");

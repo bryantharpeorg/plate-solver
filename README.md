@@ -16,15 +16,16 @@ hint, as fast as the frames arrive. Everything else follows from that. The syste
   field's rotation, and imaging runs that go from a chosen target to a saved stack by
   themselves.
 
-You use it from a web page on a phone or laptop, or an AI assistant uses it over MCP.
+You use it from a web page on a phone or laptop, or an AI assistant uses it
+[over MCP](#use-it-with-an-ai-assistant).
 
 <p align="center">
   <img src="docs/images/m42-2026-12.jpg" alt="The Orion Nebula, M42: pink and grey nebulosity around the Trapezium stars, with dark dust lanes" width="92%">
 </p>
 
-*The Orion Nebula from a driveway in town, 15 and 19 December 2026: 1,040 five-second subs for
-colour and 366 subs of 12.5 s through a narrowband filter, 2 h 43 min in all. The console took,
-solved and saved the subs. The picture was finished afterwards in Siril and GraXpert.*
+*The Orion Nebula from a driveway in town, 15 and 19 December 2026: 1,040 five-second photos
+(subs) for colour and 366 of 12.5 s through a narrowband filter, 2 h 43 min in all. The console
+took, solved and saved the subs. The picture was finished afterwards in Siril and GraXpert.*
 
 <p align="center">
   <img src="docs/images/page-tonights-list-laptop.png" alt="The page on a laptop in its light colours, with a night planned: M42, the Heart Nebula and M81, each with its hours, beside the star chart of M42 and a graph of how high each stands through the night" width="68%">

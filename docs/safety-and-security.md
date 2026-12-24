@@ -46,7 +46,7 @@ lives inside the node, so it goes with it. A GoTo leg already sent runs to its e
 move carries on. So:
 
 - Keep the mount's power switch within reach. It is the final backstop.
-- Test Stop on a slowly moving axis before the first real slew of a night.
+- Test Stop on a short move, before the first long one of a night.
 - Before you update the node, press **Stop** anyway, and check that its last line says the
   mount confirmed the stop.
 

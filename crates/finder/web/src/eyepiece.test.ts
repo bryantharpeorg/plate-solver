@@ -62,6 +62,25 @@ describe("what is said at the eyepiece", () => {
     expect(all(lookView(f)).slice(1, 3)).toEqual(["In Orion, 38° up in the southeast.", "Choose a target"]);
   });
 
+  it("when it was pushed while the console measures the mount's slack, and minds no push", () => {
+    /** How far it is, in arcseconds, from the place it is told to hold, by the console's own count. */
+    const strays = (f: Facts, distance_arcsec: number) =>
+      track(f, { readout: { ...f.session!.track!.readout, distance_arcsec } });
+    const f = facts("there", (f) => strays(f, 5400));
+    moved(f, 1.6);
+    expect(all(lookView(f))).toEqual(["Moved off M42", "It's 1.6° away.", "Back to M42", "Next target"]);
+    // It takes no step until it is back.
+    expect(steerable(f)).toBe(false);
+    // Sent there with the arrows it holds that place, and whoever did that knows.
+    strays(f, 8);
+    expect(lookView(f).title).toBe("Great Orion Nebula");
+    expect(steerable(f)).toBe(true);
+    // The count is of the last minute, and it may be back by now.
+    strays(f, 1200);
+    moved(f, -1.6);
+    expect(lookView(f).title).toBe("Great Orion Nebula");
+  });
+
   it("when it has let go, for as long as it still points about there", () => {
     const f = facts("halted");
     expect(all(lookView(f))).toEqual([

@@ -530,6 +530,20 @@ describe("what the viewfinder says", () => {
     expect(said(bare)).toEqual(["Holding where you left it", null, "Photograph this spot", NEW]);
   });
 
+  it("pushed off it while the console measures the mount's slack, and minds no push", () => {
+    const strays = (f: Facts) => {
+      track({ readout: { distance_arcsec: 4000 } })(f);
+      f.session!.pointing!.dec_deg += 1.1;
+    };
+    expect(said(ready(strays))).toEqual(["Moved off M42", "It's 1.1° away.", "Back to M42", NEW]);
+    // To a bare spot there is no way back.
+    const spot = ready((f) => {
+      here(f);
+      strays(f);
+    });
+    expect(said(spot)[0]).toBe("On this spot");
+  });
+
   it("photographs a bare spot where the camera sees it, and where the finder has it before there is a photo", () => {
     const north = (v: Viewed) => Math.round((spotOf(v)!.dec_deg - M42.dec_deg) * 60);
     const since = (seconds: number, f: Facts) => {
