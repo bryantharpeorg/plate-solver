@@ -20,6 +20,8 @@ and offers one button for it.
 | `gear.ts`                     | The telescope's parts: how each of them is, what to do about it with your hands, and what was set by hand elsewhere.                                                     |
 | `trouble.ts`                  | The one line that comes up by itself when something goes wrong, and that somebody has heard it.                                                                          |
 | `several.ts`, `plan.ts`       | A night of several targets, and what each one gets of it.                                                                                                                |
+| `during.ts`, `done.ts`        | What is said of a photograph while it grows, with what is wrong with its photos, and once it is over.                                                                    |
+| `got.ts`                      | What each target of a night's list has got, and what happened on the way.                                                                                                |
 | `mosaic.ts`, `finished.ts`    | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
 | `each.ts`                     | How each photo is taken: which lengths suit it, what is said of one that doesn't, and how those of the last photograph were taken.                                       |
 | `bare.ts`, `alone.ts`         | What is no photograph to the console: a few minutes from where it stands, and one that puts the telescope away at its end. The page gives both the shape of one.         |
@@ -53,6 +55,13 @@ and open `/new.html`.
 - Red light means only red, and nothing brighter than `#e00000`. A photograph has to be
   readable in it too, and shows its colours while a finger rests on **Hold for colour**.
 - It is made for a phone held in one hand, down to 320 pixels wide, then for a laptop.
+
+## A night's list
+
+The console keeps one list, for every phone and for the chat, and nothing about it changes while
+it is on. So **Change** and **Focus** hold it up: the photograph that is on ends with its picture
+saved, the telescope stays where it is, and what is missing goes back on the list. **Carry on with
+the night** goes on from there, after focusing by itself.
 
 ## What it does not have yet
 

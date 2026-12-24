@@ -13,40 +13,41 @@ import {
   listed,
   putAway,
   relist,
-  restAtEnd,
   startNight,
   takeOff,
   useDoing,
 } from "../actions";
 import { getNight, type Night } from "../console";
 import { asFramed, plainly } from "../framing";
-import { focused } from "../guide";
+import { CARRY_ON, focused, unbegun } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
-import { MOST_PANELS } from "../mosaic";
+import { LEAST_S, leastEach, MOST_PANELS, MOST_S } from "../mosaic";
 import { Portrait, Thumb } from "../parts/Chart";
 import { yours } from "../parts/Closer";
 import { stretch } from "../parts/hill";
 import { Panels } from "../parts/Panels";
-import { Pick, Step } from "../parts/Pick";
+import { Step } from "../parts/Pick";
+import { Rest } from "../parts/Rest";
 import { skyline, SkylineMarks, type Piece } from "../parts/skyline";
 import { EachPhoto } from "../parts/Lengths";
 import { visit } from "../place";
 import {
   asking,
+  BEGIN,
   between,
+  comesTo,
   expected,
-  lasting,
   loss,
   needOf,
   nightView,
-  panelsOf,
   places,
   share,
   stepped,
   sunk,
   targetOf,
+  tonights,
   tooLate,
   unfinished,
   type Turn,
@@ -55,7 +56,7 @@ import {
 } from "../several";
 import { tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
-import { capital, count, span } from "../words";
+import { capital, count, minutes, span } from "../words";
 import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
 import { squareOf } from "./Mosaic";
 
@@ -77,7 +78,7 @@ export function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typ
 
 /** Tonight's list, shared out. `turns` is how the page would do that, and `shown` how the night will go. */
 export function sharedOut(n: Night, ui: Ui, at: NonNullable<ReturnType<typeof terms>>) {
-  const plan = n.plan?.state === "ready" || unfinished(n.plan) ? n.plan : null;
+  const plan = n.plan?.state === "ready" || unfinished(n.plan, n.now) ? n.plan : null;
   const sunset = n.now < at.night!.set ? at.night!.set : null;
   const from = sunset ?? n.now;
   const goesOn = leftOver(n);
@@ -115,8 +116,12 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const disk = need != null ? { ...plan!.disk, need_bytes: need } : plan?.disk;
   const low = sunk(wants, from);
   const late = sunset == null && tooLate(from, at.night.dawn);
-  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low });
-  const start = () => guarded("Start the night", () => void startNight(items));
+  // Stopped to be changed, or by a hand on the tube, it is still the same night.
+  const on = (n.plan?.state === "ended" && tonights(n.plan, n.now) && !unbegun(n.plan)) || n.now < (ui.held ?? 0);
+  const begin = on ? CARRY_ON : BEGIN;
+  const sunrise = at.night.rise;
+  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low, sunrise, begin });
+  const start = () => guarded(begin, () => void startNight(items));
   const photo = picked.grid == null ? yours(picked.id, n.now) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
   const small = view.more.map(({ deed, label }) => ({
@@ -258,7 +263,7 @@ function Slot({
         <i>{named ? name : ""}</i>
         <span className="when">
           {t.start != null
-            ? `${between(t.start, t.end!)}, ${t.grid != null ? panelsOf(t) : lasting(t)}`
+            ? `${between(t.start, t.end!)}, ${comesTo(t)}`
             : low
               ? "Too low tonight"
               : "No time left for it"}
@@ -272,6 +277,19 @@ function Slot({
             more={`More time for ${plainly(t.id)}`}
             onLess={less === undefined ? null : () => give(t.id, less, n)}
             onMore={more === undefined ? null : () => give(t.id, more, n)}
+            // Asked for by the number of its photos, it has no minutes to change.
+            typed={
+              t.subs == null
+                ? {
+                    what: `Minutes for ${t.grid != null ? `each panel of ${target}` : t.id}`,
+                    value: Math.round((t.each ?? t.asked ?? t.seconds) / 60),
+                    least: Math.ceil((t.grid != null ? leastEach(t.grid) : LEAST_S) / 60),
+                    most: MOST_S / 60,
+                    read: minutes,
+                    onSet: (all) => give(t.id, all * 60, n),
+                  }
+                : null
+            }
           />
           <button className="quiet" onClick={() => takeOff((w) => w.id === t.id)}>
             Remove
@@ -283,26 +301,6 @@ function Slot({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-/** Where the telescope is left in the morning. */
-function Rest({ away, off }: { away: boolean; off: boolean }) {
-  const { busy } = useDoing();
-  return (
-    <div className="setting">
-      At the end
-      <Pick
-        label="At the end"
-        of={[
-          ["away", "Put it away"],
-          ["stay", "Leave it"],
-        ]}
-        now={away ? "away" : "stay"}
-        off={off || busy != null}
-        onPick={(v) => void restAtEnd(v === "away")}
-      />
     </div>
   );
 }

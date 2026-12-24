@@ -62,8 +62,13 @@ export interface Ui {
    * that night was over: of any other it says nothing.
    */
   away: { after: number; on: boolean } | null;
-  /** While a mosaic is photographed: all of its panels fill the window, and the picture of this one is the small one. */
-  panels: boolean;
+  /**
+   * The mosaic on tonight's list whose panels fill the window, with the picture of what is on in the corner, and the
+   * photograph during which somebody wanted to see them.
+   */
+  panels: { of: string; run: string | null } | null;
+  /** The night whose list was stopped to be changed, by when it ends. It goes on after that. */
+  held: number | null;
   /** Which ending has been looked at. The next one is news again. */
   seen: string | null;
   /** Darks or flats, whichever is on show there, or null before anybody has looked. */
@@ -128,7 +133,8 @@ let ui: Ui = {
   several: null,
   mosaic: null,
   away: kept("away", null),
-  panels: false,
+  panels: null,
+  held: null,
   seen: null,
   side: null,
   sideSeen: kept("sideSeen", null),

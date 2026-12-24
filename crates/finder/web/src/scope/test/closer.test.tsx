@@ -892,8 +892,19 @@ describe("what a list is done with", () => {
     expect(words()).toMatch(/^Orion Nebula, M42\. 12 photos/);
   });
 
+  it("opens from the window as well, while the telescope is on its way to the next one", async () => {
+    shelf();
+    const { next } = await open(ended(100), { plan: list(item("M42", { saved_runs: [M42] }), on) });
+    await next(onToM45("slewing"));
+    await waitFor(() => expect(caption()).toBe("Orion Nebula, M42, just finished. Tap to look closer."));
+    expect(headline()).toBe("Moving to M45");
+    await tap("Look closer");
+    await waitFor(() => expect(picture()).toBe("blob:100"));
+    expect(words()).toMatch(/^Orion Nebula, M42, from earlier tonight\. 100 photos/);
+  });
+
   it("has no picture of a mosaic, only of its panels", async () => {
-    const { tonightsRows } = await import("../several");
+    const { tonightsRows } = await import("../got");
     const request = { target: "M42", keep_subs: true, mosaic: { columns: 2, rows: 1 } };
     const mosaics = [{ name: "M42", columns: 2, rows: 1, step_arcmin: 19, panels: [1, 2], request }];
     const panel = (number: number) =>

@@ -278,7 +278,7 @@ describe("a list of one", () => {
     end("done", true);
     await look();
     await waitFor(() => expect(headline()).toBe("M42 is done"));
-    expect(line()).toBe("40 photos stacked and saved. It has put itself away and the cooler is off.");
+    expect(line()).toBe("40 photos. It has put itself away and the cooler is off.");
     await tap("Next target");
     await waitFor(() => expect(button("Pick several")).toBeTruthy());
   });

@@ -268,13 +268,7 @@ export function plainEnd({ target, subs, ended }: ImagingRun): Pick<View, "title
     case "let go":
       return { title: `${capital(name)} ended`, line: `The telescope stopped following. ${kept}`, tone: "plain" };
     case "elsewhere":
-      return got > 0
-        ? {
-            title: `${count(got, "photo")} of ${name}`,
-            line: ended.saved ? "Stacked and saved." : kept,
-            tone: "plain",
-          }
-        : { title: `${capital(name)} was ended`, line: kept, tone: "plain" };
+      return got > 0 && ended.saved ? null : { title: `${capital(name)} was ended`, line: kept, tone: "plain" };
   }
   return null;
 }

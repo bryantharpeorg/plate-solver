@@ -42,7 +42,7 @@ import { begin, getPlace, hasBegun, usePlace, visit, type Place } from "./place"
 import { recordingNews } from "./recording";
 import { few } from "./several";
 import { alignSlots } from "./stages/Align";
-import { chooseSlots } from "./stages/Choose";
+import { chooseSlots, listFirst, onward } from "./stages/Choose";
 import { darksSlots } from "./stages/Darks";
 import { focusSlots } from "./stages/Focus";
 import { lookSlots } from "./stages/Look";
@@ -222,7 +222,8 @@ function strip(n: Night, stage: Stage, place: Place, ui: Ui, title: string, loud
   const beside = elsewhere(n, stage, ui);
   if (beside != null) return { words: beside.words, onTap: go(beside.to) };
   // A list made for tonight, by this phone or in the chat, is one tap away until it is started.
-  const waiting = stage === "choose" && place.target == null && camera(n) ? listed(n).map((w) => w.id) : [];
+  const second = stage === "choose" && place.target == null && camera(n) && !listFirst(n, ui);
+  const waiting = second ? listed(n).map((w) => w.id) : [];
   if (waiting.length > 0) return { words: `Tonight: ${few(waiting)}`, onTap: go("night"), list: true };
   const ended = recordingEnded(n, ui);
   if (ended != null) return { words: ended.words, onTap: () => open("recording") };
@@ -352,6 +353,8 @@ export function Scope() {
     n.imaging?.run?.state,
     n.imaging?.calibration?.set?.state,
   ]);
+  // What was tapped to put it on the list is not what somebody wants to go to.
+  useEffect(() => (stage === "add" ? () => setUi({ picked: null }) : undefined), [stage]);
   // Tonight's list may have been changed in the chat since it was last asked for.
   const list = stage === "add" || stage === "night" || stage === "mosaic" ? stage : null;
   useEffect(() => {
@@ -367,6 +370,7 @@ export function Scope() {
   const away = useStill(strip(n, stage, place, ui, slots.view.title, loud));
   // The way to tonight's list stands there too. While something else has that place it is found among the others.
   if (stage === "choose" && away != null && !away.list) slots = slotsFor(stage, n, ui, place, true, doing);
+  if (slots.onMain == null) slots = { ...slots, view: onward(n, slots.view) };
   // What the finder camera sees is part of its page.
   if (lying(n, ui.over).at(-1) === "finder")
     slots = {

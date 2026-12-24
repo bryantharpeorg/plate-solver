@@ -20,7 +20,9 @@ import { grown, noted, ownRun, withPlain, type Bare } from "./bare";
 import { chilled, paced } from "./darks";
 import { asAsked, lastSeen } from "./each";
 import { recalled } from "./finished";
-import { drifting, gearUp } from "./gear";
+import { whosePicture, witnessed } from "./done";
+import { seen, waits } from "./during";
+import { drifting, gearUp, keptCold } from "./gear";
 import {
   atWork,
   camera,
@@ -35,7 +37,7 @@ import {
   taking,
   type Facts,
 } from "./guide";
-import { getPlace, remember, remembered } from "./place";
+import { getPlace, remember, remembered, store, stored } from "./place";
 import { filled } from "./recording";
 import { byConsole, byPicture, matches, measured, settling, unfit, UNTURNED, type Turned } from "./soft";
 import { getUi, setUi } from "./ui";
@@ -100,6 +102,10 @@ let night: Night = {
   trip: null,
   asItWas: remembered("finder.focus"),
   optics: remembered("finder.optics"),
+  closed: remembered("finder.closed"),
+  resume: remembered("finder.resume"),
+  again: remembered("finder.again"),
+  cooled: stored("finder.cooled"),
 };
 
 const watchers = new Set<() => void>();
@@ -132,6 +138,25 @@ export function keepFocus() {
 export function noteOptics() {
   setNight({ optics: night.now });
   remember("finder.optics", night.now);
+}
+
+/** Somebody is done for tonight: nothing is followed any more, and the camera may get warm. */
+export function noteClosed() {
+  setNight({ closed: night.now });
+  remember("finder.closed", night.now);
+}
+
+/** The list that has just ended goes on once the camera is focused. */
+export function noteResume(ended: number) {
+  setNight({ resume: ended });
+  remember("finder.resume", ended);
+}
+
+/** The cooler was switched on again here for what is about to be photographed, or somebody has switched it off. */
+export function noteCooler(on: boolean) {
+  setNight(on ? { again: night.now } : { cooled: null });
+  if (on) remember("finder.again", night.now);
+  else store("finder.cooled", null);
 }
 
 /** What the console says of its night plan. None is an answer too. */
@@ -223,16 +248,23 @@ const QUESTIONS: Question[] = [
       const { state, pause_ends_at: pause } = imaging.run ?? {};
       const same = state === "focus_pause" && (pause == null || pause === night.answered);
       star = photoByPhoto(star, imaging.focus?.aid);
+      // Until the console has said what time it is, `now` is by this phone's own clock.
+      const cooled = night.session != null ? keptCold(night.cooled, imaging, night.now) : night.cooled;
+      if (cooled !== night.cooled) store("finder.cooled", cooled);
       return {
         imaging,
         carriedOn: night.carriedOn === true && same,
         widths: star.widths,
-        // Until the console has said what time it is, `now` is by this phone's own clock.
+        recent: seen(night.recent, imaging.stack),
+        whose: whosePicture(night.whose, { ...night, imaging }),
+        cooled,
         ...(night.session != null && {
           pace: paced(night.pace, imaging.calibration?.set, night.now),
           chilling: chilled(night.chilling, imaging, night.now),
           drift: drifting(night.drift, imaging, night.now),
           grown: grown(night.grown, imaging, night.now),
+          waits: waits(night.waits, imaging.run, night.now),
+          witness: witnessed(night.witness, { ...night, imaging }),
         }),
       };
     },

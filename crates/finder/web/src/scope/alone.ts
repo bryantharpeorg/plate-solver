@@ -4,6 +4,7 @@
 // shape of one for the rest of the page, here and nowhere else, and is never called a list. Pure, like the guide.
 import { planActive, type ImagingRun, type ImagingView, type PlanItem, type PlanView } from "../api";
 import { ownRun } from "./bare";
+import { cap } from "./done";
 import { exactly } from "./framing";
 import { warm } from "./gear";
 import { holding, LONGEST_S, LOOK_AT, moving, NIGHT_S, runName, type Act, type Facts, type View } from "./guide";
@@ -257,7 +258,7 @@ export function aloneEnd(f: Facts, run: ImagingRun): Pick<View, "title" | "line"
   return null;
 }
 
-/** Where it has left the telescope. Nothing is said where somebody has ended it there and has it stay. */
+/** Where it has left the telescope, as far as that is another place than any photograph leaves it at. */
 export function leftAt(f: Facts): { line?: string; failed: boolean } {
   const { alone: plan } = f;
   if (plan?.ended == null) return { failed: false };
@@ -266,13 +267,8 @@ export function leftAt(f: Facts): { line?: string; failed: boolean } {
   // Where something else has to be said there is only room for the first half of it.
   const cooler = off && (reason === "done" || reason === "night_end");
   if (rested) return { line: `It has put itself away${cooler ? " and the cooler is off" : ""}.`, failed: false };
-  const failed = plan.alerts?.some((a) => a.kind === "rest_failed");
-  const byHand = /stopped$|^pushed_away$/.test(reason);
-  // Sunlight in an open tube burns.
-  const cap =
-    f.now > (plan.night?.sunrise ?? Infinity)
-      ? "If the tube is still open, cap it now."
-      : "Cap the tube before sunrise.";
-  if (failed || (!byHand && !holding(f))) return { line: join(failed && "It couldn't put itself away.", cap), failed };
-  return { line: off && !holding(f) ? "The cooler is off." : undefined, failed };
+  const failed = plan.alerts?.some((a) => a.kind === "rest_failed") === true;
+  if (holding(f) && !failed) return { failed };
+  const first = failed ? "It couldn't put itself away." : off && "The cooler is off.";
+  return { line: join(first, cap(plan.night?.sunrise, f.now)), failed };
 }

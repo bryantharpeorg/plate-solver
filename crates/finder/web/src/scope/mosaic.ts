@@ -222,8 +222,9 @@ export function gridOf({
  * Whether a panel is finished. Its time goes by under cloud too, and then the console has done with it and there is
  * no picture: that one is still to be taken.
  */
-export const finished = ({ done, saved_runs }: Pick<PlanItem, "done" | "saved_runs">) =>
-  done && (saved_runs?.length ?? 0) > 0;
+export const finished = (item: Pick<PlanItem, "done" | "saved_runs">) => item.done && pictured(item);
+/** There is a picture of it, of all of its time or of some. */
+export const pictured = ({ saved_runs }: Pick<PlanItem, "saved_runs">) => (saved_runs?.length ?? 0) > 0;
 
 /** One panel of a mosaic the console has begun, and how far it has got. */
 export interface Panel {

@@ -991,6 +991,22 @@ figure {
 .night .door {
   grid-template-columns: 9px minmax(0, 1fr) auto 18px;
 }
+/* What happened on the way, small and under the names. */
+.gear .was {
+  min-height: 26px;
+  padding-left: 21px;
+  border-bottom: 0;
+  font-size: var(--note);
+  color: var(--ink-2);
+}
+.was > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.night .setting {
+  flex: 1;
+  min-height: 44px;
+}
 /* A setting: what it is, what it is set to, and a tap to change it. */
 .rows button {
   width: 100%;
@@ -2193,6 +2209,18 @@ input.exact {
   }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(170px, calc(100dvh - 320px), 74dvh);
+  }
+}
+/* On a narrow phone, what is said over a night's list runs to a third line. */
+@media (min-width: 340px) and (max-width: 379px) and (orientation: portrait) {
+  .app:not([data-sheet]):has(.gear.night) {
+    --window: clamp(170px, calc(100dvh - 412px), 58dvh);
+  }
+  .app[data-sheet="rows"]:has(.gear.night) {
+    --window: clamp(216px, calc(100dvh - 332px), 70dvh);
+  }
+  .app[data-sheet="pair"]:has(.gear.night) {
+    --window: clamp(196px, calc(100dvh - 360px), 66dvh);
   }
 }
 /* A phone set to show everything larger is a narrow phone: here too the picture gives way first. */

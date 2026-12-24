@@ -2,7 +2,7 @@
 // proposes how to share the night out, so that nobody has to do sums in the dark. Pure, like the guide.
 import type { ImagingCameraInfo, ImagingSettings, PlanItem, PlanRequestItem, PlanView } from "../api";
 import { itself, plainly } from "./framing";
-import type { Act, Part, View } from "./guide";
+import type { Act, View } from "./guide";
 import {
   asked as asMosaic,
   doneIn,
@@ -21,12 +21,12 @@ import {
   numbers,
   panels,
   parts,
+  pictured,
   placeOf,
-  tally,
   type Grid,
   type Had,
 } from "./mosaic";
-import { capital, clock, count, sentence, span } from "./words";
+import { capital, clock, count, sentence, span, whenKept } from "./words";
 
 /** What one press adds to a target's time, and the least a target gets. */
 export const STEP_S = 1800;
@@ -79,7 +79,7 @@ export interface Turn extends Omit<Want, "own" | "from" | "until"> {
 }
 
 /** It was asked for longer than it is up, so it goes on for as long as it is. */
-const cut = (t: Turn) => t.start != null && t.asked != null && t.seconds < t.asked - 60;
+export const cut = (t: Turn) => t.start != null && t.asked != null && t.seconds < t.asked - 60;
 
 /** What each panel gets of the time a mosaic is given, unless someone has said. */
 const eachOf = (w: Want & { grid: Grid }, given: number) => w.own ?? eachIn(w.grid, given);
@@ -261,7 +261,7 @@ function idOf(plan: PlanView, name: string): string {
 }
 
 /** What is on the console's list, the way people count it: a mosaic is one, however many panels it has. */
-function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
+export function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
   // Of what was asked for by its number of photos the console says how long it will take, but not once the night is
   // over. How long they took so far is as good, and with none so far it gets its share like the others.
   const photos = sum(plan.items, "stacked_subs");
@@ -291,22 +291,41 @@ function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
   });
 }
 
-/** A mosaic that is not finished stays on the list, for as many nights as it takes. */
-export const unfinished = (plan: PlanView | null | undefined): plan is PlanView =>
-  plan?.state === "ended" && plan.items.some((i) => i.panel != null && !finished(i));
+/** It is still the night that this list was for: until dawn, or where nobody knows when that is for half a day. */
+export const tonights = (plan: PlanView, now: number) => now < (plan.night?.end ?? (plan.ended?.at ?? 0) + 43_200);
 
-/** What is still to do on the console's list: all of it before it has begun, and later what a night did not get to. */
+/** Every one of them has had its turn, or none can be photographed any more that night. */
+export const ranOut = ({ ended }: Pick<PlanView, "ended">) => /^(done|night_end)$/.test(ended?.reason ?? "");
+
+/**
+ * A list that has ended and is still offered. The same night that is one with anything missing that can still be had: a
+ * list that ran out has nothing left that is up, but a target whose time went by without a picture may be. A mosaic that
+ * is not finished stays on it for as many nights as it takes.
+ */
+const offered = (plan: PlanView, now: number): boolean =>
+  plan.state === "ended" &&
+  plan.items.some((i) =>
+    i.panel != null ? !finished(i) : tonights(plan, now) && (i.done ? !pictured(i) : !ranOut(plan)),
+  );
+export const unfinished = (plan: PlanView | null | undefined, now: number): plan is PlanView =>
+  plan != null && offered(plan, now);
+
+/**
+ * What is still to do on the console's list: all of it before it has begun, and later what a night did not get to. What
+ * there is a picture of counts. Under cloud the time goes by as well, and the console takes that for done.
+ */
 function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
   if (plan.state !== "ended") return wholes(plan);
   return wholes(plan).flatMap(({ want, items }) => {
     const { grid, own, subs } = want;
     if (grid == null) {
-      const { done, stacked_s, stacked_subs } = plan.items[items[0]!]!;
-      if (done) return [];
+      const item = plan.items[items[0]!]!;
+      if (finished(item)) return [];
+      if (!pictured(item)) return [{ want, items }];
       const rest: Wanted = {
         ...want,
-        ...(own != null && { own: Math.max(LEAST_S, own - stacked_s) }),
-        ...(subs != null && { subs: Math.max(1, subs - stacked_subs) }),
+        ...(own != null && { own: Math.max(LEAST_S, own - item.stacked_s) }),
+        ...(subs != null && { subs: Math.max(1, subs - item.stacked_subs) }),
       };
       return [{ want: rest, items }];
     }
@@ -315,8 +334,7 @@ function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
     const done = items.filter((i) => !left.includes(i)).map((i) => plan.items[i]!.panel!.number);
     const less = { ...grid.less, ...Object.fromEntries(done.map((i) => [i, "done" as const])) };
     const all = [...(grid.finished ?? []), ...done];
-    // What there is a picture of counts. Under cloud the time goes by as well.
-    const begun = left.map((i) => plan.items[i]!).filter((i) => !i.done && (i.saved_runs?.length ?? 0) > 0);
+    const begun = left.map((i) => plan.items[i]!).filter((i) => !i.done && pictured(i));
     const rest: Wanted = {
       ...want,
       grid: { ...grid, less, ...(all.length > 0 && { finished: all }) },
@@ -329,8 +347,33 @@ function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
 /** A list the console has, as one that can be changed here. */
 export const listOf = (plan: PlanView): Wanted[] => toDo(plan).map(({ want }) => want);
 
+/** Names in a row, and how many more there are: "M42, M81 and IC 1805", "M42, M81 and 3 more". */
+function named(names: string[], most = 3): string {
+  const all = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names;
+  return [all.slice(0, -1).join(", "), all.at(-1)].filter(Boolean).join(" and ");
+}
+
+/** What a list that is over is called on another night: after two cloudy ones it isn't last night's any more. */
+function nameFor(at: number, now: number): string {
+  const when = whenKept(at, now);
+  if (/night$/.test(when)) return "Last night's list";
+  return /\d/.test(when) ? `The list of ${when}` : `${when}'s list`;
+}
+
+/**
+ * The console's list of another night, to be done again: what isn't finished for what is missing, what is finished for
+ * the same again. None while it is still tonight's, or on offer by itself for what it has not finished.
+ */
+export function lastList(plan: PlanView | null | undefined, now: number) {
+  if (plan?.state !== "ended" || plan.ended == null || plan.items.length === 0) return null;
+  if (tonights(plan, now) || offered(plan, now)) return null;
+  const left = new Map(toDo(plan).map(({ want }) => [want.id, want]));
+  const list = wholes(plan).map(({ want }) => left.get(want.id) ?? want);
+  return { name: nameFor(plan.ended.at, now), of: named(list.map((w) => w.id)), list };
+}
+
 /** The runs of these items that are still to come, as one: from the first to the last. */
-function spanOf(plan: PlanView, items: number[]): { start: number; end: number } | undefined {
+export function spanOf(plan: PlanView, items: number[]): { start: number; end: number } | undefined {
   const runs = plan.expected.filter((r) => items.includes(r.item));
   if (runs.length === 0) return undefined;
   return { start: Math.min(...runs.map((r) => r.start)), end: Math.max(...runs.map((r) => r.end)) };
@@ -376,6 +419,10 @@ export function between(from: number, to: number): string {
 
 /** How long one gets, for its row. */
 export const lasting = (t: Turn) => span(Math.round(t.seconds / 60) * 60);
+
+/** What it comes to: how long, or that it is not what was asked for. Of a mosaic, how many panels there is time for. */
+export const comesTo = (t: Turn): string =>
+  t.grid != null ? panelsOf(t) : cut(t) ? `not ${span(Math.round(t.asked! / 60) * 60)}` : lasting(t);
 
 /** How many of a mosaic's panels there are to photograph, and how many of those there is time for. */
 export function panelsOf(t: Pick<Turn, "grid" | "fit">): string {
@@ -448,6 +495,8 @@ export function addView(ids: string[]): View {
   };
 }
 
+export const BEGIN = "Start the night";
+
 /** What the night's own page says above its list. */
 export function nightView(
   turns: Turn[],
@@ -459,6 +508,8 @@ export function nightView(
     sharp = true,
     late = false,
     low = [],
+    sunrise = null,
+    begin = BEGIN,
   }: {
     /** The telescope puts itself away at the end. */
     away: boolean;
@@ -473,6 +524,9 @@ export function nightView(
     late?: boolean;
     /** Those that are too low for the rest of the night. */
     low?: string[];
+    sunrise?: number | null;
+    /** What the button says: of a night that was under way already, that it goes on. */
+    begin?: string;
   },
 ): View {
   const several = turns.length > 1;
@@ -497,8 +551,8 @@ export function nightView(
       more: [],
     };
   const ready = sunset == null && end > 0;
-  const start: Act = { deed: "go.choose", label: "Start the night" };
-  const anyway: Act = { ...start, label: "Start anyway" };
+  const start: Act = { deed: "go.choose", label: begin };
+  const anyway: Act = { ...start, label: begin === BEGIN ? "Start anyway" : "Carry on anyway" };
   const { need_bytes: need, free_bytes: free } = disk ?? {};
   if (need != null && free != null && need > free) {
     const [takes, has] = [need, free].map((bytes) => `${Math.round(bytes / 1e9)}\u00a0GB`);
@@ -557,65 +611,8 @@ export function nightView(
   return say(
     away
       ? `${then} the telescope puts itself away.`
-      : `${then} it stays where it points, so cap the tube before sunrise.`,
+      : `${then} it stays where it points, so cap the tube before sunrise${sunrise != null ? `, ${clock(sunrise)}` : ""}.`,
   );
 }
 
-/** One of a night's targets, and the runs that each left a picture of it. */
-type Got = Part & { runs?: string[] };
-
-/** A night plan at work, or over: what each of its targets has got, which one is on, and when the others come. */
-export function tonightsRows(plan: PlanView): Got[] {
-  const over = plan.state === "ended";
-  const rows = wholes(plan).map(({ want, items }) => {
-    const all = items.map((i) => plan.items[i]!);
-    const run = over ? undefined : spanOf(plan, items);
-    const on = !over && plan.current != null && items.includes(plan.current.item);
-    const { panel, done: ready } = all[0]!;
-    const { done, all: of } = panel != null ? tally(plan, panel.mosaic) : { done: Number(ready), all: 1 };
-    const [seconds, photos] = [sum(all, "stacked_s"), sum(all, "stacked_subs")];
-    // What the panels got that an earlier list had is not in this one, and their time alone would say too little.
-    const part = want.grid?.finished != null;
-    const time = part ? null : seconds >= 60 ? span(seconds) : photos > 0 ? count(photos, "photo") : null;
-    const got =
-      panel == null
-        ? time
-        : done === of
-          ? [count(of, "panel"), time].filter(Boolean).join(", ")
-          : done > 0 || time != null
-            ? `${done} of ${count(of, "panel")}`
-            : null;
-    // Each of a mosaic's is of one panel, and none is of the whole of it.
-    const runs = panel == null ? all.flatMap((i) => i.saved_runs ?? []) : [];
-    const row: Got = {
-      name: capital(plainly(want.id)),
-      of: targetOf(want),
-      ...(runs.length > 0 && { runs }),
-      state: on
-        ? "now"
-        : over
-          ? done === of
-            ? "done"
-            : got != null
-              ? "now"
-              : "ahead"
-          : run != null
-            ? "ahead"
-            : got != null
-              ? "done"
-              : "ahead",
-      words: on
-        ? run != null
-          ? `Until ${clock(run.end)}`
-          : ""
-        : run != null
-          ? between(run.start, run.end)
-          : (got ?? (over ? "Nothing" : "No time left")),
-    };
-    // What is behind comes first, then what is on, then the others as they come.
-    return { row, at: run?.start ?? (got != null || done === of ? 0 : Infinity) };
-  });
-  return (over ? rows : rows.sort((a, b) => a.at - b.at)).map(({ row }) => row);
-}
-
-const sum = (items: PlanItem[], of: "stacked_s" | "stacked_subs") => items.reduce((all, i) => all + i[of], 0);
+export const sum = (items: PlanItem[], of: "stacked_s" | "stacked_subs") => items.reduce((all, i) => all + i[of], 0);

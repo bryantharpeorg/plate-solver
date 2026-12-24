@@ -923,7 +923,9 @@ describe("where they stand in the night", () => {
     const { line } = shootView(f);
     expect(offered(f)).not.toContain("Take flats");
     f.imaging!.calibration!.match = { dark: "", flat: "", bad_pixels: 1, missing: [], flat_turned_deg: 12.3 };
-    expect(shootView(f).line).toBe(`${line} Its flats no longer fit: the camera has turned 12° since.`);
+    expect(line).toMatch(/^8 photos, 8 s of light\. Cap the tube before /);
+    // Of more use to the next one than when the Sun comes up.
+    expect(shootView(f).line).toBe("8 photos, 8 s of light. Its flats no longer fit: the camera has turned 12° since.");
     expect(offered(f)).toContain("Take flats");
   });
 

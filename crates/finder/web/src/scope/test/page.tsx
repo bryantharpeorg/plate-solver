@@ -105,6 +105,12 @@ export const stoppedOnTheWay = () =>
     n.session.mount = { ...(n.session.mount as Body), moving: false };
   });
 
+/** A list that waits is what the page to choose on is about, and its wide button leads there. `of`: what is on it. */
+export async function toList(of: string) {
+  await waitFor(() => expect(headline()).toBe(`Tonight: ${of}`));
+  await tap("Tonight's list");
+}
+
 export const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 export const stop = () => screen.queryByRole("button", { name: "Stop the telescope" });
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });

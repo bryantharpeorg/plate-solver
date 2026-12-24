@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { celsius, clock, coordinate, figure, hour, sentence, shutter, tied, whenKept } from "./words";
+import { celsius, clock, coordinate, figure, hour, minutes, sentence, shutter, tied, whenKept } from "./words";
 
 describe("reading a place as people type it", () => {
   it.each([
@@ -120,3 +120,19 @@ it("a line never breaks between a number and its unit", () =>
   ));
 
 it("a temperature has a real minus sign", () => expect([celsius(-9.7), celsius(4)]).toEqual(["−10 °C", "4 °C"]));
+
+describe("a length of time as somebody types it", () => {
+  it.each([
+    ["90", 90],
+    ["90 min", 90],
+    ["1 h 30", 90],
+    ["1h30m", 90],
+    ["1:30", 90],
+    ["1.5 h", 90],
+    ["1,5 h", 90],
+    ["2 h", 120],
+    ["2 hours", 120],
+    ["", null],
+    ["until dawn", null],
+  ])("%s", (typed, is) => expect(minutes(typed)).toBe(is));
+});

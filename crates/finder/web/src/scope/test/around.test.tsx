@@ -1,7 +1,7 @@
 // Around a photograph: what goes before it, what leaving it costs, and what is left of it.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { button, fresh, headline, later, night, open, press, tap, type Body, type Recorded } from "./page";
+import { button, fresh, headline, later, night, open, passes, press, tap, type Body, type Recorded } from "./page";
 
 fresh();
 
@@ -201,9 +201,86 @@ describe("after a photograph", () => {
   });
 
   it("leads back to the same one when it was broken off or has nothing to show", async () => {
-    await open(ended("subs_failing", 3));
+    const at = await open(ended("focus_timeout", 3));
     expect(main()).toBe("Photograph M42 again");
     expect(button("Next target")).toBeTruthy();
+    // Where its photos were too short for enough stars, it takes longer ones.
+    at.now = ended("subs_failing", 3);
+    await waitFor(() => expect(headline()).toBe("Too few stars in its photos"));
+    expect(main()).toBe("Photograph it again");
+    expect(button("Next target")).toBeTruthy();
+  });
+
+  describe("whose photos were too short", () => {
+    const longer = async (n: Recorded) => {
+      const at = await open(n);
+      at.answer["PUT /api/imaging/settings"] = () => {
+        Object.assign(at.now.imaging["settings"] as Body, { exposure_ms: 2000 });
+        return at.now.imaging;
+      };
+      at.answer["DELETE /api/imaging/run"] = () => {
+        Object.assign(at.now.imaging, ended("stopped", 5).imaging);
+        return at.now.imaging;
+      };
+      return at;
+    };
+    const LONGER = 'PUT /api/imaging/settings {"exposure_ms":2000}';
+
+    it("leads to the viewfinder with the next length picked, and to what the camera sees with that", async () => {
+      const at = await longer(ended("subs_failing", 3));
+      await tap("Photograph it again");
+      // One order after the other, or it would look with the short one.
+      await waitFor(() => expect(at.told).toEqual([LONGER, "POST /api/imaging/frame"]));
+      expect(location.hash).toBe("#aim");
+      expect(row(/^Each photo/).textContent).toMatch(/^Each photo2 s, /);
+      expect(main()).toBe("Photograph M42");
+    });
+
+    it("leads to its own page where the telescope has let go of it since", async () => {
+      const gone = ended("subs_failing", 3);
+      gone.session["track"] = { ...(gone.session["track"] as Body), wanted: false, state: "off" };
+      const at = await longer(gone);
+      await tap("Photograph it again");
+      await waitFor(() => expect(location.hash).toBe("#choose/M42"));
+      expect(at.told).toEqual([LONGER]);
+    });
+
+    it("offers that while it goes on as well, and saves what there is first", async () => {
+      const at = await longer(night("runStacking"));
+      await passes(at, 40, (n) => {
+        const stack = n.imaging["stack"] as { stacked: number; dropped: Body };
+        stack.stacked += 4;
+        stack.dropped["too_few_stars"] = 8;
+      });
+      expect(line()).toMatch(/8 of the last 12 had too few stars\.$/);
+      await tap("Longer photos");
+      await press(within(screen.getByRole("dialog")).getByRole("button", { name: "Longer photos" }));
+      await waitFor(() => expect(at.told).toEqual(["DELETE /api/imaging/run", LONGER, "POST /api/imaging/frame"]));
+      expect(location.hash).toBe("#aim");
+    });
+  });
+
+  it("ends the night with one button: nothing is followed any more, and the camera may get warm", async () => {
+    const at = await open(
+      night("runEnded", (n) => {
+        Object.assign(n.imaging["settings"] as Body, { cooler_on: true, set_temp_c: -10 });
+        Object.assign(n.imaging["status"] as Body, { temp_c: -10, set_temp_c: -10, cooler_power: 40 });
+      }),
+    );
+    at.answer["POST /api/track"] = () => {
+      at.now.session["track"] = { ...(at.now.session["track"] as Body), wanted: false, state: "off" };
+      return at.now.session;
+    };
+    at.answer["PUT /api/imaging/settings"] = () => {
+      Object.assign(at.now.imaging["settings"] as Body, { cooler_on: false });
+      return at.now.imaging;
+    };
+    await tap("End the night");
+    await waitFor(() => expect(headline()).toBe("It stands still"));
+    expect(at.told).toEqual(['POST /api/track {"on":false}', 'PUT /api/imaging/settings {"cooler_on":false}']);
+    expect(line()).toMatch(/^The cooler is off\. Cap the tube before \d+:\d\d\s[AP]M\.$/);
+    // Nobody is done for good.
+    expect(main()).toBe("Next target");
   });
 
   it("offers something else next, even when the telescope has let go of it", async () => {

@@ -95,6 +95,13 @@ export function hour(text: string, now: number): number | null {
   return Math.min(...next.filter((at) => at > now));
 }
 
+/** A length of time as somebody types it, in minutes: "90", "90 min", "1 h 30", "1:30" and "1,5 h" are all the same. */
+export function minutes(text: string): number | null {
+  const said = /^\s*(\d+(?:[.,]\d+)?)\s*(?:h[a-z]*|:)\s*(\d{1,2})?\s*(?:m[a-z]*)?\s*$/i.exec(text);
+  if (said == null) return figure(text);
+  return Math.round(figure(said[1]!)! * 60) + Number(said[2] ?? 0);
+}
+
 /** Whether it says which side of the line it is on, by a sign or a letter: "74 W" and "−74" do, "74" does not. */
 export const sided = (text: string) => /^\s*[+\-\u2212]|[NSEW]\s*$/i.test(text);
 
@@ -168,9 +175,12 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
 /** At the start of a sentence: "This spot is done". */
 export const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1);
 
+/** That reason in this page's words, or none for one that the page has no words for. */
+export const reason = (text: string) => PLAINLY.find(([said]) => said.test(text.trim()))?.[1];
+
 /** A sentence from the server, in this page's words, made to start with a capital and end with a full stop. */
 export function sentence(text: string): string {
-  const plain = PLAINLY.find(([reason]) => reason.test(text.trim()))?.[1];
+  const plain = reason(text);
   if (plain != null) return plain;
   const t = text
     .trim()

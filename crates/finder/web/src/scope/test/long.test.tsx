@@ -216,7 +216,7 @@ describe("five minutes of what the telescope is on", () => {
     expect(line()).toMatch(/^Taking the first photo\./);
     await pass(120, 40);
     await waitFor(() => expect(headline()).toBe("3 min left"));
-    expect(line()).toMatch(/^40 photos, none thrown away\./);
+    expect(line()).toMatch(/^40 photos, .+ of light, none thrown away\./);
     expect(offered()).toContain("End and save");
   });
 
@@ -267,7 +267,7 @@ describe("five minutes of what the telescope is on", () => {
     expect(orders()).not.toContain("DELETE /api/imaging/stack");
     await pass(7000);
     await waitFor(() => expect(headline()).toBe("M42 is done"));
-    expect(line()).toMatch(/^90 photos stacked and saved\./);
+    expect(line()).toMatch(/^90 photos, .+ of light\. It still follows M42\.$/);
     expect(orders().filter((o) => o.startsWith("DELETE"))).toEqual(["DELETE /api/imaging/stack"]);
   });
 
@@ -358,7 +358,7 @@ describe("five minutes of what the telescope is on", () => {
     await tap("End and save");
     await press(within(screen.getByRole("dialog")).getByRole("button", { name: "End and save" }));
     await waitFor(() => expect(headline()).toBe("14 photos of M42"));
-    expect(line()).toMatch(/^Stacked and saved\. You ended it\./);
+    expect(line()).toMatch(/of light\. It still follows M42\.$/);
     expect(orders().at(-1)).toBe("DELETE /api/imaging/stack");
   });
 

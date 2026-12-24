@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanRequestItem } from "../../api";
-import { button, fresh, headline, later, more, night, open, press, tap, type Body } from "./page";
+import { button, fresh, headline, later, more, night, open, press, tap, toList, type Body } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -42,12 +42,16 @@ function planner(at: Awaited<ReturnType<typeof open>>) {
         short: false,
         stacked_s: 0,
         stacked_subs: 0,
+        runs: 0,
+        failures: 0,
+        saved_runs: [],
         done: false,
       })),
       expected: runs,
       rest_at_end: kept.plan?.["rest_at_end"] ?? true,
       disk: { need_bytes: 9e9, free_bytes: 9e11 },
       message: "",
+      alerts: [],
     };
   };
   const orders = {
@@ -64,6 +68,37 @@ function planner(at: Awaited<ReturnType<typeof open>>) {
   Object.assign(at.answer, orders);
   return kept;
 }
+
+/** What the console still has of the evening before: all of it done at dawn. */
+const lastNight = (): Body => {
+  const had = (target: string, duration_s: number): Body => ({
+    target,
+    name: target,
+    duration_s,
+    keep_subs: true,
+    expected_s: duration_s,
+    short: false,
+    stacked_s: duration_s,
+    stacked_subs: duration_s / 20,
+    runs: 1,
+    failures: 0,
+    saved_runs: ["2026-12-22T01-00-00Z-x"],
+    done: true,
+  });
+  return {
+    state: "ended",
+    by: "page",
+    items: [had("M42", 2 * H), had("M81", 1.5 * H)],
+    expected: [],
+    current: null,
+    ended: { reason: "done", at: T - 15 * H, message: "", rested: true },
+    night: { sunset: T - 26 * H, start: T - 25 * H, end: T - 14 * H, sunrise: T - 13 * H },
+    rest_at_end: true,
+    disk: { need_bytes: null, free_bytes: 9e11 },
+    message: "",
+    alerts: [],
+  };
+};
 
 const asked = (kept: ReturnType<typeof planner>) =>
   kept.asked.map((i) => [i.target, "duration_s" in i ? i.duration_s! / H : "until it sets"]);
@@ -339,8 +374,7 @@ describe("a night of several targets", () => {
     history.replaceState(null, "", "/");
     const plan = structuredClone(kept.plan);
     const other = await open(evening(), { answer: { "/api/imaging/plan": () => plan } });
-    await waitFor(() => expect(button(/^Tonight: M42, IC 1805/)).toBeTruthy());
-    await tap(/^Tonight: /);
+    await toList("M42, IC 1805");
     expect(headline()).toMatch(/^2 targets, until \d/);
     await later(100);
     // Looking at it changes nothing.
@@ -359,6 +393,38 @@ describe("a night of several targets", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await waitFor(() => expect(headline()).toMatch(/^M81, until/), { timeout: 4000 });
     expect(at.told).toHaveLength(told);
+  });
+
+  it("offers last night's list for tonight, with what of it is not on tonight's yet", async () => {
+    const at = await open(evening());
+    const kept = planner(at);
+    kept.plan = lastNight();
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Orion Nebula/ })).toBeTruthy());
+    await tap("Pick several");
+    await waitFor(() => expect(row(/^Last night's list/).textContent).toBe("Last night's listM42 and M81"));
+    await press(row(/^Orion Nebula/));
+    await press(row(/^Last night's list/));
+    await waitFor(() => expect(headline()).toMatch(/^2 targets, until \d/));
+    // Each once, and with the time it was given last night.
+    await waitFor(() => expect(asked(kept)).toHaveLength(2));
+    expect(
+      asked(kept)
+        .map(([id]) => id)
+        .sort(),
+    ).toEqual(["M42", "M81"]);
+    expect(asked(kept).find(([id]) => id === "M81")).toEqual(["M81", 1.5]);
+  });
+
+  it("says nothing of a list once all of it is on tonight's, or of one that waits by itself", async () => {
+    const at = await open(evening());
+    const kept = planner(at);
+    kept.plan = lastNight();
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Orion Nebula/ })).toBeTruthy());
+    await tap("Pick several");
+    await waitFor(() => expect(row(/^Last night's list/)).toBeTruthy());
+    await press(row(/^Orion Nebula/));
+    await press(row(/^Bode's Galaxy/));
+    expect(screen.queryByRole("button", { name: /^Last night's list/ })).toBeNull();
   });
 
   it("cannot be started by day, and says when it can", async () => {
