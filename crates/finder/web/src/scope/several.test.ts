@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlanView } from "../api";
 import { tonightsRows } from "./got";
 import {
+  goesFurther,
   addView,
   asking,
   between,
@@ -277,6 +278,15 @@ describe("the night as the console expects it", () => {
     ]);
   });
 
+  it("goes further where something of it can still be had tonight, or has had its time and no picture", () => {
+    expect(goesFurther(plan())).toBe(true);
+    // Of what is too low until dawn the console expects nothing.
+    expect(goesFurther(plan({ expected: [] }))).toBe(false);
+    const done = (more: object) => plan({ expected: [], items: [{ ...plan().items[1]!, done: true, ...more }] });
+    expect(goesFurther(done({ saved_runs: ["runs/2026-12-23-M42"] }))).toBe(false);
+    expect(goesFurther(done({ saved_runs: [] }))).toBe(true);
+  });
+
   it("calls a framed target by its name, and keeps where it lies", () => {
     const framed = "M42 6.2' W 2.1' N";
     const made = (...names: string[]) =>
@@ -306,9 +316,9 @@ describe("the night as the console expects it", () => {
     expect(new Set(twice.map((t) => t.id)).size).toBe(2);
     expect(twice.map(targetOf)).toEqual(["M42", "M42"]);
     expect(asking(twice, true).map((i) => i.target)).toEqual([framed, "M42"]);
-    // A bare spot has no name to go by, but it is still that one.
+    // A bare spot has no name to go by, so it is told where that is. It is still that one.
     const bare = expected(made("05h34m36.0s -05d18m28s"));
-    expect(say(made("05h34m36.0s -05d18m28s")).title).toMatch(/^This spot, until/);
+    expect(say(made("05h34m36.0s -05d18m28s")).title).toMatch(/^05h\u00a035m, −5°\u00a018′, until/);
     expect(asking(bare, true)[0]!.target).toBe("05h34m36.0s -05d18m28s");
   });
 

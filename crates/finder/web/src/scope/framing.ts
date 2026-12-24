@@ -142,14 +142,14 @@ export function framed(name: string): Framed | null {
 /** The target that a place belongs to: whatever is kept or looked up by name goes by that. A bare spot has only its own. */
 export const itself = (name: string): string => framed(name)?.of ?? name;
 
-/** What to call it to somebody who looks at it: a target that was framed by its own name, and a bare spot by none. */
-export function plainly(name: string): string {
-  const at = framed(name);
-  return at == null ? name : (at.of ?? SPOT);
+/** Whatever carries a target's name: the target itself, and a photograph's word for what it is of. */
+export interface Named {
+  id: string;
+  messier?: string | null;
 }
 
 /** The name that the console has for a target, and takes for one: with how far beside it that is, where it is framed. */
-export const exactly = (target: Pick<Target, "id" | "messier">) => target.messier ?? target.id;
+export const exactly = (target: Named) => target.messier ?? target.id;
 
 /** Where the target itself is that a framed place is counted from. None where the name alone doesn't tell. */
 export function countedFrom({ east, north }: Framed, at: Spot): Spot | null {

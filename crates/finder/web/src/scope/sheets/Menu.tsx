@@ -3,7 +3,7 @@ import { useState } from "react";
 import { halt } from "../actions";
 import { known, useNight } from "../console";
 import { doors } from "../gear";
-import { chooseGround, useGround, type Ground } from "../look/ground";
+import { chooseGround, chosenLight, useGround, type Ground } from "../look/ground";
 import { Pick } from "../parts/Pick";
 import { close } from "../ui";
 import { Door } from "./Part";
@@ -17,7 +17,7 @@ const LIGHT: readonly (readonly [Exclude<Ground, "red">, string])[] = [
 export function Menu() {
   const n = useNight();
   const ground = useGround();
-  const [white, setWhite] = useState<Exclude<Ground, "red">>(ground === "red" ? "auto" : ground);
+  const [white, setWhite] = useState<Exclude<Ground, "red">>(ground === "red" ? chosenLight() : ground);
   return (
     <div className="settings">
       <div>

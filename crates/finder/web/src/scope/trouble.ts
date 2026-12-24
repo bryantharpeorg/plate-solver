@@ -8,7 +8,6 @@ import {
   gone,
   LOW,
   NO_STARS_S,
-  pushed,
   room,
   runsOn,
   starless,
@@ -17,8 +16,8 @@ import {
   unsure,
   type Part,
 } from "./gear";
-import { plainly } from "./framing";
-import { camera, planOver, running, type Facts } from "./guide";
+import { camera, planOver, pushOnly, running, type Facts } from "./guide";
+import { underfoot } from "./position";
 import { capital, celsius, clock, span } from "./words";
 
 export interface Trouble {
@@ -83,7 +82,7 @@ function gear(f: Facts): Trouble[] {
       mark: down("The 12 V may be off"),
       told: /12 V/,
     });
-  else if (!pushed(f)) lost("mount", "mount", "The mount doesn't answer", "mount", "Mount: not answering", /mount/i);
+  else if (!pushOnly(f)) lost("mount", "mount", "The mount doesn't answer", "mount", "Mount: not answering", /mount/i);
   if (camera(f))
     lost("camera", "imaging_camera", "The camera doesn't answer", "camera", "Camera: not answering", /camera/i);
   lost("finder", "finder_camera", "No pictures from the finder", "finder", "Finder camera: no pictures", /finder/i);
@@ -176,7 +175,7 @@ export function leftOn(f: Facts): { at: number | null; name: string | null; word
   if (camera(f) || !planActive(plan) || plan!.state === "resting") return null;
   const at = plan!.next?.at ?? null;
   // One target by itself is called no list anywhere else.
-  const name = f.alone != null ? plainly(f.alone.items[0]!.name) : null;
+  const name = f.alone != null ? underfoot(f.alone.items[0]!.name) : null;
   const words = name != null ? capital(name) : at != null ? "The list" : "Tonight's list";
   return { at, name, words: `${words} ${at != null ? `starts at ${clock(at)}` : "is still on"}` };
 }

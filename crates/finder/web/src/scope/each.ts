@@ -10,7 +10,8 @@ import {
 } from "../api";
 import { course, darksNote, stuck, type Alike } from "./darks";
 import { chill } from "./gear";
-import { focusing, held, planning, progress, running, runName, short, taking, type Facts } from "./guide";
+import { itself } from "./framing";
+import { focusing, held, knownAs, planning, progress, running, runName, taking, type Facts } from "./guide";
 import type { Place } from "./place";
 import { celsius, clock, shutter } from "./words";
 
@@ -150,7 +151,7 @@ const FULL = 95;
 
 /** Whether what is on the page is where the telescope is now. A night's list is of several places. */
 export const isHere = (f: Facts, { stage, target }: Place) =>
-  stage !== "add" && stage !== "night" && (target == null || target === short(held(f)));
+  stage !== "add" && stage !== "night" && (target == null || target === itself(knownAs(f, held(f))));
 
 /** Whoever opens the page in the middle of flats is told only how long those are. */
 export function lengthKnown(f: Facts): boolean {

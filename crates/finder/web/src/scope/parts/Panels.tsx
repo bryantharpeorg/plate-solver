@@ -3,6 +3,7 @@
 import type { Box } from "../look/edge";
 import { tidy } from "../look/edge";
 import { numbers, type Grid, type Panel } from "../mosaic";
+import { plainly } from "../position";
 import type { Sight } from "../sky/sights";
 import { placed, StarsAt, widthOf } from "./Chart";
 
@@ -67,7 +68,7 @@ export function Panels({
         box={box}
         at={[at.x + at.w / 2, at.y + at.h / 2]}
         scale={at.scale}
-        label={`The stars around ${sight.name || sight.id}`}
+        label={`The stars around ${sight.name || plainly(sight.id)}`}
       />
       <div
         className="panels"

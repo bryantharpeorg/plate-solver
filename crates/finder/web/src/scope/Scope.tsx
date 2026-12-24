@@ -5,6 +5,7 @@ import { dismiss, endLeftOn, forget, halt, listed, settle, tend, toDarks, useDoi
 import { drop } from "./aiming";
 import { finderAid, getNight, known, refresh, setNight, start, useNight, type Night } from "./console";
 import { alikeFor, setNews, sideOf, takingWords } from "./darks";
+import { instead } from "./finderline";
 import {
   aside,
   camera,
@@ -12,6 +13,7 @@ import {
   finderFocusView,
   focusing,
   halfDone,
+  halfway,
   justEnded,
   moveView,
   moving,
@@ -20,6 +22,7 @@ import {
   planning,
   photographOn,
   planOver,
+  pushing,
   road,
   running,
   runName,
@@ -36,6 +39,7 @@ import { lastLook } from "./lastlook";
 import { Frame, type Slots } from "./look/Frame";
 import { useShade } from "./look/ground";
 import { Icon } from "./look/icons";
+import { second } from "./look/twice";
 import { FinderView, LiveSince } from "./parts/Finder";
 import { siteOf } from "./parts/hill";
 import { lying, Over } from "./parts/Over";
@@ -45,6 +49,7 @@ import { begin, getPlace, hasBegun, usePlace, visit, type Place } from "./place"
 import { recordingNews } from "./recording";
 import { tendFocus } from "./refocus";
 import { few } from "./several";
+import { screwSlots } from "./sheets/FinderLine";
 import { alignSlots } from "./stages/Align";
 import { chooseSlots, listFirst, onward } from "./stages/Choose";
 import { darksSlots } from "./stages/Darks";
@@ -53,6 +58,7 @@ import { lookSlots } from "./stages/Look";
 import { mosaicSlots } from "./stages/Mosaic";
 import { moveSlots } from "./stages/Move";
 import { nightSlots } from "./stages/Night";
+import { pushSlots } from "./stages/Push";
 import { shootSlots } from "./stages/Shoot";
 import { startSlots } from "./stages/Start";
 import { aimSlots } from "./stages/Viewfinder";
@@ -84,8 +90,8 @@ const begun = (n: Night) => busy(n) || underWay(n);
 
 export function stageFor(n: Night, place: Place): Stage {
   if (!n.online || n.setup == null || n.session == null) return "start";
-  // Whatever was pressed waits for that, so that is what there is to see.
-  if (lastLook(n) != null) return "focus";
+  // Whatever was pressed here waits for that, so that is what there is to see. Another phone stays where it is.
+  if (lastLook(n) != null && n.look?.here) return "focus";
   const plans = place.stage === "add" || place.stage === "night" || place.stage === "mosaic";
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
@@ -93,12 +99,19 @@ export function stageFor(n: Night, place: Place): Stage {
   // With no photograph to look at, that step is what the camera sees.
   if (place.stage === "aim" || (place.stage === "shoot" && !photographOn(n)))
     return aimFor(n, stageNow(n, finderAid(n)));
+  // A look through the telescope wherever it stands makes way for whatever it is at by itself. How a move was cut short
+  // has been read by whoever goes on from that.
+  if (place.stage === "look") {
+    const now = stageNow(n, finderAid(n));
+    return camera(n) || (HERE[now] === "finish" && !halfway(n)) ? now : "look";
+  }
   if (place.stage != null) return place.stage;
   // Darks can be taken on any afternoon, and are no beginning of a night.
   const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null));
   if (!going) return "start";
   const now = stageNow(n, finderAid(n));
-  return now === "move" && camera(n) ? aimFor(n, now) : now;
+  // Pushed there by hand, it needs to be told which way.
+  return now === "move" && camera(n) && !pushing(n) ? aimFor(n, now) : now;
 }
 
 /**
@@ -128,7 +141,7 @@ function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean, 
     case "night":
       return nightSlots(n, ui);
     case "move":
-      return moveSlots(n);
+      return pushing(n) && !moving(n) ? pushSlots(n) : moveSlots(n);
     case "look":
       return lookSlots(n, ui);
     case "aim":
@@ -165,7 +178,11 @@ function elsewhere(n: Night, stage: Stage, { seen, sideSeen, held }: Ui): { word
   if (sides && set != null) return { words: takingWords(set), to: "darks" };
   // Whoever is at the viewfinder has not seen how the last one ended, unless that is where the page would be by itself.
   const other = stage === "aim" ? stageNow(n, finderAid(n)) === "shoot" : HERE[stage] !== "finish";
-  if (other && news(n) != null && news(n) !== seen) return { words: shootView(n).title, to };
+  if (other && news(n) != null && news(n) !== seen)
+    // Held up to be changed, it has not been ended for good.
+    return planOver(n) != null && n.now < (held ?? 0)
+      ? { words: "Tonight's list is waiting", to: "night" }
+      : { words: shootView(n).title, to };
   // Whoever has gone on to something else has made up their mind about them.
   if (!sides || busy(n)) return null;
   if (halfDone(n) != null) return { words: "The flats need their darks", to: "darks" };
@@ -396,6 +413,8 @@ export function Scope() {
       onPicture: undefined,
       caption: <LiveSince n={n} />,
     };
+  // Or where the camera looks in that, while somebody turns the finder's screws.
+  if (lying(n, ui.over).at(-1) === "finderline") slots = { ...slots, ...screwSlots(n) };
   // Losing touch is not the night ending: what the telescope was doing, it still does.
   const lost = n.paired && !n.online;
   const still = !lost
@@ -410,7 +429,7 @@ export function Scope() {
       ? { title: lost ? slots.view.title : "It may still be moving", line: doubt, tone: "warn", more: [] }
       : still != null
         ? { ...slots.view, line: still }
-        : slots.view;
+        : instead(n, slots.view);
   return (
     <>
       <Frame
@@ -436,7 +455,7 @@ export function Scope() {
               </button>
               {/* Whatever someone is looking at meanwhile, the telescope can be stopped in one press. */}
               {stirring(n) && !loud && (
-                <button className="halt" aria-label="Stop the telescope" onClick={() => void halt()}>
+                <button className="halt" aria-label="Stop the telescope" onClick={(e) => void (second(e) || halt())}>
                   Stop
                 </button>
               )}

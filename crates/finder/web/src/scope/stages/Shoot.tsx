@@ -7,8 +7,10 @@ import { asTaken } from "../darks";
 import { exactly, itself } from "../framing";
 import {
   asking,
+  calledHere,
   cutAt,
   inTheChat,
+  knownAs,
   lastPhoto,
   lead,
   moving,
@@ -20,7 +22,6 @@ import {
   runName,
   saidWho,
   shootView,
-  short,
   stackOf,
   stirring,
   type Part,
@@ -42,8 +43,9 @@ import { getShots, stackUrl, useShots } from "../parts/shots";
 import { followed, gridOf, type Panel } from "../mosaic";
 import { spoken, type Choice } from "../plan";
 import { justFinished } from "../done";
-import { happened, tonightsRows } from "../got";
+import { allRows, happened } from "../got";
 import { mosaicId } from "../several";
+import { MOON, theMoon } from "../sky/moon";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { capital, clock, count, span } from "../words";
@@ -92,7 +94,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
       ...moveSlots(n),
       ...(last != null && staying(last)),
       view,
-      sheet: roomFor(plan, n.now),
+      sheet: roomFor(n, plan),
       turn: "scope",
       work: plan.state === "resting" ? undefined : <Tonight n={n} ui={ui} plan={plan} />,
     });
@@ -141,13 +143,13 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   return withPanels(n, ui, {
     scene: waiting.scene,
     // What it asks about the focus stands where the steps were and will be again, so the picture stays as it is.
-    sheet: over != null ? roomFor(over, n.now) : ready ? leadRoom(view) : asking(n) ? "pair" : "low",
+    sheet: over != null ? roomFor(n, over) : ready ? leadRoom(view) : asking(n) ? "pair" : "low",
     turn: running(n) != null && !asking(n) ? "scope" : "you",
     loud: stirring(n),
     view,
     onMain:
       length != null
-        ? () => guarded(`Photograph ${short(target)}`, () => void photograph(null, asked(length, ui)))
+        ? () => guarded(`Photograph ${calledHere(n, target)}`, () => void photograph(null, asked(length, ui)))
         : undefined,
     work: over != null ? <Tonight n={n} ui={ui} plan={over} /> : ready ? <Lead n={n} /> : undefined,
     picture: (box) => waiting.picture(box, floor(box)),
@@ -199,9 +201,9 @@ const SHEETS = [
 const leadRoom = ({ line, more }: View) =>
   (["rows", "pair", undefined] as const)[Number(line != null) + Number(more.length > 1)];
 /** How far the sheet has to come up for the whole of a night's list. */
-const roomFor = (plan: PlanView, now: number) => {
+const roomFor = ({ kept, now }: Night, plan: PlanView) => {
   // One target by itself has no row: all of it is said above.
-  const rows = plan.items.length > 1 ? 40 * tonightsRows(plan).length : 0;
+  const rows = plan.items.length > 1 ? 40 * allRows(kept, plan).length : 0;
   // What a power cut left behind takes a line or two more to say.
   const cut = plan.state === "ended" && plan.items.some((i) => (i.cut_runs?.length ?? 0) > 0);
   const need = rows + 26 * happened(plan, now).length + 44 * Number(ends(plan)) + 48 * Number(cut);
@@ -368,7 +370,7 @@ const known = (id: string) => SIGHTS.find((s) => s.id === id)?.name || undefined
  */
 function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
   const shots = useShots();
-  const rows = tonightsRows(plan);
+  const rows = allRows(n.kept, plan);
   const shown = plan.mosaics?.[openMap(n, ui, plan) ?? -1]?.name;
   const door = ({ name, mosaic: of, runs = [] }: (typeof rows)[number]) => {
     if (of != null && sightOf(of, n.now) != null)
@@ -396,7 +398,7 @@ function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
       ))}
       {ends(plan) && (
         <li className="end">
-          <Rest away={plan.rest_at_end} />
+          <Rest away={plan.rest_at_end} to={plan.rest} />
         </li>
       )}
     </ul>
@@ -405,6 +407,8 @@ function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
 
 export function choiceOf(n: Night, target = n.session?.target): Choice | null {
   if (target == null) return null;
+  const site = siteOf(n.session?.site);
+  if (site != null && knownAs(n, target) === MOON) return asChoice(theMoon(site, n.now), n);
   const id = itself(exactly(target));
   const sight = SIGHTS.find((s) => s.id === id) ?? {
     id,
@@ -449,7 +453,7 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
   const brighter = url != null && !over && run.alone !== "between" && (p.left == null || p.left > 5);
   return {
     scene: url != null ? "photo" : waiting.scene,
-    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, n.now),
+    sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(n, plan),
     turn: over || view.main != null ? "you" : "scope",
     loud: stirring(n),
     view,

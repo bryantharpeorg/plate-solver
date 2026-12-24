@@ -325,6 +325,18 @@ describe("letting go of the focuser", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("leaves another phone where it is while the camera takes its last look", async () => {
+    const { at, begin, finds } = await outside({ at: "#choose/M42" });
+    await begin(5000);
+    await finds(3);
+    // Somebody is choosing here. The star is let go of on the other phone.
+    void at.answer["DELETE /api/imaging/focus"]!();
+    await pass(2000);
+    expect(headline()).toBe("Orion Nebula M42");
+    await pass(6000);
+    expect(headline()).toBe("Orion Nebula M42");
+  });
+
   it("can be all that is done: Stop is for what was to follow", async () => {
     const { at, begin, finds } = await outside({ at: "#choose/M42", lookMs: 30_000 });
     await begin(5000);

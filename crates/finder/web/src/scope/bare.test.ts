@@ -113,6 +113,15 @@ describe("a plain stack", () => {
     expect(justEnded(other.f)).toBe(false);
   });
 
+  it("is as long as it was asked for, or as it took, also where somebody else has begun it", () => {
+    const { subs: _, ...without } = recorded.options;
+    const options = { ...without, subs: 100 };
+    const reference = { ...recorded.reference!, exposure_ms: 20_000 };
+    // A hundred photos of 20 s, and about two seconds between them.
+    expect(going(400, over({ options, reference }), null).run.settings.duration_s).toBe(37 * 60);
+    expect(going(400, over({ options: without }), null).run.settings.duration_s).toBe(395);
+  });
+
   it("is not a photograph's own, nor shown while one is on or after a later one", () => {
     const own = facts("runEnded");
     expect(withPlain(own.imaging, null, own)).toBe(own.imaging);
@@ -243,6 +252,47 @@ describe("what it needs of the phone that began it", () => {
 
   it("is a number to go by that takes a second or two for each photo beside its length", () => {
     expect([1, 5, 12.5, 400].map((s) => photosIn(300, s))).toEqual([100, 42, 20, 1]);
+  });
+});
+
+describe("one that the telescope's computer went down in the middle of", () => {
+  /** It is up again, and says nothing of it. */
+  const after = (note: Partial<Bare> = {}, change: (f: Night) => void = () => {}) => {
+    const { f, note: kept } = going(120, {}, note);
+    Object.assign(f.imaging, { run: undefined, stack: undefined });
+    f.session.track = { wanted: false, state: "off" };
+    f.now += 200;
+    f.imaging.unfinished_run = undefined;
+    change(f);
+    f.imaging = withPlain(f.imaging, { ...kept!, id: name(f, 320) }, f);
+    return f;
+  };
+  const name = (f: Night, ago: number) =>
+    `${new Date((f.now - ago) * 1000).toISOString().slice(0, 19).replaceAll(":", "-")}Z-M42`;
+
+  it("is cut short like any other, on the phone that has begun it", () => {
+    expect(says(after())).toEqual([
+      "M42 was cut short",
+      "The telescope's computer went down in the middle of it. The photos up to then are on its disk, not stacked.",
+      "Photograph M42 again",
+      "Another target",
+    ]);
+    expect(stageNow(after())).toBe("shoot");
+  });
+
+  it("is nothing where it was over by then, or this phone knows of it only by looking on", () => {
+    for (const note of [{ why: "hand" }, { over: true }, { seconds: undefined }] as Partial<Bare>[])
+      expect(after(note).imaging.unfinished_run).toBeUndefined();
+  });
+
+  it("gives way to a photograph that was cut short after it", () => {
+    const f = after({}, (f) => (f.imaging.unfinished_run = `runs/${name(f, 60)}`));
+    expect(f.imaging.unfinished_run).toBe(`runs/${name(f, 60)}`);
+  });
+
+  it("is known to be over as soon as the console has said so", () => {
+    expect(going(120).note).not.toHaveProperty("over");
+    expect(going(120, over()).note).toMatchObject({ over: true, seconds: 300 });
   });
 });
 

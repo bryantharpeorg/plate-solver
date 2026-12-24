@@ -1,6 +1,7 @@
 // A target's real star field, drawn like a finder chart, for when there is no photograph of it
 // yet. The stars come with the page, so this needs no internet, but in a file of their own that
 // is only fetched when the first chart is wanted.
+import { drawMoon } from "./face";
 import type { Kind, Sight } from "./sights";
 
 export interface StarField {
@@ -48,13 +49,14 @@ const GLOW: Record<Kind, [width: number, even: number, strength: number][]> = {
     [0.9, 0, 0.35],
   ],
   planet: [[1, 0.96, 1]],
+  moon: [],
   cluster: [],
   star: [],
 };
 
-/** Half the width of a sight's chart, in degrees. */
+/** Half the width of a sight's chart, in degrees. The Moon outshines the stars around it, so it has most of the room. */
 export const halfOf = (sight: Sight, field: StarField | null) =>
-  field?.half ?? Math.max(0.6, (1.1 * sight.size[0]) / 60);
+  field?.half ?? (sight.phase != null ? 0.4 : Math.max(0.6, (1.1 * sight.size[0]) / 60));
 
 /** Draws a square chart, north up and east left. What is under it is the caller's, and is left alone. */
 export function drawField(
@@ -118,6 +120,7 @@ function drawThing(ctx: CanvasRenderingContext2D, side: number, sight: Sight, ar
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  if (sight.phase != null) drawMoon(ctx, long, sight.phase, colour);
   // How tightly its light is packed, beside the Andromeda Galaxy's: the Ring is bright, the Helix dim.
   const spread = 2.5 * Math.log10(sight.size[0] * sight.size[1]);
   const packed = sight.mag == null ? 1 : Math.max(0.7, 10 ** ((13.7 - sight.mag - spread) / 12));

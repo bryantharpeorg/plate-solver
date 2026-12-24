@@ -25,12 +25,16 @@ export interface Hill {
 const POINTS = 72;
 export const PAST = 6;
 
-export function hillOf(t: { ra: number; dec: number }, site: { lat: number; lon: number }, now: number): Hill | null {
+export function hillOf(
+  t: Pick<Choice, "ra" | "dec" | "moves">,
+  site: { lat: number; lon: number },
+  now: number,
+): Hill | null {
   const dark = nightOf(site, now);
   if (dark == null) return null;
   const span = stretch(dark, now);
   const step = (span[1] - span[0]) / POINTS;
-  const path = heights(t.ra, t.dec, site, span[0] - PAST * step, span[1] + PAST * step, step).map((alt) =>
+  const path = heights(t.moves ?? t, site, span[0] - PAST * step, span[1] + PAST * step, step).map((alt) =>
     Math.max(0, alt),
   );
   return { dark, span, edge: (x, box) => through(path, box, PAST)(x) * perDegree(box) };

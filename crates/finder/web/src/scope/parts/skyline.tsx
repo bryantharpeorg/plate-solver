@@ -1,6 +1,7 @@
 // A night of several targets as one line: at every hour, how high the one stands that is being
 // photographed then. It is cut into the sheet's edge like a single target's hill.
 import { tidy, type Box, type Height } from "../look/edge";
+import { plainly } from "../position";
 import { altAz, type Site } from "../sky/astro";
 import { across, Hours, moment, NowDot, perDegree } from "./scale";
 
@@ -61,7 +62,8 @@ export function SkylineMarks({
         for (let px = a + 1; px < b - 1; px += 2)
           ridge += `${ridge ? "L" : "M"}${tidy(px)} ${tidy(box.h - edge(px, box))}`;
         // Its name goes in the middle, or to the side where one that is rising or sinking is higher.
-        const long = p.id.length * letter(p.id);
+        const name = plainly(p.id);
+        const long = name.length * letter(p.id);
         const room = (b - a - long) / 2 - 4;
         const low = (at: number) => Math.min(...[-0.5, 0, 0.5].map((s) => edge(at + s * long, box)));
         const spots = room > 0 ? [0, -0.5, 0.5, -1, 1].map((s) => (a + b) / 2 + s * room) : [];
@@ -79,7 +81,7 @@ export function SkylineMarks({
                 y={tidy(box.h - low(spot) + (box.wide ? 30 : 22))}
                 textAnchor="middle"
               >
-                {p.id}
+                {name}
               </text>
             )}
           </g>

@@ -40,13 +40,13 @@ export function Row({ name, small, off, onTap }: { name: string; small?: string;
   );
 }
 
-/** How one part of the telescope is, and the way to its page. What can be done about it from outside stands beside that. */
-export function Door({ of }: { of: Gear }) {
+/** How one part of the telescope is, and the way to its page. `beside`: what can be done about it stands beside that. */
+export function Door({ of, beside = false }: { of: Gear; beside?: boolean }) {
   return (
     <button className="door" data-state={of.state} onClick={() => open(of.part)}>
       <Mark state={of.state} />
-      <b>{of.name}</b> <span className={of.act != null ? "sr" : undefined}>{of.words}</span>
-      {of.act == null && <Icon name="next" />}
+      <b>{of.name}</b> <span className={beside ? "sr" : undefined}>{of.words}</span>
+      {!beside && <Icon name="next" />}
     </button>
   );
 }

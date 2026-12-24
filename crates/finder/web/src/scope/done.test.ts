@@ -84,6 +84,13 @@ describe("a photograph that got all its time", () => {
   it("says what is worth knowing before the next one, in place of where the telescope is", () => {
     const dropped = (dropped: Record<string, number>) => run({ subs: { stacked: 90, dropped } as never });
     expect(said(dropped({ soft: 31 }))[1]).toBe("90 photos, 30 min of light. 31 were soft: focus before the next one.");
+    // Somebody has done that since, on whichever phone.
+    const focused: Change = ({ imaging }) =>
+      void (imaging!.focus = {
+        ...imaging!.focus!,
+        record: { tonight: { value: 3.1, at: imaging!.run!.ended!.at + 60 } },
+      });
+    expect(said(dropped({ soft: 31 }), focused)[1]).not.toMatch(/soft/);
     // A few of them are no news, and neither is what the computer had no time for.
     expect(said(dropped({ soft: 9, behind: 60 }))[1]).toMatch(/It still follows M42\.$/);
     expect(said(stack({ shortened: { taken_s: 12.5 } as never }))[1]).toBe(
@@ -195,7 +202,7 @@ describe("one that ran out of stars", () => {
     expect(said(gone, witness(true), exposure(20)).slice(0, 3)).toEqual([
       "Sharp photos that match nothing",
       "Was the finder off, or knocked? 90 photos, 30 min of light.",
-      "[Photograph M42 again]",
+      "[Line up the finder]",
     ]);
   });
 

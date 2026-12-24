@@ -1,5 +1,5 @@
 // A night's list while it goes on: changed on the way, held up for the focus, and what of it stays on show.
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   button,
@@ -128,6 +128,8 @@ async function under(edit: (n: Recorded, plan: Body) => void = () => {}, hash = 
 }
 const STOP = 'POST /api/imaging/plan/stop {"rest":false}';
 const ON = 'POST /api/imaging/plan/start {"carry_on":true}';
+/** What can be read under the title. */
+const line = () => document.querySelector("header.say p:not([aria-hidden])")?.textContent ?? "";
 const row = (name: RegExp) => screen.getByRole("button", { name });
 const listed = () => screen.getAllByRole("listitem").filter((li) => li.closest(".night") != null);
 
@@ -152,6 +154,35 @@ describe("a night's list that is changed on the way", () => {
     await waitFor(() => expect(at.told).toEqual([STOP, ON]));
   });
 
+  it("keeps what was finished by then among the night's rows", async () => {
+    const got = { duration_s: 300, stacked_s: 300, stacked_subs: 15, done: true };
+    const { at, kept } = await under((_, plan) => {
+      const items = plan["items"] as Body[];
+      items.unshift(item("M45", { ...got, runs: 1, saved_runs: ["2026-12-23T00-40-00Z-M45"] }));
+      (plan["current"] as Body)["item"] = 1;
+      for (const run of plan["expected"] as Body[]) run["item"] = Number(run["item"]) + 1;
+    });
+    const rows = () => listed().map((li) => li.textContent);
+    expect(rows()[0]).toMatch(/M45.*5 min, 15 photos/);
+    await tap("Change");
+    await tap("Change the list");
+    await waitFor(() => expect(row(/^Bode's Galaxy/)).toBeTruthy());
+    await press(row(/^Bode's Galaxy/));
+    await tap(/^Minutes for M81: 2 h\./);
+    await type(screen.getByRole<HTMLInputElement>("textbox", { name: "Minutes for M81" }), "100");
+    await waitFor(() => expect(kept.plan["state"]).toBe("ready"));
+    await tap("Carry on with the night");
+    await waitFor(() => expect(at.told.at(-1)).toMatch(/plan\/start/));
+    // It is on the console's list no more.
+    expect(at.told.filter((t) => t.startsWith("PUT /api/imaging/plan ")).at(-1)).not.toMatch(/M45/);
+    kept.plan = { ...kept.plan, current: { item: 0, target: "M42", run: "r2" } };
+    await passes(at, 300, (n) => {
+      const { ended: _, ...run } = n.imaging["run"] as Body;
+      n.imaging["run"] = { ...run, id: "r2", state: "stacking", stacking_since: n.session.time };
+    });
+    await waitFor(() => expect(rows()[0]).toMatch(/M45.*5 min, 15 photos/));
+  });
+
   it("goes on photographing when somebody thinks better of it", async () => {
     const { at } = await under();
     await tap("Change");
@@ -159,6 +190,16 @@ describe("a night's list that is changed on the way", () => {
     await later(50);
     expect(at.told).toEqual([]);
     expect(headline()).toMatch(/^M42, /);
+  });
+
+  it("asks no more about a target once it has gone on to the next one by itself", async () => {
+    const { at, kept } = await under();
+    await tap("Change");
+    expect(screen.getByText(/^M42's picture ends here/)).toBeTruthy();
+    kept.plan = { ...kept.plan, current: { item: 1, target: "M81", run: "r2" } };
+    await passes(at, 10, (n) => Object.assign(n.imaging["run"] as Body, { id: "r2", stacking_since: null }));
+    await waitFor(() => expect(screen.queryByText("Change the list?")).toBeNull());
+    expect(at.told).toEqual([]);
   });
 
   it("is still the same night once something about it is another", async () => {
@@ -197,6 +238,23 @@ async function type(field: HTMLInputElement, text: string) {
   await act(async () => void fireEvent.blur(field));
 }
 
+describe("the last one on the list", () => {
+  it("costs no other when it is ended", async () => {
+    const asked = async (edit: (n: Recorded, plan: Body) => void) => {
+      cleanup();
+      await under(edit);
+      await tap("End the night");
+      return document.querySelector(".over")!.textContent;
+    };
+    expect(await asked(() => {})).toContain(
+      "M42's 90 photos will be saved. The rest of the list won't be photographed.",
+    );
+    const last = await asked((_, plan) => void (plan["expected"] = (plan["expected"] as Body[]).slice(0, 1)));
+    expect(last).toContain("M42's 90 photos will be saved.");
+    expect(last).not.toContain("rest of the list");
+  });
+});
+
 describe("a night's list that waits for the clouds", () => {
   const clouds = (n: Recorded, plan: Body) => {
     const ended = { reason: "subs_failing", at: T - 60, message: "Ended", saved: false, track_on: false };
@@ -229,6 +287,120 @@ describe("a night's list that waits for the clouds", () => {
     await tap("Carry on with the night");
     await waitFor(() => expect(at.told.at(-1)).toBe(ON));
     await waitFor(() => expect(headline()).toMatch(/^Going on to /));
+  });
+
+  /** The camera is lent for focusing, and has a star. Letting go of that takes as long as `end` does. */
+  const lent = async (end: (done: () => unknown, at: { down: boolean | "silent" }) => unknown) => {
+    const { at } = await under(clouds);
+    const { focus } = night("found").imaging;
+    at.answer["POST /api/imaging/focus"] = () => Object.assign(at.now.imaging, { focus });
+    const done = () =>
+      Object.assign(at.now.imaging, { focus: { unit: "px", record: { tonight: { value: 3, at: T } } } });
+    at.answer["DELETE /api/imaging/focus"] = () => end(done, at);
+    await press(within(document.querySelector<HTMLElement>(".others")!).getByRole("button", { name: "Focus" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}'));
+    await tap("Carry on with the night");
+    await waitFor(() => expect(at.told.at(-1)).toBe("DELETE /api/imaging/focus"));
+    return at;
+  };
+
+  it("goes on by itself as well where the telescope was out of reach as the last look ended", async () => {
+    const at = await lent((_, at) => {
+      at.down = true;
+      throw new TypeError("Failed to fetch");
+    });
+    await waitFor(() => expect(headline()).toMatch(/reach/), { timeout: 9000 });
+    expect(at.told).not.toContain(ON);
+    at.now.imaging["focus"] = { unit: "px", record: { tonight: { value: 3, at: T } } };
+    at.down = false;
+    await waitFor(() => expect(at.told.at(-1)).toBe(ON), { timeout: 9000 });
+  });
+
+  it("does not go on once Stop was pressed during the last look", async () => {
+    let ends = () => {};
+    const at = await lent((done) => new Promise((then) => (ends = () => then(done()))));
+    at.answer["POST /api/stop"] = () => ({ stopped: true, acknowledged: true });
+    // The telescope moves by itself after it, so the button is Stop already.
+    expect(line()).toMatch(/Then the night goes on\.$/);
+    await press(stop()!);
+    await waitFor(() => expect(stop()).toBeNull());
+    expect(line()).not.toMatch(/goes on/);
+    await act(async () => ends());
+    await later(1500);
+    expect(at.told).not.toContain(ON);
+    // It goes on once somebody says so.
+    await tap("Carry on with the night");
+    await waitFor(() => expect(at.told.at(-1)).toBe(ON));
+  });
+
+  it("waits for whoever held it up when somebody else has let go of the focuser", async () => {
+    const { at } = await under(clouds);
+    const { focus } = night("found").imaging;
+    at.answer["POST /api/imaging/focus"] = () => Object.assign(at.now.imaging, { focus });
+    await press(within(document.querySelector<HTMLElement>(".others")!).getByRole("button", { name: "Focus" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}'));
+    await passes(at, 60, (n) => {
+      n.imaging["focus"] = { unit: "px", record: { tonight: { value: 3, at: T } } };
+    });
+    await waitFor(() => expect(headline()).toBe("Tonight's list is waiting"));
+    // Once something else has been photographed instead, nobody goes back to it by focusing.
+    await passes(at, 600, (n) => {
+      Object.assign(n.imaging["run"] as Body, { id: "other", by: "page", started_at: n.session.time - 300 });
+    });
+    await waitFor(() => expect(headline()).not.toBe("Tonight's list is waiting"));
+    expect(screen.queryByRole("button", { name: "Carry on with the night" })).toBeNull();
+  });
+
+  it("goes on with the one that has had its time and no picture", async () => {
+    const { at } = await under((n, plan) => {
+      clouds(n, plan);
+      const ended = { reason: "stopped", at: T - 60, message: "Stopped", rested: false };
+      const [first, second] = plan["items"] as Body[];
+      Object.assign(first!, { done: true, saved_runs: [] });
+      Object.assign(second!, { ...SAVED, done: true, stacked_subs: 90, stacked_s: 1800 });
+      Object.assign(plan, { state: "ended", next: null, ended, expected: [] });
+    });
+    // The console calls it done, and would begin nothing. So it goes on a list of its own, and on that one's page.
+    await tap("Carry on with the night");
+    await waitFor(() => expect(location.hash).toBe("#night"));
+    expect(at.told).toEqual([]);
+    expect(document.querySelectorAll(".turn")).toHaveLength(1);
+    await tap(/^(Start|Carry on with) the night$/);
+    await waitFor(() => expect(at.told.at(-1)).toMatch(/^POST \/api\/imaging\/plan\/start/));
+    const [list] = at.told.filter((t) => t.startsWith("PUT /api/imaging/plan {")).slice(-1) as [string];
+    expect((JSON.parse(list.slice(list.indexOf("{"))) as { items: Body[] }).items.map((i) => i["target"])).toEqual([
+      "M42",
+    ]);
+  });
+
+  it("has nothing to go on with once all that is left of it is too low", async () => {
+    await under((n, plan) => {
+      clouds(n, plan);
+      const ended = { reason: "stopped", at: T - 60, message: "Stopped", rested: false };
+      Object.assign(plan, { state: "ended", next: null, ended, expected: [] });
+    });
+    expect(screen.queryByRole("button", { name: "Carry on with the night" })).toBeNull();
+    expect(button("Choose a target")).toBeTruthy();
+  });
+
+  it("does not go on by itself when that is broken off, for the cover may still have to come off", async () => {
+    const { at, kept } = await under(clouds);
+    // No star yet, only a ring.
+    const { aid, ...focus } = night("found").imaging["focus"] as { aid: Body };
+    at.answer["POST /api/imaging/focus"] = () =>
+      Object.assign(at.now.imaging, { focus: { ...focus, aid: { ...aid, stage: "coarse", star: null } } });
+    at.answer["DELETE /api/imaging/focus"] = () => Object.assign(at.now.imaging, { focus: { unit: "px", record: {} } });
+    const small = () => within(document.querySelector<HTMLElement>(".others")!);
+    await press(small().getByRole("button", { name: "Focus" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe('POST /api/imaging/focus {"star":true}'));
+    await press(small().getByRole("button", { name: "Stop focusing" }));
+    await waitFor(() => expect(at.told.at(-1)).toBe("DELETE /api/imaging/focus"));
+    await later(500);
+    expect(at.told.at(-1)).toBe("DELETE /api/imaging/focus");
+    expect(kept.plan["state"]).toBe("ended");
+    // It goes on once somebody says so.
+    await tap("Carry on with the night");
+    await waitFor(() => expect(at.told.at(-1)).toBe(ON));
   });
 
   // Its stars have gone soft since it began, and the page says so.

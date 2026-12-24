@@ -47,6 +47,16 @@ describe("a sentence from the server", () => {
     ["this scope node has no imaging camera", "The telescope's computer has no imaging camera."],
     ["the imaging camera is not answering: timed out", "The camera is silent. Check its USB cable and its 12 V."],
     ["the imaging camera is held by the focus aid", "Something else has the camera just now. Let that finish first."],
+    [
+      "no path keeps clear of the Sun guard, minimum altitude and cable wind",
+      "That would twist its cable or pass too near the Sun. Turn it back round by hand first.",
+    ],
+    ["approach would go below the minimum altitude", "That's lower than it goes. The limit is set with your place."],
+    ["target is below the minimum altitude at arrival", "That's lower than it goes. The limit is set with your place."],
+    [
+      "the telescope is too near the zenith: nudges stop at 88° altitude",
+      "That's too near straight up for a small step.",
+    ],
     ["The Sun is up.", "The Sun is up."],
     ["  ", ""],
   ])("%s", (said, shown) => expect(sentence(said)).toBe(shown));

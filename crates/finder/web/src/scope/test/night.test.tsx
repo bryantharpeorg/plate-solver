@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanRequestItem } from "../../api";
-import { button, fresh, headline, later, more, night, open, press, tap, toList, type Body } from "./page";
+import { button, fresh, headline, later, more, night, open, passes, poke, press, tap, toList, type Body } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -113,6 +113,55 @@ async function picked(...names: RegExp[]) {
   return { at, kept };
 }
 
+describe("another target, asked for on the page of the first", () => {
+  const line = () => document.querySelector("header.say p:not([aria-hidden])")?.textContent;
+  const back = () =>
+    act(async () => {
+      const there = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
+      history.back();
+      await there;
+    });
+  const onM42 = async () => {
+    planner(await open(evening()));
+    await waitFor(() => expect(row(/^Orion Nebula/)).toBeTruthy());
+    await press(row(/^Orion Nebula/));
+    await tap(/^Choose M42/);
+  };
+
+  it("makes no list for somebody who has only had a look at what else there is", async () => {
+    await onM42();
+    // The last of its lengths has no hour that somebody has picked, so it is said what comes then.
+    await press([...document.querySelectorAll<HTMLElement>(".lengths button")].at(-1)!);
+    const before = line();
+    expect(before).toMatch(/^Then it /);
+    await tap("Add another");
+    expect(headline()).toBe("M42, and what else?");
+    expect(row(/^Orion Nebula/).getAttribute("aria-pressed")).toBe("true");
+    await back();
+    // It is photographed as if nobody had asked.
+    expect([headline(), line()]).toEqual(["Orion Nebula M42", before]);
+    expect(button("Add another")).toBeTruthy();
+    expect(localStorage.getItem("finder.list")).toBeNull();
+  });
+
+  it("makes one of the two as soon as there is another", async () => {
+    await onM42();
+    await tap("Add another");
+    await press(row(/^Heart Nebula/));
+    expect(headline()).toBe("2 targets tonight");
+    expect(row(/^Orion Nebula/).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("has nothing ticked any more once the first is taken off", async () => {
+    await onM42();
+    await tap("Add another");
+    await press(row(/^Orion Nebula/));
+    expect(row(/^Orion Nebula/).getAttribute("aria-pressed")).toBe("false");
+    await press(row(/^Heart Nebula/));
+    expect(headline()).toBe("IC 1805, and what else?");
+  });
+});
+
 describe("a night of several targets", () => {
   it("is picked from the list with a tap for each, and shared out", async () => {
     const { at, kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
@@ -200,12 +249,41 @@ describe("a night of several targets", () => {
     expect(asked(kept)).toEqual(before);
   });
 
+  it("says where the telescope puts itself away, which has to be free by then", async () => {
+    const { at, kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
+    await tap("Plan 2 targets");
+    await waitFor(() => expect(kept.plan).not.toBeNull());
+    const says = () => screen.getByText("At the end").closest(".setting")!.querySelector("small")?.textContent;
+    expect(says()).toBeUndefined();
+    kept.plan = { ...kept.plan, rest: { alt_deg: 4.8, az_deg: 181 } };
+    await passes(at, 30);
+    await waitFor(() => expect(says()).toBe("South, 5° up"));
+    kept.plan = { ...kept.plan, rest_at_end: false };
+    await passes(at, 30);
+    await waitFor(() => expect(says()).toBeUndefined());
+  });
+
+  it("takes one off with a double tap, and not the next one as well", async () => {
+    const { kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
+    await tap("Plan 2 targets");
+    await waitFor(() => expect(kept.plan).not.toBeNull());
+    const rows = () => document.querySelectorAll(".turn").length;
+    expect(rows()).toBe(2);
+    await poke(button("Remove"));
+    await waitFor(() => expect(rows()).toBe(1));
+    await poke(button("Remove"));
+    expect(rows()).toBe(1);
+    await later(600);
+    await tap("Remove");
+    await waitFor(() => expect(rows()).toBe(0));
+  });
+
   it("asks before several are taken off at once", async () => {
     const { at, kept } = await picked(/^Orion Nebula/, /^Heart Nebula/);
     await tap("Plan 2 targets");
     await waitFor(() => expect(kept.plan).not.toBeNull());
     await tap("Clear the list");
-    expect(screen.getByText("All 2 targets come off it.")).toBeTruthy();
+    expect(screen.getByText("Both targets come off it.")).toBeTruthy();
     await tap("Keep it");
     expect(kept.plan).not.toBeNull();
     await tap("Clear the list");

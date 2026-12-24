@@ -5,13 +5,13 @@ import { act, glance, guarded, photograph, photographSpot } from "../actions";
 import { drop, match, onShow } from "../aiming";
 import { watchLive, type Night } from "../console";
 import { exactly, framed, onPhoto, onScreen, SPOT, type Way } from "../framing";
-import { held, short, step, stirring, type Act } from "../guide";
+import { calledHere, held, step, stirring, type Act } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { Photo, whole, type Place } from "../look/Photo";
 import { Framed, frameOn, Portrait } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
-import { asked, atOnce, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
+import { asked, atOnce, comes, EachPhoto, lasting, Lengths, tooLate } from "../parts/Lengths";
 import { across } from "../parts/scale";
 import { getPlace, usePlace, visit } from "../place";
 import type { Choice } from "../plan";
@@ -25,6 +25,7 @@ import {
   loose,
   matchable,
   matching,
+  onMoon,
   photoOn,
   spotOf,
   type Dragged,
@@ -34,28 +35,37 @@ import { asChoice, Corners, frameOf } from "./Choose";
 import { choiceOf } from "./Shoot";
 
 export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
-  const { dragged } = ui;
+  const { dragged, shown } = ui;
   const target = held(n);
   const photo = photoOn(n, dragged);
-  const choice = bare(target) ? spotChoice(n) : choiceOf(n, target);
-  // Without motors nothing is photographed, for however long.
-  const byHand = step(n, "first_solve")?.note === "Push-to only";
-  const { options, picked } = choice != null && !byHand ? lasting(n, ui, choice) : { options: [], picked: undefined };
+  // Until its picture is here, the one before stays on show, or the chart.
+  const loading = photo != null && shown?.src !== photo.src;
+  const seen = loading ? shown : photo;
+  const spot = bare(n);
+  const choice = spot ? spotChoice(n) : choiceOf(n, target);
+  // Without motors nothing is photographed, for however long, and nor is the Moon.
+  const never = step(n, "first_solve")?.note === "Push-to only" || onMoon(n);
+  const { options, picked } = choice != null && !never ? lasting(n, ui, choice) : { options: [], picked: undefined };
   const until = options.at(-1)?.ends;
   // It is of what is on show. Somebody elsewhere may have chosen something else since, and nobody here knows of it yet.
   const of = target != null ? exactly(target) : null;
-  const view = aimView(n, dragged, busy, atOnce(n, picked, of));
+  const late = choice != null && !never && options.length === 0 ? tooLate(n, choice) : null;
+  const view = aimView(n, dragged, busy, { brief: atOnce(n, picked, of), late, loading });
   const press = (a: Act) => {
     // What was picked above the button is how long.
     if (picked == null || !shoots(a)) return void act(a.deed);
     const shot = asked(picked, ui);
     guarded(a.label, () => void (a.deed === "run.start" ? photograph(of, shot) : photographSpot(shot)));
   };
-  // What comes when it is done. A hint makes way for that, and anything else that is said comes first.
-  const then = view.tone === "good" && shoots(view.main) ? comes(n, ui, picked, short(target) || SPOT) : undefined;
-  const chart = bare(target) || choice == null ? null : choice;
+  // What comes when it is done. A hint makes way for that, and anything else that is said comes first. While the picture
+  // is being brought to its middle there is no telling yet what will be photographed.
+  const then =
+    view.tone !== "busy" && shoots(view.main) ? comes(n, ui, picked, calledHere(n, target) || SPOT) : undefined;
+  const chart = spot || choice == null ? null : choice;
   const frame = frameOf(n);
-  const beside = target != null ? framed(exactly(target)) : null;
+  const at = target != null ? framed(exactly(target)) : null;
+  // The Moon goes by its place as well, and is beside nothing.
+  const beside = at?.of != null ? at : null;
   return {
     scene: "aim",
     turn: "you",
@@ -86,7 +96,14 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
           ))
         : undefined,
     picture: (box) => (
-      <Through n={n} box={box} photo={photo} dragged={dragged} free={drags(n, photo, busy)}>
+      <Through
+        n={n}
+        box={box}
+        photo={photo}
+        blank={seen == null}
+        dragged={dragged}
+        free={!loading && drags(n, photo, busy)}
+      >
         {chart == null ? (
           <FinderView box={box} />
         ) : frame != null ? (
@@ -98,13 +115,13 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
     ),
     marks: (box) => (
       <>
-        {photo == null && chart != null && frame != null && (
+        {seen == null && chart != null && frame != null && (
           <Corners box={box} at={frameOn(box, 0, frame, chart, true)} />
         )}
         <Rest box={box} now={n.now} until={until} ends={picked?.ends} />
       </>
     ),
-    caption: <Caption n={n} photo={photo} chart={chart != null} beside={beside != null} />,
+    caption: <Caption n={n} photo={seen} chart={chart != null} beside={beside != null} />,
     work: (
       <>
         <ul className="rows">
@@ -172,6 +189,8 @@ const MEANT = 12;
 const THEIRS_MS = 2000;
 
 interface Pull {
+  /** Which finger it is. */
+  id: number;
   photo: Taken;
   x: number;
   y: number;
@@ -189,6 +208,7 @@ function Through({
   n,
   box,
   photo,
+  blank,
   dragged,
   free,
   children,
@@ -196,6 +216,8 @@ function Through({
   n: Night;
   box: Box;
   photo: Taken | null;
+  /** None of its photos is here yet. */
+  blank: boolean;
   dragged: Dragged | null;
   /** It goes with a finger just now. */
   free: boolean;
@@ -203,7 +225,10 @@ function Through({
 }) {
   useEffect(() => {
     onShow(true);
-    return () => onShow(false);
+    return () => {
+      onShow(false);
+      setUi({ shown: null });
+    };
   }, []);
   // A tap on the step asks for a photo, also where the page has got here before by itself.
   const opened = usePlace();
@@ -211,7 +236,7 @@ function Through({
     if (opened.stage === "aim") glance();
   }, [opened]);
   // Which constellation a place without a name is in, only the finder's own report says.
-  const nameless = bare(held(n));
+  const nameless = bare(n);
   useEffect(() => (nameless ? watchLive() : undefined), [nameless]);
 
   const idle = n.aiming == null && n.imaging?.state === "ready" && !matching(n.imaging);
@@ -222,24 +247,25 @@ function Through({
     return () => clearInterval(timer);
   }, [unmatched]);
 
-  const [had, setHad] = useState(false);
   const none = photo == null;
   useEffect(() => {
-    if (none) setHad(false);
+    if (none) setUi({ shown: null });
   }, [none]);
 
   const pull = useRef<Pull | null>(null);
   /** Where the picture is under the finger. Once that is up, it is kept with everything else that was touched. */
   const [at, setAt] = useState<Way | null>(null);
   const down = (e: PointerEvent<HTMLElement>) => {
-    if (!free || photo == null || !e.isPrimary || e.button !== 0) return;
+    // Two fingers are no way to say where to: the picture goes back to where it was.
+    if (!e.isPrimary) return end(false);
+    if (!free || photo == null || e.button !== 0) return;
     const from: Way = loose(dragged, photo) ? dragged.by : [0, 0];
-    pull.current = { photo, x: e.clientX, y: e.clientY, from, before: dragged, on: false };
+    pull.current = { id: e.pointerId, photo, x: e.clientX, y: e.clientY, from, before: dragged, on: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const move = (e: PointerEvent<HTMLElement>) => {
     const p = pull.current;
-    if (p == null) return;
+    if (p?.id !== e.pointerId) return;
     const way: Way = [e.clientX - p.x, e.clientY - p.y];
     if (p.on) return setAt(within(p.photo, p.from, onPhoto(way, lieOf(p.photo, box))));
     if (Math.hypot(...way) < MEANT) return;
@@ -249,7 +275,10 @@ function Through({
     if (getPlace().stage !== "aim") visit("aim");
     setUi({ dragged: { photo: p.photo, by: p.from } });
   };
-  const end = (kept: boolean) => () => {
+  const up = (kept: boolean) => (e: PointerEvent<HTMLElement>) => {
+    if (pull.current?.id === e.pointerId) end(kept);
+  };
+  const end = (kept: boolean) => {
     const p = pull.current;
     pull.current = null;
     if (p?.on !== true) return;
@@ -270,17 +299,17 @@ function Through({
       data-held={at != null || undefined}
       onPointerDown={down}
       onPointerMove={move}
-      onPointerUp={end(true)}
-      onPointerCancel={end(false)}
+      onPointerUp={up(true)}
+      onPointerCancel={up(false)}
     >
-      {(none || !had) && children}
+      {blank && children}
       {photo != null && (
         <Photo
           src={photo.src}
           alt="What the camera sees"
           place={place}
           onSize={(_w, _h, _img, src) => {
-            setHad(true);
+            if (src === photo.src) setUi({ shown: photo });
             // The telescope is there, and this is what it sees now.
             if (dragged?.sent != null && src !== dragged.photo.src) setUi({ dragged: null });
           }}
@@ -292,8 +321,8 @@ function Through({
 
 /** How a photo lies in the window. */
 const lieOf = ({ w, h }: Taken, box: Box) => {
-  const { s, turned = false } = whole(box)(w, h);
-  return { scale: s, turned };
+  const { s, turn = 0 } = whole(box)(w, h);
+  return { scale: s, turned: turn !== 0 };
 };
 
 /** Only what is in the picture can come to its middle. */

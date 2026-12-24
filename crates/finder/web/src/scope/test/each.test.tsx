@@ -2,7 +2,20 @@
 // that forgets it.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { button, fresh, headline, later, night, open, press, tap, type Body, type Name, type Recorded } from "./page";
+import {
+  button,
+  fresh,
+  headline,
+  later,
+  night,
+  open,
+  passes,
+  press,
+  tap,
+  type Body,
+  type Name,
+  type Recorded,
+} from "./page";
 
 fresh();
 beforeEach(() => {
@@ -89,6 +102,29 @@ describe("the sheet for each photo", () => {
       'PUT /api/imaging/settings {"exposure_ms":500}',
       'PUT /api/imaging/settings {"exposure_ms":100}',
     ]);
+  });
+
+  it("shows at once what is asked of it in the middle of a photo, and tells the camera all of it together", async () => {
+    const at = await begin("focused", { exposure_ms: 5000 });
+    const { now } = at.now.session as { now?: number };
+    const frame = { id: 5, purpose: "frame", exposure_ms: 60_000, requested_at: now ?? T, width: 1236, height: 822 };
+    await passes(at, 1, (n) => (n.imaging["frame"] = { ...frame, state: "exposing" }));
+    await press(row());
+    await tap("Longer");
+    await waitFor(() => expect(button(/^Seconds for each photo: 8\ss/)).toBeTruthy());
+    await tap("Longer");
+    await tap("More gain");
+    await waitFor(() => expect(button(/^Seconds for each photo: 10\ss/)).toBeTruthy());
+    expect(button(/^Gain: 1[3-9]0/)).toBeTruthy();
+    await waitFor(() => expect(said()).toBe("Waiting for the last photo."));
+    expect(orders(at)).toEqual([]);
+    await passes(at, 1, (n) => (n.imaging["frame"] = { ...frame, state: "saved" }));
+    await waitFor(() => expect(orders(at)).toHaveLength(1));
+    const told = JSON.parse(orders(at)[0]!.replace("PUT /api/imaging/settings ", "")) as Body;
+    expect(told).toMatchObject({ exposure_ms: 10_000 });
+    expect(Object.keys(told).sort()).toEqual(["exposure_ms", "gain"]);
+    await waitFor(() => expect(said()).not.toBe("Waiting for the last photo."));
+    expect(row().textContent).toMatch(/^Each photo10\ss/);
   });
 
   it("takes a temperature without its minus, and with it too", async () => {

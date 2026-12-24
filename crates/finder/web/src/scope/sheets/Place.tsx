@@ -3,9 +3,9 @@
 import { planActive } from "../../api";
 import { useDoing } from "../actions";
 import { useNight, type Night } from "../console";
-import { plainly } from "../framing";
 import { follows } from "../gear";
 import { planning } from "../guide";
+import { underfoot } from "../position";
 import { Step } from "../parts/Pick";
 import { canAsk, herePlease, savePlace, Site } from "../parts/Site";
 import { back, getUi, setUi, useUi } from "../ui";
@@ -20,7 +20,7 @@ const STEP_DEG = 5;
 function why(n: Night): string | null {
   if (planning(n) != null) return "Not higher while tonight's list is on.";
   // It may have let go of its target for a moment, and goes back to it.
-  if (planActive(n.alone)) return `Not higher while it photographs ${plainly(n.alone!.items[0]!.name)}.`;
+  if (planActive(n.alone)) return `Not higher while it photographs ${underfoot(n.alone!.items[0]!.name)}.`;
   const target = follows(n);
   return target != null ? `Not higher while it follows ${target}.` : null;
 }

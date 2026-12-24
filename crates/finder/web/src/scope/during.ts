@@ -3,6 +3,7 @@
 // This keeps an eye on the last thirty of them. Pure, like the guide.
 import type { ImagingRun, StackDropped, StackView } from "../api";
 import { savedBefore } from "./alone";
+import { SPOT } from "./framing";
 import { warm } from "./gear";
 import { judged, lost, progress, stackOf, type Act, type Facts } from "./guide";
 import { apart, celsius, count, sentence, span } from "./words";
@@ -152,19 +153,22 @@ const NEWS_S = 300;
 /** Nearer to the middle than this nobody sees that it is not in it, in arcseconds. */
 const MIDDLE = 30;
 
+/** How wide the stars were when it checked the focus, after what is said of them. */
+function inPx(f: Facts, run: ImagingRun): string {
+  const { reading, unit } = run.focus ?? {};
+  const px = reading != null && unit === "arcsec" ? reading / (f.imaging?.focus?.arcsec_per_px ?? NaN) : reading;
+  return px != null && Number.isFinite(px) ? `, ${px.toFixed(1)} px` : "";
+}
+const outOfFocus = (f: Facts, run: ImagingRun): Amiss => ({ line: `Focus is out${inPx(f, run)}.`, more: REFOCUS });
+
 function asItBegan(f: Facts, run: ImagingRun): Amiss | null {
-  const { steering, focus } = f.imaging ?? {};
+  const { steering } = f.imaging ?? {};
   const short = stackOf(f)?.shortened;
   if (short != null) return { line: `${Number(short.taken_s.toFixed(2))} s each, or the corners smear.`, news: true };
-  if (run.focus?.verdict === "slightly_soft") {
-    const { reading, unit } = run.focus;
-    const px = reading != null && unit === "arcsec" ? reading / (focus?.arcsec_per_px ?? NaN) : reading;
-    return {
-      line: px != null && Number.isFinite(px) ? `A little soft, ${px.toFixed(1)} px.` : "A little soft.",
-      news: true,
-    };
-  }
-  if (steering?.far_arcsec != null)
+  if (run.focus?.verdict === "slightly_soft") return { line: `A little soft${inPx(f, run)}.`, news: true };
+  if (judged(f, run) === "clearly_out") return { ...outOfFocus(f, run), news: true };
+  // One of a bare spot has nothing that ought to be in the middle.
+  if (steering?.far_arcsec != null && run.target.name !== SPOT)
     return { line: `${apart(steering.far_arcsec)} off the middle, and it stays there.`, news: true };
   const { centring } = run;
   const last = steering?.last;
@@ -183,6 +187,8 @@ export function amiss(f: Facts, run: ImagingRun): Amiss | null {
     return { line: WAITS[why] ?? "It waits until the telescope is steady again." };
   }
   if (slipped(f, run)) return { line: "The stars have gone soft since it began.", more: REFOCUS };
+  // A list goes on by itself when nobody sees to that, and all of its photos would be like this.
+  if (run.by === "plan" && judged(f, run) === "clearly_out") return outOfFocus(f, run);
   return run.stacking_since != null && f.now - run.stacking_since < NEWS_S ? asItBegan(f, run) : null;
 }
 

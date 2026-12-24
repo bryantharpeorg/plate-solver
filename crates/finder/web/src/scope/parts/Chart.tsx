@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import type { Box } from "../look/edge";
 import { cover, transform } from "../look/Photo";
+import { plainly } from "../position";
 import { drawField, fieldOf, halfOf, type StarField } from "../sky/fields";
 import type { Sight } from "../sky/sights";
+import { capital } from "../words";
 import { printOf } from "./album";
 import { Canvas } from "./Sky";
 
@@ -117,14 +119,17 @@ export function Portrait({ sight, box, floor }: { sight: Sight; box: Box; floor:
     );
   }
   const top = box.wide ? 96 : 60;
+  const free = box.h - floor - top;
+  const moon = sight.kind === "moon";
   return (
     <Field
       sight={sight}
       field={field}
       box={box}
-      at={[box.w / 2, top + (box.h - floor - top) / 2]}
-      side={Math.max(box.w, box.h)}
-      label={`The stars around ${sight.name || sight.id}`}
+      at={[box.w / 2, top + free / 2]}
+      // Of stars there are enough to fill the window. All of the Moon has to be in it.
+      side={moon ? Math.min(box.w, free * 1.3) : Math.max(box.w, box.h)}
+      label={moon ? "The Moon as it looks tonight" : `The stars around ${sight.name || plainly(sight.id)}`}
     />
   );
 }
@@ -214,8 +219,8 @@ export function Framed({
       field={field}
       box={box}
       at={[cx, cy]}
-      side={field != null ? field.half * 120 * at.scale : Math.max(box.w, box.h)}
-      label={`${sight.name || sight.id} in the camera's frame`}
+      side={halfOf(sight, field) * 120 * at.scale}
+      label={`${sight.name || capital(plainly(sight.id))} in the camera's frame`}
     />
   );
 }

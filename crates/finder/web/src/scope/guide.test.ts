@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GoToProgress, ImagingRun, PlanView } from "../api";
+import { lookView } from "./eyepiece";
 import {
   after,
   alignView,
@@ -13,7 +14,6 @@ import {
   justEnded,
   lead,
   linedUp,
-  lookView,
   moveView,
   progress,
   road,
@@ -89,7 +89,7 @@ describe("where the night is", () => {
   it("shows what is going on before what was left undone, when the night was begun from a chat", () => {
     // Nobody lined up the eyepiece or focused with the page, and the telescope is on M42 all the same.
     expect(stageNow(facts("there"))).toBe("look");
-    expect(lookView(facts("there")).more.map((a) => a.label)).toEqual(["Line up the eyepiece", "Stop following"]);
+    expect(lookView(facts("there")).more.map((a) => a.label)).toEqual(["Line up the eyepiece"]);
     expect(stageNow(facts("runEnded"))).toBe("shoot");
     expect(stageNow(facts("runEnded", (f) => (f.now += 14 * 3600)))).toBe("focus");
     expect(stageNow(facts("failed", (f) => (f.imaging!.run = undefined)))).toBe("move");
@@ -132,8 +132,11 @@ describe("what the camera sees", () => {
     expect(last(facts("focused"))).toMatchObject({ to: "aim" });
     expect(last(facts("focused"))).not.toHaveProperty("idle");
     expect(last(facts("siteSet"))).toMatchObject({ idle: true });
-    // To an eyepiece there is nothing to show.
-    expect(last(facts("swung"))).toMatchObject({ to: null, idle: true });
+    // At an eyepiece there is as much to say of what is in there.
+    expect(last(facts("swung"))).toMatchObject({ to: "look" });
+    expect(last(facts("swung"))).not.toHaveProperty("idle");
+    const unseen = facts("swung", (f) => void (f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done"));
+    expect(last(unseen)).toMatchObject({ idle: true });
   });
 
   it("leaves that step to a photograph or a move for as long as it goes on", () => {
@@ -167,6 +170,21 @@ describe("what the camera sees", () => {
     const other = cut();
     other.session!.target = { ...other.session!.target!, id: "NGC 1432", messier: "M45" };
     expect([cutNews(cut()), cutNews(other), stageNow(other)]).toEqual(["M42", null, "aim"]);
+    // It is later news than a list that had come to its end before.
+    const after = (ago: number) => {
+      const f = cut();
+      f.imaging!.run = undefined;
+      f.session!.target = null;
+      f.session!.track = { wanted: false, state: "off" };
+      f.plan = {
+        state: "ended",
+        items: [],
+        alerts: [],
+        ended: { reason: "done", at: f.now - ago, rested: true },
+      } as never;
+      return shootView(f).title;
+    };
+    expect([after(7200), after(1800)]).toEqual(["M42 was cut short", "The night is done"]);
   });
 });
 
@@ -274,6 +292,22 @@ describe("align", () => {
     expect(alignView(waiting).more[0]!.deed).toBe("finder.start");
   });
 
+  it("tells stars that match nothing from a sky that it can't see", () => {
+    const seeing = (stars: number, unsolved_s: number) =>
+      alignView(
+        facts("siteSet", (f) => {
+          f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done";
+          Object.assign(f.session!.field!, { unsolved_s, fov_deg: null });
+          f.session!.node!.stars = stars;
+        }),
+      ).line;
+    expect(seeing(24, 90)).toBe(
+      "It sees 24 stars, and keeps trying. If they are soft, focus the finder. If they are sharp dots, its list of stars may be for another lens.",
+    );
+    for (const line of [seeing(24, 45), seeing(4, 90)])
+      expect(line).toMatch(/^It keeps trying\. Check the finder's cap/);
+  });
+
   it("asks for the eyepiece's line-up, and says a camera needs none", () => {
     expect(alignView(facts("swung")).title).toBe("Line up the eyepiece");
     expect(alignView(facts("focused")).title).toBe("No line-up needed");
@@ -316,6 +350,17 @@ describe("moving and looking", () => {
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
     expect(silent.line).toMatch(/Check its power and its cable\.$/);
     expect(v.line).toBe("It came out 4.5° off. Check the mount for a snag or a slipping clutch.");
+  });
+
+  it("lets somebody look where it came close, since the arrows and an eye find it from there", () => {
+    const offers = (name: Name, error_arcsec: number) =>
+      moveView(
+        facts(name, (f) => void (f.session!.goto = { ...facts("failed").session!.goto!, error_arcsec })),
+      ).more.map((a) => a.label);
+    expect(offers("halted", 900)).toEqual(["Look there", "Another target"]);
+    expect(offers("halted", 7200)).toEqual(["Another target"]);
+    // A camera has to have it in the picture.
+    expect(offers("failed", 900)).toEqual(["Another target"]);
   });
 
   it("asks about the base once it has come out wrong twice in a row, and not before", () => {
@@ -406,6 +451,8 @@ describe("moving and looking", () => {
       "It's 87″ away. Try again, and if that fails too, check the mount for a snag or a slipping clutch.",
     );
     expect(line(slip, 834)).toMatch(/^It's 14′ away\. Try again, /);
+    // The camera's first photo can put it that far beside where the finder had it, with nothing wrong with the mount.
+    expect(line(slip, 3120)).toMatch(/^It's 52′ away\. Try again, and if that fails too, check the mount /);
     expect(line(slip, 7200)).toBe("It came out 2.0° off. Check the mount for a snag or a slipping clutch.");
     expect(line(slip, null)).toMatch(/^The motors turned, but the telescope did not go with them\. Check the mount/);
     expect(line("failed after 5 corrections", 540)).toBe("It couldn't get closer than 9′.");
@@ -417,9 +464,11 @@ describe("moving and looking", () => {
 
   it("says where to put your eye", () => {
     const f = facts("there");
-    expect(lookView(f)).toMatchObject({ title: "On M42", line: "Centre it in the eyepiece with the arrows." });
+    const known = () => ({ name: "Orion Nebula", note: "Wings of light around four close stars" });
+    const line = "Centre it in the eyepiece with the arrows.";
+    expect(lookView(f, known)).toMatchObject({ title: "Orion Nebula", tag: "M42", line });
     f.setup!.steps.find((s) => s.id === "line_up")!.state = "done";
-    expect(lookView(f).line).toMatch(/^In the eyepiece, \d+° up in the southeast\.$/);
+    expect(lookView(f, known).line).toBe("Wings of light around four close stars. 38° up in the southeast.");
     f.session!.track!.push = { state: "following", ra_deg: 1, dec_deg: 2, at: f.now };
     expect(say(lookView(f))).toEqual(["Holding where you left it", "Back to M42"]);
     expect(lookView(facts("halted")).title).toBe("Not following M42");
@@ -443,6 +492,15 @@ describe("a move that was cut short", () => {
     // Nothing to carry on to by day.
     expect(say(moveView(cut("halted by the Sun guard")))).toEqual(["It stopped by itself", null]);
     expect(moveView(cut("halted by the scope node's watchdog")).line).toMatch(/lost touch for a moment/);
+  });
+
+  it("carries on to where it was going, also where something else has been chosen meanwhile", () => {
+    const M45 = { id: "Mel 22", messier: "M45", common_names: ["Pleiades"], ra_deg: 56.6, dec_deg: 24.1 };
+    const elsewhere = (f: Facts) => (f.session!.target = { ...f.session!.target!, ...M45 });
+    const v = moveView(cut("the observer stopped it", elsewhere));
+    expect([v.line, v.main?.label]).toEqual(["It was on its way to M42.", "Carry on to M42"]);
+    const going = facts("going", (f) => void elsewhere(f));
+    expect(moveView(going).title).toBe("Moving to M42");
   });
 
   it("never says it stopped while the mount is silent", () => {
@@ -471,21 +529,21 @@ describe("what the telescope is holding", () => {
 
   it("is named, not what was picked and turned down since", () => {
     const f = facts("there", (x) => (x.session!.target = { ...x.session!.target!, ...(m44 as object) }));
-    expect(lookView(f).title).toBe("On M42");
-    // Once it holds nothing, what was last picked is all there is to name.
-    f.session!.track = { ...f.session!.track!, wanted: false, state: "off" };
-    expect(lookView(f).title).toBe("Not following M44");
+    expect(lookView(f).tag).toBe("M42");
+    // Once it holds nothing, the console still says what it was on until then.
+    f.session!.track = { ...f.session!.track!, wanted: false, state: "off", ended_reason: "stopped" };
+    expect(lookView(f)).toMatchObject({ title: "Not following M42", main: { label: "Go to M42" } });
   });
 
   it("may be a place with no name", () => {
     const f = facts("there", (x) => (x.session!.track!.target = { id: "here" } as never));
-    expect(lookView(f).title).toBe("On this spot");
+    expect(lookView(f).title).toBe("Holding this spot");
   });
 
   it("is in the eyepiece only once that has been lined up", () => {
     const lined = (state: "done" | "skipped") =>
       facts("there", (x) => (x.setup!.steps.find((s) => s.id === "line_up")!.state = state));
-    expect(lookView(lined("done")).line).toMatch(/^In the eyepiece/);
+    expect(lookView(lined("done")).line).toMatch(/^38° up/);
     expect(lookView(lined("skipped")).line).toMatch(/with the arrows/);
   });
 });
@@ -545,6 +603,17 @@ describe("once focusing is over", () => {
     expect(stageNow(f)).toBe("focus");
   });
 
+  it("is nobody's who only stands by while a photograph checks it by itself", () => {
+    const f = over({ verdict: "good" });
+    const [title, main] = say(focusView(f));
+    const check = { ...f.imaging!.focus!.aid!, state: "finding" as const, stage: "rough" as const, check: true };
+    f.imaging!.focus!.aid = { ...check, since: f.now - 2, star: undefined, ended_reason: undefined };
+    const view = focusView(f);
+    expect([view.title, view.main?.label]).toEqual([title, main]);
+    // Stopping that would end the photograph, and a whole night's list with it.
+    expect(view.more.map((m) => m.deed)).not.toContain("focus.stop");
+  });
+
   it("asks nobody who has seen it grow again and was told that it is in focus, until it is measured once more", () => {
     const f = over({ verdict: "no_record" }, (f) => reopened(f, focusStep(f).unavailable!));
     f.sharp = f.imaging!.focus!.aid!.since;
@@ -596,7 +665,8 @@ describe("once focusing is over", () => {
       reopened(f, "Focus judged clearly_out tonight");
     });
     expect(say(focusView(f))).toEqual(["Softer than before", "Focus again"]);
-    expect(focusView(f).line).toMatch(/Your best is 2\.2, last night\.$/);
+    // On a bad night turning it again and again is no use.
+    expect(focusView(f).line).toMatch(/Your best is 2\.2, last night\. Restless air or a warm mirror does that too\.$/);
     expect(focusView(f).more).toEqual([
       { deed: "focus.skip", label: "Use it anyway" },
       { deed: "optics.changed", label: "I changed the optics" },
@@ -1086,6 +1156,17 @@ describe("a night plan", () => {
     expect(view.line).toMatch(/^Check for cloud or dew\. It tries again at \d+:\d\d\s[AP]M\.$/);
     const mount = between("paused", {}, (f) => void (f.imaging!.run!.ended!.reason = "mount_failed"));
     expect(shootView(mount).line).toBe("Check the mount for a snag or a slipping clutch.");
+    // Without the finder's pictures nobody can tell where it points.
+    const blind = between("paused", {}, (f) => {
+      f.imaging!.run!.ended!.reason = "mount_failed";
+      const rows = f.status!.groups.flatMap((g) => g.rows);
+      Object.assign(
+        rows.find((r) => r.key === "finder_camera")!,
+        { state: "down", words: "No frame for 40 s" },
+      );
+      f.missed = { finder_camera: f.now - 60 };
+    });
+    expect(shootView(blind).line).toBe("It needs the finder camera's pictures.");
   });
 
   it("is ending from the moment its photograph was stopped, and never setting off again", () => {

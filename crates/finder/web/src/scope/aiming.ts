@@ -37,7 +37,7 @@ const imaging = (view: ImagingView) => ({ imaging: asSet(view) });
 const session = (s: ObservingSession) => ({ session: s, now: s.time ?? getNight().now });
 
 /** Wait until the console says so. False when it never does, or nobody wants to know any more. */
-async function until(test: (n: Night) => boolean, over: () => boolean, seconds: number): Promise<boolean> {
+export async function until(test: (n: Night) => boolean, over: () => boolean, seconds: number): Promise<boolean> {
   const end = Date.now() + seconds * 1000;
   while (!over()) {
     if (test(getNight())) return true;
@@ -65,6 +65,9 @@ export const settled = () => between.catch(() => {});
 /** How long the console may take to answer, how soon it is worth a word that something is waited for, and for how long a match is. */
 const [PATIENCE_MS, SOON_MS, MATCH_MS] = [5000, 1500, 60_000];
 
+/** A phone that has not looked for so long was asleep. What was wanted before may be another thing by the time it wakes. */
+const ASLEEP_MS = 10_000;
+
 /**
  * Wait until the camera has no photo on its way and none to match. False when nobody wants it any more by then. One that
  * should have been here long ago is not waited for: the camera has gone silent.
@@ -73,13 +76,16 @@ export async function free(wanted: () => boolean, tell: (note: string) => void):
   await settled();
   drop();
   const began = Date.now();
-  while (wanted()) {
+  let looked = began;
+  const awake = () => Date.now() - looked < ASLEEP_MS;
+  while (wanted() && awake()) {
+    looked = Date.now();
     // What this page knows of the camera can be some seconds old.
     const answer = await fetch("/api/imaging", { signal: AbortSignal.timeout(PATIENCE_MS) });
     const view = (await answer.json()) as ImagingView;
     setNight(imaging(view));
     const [frame, waited, { now }] = [inFlight(view), Date.now() - began, getNight()];
-    if (frame == null && (!matching(view) || waited > MATCH_MS)) return wanted();
+    if (frame == null && (!matching(view) || waited > MATCH_MS)) return wanted() && awake();
     if (frame != null && now > dueAt(frame) + LATE_S) {
       const left = givenUpAt(frame) - now;
       const when = left > 0 ? `, then try again in ${span(left)}` : "";
@@ -100,6 +106,23 @@ export const bound = (name: string | null) => void (unsure = name);
 
 /** A move can take minutes. One that takes longer than that has nobody waiting for it. */
 const MOVE_S = 300;
+/**
+ * The first photos after a move bring the target into the middle. A long photograph would do that itself, and a few
+ * minutes from where the telescope stands wouldn't: they wait for it here.
+ */
+export async function centred(wanted: () => boolean, tell: (note: string) => void) {
+  const wait = async (words: string, still: (n: Night) => boolean) => {
+    if (!still(getNight())) return;
+    tell(words);
+    await until(
+      (n) => !still(n),
+      () => !wanted(),
+      MOVE_S,
+    );
+  };
+  await wait("It begins as soon as that is in the middle.", (n) => unsure != null && n.aiming != null && !pushed(n));
+  await wait("It begins where you let go.", (n) => n.session?.track?.push?.state === "moving");
+}
 /** So long the telescope has to stand still before a photo tells the console where the camera looks, or one photo's length. */
 const CALM_S = 10;
 /** So many more photos may try to tell it. */
@@ -287,6 +310,21 @@ function untold(id: number): boolean {
   return true;
 }
 
+/** The telescope's computer was out of reach. What was asked of it may have been done or not. */
+const unanswered = (error: unknown) => error instanceof TypeError;
+/** So long it is worth trying again. After that it has drifted out of the picture, and the page says so. */
+const REACH_MS = 60_000;
+
+/** Told to take hold, and told again until it hears, or somebody wants something else. */
+export async function holdOn(order: Order) {
+  for (const end = Date.now() + REACH_MS; ; await nap(1000))
+    try {
+      return await order(() => postTrack(true), session);
+    } catch (error) {
+      if (!unanswered(error) || Date.now() > end) throw error;
+    }
+}
+
 /**
  * Let go for a moment, and take hold again. While it follows, the console keeps to itself what a photo has told it of
  * where the camera looks. The first time that it knows where it points without following, it makes use of that, and goes
@@ -296,9 +334,14 @@ async function again(orders: () => Order, over: () => boolean): Promise<boolean>
   for (let tries = 0; tries < 2 && !over(); tries += 1) {
     between = (async () => {
       const order = orders();
-      const seq = (await order(() => postTrack(false), session)).pointing?.seq;
-      await until((n) => n.session?.pointing?.seq !== seq && n.session?.axis_move?.state !== "moving", never, CALM_S);
-      await order(() => postTrack(true), session);
+      try {
+        const seq = (await order(() => postTrack(false), session)).pointing?.seq;
+        await until((n) => n.session?.pointing?.seq !== seq && n.session?.axis_move?.state !== "moving", never, CALM_S);
+      } catch (error) {
+        // It may have let go all the same.
+        if (!unanswered(error)) throw error;
+      }
+      await holdOn(order);
     })();
     await between;
     if (await lands(over)) return true;

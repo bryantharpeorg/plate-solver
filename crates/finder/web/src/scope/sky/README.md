@@ -10,7 +10,11 @@ own table.
 | `fields.data.ts` | Up to 140 of the brightest stars around each of them, packed.                           |
 | `fields.ts`      | Unpacks a star field and draws it.                                                      |
 | `planets.ts`     | Where the planets are, how bright and how large.                                        |
+| `moon.ts`        | The Moon as a target: where it stands as seen from the telescope, and how much is lit.  |
+| `lunar.ts`       | The sum behind that, as seen from the middle of the Earth.                              |
+| `face.ts`        | Draws the Moon the way it looks tonight.                                                |
 | `tonight.ts`     | Puts the list in order for a place, a time and a camera or an eyepiece.                 |
+| `again.ts`       | When something that is out for tonight is up again.                                     |
 
 `bright.data.ts` is made by another script, `crates/finder/web/scripts/make-bright.py`.
 
@@ -49,6 +53,18 @@ from the Milky Way that leaves a field few stars: some have only eight.
 A star is four bytes: 12 bits across, 12 bits up and 8 bits of magnitude in sixteenths, from
 -2. The fields are a file of their own so that the page can start without them.
 
+## The Moon
+
+The console does not know the Moon. So the page works out where it stands and sends the telescope
+to that place, and whenever the console names a place the Moon has stood at tonight, the page
+calls it the Moon. Nothing has to be remembered for that, and every phone says the same.
+
+`lunar.ts` adds up the largest terms of the usual series. Seen from the telescope the Moon is up
+to a degree from where it is seen from the middle of the Earth, and `moon.ts` allows for that.
+What is left is mostly less than an arcminute, a thirtieth of the Moon's own width. The Moon
+moves on by half a degree in an hour, so the telescope is sent there again rather than told to
+follow it.
+
 ## Making them again
 
 `docs/solver.md` says where to get `tyc_main.dat`. With it, from the top of the repository:
@@ -75,5 +91,7 @@ command. It fills in the others and packs the star field. Then run the tests:
   itself credits NED, HyperLEDA, SIMBAD and the other sources listed in its README.
 - **Star places and magnitudes** are from the Hipparcos and Tycho Catalogues (ESA, 1997). The
   Tycho here is the first catalogue of that name, not Tycho-2.
+- **The Moon**: the terms are the largest of those in chapter 47 of _Astronomical Algorithms_ by
+  Jean Meeus, which are taken from the theory ELP-2000/82 by M. Chapront-Touzé and J. Chapront.
 - **Planets**: the orbits are JPL's approximate elements for 1800 to 2050, and the magnitudes
   follow the Astronomical Almanac's formulas.

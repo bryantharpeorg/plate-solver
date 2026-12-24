@@ -9,19 +9,28 @@ import { cooledTo, lengthKnown } from "../each";
 import { warm } from "../gear";
 import { LONGEST_S } from "../guide";
 import { Icon } from "../look/icons";
-import { lengths, suggest, type Choice, type Length } from "../plan";
+import { LEAST_S } from "../mosaic";
+import { isUp, lengths, suggest, type Choice, type Length } from "../plan";
+import { nightOf } from "../sky/astro";
+import { pale } from "../sky/tonight";
 import { open, setUi, type Ui } from "../ui";
 import { clock, hour, shutter } from "../words";
-import { hillOf, siteOf } from "./hill";
+import { siteOf } from "./hill";
 import { Field } from "./Pick";
 
 /** How long it can be photographed for, and for how long it would be if nobody changed that. */
 export function lasting(n: Night, ui: Ui, t: Choice): { options: Length[]; picked: Length | undefined } {
   const site = siteOf(n.session?.site);
-  const dawn = site != null ? hillOf(t, site, n.now)?.dark.light : undefined;
-  const options = lengths(t, n.now, dawn ?? n.now, ui.until);
+  const night = site != null ? nightOf(site, n.now) : null;
+  // With the dark as good as over there is no whole night left, but something bright still shows for a while.
+  const late = night != null && pale(night, n.now + LEAST_S);
+  const all = lengths(t, n.now, (late ? night.rise : night?.light) ?? n.now, ui.until);
+  const options = late ? all.filter((o) => o.seconds != null) : all;
   return { options, picked: suggest(options, ui.seconds) };
 }
+/** The telescope is on it, and there is no time left to photograph it in: it sinks, or the Sun comes up. */
+export const tooLate = (n: Night, t: Choice): "low" | "light" =>
+  t.out || (t.until != null && isUp(t, n.now)) ? "low" : "light";
 /** The same, as the console is asked for it. */
 export function asked(length: Length, ui: Ui): Shot {
   const n = getNight();

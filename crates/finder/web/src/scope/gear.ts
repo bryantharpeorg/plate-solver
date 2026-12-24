@@ -1,8 +1,11 @@
 // The telescope's parts: which there are tonight, how each of them is, and what to do with one's hands when one is not
 // well. What the console says of them is for a log, so none of it is passed on: every row of its status has the page's
 // own words here, and of what has none here nothing is said. Pure, like the guide.
-import type { ImagingView, StatusRow } from "../api";
+import { planActive, type ImagingView, type StatusRow } from "../api";
+import { SPOT } from "./framing";
 import {
+  called,
+  calledHere,
   camera,
   engaged,
   focused,
@@ -12,9 +15,10 @@ import {
   located,
   lost,
   moving,
+  pushOnly,
   px,
-  short,
   step,
+  strangers,
   swings,
   type Act,
   type Facts,
@@ -81,11 +85,9 @@ export const gone = (f: Facts, key: string) =>
 /** One of them has been silent for so short a time that nobody can tell yet whether it is gone. */
 export const unsure = (f: Facts) => Object.values(f.missed ?? {}).some((since) => f.now - since <= GONE_S);
 
-/** Tonight somebody pushes the telescope by hand. The console forgets that as soon as a mount answers. */
-export const pushed = (f: Facts) => step(f, "first_solve")?.note === "Push-to only";
 /** The way on for a night without its motors. */
 export const byHandTonight = (f: Facts, after = WITHOUT_S): Act[] =>
-  !silent(f) && !pushed(f) && down(f, "mount") && since(f, "mount", after)
+  !silent(f) && !pushOnly(f) && down(f, "mount") && since(f, "mount", after)
     ? [{ deed: "mount.byhand", label: "Push it by hand tonight" }]
     : [];
 
@@ -128,9 +130,17 @@ export interface Cooled {
   at: number;
   to: number;
 }
-/** One more answer about the camera. */
-export function keptCold(before: Cooled | null | undefined, { settings: s }: ImagingView, now: number): Cooled | null {
-  if (!s?.cooler_on || s.set_temp_c == null) return before ?? null;
+/** The console switches the cooler off when a list ends, and says so within so many seconds. */
+const ENDS_S = 120;
+/** One more answer about the camera, after what was known until then. */
+export function keptCold(f: Facts, { settings: s }: ImagingView): Cooled | null {
+  const [before, now] = [f.cooled, f.now];
+  if (!s?.cooler_on || s.set_temp_c == null) {
+    const listed = [f.plan, f.alone].some((p) => planActive(p) || now - (p?.ended?.at ?? 0) < ENDS_S);
+    // Anywhere else it was somebody's hand, on another device or in the chat, and stays off.
+    const byHand = s?.cooler_on === false && f.imaging?.settings?.cooler_on === true && !listed;
+    return byHand ? null : (before ?? null);
+  }
   return before?.to === s.set_temp_c && now - before.at < 600 ? before : { at: now, to: s.set_temp_c };
 }
 /** A night is no longer than this, and what was wanted before it says nothing about it. */
@@ -199,12 +209,14 @@ const starved = (f: Facts) => /^low voltage\b.* now\b/i.test(row(f, "power")?.wo
 
 /** What the motors follow, or null while they follow nothing. */
 export function follows(f: Facts): string | null {
-  const target = held(f);
-  return !holding(f) ? null : target == null || target.id === "here" ? "the sky" : short(target);
+  const name = calledHere(f, held(f)) || SPOT;
+  // What has no name is only the sky as it goes round.
+  return !holding(f) ? null : name === SPOT ? "the sky" : name;
 }
 /** What the motors are at: going somewhere, following something, or null for neither. */
 function motors(f: Facts): string | null {
-  if (moving(f)) return swings(f) ? "Swinging across the sky" : `Moving to ${short(f.session?.target) || "the target"}`;
+  if (moving(f))
+    return swings(f) ? "Swinging across the sky" : `Moving to ${called(f, f.session?.target) || "the target"}`;
   const target = follows(f);
   return target != null ? `Following ${target}` : f.session?.mount?.moving ? "Moving" : null;
 }
@@ -295,7 +307,7 @@ function sayComputer(f: Facts, r: Row): Said {
 
 function sayMount(f: Facts, r: Row): Said {
   const name = "Mount";
-  if (pushed(f)) return { name, state: "ahead", words: "No motors tonight" };
+  if (pushOnly(f)) return { name, state: "ahead", words: "No motors tonight" };
   if (r.state === "down")
     return HAD["mount"]!.test(r.words)
       ? { name, state: "down", words: "Not answering", title: "Mount not answering", help: HANDS.mount }
@@ -474,11 +486,12 @@ const LINES: Record<Part, (f: Facts) => string> = {
     if (it?.state === "down") return `No pictures. ${HANDS.finder}`;
     if (it?.words.includes("outside its range")) return "It is set by hand to what this camera can't do.";
     if (/outside the range/.test(row(f, "star_database")?.words ?? ""))
-      return "Its list of stars is for another lens, so it can't match any.";
+      return "Its list of stars is for another lens, so few of them match.";
     const [stars, ago] = [f.session?.node?.stars, unmatched(f)];
     if ((ago ?? Infinity) >= NO_STARS_S && (sunlight(f)?.alt ?? -90) > DARK_DEG)
       return "The sky is too bright for stars.";
     if (starless(f) >= NO_STARS_S) return `No stars for ${span(starless(f))}. A cloud, or dew on its lens?`;
+    if (strangers(f) != null) return `${strangers(f)}, and none match. Its list of stars may be for another lens.`;
     const seen = stars != null ? count(stars, "star") : "Live";
     const when = ago == null ? "not matched yet" : ago < 5 ? "matched just now" : `matched ${span(ago)} ago`;
     return `${seen}, ${when}.`;

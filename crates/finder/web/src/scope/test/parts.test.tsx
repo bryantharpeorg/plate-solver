@@ -49,6 +49,21 @@ describe("behind the dots", () => {
     ]);
     expect(sheet().getByRole("button", { name: /^Stop the telescope/ })).toBeTruthy();
     expect(sheet().getByRole("group", { name: "Red light" })).toBeTruthy();
+    // What can be done about the camera is on its page. Here the row says how it is, like the others.
+    const camera = sheet().getByRole("button", { name: /^Camera/ });
+    expect(camera.querySelector(".sr")).toBeNull();
+    expect(camera.querySelector("svg")).toBeTruthy();
+  });
+
+  it("goes back from the red light to the one that was chosen before", async () => {
+    localStorage.setItem("finder.light", "dark");
+    localStorage.setItem("finder.night", "true");
+    await open(night("focused"));
+    await more();
+    await press(within(sheet().getByRole("group", { name: "Red light" })).getByRole("button", { name: "Off" }));
+    const picked = within(sheet().getByRole("group", { name: "Screen" })).getByRole("button", { pressed: true });
+    expect(picked.textContent).toBe("Dark");
+    expect(localStorage.getItem("finder.light")).toBe("dark");
   });
 
   it("has no camera on a night with an eyepiece", async () => {

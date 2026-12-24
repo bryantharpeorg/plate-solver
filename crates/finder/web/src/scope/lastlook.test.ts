@@ -33,6 +33,14 @@ describe("the last look over the whole field", () => {
     ]);
   });
 
+  it("says where a night's list goes on after it", () => {
+    const line = (after: number) => lastLookView({ of: 1, from: NOW, here: true, on: true }, 1000, NOW + after).line;
+    expect([line(0), line(11)]).toEqual([
+      "About 10 s. Then the night goes on.",
+      "It takes a few more photos. Then the night goes on.",
+    ]);
+  });
+
   it("begins when the star is let go of, before the console has said a word about it", () => {
     const look = { of: 1, from: NOW };
     expect(lastLook(facts({ stage: "fine" }))).toBeNull();

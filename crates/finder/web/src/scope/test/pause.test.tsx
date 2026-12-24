@@ -1,6 +1,7 @@
 // A photograph that can't judge its focus, on the whole page. The console waits a quarter of an hour for an answer.
 import { act, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import nights from "./nights.json";
 import { button, fresh, headline, night, open, poke, type Body } from "./page";
 
 fresh();
@@ -21,9 +22,9 @@ const GO_ON = 'POST /api/imaging/run/continue {"anyway":true}';
 /**
  * The telescope is on M42 and the camera was focused tonight. The photograph that is begun finds too few stars to check
  * that: at the press of the button `begin`, or on another phone where there is none. The console focuses meanwhile, or
- * whatever else `aid` says of that. It may also find that only `after` some seconds.
+ * whatever else `aid` says of that. It may also find that only `after` some seconds, or be one of a list's.
  */
-async function photograph(begin: string | null = "Photograph M42", aid: Body = {}, after = 0) {
+async function photograph(begin: string | null = "Photograph M42", aid: Body = {}, after = 0, by = "page") {
   vi.useFakeTimers();
   const { run: recorded, focus } = night("runFocusPause").imaging as Record<"run" | "focus", Body>;
   const again = begin === "Try again";
@@ -46,6 +47,7 @@ async function photograph(begin: string | null = "Photograph M42", aid: Body = {
     const check = { verdict: "unmeasurable", unit: "px" };
     run = {
       ...recorded,
+      by,
       state: "focus_pause",
       started_at: now(),
       pause_ends_at: now() + 900,
@@ -131,6 +133,19 @@ describe("a photograph that can't judge its focus", () => {
     const at = await photograph(null);
     await pass(60_000);
     expect([headline(), at.told]).toEqual(["Too few stars to judge the focus", []]);
+  });
+
+  it("is checked once more, where a list is about to go on over whoever is turning the focuser", async () => {
+    const wide = (history: number[]) => {
+      const px = history.at(-1);
+      const star = { ...nights.star.imaging.focus.aid.star, px, held: history.length, history, found: false };
+      return { stage: "fine", star };
+    };
+    const at = await photograph(null, wide([6.4, 6.6, 7.4, 8.2, 9.3, 9.6]), 0, "plan");
+    await pass(285_000);
+    expect(at.told).toEqual([]);
+    await pass(10_000);
+    expect(at.told).toEqual(['POST /api/imaging/run/continue {"anyway":false}']);
   });
 
   it("keeps its picture as it is when that is answered", async () => {

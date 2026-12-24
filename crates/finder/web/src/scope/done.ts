@@ -4,10 +4,11 @@ import type { ImagingRun, StackView } from "../api";
 import { aloneEnd, leftAt } from "./alone";
 import { plainEnd } from "./bare";
 import { DROPS_CAUSE, light, matching, refused } from "./during";
-import { exactly, plainly, SPOT } from "./framing";
+import { SPOT } from "./framing";
 import { chilliness, warm } from "./gear";
 import {
   astray,
+  calledHere,
   camera,
   held,
   isPanel,
@@ -16,7 +17,6 @@ import {
   MOVED,
   planning,
   runName,
-  short,
   slippedAway,
   stackOf,
   turnedBy,
@@ -24,6 +24,7 @@ import {
   type Facts,
   type View,
 } from "./guide";
+import { plainly } from "./position";
 import { nightOf } from "./sky/astro";
 import { apart, capital, clock, count, degrees, join, sentence } from "./words";
 
@@ -44,11 +45,9 @@ const following = (f: Facts) => f.session?.track?.wanted === true;
 /** It goes on following by itself, and nobody has to guess whether it does. */
 function stands(f: Facts, since: number): string {
   if (!following(f)) return `It stands still. ${cap(sunrise(f, since), f.now)}`;
-  const target = held(f);
   // A place in the sky without a name is not followed but held.
-  return target == null || target.id === "here" || plainly(exactly(target)) === SPOT
-    ? `It still holds ${SPOT}.`
-    : `It still follows ${short(target)}.`;
+  const name = calledHere(f, held(f)) || SPOT;
+  return `It still ${name === SPOT ? "holds" : "follows"} ${name}.`;
 }
 
 // ---------------------------------------------------------------- why it ended
@@ -118,6 +117,7 @@ function starless(f: Facts, run: ImagingRun, kept: string | false): Over {
         title: "Sharp photos that match nothing",
         line: join("Was the finder off, or knocked?", kept),
         tone: "warn",
+        first: { deed: "finderline.start", label: "Line up the finder" },
       };
 }
 
@@ -180,7 +180,10 @@ function lesson(f: Facts, run: ImagingRun): string | undefined {
   const all = refused(run.subs.dropped);
   const soft = all.find(([why]) => why === "soft")?.[1] ?? 0;
   const photos = run.subs.stacked + all.reduce((sum, [, n]) => sum + n, 0);
-  if (soft > photos / 10) return `${soft} ${soft > 1 ? "were" : "was"} soft: focus before the next one.`;
+  // Focused since, on whichever phone, nothing is left to be done about that.
+  const since = f.imaging?.focus?.record?.tonight?.at ?? 0;
+  if (soft > photos / 10 && since < (run.ended?.at ?? Infinity))
+    return `${soft} ${soft > 1 ? "were" : "was"} soft: focus before the next one.`;
   const short = stackOf(f)?.shortened;
   if (short != null) return `${Number(short.taken_s.toFixed(2))} s each, or the corners would smear.`;
   const turned = turnedBy(f);

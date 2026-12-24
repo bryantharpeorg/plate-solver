@@ -7,8 +7,10 @@ import { ownRun } from "./bare";
 import { cap } from "./done";
 import { exactly } from "./framing";
 import { warm } from "./gear";
+import { strayed } from "./got";
 import { holding, LONGEST_S, LOOK_AT, moving, NIGHT_S, runName, type Act, type Facts, type View } from "./guide";
 import { finished } from "./mosaic";
+import { begunAt } from "./photographed";
 import { capital, clock, count, join } from "./words";
 
 // ---------------------------------------------------------------- what comes after it
@@ -37,10 +39,8 @@ const single = (plan: PlanView | null | undefined): plan is PlanView =>
 /** Something else has been photographed since it ended, or another night has come. */
 function past({ ended }: PlanView, { run, unfinished_run }: Partial<ImagingView>, now: number): boolean {
   if (ended == null) return false;
-  // What went on when the telescope's computer went down has only the name of its folder: runs/2026-01-16T02-48-35Z-M42.
-  const [, day, h, m, s] = /(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z/.exec(unfinished_run ?? "") ?? [];
-  const cut = day != null ? Date.parse(`${day}T${h}:${m}:${s}Z`) / 1000 : 0;
-  return now - ended.at >= NIGHT_S || (run?.started_at ?? cut) > ended.at;
+  // What went on when the telescope's computer went down has only the name of its folder.
+  return now - ended.at >= NIGHT_S || (run?.started_at ?? begunAt(unfinished_run ?? "")) > ended.at;
 }
 
 /** The console's last photograph, where it is one of this list. Its two answers are not of the same moment. */
@@ -267,8 +267,10 @@ export function leftAt(f: Facts): { line?: string; failed: boolean } {
   // Where something else has to be said there is only room for the first half of it.
   const cooler = off && (reason === "done" || reason === "night_end");
   if (rested) return { line: `It has put itself away${cooler ? " and the cooler is off" : ""}.`, failed: false };
-  const failed = plan.alerts?.some((a) => a.kind === "rest_failed") === true;
-  if (holding(f) && !failed) return { failed };
-  const first = failed ? "It couldn't put itself away." : off && "The cooler is off.";
-  return { line: join(first, cap(plan.night?.sunrise, f.now)), failed };
+  const failed = strayed(plan);
+  if (holding(f) && failed == null) return { failed: false };
+  return {
+    line: join(failed ?? (off && "The cooler is off."), cap(plan.night?.sunrise, f.now)),
+    failed: failed != null,
+  };
 }

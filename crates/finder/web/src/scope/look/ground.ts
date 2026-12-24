@@ -33,6 +33,9 @@ export const useGround = () =>
     () => chosen,
   );
 
+/** The light that was chosen for when the red one is off. */
+export const chosenLight = () => (read("finder.light") as Exclude<Ground, "red"> | null) ?? "auto";
+
 export function chooseGround(ground: Ground) {
   chosen = ground;
   keep("finder.night", String(ground === "red"));

@@ -12,7 +12,6 @@ import {
   onPhoto,
   onScreen,
   placeFor,
-  plainly,
   toMiddle,
   writtenOut,
   type Match,
@@ -170,13 +169,6 @@ describe("whose place it is", () => {
     "%s is a target itself",
     (name) => expect(framed(name)).toBeNull(),
   );
-
-  it("is called by the target's name, and a place beside nothing is this spot", () => {
-    expect(plainly("M42 6.2' W 2.1' N")).toBe("M42");
-    expect(plainly("NGC 281 5  W")).toBe("NGC 281");
-    expect(plainly("05h34m36.0s -05d18m28s")).toBe("this spot");
-    expect(plainly("Jupiter")).toBe("Jupiter");
-  });
 });
 
 describe("where the telescope is sent for it", () => {

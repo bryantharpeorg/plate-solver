@@ -239,6 +239,12 @@ describe("choosing a mosaic's panels", () => {
     await press(row(/^Orion Nebula/));
     await tap(/^Choose M42/);
     expect(headline()).toBe("Orion Nebula M42");
+    // That it can be done is said all the same, and what it waits for.
+    const later = screen.getByRole<HTMLButtonElement>("button", { name: /^Mosaic/ });
+    expect([later.textContent, later.disabled]).toEqual(["MosaicAfter the first photo", true]);
+    const { visit } = await import("../place");
+    await act(async () => visit("choose", "Saturn"));
+    await waitFor(() => expect(headline()).toMatch(/^Saturn/));
     expect(screen.queryByRole("button", { name: /^Mosaic/ })).toBeNull();
   });
 
@@ -251,7 +257,7 @@ describe("choosing a mosaic's panels", () => {
     at.now = evening((n) => void (n.imaging["relation"] = null));
     document.dispatchEvent(new Event("visibilitychange"));
     await waitFor(() => expect(screen.getByText(/^Star chart\. The first photo will measure/)).toBeTruthy());
-    expect(screen.queryByRole("button", { name: /^Mosaic/ })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Mosaic/ }).disabled).toBe(true);
     expect(localStorage.getItem("finder.frame")).toBeNull();
   });
 });
@@ -818,7 +824,7 @@ describe("a mosaic that takes more than a night", () => {
     await toList("M42 mosaic, M81");
     const lost = "The M42 mosaic has 14 min so far. It would have to start over.";
     await tap("Clear the list");
-    expect(screen.getByText(`All 2 targets come off it. ${lost}`)).toBeTruthy();
+    expect(screen.getByText(`Both targets come off it. ${lost}`)).toBeTruthy();
     await tap("Keep it");
     await press(row(/^Orion Nebula/));
     await tap("Remove");
@@ -956,7 +962,7 @@ describe("a mosaic that takes more than a night", () => {
     await toList("M42 mosaic, M81");
     const lost = "5 of the M42 mosaic's 9 panels are done. It would have to start over.";
     await tap("Clear the list");
-    expect(screen.getByText(`All 2 targets come off it. ${lost}`)).toBeTruthy();
+    expect(screen.getByText(`Both targets come off it. ${lost}`)).toBeTruthy();
     await tap("Keep it");
     await press(row(/^Orion Nebula/));
     await tap("Remove");

@@ -3,8 +3,10 @@
 // ever. So the phone that begins it keeps both, and gives it the shape of a photograph for the rest of the page. What
 // has to be done for it, and when, is said here too. Pure, like the guide.
 import type { ImagingRun, ImagingView, StackView } from "../api";
-import { exactly, plainly, SPOT } from "./framing";
+import { exactly, SPOT } from "./framing";
 import { holding, LONGEST_S, moving, type Act, type Facts, type View } from "./guide";
+import { begunAt } from "./photographed";
+import { underfoot } from "./position";
 import { capital, count, sentence, span } from "./words";
 
 /** Up to this long a photograph is one, where the telescope is on its target already. A longer one looks before it starts. */
@@ -27,6 +29,8 @@ export interface Bare {
   /** How many photos it was asked for with. */
   sent?: number;
   why?: Why;
+  /** The console has said that it is over. */
+  over?: true;
 }
 
 // ---------------------------------------------------------------- what it is of
@@ -88,6 +92,7 @@ function plain(v: ImagingView): StackView | null {
 /** What is kept of it, once one more answer has come. */
 export function noted(v: ImagingView, note: Bare | null, f: Facts): Bare | null {
   const stack = plain(v);
+  if (stack?.state === "ended" && stack.id === note?.id && !note.over) return { ...note, over: true };
   // Until the first word from the telescope nobody knows what it follows.
   if (stack == null || stack.id === note?.id || f.session == null) return note;
   if (note != null && note.id == null) {
@@ -129,6 +134,10 @@ function shape(v: ImagingView, note: Bare | null, f: Facts): ImagingRun | null {
   const mine = note?.id === stack.id ? note : null;
   const over = stack.state === "ended";
   const took = (stack.ended_at ?? f.now) - stack.started_at;
+  const { subs } = stack.options;
+  // One that somebody else has begun was asked for in photos.
+  const asked =
+    subs != null ? lasts(subs, (stack.reference?.exposure_ms ?? v.settings?.exposure_ms ?? 1000) / 1000) : took;
   const passing = f.session?.track?.state === "keyhole_wait";
   return {
     ...its,
@@ -143,7 +152,7 @@ function shape(v: ImagingView, note: Bare | null, f: Facts): ImagingRun | null {
     settings: {
       // By the clock where its end is known. Anybody else goes by how many photos it was asked for with.
       subs: mine?.seconds != null ? null : (stack.options.subs ?? null),
-      duration_s: mine?.seconds ?? (over ? took : LONGEST_S),
+      duration_s: mine?.seconds ?? (over ? asked : LONGEST_S),
       keep_subs: true,
     },
     subs: { stacked: stack.stacked, dropped: { ...stack.dropped } },
@@ -160,11 +169,23 @@ function shape(v: ImagingView, note: Bare | null, f: Facts): ImagingRun | null {
   };
 }
 
+/**
+ * One that the telescope's computer went down in the middle of. Of a photograph the console tells that afterwards, and of
+ * a plain stack it knows nothing any more. The phone that has begun it does, and its photos are on the disk just the same.
+ */
+export function cutDown(v: ImagingView, note: Bare | null): (Bare & { folder: string }) | null {
+  if (note?.id == null || note.seconds == null || note.why != null || note.over || v.stack != null) return null;
+  const later = begunAt(v.unfinished_run ?? "") > begunAt(note.id);
+  return ownRun(v) != null || later ? null : { ...note, folder: `runs/${note.id}` };
+}
+
 /** The answer as the rest of the page is to have it. */
 export function withPlain(v: ImagingView, note: Bare | null, f: Facts): ImagingView {
   const own = ownRun(v);
   const run = shape(v, note, f);
   if (run != null) return { ...v, run, ran: own };
+  const cut = cutDown(v, note);
+  if (cut != null) return { ...v, run: own, ran: undefined, unfinished_run: cut.folder };
   return v.run === own ? v : { ...v, run: own, ran: undefined };
 }
 
@@ -188,6 +209,8 @@ export function adrift(f: Facts, on: string | null): "moved" | "let go" | null {
 
 /** With so many photos it ends by itself, also when this phone has fallen asleep: one takes two seconds more than its length. */
 export const photosIn = (seconds: number, length_s: number) => Math.max(1, Math.floor(seconds / (length_s + 2)));
+/** And so long it takes for so many, to the minute it was asked for with. */
+const lasts = (photos: number, length_s: number) => Math.max(60, Math.round((photos * (length_s + 2)) / 60) * 60);
 
 export type Care = { what: "begin" } | { what: "forget" } | { what: "more"; subs: number } | { what: "end"; why: Why };
 
@@ -259,7 +282,7 @@ export function whilePlain(f: Facts, run: ImagingRun, left: string | null, end: 
 
 /** How it ended, where a photograph has no words for that. */
 export function plainEnd({ target, subs, ended }: ImagingRun): Pick<View, "title" | "line" | "tone"> | null {
-  const [name, got] = [plainly(target.name), subs.stacked];
+  const [name, got] = [underfoot(target.name), subs.stacked];
   const kept =
     got > 0 && ended?.saved ? `${count(got, "photo")} ${got > 1 ? "are" : "is"} saved.` : "Nothing was saved.";
   switch (ended?.reason) {

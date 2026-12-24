@@ -3,10 +3,11 @@
 // a picture of. Pure, like the guide.
 import type { PlanAlert, PlanItem, PlanView } from "../api";
 import { cap } from "./done";
-import { plainly } from "./framing";
+import { plainly } from "./position";
 import { chilliness, warm } from "./gear";
-import type { Facts, Part } from "./guide";
+import { NIGHT_S, type Facts, type Part } from "./guide";
 import { finished, pictured, tally } from "./mosaic";
+import { begunAt } from "./photographed";
 import { between, ranOut, spanOf, sum, targetOf, wholes } from "./several";
 import { capital, clock, count, join, reason, span } from "./words";
 
@@ -56,6 +57,8 @@ export interface Row extends Part {
   mosaic?: string;
   /** The runs that each left a picture of it. Those of a mosaic are of one panel, and none is of the whole of it. */
   runs?: string[];
+  /** When the first of them began. */
+  since?: number;
 }
 /** A night's list at work, or over: what each of its targets has got, which one is on, and when the others come. */
 export function tonightsRows(plan: PlanView): Row[] {
@@ -66,13 +69,16 @@ export function tonightsRows(plan: PlanView): Row[] {
     const on = !over && plan.current != null && items.includes(plan.current.item);
     const at = all[0]!.panel?.mosaic;
     const mosaic = at != null ? plan.mosaics?.[at]?.name : undefined;
-    const runs = at == null ? all.flatMap((i) => i.saved_runs ?? []) : [];
+    const saved = all.flatMap((i) => i.saved_runs ?? []);
+    const runs = at == null ? saved : [];
+    const since = Math.min(...saved.map(begunAt).filter((t) => t > 0));
     const it = {
       name: capital(plainly(want.id)),
       of: targetOf(want),
       past: false,
       ...(mosaic != null && { mosaic }),
       ...(runs.length > 0 && { runs }),
+      ...(since < Infinity && { since }),
     };
     if (on)
       return {
@@ -90,6 +96,26 @@ export function tonightsRows(plan: PlanView): Row[] {
   });
   // What is behind comes first, then what is on, then the others as they come.
   return (over ? rows : rows.sort((a, b) => a.at - b.at)).map(({ row }) => row);
+}
+
+// ---------------------------------------------------------------- what an earlier list has got
+
+/** The console has said once more what its list is at. It forgets an ended one as soon as there is another. */
+export function keptOf(before: Row[], plan: PlanView, now: number): Row[] {
+  const has = tonightsRows(plan).filter((row) => row.past && row.since != null);
+  const known = new Map([...before, ...has].map(({ mosaic: _, ...row }) => [`${row.name} ${row.since}`, row]));
+  const tonight = [...known.values()].filter(({ since }) => Math.abs(now - since!) < NIGHT_S);
+  return JSON.stringify(tonight) === JSON.stringify(before) ? before : tonight;
+}
+
+/** All that was photographed in tonight's lists. What was done before this one was changed is not on it any more. */
+export function allRows(kept: Row[] | undefined, plan: PlanView): Row[] {
+  const rows = tonightsRows(plan);
+  const names = new Set(rows.map(({ name }) => name));
+  const beside = (kept ?? []).filter(({ name }) => !names.has(name));
+  // One that two of them had is there with what it got last.
+  const last = new Map(beside.map((row) => [row.name, row]));
+  return [...[...last.values()].sort((a, b) => a.since! - b.since!), ...rows];
 }
 
 // ---------------------------------------------------------------- what happened on the way
@@ -140,6 +166,13 @@ export function happened(plan: PlanView, now: number): { words: string; when: st
 /** That the cooler is off now the console says a moment after it has said that the list is over. In seconds. */
 const LATER_S = 3;
 
+/** That it couldn't put itself away, and why, as far as there are words for that here. */
+export function strayed(plan: PlanView): string | null {
+  const words = plan.alerts?.find((a) => a.kind === "rest_failed")?.message;
+  if (words == null) return null;
+  return join("It couldn't put itself away.", reason(/failed: (.+?)\.? Cap the tube/.exec(words)?.[1] ?? ""));
+}
+
 /** Where a list that is over has left the telescope, and what is still to be done about it. */
 export function leftAt(f: Facts, plan: PlanView): { line: string; failed: boolean } {
   const cooled = chilliness(f) != null;
@@ -148,16 +181,11 @@ export function leftAt(f: Facts, plan: PlanView): { line: string; failed: boolea
     const cold = !known ? "" : cooled ? ", but the cooler is still on" : warm(f) ? " and the cooler is off" : "";
     return { line: `It has put itself away${cold}.`, failed: false };
   }
-  const words = plan.alerts.find((a) => a.kind === "rest_failed")?.message;
-  const why = words != null && reason(/failed: (.+?)\.? Cap the tube/.exec(words)?.[1] ?? "");
+  const failed = strayed(plan);
+  // Ended by hand and left where it was, nothing else tells of the cooler.
+  const cooler = warm(f) ? "The cooler is off too." : cooled && "The cooler is still on.";
   return {
-    line: join(
-      words != null && "It couldn't put itself away.",
-      why,
-      // A Stop has switched it off without a word.
-      plan.ended?.reason === "stopped" && warm(f) && "The cooler is off too.",
-      cap(plan.night?.sunrise, f.now),
-    ),
-    failed: words != null,
+    line: join(failed, plan.ended?.reason === "stopped" && cooler, cap(plan.night?.sunrise, f.now)),
+    failed: failed != null,
   };
 }

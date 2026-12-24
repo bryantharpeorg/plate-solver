@@ -344,10 +344,28 @@ describe("what the viewfinder says", () => {
   });
 
   it("a few minutes begin as it stands, so nothing is said that they would put right", () => {
-    const brief = (v: Viewed) => aimView(v, null, null, true).line;
+    const brief = (v: Viewed) => aimView(v, null, null, { brief: true }).line;
     expect(brief(ready(undefined, 12))).toBe("12′ off the middle. You can drag it there.");
     expect(brief(ready(framedAs, 0))).toBe("7′ off. You can drag it back.");
     expect(brief(ready())).toBe("Drag the picture to frame it.");
+  });
+
+  it("says why where there is no time left for a photograph, and offers none", () => {
+    const late = (late: "low" | "light") => says(aimView(ready(), null, null, { late }));
+    expect(late("low")).toEqual([
+      "On M42",
+      "In a few minutes it's too low to photograph.",
+      "Another target",
+      ["New photo"],
+    ]);
+    expect(late("light")[1]).toBe("It's too light to photograph it now.");
+    // Whatever is going on is told first.
+    expect(says(aimView(ready(), null, "frame.move", { late: "low" }))[0]).toBe("Moving it there");
+  });
+
+  it("asks for no finger on a photo that is not on the screen yet", () => {
+    const loading = (v: Viewed) => says(aimView(v, null, null, { loading: true })).slice(1);
+    expect(loading(ready())).toEqual(["In a moment you can drag the picture.", "Photograph M42", ["New photo"]]);
   });
 
   it("only what can be done makes way for what comes after the photograph, not how it stands", () => {
@@ -410,7 +428,7 @@ describe("what the viewfinder says", () => {
       "Sharp photos that match nothing",
       "Was the finder off, or knocked?",
       "New photo",
-      ANYWAY,
+      [...ANYWAY, "Line up the finder"],
     ]);
     expect(none(5, focusStep({ state: "not_done" }))).toEqual([
       "Too few stars in this photo",
@@ -492,6 +510,12 @@ describe("what the viewfinder says", () => {
     const push = (edit: object) => ready(track({ push: edit }));
     expect(said(push({ state: "moving" }))).toEqual(["Moved by hand", "It will hold wherever you let go.", null, []]);
     expect(drags(push({ state: "moving" }), ready().photos.on, null)).toBe(false);
+    // Also in the middle of being centred, which comes to nothing with that.
+    const centring = {
+      ...push({ state: "moving" }),
+      aiming: { step: "stand" as const, bring: true, due: null, first: 5, far: 66 },
+    };
+    expect(said(centring)[0]).toBe("Moved by hand");
     const left = { state: "following", ra_deg: 80, dec_deg: 3, at: 1 };
     expect(said(push(left))).toEqual([
       "Holding where you left it",
@@ -578,11 +602,11 @@ describe("what the viewfinder says", () => {
         g.imaging!.focus = { aid: { state: "running", check: false } } as NonNullable<Facts["imaging"]>["focus"];
       }),
     ).toEqual(["The camera is busy", "It is being focused."]);
-    expect(
-      has((g) => {
-        g.imaging!.align = { state: "running", since: 0, exposure_ms: 1000, frames: 0 };
-      }),
-    ).toEqual(["The camera is busy", "The finder is being lined up with it."]);
+    // Nobody else may be there to end that, so it can be done from here.
+    const lining = said(
+      ready((g) => void (g.imaging!.align = { state: "running", since: 0, exposure_ms: 1000, frames: 0 })),
+    );
+    expect(lining).toEqual(["The camera is busy", "The finder is being lined up.", null, ["Stop that"]]);
   });
 });
 

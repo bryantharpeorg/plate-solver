@@ -44,7 +44,7 @@ export interface Begun {
 export const [SHOT, LIST] = ["finder.shot", "finder.tonight"];
 
 /** It was begun on this phone, or is one of a list that was. The console begins those one after the other. */
-function isOurs(run: ImagingRun, plan: PlanView | null | undefined, { shot, list }: Begun): boolean {
+export function isOurs(run: ImagingRun, plan: PlanView | null | undefined, { shot, list }: Begun): boolean {
   if (run.by === "page") return run.started_at === shot;
   return run.by === "plan" && plan?.by === "page" && run.started_at >= list && run.started_at - list < NIGHT_S;
 }
@@ -107,6 +107,21 @@ export const due = (f: Facts, came: number | null = null) =>
   f.imaging?.run?.state === "focus_pause" &&
   !f.carriedOn &&
   !clouded(f, STILL_CLEAR);
+
+/** So long before a list goes on by itself, in seconds, the focus can still be checked instead. */
+const LAST_S = 8;
+/**
+ * A list is about to go on, and somebody has been at the focuser since it stopped. With a look at what has come of that
+ * it doesn't go on in the middle of a turn: while the stars are out it stops once more.
+ */
+export function checksFirst(f: Facts): boolean {
+  const run = f.imaging?.run;
+  if (run?.state !== "focus_pause" || run.pause_ends_at == null || f.carriedOn === true || !byItself(run)) return false;
+  const left = run.pause_ends_at - LIST_GOES_ON_S - f.now;
+  // With nothing to measure it by it would only stop.
+  const blind = run.focus?.verdict === "no_record";
+  return left > 0 && left <= LAST_S && !blind && turned(f.imaging?.focus?.aid?.star, f.widths);
+}
 
 export const whyItGoesOn = (why: Doubt, target: string) =>
   `${why === "few" ? "Too few stars to check the focus." : `${target}'s glow makes its stars look wide.`} It goes on.`;

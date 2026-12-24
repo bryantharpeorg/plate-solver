@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImagingRun, ImagingView } from "../api";
 import { focusView, lead, shootView, stageNow, type Facts } from "./guide";
-import { due, goesOn, type Begun } from "./pause";
+import { checksFirst, due, goesOn, type Begun } from "./pause";
 import nights from "./test/nights.json";
 import { clock } from "./words";
 
@@ -140,6 +140,21 @@ describe("a photograph that can't judge its focus", () => {
     expect(stageNow(told(theirs))).toBe("focus");
     const next = pause(400, WIDE, (_, run) => (run.pause_ends_at! += 390));
     expect(answer(...theirs, next)).toBe("glow");
+  });
+
+  it("is checked once more before a list goes on over somebody's turning", () => {
+    const list = (_: Facts, run: ImagingRun) => void (run.by = "plan");
+    const at = (left: number, history: number[], check = WIDE, who = list) =>
+      checksFirst(pause(300 - left, check, (f, run) => (star(history)(f), who(f, run))));
+    const [turned, still] = [
+      [6.4, 6.6, 7.4, 8.2, 9.3, 9.6],
+      [6.4, 6.6, 6.1, 6.9],
+    ];
+    expect([20, 8, 1, -1].map((left) => at(left, turned))).toEqual([false, true, true, false]);
+    expect(at(5, still)).toBe(false);
+    // With nothing to measure it by it would only stop again, and a photograph by itself waits.
+    expect(at(5, turned, { verdict: "no_record", unit: "px" })).toBe(false);
+    expect(at(5, turned, WIDE, () => {})).toBe(false);
   });
 
   it("says why until the first of its photos is taken", () => {

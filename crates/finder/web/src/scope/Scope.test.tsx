@@ -29,7 +29,7 @@ describe("the page follows the night", () => {
     ["star", "Turn the focuser slowly", "Done"],
     ["found", "In focus", "Done"],
     ["going", /^Moving to /, "Stop the telescope"],
-    ["there", "On M42", "Next target"],
+    ["there", "Orion Nebula M42", "Next target"],
     ["runSlewing", "Moving to M42", "Stop the telescope"],
     ["runFocusPause", "Focus not measured yet", "Photograph M42"],
     ["runCentring", "Centring M42", "Stop the telescope"],
@@ -215,7 +215,7 @@ describe("what someone picked is not what the telescope holds", () => {
         n.session["target"] = { ...(n.session["target"] as Body), id: "NGC 2632", messier: "M44" };
       }),
     );
-    expect(headline()).toBe("On M42");
+    expect(headline()).toBe("Orion Nebula M42");
     expect(document.querySelector(".marks")!.textContent).not.toMatch(/M44/);
   });
 });
@@ -328,16 +328,28 @@ describe("the arrows", () => {
   });
 
   it("let go of the target when asked", async () => {
-    const at = await open(night("there"));
+    const lined = night("there", (n) => {
+      (n.setup.steps as Body[]).find((s) => s.id === "line_up")!.state = "done";
+    });
+    const at = await open(lined);
     await tap("Stop following");
     expect(at.told).toEqual(['POST /api/track {"on":false}']);
   });
 
-  it("rest while nothing is being followed: the console would refuse them", async () => {
-    await open(
+  it("have the spot held first while nothing is being followed: no step from there would come back to it", async () => {
+    const at = await open(
       night("there", (n) => (n.session.track = { ...(n.session.track as Body), wanted: false, state: "off" })),
     );
-    expect((button("Move up") as HTMLButtonElement).disabled).toBe(true);
+    await tap("Move up");
+    const step = 'POST /api/mount/nudge {"direction":"up","step":"fine","view":"mount"}';
+    await waitFor(() => expect(at.told).toEqual(['POST /api/track {"on":true,"here":true}', step]));
+    // Then it does not come back to it. But a step is better than none.
+    at.told.length = 0;
+    at.refuse.push(["/api/track", 409, "the finder camera has no live solve yet"]);
+    await tap("Move up");
+    await waitFor(() => expect(at.told).toHaveLength(2));
+    expect(at.told[1]).toBe(step);
+    expect(screen.queryByText(/live solve/)).toBeNull();
   });
 });
 

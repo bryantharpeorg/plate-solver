@@ -60,6 +60,8 @@ function rig({ beside = 0, edit }: Rig) {
     v,
     first,
     told: [] as string[],
+    /** How many seconds a move takes. */
+    takes: 3,
     /** What the next moves come to, if not to their end. */
     fails: null as string | null,
     /** Photos shorter than ten seconds show too few stars. */
@@ -117,7 +119,7 @@ function rig({ beside = 0, edit }: Rig) {
   const go = () => {
     s.goto = { state: "slewing", correction: 0, target_id: s.target!.id } as unknown as typeof s.goto;
     s.motion = { by: "page", tool: "goto", since: clock() };
-    after(3, arrive);
+    after(it.takes, arrive);
   };
   const expose = (exposure_ms: number) => {
     const number = (id += 1);
@@ -216,7 +218,7 @@ export async function look(options: Rig = {}) {
   const at = await open(it.first, { answer });
   // What it is told moves the telescope above.
   it.told = at.told;
-  return Object.assign(it, { refuse: at.refuse, answer: at.answer });
+  return Object.assign(it, { at, refuse: at.refuse, answer: at.answer });
 }
 
 export const line = () => document.querySelector("header.say p:not([aria-hidden])")?.textContent;

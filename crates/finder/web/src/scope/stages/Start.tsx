@@ -154,7 +154,7 @@ function Parts({ n }: { n: Night }) {
       <ul className="gear">
         {gear(n).map((part) => (
           <li key={part.key}>
-            <Door of={part} />
+            <Door of={part} beside={part.act != null} />
             {part.act != null && (
               <button className="quiet" disabled={busy != null} onClick={() => void act(part.act!.deed)}>
                 {part.act.label}

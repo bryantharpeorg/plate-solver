@@ -1,43 +1,54 @@
 // On the way. The real sky with the tube's path across it, how far is left, and Stop.
 import type { Night } from "../console";
-import { exactly, framed } from "../framing";
 import { besideWhich } from "../glow";
-import { IN_CHAT, inTheChat, moveView, moving, stirring, toGo, tube, wholeOf } from "../guide";
+import { goingTo, IN_CHAT, inTheChat, knownAs, moveView, moving, stirring, toGo, tube, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { lookAt, SkyView } from "../parts/Sky";
 import { labelY } from "../parts/scale";
+import { plainly } from "../position";
 import { project, type Area, type Look } from "../sky/map";
-import { degrees, join, span } from "../words";
+import { turn } from "../swing";
+import { capital, degrees, join, span } from "../words";
 
 interface Course {
   /** The target that it leads to, by the console's name for it. */
   of?: string;
   from: { alt: number; az: number };
   to: { alt: number; az: number };
-  /** When and how far out it was first seen, to say how long is left. */
+  /** When it was first seen, and how far it had to turn and to tilt from there. */
   since: number;
   far: { turn: number; tilt: number };
+  /** How far it had turned by then. */
+  turned: number;
   /** It has come to a stand since. */
   stood?: boolean;
+  /** When both motors were first where they were to go. */
+  landed?: number;
 }
 
+/** From where to where, and how far to turn for that where it isn't the shorter way: all that is drawn of it. */
+export type Ends = Pick<Course, "from" | "to"> & { wide?: number };
+const wideOf = ({ from, to, wide }: Ends) => wide ?? turn(from.az, to.az);
+
 let course: Course | null = null;
-const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
 
 /** The move under way, from where it was first seen to where it is going. */
 export function follow(n: Night): Course | null {
   const { destination: to, target_id: of } = n.session?.goto ?? {};
   const at = tube(n);
-  if (to == null || at == null) return moving(n) ? course : null;
   if (course != null && !moving(n)) course.stood = true;
+  if (to == null || at == null) return moving(n) ? course : null;
   const same =
     course != null &&
     course.of === of &&
     !(course.stood && moving(n)) &&
     Math.abs(turn(course.to.az, to.az_deg)) < 1.5 &&
     Math.abs(course.to.alt - to.alt_deg) < 1.5;
-  if (!same) course = { of, from: at, to: { alt: to.alt_deg, az: to.az_deg }, since: n.now, far: toGo(n)! };
+  const [rest, turned] = [toGo(n)!, n.swing?.turned ?? 0];
+  if (!same) course = { of, from: at, to: { alt: to.alt_deg, az: to.az_deg }, since: n.now, far: rest, turned };
+  // Which way round it goes shows only once it turns.
+  if (moving(n)) course!.far = { ...course!.far, turn: rest.turn + turned - course!.turned };
   return course;
 }
 
@@ -56,15 +67,18 @@ function left(n: Night, c: Course): number | null {
     if (far - now < 1.5) return null;
     most = Math.max(most, (now * spent) / (far - now));
   }
-  return most + 3;
+  // From then on it looks where it has landed. That is done in a moment, or takes as long as it takes.
+  if (most === 0) c.landed ??= n.now;
+  const more = 3 - (c.landed != null ? n.now - c.landed : 0);
+  return more > 0 ? most + more : null;
 }
 
 /**
  * The stretch of horizon that holds both ends of the move. Seventy degrees fill a phone's width. A
  * longer swing is drawn smaller, and so is one to overhead: both ends stay in the window, clear of the steps.
  */
-export function lookFor(c: Pick<Course, "from" | "to">, box: Box): Look {
-  const wide = turn(c.from.az, c.to.az);
+export function lookFor(c: Ends, box: Box): Look {
+  const wide = wideOf(c);
   const base = lookAt((c.to.az - wide / 2 + 360) % 360, box);
   const ring = box.wide ? 36 : 24;
   let scale = Math.min(base.scale, (box.w * 57.3) / (Math.abs(wide) + 34));
@@ -84,12 +98,13 @@ export function moveSlots(n: Night): Slots {
   const seconds = c != null && going ? left(n, c) : null;
   const at = tube(n);
   const here = at ?? { alt: 0, az: 180 };
-  const lookIn = (box: Box) => lookFor(c ?? { from: here, to: here }, box);
-  // On its way to rest, or swinging across the sky, it is going nowhere that has a name. A bare spot has none either.
-  const target = n.session?.goto?.target_id != null ? n.session.target : null;
+  const way: Ends | null = c && { from: c.from, to: c.to, wide: c.far.turn };
+  const lookIn = (box: Box) => lookFor(way ?? { from: here, to: here }, box);
+  // On its way to rest, or swinging across the sky, it is going nowhere that has a name.
+  const target = n.session?.goto?.target_id != null ? goingTo(n) : null;
   const beside = besideWhich(target);
-  const whole = target != null ? wholeOf(n, exactly(target)) : "";
-  const name = beside != null ? `Beside ${beside}` : framed(whole) == null ? whole : "";
+  const whole = target != null ? wholeOf(n, knownAs(n, target)) : "";
+  const name = beside != null ? `Beside ${beside}` : capital(plainly(whole));
   return {
     scene: "sky",
     turn: going ? "scope" : "you",
@@ -103,14 +118,14 @@ export function moveSlots(n: Night): Slots {
     work: n.session?.goto?.state === "slewing" && n.session.goto.correction === 0 ? <Left {...toGo(n)} /> : undefined,
     picture: (box) => {
       const look = lookIn(box);
-      return <SkyView box={box} look={look} clear={c != null ? kept(c, look, box, name, at) : []} />;
+      return <SkyView box={box} look={look} clear={way != null ? kept(way, look, box, name, at) : []} />;
     },
     marks: (box) => {
       const look = lookIn(box);
       return (
         <>
           <Compass box={box} look={look} />
-          <Route box={box} look={look} course={c} tube={at} name={name} />
+          <Route box={box} look={look} course={way} tube={at} left={toGo(n)?.turn} name={name} />
         </>
       );
     },
@@ -118,7 +133,7 @@ export function moveSlots(n: Night): Slots {
 }
 
 /** What is left to turn and to tilt, big enough to read from beside the telescope. Each keeps its own place. */
-function Left({ turn, tilt }: { turn?: number; tilt?: number }) {
+export function Left({ turn, tilt }: { turn?: number; tilt?: number }) {
   if (turn == null || tilt == null) return null;
   return (
     <p className="togo">
@@ -141,7 +156,7 @@ export function Compass({ box, look }: { box: Box; look: Look }) {
   // On a low map they stand close together, and there isn't room for every name.
   const room = (step: number) => at(look.az + step / 2) - at(look.az - step / 2);
   const every = room(45) > 60 ? 45 : room(90) > 44 ? 90 : 180;
-  for (let az = Math.ceil((look.az - 90) / 5) * 5; az <= look.az + 90; az += 5) {
+  for (let az = Math.ceil((look.az - 175) / 5) * 5; az <= look.az + 175; az += 5) {
     const x = at(az);
     if (x < 2 || x > box.w - 2) continue;
     const named = az % every === 0;
@@ -160,24 +175,28 @@ export function Compass({ box, look }: { box: Box; look: Look }) {
 }
 
 /** The place on the map this much of the way along. */
-const along = (c: Pick<Course, "from" | "to">, part: number, look: Look) =>
-  project(c.from.az + turn(c.from.az, c.to.az) * part, c.from.alt + (c.to.alt - c.from.alt) * part, look);
+const along = (c: Ends, part: number, look: Look) =>
+  project(c.from.az + wideOf(c) * part, c.from.alt + (c.to.alt - c.from.alt) * part, look);
 
 /**
  * The ring round the place it is going to, and where its name goes: beside it, or over or under
  * it, whichever comes first that is in the window and off the way there.
  */
-export function goal(c: Pick<Course, "from" | "to">, look: Look, box: Box, name: string) {
+export function goal(c: Ends, look: Look, box: Box, name: string) {
   const big = box.wide ? 1.5 : 1;
   const [x, y] = project(c.to.az, c.to.alt, look);
-  const long = (6 + name.length * 10) * big;
+  // As wide as it comes out in red light, where the type is larger and heavier.
+  const long = (7 + name.length * 10.5) * big;
   const middle = Math.min(box.w - long / 2 - 2, Math.max(long / 2 + 2, x));
   const level = Math.min(box.h - 6 * big, y + 7 * big);
+  const lower = Math.min(box.h - 6 * big, y + 22 * big);
   const places = [
     { x: x + 20 * big, y: level, anchor: "start", left: x + 20 * big },
     { x: x - 20 * big, y: level, anchor: "end", left: x - 20 * big - long },
     { x: middle, y: y - 22 * big, anchor: "middle", left: middle - long / 2 },
     { x: middle, y: y + 34 * big, anchor: "middle", left: middle - long / 2 },
+    { x: x + 16 * big, y: lower, anchor: "start", left: x + 16 * big },
+    { x: x - 16 * big, y: lower, anchor: "end", left: x - 16 * big - long },
   ] as const;
   const words = (p: (typeof places)[number]): Area => ({
     left: p.left,
@@ -199,7 +218,7 @@ export function goal(c: Pick<Course, "from" | "to">, look: Look, box: Box, name:
 }
 
 /** Where no star's name is written: over the target's own, along the way there with its ring, and where the tube is now. */
-function kept(c: Course, look: Look, box: Box, name: string, at: { alt: number; az: number } | null): Area[] {
+export function kept(c: Ends, look: Look, box: Box, name: string, at: { alt: number; az: number } | null): Area[] {
   const r = box.wide ? 18 : 12;
   const round = (x: number, y: number, by: number): Area => ({
     left: x - by,
@@ -218,17 +237,20 @@ function kept(c: Course, look: Look, box: Box, name: string, at: { alt: number; 
   return [...areas, round(x, y, r * 1.5)];
 }
 
-function Route({
+export function Route({
   box,
   look,
   course,
   tube,
+  left,
   name,
 }: {
   box: Box;
   look: Look;
-  course: Course | null;
+  course: Ends | null;
   tube: { alt: number; az: number } | null;
+  /** How far it still turns, where that isn't the shorter way. */
+  left?: number;
   name: string;
 }) {
   if (tube == null) return null;
@@ -236,10 +258,10 @@ function Route({
   const big = box.wide ? 1.5 : 1;
   if (course == null) return <circle className="now" cx={tidy(at[0])} cy={tidy(at[1])} r={8 * big} />;
   const { from, to } = course;
-  const path = (a: { alt: number; az: number }, b: { alt: number; az: number }) => {
+  const path = (way: Ends) => {
     let d = "";
     for (let i = 0; i <= 40; i += 1) {
-      const [x, y] = along({ from: a, to: b }, i / 40, look);
+      const [x, y] = along(way, i / 40, look);
       d += `${i === 0 ? "M" : "L"}${tidy(x)} ${tidy(y)}`;
     }
     return d;
@@ -247,8 +269,8 @@ function Route({
   const end = goal(course, look, box, name);
   return (
     <>
-      <path className="corner" d={path(from, tube)} />
-      <path className="route" d={path(tube, to)} strokeDasharray={`0 ${8 * big}`} />
+      <path className="corner" d={path({ from, to: tube, wide: left != null ? wideOf(course) - left : undefined })} />
+      <path className="route" d={path({ from: tube, to, wide: left })} strokeDasharray={`0 ${8 * big}`} />
       <circle className="ground" cx={tidy(end.x)} cy={tidy(end.y)} r={14 * big} />
       <circle className="corner" cx={tidy(end.x)} cy={tidy(end.y)} r={14 * big} />
       {name !== "" && (

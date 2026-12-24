@@ -2,10 +2,24 @@
 // climb, and one button. A tap on another row picks that one instead.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
-import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing } from "../actions";
+import { goTo, guarded, listed, photograph, pushTo, refuse, relist, takeOff, useDoing } from "../actions";
+import { seenTonight } from "../been";
 import { getNight, type Night } from "../console";
 import { asFramed, exactly, framed } from "../framing";
-import { camera, held, justEnded, planning, planOver, running, wholeOf, type Act, type View } from "../guide";
+import {
+  camera,
+  held,
+  justEnded,
+  knownAs,
+  planning,
+  planOver,
+  pushing,
+  pushOnly,
+  running,
+  wholeOf,
+  type Act,
+  type View,
+} from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -14,15 +28,31 @@ import { yours } from "../parts/Closer";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { asked, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
-import { lay, type Place, visit } from "../place";
-import { chooseView, handle, isUp, lookUp, outOf, targetView, when, type Choice, type Listing } from "../plan";
+import { getPlace, lay, type Place, visit } from "../place";
+import {
+  chooseView,
+  glance,
+  handle,
+  isUp,
+  lookUp,
+  meant,
+  numbered,
+  outOf,
+  paged,
+  targetView,
+  when,
+  type Choice,
+  type Listing,
+} from "../plan";
 import { addView, few, lastList, targetOf, type Wanted } from "../several";
+import { upAgain, type Again } from "../sky/again";
 import { altAz, nightOf } from "../sky/astro";
+import { MOON, theMoon } from "../sky/moon";
 import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
-import { tonight } from "../sky/tonight";
+import { nearSun, tonight } from "../sky/tonight";
 import { getUi, setUi, type Filter, type Ui } from "../ui";
-import { count } from "../words";
+import { capital, count } from "../words";
 import { mosaicOf } from "./Mosaic";
 import { nightSlots } from "./Night";
 
@@ -47,6 +77,9 @@ export function frameOf(n: Night): [number, number] | null {
   return frame;
 }
 
+/** Targets are for photographs tonight. Pushed by hand it holds nothing still, and all there is to do is to look. */
+const shoots = (n: Night) => camera(n) && !pushOnly(n);
+
 export const terms = (n: Night) => {
   const site = siteOf(n.session?.site);
   return site == null
@@ -56,9 +89,15 @@ export const terms = (n: Night) => {
         now: n.now,
         night: nightOf(site, n.now),
         minAlt: n.session?.min_alt_deg ?? 15,
-        kind: camera(n) ? ("camera" as const) : ("eyepiece" as const),
+        kind: shoots(n) ? ("camera" as const) : ("eyepiece" as const),
         frame: frameOf(n),
       };
+};
+
+/** The Moon as it is from here, once it is known where that is. */
+const moonOf = (n: Night): Sight[] => {
+  const site = siteOf(n.session?.site);
+  return site != null ? [theMoon(site, n.now)] : [];
 };
 
 let ranked: { key: string; list: Choice[] } = { key: "", list: [] };
@@ -67,7 +106,9 @@ export function bestTonight(n: Night): Choice[] {
   const at = terms(n);
   if (at == null) return [];
   const key = `${at.kind} ${at.site.lat} ${at.site.lon} ${at.minAlt} ${at.frame?.[0]} ${Math.floor(n.now / 300)}`;
-  if (key !== ranked.key) ranked = { key, list: tonight([...SIGHTS, ...planets(n.now)], at) };
+  // For a camera's long photos the Moon is far too bright. There it is only for whoever searches for it.
+  const more = at.kind === "camera" ? [] : moonOf(n);
+  if (key !== ranked.key) ranked = { key, list: tonight([...SIGHTS, ...planets(n.now), ...more], at) };
   return ranked.list;
 }
 
@@ -92,7 +133,8 @@ function asSight(t: TargetMatch): Sight {
   if (known != null) return known;
   const sight: Sight = {
     id: name,
-    name: t.common_names[0] ?? "",
+    // The catalogue has "omega Centauri", and that begins a line here.
+    name: capital(t.common_names[0] ?? ""),
     kind: KINDS[t.family] ?? "star",
     ra: t.ra_deg,
     dec: t.dec_deg,
@@ -102,6 +144,7 @@ function asSight(t: TargetMatch): Sight {
     look: 1,
     shoot: 1,
     note: "",
+    what: t.family === "position" ? "" : `${t.kind}${t.mag != null ? `, mag ${t.mag.toFixed(1)}` : ""}`,
   };
   met.set(sight.id, sight);
   return sight;
@@ -133,9 +176,13 @@ export function asChoice(sight: Sight, n: Night): Choice {
   const usable = at != null ? tonight([sight], at)[0] : undefined;
   if (usable != null) return usable;
   const here = at != null ? altAz(sight.ra, sight.dec, at.site, n.now) : { alt: 0, az: 0 };
+  // The planets and the Moon climb higher in another month.
+  const top = sight.kind === "planet" || sight.kind === "moon" ? 90 : 90 - Math.abs((at?.site.lat ?? 0) - sight.dec);
   return {
     ...sight,
     ...here,
+    ...(at != null && nearSun(sight, n.now) && { sunny: true }),
+    ...(at != null && top < at.minAlt && { never: at.minAlt }),
     rising: false,
     best: n.now,
     bestAlt: here.alt,
@@ -151,15 +198,28 @@ function find(id: string | null, n: Night, ui: Ui): Choice | null {
   if (id == null) return null;
   const known = bestTonight(n).find((t) => t.id === id) ?? ui.found?.find((t) => t.id === id);
   if (known != null) return known;
-  const sight = sightOf(id, n.now);
+  const sight = id === MOON ? moonOf(n)[0] : sightOf(id, n.now);
   return sight != null ? asChoice(sight, n) : null;
+}
+
+let back: { key: string; again: Again | null } = { key: "", again: null };
+/** When the one that is picked is up again, if it is out for tonight. It takes a look at many nights, so once is enough. */
+function againFor(t: Choice, n: Night): Again | null {
+  const at = terms(n);
+  if (!t.out || t.never != null || at == null) return null;
+  const key = `${t.id} ${at.site.lat} ${at.site.lon} ${at.minAlt} ${Math.floor(n.now / 3600)}`;
+  if (key !== back.key) {
+    const planet = (unix: number) => planets(unix).find((p) => p.id === t.id)!;
+    back = { key, again: upAgain(t.kind, t.kind === "planet" ? planet : (t.moves ?? (() => t)), at) };
+  }
+  return back.again;
 }
 
 /** What the telescope is at, or has just finished with: whoever comes from there wants another one. */
 function doneWith(n: Night): string | null {
   const run = running(n) ?? (justEnded(n) ? n.imaging?.run : null);
-  const on = n.session?.track?.wanted ? held(n) : null;
-  const at = run?.target.name ?? (on != null ? exactly(on) : null);
+  const on = n.session?.track?.wanted ? held(n) : pushing(n) ? n.session?.target : null;
+  const at = run?.target.name ?? (on != null ? knownAs(n, on) : null);
   return at != null ? wholeOf(n, at) : null;
 }
 
@@ -173,31 +233,45 @@ const passes = (filter: Filter, t: Choice) => {
   const kinds = FILTERS.find((f) => f.name === filter)?.kinds ?? [];
   return kinds.length === 0 || kinds.includes(t.kind);
 };
+const typed = (ui: Ui) => ui.query != null && ui.query.trim() !== "";
 /** Something is typed and nothing goes by that name. */
-const nothing = (ui: Ui) => ui.query != null && ui.query.trim() !== "" && ui.found?.length === 0;
+const nothing = (ui: Ui) => typed(ui) && ui.found?.length === 0;
+/** Something is typed and nobody has said yet what goes by it. */
+const seeking = (ui: Ui) => typed(ui) && ui.found == null;
+
+const charted = (t: Choice | null) => t != null && SIGHTS.some((s) => s.id === t.id);
 
 // ---------------------------------------------------------------- the list
 
 export const LIST: Act = { deed: "go.night", label: "Tonight's list" };
 /** A list has been made and not begun, or has something left: that is what this night is for. */
-export const waiting = (n: Night) => camera(n) && free(n) && listed(n).length > 0 && terms(n)?.night != null;
+export const waiting = (n: Night) => shoots(n) && free(n) && listed(n).length > 0 && terms(n)?.night != null;
 /** While one waits, the way on to a target is the way to that. Of one that has just been ended there is no word there. */
 export const onward = (n: Night, view: View): View =>
   view.main?.deed === "go.choose" && waiting(n) && planOver(n) == null ? { ...view, main: LIST } : view;
 /** It has the wide button for as long as nobody has tapped another target. */
 export const listFirst = (n: Night, { picked, query }: Ui) => picked == null && query == null && waiting(n);
 
+/** What another is added to: tonight's list, or the one target whose page has led here. That is on no list before then. */
+const addedTo = (n: Night, { target }: Place): Wanted[] => {
+  const list = listed(n);
+  return list.length > 0 || target == null ? list : [{ id: target }];
+};
+
 /** `taken`: something going on elsewhere has the line above the list, where tonight's own would be. */
 export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slots {
-  const cam = camera(n);
+  const cam = shoots(n);
   // Several can be picked for one night. A tap then puts one on the list or takes it off.
-  const chosen = place.stage === "add" && cam ? listed(n).map(targetOf) : null;
+  const chosen = place.stage === "add" && cam ? addedTo(n, place).map(targetOf) : null;
   const list = bestTonight(n);
   const done = doneWith(n);
   const some = list.filter((t) => passes(ui.filter, t));
-  const best = some.find((t) => isUp(t, n.now) && t.id !== done) ?? some[0] ?? null;
-  const opened = find(place.target, n, ui);
-  if (opened != null && cam) return targetSlots(n, ui, opened);
+  const other = some.filter((t) => isUp(t, n.now) && t.id !== done);
+  // By eye it goes on down the list. A camera can come back to the best of the night.
+  const fresh = cam ? undefined : other.find((t) => !seenTonight(n.been, t.id, n.now));
+  const best = fresh ?? other[0] ?? some[0] ?? null;
+  const opened = chosen == null ? find(place.target, n, ui) : null;
+  if (opened != null && paged(opened, cam)) return targetSlots(n, ui, opened);
   if (chosen == null && listFirst(n, ui))
     return {
       ...nightSlots(n, ui),
@@ -219,8 +293,9 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
     };
   // What was just typed is what is wanted: its first match is already picked.
   const found = ui.query ? (ui.found ?? []) : [];
-  const picked =
-    found.length > 0 ? (found.find((t) => t.id === ui.picked) ?? found[0]!) : (find(ui.picked, n, ui) ?? best);
+  // One that a link names has no page of its own at an eyepiece, and is picked on the list.
+  const named = ui.picked ?? (chosen == null ? place.target : null);
+  const picked = found.length > 0 ? (found.find((t) => t.id === ui.picked) ?? found[0]!) : (find(named, n, ui) ?? best);
   const site = siteOf(n.session?.site);
   const hill = picked != null && site != null ? hillOf(picked, site, n.now) : null;
   const photo = picked != null ? yours(picked.id, n.now) : null;
@@ -230,26 +305,41 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
     raised: ui.raised,
     view:
       chosen != null
-        ? addView(listed(n).map((w) => w.id))
+        ? addView(addedTo(n, place).map((w) => w.id))
         : nothing(ui)
           ? { title: "Nothing by that name", quiet: true, tone: "plain", more: [] }
-          : chooseView(picked, n.now, cam),
+          : // The button is for a row on show, and there is none yet.
+            seeking(ui)
+            ? { title: "Looking it up", quiet: true, tone: "plain", more: [] }
+            : chooseView(picked, n.now, cam, pushOnly(n)),
     onMain: () => {
       if (chosen != null) {
+        if (listed(n).length === 0) relist(addedTo(n, place));
         setUi({ raised: false, query: null, found: null, picked: null });
         return visit("night");
       }
       if (picked == null) return;
       setUi({ raised: false });
-      if (cam) visit("choose", picked.id);
-      else guarded(`Go to ${picked.id}`, () => void goTo(picked.id));
+      if (paged(picked, cam)) visit("choose", picked.id);
+      else if (pushOnly(n)) void pushTo(picked.id);
+      else guarded(`Go to ${handle(picked)}`, () => void goTo(picked.id));
     },
     picture: (box) =>
       picked != null ? (
         <Portrait sight={picked} box={box} floor={hill != null ? hill.edge(box.w / 2, box) : 0} />
       ) : null,
     onPicture: photo?.open,
-    caption: <span>{photo?.words ?? (picked != null ? "Star chart" : "")}</span>,
+    caption: (
+      <span>
+        {photo?.words ??
+          (picked?.kind === "moon"
+            ? "The Moon tonight"
+            : // The page has the stars around what is on its own list, and of nothing else.
+              charted(picked)
+              ? "Star chart"
+              : "")}
+      </span>
+    ),
     edge: hill?.edge ?? flat,
     marks:
       picked != null && hill != null && site != null
@@ -260,9 +350,9 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
 }
 
 /** Another night's list, with whatever of it is not on tonight's yet. A tap puts that on. */
-function Again({ n }: { n: Night }) {
+function Earlier({ n }: { n: Night }) {
   const last = lastList(n.plan, n.now);
-  const on = new Set(listed(n).map((w) => w.id));
+  const on = new Set(addedTo(n, getPlace()).map((w) => w.id));
   const more = last?.list.filter((w) => !on.has(w.id)) ?? [];
   if (last == null || more.length === 0) return null;
   return (
@@ -270,7 +360,7 @@ function Again({ n }: { n: Night }) {
       <li>
         <button
           onClick={() => {
-            relist([...listed(getNight()), ...more]);
+            relist([...addedTo(getNight(), getPlace()), ...more]);
             setUi({ raised: false, picked: null });
             visit("night");
           }}
@@ -284,18 +374,22 @@ function Again({ n }: { n: Night }) {
   );
 }
 
+const low = (words: string) => words[0]!.toLowerCase() + words.slice(1);
+
 /** Put one on tonight's list, or take it off. `off`: what these taps have taken off, for a second one to put back. */
 function toggle(t: Choice, chosen: string[], off: Map<string, Wanted[]>) {
-  const list = listed(getNight());
+  const list = addedTo(getNight(), getPlace());
   setUi({ picked: t.id });
   if (chosen.includes(t.id)) {
     off.set(
       t.id,
       list.filter((w) => targetOf(w) === t.id),
     );
-    takeOff((w) => targetOf(w) === t.id);
+    if (listed(getNight()).length > 0) takeOff((w) => targetOf(w) === t.id);
+    else visit("add");
   } else if (off.has(t.id)) relist([...list, ...off.get(t.id)!]);
-  else if (t.out) refuse(`${t.id}: ${outOf(t).toLowerCase()}`);
+  else if (t.kind === "moon") refuse("The Moon is too bright for photos this long");
+  else if (t.out) refuse(`${handle(t)}: ${low(outOf(t))}`);
   else relist([...list, { id: t.id }]);
 }
 
@@ -380,9 +474,9 @@ function List({
         )}
       </div>
       <div className="list" ref={ref} onScroll={scroll} onKeyDown={(e) => arrows(e, chosen == null)}>
-        {ui.query === "" && <p>Planets work too, and places in the sky, like 05h33m −05d.</p>}
-        {chosen != null && ui.query == null && <Again n={n} />}
-        {ui.query != null && ui.query.trim() !== "" && ui.found == null && (
+        {ui.query === "" && <p>The Moon and planets work too, and places in the sky, like 05h 33m, −5° 03′.</p>}
+        {chosen != null && ui.query == null && <Earlier n={n} />}
+        {seeking(ui) && (
           <p className="soon">{ui.unanswered ? "No answer from the telescope. Trying again." : "Looking it up"}</p>
         )}
         {now.length > 0 && (later.length > 0 || several != null) && (
@@ -405,6 +499,17 @@ function List({
   );
 }
 
+/** What was typed whole comes before what only begins like it, whichever of the two lists has it. */
+function merged(q: string, own: Sight[], found: TargetMatch[]): Sight[] {
+  const all = [
+    ...own.filter((t) => meant(q, [t.id, t.name])),
+    ...found.filter((t) => meant(q, [t.id, t.messier, ...t.common_names])).map(asSight),
+    ...own,
+    ...found.map(asSight),
+  ];
+  return all.filter((t, i) => all.findIndex((other) => other.id === t.id) === i).slice(0, 30);
+}
+
 const shut = () => setUi({ query: null, found: null });
 
 function Search({ query }: { query: string }) {
@@ -413,24 +518,24 @@ function Search({ query }: { query: string }) {
   useEffect(() => {
     const q = query.trim();
     if (q === "") return setUi({ found: null, unanswered: false });
-    // The page's own list answers at once; the console, which knows thousands more, adds to it.
-    const own = lookUp(q, [...SIGHTS, ...planets(getNight().now)]);
-    const show = (more: Sight[]) =>
-      setUi({ found: [...own, ...more].slice(0, 30).map((t) => asChoice(t, getNight())), unanswered: false });
-    if (own.length > 0) show([]);
-    else setUi({ found: null, unanswered: false });
+    // The page's own list answers at once; the console, which knows thousands more, adds to it. Only when this list has
+    // no more than the beginning of a number, that can be another one whole, and then the console has the first word.
+    const own = lookUp(q, [...SIGHTS, ...planets(getNight().now), ...moonOf(getNight())]);
+    const show = (more: TargetMatch[]) =>
+      setUi({ found: merged(q, own, more).map((t) => asChoice(t, getNight())), unanswered: false });
+    const begins = /\d$/.test(q) && !own.some((t) => meant(q, [t.id, t.name]));
+    if (own.length === 0) setUi({ found: null, unanswered: false });
+    else if (!begins) show([]);
     const stop = new AbortController();
     let timer = 0;
     const askFor = (wait: number) => {
       timer = window.setTimeout(() => {
-        getTargets(q, stop.signal).then(
-          (found) => show(found.map(asSight).filter((t) => !own.some((o) => o.id === t.id))),
-          () => {
-            if (stop.signal.aborted) return;
-            setUi({ unanswered: true });
-            askFor(2000);
-          },
-        );
+        getTargets(q, stop.signal).then(show, () => {
+          if (stop.signal.aborted) return;
+          if (own.length > 0) show([]);
+          else setUi({ unanswered: true });
+          askFor(2000);
+        });
       }, wait);
     };
     askFor(220);
@@ -493,12 +598,14 @@ function Row({
   on?: boolean;
   onTap: () => void;
 }) {
+  const more = here ? glance(t, n.now, camera(n), againFor(t, n)) : null;
   return (
     <button className="row" aria-current={here || undefined} aria-pressed={on} tabIndex={stop ? 0 : -1} onClick={onTap}>
       <Thumb sight={t} size={52} />
-      <b>{t.name || t.id}</b>
-      <i>{t.name && t.name !== t.id ? handle(t) : ""}</i>
-      <span className="when">{when(t, n.now)}</span>
+      <b>{t.name || handle(t)}</b>
+      <i>{numbered(t) ? handle(t) : ""}</i>
+      <span className="when">{when(t, n.now, camera(n))}</span>
+      {more != null && <span className="when">{more}</span>}
       {on != null && <span className="check">{on && <Icon name="on" />}</span>}
     </button>
   );
@@ -526,10 +633,12 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
   const list = listed(n);
   const listing: Listing = !free(n) ? null : list.some((w) => w.id === t.id) ? "on" : list.length > 0 ? "add" : "first";
   const mosaic = free(n) && !t.out ? mosaicOf(n, ui, t) : null;
+  // How far apart its panels are goes by the size of the frame, and only a photo tells that.
+  const unmeasured = mosaic == null && free(n) && !t.out && t.kind !== "planet" && frame == null;
   return {
     scene: `frame ${t.id}`,
     turn: "you",
-    sheet: options.length > 0 && mosaic != null ? "more" : undefined,
+    sheet: options.length > 0 && (mosaic != null || unmeasured) ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
     line: comes(n, ui, picked, t.id),
     onMain: () => {
@@ -538,7 +647,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
         setUi({ picked: t.id });
         visit("night");
       } else if (picked == null) visit("choose");
-      else guarded(`Photograph ${t.id}`, () => void photograph(as, asked(picked, ui)));
+      else guarded(`Photograph ${handle(t)}`, () => void photograph(as, asked(picked, ui)));
     },
     picture: (box) =>
       frame != null ? (
@@ -591,6 +700,13 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
               </button>
             </li>
           )}
+          {unmeasured && (
+            <li>
+              <button disabled>
+                Mosaic<span>After the first photo</span>
+              </button>
+            </li>
+          )}
         </ul>
         <Lengths of={options} picked={picked} />
       </>
@@ -610,9 +726,10 @@ function Several({ t, listing }: { t: Choice; listing: NonNullable<Listing> }) {
     <button
       className="quiet"
       onClick={() => {
-        if (listing !== "on") relist([...listed(getNight()), { id: t.id }]);
         setUi({ picked: t.id, raised: false });
-        visit(listing === "first" ? "add" : "night");
+        if (listing === "first") return visit("add", t.id);
+        if (listing === "add") relist([...listed(getNight()), { id: t.id }]);
+        visit("night");
       }}
     >
       {{ first: "Add another", add: "Add to the list", on: "Tonight's list" }[listing]}
@@ -624,7 +741,11 @@ function Several({ t, listing }: { t: Choice; listing: NonNullable<Listing> }) {
 function GoFirst({ t, as }: { t: Choice; as: string }) {
   const { busy } = useDoing();
   return (
-    <button className="quiet" disabled={busy != null} onClick={() => guarded(`Go to ${t.id}`, () => void goTo(as))}>
+    <button
+      className="quiet"
+      disabled={busy != null}
+      onClick={() => guarded(`Go to ${handle(t)}`, () => void goTo(as))}
+    >
       Go there first
     </button>
   );

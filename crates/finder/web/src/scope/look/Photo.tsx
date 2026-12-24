@@ -77,16 +77,40 @@ function useHeld(src: string | null, clear: Clear | undefined): Held | null {
 
 /** Where to put a picture of w x h pixels: its top left corner in the window, and its scale. */
 export type Place = (w: number, h: number, src: string, img: HTMLImageElement) => At;
-interface At {
+export interface At {
   x: number;
   y: number;
   s: number;
-  /** A quarter turn to the right about its top left corner, which then lies at its top right. */
-  turned?: boolean;
+  /** Degrees to the right that it is turned about that corner. A quarter turn puts the corner at its top right. */
+  turn?: number;
 }
 
-export const transform = ({ x, y, s, turned }: At) =>
-  `translate(${x}px, ${y}px)${turned ? " rotate(90deg)" : ""} scale(${s})`;
+export const transform = ({ x, y, s, turn = 0 }: At) =>
+  `translate(${x}px, ${y}px)${turn !== 0 ? ` rotate(${turn}deg)` : ""} scale(${s})`;
+
+/** The same way across the window, turned to the right by so many degrees. */
+function turned(x: number, y: number, deg: number): [number, number] {
+  const [sin, cos] = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
+  return [x * cos - y * sin, x * sin + y * cos];
+}
+
+/** Where a point of the picture lies in the window. */
+export function onto({ x, y, s, turn = 0 }: At, px: number, py: number): [number, number] {
+  const [dx, dy] = turned(px * s, py * s, turn);
+  return [x + dx, y + dy];
+}
+
+/** And which point of the picture lies there. */
+export function under({ x, y, s, turn = 0 }: At, wx: number, wy: number): [number, number] {
+  const [dx, dy] = turned(wx - x, wy - y, -turn);
+  return [dx / s, dy / s];
+}
+
+/** A picture so large and so far turned, with one point of it at a place in the window. */
+export function pinned([px, py]: [number, number], [wx, wy]: [number, number], s: number, turn: number): At {
+  const [dx, dy] = turned(px * s, py * s, turn);
+  return { x: wx - dx, y: wy - dy, s, turn };
+}
 
 export function Photo({
   src,
@@ -144,7 +168,7 @@ export const across = (box: { w: number; h: number }, w: number, h: number) =>
 export function whole(box: { w: number; h: number }): (w: number, h: number) => At {
   return (w, h) => {
     const [up, side] = [Math.min(box.w / w, box.h / h), Math.min(box.w / h, box.h / w)];
-    if (side > 1.1 * up) return { x: (box.w + h * side) / 2, y: (box.h - w * side) / 2, s: side, turned: true };
+    if (side > 1.1 * up) return { x: (box.w + h * side) / 2, y: (box.h - w * side) / 2, s: side, turn: 90 };
     return { x: (box.w - w * up) / 2, y: (box.h - h * up) / 2, s: up };
   };
 }
@@ -153,6 +177,8 @@ export function whole(box: { w: number; h: number }): (w: number, h: number) => 
  * Fill the window, keeping one point of the picture where it can be seen: clear of the steps
  * above and of the sheet's edge below. The point and its place are shares from 0 to 1. A photo
  * that shows more of itself lying on its side is turned; then its middle is what is kept.
+ * A picture that has a right way up is turned by `angle` to stand so, and is larger for it:
+ * the window's corners reach further into it.
  */
 export function cover(
   box: { w: number; h: number; wide: boolean },
@@ -162,20 +188,34 @@ export function cover(
     floor = 0,
     zoom = 1,
     turn = false,
-  }: { point?: [number, number]; at?: [number, number]; floor?: number; zoom?: number; turn?: boolean },
+    angle = 0,
+  }: {
+    point?: [number, number];
+    at?: [number, number];
+    floor?: number;
+    zoom?: number;
+    turn?: boolean;
+    angle?: number;
+  },
 ): (w: number, h: number) => At {
   return (w, h) => {
     if (turn && across(box, w, h)) {
       const { x, y, s } = cover(box, { floor, zoom })(h, w);
-      return { x: x + h * s, y, s, turned: true };
+      return { x: x + h * s, y, s, turn: 90 };
     }
-    const s = Math.max(box.w / w, box.h / h) * zoom;
+    // How much of the picture the window takes, along the picture's own sides.
+    const [sin, cos] = turned(0, 1, angle).map(Math.abs) as [number, number];
+    const [wide, high] = [box.w * cos + box.h * sin, box.w * sin + box.h * cos];
+    const s = Math.max(wide / w, high / h) * zoom;
     const top = box.wide ? 96 : 60;
-    const clamp = (v: number, size: number, room: number) => Math.min(0, Math.max(room - size, v));
-    return {
-      s,
-      x: clamp(box.w * at[0] - point[0] * w * s, w * s, box.w),
-      y: clamp(top + (box.h - floor - top) * at[1] - point[1] * h * s, h * s, box.h),
-    };
+    // Where the point is to be, from the window's middle.
+    const [x, y] = turned(box.w * (at[0] - 0.5), top + (box.h - floor - top) * at[1] - box.h / 2, -angle);
+    // So this is what lies in the middle, unless that would leave a corner of the window bare.
+    const inside = (v: number, half: number) => Math.max(half, Math.min(1 - half, v));
+    const middle = [
+      inside(point[0] - x / (w * s), wide / (2 * w * s)) * w,
+      inside(point[1] - y / (h * s), high / (2 * h * s)) * h,
+    ] as [number, number];
+    return pinned(middle, [box.w / 2, box.h / 2], s, angle);
   };
 }
