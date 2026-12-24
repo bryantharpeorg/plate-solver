@@ -27,7 +27,7 @@ and offers one button for it.
 | `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
 | `stages/`, `parts/`        | The screens, and what they are made of.                                                                                                                                  |
 | `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
-| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`).                                                                                             |
+| `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
 
 To try it without a telescope, run `npm run build`, then `cargo run -p finder -- --simulate`,
 and open `/new.html`.

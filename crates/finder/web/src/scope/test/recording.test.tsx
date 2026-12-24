@@ -2,7 +2,20 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveReport, SessionRecording } from "../../api";
-import { button, fresh, headline, night, open, poke, stop, tap, type Body, type Name, type Recorded } from "./page";
+import {
+  button,
+  fresh,
+  headline,
+  later,
+  night,
+  open,
+  poke,
+  stop,
+  tap,
+  type Body,
+  type Name,
+  type Recorded,
+} from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -132,12 +145,12 @@ describe("recording what the finder sees", () => {
     cleanup();
     await evening();
     await tap("The recording has stopped");
-    expect(sheet().getByText(/^It ended when the telescope's computer started again/)).toBeTruthy();
+    expect(sheet().getByText(/because the telescope's computer has started again since/)).toBeTruthy();
     expect(sheet().getByText(`recordings/${FOLDER}`)).toBeTruthy();
     await tap("Done");
     expect(screen.queryByText("The recording has stopped")).toBeNull();
     await tap("More");
-    expect(button(/^Recording/).textContent).toContain("Ended by itself");
+    expect(button(/^Recording/).textContent).toContain("No longer on");
     // One that somebody had ended before that is no news.
     cleanup();
     await evening({ folder: "2026-12-23T04-00-00Z" });
@@ -168,6 +181,20 @@ describe("recording what the finder sees", () => {
     cleanup();
     await evening(failed, undefined, "focused");
     expect(button("The recording has stopped")).toBeTruthy();
+  });
+
+  it("waits for the finder camera's own focuser, too", async () => {
+    let focus = { state: "running", since: 1, readings: 0, found: false, history: [], ended: null as string | null };
+    const recording = { ...failed, folder: FOLDER, frames: 600 };
+    await open(
+      night("swung", (n) => void (n.session["recording"] = { ...recording, since: n.session.time - 600 })),
+      { answer: { "/api/finder-camera/focus": () => ({ focus }) } },
+    );
+    await waitFor(() => expect(screen.queryByText("The recording has stopped")).toBeNull());
+    await later(1000);
+    expect(screen.queryByText("The recording has stopped")).toBeNull();
+    focus = { ...focus, state: "ended", ended: "stopped" };
+    await waitFor(() => expect(button("The recording has stopped")).toBeTruthy());
   });
 
   it("puts no second Stop beside it where the screen has one", async () => {

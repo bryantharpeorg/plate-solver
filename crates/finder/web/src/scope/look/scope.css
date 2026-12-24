@@ -344,9 +344,12 @@ figure {
   .app[data-raised] {
     --window: 196px;
   }
+  .app[data-sheet="more"][data-bare] {
+    --window: clamp(150px, calc(100dvh - 422px), 56dvh);
+  }
   /* What goes on elsewhere has a line above all this, and the small buttons still want their place. */
   .app:not([data-sheet]):has(.away) {
-    --window: clamp(150px, calc(100dvh - 440px), 56dvh);
+    --window: clamp(150px, calc(100dvh - 446px), 56dvh);
   }
   .app[data-sheet="low"]:has(.away) {
     --window: clamp(170px, calc(100dvh - 300px), 74dvh);
@@ -359,6 +362,9 @@ figure {
   }
   .app[data-sheet="more"]:has(.away) {
     --window: clamp(150px, calc(100dvh - 454px), 50dvh);
+  }
+  .app[data-sheet="more"][data-bare]:has(.away) {
+    --window: clamp(150px, calc(100dvh - 478px), 50dvh);
   }
   .app[data-sheet="pair"]:has(.away) {
     --window: clamp(150px, calc(100dvh - 394px), 66dvh);
@@ -1428,12 +1434,21 @@ figure {
     appear 0.16s ease-out,
     still 0.4s;
 }
-/* The second tap of a double one is not for what has only just come up under it. */
+/* The second tap of a double one is not for what has only just come up under it, nor for what lay under a sheet that
+   the first one closed: "Done" lies right over the page's own button. Stop is always ready. */
+.app:not([inert]),
+.app:not([inert]) .touch {
+  animation: still 0.4s;
+}
 @keyframes still {
   from,
   to {
     pointer-events: none;
   }
+}
+.stop,
+.halt {
+  pointer-events: auto;
 }
 .over {
   background: var(--sheet);
@@ -1756,7 +1771,7 @@ figure {
 /* A short phone: the picture gives way before the controls do. */
 @media (max-height: 700px) and (max-width: 899px) and (orientation: portrait) {
   :root {
-    --window: clamp(170px, calc(100dvh - 384px), 46dvh);
+    --window: clamp(170px, calc(100dvh - 392px), 46dvh);
   }
   .app:not([data-sheet]):has(.away) {
     --window: clamp(150px, calc(100dvh - 446px), 46dvh);
@@ -1834,10 +1849,16 @@ figure {
     --window: clamp(170px, calc(100dvh - 399px), 70dvh);
   }
   .app:has(.sides):has(.away) {
-    --window: clamp(114px, calc(100dvh - 462px), 70dvh);
+    --window: clamp(150px, calc(100dvh - 462px), 70dvh);
   }
   .app[data-sheet="more"]:has(.away) {
-    --window: clamp(120px, calc(100dvh - 476px), 46dvh);
+    --window: clamp(126px, calc(100dvh - 476px), 46dvh);
+  }
+  .app[data-sheet="more"][data-bare] {
+    --window: clamp(120px, calc(100dvh - 440px), 46dvh);
+  }
+  .app[data-sheet="more"][data-bare]:has(.away) {
+    --window: clamp(100px, calc(100dvh - 494px), 46dvh);
   }
   .app[data-sheet="pair"]:has(.away) {
     --window: clamp(140px, calc(100dvh - 466px), 66dvh);
@@ -1967,6 +1988,10 @@ figure {
   /* To wait is no movement. */
   .veil {
     animation-duration: 0.01ms, 0.4s !important;
+  }
+  .app,
+  .touch {
+    animation-duration: 0.4s !important;
   }
   .choice button:disabled {
     transition: opacity 0s 0.3s !important;

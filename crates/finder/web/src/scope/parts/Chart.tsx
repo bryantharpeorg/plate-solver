@@ -151,7 +151,8 @@ export function placed(
 ) {
   const narrow = box.w < 340;
   const top = box.wide ? 96 : narrow ? 76 : 88;
-  const room = { w: box.w - 2 * (box.wide ? 72 : box.m), h: box.h - floor - top - (box.wide ? 40 : narrow ? 6 : 14) };
+  const [w0, h0] = [box.w - 2 * (box.wide ? 72 : box.m), box.h - floor - top - (box.wide ? 40 : narrow ? 6 : 14)];
+  const room = { w: Math.max(0, w0), h: Math.max(0, h0) };
   const full = Math.min(room.w / size[0], room.h / size[1]);
   const scale = Math.min(full, Math.max(least(full), Math.min(room.w, room.h) / (behind * 1.06)));
   const [w, h] = [size[0] * scale, size[1] * scale];

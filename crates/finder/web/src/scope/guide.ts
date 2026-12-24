@@ -57,6 +57,8 @@ export interface Facts {
   pace?: Pace | null;
   /** How the camera is getting on to the temperature it is to be kept at, as far as this phone has seen. */
   chilling?: Chilling | null;
+  /** How fast a recording fills, as far as this phone has seen. */
+  filling?: Filling | null;
 }
 
 /** How far the camera was from that temperature, in degrees, and when: at first, and the last time it was half a degree nearer. */
@@ -73,6 +75,12 @@ export interface Pace {
   of: string;
   first: [photos: number, at: number];
   last: [photos: number, at: number];
+}
+
+/** A recording every ten seconds of the last two minutes: how many frames there were, and when the last of them came. */
+export interface Filling {
+  of: string;
+  at: [frames: number, at: number][];
 }
 
 /**
