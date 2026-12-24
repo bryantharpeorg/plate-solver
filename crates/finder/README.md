@@ -453,7 +453,8 @@ on the same API. It follows the night in order: start, focus, line up the eyepie
 line-up is kept, then choose a target, or a mosaic around one, and photograph it or look at
 it. It says what is happening in one line and offers one button for what comes next. Darks and
 flats are in its menu, and at the end of a photograph that went without them. Recording is in
-its menu too.
+its menu too. The console serves only its last stack, so the page keeps the photographs it has
+seen in the phone's own storage: each target's best, and all of the last day.
 
 It does not have everything yet. A stack's stretch and colour, and the solver's test frames
 are still only at `/`, which its menu opens as **All the controls**.

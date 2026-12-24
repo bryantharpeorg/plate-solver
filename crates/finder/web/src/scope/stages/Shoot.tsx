@@ -23,36 +23,30 @@ import {
   short,
   stackOf,
   stirring,
-  wholeOf,
   type Part,
   type View,
 } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box } from "../look/edge";
-import { Mark } from "../look/icons";
+import { Icon, Mark } from "../look/icons";
 import { cover, Photo } from "../look/Photo";
-import { keepPrint, shrink } from "../parts/album";
 import { Framed, Portrait, Thumb } from "../parts/Chart";
+import { lookCloser, named, SavePicture, TAP } from "../parts/Closer";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
 import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
+import { stackUrl, useShots } from "../parts/shots";
 import { followed, gridOf, type Panel } from "../mosaic";
 import type { Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
-import { open, setUi, type Ui } from "../ui";
+import { setUi, type Ui } from "../ui";
 import { clock, count, sentence, span } from "../words";
 import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
-
-/** The stack's own picture, once there is one. The console gives it a new number each time it is drawn again. */
-export function stackUrl(n: Night): string | null {
-  const stack = stackOf(n);
-  return stack?.preview != null ? `${stack.preview}&of=${encodeURIComponent(stack.id)}` : null;
-}
 
 /** What fills the window until there is a picture to show. */
 interface Waiting {
@@ -200,22 +194,20 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   return {
     ...slots,
     scene: large ? `panels ${mosaic.name}` : slots.scene,
+    onPicture: large ? undefined : slots.onPicture,
     picture: (box) => {
       const { x, y, w, h } = corner(box);
       return (
         <>
           {large ? (
-            <>
-              <Panels
-                grid={grid}
-                sight={sight}
-                box={box}
-                floor={highest(edge, box)}
-                beside={alone ? undefined : [x, y]}
-                square={(i) => squareFor(all[i - 1]!, exposure)}
-              />
-              <Keeper n={n} />
-            </>
+            <Panels
+              grid={grid}
+              sight={sight}
+              box={box}
+              floor={highest(edge, box)}
+              beside={alone ? undefined : [x, y]}
+              square={(i) => squareFor(all[i - 1]!, exposure)}
+            />
           ) : (
             slots.picture(box)
           )}
@@ -278,23 +270,45 @@ function Lead({ n }: { n: Night }) {
   ) : null;
 }
 
-const Row = ({ part, now }: { part: Part; now: "waiting" | "look" }) => (
-  <li data-state={part.state}>
-    <Mark state={part.state === "done" ? "up" : part.state === "now" ? now : "ahead"} />
-    <b>
-      {part.name}
-      {part.also != null && <i> {part.also}</i>}
-    </b>
-    <span>{part.words}</span>
-  </li>
-);
+function Row({ part, now, onTap }: { part: Part; now: "waiting" | "look"; onTap?: () => void }) {
+  const row = (
+    <>
+      <Mark state={part.state === "done" ? "up" : part.state === "now" ? now : "ahead"} />
+      <b>
+        {part.name}
+        {part.also != null && <i> {part.also}</i>}
+      </b>
+      <span>{part.words}</span>
+    </>
+  );
+  return (
+    <li data-state={part.state}>
+      {onTap == null ? (
+        row
+      ) : (
+        <button className="door" onClick={onTap}>
+          {row}
+          <Icon name="next" />
+        </button>
+      )}
+    </li>
+  );
+}
 
 /** What people call a target, where the page knows. */
 const known = (id: string) => SIGHTS.find((s) => s.id === id)?.name || undefined;
 
-/** A night's list while it goes on, and what came of it. However long it is, the one that is on stays in sight. */
+/**
+ * A night's list while it goes on, and what came of it. However long it is, the one that is on stays in sight. What is
+ * done is a tap away, where there is a picture of it to be had.
+ */
 function Tonight({ plan }: { plan: PlanView }) {
+  const shots = useShots();
   const rows = tonightsRows(plan);
+  const open = ({ name, runs = [] }: (typeof rows)[number]) => {
+    const run = runs.filter((id) => shots.has(id)).at(-1);
+    return run != null ? () => lookCloser(name, run) : undefined;
+  };
   const over = plan.state === "ended";
   const at = over ? 0 : rows.findIndex((part) => part.state !== "done");
   const ref = useRef<HTMLUListElement>(null);
@@ -306,7 +320,12 @@ function Tonight({ plan }: { plan: PlanView }) {
   return (
     <ul className="gear night" ref={ref}>
       {rows.map((part, i) => (
-        <Row key={i} part={{ ...part, also: known(part.of ?? part.name) }} now={over ? "look" : "waiting"} />
+        <Row
+          key={i}
+          part={{ ...part, also: known(part.of ?? part.name) }}
+          now={over ? "look" : "waiting"}
+          onTap={open(part)}
+        />
       ))}
     </ul>
   );
@@ -341,13 +360,6 @@ function light(n: Night): number {
   return LIGHTS.find((l) => l > now * 1.05) ?? LIGHTS[0]!;
 }
 
-/** What is being photographed, by the name people know and its number: "Orion Nebula, M42". */
-function fullName(n: Night, run: ImagingRun): string {
-  const name = runName(n, run);
-  const called = known(name);
-  return called != null ? `${called}, ${name}` : name;
-}
-
 function growing(n: Night, waiting: Waiting): Slots {
   const run = n.imaging!.run!;
   const view = shootView(n);
@@ -359,6 +371,9 @@ function growing(n: Night, waiting: Waiting): Slots {
   const plan = planOver(n) ?? (run.by === "plan" ? planning(n) : null);
   const several = plan != null && plan.items.length > 1;
   const live = run.state === "stacking";
+  const name = named(runName(n, run));
+  // In the last seconds a change of light could come too late, and begin a new stack.
+  const brighter = url != null && !over && (p.left == null || p.left > 5);
   return {
     scene: url != null ? "photo" : waiting.scene,
     sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, over && view.more.length > 0),
@@ -373,24 +388,17 @@ function growing(n: Night, waiting: Waiting): Slots {
       : view,
     picture: (box) =>
       url != null ? (
-        <>
-          <Photo
-            src={url}
-            alt={`${runName(n, run)} so far, ${count(p.stacked, "photo")} stacked`}
-            place={cover(box, { turn: true })}
-          />
-          <Keeper n={n} />
-        </>
+        <Photo
+          src={url}
+          alt={`${runName(n, run)} so far, ${count(p.stacked, "photo")} stacked`}
+          place={cover(box, { turn: true })}
+        />
       ) : (
         waiting.picture(box, 0)
       ),
-    // While it photographs its own line is full, and the name of what it is on has room to spare.
+    onPicture: url != null ? () => lookCloser(run.target.name, run.id) : undefined,
     caption:
-      url == null ? (
-        waiting.caption
-      ) : (
-        <span>{`${fullName(n, run)}${inTheChat(n) ? ", asked for in the chat" : ""}`}</span>
-      ),
+      url == null ? waiting.caption : <span>{`${name}${inTheChat(n) ? ", asked for in the chat" : ""}. ${TAP}`}</span>,
     marks: (box) => (
       <Timeline
         box={box}
@@ -412,20 +420,13 @@ function growing(n: Night, waiting: Waiting): Slots {
       />
     ),
     work: several ? <Tonight plan={plan} /> : undefined,
-    aside: url != null && (
-      <>
-        {/* In the last seconds a change of light could come too late, and begin a new stack. */}
-        {!over && (p.left == null || p.left > 5) && (
-          <button className="quiet" onClick={() => void brighten(light(n))}>
-            {light(n) === LIGHTS[0] ? "Darker" : "Brighter"}
-          </button>
-        )}
-        <button className="quiet" onClick={() => open("picture")}>
-          Look closer
-        </button>
-        {over && <SavePicture n={n} />}
-      </>
-    ),
+    aside: brighter ? (
+      <button className="quiet" onClick={() => void brighten(light(n))}>
+        {light(n) === LIGHTS[0] ? "Darker" : "Brighter"}
+      </button>
+    ) : over && url != null ? (
+      <SavePicture url={url} name={name} />
+    ) : undefined,
   };
 }
 
@@ -458,39 +459,4 @@ function facts(n: Night, run: ImagingRun): string | undefined {
     temp != null ? `camera at ${Math.round(temp)} °C`.replace("-", "−") : warm(n) ? "camera not cooled" : null,
   ].filter(Boolean);
   return said.length > 0 ? sentence(said.join(", ")) : undefined;
-}
-
-export function SavePicture({ n }: { n: Night }) {
-  const url = stackUrl(n);
-  const run = n.imaging?.run;
-  if (url == null || run == null) return null;
-  return (
-    <a className="quiet" href={url} download={`${runName(n, run).replaceAll(/,? /g, "-")}.jpg`}>
-      Save picture
-    </a>
-  );
-}
-
-/** Puts the picture in this phone's album now and then, so the list has your own photo in it. */
-function Keeper({ n }: { n: Night }) {
-  const stack = stackOf(n);
-  const run = n.imaging?.run;
-  // A panel is a place beside the target, with no name anybody would look it up by. Only the middle one is the target.
-  const beside = run != null && wholeOf(n, run.target.name) !== run.target.name;
-  const enough = stack != null && !beside && (stack.stacked >= 20 || stack.state === "ended");
-  const mark = enough ? `${stack.id} ${stack.state} ${Math.floor(Math.log2(Math.max(1, stack.stacked)))}` : null;
-  const url = stackUrl(n);
-  useEffect(() => {
-    if (mark == null || url == null || run == null || stack == null) return;
-    const img = new Image();
-    img.onload = () => {
-      const print = shrink(img, n.now, stack.stacked);
-      const id = SIGHTS.find((s) => s.id === run.target.name)?.id ?? run.target.name;
-      if (print != null) keepPrint(id, print);
-    };
-    img.src = url;
-    // Once for each doubling, and once at the end.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mark]);
-  return null;
 }

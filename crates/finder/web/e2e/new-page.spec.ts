@@ -155,3 +155,46 @@ test("a line above the sheet takes no button away", async ({ page }) => {
     await expect.poll(sheet, `${name}${stage}`).toEqual({ line: true, kind, hidden: 0 });
   }
 });
+
+test("a photograph stays on the phone, whole, when the console has it no more", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  const photo = await page.screenshot({ type: "jpeg" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // `open` answers everything under /api by itself, so this one goes by another address.
+  await page.route("**/photo.jpg*", (route) => route.fulfill({ contentType: "image/jpeg", body: photo }));
+  await page.addInitScript(() => localStorage.setItem("finder.night", "true"));
+  const { imaging } = nights["runEnded"];
+  const stack = { ...imaging.stack, stacked: 412, exposure_s: 6180, preview: "/photo.jpg?n=412" };
+  await open(page, "runEnded", "", { imaging: { ...imaging, stack } });
+  // It is kept twice: small, for the list, and as it came.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("finder.album"))).toContain('"w":720');
+  const whole = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((said) => {
+          const opening = indexedDB.open("finder");
+          opening.onsuccess = () => {
+            const asked = opening.result.transaction("shots").objectStore("shots").count();
+            asked.onsuccess = () => said(asked.result);
+            opening.result.close();
+          };
+        }),
+    );
+  await expect.poll(whole).toBe(1);
+
+  await open(page, "nextNight", "#choose/M42");
+  await page.getByRole("button", { name: "Look closer" }).tap();
+  const closer = page.getByRole("dialog");
+  await expect(closer).toContainText("412 photos, 1 h 43 min of light.");
+  const picture = closer.locator("img");
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(900);
+  // In red light it is red, but for as long as a finger rests on the button.
+  const colours = () => picture.evaluate((img) => getComputedStyle(img).filter);
+  expect(await colours()).toContain("#red-light");
+  const hold = closer.getByRole("button", { name: "Hold for colour" });
+  await hold.hover();
+  await page.mouse.down();
+  expect(await colours()).toBe("none");
+  await page.mouse.up();
+  expect(await colours()).toContain("#red-light");
+});

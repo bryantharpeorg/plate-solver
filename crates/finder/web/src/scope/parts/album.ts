@@ -11,6 +11,8 @@ export interface Print {
   /** When it was taken, and from how many photos. */
   at: number;
   photos: number;
+  /** The run that took it, by which the whole picture may be here too. */
+  run?: string;
 }
 
 let album: Record<string, Print> | null = null;
@@ -26,6 +28,9 @@ function open(): Record<string, Print> {
 }
 
 export const printOf = (id: string): Print | null => open()[id] ?? null;
+
+/** The runs its pictures came from. */
+export const bestRuns = () => new Set(Object.values(open()).flatMap(({ run }) => run ?? []));
 
 export function keepPrint(id: string, print: Print) {
   // A few minutes on a cloudy night do not take the place of the one that took two hours.

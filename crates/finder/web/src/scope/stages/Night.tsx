@@ -24,8 +24,8 @@ import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
 import { MOST_PANELS } from "../mosaic";
-import { printOf } from "../parts/album";
 import { Portrait, Thumb } from "../parts/Chart";
+import { yours } from "../parts/Closer";
 import { stretch } from "../parts/hill";
 import { Panels } from "../parts/Panels";
 import { Pick, Step } from "../parts/Pick";
@@ -116,7 +116,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const late = sunset == null && tooLate(from, at.night.dawn);
   const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low });
   const start = () => guarded("Start the night", () => void startNight(items));
-  const print = picked.grid == null ? printOf(picked.id) : null;
+  const photo = picked.grid == null ? yours(picked.id, n.now) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
   const small = view.more.map(({ deed, label }) => ({
     label,
@@ -147,9 +147,8 @@ export function nightSlots(n: Night, ui: Ui): Slots {
       ) : (
         <Portrait sight={sight} box={box} floor={highest(edge, box)} />
       ),
-    caption: (
-      <span>{sight == null ? "" : `${picked.id}. ${print != null ? "Your last photo of it" : "Star chart"}`}</span>
-    ),
+    onPicture: photo?.open,
+    caption: <span>{sight == null ? "" : `${picked.id}. ${photo?.words ?? "Star chart"}`}</span>,
     edge,
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (

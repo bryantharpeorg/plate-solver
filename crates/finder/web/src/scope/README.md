@@ -29,6 +29,7 @@ and offers one button for it.
 | `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
 | `stages/`, `sheets/`       | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
 | `parts/`                   | What both are made of.                                                                                                                                                   |
+| `parts/shots.ts`           | Keeps the photographs on this phone, whole, because the console has only its last one: each target's best, and all of the last day.                                      |
 | `sky/`                     | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
 | `test/`                    | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/new-page.spec.ts`.                                  |
 
@@ -45,7 +46,7 @@ and open `/new.html`.
 - Yellow marks what is live, and only that.
 - Say what is happening in the words of somebody standing at the telescope, not the program's.
 - Red light means only red, and nothing brighter than `#e00000`. A photograph has to be
-  readable in it too.
+  readable in it too, and shows its colours while a finger rests on **Hold for colour**.
 - It is made for a phone held in one hand, down to 320 pixels wide, then for a laptop.
 
 ## What it does not have yet
