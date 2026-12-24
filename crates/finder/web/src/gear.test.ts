@@ -568,6 +568,9 @@ describe("the place", () => {
   });
 
   it("belongs to the night to come when it was saved in the morning", () => {
+    // For the rest of the morning somebody has only just saved it.
+    expect(placed(at(24, 10), from(at(24, 9)))).toBeNull();
+    expect(placed(at(24, 12), from(at(24, 9)))).toBe("As this morning");
     expect(placed(at(24, 19), from(at(24, 9)))).toBe("As this morning");
     expect(placed(at(25, 2), from(at(24, 9)))).toBe("As yesterday morning");
     expect(placed(at(24, 19), from(at(23, 9)))).toBe("As last night");

@@ -500,7 +500,7 @@ export function placedAs(f: Facts): string | null {
   // Saved in the morning it was for the night to come, not for the one that had just ended.
   const morning = saved.getHours() >= 6 && saved.getHours() < 12;
   const night = morning ? kept.from + 6 * 3600 : kept.from;
-  if (!sameNight(night, f.now)) return `As ${onNight(night, f.now)}`;
+  if (!sameNight(night, f.now)) return night > f.now ? null : `As ${onNight(night, f.now)}`;
   if (!morning) return null;
   return saved.toDateString() === new Date(f.now * 1000).toDateString() ? "As this morning" : "As yesterday morning";
 }
