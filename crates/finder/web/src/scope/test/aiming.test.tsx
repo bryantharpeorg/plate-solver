@@ -131,14 +131,15 @@ describe("bringing a target into the middle", () => {
 
 describe("the camera, while a photo is on its way", () => {
   /** Somebody in the chat has just begun one, and the page has not heard of it yet. */
-  const taken = async (seconds = 15, options?: Rig) => {
+  const taken = async (options?: Rig) => {
     const it = await look(options);
-    it.begins(seconds);
+    it.begins();
     return it;
   };
   const waits = async (it: Awaited<ReturnType<typeof look>>, order: RegExp) => {
     await later(700);
     expect(asked(order, it.told)).toEqual([]);
+    it.arrives();
     await waitFor(() => expect(asked(order, it.told)).not.toEqual([]));
     expect([it.v.frame?.state, refused()]).toEqual(["saved", undefined]);
   };
@@ -153,7 +154,7 @@ describe("the camera, while a photo is on its way", () => {
   };
 
   it("is waited for by a photograph, whose button is busy meanwhile and no Stop", async () => {
-    const it = await taken(30);
+    const it = await taken();
     await tap("Photograph M42");
     expect([stop(), button("Photograph M42").getAttribute("aria-busy")]).toEqual([null, "true"]);
     // Nobody wonders for long why nothing happens.
@@ -199,9 +200,11 @@ describe("the camera, while a photo is on its way", () => {
 
   it("is waited for by the photo that follows a move, also where nobody here has heard of the other one", async () => {
     // It lasts until long after the telescope has come to rest, and shows nothing but the move.
-    const it = await taken(25);
+    const it = await taken();
     it.refuse.push(["/api/imaging/frame", 409, "an exposure is already in progress"]);
     await goThere();
+    await waitFor(() => expect(it.s.track?.state).toBe("tracking"));
+    await waits(it, /imaging\/frame/);
     await framing();
     expect(it.told.slice(3)).toEqual([PHOTO[0], ...PHOTO]);
   });
@@ -226,7 +229,7 @@ describe("the camera, while a photo is on its way", () => {
   });
 
   it("is not waited for once it should have been here long ago", async () => {
-    const it = await taken(600);
+    const it = await taken();
     Object.assign(it.v.frame!, { exposure_ms: 1000, requested_at: it.s.time - 60 });
     await tap("Photograph M42");
     // The console gives it up by itself after two and a half minutes.

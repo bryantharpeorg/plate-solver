@@ -66,8 +66,9 @@ function rig({ beside = 0, edit }: Rig) {
     faint: false,
     /** What takes until the test lets it end. `pointing`: nothing new is heard of where the telescope points. */
     kept: null as "match" | "pointing" | "run" | null,
-    /** Somebody else has the camera take a photo. */
-    begins: (seconds: number) => expose(seconds * 1000),
+    /** Somebody else has the camera take a photo. It takes so many seconds, or until the test has it arrive. */
+    begins: (seconds = 3600) => expose(seconds * 1000),
+    arrives: () => arrives(v.frame!.id),
     /** A photograph begins, and has the telescope go to its target. */
     photographs: () => {
       v.run = { ...(night("runSlewing").imaging["run"] as object), started_at: clock() };
@@ -129,8 +130,10 @@ function rig({ beside = 0, edit }: Rig) {
       width: 1236,
       height: 822,
     };
-    const preview = `/api/imaging/frames/${number}/preview.jpg`;
-    after(exposure_ms / 1000 + 1, () => (v.frame = { ...v.frame!, state: "saved", preview }));
+    after(exposure_ms / 1000 + 1, () => arrives(number));
+  };
+  const arrives = (id: number) => {
+    if (v.frame?.id === id) v.frame = { ...v.frame, state: "saved", preview: `/api/imaging/frames/${id}/preview.jpg` };
   };
   const matched = (frame: ImagingFrame): unknown => {
     if (it.kept === "match") return after(1, () => matched(frame));
