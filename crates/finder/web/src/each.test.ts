@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImagingView, StackView } from "./api";
 import { asTaken } from "./darks";
-import { asAsked, beside, eachLine, fixed, forgotten, isHere, lastSeen, setHere, type Last } from "./each";
+import { asAsked, beside, eachLine, fixed, isHere, lastSeen, setHere, type Last } from "./each";
 import type { Facts } from "./guide";
 import nights from "./test/nights.json";
 
@@ -141,21 +141,6 @@ describe("the length and the gain of the last photograph", () => {
     // Another camera, or a length that this one cannot take.
     expect(asAsked(v, { ...had, camera: "another" }).ahead).toBeUndefined();
     expect(asAsked(v, { ...had, exposure_ms: 1e9, gain: 120 }).ahead).toBeUndefined();
-  });
-
-  it("are what a console has forgotten that was switched on again in the middle of a list", () => {
-    const seen = { ...had, of: "2026-01-16T02-10-00Z-M42" };
-    const again = (more: object = {}): Facts => {
-      const f = facts("nextNight", 1, (f) => (f.imaging.unfinished_run = `runs/${seen.of}`));
-      return { ...f, plan: { state: "running" } as never, imaging: asAsked(f.imaging!, seen), ...more };
-    };
-    expect(forgotten(again(), seen)).toBe(true);
-    expect(forgotten(again({ plan: null, alone: { state: "running" } }), seen)).toBe(true);
-    // Only a phone that has seen that photograph knows how it was taken. It may have been set otherwise since.
-    expect(forgotten(again(), had)).toBe(false);
-    // Nothing goes on by itself: then it is told with the next order.
-    expect(forgotten(again({ plan: { state: "ended" } }), seen)).toBe(false);
-    expect(forgotten(again({ imaging: { ...again().imaging, ahead: undefined } }), seen)).toBe(false);
   });
 
   it("give way to what somebody sets here, even where that is one second", () => {

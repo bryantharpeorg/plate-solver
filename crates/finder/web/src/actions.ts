@@ -86,7 +86,7 @@ import {
   setNight,
 } from "./console";
 import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
-import { beside, forgotten, setHere } from "./each";
+import { beside, setHere } from "./each";
 import { unheld } from "./eyepiece";
 import { aligning, liningUp, whyNot } from "./finderline";
 import { rememberDone } from "./finished";
@@ -1006,15 +1006,13 @@ let tending = false;
 const TEND_MS = 2000;
 /**
  * See to a plain stack that this phone has begun: the console does not end it when its time is up, nor when the
- * telescope is somewhere else by then. And to how the photos of a list are taken that goes on after a restart.
- * Whatever somebody is having done just now comes first.
+ * telescope is somewhere else by then. Whatever somebody is having done just now comes first.
  */
 export async function tend(n: Night) {
-  const care = forgotten(n, getUi().last) ? { what: "remind" as const } : careFor(n, getUi().bare);
+  const care = careFor(n, getUi().bare);
   if (care == null || tending || doing.busy != null) return;
   tending = true;
   try {
-    if (care.what === "remind") return await answered("camera", sendAhead());
     if (care.what === "forget") return noteBare(null);
     // As if somebody had pressed for it: the camera may have a photo on its way.
     if (care.what === "begin") return void (await run("stack", beginPlain));
