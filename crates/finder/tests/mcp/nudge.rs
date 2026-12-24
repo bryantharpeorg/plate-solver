@@ -217,7 +217,7 @@ fn the_readme_and_the_glossary_name_the_nudge_in_their_places() {
     assert!(readme.contains("The imaging camera has sixteen tools of its own"));
 
     let tools = readme
-        .find("The Tools page's focus aid for the finder camera has two tools:")
+        .find("The finder camera's focus aid has two tools:")
         .unwrap();
     let paragraph = readme
         .find("The page's nudge arrows have one tool:")
@@ -255,6 +255,6 @@ fn the_readme_and_the_glossary_name_the_nudge_in_their_places() {
         glossary.contains(direct),
         "the glossary lacks the direct axis move"
     );
-    let nudge = "**Nudge**:\nOne press of a nudge arrow: the telescope moves one step on the sky, fine 30″ or coarse 4′, up, right, down or left in the view the arrows follow: the mount's own (up is higher altitude, right a clockwise turn), the finder camera's live views as the page turns them, or the imaging camera's frame from its latest solved imaging solve. With Track off it is a direct axis move; with Track on the place Track holds moves by the step and Track makes it. A nudge is never a sync, never a slip and never read as a push.\n_Avoid_: jog, slew, manual move\n";
+    let nudge = "**Nudge**:\nOne press of a nudge arrow: the telescope moves one step on the sky, fine 30″ or coarse 4′, up, right, down or left in the view the arrows follow: the mount's own, as the page's do (up is higher altitude, right a clockwise turn), the finder camera's frame turned by the chart rotation, or the imaging camera's frame from its latest solved imaging solve. With Track off it is a direct axis move; with Track on the place Track holds moves by the step and Track makes it. A nudge is never a sync, never a slip and never read as a push.\n_Avoid_: jog, slew, manual move\n";
     assert!(glossary.contains(nudge), "the glossary lacks the nudge");
 }

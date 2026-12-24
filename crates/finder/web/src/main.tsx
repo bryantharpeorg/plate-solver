@@ -1,10 +1,10 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
-import "./index.css";
+import "./look/scope.css";
+import { Safe } from "./look/Safe";
+import { Scope } from "./Scope";
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <Safe>
+    <Scope />
+  </Safe>,
 );

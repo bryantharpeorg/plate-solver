@@ -13,7 +13,7 @@ Nothing here is deployed. Voice mode is designed so anyone can run it on their o
 
 ## 2. Settings
 
-**In the page's Setup**, in a Voice group beside the other sections:
+**On the page**, in a Voice part behind the dots:
 
 | Setting | Meaning |
 |---|---|
@@ -41,7 +41,7 @@ Everything specific to the telescope, such as tools, word lists, fixed sentences
 
 ## 3. Any network
 
-**Nothing in the console, the page or the voice service names a Wi-Fi network.** The computer, the phone and the scope node only need to reach each other, and the computer needs a route to the voice host. Moving to a new site means joining its Wi-Fi on each device and, if the scope node's address changes, pairing it again in Setup.
+**Nothing in the console, the page or the voice service names a Wi-Fi network.** The computer, the phone and the scope node only need to reach each other, and the computer needs a route to the voice host. Moving to a new site means joining its Wi-Fi on each device and, if the scope node's address changes, pairing it again on the page.
 
 The scope node is the awkward one, because it has no screen. Today its Wi-Fi is set by hand on the Pi. Phase 1 adds one documented step that takes the network name as a setting and asks for the password at a prompt, so it's never stored in this repository.
 

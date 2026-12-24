@@ -107,9 +107,9 @@ components:
 
 This file governs pages made to be read: build plans, reports, explainers, research
 write-ups and design docs set as HTML. It covers everything under `docs/`, and pages
-written for reading anywhere else follow it too. The console has its own design system
-in the repository's root `DESIGN.md`; that one still governs everything the observer
-uses at the telescope.
+written for reading anywhere else follow it too. How the console's page looks is in
+[`crates/finder/web/src/README.md`](../crates/finder/web/src/README.md); that one governs
+everything the observer uses at the telescope.
 
 The two share a family resemblance: ink on cool paper, hairline rules, square corners,
 a double-ruled title block. They differ where a reader differs from an operator. A

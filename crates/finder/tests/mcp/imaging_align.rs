@@ -197,7 +197,7 @@ fn readme_names_the_finder_alignment_and_its_tools() {
         .find("The imaging camera has sixteen tools of its own")
         .expect("the imaging camera's tool count stays unchanged");
     let tools = readme
-        .find("The Tools page's finder alignment has two tools:\n")
+        .find("The finder alignment has two tools:\n")
         .expect("the alignment has its own tool paragraph");
     let wsl = readme.find("### MCP under WSL2").unwrap();
     assert!(count < tools && tools < wsl);

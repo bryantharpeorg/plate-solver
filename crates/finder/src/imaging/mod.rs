@@ -932,10 +932,9 @@ impl Imaging {
     }
 
     /// A client's abort (092 FR-003): the plan's hold first, asked as for a
-    /// frame under no lease, so a press on the page or a call from a client
-    /// cannot end the plan's run behind its back; then `abort`. With no plan
-    /// active it is `abort`, 043's 5 s bound included. The run's own parts
-    /// call `abort`, which stays open.
+    /// frame under no lease, so a call from a client cannot end the plan's run
+    /// behind its back; then `abort`. With no plan active it is `abort`, 043's
+    /// 5 s bound included. The run's own parts call `abort`, which stays open.
     pub async fn abort_unleased(&self) -> Result<ImagingView, Refusal> {
         self.refuse_for_plan()?;
         Ok(self.abort().await)

@@ -1,13 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
-// End to end: the real `finder` binary, its database and sample frames, serving the built
-// page (dist/), driven in Chromium. Set FINDER_URL to test a server that is already
-// running; otherwise a release build is started here (the first run compiles it).
+// End to end: the real `finder` binary serving the built page (dist/), driven in Chromium. Release builds are started here
+// (the first run compiles them): a console that knows no telescope, and two with a simulated one each. Set FINDER_URL to
+// test a server that is already running, and name the project it is for: `--project page` for one without --simulate,
+// `--project telescope-1` or `--project telescope-2` for one with it.
 const externalURL = process.env.FINDER_URL;
-const consoleURL = "http://127.0.0.1:8097";
-const sessionURL = "http://127.0.0.1:8098";
-const simulateURL = "http://127.0.0.1:8099";
-const setupURL = "http://127.0.0.1:8100";
 
 function server(port: number, name: string, extraArgs = "") {
   return {
@@ -25,99 +22,43 @@ function server(port: number, name: string, extraArgs = "") {
   };
 }
 
+/** Nine in the evening in January, with Orion well up. */
+const NIGHT = "--simulate --sim-start 2026-01-16T02:00:00Z";
+const telescope = (name: string, port: number, testMatch: string[]) => ({
+  name,
+  testMatch,
+  workers: 1,
+  use: { baseURL: externalURL ?? `http://127.0.0.1:${port}` },
+});
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
+  // The slowest machine this runs on has two cores. They do for all three projects at once: a telescope takes its time.
+  expect: { timeout: 15_000 },
+  workers: 3,
   forbidOnly: !!process.env.CI,
   reporter: "list",
-  use: { baseURL: externalURL ?? consoleURL, browserName: "chromium" },
+  use: {
+    browserName: "chromium",
+    actionTimeout: 30_000,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    locale: "en-US",
+    timezoneId: "America/New_York",
+  },
   projects: [
-    { name: "kind-default", testMatch: "**/kind.setup.ts", use: { baseURL: externalURL ?? consoleURL } },
-    ...(externalURL
-      ? []
-      : [
-          { name: "kind-session", testMatch: "**/kind.setup.ts", use: { baseURL: sessionURL } },
-          { name: "kind-simulate", testMatch: "**/kind.setup.ts", use: { baseURL: simulateURL } },
-        ]),
+    // Each telescope is out all night, so its tests run one after the other, and the first of them finds a console that
+    // nobody has used before.
+    telescope("telescope-1", 8098, ["camera.spec.ts"]),
+    telescope("telescope-2", 8099, ["eyepiece.spec.ts", "lists.spec.ts"]),
     {
-      name: "default",
-      dependencies: ["kind-default"],
-      testIgnore: [
-        "**/frame-*.spec.ts",
-        "**/session.spec.ts",
-        "**/simulate.spec.ts",
-        "**/goto.spec.ts",
-        "**/tracking.spec.ts",
-        "**/mcp.spec.ts",
-        "**/imaging.spec.ts",
-        "**/imaging-preview.spec.ts",
-        "**/imaging-focus-star.spec.ts",
-        "**/stack.spec.ts",
-        "**/stack-count.spec.ts",
-        "**/tools.spec.ts",
-        "**/tools-focus.spec.ts",
-        "**/nudge.spec.ts",
-        "**/solve-centre.spec.ts",
-        "**/planets.spec.ts",
-        "**/sky-position.spec.ts",
-        "**/observe-page.spec.ts",
-        "**/image-*.spec.ts",
-      ],
+      name: "page",
+      testMatch: ["console.spec.ts", "recorded.spec.ts"],
+      use: { baseURL: externalURL ?? "http://127.0.0.1:8097" },
     },
-    {
-      name: "session",
-      testMatch: "**/session.spec.ts",
-      use: { baseURL: externalURL ?? sessionURL },
-      // An explicit URL shares one server: finish the existing suite before edits.
-      dependencies: externalURL ? ["default"] : ["kind-session"],
-    },
-    {
-      name: "simulate",
-      testMatch: [
-        "**/simulate.spec.ts",
-        "**/goto.spec.ts",
-        "**/tracking.spec.ts",
-        "**/mcp.spec.ts",
-        "**/imaging.spec.ts",
-        "**/imaging-preview.spec.ts",
-        "**/imaging-focus-star.spec.ts",
-        "**/stack.spec.ts",
-        "**/stack-count.spec.ts",
-        "**/tools.spec.ts",
-        "**/tools-focus.spec.ts",
-        "**/nudge.spec.ts",
-        "**/solve-centre.spec.ts",
-        "**/planets.spec.ts",
-        "**/sky-position.spec.ts",
-        "**/observe-page.spec.ts",
-        "**/image-*.spec.ts",
-      ],
-      workers: 1,
-      use: { baseURL: externalURL ?? simulateURL },
-      dependencies: externalURL ? ["session"] : ["kind-simulate"],
-    },
-    // The frame tests set the visual kind on a console of their own. The other
-    // projects need the imaging kind, and a kind is kept (062 FR-007, FR-024),
-    // so this project never runs against FINDER_URL. It depends on kind-default
-    // for order alone, so it runs beside default, session and simulate, not before them.
-    ...(externalURL
-      ? []
-      : [
-          {
-            name: "setup",
-            testMatch: "**/frame-*.spec.ts",
-            workers: 1,
-            use: { baseURL: setupURL },
-            dependencies: ["kind-default"],
-          },
-        ]),
   ],
   webServer: externalURL
     ? undefined
-    : [
-        server(8097, "console"),
-        server(8098, "session"),
-        server(8099, "simulate", "--simulate --sim-start 2026-01-16T02:00:00Z"),
-        server(8100, "setup", "--simulate --sim-start 2026-01-16T02:00:00Z"),
-      ],
+    : [server(8097, "console"), server(8098, "telescope-1", NIGHT), server(8099, "telescope-2", NIGHT)],
 });

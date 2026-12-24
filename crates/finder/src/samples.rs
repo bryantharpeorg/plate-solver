@@ -14,7 +14,7 @@ pub struct Samples {
     names: Vec<String>,
 }
 
-/// One sample, as the page lists it.
+/// One sample, as `GET /api/samples` lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SampleInfo {
     /// File name, as `"orion_belt.jpg"`.
@@ -41,7 +41,7 @@ impl Samples {
         })
     }
 
-    /// The samples, as the page lists them.
+    /// The samples, as `GET /api/samples` lists them.
     pub fn list(&self) -> Vec<SampleInfo> {
         self.names
             .iter()

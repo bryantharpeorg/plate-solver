@@ -239,7 +239,7 @@ impl Imaging {
                 return Err(Refusal::conflict(TRACK_ON));
             }
             if held.relation.height_inputs() == (None, None) {
-                return Err(Refusal::conflict("the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame on the Image page"));
+                return Err(Refusal::conflict("the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame first"));
             }
             if !held
                 .relation
@@ -498,7 +498,7 @@ async fn steps(
                 .map(|solve| solve.frame_id);
             let run = held.align.run.as_mut().expect("the running alignment");
             run.view.frames += 1;
-            // Forget a frame held by an Imaging-page solve permanently: both
+            // Forget a frame held by an imaging solve permanently: both
             // files stay, including the sidecar that solve may still write.
             let previous = run
                 .previous

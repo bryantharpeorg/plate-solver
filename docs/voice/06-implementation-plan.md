@@ -18,7 +18,7 @@ Everything except motion. No code path in this phase can start a move.
 |---|---|
 | Console: C1–C5 | Ergane spec in this repo |
 | Scope node: one documented step to join a Wi-Fi network, with the network name as a setting | Ergane spec in this repo |
-| Page: Voice control, Voice section, Voice group in Setup with its Test button, the voice profile, relay for reads and `choose_target`, the Stop sequence with `track_off` and `stop_telescope`, `useVoice`, session polling, local speech, secure-context check | Ergane spec in this repo |
+| Page: Voice control, Voice section, Voice part behind the dots with its Test button, the voice profile, relay for reads and `choose_target`, the Stop sequence with `track_off` and `stop_telescope`, `useVoice`, session polling, local speech, secure-context check | Ergane spec in this repo |
 | Voice service: pipeline, wake phrase, attention, speech filter, normalizer, narrator, Stop words and motion watch, reading tools | By hand, in the voice service's repository. It needs a GPU and speech models, which Ergane's gates don't have |
 | Reference deployment | By hand, with approval |
 
@@ -68,7 +68,7 @@ Phases 1 and 2 each become a normal spec trio in this repo, starting at the next
 
 **Testable without a voice host.** `useVoice` talks through a small `VoiceLink` interface with a LiveKit adapter and a fake one, matching the project's habit of hardware-neutral ports. Unit tests and Playwright, run against `finder --simulate`, script the fake: propose a move, send `said`, send `heard`, drop the heartbeat. CI never needs speech models or a network.
 
-**Owner approvals these specs will need:** the `livekit-client` page dependency; any existing test that has to change; the new page section's design (Impeccable review, as with 015 and 016).
+**Owner approvals these specs will need:** the `livekit-client` page dependency; any existing test that has to change; the design of what the page gains, by [the page's README](../../crates/finder/web/src/README.md#how-it-should-look).
 
 **The voice service's home.** It needs its own repository, because Python and GPU services don't belong in this workspace's gates. See Q6. The relay protocol and the voice profile are defined in this repo, with JSON fixtures both sides test against, and the voice service stays free of anything specific to one site.
 
@@ -78,7 +78,7 @@ Phases 1 and 2 each become a normal spec trio in this repo, starting at the next
 |---|---|
 | `PRODUCT.md` | The AI assistant moves out of "out of scope". "Internet never needed" stays true, with voice as an optional online extra |
 | `GLOSSARY.md` | The new terms |
-| `DESIGN.md` | The Voice control and say-back card, in red-only night style |
+| `crates/finder/web/src/README.md` | The Voice control and say-back card, in red light too |
 | `crates/finder/README.md` | The Voice settings, the new routes, using `localhost` for the mic |
 | `crates/finder/THIRD_PARTY_NOTICES.md` | `livekit-client` |
 | `docs/adr/0002-*.md` | Record why voice reaches the console only through the page |

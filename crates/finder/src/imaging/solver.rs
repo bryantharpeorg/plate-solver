@@ -297,7 +297,7 @@ impl SolveError {
         }
     }
 
-    /// The words the page shows.
+    /// The words the imaging view and the tools give.
     pub fn message(&self) -> String {
         match self {
             Self::NotSolved { .. } => "the imaging solver found no solution".to_string(),

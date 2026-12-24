@@ -33,7 +33,7 @@ async fn us4_s1_bare_console_counts_and_exact_status() {
             "groups": [
                 {"name": "Scope node", "state": "down", "short": "not paired",
                     "rows": [{"key": "scope_node", "name": "Scope node", "state": "down",
-                        "words": "Not paired · pair it in Settings", "short": "not paired"}]},
+                        "words": "Not paired · pair it on Start", "short": "not paired"}]},
                 {"name": "Finder camera", "state": "down", "short": "no scope node",
                     "rows": [{"key": "finder_camera", "name": "Finder camera", "state": "down",
                         "words": "No scope node", "short": "no scope node"}]},

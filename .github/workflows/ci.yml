@@ -362,7 +362,7 @@ jobs:
         continue-on-error: true
         with:
           gate: finder-page
-          proves: "the finder page typechecks and is Prettier-clean, its unit and component tests pass, and in Chromium against the release binary the phone's first screen holds the pointing card, roster, chart and legend, night mode leaves no pixel off the red channel or brighter than the night ink (with a day control), and nothing loads from another host until the survey is asked for"
+          proves: "the finder page typechecks and is Prettier-clean, its unit and component tests pass, and in Chromium against the release binary every screen fits three phones and a laptop, red light leaves no pixel off the red channel or brighter than the page's own red, and nothing loads from another host"
           measured: "${{ steps.unit.outputs.tests }} unit/component tests, ${{ steps.e2e.outputs.tests }} end-to-end tests"
 
   docs:

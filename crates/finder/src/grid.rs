@@ -48,9 +48,10 @@ pub struct GridLine {
     pub kind: GridKind,
     /// Its coordinate, in degrees.
     pub value_deg: f64,
-    /// As the chart labels it: `5h 40m`, `−4°`.
+    /// Its label: `5h 40m`, `−4°`.
     pub label: String,
-    /// The line in image coordinates, carried a little past the frame; the page clips it.
+    /// The line in image coordinates, carried a little past the frame for whoever draws it
+    /// to clip.
     pub paths: Vec<Vec<[f64; 2]>>,
     /// Where it crosses the frame's edge.
     pub ticks: Vec<EdgeTick>,

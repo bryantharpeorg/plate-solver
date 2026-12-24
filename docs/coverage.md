@@ -81,7 +81,7 @@ examples, benches, build scripts, code generated into `target/` (the tonic and p
 stubs) and every dependency. Every file in the Rust report is under `crates/*/src/`. Stable
 Rust does not measure doctests (CI runs them separately). `reference-solutions/` and
 `bench/cedar-compare` are outside the workspace. On the page, the tests, `src/test/`
-(helpers and fixtures) and `main.tsx` are left out. `main.tsx` only mounts `<App />` in a
+(helpers and fixtures) and `main.tsx` are left out. `main.tsx` only mounts `<Scope />` in a
 real browser, so only Playwright reaches it. Every other file under `src/` counts, whether a
 test imports it or not.
 

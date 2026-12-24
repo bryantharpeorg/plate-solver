@@ -153,7 +153,7 @@ async fn start_refuses_an_unknown_field_height() {
         call(&rig.app, "POST", "/api/imaging/align", json!({})).await,
         (
             StatusCode::CONFLICT,
-            json!({"error": "the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame on the Image page"})
+            json!({"error": "the imaging camera's field height is unknown: start the console with --focal-length-mm, or solve an imaging frame first"})
         )
     );
 }

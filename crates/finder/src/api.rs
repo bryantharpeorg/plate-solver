@@ -2034,7 +2034,7 @@ async fn solve(
         .map(Json)
 }
 
-/// Solve an upload and record its latest pointing exactly as the page does.
+/// Solve an upload and record its latest pointing, for `POST /api/solve` and MCP alike.
 /// The caller takes the gate before reading the multipart form or starting a solve.
 pub(crate) async fn solve_upload(
     state: &AppState,

@@ -15,7 +15,7 @@
 | [The first whole imaging runs](field/2026-12-07-first-whole-imaging-runs.md) | 7 December 2026: two runs from GoTo to a saved stack, a reducer on the finder camera, and a coma corrector that came off again. |
 | [The two-hour run](field/2026-12-15-the-two-hour-run.md) | 15 December 2026: M42 for 2 h 20 min on its own clock, four other targets stacked, and Track's wobble after due south. |
 | [A crash test and a narrowband night](field/2026-12-19-crash-test-and-a-narrowband-night.md) | 19 December 2026: the scope node killed in the middle of a move, then five targets through a narrowband filter. |
-| [A tour of the console page](console-tour.md) | Every view and control of the web page. |
+| [A tour of the page](console-tour.md) | The web page, through a night with the camera and a night at the eyepiece: what it shows, what to press, and what it says when something is wrong. |
 | [The plate solver](solver.md) | The solver on its own: the command-line example, building pattern databases, and the comparison with cedar. |
 
 ## Manuals
@@ -37,7 +37,8 @@ These are the detailed references the manuals link into:
   the mount link's behaviour and log lines, and the INDI imaging camera.
 - [`GLOSSARY.md`](../GLOSSARY.md): the project's terms, such as sync, aim point, sub, stack and
   focus record.
-- [`DESIGN.md`](../DESIGN.md): the page's visual design system, including the night-mode rules.
+- [`crates/finder/web/src/README.md`](../crates/finder/web/src/README.md): the page. How it is
+  put together, its words, and how it should look, by day and in red light.
 - [`PRODUCT.md`](../PRODUCT.md): the product brief: who the console is for, what it does and
   what is out of scope.
 - [`docs/DESIGN.md`](DESIGN.md): the style for pages made to be read, such as plans, reports

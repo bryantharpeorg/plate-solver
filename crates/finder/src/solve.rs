@@ -1,5 +1,5 @@
-//! One solve, end to end: decode a frame, detect stars, solve, and build the report the
-//! page draws, with the matched stars and the deep-sky objects placed on the frame.
+//! One solve, end to end: decode a frame, detect stars, solve, and build the report, with
+//! the matched stars and the deep-sky objects placed on the frame.
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -334,7 +334,7 @@ pub struct Timing {
     pub solve: f64,
 }
 
-/// Everything the page draws for one frame.
+/// Everything there is to draw on one solved frame.
 #[derive(Debug, Clone, Serialize)]
 pub struct SolveReport {
     /// The frame's file name, when known.

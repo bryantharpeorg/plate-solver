@@ -1,341 +1,287 @@
-# A tour of the console page
+# A tour of the page
 
-The console is one web page. A page bar at the bottom of the screen (in the top bar on a wide
-screen) moves between its pages, and which pages it offers follows the session kind:
+The console serves one web page. It is made for a phone held in one hand in the cold, and a
+tablet or a laptop shows the same with more room. The page follows the night by itself: it says
+in a line what is going on, and offers one wide button for what comes next.
 
-- **Start** (`/start`): the session kind and the setup checklist, step by step;
-- **Observe** (`/`): where the telescope points, the target, GoTo, Track and what to look at next;
-- **Image** (`/imaging`): imaging runs, the imaging camera, focus, centring, calibration and the
-  stack. Imaging sessions only, once a scope node is paired.
+Every phone and laptop that has it open shows the same night, and so does an AI assistant
+connected over MCP, which the page calls the chat. What one of them begins the others see, and
+any of them can stop it.
 
-Two more pages open from links:
+<p align="center">
+  <img src="images/page-choose-phone.png" alt="The page on a phone, choosing a target: the star chart of M42, its height through the night along the edge of the sheet, and the list of what is up now" width="30%">
+  <img src="images/page-photographing-red-phone.png" alt="The page on a phone in red light, photographing M33: the time left, the number of photos, the minutes of light, and the button End and save" width="30%">
+  <img src="images/page-eyepiece-phone.png" alt="The page on a phone with an eyepiece in the focuser: M42 in the middle of the finder camera's view, a list of what is close by, and four arrows" width="30%">
+</p>
 
-- **Settings** (`/settings`), from the top bar: minimum altitude, chart rotation, the imaging run's
-  centring limit, the scope node, the imaging camera's sensor, recording and MCP;
-- **Tools** (`/tools`), from Start or Settings once a scope node is paired: aligning the finder
-  camera, focusing either camera, and testing the solver on still frames.
+*On the simulator: choosing a target, a photograph in red light, and a nebula at the eyepiece.*
 
-An old `/setup` link opens Start.
-
-A new page is being tried beside this one, at `/new.html`. This tour does not cover it:
-[the console reference](../crates/finder/README.md#the-new-page) says what it does.
-
-Every open copy of the page, on a phone or a laptop, shows the same observing session, as does
-an AI assistant connected over MCP. A move made from one shows up on the others.
-
-It is built for one hand in the cold, glancing between the eyepiece and the screen:
-
-- Where the telescope points comes first, and the proof (the matched stars drawn on the frame)
-  second.
-- Night mode keeps everything red and dim.
-
-To try every part without hardware, run `finder --simulate` ([quick start](guide/quick-start.md#2-the-whole-system-simulated)).
+To try all of it without a telescope, run `finder --simulate`
+([quick start](guide/quick-start.md#2-the-whole-system-simulated)).
 
 When the console listens on the network, another device first sees **Pair with the finder
-console**: type the **Console token** once and press **Pair**. The browser keeps the pairing
-for that address or name ([the console manual](guide/console.md#open-it-from-a-phone)).
+console**: type the **Console token** once and press **Pair**
+([the console manual](guide/console.md#open-it-from-a-phone)).
 
-## The top bar
+## What is always there
 
-Always visible, left to right:
+- **The window** is the black upper part: what the finder camera or the camera sees, a
+  photograph as it grows, a star chart, or a map of the sky. A grey line in it says which.
+- **The sheet** lies under the window, or beside it on a laptop. Its title says what is going
+  on, and the line below it what to do about that.
+- **The edge between them is a graph** of what matters now: the dark hours and the Moon, how
+  high a target stands through the night, how wide the star is while you focus, how much of a
+  photograph is done.
+- **One wide button** is what comes next, always in the same place. Everything else is small and
+  grey. While the telescope moves, a red **Stop** stands there instead, and beside **Done** on
+  every page that lies over this one.
+- **The steps along the top** are **Start**, **Focus**, **Choose** and **Shoot** with a camera
+  in the focuser, and **Start**, **Choose** and **Look** with an eyepiece, with **Align** among
+  them while that still has to be done. The page goes from one to the next as the night does. Tap
+  a step to look there meanwhile.
+- **The dots** at the top right open the menu: red light, the telescope's parts one by one, and
+  **Stop the telescope**, which stops both motors whatever is going on.
 
-| Control | What it does | When it shows |
-|---|---|---|
-| **Finder** | Home: the Start page. | Always |
-| **Target** | Opens **Choose a target**: search Messier, NGC, IC and common names from OpenNGC, or a planet's name, or type a sky position such as `05h33m -05d03m`. Each result says whether it is pointable now, below the horizon, too low, inside the Sun guard, or needs a site. | Always |
-| Site chip | Goes to Start, to set the site. | Until a session kind is chosen |
-| **Settings** | Opens Settings. | Always |
-| Page bar | **Start**, with how many steps are done (such as 3/6), **Observe** and **Image**. | Start always; Observe once a session kind is chosen; Image in an Imaging session with a scope node paired |
-| "Moved by an MCP client" | Says that an AI assistant is moving the telescope, and with which tool. | While an MCP client moves the mount |
-| **Stop** | Stops both axes, Track, GoTo and any MCP motion. If the node doesn't confirm, it tells you to press again, then to switch off the mount's power. | Whenever the mount may move |
-| **Night** | Red-on-black night mode. It follows the device's dark setting until you choose, and is remembered per device, not per session. | Always |
-
-Under it, the **status bar** reads the rig: Scope node, Mount, Finder camera, Imaging camera and
-MCP, each up, worth a look or down. On a phone it shrinks to a count such as "All up" or "5 up".
-Tap it for the **Status** panel: a row for every part, with what it is doing or what to try
-([the console reference](../crates/finder/README.md#status)).
-
-A **Drawn sky** banner appears on every page when the console runs with `--mount-sky`. It says
-that the stars come from the mount's encoders, not the camera.
+The console does the work, not the page. Once a photograph is on you can put the phone away, and
+it goes on.
 
 ## Start
 
-The page a night begins on, and the one the console opens on until the first live solve.
+The first time, Start asks three things and keeps the answers:
 
-**Session kind** comes first: **Visual session** (an eyepiece at the focuser) or **Imaging
-session** (the imaging camera at the focuser). The kind sets the checklist below it and the
-pages in the page bar.
+1. "What's in the focuser?" **A camera** or **An eyepiece**. The switch at the bottom of Start
+   changes it on any night.
+2. "Where is the telescope's computer?" Its address, and the code that stands on it in the file
+   `/etc/scope-node/config.toml`, after the word `token`. The simulator doesn't ask.
+3. "Where are you observing from?" Latitude and longitude, such as `40 N` and `75 W`, or **Use
+   my location** where the browser allows it.
 
-The **setup checklist** follows. Each step reads Done, Not done, Skipped or Next, and the next
-step opens by itself; tap any other to open it. An Imaging session has seven steps. A Visual
-session has five, without ⑤ and ⑦.
+After that it lists the telescope's parts, each with how it is: the finder camera with how many
+stars it sees, the camera with a button that cools it, and with its temperature once it does. A
+full dot in front of a part means that all is well with it, and a triangle that it is worth a
+look, such as a battery that runs low. One that doesn't answer has a cross: then the title says
+which, and the line below it what to try. Tap a part for [its own page](#behind-the-dots).
 
-| Step | What you do there | Done when |
-|---|---|---|
-| ① **Equipment & site** | Reminders (covers off, level the base, 12 V before USB) and the **Site**: type latitude and longitude (east positive), or use this device's location (HTTPS or localhost only). **Open Status** checks the rig. **Push-to only** is for a night without a mount, and drops ④. | The site is set, and the scope node, the star database, the mount and (imaging) the imaging camera are up |
-| ② **Focus the finder camera** | The finder camera's focus aid: turn the focuser one way until the star size has passed its lowest and risen again, then come back to the lowest. | Focus has been passed and come back, or ③ is done ("Good enough · focus anyway?") |
-| ③ **First solve** | Watch the finder camera solve. **Camera field** and **Database range** warn when the live field is near or outside the pattern database's range. A finder camera setting you changed shows beside its recommended value, with a button to go back to it. | The first sync: with the mount still, a live solve becomes one. Push-to only: a live solve |
-| ④ **Improve GoTo** | **Mount and pointing model**: the mount's state, the model's syncs, base tilt and RMS residual, and how many more syncs the fixed terms need. **Second sync** turns the telescope 90° or more in azimuth and solves again, to fit the base tilt. | The base tilt is fitted |
-| ⑤ **Focus the imaging camera** | The imaging camera's **Focus** block, and Track. | The focus star has passed through focus and come back, or a focus check reads good |
-| ⑥ **Line up** | Visual: the **Aim point**. Centre a star in the eyepiece and tap it on the live photo. Imaging: the finder alignment, as on Tools, which needs an imaging solve first. | The aim point is tapped, or measured with the alignment Done |
-| ⑦ **Darks & flats** | The **Calibration** block. Optional. | A master dark matches the camera's settings |
+## A night with the camera
 
-A step can be skipped (**Undo skip** takes it back). A focus or line-up result from an earlier
-night shows as kept: **Keep** it, or **Redo** the step. Below the list, links open Image and
-Tools, and **More** holds the resets:
+### Focus
 
-- **Start setup again**: re-opens every step and clears nothing;
-- **Forget aim point**: clears the aim point and its aim readings;
-- **I changed the optics**: re-opens the focus and line-up steps, sets aside their kept results,
-  and forgets tonight's focus record and the imaging scale;
-- **Reset night's model** and **Reset fixed terms**: start the pointing model over.
+**Focus** follows one star and says which way to turn. Any patch of stars will do, away from a
+bright nebula. The star is shown large and live, with its width below it, such as "14.6 px
+wide". The title is for your hand: "Turn the focuser slowly", "Turn the other way", "Keep
+going", "Back to 3.4 px", and at last "In focus". It has to go past the sharpest point once and
+come back, because that is how the page knows where the point is.
 
-## Observe
+- **Sound** plays a tone that climbs as the star gets smaller.
+- **Another star** follows a different one.
+- **Done** ends it with one last look over the whole field, about ten seconds.
+- On another night with the same optics, **Use last time's focus** on Start skips it.
 
-### Where it points
+### Choose
 
-With no target, the page opens on **Pointing at**: the constellation, RA and Dec (J2000), and
-how long ago the frame solved. Before the first live solve it says "Waiting for the finder
-camera's first live solve", and "Pointing stale" when no live solve has arrived for five
-seconds.
+The best target for right now is picked already, with its star chart in the window and its height
+through the night along the edge. Below it are the others, "Up now" and "Later tonight", each
+with when it is best or how long it is good for.
 
-### The chart
+- **All**, **Nebulae**, **Galaxies** and **Clusters** shorten the list.
+- **The magnifier** finds a name, a number, a planet, the Moon or a sky position: `M13`,
+  `NGC 7331`, `05h33m -05d03m`, or a place measured from a target, `M42 34' W 20' N`. What can't
+  be had says why, such as "Too low tonight", and when it is up again.
 
-The live frame, drawn with its proof. **Layers** turns each layer on or off:
+**Choose M42** opens the target's page:
 
-- **Grid**: the RA/Dec grid.
-- **Matched**: catalog stars matched to the frame, with names.
-- **Unseen**: catalog stars that should be visible but weren't detected.
-- **Deep sky**: Messier, NGC and IC objects in the field.
-- **Centroids**: the detected stars.
+- **Each photo** has the length, the gain and the cooling. Tap a number to type another. The page
+  says so when a length doesn't suit: "Too long here: it takes 2.5 s each."
+- **How long** to photograph it: **5 min**, **1 h**, **2 h** or **Until it's low**, each with the
+  hour it ends. Tap the last one again to type an hour of your own.
+- With that last one, the line under the target's name says what comes after: "Then it puts
+  itself away." or "Then it stays on M42." Tap the words to change them. After the shorter ones
+  the telescope goes on following its target.
+- **Go there first** moves to the target and shows what the camera sees. Drag the picture to
+  frame it, then tap **Move it there**.
+- **Mosaic** is for something larger than the camera's frame, and **Add another** for a night with
+  several targets: see [Tonight's list](#tonights-list).
+- **Photograph M42** does the rest: it goes there, checks the focus, centres the target and
+  begins.
 
-The chart also carries:
+### Shoot
 
-- a compass, a scale bar and the centre reticle;
-- the target's reticle, or an arrow at the edge when the target is off the frame;
-- the **aim mark**: where the eyepiece or imaging camera points in the finder's frame;
-- an up and right mark, once a site is set;
-- the imaging camera's field outline, once the aim point is measured.
+The photograph grows in the window. The sheet says how long it still takes, how many photos and
+how much light are in it, how many were thrown away, and whether the focus is sharp and the
+tracking steady. Tap the photograph to see it [up close](#the-photograph-up-close), and to save it
+on your phone. **End and save** asks once more, then keeps what there is. **Shoot again**, **Take
+darks** and **Next target** come after it.
 
-### Target guidance
+Three things are looked after without you:
 
-Takes the place of Pointing at once a target is chosen. It shows:
+- **Focus.** It is checked before the photograph begins. When the stars have gone soft, the page
+  shows one up close and waits for your hand. Turn the focuser until the star is small again, then
+  tap **Check, then photograph**. **Photograph anyway** goes on without. A night's list goes on by
+  itself after five minutes. A single photograph waits for a quarter of an hour and then ends,
+  with nothing saved. What it compares with is the last look at the end of focusing: the median of
+  the last five readings held, once five are held, from at most fifteen frames.
+- **Aim.** The first photo of a target is matched with the stars, and the telescope moves until
+  the target is in the middle.
+- **A push.** When the telescope was knocked or pushed by hand, it goes back to its target by
+  itself once it has been still for a minute, and the photograph goes on.
 
-- what the target is, and whether it is pointable;
-- **push-to directions** from where the telescope points now: which way to turn and tilt (for
-  example "right 2.7° · down 1.4°"), how far away the target is and the pointing's age, then
-  "On target" with the distance;
-- or the reason it can't be pointed at: the Sun guard, no site, below the horizon or the
-  minimum altitude (with rise, transit and set times).
+When the photos themselves go wrong, the page says what is likely and offers what helps: "12 of
+the last 30 were soft. Check the focus." with **Focus again**, or "12 of the last 30 had no
+stars. Cloud or dew?".
 
-With a mount connected, it adds **GoTo**, **Track** and **Nudge**:
+### Tonight's list
 
-- **GoTo**, named for the target (such as **GoTo M42**), slews to the target and corrects from
-  fresh solves until it is within 60″. Its status reads Slewing, Solving, Correction n, then On
-  target with the distance, or the reason it failed. When a guard refuses, the button is
-  disabled and shows the reason. Once it lands, **GoTo again** and **Next target** follow.
-- **Track** keeps the target where it is in the field. It shows its state (armed and waiting
-  for GoTo, waiting at the keyhole near the zenith, or tracking), **Recenter** after a push by
-  hand, and, when Track ends, the reason.
-- **Nudge** opens arrows that move the telescope one step up, down, left or right: **Fine 30″**
-  or **Coarse 4′**. **Arrows follow** sets whose up and right they mean: the mount, the finder
-  camera or, with an imaging camera, the imaging camera. With Track on, Track holds the new
-  place.
+One list holds a night of several targets, and the telescope works through it alone. Of the
+targets that are up, the one that sets first goes first. The reference and the chat call it the
+imaging plan.
 
-### Below the chart
+<p align="center">
+  <img src="images/page-tonights-list-laptop.png" alt="The page on a laptop in its light colours, with tonight's list: M42, the Heart Nebula and M81, each with its hours, and their heights through the night along the edge of the window" width="92%">
+</p>
 
-- **In the field:** the named objects inside the frame, and the star count.
-- **What to look at next:** objects just off the frame, and objects like the target ("Like
-  M42: other diffuse nebulae") that are up now, each with its own GoTo.
-- **Search every target** opens Choose a target.
-- **More:** the solve's details (field of view, roll, scale, matched stars and residual), the
-  turn and tilt, Track's readout (the tracking error over the last minute, the field rotation
-  and, once the imaging camera's sensor is entered in Settings, the longest exposure before a
-  pixel of smear), the full In the field list, and the finder camera's live photo.
+- **Adding targets.** On Choose, tap **Pick several**, then each target you want, in the list or
+  found by name, number or sky position. **Plan 3 targets** makes the list. On a target's own
+  page, **Add another** begins a list with it, and **Add to the list** puts it on the one there
+  is.
+- **Sharing the night.** Each target has its hours. Tap one to give it more or less time, or to
+  **Remove** it.
+- **At the end**, **Put it away** turns the telescope low towards the pole, away from the Sun's
+  path. **Leave it** leaves it where it points, so cap the tube before sunrise. The tracking and
+  the cooler go off either way.
+- **Start the night** starts it. If the camera hasn't been focused tonight, it says so and offers
+  **Focus first**.
+- **While it goes on**, the page says which target is on and what comes after it. **Change** ends
+  the photograph that is on, keeps its picture and puts what is missing back on the list, and
+  **Carry on with the night** goes on from there. **End the night** asks where to leave the
+  telescope.
+- **A mosaic.** **Mosaic** on a target's page lays a grid of panels over the star chart, once a
+  first photo has measured the camera's frame. Choose how many across and down, and the minutes
+  for each. Tap a panel to give it less time, or to leave it out. A list takes up to twenty
+  photographs, and each panel is one. What doesn't fit waits for another night: **Carry on with
+  the night** then photographs only what is missing, as `carry_on` does in the chat and the API.
+  The console does not join the panels. Each is saved as a picture of its own; join them on a
+  computer, for example in Siril.
 
-## Image
+### Darks and flats
 
-A line under the title says when imaging isn't ready, for example "The scope node is not
-connected" or "has no imaging camera". From the top:
+They take the specks and the dark corners out of the photos. **Take darks** is offered once a
+photograph is over, and **Darks and flats** is always in the camera's part. The page says when to
+cover the telescope, how long it takes, and when the cover can come off. Flats need an even
+light, such as the sky by day through a white cloth, and dark photos of their own right after.
 
-1. **Imaging run.** One button runs the whole sequence: slew, track, check focus, solve, centre
-   the target, then stack.
-   - Before a run: choose **Subs to stack** or **Minutes to stack** (default 120) and whether to
-     **Keep every sub**. The page estimates the disk the subs will take.
-   - During a run it shows the stage, subs stacked and dropped, the time, and the tracking error,
-     the focus and the sensor temperature.
-   - **Stop imaging run** ends it, after a confirming second tap. Track stays on; the top bar's
-     **Stop** stops the mount.
-   - At a focus pause: **Check focus again** or **Go anyway**.
-   - If the last run didn't finish, the block says so.
-2. **Imaging frame.** **Take imaging frame** and **Abort exposure**, the frame's progress
-   (exposing, receiving, saved), and a preview. In night mode, **Hold to see colour** shows the
-   true colours for up to 10 seconds. This, and the same control on the stack, are the only
-   exceptions to the red-only rule.
-3. **Preview frames.** **Start preview frames** takes imaging frames one after another at the
-   camera's settings, shown and never saved, to focus or frame by eye. **Stop preview frames**
-   ends them.
-4. **Stack.** **Start stacking** and **Stop stacking** run a live stack outside a run.
-   - **Stop after (subs)** ends the stack by itself once that many subs are stacked.
-   - **Track here** shows while the mount is connected, Track is off and no target is chosen.
-     It turns Track on where the telescope points: it holds the place of the finder camera's
-     latest live solve, with no GoTo.
-   - Colour gains for red, green and blue, and a stretch, then **Apply colour**.
-   - It counts dropped subs by reason (for example not solved, too few stars, soft, or taken
-     while the mount was not steady).
-   - The stacked picture, with Hold to see colour at night, and **Save picture** and **Save
-     stack (FITS)**.
+If it says "Light is getting in" although the cover sits tight, **Take them anyway** keeps them.
 
-Then a list of rows, each with a one-line state. Tap a row to open it:
+## A night at the eyepiece
 
-- **Focus.** Needs an imaging solver.
-  - **Focus** follows one star: Rough shows the whole frame and a close-up until a star can be
-    picked; Fine follows it in a window and shows the middle of its last five sizes.
-  - **Pick another star** picks a different star and starts its history and best again.
-  - **Stop focus aid** while Fine reads the field once, for at most fifteen frames, judging
-    each settled reading against the focus record and noting in it the median of the last five
-    readings held, once five are held, then puts the camera's settings back. A region fixed by
-    hand stays fixed; a sparse field shows a whole-frame size and keeps nothing. Stopping while
-    Rough reads no field.
-  - The star's size is never judged and never the record; compare it with its own best.
-- **Centre.** With Track on, take an imaging frame and solve it, then press the button that names
-  the target (for example **Centre M42**), or tap a point of the solved frame. It needs no solve
-  of the finder camera. It is hidden during a run, which centres by itself.
-- **Calibration.** Take and manage master frames.
-  - **Take darks** with the telescope covered.
-  - **Take flats** with a label for the optical setup, then **Take the flats' darks**.
-  - The block says which masters the latest frame would get. **Remove** a master you don't want.
-  - **Take them anyway** overrides a dark test that thinks light is getting in.
-- **Camera & settings.** The camera's model, sensor size, pixel size, bit depth and colour
-  pattern, its sensor temperature and the cooler's state. Then exposure, gain, offset, binning,
-  cooler and set temperature, showing only the controls the camera has, and two more:
-  - a **forwarding limit** in KiB/s, which paces frames over the link;
-  - **Also keep each imaging frame at the scope node**.
+Hands off the tube for a few seconds, and the telescope knows where it points. If the finder and
+the eyepiece aren't lined up, **Align** comes next: centre a bright star in the eyepiece, then
+tap that same star in the picture. It lasts until the finder is moved. **Skip** goes on without
+it.
 
-**More**, at the bottom, holds:
+**Choose** picks what looks good in an eyepiece, with a line on what to look for. The Moon and
+the planets are in the list when they are up.
 
-- **Nudge**: the same arrows as Observe's, following the imaging camera first.
-- **Imaging solve.** **Solve imaging frame** gives the centre, orientation, scale and star
-  count. The first solve keeps the scale and measures the aim point: where the imaging camera
-  points in the finder's frame. A new aim point waits until Track is off.
-- **Tracking from the subs.** Each sub's solve can steer Track.
-  - It shows what is steering and why steering is paused, the tracking error and drift, and the
-    longest exposure the tracking allows.
-  - Settings: corner smear in pixels, **Steer the tracker from the subs**, and tuning.
-- During a run, the Stack block's controls.
+### With motors
 
-The Image page refreshes once a second.
+**Go to M42** moves the telescope, checks where it landed and centres the target. After that it
+follows it, and the window shows the finder camera's view with a ring for the eyepiece's.
 
-### The imaging plan
+- The four arrows move the view a little, and **Bigger steps** makes them move it more.
+- "Close by" lists what else is near. The names in the picture can be tapped too.
+- Push the tube by hand, and the telescope holds wherever you let go. **Back to M42** goes back.
+- **Stop following** lets the sky drift. **Next target** opens the list again.
 
-An imaging plan is a list of targets for one night. It starts one imaging run at a time: of
-the targets up now, the console starts the one that sets soonest.
+### Pushed by hand
 
-Under the imaging run, while no run is in progress, a closed **Imaging plan** row reads "no
-targets", or for example "3 targets · ready". Tap it to open it.
+When no mount answers, Start offers **Push it by hand tonight**. After **Push it to M42** the
+page shows how far it still is, such as "29° right" and "27° up", on a map of the sky that moves
+with the telescope. Close to the target the finder camera's view takes over, until "On M42".
 
-- **Adding targets.** Type a catalog id such as M42, a planet's name, or a sky position such
-  as `M42 34' W 20' N`, in **Target**. Choose its share: **Time** (with **Minutes**, 5 to 720),
-  **Until it sets** or **Subs**. Set **Keep every sub** and press **Add target**. The list shows
-  each target's share and what it keeps, with **Remove**.
-- **Adding a mosaic.** For a picture larger than one imaging frame, type a catalog object,
-  press **Mosaic** and give **Columns** and **Rows**. A map of the panels appears, north up and
-  east left, panel 1 at the north-east corner: press a panel to give it half the share, again for
-  stars only (a quarter of the share, at least 5 minutes, mainly for its stars), and again to
-  leave it out, which can leave a gap, mostly at a corner. Give each panel's **Minutes** or
-  **Subs** and press **Add target**. The list shows the mosaic as one target with the sky it
-  covers. The console makes it a grid of panels spaced by the imaging frame's size, so solve one
-  imaging frame first, on any night.
-- **Before the start.** The block shows the night ahead: each expected run with its times,
-  astronomical dawn and sunrise, any target that falls short of its share, and the disk space
-  the night needs. **Rest the telescope when the plan ends** is on for a new plan.
-- **Start imaging plan** starts it. When Focus the imaging camera, Line up or Darks & flats is
-  not done on Start, it asks first: **Start anyway** or **Not now**.
-- **While it runs.** The block moves above the imaging run. It says what the plan is doing (the
-  target it is imaging and until when, the next target and when it can start, or why it
-  paused), then each target's stacked time or subs and status, and the plan's alerts. Image is
-  laid out as during a run and hides what could end the night by mistake: the imaging frame,
-  preview frames, the Stack block, Focus, Centre, Calibration and Nudge. The run reads "Started
-  by the imaging plan" and has no stop of its own.
-- **Stop imaging plan** ends it. When the plan is set to rest, it asks first:
-  **Stop and rest the telescope**, **Stop and leave it where it is** or **Not now**. The top
-  bar's **Stop** ends the plan with nothing moved.
-- **The rest.** When no target can run again, or at astronomical dawn, the plan stops its run
-  (saving the stack), turns Track off, moves the telescope to its rest and turns the cooler
-  off. The rest points toward the visible pole, due north or due south, 1° above the minimum
-  altitude. With **Rest the telescope when the plan ends** off, the telescope stays where it
-  points with Track off: cap the tube before sunrise.
-- **After it ends**, the block keeps the ending's words and the progress.
-  **Plan this list again** sets the same list again, ready to start.
-- **Carrying on.** A start begins every target from zero. To image only what is left of an
-  ended plan, as for a mosaic that needs another night, start it with `carry_on` true: MCP's
-  `start_imaging_plan`, or `POST /api/imaging/plan/start` with `{"carry_on":true}`. Changing
-  the list, or planning it again, starts the count again; saved stacks stay.
-- **Joining a mosaic.** The console does not join the panels. Each panel's runs save their own
-  stacks, which the plan lists in `saved_runs`; join them outside the console, for example in
-  Siril.
+- **Sound** beeps faster the nearer it is, so you can look at the sky and not at the phone.
+- "Hold still" means that the finder camera needs a moment without movement.
+- Nothing follows the target, so it drifts out of the eyepiece in a minute or two.
 
-## Settings
+## Behind the dots
 
-In order down the page:
-
-| Section | What you do there |
+| Part | What its page says and does |
 |---|---|
-| **Minimum altitude** | The lowest altitude GoTo and Track will point at, 0–80°, default 15°. |
-| **Chart rotation** | Turn the live chart and photos to match how the camera sits in its holder. |
-| **Centring** | How many solves in a row an imaging run's centring waits without getting nearer before it gives up, 2–12, default 4. Raise it when the finder camera is slow; a console restart sets it back to 4. |
-| **Scope node and camera** | Pair with a scope node (address, token) and set the finder camera's exposure, gain and detection threshold. Shows Connected or Disconnected, the camera model and stars per frame, and flags out-of-range values. |
-| **Imaging camera** | The imaging sensor's size and pixel pitch, used only by Track's longest-exposure readout. |
-| **Recording** | Record the night's star frames for later replay and, while recording, save three raw frames. |
-| **MCP** | The address to give an MCP client. Says when it is reachable only from this machine, when MCP is off, and which host names are allowed. |
+| **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. The address **For the chat (MCP)**, once the console listens to other devices. **Its address or code has changed**, for as long as it is silent. |
+| **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
+| **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
+| **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer. |
 
-Once a scope node is paired, a **Tools** link under the title opens the Tools page. The site
-is set on Start, in ① Equipment & site.
+A part that was set by hand elsewhere says so, with a button that puts it back.
 
-## Tools
+## Red light
 
-Three blocks:
+**Red light** turns everything red on black, photographs included, and nothing in it is brighter
+than a dim red. Each phone and laptop keeps its own choice. To see a photograph's colours, open
+it [up close](#the-photograph-up-close) and rest a finger on **Hold for colour**. That is the one
+exception, and it lasts ten seconds at most.
 
-- **Align the finder camera.** Imaging frames show where the imaging camera points from the
-  finder camera's centre. Turn Track off, press **Start aligning**, then turn the finder
-  camera's ring screws until it says Done. Nothing moves the telescope.
-- **Focus a camera.** Choose **Finder camera** or **Imaging camera**.
-  - The finder camera's focus aid reads its live frames and says whether the stars are sharper
-    or softer than before the last change, and when focus has been passed and come back.
-  - The imaging camera's is the Image page's **Focus** block.
-- **Testing.** Solve a sample frame or a picture of your own and chart it, to test the solver
-  without the telescope: **Chart the Orion sample**, **Open your own frame** (JPEG, PNG, BMP or
-  PNM, up to 32 MB, with the field of view and detection threshold to use), or a frame from
-  **Sample frames**. When a frame doesn't solve, **Try again at 5σ** (or 3σ) retries with a
-  lower threshold. A tested frame never replaces the live one. The last line names the pattern
-  database in use.
+Without red light, **Screen** chooses between **Light** and **Dark**. **Auto** is light by day
+and dark after dusk.
 
-Without a scope node there is no link to Tools; open `/tools` directly.
+## When something is wrong
 
-## Night mode
+- **On Start**, the title names the part that doesn't answer and the line says what to try, such
+  as "No mount answers" and "Give it its 12 V first, then plug in the USB cable."
+- **Everywhere else**, one line comes up over the sheet by itself, the worst first: "The computer
+  is silent", "Is the 12 V off?", "The camera isn't cold: 12 °C", "Room for 20 min of photos",
+  "The computer's battery: 18%", "No stars for 5 min". Tap it for that part's page. A mark stays
+  beside the dots for as long as it is so.
+- **"It may still be moving"**: the mount hasn't confirmed a Stop. If it keeps moving, use the
+  switch on the mount.
+- **"Can't reach the telescope"** is about this phone's connection. A photograph that was on goes
+  on without it, and the page finds its way back by itself.
+- **"Asked for in the chat."** is no fault: an AI assistant moves the telescope. **Stop** stops
+  that too.
 
-Night mode turns the whole page red on black and dims it, photos included, with no white
-flashes. It protects dark adaptation at the eyepiece. Hold to see colour on the imaging frame
-and the stack is the one deliberate exception.
+## The photograph up close
 
-## Notices
+Tap a photograph to see it over the whole screen. Drag it, pinch it, or tap it twice to go in. It
+says what is in the picture, how many photos and how much light, and once it is over, in which
+folder it is kept, and whether every single photo is there as well.
 
-On every page:
+**Clean up** takes the glow out of the sky and gives the stars their own colours. Two lines then
+set how bright the picture is and how dark its sky. It changes how the picture looks on this
+phone and deletes nothing, so tap it again to see the picture as it came. **Save picture** puts it
+on your phone the way you see it. A laptop has **Save FITS** as well, for finishing it there.
 
-- a session error (for example, a refused setting);
-- in the top bar, "The mount did not confirm Stop" and **Moved by an MCP client**;
-- the status bar, when a part is worth a look or down;
-- the **Drawn sky** banner.
+The page keeps the photographs it has seen, on each phone for itself: of each target the one with
+the most light, and all of the last day. Choose shows them under their targets.
 
-On their own page:
+## What the chat does instead
 
-- **Pointing stale**, when live solves stop: Observe;
-- the field warning: Start, in ③ First solve;
-- "That frame did not go through", with **Try again**: Tools › Testing;
-- "The last imaging run did not finish": Image.
+The page leaves out what nobody needs while standing at the telescope. An AI assistant connected
+over MCP reaches all of it, and so does the [API](../crates/finder/README.md#api):
 
-## For the details
+- solving a picture of your own;
+- the numbers: coordinates, the tracking error, how well the pointing model fits;
+- the finder camera's exposure and gain, and the camera's offset and binning;
+- a photograph that ends after a number of photos instead of at an hour;
+- the darks and flats of other nights, and which of them a photo would get.
+
+## The page's words and the reference's
+
+| On the page | In the reference, the glossary and the chat |
+|---|---|
+| a photograph | an imaging run |
+| a photo | a sub |
+| tonight's list | the imaging plan |
+| following | Track |
+| the telescope's computer, and its code | the scope node, and its token |
+| the page's code | the console token |
+| Sharpen GoTo | a second sync |
+| lining up the eyepiece | the aim point |
+| the chat | an MCP client |
+
+To the page the telescope has one computer, with the console and the scope node on it, as on the
+[Raspberry Pi 5 rig](architecture.md#the-raspberry-pi-5-rig). With the console on a laptop, the
+photographs, the recordings and the page's code are on the laptop.
 
 [`crates/finder/README.md`](../crates/finder/README.md) has the exact behaviour behind every
-control: API routes, refusal messages, file formats, imaging-run states and endings.
-[`GLOSSARY.md`](../GLOSSARY.md) defines the terms used on the page.
+button: API routes, refusal messages, file formats, every state and ending.
+[`GLOSSARY.md`](../GLOSSARY.md) defines the terms, and
+[the page's own README](../crates/finder/web/src/README.md) says how it is put together and how
+it should look.

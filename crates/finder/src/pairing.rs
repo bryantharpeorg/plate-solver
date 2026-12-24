@@ -152,7 +152,8 @@ fn write_owner_only(path: &Path, text: &str) -> io::Result<()> {
 }
 
 /// Tell the owner how another device reaches the console and finds its token file.
-/// An unspecified listener uses Setup's outward-address source, which sends nothing.
+/// An unspecified listener uses the outward-address source of `GET /api/mcp`, which sends
+/// nothing.
 pub fn listening_hint(
     bound: SocketAddr,
     addresses: &dyn crate::mcp::AddressSource,

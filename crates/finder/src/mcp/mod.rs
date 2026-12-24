@@ -18,7 +18,7 @@ use crate::AppState;
 /// Maximum JSON body, including a 32 MiB image encoded as base64.
 pub const BODY_LIMIT: usize = 44 * 1024 * 1024;
 
-/// Host addresses advertised by Setup. Tests inject a fixed list.
+/// Host addresses that `GET /api/mcp` lists. Tests inject a fixed list.
 pub trait AddressSource: Send + Sync {
     /// Report the host's addresses without sending network traffic.
     fn addresses(&self) -> Vec<IpAddr>;
@@ -45,7 +45,7 @@ pub struct McpConfig {
     pub enabled: bool,
     /// The actual address and port bound by the console.
     pub bound_addr: SocketAddr,
-    /// Address enumeration for the read-only Setup response.
+    /// Address enumeration for `GET /api/mcp`, which only reads.
     pub address_source: Arc<dyn AddressSource>,
 }
 

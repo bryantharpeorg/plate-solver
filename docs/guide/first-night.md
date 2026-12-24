@@ -4,7 +4,11 @@ This is the order of checks for a first real night. Each check depends on the on
 so don't skip ahead. It assumes:
 
 - the [scope node](scope-node.md) is installed and its parts each pass on their own;
-- the [console](console.md) runs and is paired with the node.
+- the [console](console.md) runs, and your phone is paired with it.
+
+Play it through at home first, on the [simulator](quick-start.md#2-the-whole-system-simulated):
+the page shows the same words and the same buttons there. [The tour](../console-tour.md) goes
+through its screens.
 
 Keep a hand near the mount's power switch for the first hour. Every powered move passes the
 console's guards: the Sun, the minimum altitude (15° by default), cable wind, the mount's range,
@@ -19,9 +23,13 @@ leaves the mount moving.
 - [ ] The console is built from the commit you mean to use. For imaging, it is started with
       `--astap astap_cli --astap-db-name d50`, plus `--astap-db /opt/astap` for the Ubuntu
       packages.
+- [ ] The page opens on the phone without asking for the console token.
 - [ ] The Raspberry Pi can join a network at the site: a site access point or a phone hotspot. The Raspberry Pi's
       on-board Wi-Fi has less range than a phone's.
-- [ ] There is enough free disk for imaging: about 32 MB per full ASI071 sub, a quarter of that
+- [ ] If the finder camera is a Raspberry Pi camera, its [exposure is fixed by
+      hand](console.md#pair-a-scope-node). By itself it stops at 200 ms, which is too short at
+      night.
+- [ ] There is enough free disk for imaging: about 32 MB per full ASI071 photo, a quarter of that
       binned 2 × 2.
 - [ ] A spare, flashed microSD card is in the bag (on a Pi that boots from one).
 - [ ] If an AI assistant will drive, its MCP session is started after the console, so it sees
@@ -29,77 +37,101 @@ leaves the mount moving.
 
 ## Set up
 
-1. **Level the base.** A tilt up to about 1.2° needs nothing. 1.2–1.7° needs a Second sync before
-   long slews. More than about 1.7° should be shimmed. Shim before the first sync; if you shim
-   later, press **Reset night's model**.
-2. **Power the mount from its 12 V supply.** Connect the imaging camera's 12 V before its USB.
-3. **Start the node, open the page, and work down Start.** Choose the session kind, then:
-   - ① **Equipment & site**: the site is set, and **Open Status** shows the scope node, the
-     mount and the cameras up;
-   - in ③ **First solve**, the **Camera field** line falls inside the **Database range**, with no
-     warning.
+1. **Level the base.** A tilt up to about 1.2° needs nothing. 1.2–1.7° needs **Sharpen GoTo**
+   (step 8) before long moves. More than about 1.7° should be shimmed. Shim before you go on; if
+   you shim later, tell the page: the dots, **Stop the telescope** in case it follows something,
+   then **Mount**, **I moved the base**, **Start over**.
+2. **Power the mount from its 12 V supply**, then plug in its USB cable. Connect the imaging
+   camera's 12 V before its USB, too.
+3. **Start the scope node and open the page.** The first time, **Start** asks what is in the
+   focuser, where the telescope's computer is, and where you are observing from. On a later night
+   at another site, change the last one first: the dots, **Mount**, **Place**.
+4. **Wait until every part answers.** Start lists the telescope's parts, with a full dot in front
+   of each that is well. One that doesn't answer has a cross, and the title names it: do what the
+   line below the title says before you go on.
 
-## The finder and the model
+## The finder camera
 
-4. **First solve.** The chart goes live. If frames don't solve, raise the exposure. Short
-   exposures in town solve better with the detection threshold at 6σ, and dark-site frames need
-   about 3 s.
-5. **Aim point.** In a Visual session, centre a bright star in the eyepiece, then tap it on the
-   live photo under Start › ⑥ **Line up**. In an Imaging session an imaging solve and the
-   finder alignment measure it for you.
-6. **First sync.** It is automatic: with the mount still, a live solve becomes a sync, and
-   ③ **First solve** turns Done. Start › ④ **Improve GoTo** › **Mount and pointing model** shows
-   "1 sync".
+5. **The first match.** Keep your hands off the tube for a few seconds. The finder camera matches
+   its stars by itself, and with the mount at rest that also tells the mount where it points.
+   Behind the dots, **Finder camera** says whether it has: "34 stars, matched just now." If it
+   stays at "not matched yet", tap **Focus it** there.
+
+   The finder camera sets its own exposure and gain. If it is in focus and still finds no match,
+   fix them by hand ([console manual](console.md#pair-a-scope-node)): a dark site needs about
+   3 s, and short exposures in town match better with the detection threshold (`sigma`) at 6.
+   **Automatic**, under **Finder camera** behind the dots, puts them back.
+6. **Line up the eyepiece**, if there is one in the focuser: centre a bright star in it, tap that
+   same star in the picture, and press **Line up on this star**. With a camera there is nothing
+   to do. Its first photo measures where it looks.
 
 ## The mount
 
-7. **Stop on a moving axis, first.** Start a slow move on one axis, from MCP's `move_axis` or a
-   short GoTo, and press **Stop**. The axis must stop at once.
-8. **Second sync.** In ④ **Improve GoTo**, press **Second sync**. The telescope turns at least
-   90° in azimuth and solves again, and the model shows the base tilt.
-9. **A short GoTo** of a few degrees. Note where it lands: earlier 1° moves landed 1–2′ short,
-   from backlash or a scale error.
-10. **Two long slews** to opposite sides of the sky. Watch the cables.
-11. **Track** a star near the meridian.
-    - Push the tube by hand more than 5′: Track follows and holds the new place.
-    - A smaller nudge is corrected back.
-    - **Recenter** sends it back to the target.
-12. **Track alone for 30 minutes.** The star should stay put and the link connected. If Track
-    ends, write down why. An imaging run cannot outlast Track.
+With a camera, **Go there first** on a target's page moves the telescope without a photograph.
+With an eyepiece, the wide button does: **Go to M42**.
+
+7. **Stop, first.** Choose a bright target that is well up, and send the telescope there. While
+   it moves, press the red **Stop**. It must stop at once. Then **Carry on to M42**.
+8. **Sharpen GoTo.** Clear the space around the telescope, then: the dots, **Mount**, **Sharpen
+   GoTo**, **Swing**. The telescope turns at least 90° in azimuth and matches the stars again.
+   After that, the same row says how much the base leans.
+9. **A short move** of a few degrees, to something close by. Watch how far off it lands before it
+   centres the target: earlier 1° moves landed 1–2′ short, from backlash or a scale error.
+10. **Two long moves** to opposite sides of the sky. Watch the cables.
+11. **Push the tube by hand** while it follows a target. "Moved by hand" turns into "Holding where
+    you left it" once you let go, and **Back to M42** sends it back. A nudge of less than 5′ is
+    put right by itself.
+12. **Follow one target for 30 minutes.** It should stay where it is in the window, and no line
+    should come up over the sheet. If the title says "Not following M42", write down the line
+    below it. A photograph can't outlast the following.
 
 ## The imaging camera
 
-13. **Cooler.** Start it off, or at a modest setpoint such as 10 °C below the air. Watch for dew.
-14. **Frames.** Take one frame at 1 s, then one at the night's exposure. Each one saves and shows
-    a preview.
-15. **Focus.** Run the focus aid on a bright star, and focus until it reads best.
-16. **Solve.** Solve an imaging frame. That measures the scale and the aim point. A newly
-    measured aim point takes effect once Track is off.
-17. **Calibration (optional).** Take darks at the night's exposure and temperature, then flats.
+13. **Focus.** On Start, tap **Focus the camera**, and turn the focuser as the title says until it
+    is "In focus". Lock the focuser, then tap **Done**. The last look over the whole field should
+    say "In focus" too. If it asks "Were they still shrinking?", tap **Focus again** and turn
+    past the sharpest point once.
+14. **Each photo.** Choose a target and tap **Each photo**. The console starts with photos of 1 s.
+    Make them a few seconds long, such as 5 s. They should be longer than the finder camera's own
+    photos, which are 1 s at most while it sets them itself, so that it matches its stars during
+    each one.
+15. **Cooling** is in the same place. Leave it off, or tap the temperature: the camera cools to
+    that, −10 °C at first. Tap it once more to type another. It is always below zero, so 5 means
+    −5 °C, and 0 is the warmest. On a mild night begin with 0, and watch for dew.
+16. **The camera's picture.** Tap **Go there first**. The window then shows a photo from the camera,
+    and **New photo** takes another. The stars should be round. Once the page says "Drag the
+    picture to frame it.", the camera has matched its stars as well.
+17. **Darks (optional).** The dots, **Camera**, **Darks and flats**. They are for photos of one
+    length at one temperature, so set those first.
 
-## The first imaging run
+## The first photograph
 
-18. **Set the exposure.** Make it at least as long as the finder camera's, so a finder solve
-    falls inside every sub. Choose a bright target well above the minimum altitude.
-19. **Start the run.** Put 20 in **Subs to stack** and press **Start imaging run**. Watch it go
-    through slewing, tracking, the focus check, solving, centring and stacking.
-20. **Let it end.** At 20 subs, Track should still be on, and the run's folder should hold
-    `run.json`, the stack and every sub it lists.
-21. **Stop a run.** Start a second run and press the top bar's **Stop** while it slews. The
-    mount must come to rest and stay there, and the run ends `stopped`.
+18. **Take 5 minutes.** Choose a bright target well above the minimum altitude, not the one the
+    telescope is on. Tap **5 min**, then the wide button, such as **Photograph M33**. Watch the
+    list: it goes there, checks the focus, centres the target and photographs it.
+19. **Let it end.** The page says how many photos it has, and that it still follows the target.
+    Tap the picture to see which folder it is in. The folder is on the computer that the console
+    runs on ([where the files go](console.md#imaging-prerequisites)). It should hold `run.json`,
+    the stacked picture, and under `subs/` every photo that `stack.json` lists.
+20. **Stop one on its way.** Photograph another target, and press the red **Stop** while the
+    telescope moves. The page says "You stopped it". The mount must come to rest and stay there.
+21. **Line up the finder (optional).** Now that the camera has matched its stars, the page knows
+    how far the finder is off: the dots, **Finder camera**, **Line up the finder**. Turn its
+    screws until "They meet".
 
-The console reference has the full 18-step version of this run, with what to write down at each
-step: [Field checklist: the first imaging run](../../crates/finder/README.md#field-checklist-the-first-imaging-run).
+The console reference has an 18-step version of this for the numbers, with what to write down at
+each step: [Field checklist: the first imaging run](../../crates/finder/README.md#field-checklist-the-first-imaging-run).
 
 ## When something goes wrong
 
-| Symptom | Likely cause | What to do |
+| What you see | Likely cause | What to do |
 |---|---|---|
-| Settings says the node is Disconnected | The node is down or unreachable, or the token is wrong | Check `journalctl -u scope-node`, the address and the token. |
-| Frames come in but never solve | The exposure is too short, or the field is outside the database | Lengthen the exposure, lower σ to 6, and compare the Camera field with the Database range on Start, in ③ First solve. |
-| The mount stops by itself mid-move | The link dropped for a second, and the watchdog stopped it | Improve the Wi-Fi. The stop is by design. |
-| The page says "The mount did not confirm Stop" | The node didn't answer within two seconds | Press Stop again. If the mount keeps moving, switch off its power. |
-| GoTo refuses | A guard: Sun, altitude, no sync yet, cable wind | The refusal text names the guard. |
-| The Image page is missing | No scope node is paired, or the session kind is Visual | Pair the node in Settings, and choose Imaging session on Start. |
-| The imaging camera isn't found | It was plugged in after the INDI driver started | Restart `indiserver`, or add the plug-in udev rule ([scope node manual](scope-node.md#4-run-it-as-a-service)). |
+| "Can't reach the telescope's computer" | The scope node is down or unreachable, or its code is wrong | Check `journalctl -u scope-node`. To type the address and the code again: the dots, **Telescope computer**, **Its address or code has changed**. |
+| "Can't reach the telescope" | The phone has lost the console | Check the phone's Wi-Fi. What was going on goes on without the phone. |
+| "No match with the stars yet", and it stays | The finder camera is out of focus or covered, its exposure is too short, or its lens doesn't fit the star database | **Focus the finder**, then try a longer exposure (step 5). If its page behind the dots says that its list of stars is, or may be, for another lens, [make a database for your finder](console.md#a-pattern-database-for-your-finder). |
+| "It stopped by itself" during a move | The link dropped for a second, and the watchdog stopped the mount | Improve the Wi-Fi. The stop is by design. |
+| "It may still be moving" after **Stop** | The mount didn't confirm it | Press **Stop** again. If it keeps moving, switch off the mount's power. |
+| The telescope doesn't start to move | A guard: Sun, altitude, cable wind, or it hasn't matched the stars yet | The line that comes up names the reason. |
+| "No mount answers" | The mount got its USB cable before its power | Give it its 12 V, then plug in the USB cable again. |
+| "Camera not found" | It was plugged in after the INDI driver started | Restart `indiserver`, or add the plug-in udev rule ([scope node manual](scope-node.md#4-run-it-as-a-service)). |
 | The Raspberry Pi reboots or the card fails | Power | Use a better 5 V supply, and connect the camera's 12 V before its USB. |

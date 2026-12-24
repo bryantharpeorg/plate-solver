@@ -20,7 +20,7 @@ fn us3_s3_scope_node_connected_takes_precedence_over_pairing() {
             false,
             false,
             State::Down,
-            "Not paired · pair it in Settings",
+            "Not paired · pair it on Start",
             Some("not paired"),
         ),
         (

@@ -26,7 +26,7 @@ fn contains_all(text: &str, expected: &[&str]) {
 fn readmes_and_glossary_say_what_the_status_reads() {
     let finder = read("README.md");
     let status = section(&finder, "## Status");
-    assert!(finder.find("## Status").unwrap() < finder.find("## Night mode").unwrap());
+    assert!(finder.find("## Status").unwrap() < finder.find("## Red light").unwrap());
     contains_all(
         status,
         &[

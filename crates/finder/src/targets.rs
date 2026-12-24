@@ -3,7 +3,8 @@
 //!
 //! The pinned extract and its CC BY-SA 4.0 provenance are described in `data/README.md`.
 //! Objects and duplicate aliases are loaded once from data compiled into the binary.
-//! This catalog is separate from [`crate::catalog::messier`], which supplies the chart.
+//! This catalog is separate from [`crate::catalog::messier`], whose objects a solve's report
+//! places on the frame.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -51,7 +52,7 @@ pub struct Target {
     pub code: String,
     /// The type in plain words.
     pub kind: &'static str,
-    /// Object family, shared with the Messier chart.
+    /// Object family, shared with the Messier catalog.
     pub family: Family,
     /// J2000 right ascension in degrees.
     pub ra_deg: f64,

@@ -21,11 +21,11 @@ use crate::{
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
 const LIVE_FRESH_S: f64 = 5.0;
-// The page's unsolved line, crates/finder/web/src/components/FieldWarning.tsx.
+// The page says that the stars match nothing after as long, `lost` in crates/finder/web/src/guide.ts.
 const UNSOLVED_S: f64 = 30.0;
 // Storage's look line: an hour of frames at the exposure in force (FR-017).
 const HOUR_S: f64 = 3600.0;
-// The page's read period with a mount, crates/finder/web/src/useSession.ts:64.
+// How often the page reads the session while the telescope moves, crates/finder/web/src/console.ts.
 const PAGE_READ_MS: u32 = 500;
 
 /// Ask the paired scope node for its health at this interval, bounding each ask too.
@@ -55,7 +55,7 @@ pub struct Row {
     pub short: Option<String>,
 }
 
-/// The rows of a status bar item, with the first worst row's short word.
+/// The rows that belong together, with the first worst row's short word.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Group {
     pub name: &'static str,
@@ -65,7 +65,7 @@ pub struct Group {
     pub rows: Vec<Row>,
 }
 
-/// Every part of the rig, grouped as the status bar shows it.
+/// Every part of the rig, in its groups.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StatusView {
     pub state: State,
@@ -278,7 +278,7 @@ pub fn judge(facts: &Facts) -> StatusView {
             "scope_node",
             "Scope node",
             State::Down,
-            "Not paired · pair it in Settings",
+            "Not paired · pair it on Start",
             Some("not paired"),
         )
     };

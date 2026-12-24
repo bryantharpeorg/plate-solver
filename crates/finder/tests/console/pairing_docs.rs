@@ -44,7 +44,7 @@ const TOKEN_SECTION: [&str; 15] = [
     "Pair the phone once, at home:",
     "The browser keeps it in a cookie for 400 days, for that name only, so a new address or name asks again.",
     "If the phone cannot find the name, open the address the console's start line prints instead.",
-    "Then turn Night on once; the page keeps it for the same name.",
+    "Then turn Red light on once; the page keeps it for the same name.",
     "sends the token as `Authorization: Bearer <token>`.",
     "Clients on the console's own machine are never asked for the token,",
     "Every request but `POST /api/stop` must open the console at an IP address,",
