@@ -32,8 +32,10 @@ import {
   gone as fellSilent,
   helpWith,
   homeless,
+  silence,
   type Cooled,
   type Drift,
+  unheard,
 } from "./gear";
 import { besideWhich } from "./glow";
 import { leftAt, type Row } from "./got";
@@ -931,7 +933,7 @@ function standing(f: Facts): View {
       line:
         /scope node is not connected/.test(broke.error ?? "") && gearUp(f)
           ? "The telescope's computer dropped out for a moment. It's back now."
-          : sentence(broke.error ?? "The camera did not answer"),
+          : (unheard(f) ?? sentence(broke.error ?? "The camera did not answer")),
       tone: "warn",
       main: { ...start, label: "Try again" },
       more: [past(f, "Skip")],
@@ -1296,6 +1298,8 @@ export function next(f: Facts): Act {
 export function alignView(f: Facts): View {
   const first = step(f, "first_solve");
   if (!located(f)) {
+    const all = silence(f);
+    if (all != null) return { title: all.title, line: all.help, tone: "warn", more: [] };
     if (f.session?.mount != null && !f.session.mount.connected && first?.note !== "Push-to only")
       return { title: "Mount not answering", line: helpWith(f, "mount"), tone: "warn", more: [] };
     if (lost(f))
@@ -1455,7 +1459,7 @@ export function moveView(f: Facts): View {
         line: join(
           missed(g.reason ?? "The telescope stopped before it was there", g.error_arcsec),
           // Trying again can't help while the mount is silent, so what might is said here too.
-          f.session?.mount?.connected === false ? helpWith(f, "mount") : undefined,
+          f.session?.mount?.connected === false ? (unheard(f) ?? helpWith(f, "mount")) : undefined,
         ),
         ...lost,
         tone: "warn",
@@ -1487,13 +1491,15 @@ export function moveView(f: Facts): View {
 function halted(f: Facts, reason: string | null, swinging: boolean, name: string): View {
   const elsewhere: Act = { deed: "go.choose", label: "Another target" };
   // Silent, it may have stopped or it may not: nobody can tell from here.
-  if (f.session?.mount?.connected === false)
+  if (f.session?.mount?.connected === false) {
+    const all = silence(f);
     return {
-      title: "Mount not answering",
-      line: `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
+      title: all?.title ?? "Mount not answering",
+      line: `${all?.help ?? helpWith(f, "mount")} If ${all != null ? "the telescope" : "it"}'s still moving, switch it off there.`,
       tone: "warn",
       more: [elsewhere],
     };
+  }
   const again: Act | undefined = swinging
     ? { deed: "align.swing", label: "Swing again" }
     : name

@@ -46,6 +46,13 @@ function facts(name: Name, change: (f: Facts) => void = () => {}): Facts {
   return f;
 }
 const say = (v: View) => [v.title, v.main?.label ?? null];
+/** Nothing on the telescope answers: its own program, on the computer that this page comes from, finds no finder camera. */
+const mute = (f: Facts) => {
+  const row = f.status!.groups.flatMap((g) => g.rows).find((r) => r.key === "scope_node")!;
+  Object.assign(row, { state: "down", words: "Not connected" });
+  Object.assign(f.session!.node!, { connected: false, address: "127.0.0.1:50051" });
+  f.session!.mount!.connected = false;
+};
 
 describe("where the night is", () => {
   it.each<[Name, string]>([
@@ -298,6 +305,18 @@ describe("align", () => {
     expect(alignView(waiting).more[0]!.deed).toBe("finder.start");
   });
 
+  it("is about nothing in the sky, nor about the mount, while nothing on the telescope answers", () => {
+    const quiet = facts("siteSet", (f) => {
+      mute(f);
+      f.setup!.steps.find((s) => s.id === "first_solve")!.state = "not_done";
+      f.session!.field!.unsolved_s = 45;
+    });
+    expect(alignView(quiet)).toMatchObject({ title: "Can't find the finder camera", more: [] });
+    expect(alignView(quiet).line).toMatch(/^Check its cable\./);
+    quiet.session!.node!.address = "192.168.1.20:50051";
+    expect(alignView(quiet).title).toBe("Can't reach the telescope's computer");
+  });
+
   it("tells stars that match nothing from a sky that it can't see", () => {
     const seeing = (stars: number, unsolved_s: number) =>
       alignView(
@@ -517,6 +536,10 @@ describe("a move that was cut short", () => {
     const v = moveView(cut("the observer stopped it", (f) => (f.session!.mount!.connected = false)));
     expect(say(v)).toEqual(["Mount not answering", null]);
     expect(v.line).toMatch(/still moving, switch it off/);
+    // The mount is not to blame where nothing answers.
+    const all = moveView(cut("the observer stopped it", mute));
+    expect(say(all)).toEqual(["Can't find the finder camera", null]);
+    expect(all.line).toMatch(/^Check its cable\..* If the telescope's still moving, switch it off there\.$/);
   });
 
   it("knows the swing from a trip to a target, though the console no longer names it", () => {

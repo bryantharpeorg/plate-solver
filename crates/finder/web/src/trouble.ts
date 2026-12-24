@@ -69,7 +69,7 @@ function gear(f: Facts): Trouble[] {
         words: "The finder camera is gone",
         part: "computer",
         mark: down("Finder camera: not found"),
-        told: /finder camera/i,
+        told: /find the finder camera/i,
       },
     ];
   if (gone(f, "scope_node"))

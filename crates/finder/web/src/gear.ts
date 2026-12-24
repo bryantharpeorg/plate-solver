@@ -75,6 +75,23 @@ export const silent = (f: Facts) => down(f, "scope_node") || homeless(f);
  */
 export const blind = (f: Facts) =>
   down(f, "scope_node") && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]):/.test(f.session?.node?.address ?? "");
+/**
+ * What there is to say while nothing on the telescope answers, and what might help, wherever that is in the way. The
+ * console only names what an order wanted first, the mount or the camera, and there is nothing wrong with either.
+ */
+export function silence(f: Facts): { title: string; help: string } | null {
+  const r = row(f, "scope_node");
+  if (r?.state !== "down" || homeless(f)) return null;
+  // So soon nobody can tell why. It may only be starting anew, and then it is back in a moment.
+  if (!since(f, "scope_node", WAKE_S)) return { title: "The telescope doesn't answer", help: "Give it a few seconds." };
+  const { title, help } = sayComputer(f, r);
+  return { title: title!, help: help! };
+}
+/** The same in one line, for an order that came to nothing. */
+export function unheard(f: Facts): string | null {
+  const all = silence(f);
+  return all && `${all.title}. ${all.help}`;
+}
 /** For so many seconds now, and not only while it wakes up or has its cable moved. Either clock may be put right meanwhile. */
 const since = (f: Facts, key: string, s: number) => Math.abs(f.now - (f.missed?.[key] ?? 0)) >= s;
 
@@ -229,7 +246,6 @@ function motors(f: Facts): string | null {
 
 const HANDS = {
   computer: "Is it switched on? It keeps trying.",
-  first: "Check its cable. Nothing else answers without it.",
   mount: "Check its power and its cable.",
   newMount: "Give it its 12 V first, then plug in the USB cable.",
   finder: "Check its cable.",
@@ -298,7 +314,13 @@ function sayComputer(f: Facts, r: Row): Said {
   const name = "Telescope computer";
   if (homeless(f)) return { name, state: "down", words: "No address yet" };
   if (blind(f))
-    return { name, state: "down", words: "No finder camera", title: "Can't find the finder camera", help: HANDS.first };
+    return {
+      name,
+      state: "down",
+      words: "No finder camera",
+      title: "Can't find the finder camera",
+      help: HANDS.camera,
+    };
   if (r.state === "down")
     return {
       name,
@@ -556,7 +578,7 @@ export function focusFell(ended: { ended?: string; error?: string } | null): str
 }
 const FELL: [reason: RegExp, words: string][] = [
   [/changed during the run/, "its exposure was changed"],
-  [/not connected/, "the telescope's computer went away"],
+  [/not connected/, "the telescope stopped answering"],
   [/cannot send raw frames/, "the telescope's computer is too old a version for it"],
 ];
 

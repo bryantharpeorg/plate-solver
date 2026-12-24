@@ -23,6 +23,7 @@ import {
   swinging,
   toCool,
   type Part,
+  unheard,
 } from "./gear";
 import { startView, type Facts } from "./guide";
 import nights from "./test/nights.json";
@@ -184,7 +185,7 @@ describe("the telescope's parts", () => {
       f.session!.node!.address = address;
       expect(startView(f, true)).toMatchObject({
         title: "Can't find the finder camera",
-        line: "Check its cable. Nothing else answers without it.",
+        line: "Check its cable. If it stays away, start the telescope's computer again.",
       });
     }
     // Nothing can be begun without it, and nobody is told that the others are missing as well.
@@ -207,6 +208,23 @@ describe("the telescope's parts", () => {
       f.session!.node!.address = address;
       expect(startView(f, true).title).toBe("Can't reach the telescope's computer");
     }
+  });
+
+  it("are why an order comes to nothing only while nothing on the telescope answers", () => {
+    const f = facts("siteSet", SILENT, (g) => void Object.assign(g.session!.node!, { connected: false }));
+    const at = (address: string | null) => {
+      f.session!.node!.address = address;
+      return unheard(f);
+    };
+    expect(at("192.168.1.20:50051")).toBe("Can't reach the telescope's computer. Is it switched on? It keeps trying.");
+    const [here, again] = ["Can't find the finder camera. Check its cable.", "start the telescope's computer again."];
+    expect(at("127.0.0.1:50051")).toBe(`${here} If it stays away, ${again}`);
+    // It is no fault of anything that nobody has said yet where it is.
+    expect(at(null)).toBeNull();
+    expect(unheard(facts("siteSet"))).toBeNull();
+    // Whatever only starts anew is back in a moment, and nobody has to look after a cable for that.
+    f.missed = { scope_node: f.now - 3 };
+    expect(at("127.0.0.1:50051")).toBe("The telescope doesn't answer. Give it a few seconds.");
   });
 
   it("are looked for at an address, and that is asked for only while there is none", () => {
