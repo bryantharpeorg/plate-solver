@@ -758,11 +758,41 @@ impl Stacker {
                 )
                 .map_err(std::io::Error::other)?;
             write_file(&folder, "stack.png", &png)?;
+            // The page's own size, for whoever opens it later. Where it cannot be
+            // written it is made from the full-size one when asked for.
+            let jpeg = self
+                .page_picture(&manifest.options)
+                .and_then(|(rgb, _)| preview::jpeg(&rgb));
+            if let Some(jpeg) = jpeg {
+                let _ = write_file(&folder, "stack.jpg", &jpeg);
+            }
             files.fits = Some(format!("runs/{}/stack.fits", manifest.id));
             files.png = Some(format!("runs/{}/stack.png", manifest.id));
         }
         write_manifest(&folder, manifest)?;
         Ok(files)
+    }
+
+    /// The stack as the page shows it, and how many subs are in it.
+    fn page_picture(&self, options: &OptionsView) -> Option<(preview::Rgb, u32)> {
+        // Hold the pixels for reduction alone, with no full-size mean.
+        let (reduced, subs) = {
+            let pixels = self.pixels.lock().expect("stack pixels");
+            let stack = pixels.stack.as_ref()?;
+            (
+                display::reduce(
+                    stack.sum(),
+                    stack.weight(),
+                    stack.width(),
+                    stack.height(),
+                    display::DISPLAY_WIDTH,
+                ),
+                stack.subs(),
+            )
+        };
+        let planes = display::background(&reduced);
+        let rgb = display::tone_rolled(&reduced, &planes, options.gains, options.stretch);
+        Some((rgb, subs))
     }
 
     async fn make_picture(self: &Arc<Self>, id: &str) {
@@ -781,25 +811,9 @@ impl Stacker {
         tokio::task::spawn_blocking(move || {
             // The blocking job keeps the guard even if its caller is cancelled.
             let _picture = picture;
-            // Hold the pixels for reduction alone, with no full-size mean.
-            let (reduced, subs) = {
-                let pixels = stacker.pixels.lock().expect("stack pixels");
-                let Some(stack) = pixels.stack.as_ref() else {
-                    return;
-                };
-                (
-                    display::reduce(
-                        stack.sum(),
-                        stack.weight(),
-                        stack.width(),
-                        stack.height(),
-                        display::DISPLAY_WIDTH,
-                    ),
-                    stack.subs(),
-                )
+            let Some((rgb, subs)) = stacker.page_picture(&options) else {
+                return;
             };
-            let planes = display::background(&reduced);
-            let rgb = display::tone_rolled(&reduced, &planes, options.gains, options.stretch);
             let Some(jpeg) = preview::jpeg(&rgb) else {
                 return;
             };

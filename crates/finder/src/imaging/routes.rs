@@ -45,6 +45,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/stack", post(start_stack).delete(stop_stack))
         .route("/api/imaging/stack/preview.jpg", get(stack_preview))
         .route("/api/imaging/stack/stack.fits", get(stack_fits))
+        .merge(super::runs::routes())
         .route("/api/imaging/steering", put(put_steering))
         .route("/api/imaging/run", post(start_run).delete(stop_run))
         .route("/api/imaging/run/continue", post(continue_run))
@@ -464,16 +465,21 @@ async fn stack_fits(State(state): State<AppState>) -> Result<impl IntoResponse, 
     let bytes = tokio::fs::read(imaging.root().join(fits))
         .await
         .map_err(|_| missing())?;
-    Ok((
+    Ok(fits_download(&stack.id, bytes))
+}
+
+/// A stack's FITS file as a download, named for the stack.
+pub(super) fn fits_download(id: &str, bytes: Vec<u8>) -> impl IntoResponse {
+    (
         [
             (header::CONTENT_TYPE, "application/fits".to_owned()),
             (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{}.fits\"", stack.id),
+                format!("attachment; filename=\"{id}.fits\""),
             ),
         ],
         bytes,
-    ))
+    )
 }
 
 /// Deserialize through a map so serde's struct sequence form is refused too.

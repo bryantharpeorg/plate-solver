@@ -2326,7 +2326,9 @@ development, `cargo nextest run -p finder --locked --test console stack_camera::
   file.
 - **FR-037**: With it, `stack.png` SHALL be written: `display::render` of the stack,
   the picture of FR-026 to FR-028, at the stack's full size, with the stack's gains
-  and stretch, 8 bits a channel.
+  and stretch, 8 bits a channel. Amended 2026-12-24 (owner): the page's own picture is
+  saved beside it as `stack.jpg`, and a failure to write that one alone SHALL NOT fail
+  the save.
 - **FR-038**: Each file SHALL be written under its name plus `.part` and renamed. A
   failure SHALL leave the stack `ended` with its reason, no `files`, and `save_error`
   `could not save the stack: {error}`. The view's `files` SHALL name the files written.

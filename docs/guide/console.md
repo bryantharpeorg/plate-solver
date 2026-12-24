@@ -194,7 +194,7 @@ the stack needs more.
 | Path | What |
 |---|---|
 | `frames/<UTC date>/<id>.fits` | Single imaging frames, each with a `.solve.json` once solved |
-| `runs/<stack id>/` | One imaging run: `stack.fits`, `stack.png`, `stack.json`, `run.json`, and `subs/` with every kept sub |
+| `runs/<stack id>/` | One imaging run: `stack.fits`, `stack.png`, `stack.jpg`, `stack.json`, `run.json`, and `subs/` with every kept sub |
 | `calibration/` | `index.json`, `darks/` (with bad-pixel maps) and `flats/` |
 | `focus.json`, `relation.json` | The focus record, and the measured relation between the finder and imaging cameras |
 

@@ -49,8 +49,11 @@
 //! * POST /api/imaging/calibration/darks: {"count":N}, N from 3 to 64, and "anyway":true to pass the dark test; take darks at the settings in force and add their master dark.
 //! * POST /api/imaging/calibration/flats: {"count":N,"label":"..."} to take flats, then {"darks":true} to take their darks and add the master flat.
 //! * POST /api/imaging/stack: a JSON object with optional reject, focus_gate, gains and stretch; start the live stack, or change the gains and stretch of the one running.
-//! * DELETE /api/imaging/stack: no body; stop the live stack and save it as stack.json, and with a sub stacked stack.fits and stack.png.
+//! * DELETE /api/imaging/stack: no body; stop the live stack and save it as stack.json, and with a sub stacked stack.fits, stack.png and stack.jpg.
 //! * GET /api/imaging/stack/preview.jpg: the stack's latest picture as a colour JPEG at most 1920 wide.
+//! * GET /api/imaging/runs: the finished pictures on disk, newest first, at most the newest 200.
+//! * GET /api/imaging/runs/{folder}/picture.jpg: a listed folder's picture as a colour JPEG, at most 1920 wide, or at most ?width=N.
+//! * GET /api/imaging/runs/{folder}/stack.fits: a listed folder's saved stack.
 //! * PUT /api/imaging/steering: {"on":true|false,"smear_px":N,"step_share":N,"rate_share":N}, any of them; whether the subs steer the tracker, the corner smear that caps the exposure, and the two shares of the control law.
 //! * POST /api/imaging/run: {"subs":N,"duration_s":S,"keep_subs":true}, each optional; start an imaging run on the session's target.
 //! * DELETE /api/imaging/run: no body; end the imaging run and save its stack. It stops the mount only while the run still slews.
