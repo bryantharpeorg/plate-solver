@@ -8,8 +8,8 @@ import { camera, held, justEnded, planning, running, short, wholeOf } from "../g
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
-import { printOf } from "../parts/album";
 import { Framed, frameOn, Portrait, Thumb } from "../parts/Chart";
+import { yours } from "../parts/Closer";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
@@ -21,7 +21,7 @@ import { planets } from "../sky/planets";
 import { SIGHTS, type Kind, type Sight } from "../sky/sights";
 import { tonight } from "../sky/tonight";
 import { getUi, setUi, type Filter, type Ui } from "../ui";
-import { count, LOCALE } from "../words";
+import { count } from "../words";
 import { mosaicOf } from "./Mosaic";
 
 // ---------------------------------------------------------------- what is up
@@ -191,7 +191,7 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
     found.length > 0 ? (found.find((t) => t.id === ui.picked) ?? found[0]!) : (find(ui.picked, n, ui) ?? best);
   const site = siteOf(n.session?.site);
   const hill = picked != null && site != null ? hillOf(picked, site, n.now) : null;
-  const print = picked != null ? printOf(picked.id) : null;
+  const photo = picked != null ? yours(picked.id, n.now) : null;
   return {
     scene: `target ${picked?.id ?? "none"}`,
     turn: "you",
@@ -216,15 +216,8 @@ export function chooseSlots(n: Night, ui: Ui, place: Place, taken = false): Slot
       picked != null ? (
         <Portrait sight={picked} box={box} floor={hill != null ? hill.edge(box.w / 2, box) : 0} />
       ) : null,
-    caption: (
-      <span>
-        {print != null
-          ? `Your photo, ${print.photos.toLocaleString(LOCALE)} stacked`
-          : picked != null
-            ? "Star chart"
-            : ""}
-      </span>
-    ),
+    onPicture: photo?.open,
+    caption: <span>{photo?.words ?? (picked != null ? "Star chart" : "")}</span>,
     edge: hill?.edge ?? flat,
     marks:
       picked != null && hill != null && site != null
@@ -467,6 +460,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
   const hill = site != null ? hillOf(t, site, n.now) : null;
   const { options, picked } = lasting(n, ui, t);
   const frame = frameOf(n);
+  const photo = yours(t.id, n.now);
   const floor = (box: Box) => (hill == null ? 0 : frame != null ? highest(hill.edge, box) : hill.edge(box.w / 2, box));
   const list = listed(n);
   const listing: Listing = !free(n) ? null : list.some((w) => w.id === t.id) ? "on" : list.length > 0 ? "add" : "first";
@@ -490,8 +484,12 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
       ) : (
         <Portrait sight={t} box={box} floor={floor(box)} />
       ),
+    onPicture: photo?.open,
     caption: (
-      <span>{frame != null ? "Camera frame" : "Star chart. The first photo will measure the camera's frame"}</span>
+      <span>
+        {photo?.words ??
+          (frame != null ? "Camera frame" : "Star chart. The first photo will measure the camera's frame")}
+      </span>
     ),
     edge: hill?.edge ?? flat,
     marks:

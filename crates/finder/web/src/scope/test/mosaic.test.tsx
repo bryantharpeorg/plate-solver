@@ -468,6 +468,17 @@ describe("following a mosaic", () => {
     expect(button("Show all panels")).toBeTruthy();
   });
 
+  it("brings the picture up close with a tap, while that fills the window", async () => {
+    const plan = under(2);
+    await begin(onIt(plan), plan);
+    await waitFor(() => expect(button("Show all panels")).toBeTruthy());
+    await tap("Show all panels");
+    expect(screen.queryByRole("button", { name: "Look closer" })).toBeNull();
+    await tap("Show the picture");
+    await tap("Look closer");
+    expect(screen.getByRole("dialog").textContent).toMatch(/^M42, panel 3 of 9\. \d+ photos/);
+  });
+
   it("shows the panels by themselves until there is a picture of the one that is on", async () => {
     const plan = under(2);
     const first = onIt(plan);

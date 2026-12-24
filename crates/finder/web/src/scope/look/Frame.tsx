@@ -23,6 +23,8 @@ export interface Slots {
   loud?: boolean;
   view: View;
   picture: (box: Box) => ReactNode;
+  /** Brings the picture up close when it is tapped. The caption says so. */
+  onPicture?: () => void;
   edge?: Height;
   marks?: (box: Box) => ReactNode;
   caption?: ReactNode;
@@ -78,7 +80,7 @@ function useBox() {
  * drawing, not after, so the old one is the very same element: built anew it would have no picture
  * yet to fade, and a star that was just found would be found once more.
  */
-function Layers({ scene, children }: { scene: string; children: ReactNode }) {
+function Layers({ scene, onTap, children }: { scene: string; onTap?: () => void; children: ReactNode }) {
   const last = useRef(children);
   const [shown, setShown] = useState(scene);
   const [gone, setGone] = useState<{ scene: string; children: ReactNode } | null>(null);
@@ -95,6 +97,15 @@ function Layers({ scene, children }: { scene: string; children: ReactNode }) {
   const layers = [
     <div key={scene} className="layer">
       {children}
+      {onTap != null && (
+        // Two fingers on it are meant to go in, and there they go on: see `Closer`.
+        <button
+          className="touch"
+          aria-label="Look closer"
+          onClick={onTap}
+          onPointerDown={(e) => !e.isPrimary && onTap()}
+        />
+      )}
     </div>,
   ];
   if (gone != null && gone.scene !== scene)
@@ -159,7 +170,9 @@ export function Frame({
       inert={covered}
     >
       <section className="window" ref={ref} aria-label="What the telescope sees">
-        <Layers scene={slots.scene}>{slots.picture(box)}</Layers>
+        <Layers scene={slots.scene} onTap={slots.onPicture}>
+          {slots.picture(box)}
+        </Layers>
       </section>
       <svg className="marks" viewBox={`0 0 ${box.w} ${box.h + strip}`} aria-hidden="true">
         <path className="edge" d={cut(edge, box)} />

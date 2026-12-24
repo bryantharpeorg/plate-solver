@@ -542,8 +542,11 @@ export function nightView(
   );
 }
 
+/** One of a night's targets, and the runs that each left a picture of it. */
+type Got = Part & { runs?: string[] };
+
 /** A night plan at work, or over: what each of its targets has got, which one is on, and when the others come. */
-export function tonightsRows(plan: PlanView): Part[] {
+export function tonightsRows(plan: PlanView): Got[] {
   const over = plan.state === "ended";
   const rows = wholes(plan).map(({ want, items }) => {
     const all = items.map((i) => plan.items[i]!);
@@ -563,9 +566,12 @@ export function tonightsRows(plan: PlanView): Part[] {
           : done > 0 || time != null
             ? `${done} of ${count(of, "panel")}`
             : null;
-    const row: Part = {
+    // Each of a mosaic's is of one panel, and none is of the whole of it.
+    const runs = panel == null ? all.flatMap((i) => i.saved_runs ?? []) : [];
+    const row: Got = {
       name: want.id,
       of: targetOf(want),
+      ...(runs.length > 0 && { runs }),
       state: on
         ? "now"
         : over

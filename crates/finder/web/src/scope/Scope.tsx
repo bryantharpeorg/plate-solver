@@ -35,6 +35,7 @@ import { FinderView, LiveSince } from "./parts/Finder";
 import { siteOf } from "./parts/hill";
 import { lying, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
+import { useKeeper } from "./parts/shots";
 import { begin, hasBegun, usePlace, visit, type Place } from "./place";
 import { recordingNews } from "./recording";
 import { few } from "./several";
@@ -246,6 +247,7 @@ export function Scope() {
   const ui = useUi();
   useEffect(start, []);
   useShade(siteOf(n.session?.site), n.now);
+  useKeeper(n);
   // Whatever it was busy with is not forgotten when it ends.
   const going = n.online && begun(n);
   useEffect(() => {
@@ -330,6 +332,7 @@ export function Scope() {
       edge: undefined,
       marks: undefined,
       picture: (box) => <FinderView box={box} />,
+      onPicture: undefined,
       caption: <LiveSince n={n} />,
     };
   // Losing touch is not the night ending: what the telescope was doing, it still does.

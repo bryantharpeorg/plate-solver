@@ -11,32 +11,54 @@ export interface Print {
   /** When it was taken, and from how many photos. */
   at: number;
   photos: number;
+  /** How many seconds of light are in it, where that was noted down. */
+  light?: number;
+  /** The run that took it, by which the whole picture may be here too. */
+  run?: string;
 }
 
-let album: Record<string, Print> | null = null;
+type Album = Record<string, Print>;
+let album: Album | null = null;
 
-function open(): Record<string, Print> {
-  if (album != null) return album;
+function read(): Album {
   try {
-    album = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, Print>;
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Album;
   } catch {
-    album = {};
+    return {};
   }
-  return album;
+}
+const open = () => (album ??= read());
+
+/** There is less in it than in the other: less light, or fewer photos where nobody knows that. */
+const poorer = (a: Print, b: Print) => (a.light != null && b.light != null ? a.light < b.light : a.photos < b.photos);
+
+/** The same page in another tab may have kept some since this one read them. */
+function renew(): Album {
+  const all = { ...open() };
+  for (const [id, print] of Object.entries(read())) if (all[id] == null || poorer(all[id], print)) all[id] = print;
+  return (album = all);
 }
 
 export const printOf = (id: string): Print | null => open()[id] ?? null;
 
+/** The runs its pictures came from. */
+export const bestRuns = () => new Set(Object.values(renew()).flatMap(({ run }) => run ?? []));
+
 export function keepPrint(id: string, print: Print) {
+  const all = renew();
   // A few minutes on a cloudy night do not take the place of the one that took two hours.
-  if ((printOf(id)?.photos ?? 0) > print.photos) return;
-  const all = { ...open(), [id]: print };
-  const oldest = Object.entries(all).sort(([, a], [, b]) => b.at - a.at);
-  album = Object.fromEntries(oldest.slice(0, MOST));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(album));
-  } catch {
-    // Full, or not allowed: it is still in the album until the page closes.
+  if (all[id] != null && poorer(print, all[id])) return;
+  const newest = Object.entries({ ...all, [id]: print }).sort(([, a], [, b]) => b.at - a.at);
+  const kept = newest.slice(0, MOST);
+  album = Object.fromEntries(kept);
+  // A phone may have room for thirty of them only, and then the oldest make way. Where it is allowed to keep none at all
+  // they are in the album until the page closes.
+  for (; kept.length > 0; kept.pop()) {
+    try {
+      return localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+    } catch {
+      // No room for so many.
+    }
   }
 }
 

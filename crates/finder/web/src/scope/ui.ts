@@ -36,6 +36,8 @@ export interface Ui {
   raised: boolean;
   /** What lies over the page: what was opened first, what was opened from there, and so on. The last is on top. */
   over: readonly Lying[];
+  /** The photograph that is up close: what it is of and the run that took it, where that is known. */
+  shot: { target: string; run?: string } | null;
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
   /** Tonight's list as it was last changed here, or null while it is only what the console has. */
@@ -97,6 +99,7 @@ let ui: Ui = {
   big: false,
   raised: false,
   over: [],
+  shot: null,
   keep: kept("keep", true),
   several: null,
   mosaic: null,
