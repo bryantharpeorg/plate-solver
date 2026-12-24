@@ -20,6 +20,7 @@ const STAGES: Stage[] = [
   "night",
   "move",
   "look",
+  "aim",
   "shoot",
   "darks",
 ];

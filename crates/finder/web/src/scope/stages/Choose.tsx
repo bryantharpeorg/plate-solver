@@ -4,14 +4,15 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { getTargets, type TargetMatch } from "../../api";
 import { goTo, guarded, listed, photograph, refuse, relist, takeOff, useDoing } from "../actions";
 import { getNight, type Night } from "../console";
-import { camera, held, justEnded, planning, running, short, wholeOf } from "../guide";
+import { asFramed, exactly, framed } from "../framing";
+import { camera, held, justEnded, planning, running, wholeOf } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box, type Height } from "../look/edge";
 import { Icon } from "../look/icons";
 import { Framed, frameOn, Portrait, Thumb } from "../parts/Chart";
 import { yours } from "../parts/Closer";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
-import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
+import { asked, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
 import { lay, type Place, visit } from "../place";
 import { chooseView, handle, isUp, lookUp, outOf, targetView, when, type Choice, type Listing } from "../plan";
@@ -85,10 +86,11 @@ const met = new Map<string, Sight>();
 
 /** Something the console found by name, in the list's own terms. */
 function asSight(t: TargetMatch): Sight {
-  const known = SIGHTS.find((s) => s.id === short(t) || s.id === t.id) ?? met.get(short(t));
+  const name = exactly(t);
+  const known = SIGHTS.find((s) => s.id === name || s.id === t.id) ?? met.get(name);
   if (known != null) return known;
   const sight: Sight = {
-    id: short(t),
+    id: name,
     name: t.common_names[0] ?? "",
     kind: KINDS[t.family] ?? "star",
     ra: t.ra_deg,
@@ -155,7 +157,8 @@ function find(id: string | null, n: Night, ui: Ui): Choice | null {
 /** What the telescope is at, or has just finished with: whoever comes from there wants another one. */
 function doneWith(n: Night): string | null {
   const run = running(n) ?? (justEnded(n) ? n.imaging?.run : null);
-  const at = run?.target.name ?? (n.session?.track?.wanted ? short(held(n)) : null);
+  const on = n.session?.track?.wanted ? held(n) : null;
+  const at = run?.target.name ?? (on != null ? exactly(on) : null);
   return at != null ? wholeOf(n, at) : null;
 }
 
@@ -460,7 +463,10 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
   const hill = site != null ? hillOf(t, site, n.now) : null;
   const { options, picked } = lasting(n, ui, t);
   const frame = frameOf(n);
-  const photo = yours(t.id, n.now);
+  // Framed tonight, it is photographed like that, and so it is drawn. Else your own photo of it is there, if there is one.
+  const as = asFramed(ui.framings, t.id, n.now) ?? t.id;
+  const beside = framed(as);
+  const photo = beside == null ? yours(t.id, n.now) : null;
   const floor = (box: Box) => (hill == null ? 0 : frame != null ? highest(hill.edge, box) : hill.edge(box.w / 2, box));
   const list = listed(n);
   const listing: Listing = !free(n) ? null : list.some((w) => w.id === t.id) ? "on" : list.length > 0 ? "add" : "first";
@@ -470,17 +476,18 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
     turn: "you",
     sheet: options.length > 0 && mosaic != null ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
+    line: comes(n, ui, picked, t.id),
     onMain: () => {
       if (picked == null && listing != null && !t.out) {
         if (listing !== "on") relist([...list, { id: t.id }]);
         setUi({ picked: t.id });
         visit("night");
       } else if (picked == null) visit("choose");
-      else guarded(`Photograph ${t.id}`, () => void photograph(t.id, asked(picked, ui)));
+      else guarded(`Photograph ${t.id}`, () => void photograph(as, asked(picked, ui)));
     },
     picture: (box) =>
       frame != null ? (
-        <Framed sight={t} box={box} floor={floor(box)} frame={frame} />
+        <Framed sight={t} box={box} floor={floor(box)} frame={frame} beside={beside} />
       ) : (
         <Portrait sight={t} box={box} floor={floor(box)} />
       ),
@@ -488,7 +495,9 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
     caption: (
       <span>
         {photo?.words ??
-          (frame != null ? "Camera frame" : "Star chart. The first photo will measure the camera's frame")}
+          (frame == null
+            ? "Star chart. The first photo will measure the camera's frame"
+            : `Camera frame${beside != null ? ", as you framed it" : ""}`)}
       </span>
     ),
     edge: hill?.edge ?? flat,
@@ -496,7 +505,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
       hill != null && site != null
         ? (box) => (
             <>
-              {frame != null && <Corners box={box} at={frameOn(box, floor(box), frame, t)} />}
+              {frame != null && <Corners box={box} at={frameOn(box, floor(box), frame, t, photo == null)} />}
               <HillMarks
                 box={box}
                 hill={hill}
@@ -534,7 +543,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
     aside: isUp(t, n.now) ? (
       <>
         {picked != null && listing != null && <Several t={t} listing={listing} />}
-        <JustGo t={t} />
+        <GoFirst t={t} as={as} />
       </>
     ) : undefined,
   };
@@ -556,16 +565,17 @@ function Several({ t, listing }: { t: Choice; listing: NonNullable<Listing> }) {
   );
 }
 
-function JustGo({ t }: { t: Choice }) {
+/** To see what the camera has of it, and to frame it, before there is a photograph. */
+function GoFirst({ t, as }: { t: Choice; as: string }) {
   const { busy } = useDoing();
   return (
-    <button className="quiet" disabled={busy != null} onClick={() => guarded(`Go to ${t.id}`, () => void goTo(t.id))}>
-      Go there without photos
+    <button className="quiet" disabled={busy != null} onClick={() => guarded(`Go to ${t.id}`, () => void goTo(as))}>
+      Go there first
     </button>
   );
 }
 
-function Corners({ box, at }: { box: Box; at: { x: number; y: number; w: number; h: number } }) {
+export function Corners({ box, at }: { box: Box; at: { x: number; y: number; w: number; h: number } }) {
   const q = Math.min(box.wide ? 22 : 13, at.h / 5);
   const [x, y, r, b] = [at.x, at.y, at.x + at.w, at.y + at.h].map(tidy) as [number, number, number, number];
   return (

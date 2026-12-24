@@ -489,6 +489,8 @@ export interface ImagingFrame {
   state: "exposing" | "receiving" | "saved" | "shown" | "failed" | "aborted";
   purpose: string;
   exposure_ms: number;
+  /** When it was asked for. Its exposure begins with that, a moment before `start` is known. */
+  requested_at?: number;
   start?: number;
   /** The part of the sensor this frame reads out. */
   roi?: ImagingSettings["roi"];
@@ -513,6 +515,8 @@ export interface ImagingView {
   camera?: ImagingCameraInfo;
   status?: ImagingStatus;
   settings?: ImagingSettings;
+  /** Not the console's: what of these settings the new page has still to tell it (scope/each.ts). */
+  ahead?: ImagingSettingsEdit;
   frame?: ImagingFrame;
   solve?: ImagingSolve;
   relation?: ImagingRelation;
@@ -521,6 +525,8 @@ export interface ImagingView {
   stack?: StackView;
   steering?: ImagingSteering;
   run?: ImagingRun;
+  /** Not the console's either: its own last run, while the page has something else in the place of that. */
+  ran?: ImagingRun;
   unfinished_run?: string;
   align?: ImagingAlign;
 }
@@ -606,6 +612,10 @@ export interface ImagingRun {
   warnings?: string[];
   ended?: { reason: string; at: number; message: string; saved: boolean; track_on: boolean };
   folder?: string;
+  /** It is no run: a plain stack that the new page has given the shape of one, and what was followed when it began. */
+  bare?: { on: string | null };
+  /** It is a list of one, which the new page shows as a photograph, also between two of its runs (scope/alone.ts). */
+  alone?: "on" | "between" | "over";
 }
 
 export interface ImagingRunRequest {
@@ -880,6 +890,17 @@ export interface StackView {
   queued: number;
   dropped: StackDropped;
   exposure_s: number;
+  /** The first sub it took, which the others are laid on. */
+  reference?: {
+    frame_id: number;
+    width: number;
+    height: number;
+    ra_deg: number;
+    dec_deg: number;
+    up_east_of_north_deg: number;
+    arcsec_per_px: number;
+    exposure_ms: number;
+  };
   missing?: ("dark" | "flat" | "bad_pixels")[];
   focus_median_arcsec?: number;
   preview?: string;
@@ -887,6 +908,7 @@ export interface StackView {
   paused?: { reason: string; words: string };
   /** The subs were shortened to keep corner stars round (074 FR-026). */
   shortened?: { asked_s: number; taken_s: number };
+  ended_at?: number;
   ended_reason?: "stopped" | "camera" | "count";
   error?: string;
   files?: { fits?: string; png?: string; json: string };

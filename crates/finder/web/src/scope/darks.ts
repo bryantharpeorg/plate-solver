@@ -22,7 +22,7 @@ import {
   type View,
 } from "./guide";
 import { chill, warm } from "./gear";
-import { celsius, degrees, join, sentence, span, whenKept } from "./words";
+import { celsius, degrees, join, sentence, shutter, span, whenKept } from "./words";
 
 export type Side = CalibrationMaster["kind"];
 
@@ -95,7 +95,7 @@ const onceCold = (v: ImagingView): CalibrationMaster | null =>
     ? null
     : darkFor({ ...v, settings: { ...v.settings, cooler_on: true, set_temp_c: v.settings.set_temp_c ?? -10 } });
 
-const seconds = (ms: number) => `${ms / 1000} s`;
+const seconds = (ms: number) => shutter(ms / 1000);
 
 /** What it is about the photos that there are no darks for yet: the first of these that is new. */
 function noneFor(v: ImagingView): string {
@@ -113,7 +113,7 @@ function others(v: ImagingView): string {
   const lengths = [...new Set(all(v, "dark").map((m) => m.exposure_ms))]
     .filter((ms) => darkFor(v, ms) != null)
     .sort((a, b) => a - b)
-    .map((ms) => String(ms / 1000));
+    .map((ms) => seconds(ms).replace(/ s$/, ""));
   const list = [lengths.slice(0, -1).join(", "), lengths.at(-1)].filter(Boolean).join(" and ");
   return list && ` You have them for ${list} s photos.`;
 }
@@ -136,6 +136,13 @@ export function lastLength(f: Facts): number | null {
   if (stack == null || settings == null || stack.stacked === 0 || f.now - stack.started_at > 12 * 3600) return null;
   const each = Math.round((stack.exposure_s / stack.stacked) * 1000);
   return same(each, settings.exposure_ms, 1) || darkFor(f.imaging!, each) != null ? null : each;
+}
+
+/** The camera as it takes its photos while they go into a picture: where the sky turns too fast, shorter than it is set. */
+export function asTaken(v: ImagingView): ImagingView {
+  const short = v.stack?.state === "stacking" ? v.stack.shortened : undefined;
+  if (short == null || v.settings == null) return v;
+  return { ...v, settings: { ...v.settings, exposure_ms: short.taken_s * 1000 } };
 }
 
 /** The camera was set to the length of the last photos to take darks for them: to what, and what it was before. */
@@ -244,6 +251,9 @@ export function pictured(f: Facts, before: Pictured | null): Pictured | null {
 /** For how long the camera may get no nearer to its temperature before it is taken for as cold as it gets. */
 const STUCK_S = 120;
 
+/** It has not come any nearer to it for so long that it will not. */
+export const stuck = ({ chilling: c }: Facts) => c != null && c.now - c.last[1] > STUCK_S;
+
 /** One more look at how far the camera is from the temperature it is to be kept at. */
 export function chilled(before: Chilling | null | undefined, v: ImagingView, now: number): Chilling | null {
   const [temp, to] = [v.status?.temp_c, goal(v)];
@@ -265,12 +275,12 @@ const underWay = (cold: Cooling | null) => cold != null && cold.stay == null;
 function cooling(f: Facts): Cooling | null {
   const [now, to] = [f.imaging?.status?.temp_c, f.imaging != null ? goal(f.imaging) : null];
   if (now == null || to == null || same(now, to, 1)) return null;
-  const c = f.chilling;
-  if (c != null && c.now - c.last[1] > STUCK_S)
+  if (stuck(f))
     return {
       line: `The camera has to be at ${celsius(to)} first, and gets no ${now > to ? "colder" : "warmer"} than ${celsius(now)}.`,
       stay: { deed: "camera.stay", label: `Stay at ${celsius(now)}` },
     };
+  const c = f.chilling;
   // By two degrees it can be told how fast it goes. Towards the end it goes slower, so it is no more than a guess.
   const [by, over] = c != null ? [c.first[0] - c.last[0], c.last[1] - c.first[1]] : [0, 0];
   const left = by >= 2 ? ((c!.last[0] - 1) * over) / by - (f.now - c!.last[1]) : null;
@@ -316,7 +326,7 @@ const UNREADABLE = ["The darks can't be read", "Is the disk all right?"] as cons
 
 /** What there is of them, for the foot of the screen: when those that suit were taken, or what there are none for. */
 export function standing(f: Facts, side: Side): string {
-  const v = f.imaging!;
+  const v = asTaken(f.imaging!);
   const have = inUse(f, v, side);
   // "None for 5 s": there is no room for more.
   if (have == null)
@@ -431,7 +441,7 @@ export function darksView(f: Facts, side: Side, known: Known = {}): View {
     return { title: "Camera not ready", ...(v?.error && { line: sentence(v.error) }), tone: "warn", more: [] };
   const on = taking(f);
   if (on != null) return takingView(f, on);
-  if (engaged(f)) return meanwhile(f, v, side);
+  if (engaged(f)) return meanwhile(f, asTaken(v), side);
   const cold = cooling(f);
   const free = freeView(f, v, side, cold, known);
   // New ones can be taken all the same.

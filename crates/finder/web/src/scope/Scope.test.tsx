@@ -11,6 +11,7 @@ import {
   open,
   poke,
   press,
+  staying,
   stop,
   stoppedOnTheWay,
   tap,
@@ -158,7 +159,7 @@ describe("the one button", () => {
     await tap(/^Choose /);
     at.refuse.push(["/api/session", 409, "an imaging plan is running: stop it first"]);
     await tap(/^Photograph /);
-    expect(screen.getByRole("alert").textContent).toBe("It is photographing tonight's list. End that first.");
+    expect(screen.getByRole("alert").textContent).toBe("It is photographing already. End that first.");
   });
 
   it("asks for as long as the page said it would last", async () => {
@@ -167,6 +168,7 @@ describe("the one button", () => {
     const longest = [...document.querySelectorAll<HTMLElement>(".lengths button")].at(-1)!;
     expect(longest.textContent).toMatch(/^(All night|Until it's low)/);
     await press(longest);
+    await staying();
     await tap(/^Photograph /);
     const { duration_s } = JSON.parse(at.told.at(-1)!.replace(/^\S+ \S+ /, "")) as { duration_s: number };
     expect(duration_s).toBeGreaterThan(300);

@@ -61,20 +61,33 @@ export function lookUp<T extends { id: string; name: string }>(query: string, li
 }
 
 export interface Length {
-  /** Null runs until it sinks or the sky lightens. */
+  /** Null for the one that is an hour: when it sinks or the sky lightens, or sooner if somebody has said when. */
   seconds: number | null;
   label: string;
   ends: number;
+  /** What the hour is as long as nobody types another one, which is also the latest there is, and what it is called then. */
+  full?: { label: string; ends: number };
 }
 
 const LENGTHS = [
-  { seconds: 1800, label: "30 min" },
+  { seconds: 300, label: "5 min" },
   { seconds: 3600, label: "1 h" },
   { seconds: 7200, label: "2 h" },
 ];
 
-/** How long it can be photographed for: the usual lengths that fit, then for as long as it is up. */
-export function lengths(t: Choice, now: number, dawn: number): Length[] {
+/** The last of them is an hour. One that comes after it is low, or that has gone by, is taken back to that. */
+const atHour = (full: { label: string; ends: number }, now: number, typed: number | null): Length => ({
+  seconds: null,
+  ...(typed != null && typed > now && typed < full.ends ? { label: "Until", ends: typed } : full),
+  full,
+});
+
+/** The same in the middle of a sentence: "2 h", "until it's low", "until 11:05 PM". */
+export const spoken = ({ label, ends }: Length) =>
+  label === "Until" ? `until ${clock(ends)}` : label[0]!.toLowerCase() + label.slice(1);
+
+/** How long it can be photographed for: the usual lengths that fit, then for as long as it is up, or until `typed`. */
+export function lengths(t: Choice, now: number, dawn: number, typed: number | null = null): Length[] {
   if (!isUp(t, now)) return [];
   const until = t.until ?? dawn;
   const fit = LENGTHS.filter(({ seconds }) => now + seconds < until - 600).map(({ seconds, label }) => ({
@@ -82,9 +95,8 @@ export function lengths(t: Choice, now: number, dawn: number): Length[] {
     label,
     ends: now + seconds,
   }));
-  return until > now + 300
-    ? [...fit, { seconds: null, label: t.until != null ? "Until it's low" : "All night", ends: until }]
-    : fit;
+  const full = { label: t.until != null ? "Until it's low" : "All night", ends: until };
+  return until > now + 300 ? [...fit, atHour(full, now, typed)] : fit;
 }
 
 /** The length to offer first: the last one used if it still fits, else the longest up to two hours. */

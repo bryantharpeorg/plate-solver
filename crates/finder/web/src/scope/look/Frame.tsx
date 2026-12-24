@@ -15,13 +15,18 @@ export interface Slots {
   scene: string;
   /** Whose turn it is. While the telescope works, its button is only a way out. */
   turn: "you" | "scope";
-  /** How much room the sheet takes: less than usual for a few words or a short list, more when something is wrong or it is all list. */
-  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list";
+  /**
+   * How much room the sheet takes: less than usual for a few words or a short list, more when something is wrong or it is
+   * all list. `aim`: always the same, whatever is in it, since somebody has a finger on the picture above it.
+   */
+  sheet?: "low" | "rows" | "pair" | "more" | "tall" | "list" | "aim";
   /** No scale is printed under the edge. */
   bare?: boolean;
   /** The telescope is moving: the button at the foot of the screen is Stop, and nothing else is. */
   loud?: boolean;
   view: View;
+  /** What stands in for the view's own line, where something in it can be pressed. That one keeps its room. */
+  line?: ReactNode;
   picture: (box: Box) => ReactNode;
   /** Brings the picture up close when it is tapped. The caption says so. */
   onPicture?: () => void;
@@ -115,6 +120,17 @@ function Layers({ scene, onTap, children }: { scene: string; onTap?: () => void;
       </div>,
     );
   return layers;
+}
+
+/** The line under the title. Whatever stands in for it, what is below stays where it is. */
+function Line({ own, children }: { own: ReactNode; children: ReactNode }) {
+  if (own == null) return children != null && <p>{children}</p>;
+  return (
+    <div className="in">
+      <p aria-hidden="true">{children}</p>
+      <p>{own}</p>
+    </div>
+  );
 }
 
 export function Frame({
@@ -213,7 +229,7 @@ export function Frame({
               {refusal}
             </p>
           ) : (
-            line != null && <p>{line}</p>
+            <Line own={note == null ? slots.line : undefined}>{line}</Line>
           )}
         </header>
         <div className="work">

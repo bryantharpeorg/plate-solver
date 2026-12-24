@@ -29,7 +29,8 @@ const onToM45 = (state: "slewing" | "stacking") =>
   night("runStacking", (n) => {
     n.session.time = T + 60;
     const run = n.imaging["run"] as Body;
-    Object.assign(run, { id: M45, by: "plan", state, target: { ...(run["target"] as Body), id: "M45", name: "M45" } });
+    const target = { ...(run["target"] as Body), id: "M45", name: "M45" };
+    Object.assign(run, { id: M45, by: "plan", state, started_at: T + 1, target });
     if (state === "slewing") {
       delete run["folder"];
       n.imaging["stack"] = ended(100).imaging["stack"] as Body;
@@ -254,7 +255,7 @@ describe("the photograph up close", () => {
     set.session["target"] = { ...(set.session["target"] as Body), id: "M45", messier: "M45" };
     set.session["goto_refusal"] = "M45 is below 20°.";
     await next(set);
-    await waitFor(() => expect(headline()).toBe("Can't reach M45 right now"));
+    await waitFor(() => expect(headline()).toBe("On M42"));
     expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light.");
     const on = onToM45("slewing");
     Object.assign(on.imaging["run"] as Body, { state: "paused_by_tracker" });
@@ -881,7 +882,10 @@ describe("what a list is done with", () => {
   });
 
   it("opens the last one as well, as soon as it is over", async () => {
-    const plan = { ...list(item("M42", { saved_runs: [M42] })), current: null };
+    const plan = {
+      ...list(item("M1", { failures: 1, done: true }), item("M42", { saved_runs: [M42] })),
+      current: null,
+    };
     await open(ended(12), { plan });
     await waitFor(() => expect(row(/^M42/)).toBeTruthy());
     await press(row(/^M42/)!);
@@ -915,11 +919,11 @@ describe("what is kept on the phone", () => {
       return null;
     };
     render(<Keeper />);
-    const say = (n: Recorded) =>
+    const say = (n: Recorded, plan: Body | null = null) =>
       act(async () => {
         at.now = n;
         const [session, imaging] = [n.session as unknown as ObservingSession, n.imaging as unknown as ImagingView];
-        setNight({ now: n.session.time, session, imaging });
+        setNight({ now: n.session.time, session, imaging, plan: plan as unknown as PlanView | null });
       });
     return { ...shots, at, console_, say, setNight };
   }
@@ -1224,18 +1228,19 @@ describe("what is kept on the phone", () => {
     await waitFor(() => expect(gone).toEqual(["blob:100"]));
   });
 
-  it("is not a mosaic's panel beside its target", async () => {
+  it("is not a mosaic's panel beside its target, and is one that somebody has framed like that", async () => {
     const rows = shelf();
     const { console_, say } = await keeper();
-    const panel = (name: string) =>
+    const beside = (by: "plan" | "page") =>
       night("runEnded", (n) => {
         const run = n.imaging["run"] as Body;
-        run["target"] = { ...(run["target"] as Body), name };
+        Object.assign(run, { by, target: { ...(run["target"] as Body), name: "M42 19' W" } });
       });
-    await say(panel("M42 19' W"));
+    const panels = { ...list(item("M42 19' W", { panel: { mosaic: 0, number: 2 } })), mosaics: [{ name: "M42" }] };
+    await say(beside("plan"), panels);
     expect(console_.asked).toEqual([]);
-    await say(ended(8));
-    await waitFor(() => expect(rows.size).toBe(1));
+    await say(beside("page"));
+    await waitFor(() => expect([...rows.values()].map((shot) => shot.target)).toEqual(["M42"]));
   });
 
   it("is each target's best and all of the last day, and nothing else", async () => {

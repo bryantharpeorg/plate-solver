@@ -2,19 +2,20 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
 import { halt } from "../actions";
 import { useNight, type Night } from "../console";
+import { itself } from "../framing";
 import { justEnded, planning, runName, running, shootView, stirring } from "../guide";
 import { useGround } from "../look/ground";
 import { across, Photo } from "../look/Photo";
 import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
-import { count, span, whenKept } from "../words";
+import { capital, count, span, whenKept } from "../words";
 import { printOf } from "./album";
 import { getShots, pictureOf, shotOf, takenBy, useShots, type Shot } from "./shots";
 
 /** What people call a target, and its number: "Orion Nebula, M42". */
 export function named(id: string): string {
   const name = SIGHTS.find((s) => s.id === id)?.name;
-  return name ? `${name}, ${id}` : id;
+  return name ? `${name}, ${id}` : capital(id);
 }
 
 /** Said after what the window's picture is of, where a tap on it brings it up close. */
@@ -29,7 +30,7 @@ export function yours(id: string, now: number): { words: string; open: () => voi
 
 /** Bring a photograph up close. Of one from before their runs were noted down there is a small copy only. */
 export function lookCloser(target: string, run?: string) {
-  setUi({ shot: { target, run } });
+  setUi({ shot: { target: itself(target), run } });
   // A whole hand on it is still one wish.
   if (getUi().over.at(-1) !== "picture") open("picture");
 }
