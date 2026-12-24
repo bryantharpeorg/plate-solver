@@ -80,7 +80,7 @@ describe("what goes wrong", () => {
     // The mount and the camera's cooler hang on the same 12 V.
     expect(words(GONE.mount, failing(10))).toEqual(["Is the 12 V off?"]);
     expect(words(failing(10))).toEqual(["The camera isn't cold: 10 °C"]);
-    expect(words(failing(-24))).toEqual(["The camera is stuck at −24 °C"]);
+    expect(words(failing(-24))).toEqual(["The camera is stuck: −24 °C"]);
     expect(words(failing(-6))).toEqual([]);
   });
 
@@ -129,7 +129,7 @@ describe("what goes wrong", () => {
     expect(words(GONE.finder, GONE.mount, space(100, 13), battery(12), failing(-24))).toEqual([
       "The mount doesn't answer",
       "No pictures from the finder",
-      "The camera is stuck at −24 °C",
+      "The camera is stuck: −24 °C",
       "Room for 25 min of photos",
       "The computer's battery: 12%",
     ]);

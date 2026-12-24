@@ -91,7 +91,7 @@ function cold(f: Facts): Trouble[] {
   const { now, how } = (camera(f) ? chilliness(f) : null) ?? { now: 0, how: null };
   // Then the mount has said so.
   if ((how !== "warm" && how !== "stuck") || (unpowered(f) && gone(f, "mount"))) return [];
-  const words = how === "warm" ? `The camera isn't cold: ${celsius(now)}` : `The camera is stuck at ${celsius(now)}`;
+  const words = how === "warm" ? `The camera isn't cold: ${celsius(now)}` : `The camera is stuck: ${celsius(now)}`;
   const mark = look(how === "warm" ? "Camera: not cold" : `Camera: stuck at ${celsius(now)}`);
   return [{ id: "cold", words, part: "camera", mark, told: /cold|stuck/i }];
 }

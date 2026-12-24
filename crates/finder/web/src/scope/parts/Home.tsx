@@ -32,7 +32,7 @@ export function Home({ home, known, onSave }: { home: Ui["home"]; known?: boolea
   );
   return (
     <form
-      className="fields"
+      className="fields home"
       onSubmit={(e) => {
         e.preventDefault();
         const [, code] = e.currentTarget.querySelectorAll("input");
