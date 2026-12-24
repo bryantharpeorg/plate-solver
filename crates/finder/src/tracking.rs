@@ -722,7 +722,7 @@ impl Tracker {
                     / 3600.0
             })
             .fold(0.0, f64::max);
-        (worst >= 1e-9).then(|| turn_rad / worst)
+        (worst >= 1e-9).then_some(turn_rad / worst)
     }
 
     /// Set each finite share for the next gap, held to the inclusive range 0 to 1.
