@@ -2,6 +2,7 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveReport, SessionRecording } from "../../api";
+import { clock } from "../words";
 import {
   button,
   fresh,
@@ -138,6 +139,21 @@ describe("recording what the finder sees", () => {
     cleanup();
     await evening({ ...failed, folder: "2026-12-23T04-00-00Z" });
     expect(button("The recording has stopped")).toBeTruthy();
+  });
+
+  it("says when it will be full once it has seen how fast it fills", async () => {
+    const at = await evening({ frames: 600 });
+    await menu(/^Recording On since/);
+    expect(sheet().getByText(/It ends by itself when it is full\.$/)).toBeTruthy();
+    // Each time it asks, ten seconds have gone by and ten more have come.
+    at.answer["/api/session"] = () => {
+      const s = at.now.session as Recorded["session"] & { recording: SessionRecording; node: Body };
+      const recording = { ...s.recording, frames: s.recording.frames + 10 };
+      return (at.now.session = { ...s, time: s.time + 10, recording, node: { ...s.node, last_frame_age_s: 0 } });
+    };
+    const full = (at.now.session["recording"] as SessionRecording).since + 3600;
+    const about = `It ends by itself about ${clock(Math.ceil(full / 60) * 60)}.`.replace("\u00a0", " ");
+    await waitFor(() => expect(sheet().getByText((words) => words.endsWith(about))).toBeTruthy());
   });
 
   it("says so as well when the telescope's computer has started again and knows nothing of it", async () => {

@@ -93,6 +93,15 @@ describe("a recording", () => {
       "9:15",
     ],
     [
+      "it had a short one",
+      [
+        [0, 300, 1],
+        [312, 900, 1],
+      ],
+      [[0, 340]],
+      "9:13",
+    ],
+    [
       "it takes its time from then on",
       [
         [0, 300, 0.25],
@@ -118,10 +127,13 @@ describe("a recording", () => {
     expect(line).toMatch(new RegExp(`It ends by itself about ${at}\u00a0PM\\.$`));
   });
 
-  it("knows when it will be full also where the console's clock is set right in the middle", () => {
-    // Five hours slow for the first five minutes. A minute later there are 54 minutes and 12 seconds to go.
-    const f = watched([[0, 600, 1]], [[0, 360]], (s) => (s < 300 ? s : s + 5 * 3600));
-    expect(said(f).lines).toEqual(["On since 8:12\u00a0PM, 10% full. It ends by itself about 2:12\u00a0AM."]);
+  it.each([
+    ["five hours slow", 5 * 3600, "2:12\u00a0AM"],
+    ["two minutes fast", -120, "9:10\u00a0PM"],
+  ])("knows when it will be full also where the console's clock was %s, and is set right", (_, by, at) => {
+    // After five minutes. One more minute later there are 54 minutes to go.
+    const f = watched([[0, 600, 1]], [[0, 360]], (s) => (s < 300 ? s : s + by));
+    expect(said(f).lines).toEqual([`On since 8:12\u00a0PM, 10% full. It ends by itself about ${at}.`]);
   });
 
   it("begins anew with the next one", () => {
@@ -129,6 +141,15 @@ describe("a recording", () => {
     const next = facts({ folder: "2026-12-23T03-00-00Z", frames: 2 }, 601, { node: { last_frame_age_s: 0 } });
     expect(filled(before, next.session!, next.now)).toEqual({ of: "2026-12-23T03-00-00Z", at: [[2, SINCE + 601]] });
     expect(filled(before, ended("stopped").session!, SINCE + 601)).toBeNull();
+    // How fast the last one filled says nothing of it.
+    const [line] = said({ ...next, filling: before }).lines;
+    expect(line).toBe("On since 8:12\u00a0PM. It ends by itself when it is full.");
+  });
+
+  it("names no time where nothing is added to it", () => {
+    const at = [580, 590, 600].map((s): [number, number] => [600, SINCE + s]);
+    const [line] = said({ ...facts({}, 600), filling: { of: FOLDER, at } }).lines;
+    expect(line).toBe("On since 8:12\u00a0PM, 16% full. It ends by itself when it is full.");
   });
 
   it("says so when the finder camera has gone silent, and not when that would end", () => {
