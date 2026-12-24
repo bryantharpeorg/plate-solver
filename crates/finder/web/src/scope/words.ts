@@ -32,6 +32,16 @@ export const whole = (n: number) => String(Math.round(n)).replace("-", "−");
 /** A temperature: "−10 °C". */
 export const celsius = (deg: number) => `${whole(deg)} °C`;
 
+/** How long a photo is open, the way photographers write it: "1/2 s", "7.5 s". */
+export function shutter(seconds: number): string {
+  const part = Math.round(1 / seconds);
+  if (seconds < 0.9 && Math.abs(part * seconds - 1) < 0.002) return `1/${part} s`;
+  return `${Number(seconds.toFixed(seconds < 1 ? 3 : 2))} s`;
+}
+
+/** Numbers that keep their unit beside them, wherever the line breaks. */
+export const tied = (text: string) => text.replace(/(\d) (?=(?:s|min|h|°C)\b)/g, "$1\u00a0");
+
 /** A small distance in the sky, given in arcseconds: "8″", "10′", "2.6°". */
 export function apart(arcsec: number): string {
   const a = Math.abs(arcsec);
@@ -51,10 +61,38 @@ export function coordinate(text: string, limit: number): number | null {
   return size > limit ? null : minus ? -size : size;
 }
 
-/** A number as somebody types it, with a comma or a point, and with its unit or without: "12,5", "45 min", "−10". */
+/**
+ * A number as somebody types it, with a comma or a point, as a part of one, and with its unit or without: "12,5",
+ * "1/2", "45 min", "−10".
+ */
 export function figure(text: string): number | null {
-  const said = /^\s*([-\u2212]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(?:°|[a-z]*)/i.exec(text);
-  return said == null ? null : Number(`${said[1] === "" ? "" : "-"}${said[2]!.replace(",", ".")}`);
+  const said = /^\s*([-\u2212]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)(?:\s*\/\s*(\d+))?\s*(?:°|[a-z]*)/i.exec(text);
+  if (said == null) return null;
+  const size = Number(said[2]!.replace(",", ".")) / Number(said[3] ?? 1);
+  return !Number.isFinite(size) ? null : said[1] === "" ? size : -size;
+}
+
+/**
+ * An hour as somebody types it, mostly on a pad that has only digits and a point, and the next one like it to come:
+ * "1105", "11:05" and "11.05" are five past eleven, "150" is ten to two and "2" is two o'clock. Up to twelve that can be
+ * by day or by night, unless "am" or "pm" is said with it.
+ */
+export function hour(text: string, now: number): number | null {
+  const said = /^(\d{1,2}?)(?:[:.,](\d{0,2})|(\d\d))?(?:([ap])\.?m?\.?)?$/i.exec(text.replace(/\s/g, ""));
+  if (said == null) return null;
+  // In the middle of typing 11:05 it is 11:0 for a moment.
+  const [h, m, half] = [Number(said[1]), Number((said[2] ?? said[3] ?? "").padEnd(2, "0")), said[4]?.toLowerCase()];
+  const twelve = h >= 1 && h <= 12;
+  if (h > 24 || m > 59 || (half != null && !twelve)) return null;
+  const hours = !twelve ? [h % 24] : [h % 12, (h % 12) + 12].filter((at) => half == null || (half === "p") === at > 11);
+  const next = [0, 1].flatMap((days) =>
+    hours.map((at) => {
+      const day = new Date(now * 1000);
+      day.setDate(day.getDate() + days);
+      return day.setHours(at, m, 0, 0) / 1000;
+    }),
+  );
+  return Math.min(...next.filter((at) => at > now));
 }
 
 /** Whether it says which side of the line it is on, by a sign or a letter: "74 W" and "−74" do, "74" does not. */
@@ -128,7 +166,7 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
 ];
 
 /** At the start of a sentence: "This spot is done". */
-export const capital = (words: string) => (words === "" ? words : words[0]!.toUpperCase() + words.slice(1));
+export const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1);
 
 /** A sentence from the server, in this page's words, made to start with a capital and end with a full stop. */
 export function sentence(text: string): string {

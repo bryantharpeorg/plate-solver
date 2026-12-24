@@ -3,7 +3,8 @@
 // and what this page has seen of them go in, a line and a button come out.
 import type { ImagingFrame, ImagingView, Target } from "../api";
 import { course, takingWords } from "./darks";
-import { exactly, framed, itself, type Match, type Spot, type Way } from "./framing";
+import { SECONDS } from "./each";
+import { exactly, framed, itself, SPOT, type Match, type Spot, type Way } from "./framing";
 import {
   arrived,
   broken,
@@ -139,8 +140,10 @@ const shows = (frame: ImagingFrame): frame is ImagingFrame & { preview: string; 
 /** Nobody here has seen it taken, and all the same it is of where the telescope points now. */
 function here({ match, began }: Taken, f: Facts, at: Stand | null): boolean {
   const { motion, track } = f.session ?? {};
+  // Holding nothing it loses its stars by the minute, and the console no longer says when it was last sent somewhere.
+  if (motion == null) return false;
   // Since then it was sent somewhere, if only by a few minutes of arc, or pushed.
-  if (began < (motion?.since ?? 0) || (track?.push?.state === "following" && began < track.push.at)) return false;
+  if (began < motion.since || (track?.push?.state === "following" && began < track.push.at)) return false;
   return match != null && typeof match === "object"
     ? at != null && separation(match.ra_deg, match.dec_deg, at.ra, at.dec) < BESIDE_IT
     : f.now - began < YOUNG_S;
@@ -221,6 +224,8 @@ export const inFlight = (v: ImagingView | null): ImagingFrame | null => {
 
 /** A photo is being matched. */
 export const matching = (v: ImagingView | null) => v?.solve?.state === "solving";
+/** A photo can still be matched: the console does that only with its last one, whatever has become of that. */
+export const matchable = (v: ImagingView | null, { id }: Taken) => v?.frame?.id === id;
 
 /** From the end of its exposure it takes a photo so long to be here. */
 export const ARRIVES_S = 2.5;
@@ -317,8 +322,6 @@ export function beside(v: Facts, photo: Taken | null): number | null {
   return far != null && far > IN_IT ? far : null;
 }
 
-/** The lengths that a photo is given, in seconds. */
-const SECONDS = [0.5, 1, 2, 3, 5, 8, 10, 12.5, 15, 20, 25, 30, 45, 60];
 /** From this length on it is not for want of light that a photo shows no stars. */
 const LONG_S = 10;
 
@@ -344,8 +347,10 @@ function silent(v: Viewed): boolean {
   return frame?.state === "failed" && SINGLE.has(frame.purpose) && v.now - begun(frame) < NEWS_S;
 }
 
-/** Something else has the camera, and a photo would only be turned down. */
-export const taken = (v: Viewed) => silent(v) || busyWith(v) != null || running(v) != null || planning(v) != null;
+/** Something else has the camera, and for longer than one photo. */
+export const occupied = (v: Viewed) => busyWith(v) != null || running(v) != null || planning(v) != null;
+/** A photo would only be turned down. */
+export const taken = (v: Viewed) => silent(v) || occupied(v);
 
 /** What has the camera, if it is not this page. */
 function busyWith(v: Viewed): string | null {
@@ -375,12 +380,18 @@ function whereabouts(v: Viewed, facing: boolean): string {
 const LOOK: Act = { deed: "frame.look", label: "New photo" };
 const CHOOSE = { deed: "go.choose" as const };
 
-/** What the viewfinder says and offers. `busy`: what this page has under way. */
-export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null): View {
+/** `hint`: its line only says what can be done here, and makes way for any that says what comes. */
+export type AimView = View & { hint?: boolean };
+
+/**
+ * What the viewfinder says and offers. `busy`: what this page has under way. `brief`: the photograph that is picked begins
+ * at once where the telescope stands, and centres nothing.
+ */
+export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null, brief = false): AimView {
   const target = held(v);
   const track = v.session?.track;
   const spot = bare(target);
-  const name = short(target) || "this spot";
+  const name = short(target) || SPOT;
   const photo = photoOn(v, dragged);
   // A picture that was dragged there says nothing of where the telescope is now.
   const said = dragged?.sent != null && photo === dragged.photo ? null : photo;
@@ -439,13 +450,17 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null)
     return { title: `Finding ${name} again`, line: "Hands off the tube for a moment.", tone: "busy", more: [] };
   // With another one on its way, what was wrong with this one is no news.
   if (said?.match === "none" && !coming(v)) return starless(v, said, shoot);
-  if (spot) return { title: `On ${name}`, line: whereabouts(v, true), tone: "good", main: shoot, more: [LOOK] };
+  if (spot)
+    return { title: `On ${name}`, line: whereabouts(v, true), hint: true, tone: "good", main: shoot, more: [LOOK] };
 
-  const soon = coming(v) || (said != null && said.match == null);
+  const soon = coming(v) || (said != null && said.match == null && matchable(v.imaging, said));
   if (isFramed)
     return {
       title: `${name}, as you framed it`,
-      line: far != null ? `${apart(far)} off. A photograph puts that right.` : undefined,
+      line:
+        far != null
+          ? `${apart(far)} off. ${brief ? "You can drag it back." : "A photograph puts that right."}`
+          : undefined,
       tone: "good",
       main: shoot,
       more: [LOOK, { deed: "frame.middle", label: "Middle again" }],
@@ -455,6 +470,7 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null)
     return {
       title,
       line: soon ? "In a moment you can drag the picture." : "Take a new photo to frame it.",
+      hint: true,
       tone: "good",
       main: shoot,
       more: soon ? [] : [LOOK],
@@ -465,8 +481,9 @@ export function aimView(v: Viewed, dragged: Dragged | null, busy: string | null)
       said.match === "untold"
         ? "This photo couldn't be matched, so it can't be dragged."
         : far != null
-          ? `${apart(far)} off the middle. A photograph centres it.`
+          ? `${apart(far)} off the middle. ${brief ? "You can drag it there." : "A photograph centres it."}`
           : "Drag the picture to frame it.",
+    hint: far == null,
     tone: "good",
     main: shoot,
     more: [LOOK],
@@ -524,7 +541,7 @@ function adrift(v: Viewed, target: Target | null | undefined, name: string): Vie
     main:
       why === "too_low" || why === "sun_up"
         ? { ...CHOOSE, label: "Choose a target" }
-        : { deed: "move.again", label: `Go to ${name || "this spot"}` },
+        : { deed: "move.again", label: `Go to ${name || SPOT}` },
     more: [],
   };
 }
@@ -571,10 +588,12 @@ export function spotOf(v: Viewed): Spot | null {
   return (track?.target?.id === "here" ? track.here : null) ?? pointing ?? null;
 }
 
-/** The picture goes with a finger: the telescope turns with the sky, and where this photo points is known. */
+/**
+ * The picture goes with a finger: the telescope turns with the sky, and where this photo points is known. `busy`: not once
+ * something has been asked for, a photograph above all. That begins as soon as the camera is free, framed as it is.
+ */
 export function drags(v: Viewed, photo: Taken | null, busy: string | null): photo is Taken & { match: Match } {
   const { track } = v.session ?? {};
-  const free = busy == null || !busy.startsWith("frame.");
   const steady = track?.wanted === true && track.state === "tracking" && track.push?.state !== "moving" && !moving(v);
-  return free && steady && photo?.match != null && typeof photo.match === "object";
+  return busy == null && steady && photo?.match != null && typeof photo.match === "object";
 }

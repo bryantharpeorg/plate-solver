@@ -667,6 +667,25 @@ figure {
   color: var(--warn);
   font-weight: var(--name);
 }
+/* What stands in for the line lies on it, and it can't be seen. */
+.say .in {
+  display: grid;
+}
+.say .in > p {
+  grid-area: 1 / 1;
+}
+.say .in > :first-child {
+  visibility: hidden;
+}
+/* A finger finds the words from above, where there is nothing else to press. */
+.say .exact {
+  position: relative;
+}
+.say .exact::after {
+  content: "";
+  position: absolute;
+  inset: -18px -12px -6px;
+}
 [data-tone="busy"] h1::after {
   content: "";
   display: inline-block;
@@ -819,6 +838,21 @@ figure {
   opacity: 0.5;
   transition: opacity 0.2s 0.3s;
 }
+/* The hour in it is being typed. */
+.lengths label {
+  display: grid;
+  align-content: center;
+  flex: 1 1 auto;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--note);
+  line-height: 18px;
+  white-space: nowrap;
+  font-weight: var(--name);
+  text-align: center;
+  background: var(--pick);
+  color: var(--pick-ink);
+}
 .choice small {
   display: block;
   font-size: var(--note);
@@ -852,6 +886,10 @@ figure {
   gap: 8px;
   min-height: 40px;
   border-bottom: 1px solid var(--rule);
+}
+/* Before the first photo there is a line over them, and Stop under them is taller than any other button. */
+:where([data-sheet="rows"]) .gear:where(:not(.night)) li {
+  min-height: 38px;
 }
 /* One that is only read: its mark, what it is, and at the right edge how that is. */
 .gear li:has(> b) {
@@ -1571,10 +1609,17 @@ figure {
     appear 0.16s ease-out,
     still 0.4s;
 }
-/* What the window shows belongs to what lies over it, and the page's own words would run into those. */
+/* What the window shows belongs to what lies over it, so nothing dark lies on that. A shadow parts the two instead. */
 .veil[data-clear] {
   background: none;
 }
+[data-clear] .over {
+  padding-top: 12px;
+  box-shadow:
+    0 -1px 0 var(--cut),
+    0 -6px 28px rgba(0, 0, 0, 0.2);
+}
+/* Where the page behind it is only there for that, its own words would run into those over it. */
 .app[data-mute] .sheet > * {
   visibility: hidden;
 }
@@ -1764,6 +1809,21 @@ figure {
 .settings .choice button {
   min-height: 38px;
 }
+/* Said in words, because nothing can be changed about it just now. */
+.settings > div > b {
+  font-weight: var(--bold);
+}
+/* There is room for what is to be said of them before it is: nothing moves away from under a finger. */
+.over .note {
+  min-height: calc(2 * var(--body-lh) + 4px);
+  padding-top: 4px;
+}
+.note p {
+  margin: 0;
+}
+.note + .buttons {
+  margin-top: 10px;
+}
 .step {
   display: flex;
   align-items: center;
@@ -1788,20 +1848,44 @@ figure {
   font-weight: var(--bold);
 }
 /* The number can be typed, and a line under it says so. */
-.step .exact {
-  width: 80px;
+.exact {
   font-size: inherit;
   text-decoration: underline dotted var(--ink-2);
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
 }
-.step input.exact {
-  background: var(--pick);
+.step .exact {
+  width: 80px;
+  font-size: inherit;
+}
+/* As high as a finger needs, though it does not look it. */
+input.exact {
+  background: var(--pick) padding-box;
   color: var(--pick-ink);
-  height: 38px;
+  height: 44px;
+  border: 3px solid transparent;
   border-radius: 8px;
   outline: 0;
   text-decoration: none;
+}
+.choice input.exact {
+  flex: 1 1 auto;
+  width: 80px;
+  font-weight: var(--name);
+  text-align: center;
+}
+/*
+ * All of the button is its own, so it can be low, and it is as wide as that and makes it no wider. With smaller letters
+ * than these an iPhone would move the page up to it.
+ */
+.lengths input.exact {
+  width: 0;
+  min-width: 100%;
+  height: 24px;
+  border: 0;
+  padding: 0;
+  font-size: 17px;
+  background: none;
 }
 .over p.refused {
   color: var(--warn);
@@ -2099,6 +2183,10 @@ figure {
   .lengths small {
     font-size: 11.5px;
   }
+  .lengths label {
+    padding: 0 4px;
+    font-size: 12px;
+  }
   .quiet {
     padding: 0 10px;
     font-size: 14.5px;
@@ -2112,8 +2200,14 @@ figure {
   .tune {
     padding-left: 8px;
   }
-  .tune .step button {
+  .settings > div {
+    gap: 8px;
+  }
+  :is(.tune, .settings) .step button {
     width: 44px;
+  }
+  .settings .choice {
+    min-width: 168px;
   }
   :root {
     --window: clamp(150px, calc(100dvh - 446px), 46dvh);
@@ -2263,6 +2357,10 @@ figure {
   }
   .lengths button {
     min-height: 44px;
+  }
+  .lengths label {
+    padding: 0 4px;
+    font-size: 12.5px;
   }
   .answers button {
     min-height: 58px;

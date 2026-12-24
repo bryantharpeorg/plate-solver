@@ -3,6 +3,7 @@ import type { GoToProgress, ImagingRun, PlanView } from "../api";
 import {
   after,
   alignView,
+  cutNews,
   cutOff,
   drawn,
   finderFocusView,
@@ -147,8 +148,11 @@ describe("what the camera sees", () => {
         change(f);
       });
     expect(stageNow(sent())).toBe("aim");
-    // Not while it is still on its way, nor for a bare spot that it holds for a steady star to focus on.
+    // Not while it is still on its way, nor where it was only told to go on following as the photograph ended, nor for a
+    // bare spot that it holds for a steady star to focus on.
     expect(justEnded(sent((f) => (f.session!.track!.state = "armed")))).toBe(true);
+    const kept = sent((f) => (f.session!.motion!.since = f.imaging!.run!.ended!.at + 2));
+    expect(stageNow(kept)).toBe("shoot");
     expect(stageNow(sent((f) => (f.session!.track!.target!.id = "here")))).toBe("shoot");
     // A photograph that a power cut has ended is the news until then too.
     const cut = (since?: number) =>
@@ -158,6 +162,10 @@ describe("what the camera sees", () => {
         f.session!.motion = since != null ? { by: "page", tool: "goto", since: f.now - since } : undefined;
       });
     expect([stageNow(cut()), stageNow(cut(60))]).toEqual(["shoot", "aim"]);
+    // Whoever has chosen something else has read about it.
+    const other = cut();
+    other.session!.target = { ...other.session!.target!, id: "NGC 1432", messier: "M45" };
+    expect([cutNews(cut()), cutNews(other), stageNow(other)]).toEqual(["M42", null, "aim"]);
   });
 });
 
@@ -963,7 +971,7 @@ describe("photographing", () => {
       x.session!.target = nights.going.session.target as unknown as NonNullable<Facts["session"]>["target"];
       delete x.session!.goto_refusal;
     });
-    expect(say(shootView(f))).toEqual(["Photograph M42", "Focus first"]);
+    expect(stageNow(f)).toBe("focus");
     expect(after(f).deed).toBe("focus.start");
   });
 });

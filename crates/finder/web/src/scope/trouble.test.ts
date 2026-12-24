@@ -225,9 +225,20 @@ describe("a list that was left on", () => {
     const f = facts("swung", list("waiting", 1798000000));
     expect(leftOn(f)).toMatchObject({ at: 1798000000 });
     expect(leftOn(f)!.words).toMatch(/^The list starts at \d+:\d\d/);
-    expect(leftOn(facts("swung", list("running")))).toEqual({ at: null, words: "Tonight's list is still on" });
+    expect(leftOn(facts("swung", list("running")))!.words).toBe("Tonight's list is still on");
     expect(leftOn(facts("swung", list("resting")))).toBeNull();
     expect(leftOn(facts("swung"))).toBeNull();
+    // One target by itself goes by its name, however it is framed.
+    const one = (state: string, at?: number) =>
+      leftOn(
+        facts("swung", (g) => {
+          list(state, at)(g);
+          g.alone = { ...g.plan!, items: [{ name: "M42 6.2' W" }] } as never;
+          g.plan = null;
+        }),
+      );
+    expect(one("waiting", 1798000000)!.words).toMatch(/^M42 starts at \d+:\d\d/);
+    expect(one("running")!.words).toBe("M42 is still on");
     // With the camera in, that is the night itself.
     expect(leftOn(facts("focused", list("waiting", 1798000000)))).toBeNull();
   });

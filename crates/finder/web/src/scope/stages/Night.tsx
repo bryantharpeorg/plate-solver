@@ -154,7 +154,8 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (
       <>
-        {ui.several != null && places(list) <= MOST_PANELS && <Telling items={items} />}
+        {/* It is told anew once the photograph is over that the console takes no list for. */}
+        {ui.several != null && places(list) <= MOST_PANELS && <Telling key={n.alone?.state} items={items} />}
         <div className="list">
           {shown.map((t, i) => (
             <Slot

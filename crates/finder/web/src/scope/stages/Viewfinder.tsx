@@ -4,14 +4,14 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "
 import { act, glance, guarded, photograph, photographSpot } from "../actions";
 import { drop, match, onShow } from "../aiming";
 import { watchLive, type Night } from "../console";
-import { exactly, framed, onPhoto, onScreen, type Way } from "../framing";
-import { held, step, stirring, type Act } from "../guide";
+import { exactly, framed, onPhoto, onScreen, SPOT, type Way } from "../framing";
+import { held, short, step, stirring, type Act } from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { Photo, whole, type Place } from "../look/Photo";
 import { Framed, frameOn, Portrait } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
-import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
+import { asked, atOnce, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { across } from "../parts/scale";
 import { getPlace, usePlace, visit } from "../place";
 import type { Choice } from "../plan";
@@ -23,6 +23,7 @@ import {
   coming,
   drags,
   loose,
+  matchable,
   matching,
   photoOn,
   spotOf,
@@ -36,21 +37,22 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
   const { dragged } = ui;
   const target = held(n);
   const photo = photoOn(n, dragged);
-  const view = aimView(n, dragged, busy);
   const choice = bare(target) ? spotChoice(n) : choiceOf(n, target);
   // Without motors nothing is photographed, for however long.
   const byHand = step(n, "first_solve")?.note === "Push-to only";
   const { options, picked } = choice != null && !byHand ? lasting(n, ui, choice) : { options: [], picked: undefined };
   const until = options.at(-1)?.ends;
-  const chosen = n.session?.target;
+  // It is of what is on show. Somebody elsewhere may have chosen something else since, and nobody here knows of it yet.
+  const of = target != null ? exactly(target) : null;
+  const view = aimView(n, dragged, busy, atOnce(n, picked, of));
   const press = (a: Act) => {
     // What was picked above the button is how long.
-    if (picked == null || (a.deed !== "run.start" && a.deed !== "frame.spot")) return void act(a.deed);
+    if (picked == null || !shoots(a)) return void act(a.deed);
     const shot = asked(picked, ui);
-    // What it follows is not always what was chosen last.
-    const other = target != null && target.id !== chosen?.id ? exactly(target) : null;
-    guarded(a.label, () => void (a.deed === "run.start" ? photograph(other, shot) : photographSpot(shot)));
+    guarded(a.label, () => void (a.deed === "run.start" ? photograph(of, shot) : photographSpot(shot)));
   };
+  // What comes when it is done. A hint makes way for that, and anything else that is said comes first.
+  const then = view.tone === "good" && shoots(view.main) ? comes(n, ui, picked, short(target) || SPOT) : undefined;
   const chart = bare(target) || choice == null ? null : choice;
   const frame = frameOf(n);
   const beside = target != null ? framed(exactly(target)) : null;
@@ -61,6 +63,14 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
     bare: true,
     loud: stirring(n),
     view: { ...view, more: [] },
+    line:
+      then == null ? undefined : view.hint || view.line == null ? (
+        then
+      ) : (
+        <>
+          {view.line} {then}
+        </>
+      ),
     onMain: view.main != null ? () => press(view.main!) : undefined,
     aside:
       view.more.length > 0
@@ -108,6 +118,9 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
   };
 }
 
+/** It begins a photograph. */
+const shoots = (a: Act | undefined) => a?.deed === "run.start" || a?.deed === "frame.spot";
+
 /** A place that has no name, as the night has it: until when it is up. */
 function spotChoice(n: Night): Choice | null {
   const at = spotOf(n);
@@ -152,7 +165,10 @@ function Rest({
 
 /** So far a finger has to go before it means to move the picture. */
 const MEANT = 12;
-/** A photo that somebody else has taken is matched here once they have had so long to do it. */
+/**
+ * A photo that somebody else has taken is matched here once they have had so long to do it. If that comes to nothing it is
+ * asked for again after as long.
+ */
 const THEIRS_MS = 2000;
 
 interface Pull {
@@ -198,11 +214,12 @@ function Through({
   const nameless = bare(held(n));
   useEffect(() => (nameless ? watchLive() : undefined), [nameless]);
 
-  const unmatched = photo?.match === null && n.aiming == null && !matching(n.imaging) ? photo.id : null;
+  const idle = n.aiming == null && n.imaging?.state === "ready" && !matching(n.imaging);
+  const unmatched = idle && photo?.match === null && matchable(n.imaging, photo) ? photo.id : null;
   useEffect(() => {
     if (unmatched == null) return;
-    const timer = setTimeout(() => match(unmatched).catch(() => {}), THEIRS_MS);
-    return () => clearTimeout(timer);
+    const timer = setInterval(() => match(unmatched).catch(() => {}), THEIRS_MS);
+    return () => clearInterval(timer);
   }, [unmatched]);
 
   const [had, setHad] = useState(false);

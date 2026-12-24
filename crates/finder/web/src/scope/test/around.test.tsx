@@ -127,7 +127,10 @@ describe("before a photograph", () => {
     expect(headline()).toBe("On M42");
     expect(screen.getByRole("button", { pressed: true }).textContent).toMatch(/^2 h/);
     await tap("Photograph M42");
-    expect(at.told).toEqual(['POST /api/imaging/run {"duration_s":7200,"keep_subs":true}']);
+    expect(at.told).toEqual([
+      'PUT /api/session {"target":"M42"}',
+      'POST /api/imaging/run {"duration_s":7200,"keep_subs":true}',
+    ]);
   });
 
   it("keeps the length that was picked before going there first", async () => {
@@ -135,11 +138,11 @@ describe("before a photograph", () => {
     await tap("Choose");
     await press(row(/^Orion Nebula/));
     await tap("Choose M42");
-    await press(row(/^30 min/));
+    await press(row(/^1 h/));
     await tap("Go there first");
     await waitFor(() => expect(headline()).toBe("On M42"));
     await tap("Photograph M42");
-    expect(at.told.at(-1)).toBe('POST /api/imaging/run {"duration_s":1800,"keep_subs":true}');
+    expect(at.told.at(-1)).toBe('POST /api/imaging/run {"duration_s":3600,"keep_subs":true}');
   });
 
   it("says that the camera is not cooled while that can still be put right", async () => {

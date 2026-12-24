@@ -1,7 +1,8 @@
 // Choosing: what is up, how long there is for it, and what can be found by name.
 import { describe, expect, it } from "vitest";
-import { chooseView, isUp, lengths, lookUp, suggest, targetView, when, type Choice } from "./plan";
+import { chooseView, isUp, lengths, lookUp, spoken, suggest, targetView, when, type Choice } from "./plan";
 import { SIGHTS } from "./sky/sights";
+import { clock } from "./words";
 
 const NOW = 1_797_996_000;
 const HOUR = 3600;
@@ -52,19 +53,35 @@ describe("how long", () => {
   const labels = (t: Choice) => lengths(t, NOW, NOW + 9 * HOUR).map((o) => o.label);
 
   it("offers the usual lengths that fit, and as long as it is up", () => {
-    expect(labels(target())).toEqual(["30 min", "1 h", "2 h", "Until it's low"]);
-    expect(labels(target({ until: null }))).toEqual(["30 min", "1 h", "2 h", "All night"]);
-    expect(labels(target({ until: NOW + 80 * 60 }))).toEqual(["30 min", "1 h", "Until it's low"]);
+    expect(labels(target())).toEqual(["5 min", "1 h", "2 h", "Until it's low"]);
+    expect(labels(target({ until: null }))).toEqual(["5 min", "1 h", "2 h", "All night"]);
+    expect(labels(target({ until: NOW + 80 * 60 }))).toEqual(["5 min", "1 h", "Until it's low"]);
     expect(labels(target({ from: NOW + HOUR }))).toEqual([]);
   });
 
   it("starts from the length used last, else the longest usual one", () => {
     const all = lengths(target(), NOW, NOW + 9 * HOUR);
     expect(suggest(all, undefined)?.label).toBe("2 h");
-    expect(suggest(all, 1800)?.label).toBe("30 min");
+    expect(suggest(all, 300)?.label).toBe("5 min");
     expect(suggest(all, null)?.label).toBe("Until it's low");
     // Two hours no longer fit.
     expect(suggest(lengths(target({ until: NOW + 80 * 60 }), NOW, NOW), 7200)?.label).toBe("1 h");
+  });
+
+  it("goes on until an hour that somebody typed, or until it is low where that is sooner", () => {
+    const last = (typed: number | null, t = target()) => lengths(t, NOW, NOW + 9 * HOUR, typed).at(-1)!;
+    expect(last(NOW + 2 * HOUR)).toMatchObject({ seconds: null, label: "Until", ends: NOW + 2 * HOUR });
+    expect(last(NOW + 8 * HOUR)).toMatchObject({ label: "Until it's low", ends: NOW + 7 * HOUR });
+    expect(last(NOW + 10 * HOUR, target({ until: null }))).toMatchObject({ label: "All night", ends: NOW + 9 * HOUR });
+    // It has gone by meanwhile.
+    expect(last(NOW - 60)).toMatchObject({ label: "Until it's low", ends: NOW + 7 * HOUR });
+  });
+
+  it("is said in the middle of a sentence too", () => {
+    const said = lengths(target(), NOW, NOW + 9 * HOUR).map(spoken);
+    expect(said).toEqual(["5 min", "1 h", "2 h", "until it's low"]);
+    const typed = lengths(target(), NOW, NOW + 9 * HOUR, NOW + 2 * HOUR).at(-1)!;
+    expect(spoken(typed)).toBe(`until ${clock(NOW + 2 * HOUR)}`);
   });
 });
 

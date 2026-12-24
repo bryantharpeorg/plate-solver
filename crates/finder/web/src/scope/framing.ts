@@ -120,8 +120,10 @@ export interface Framed {
 /** A place beside a target, and the same as the name of a folder has it, where every mark is a gap: "M42 6 2  W 2". */
 const [BESIDE, GAPS] = [/^(.+?)((?: [\d.]+' [EWNS]){1,2})$/, /^(\D*\d.*?)((?: \d+(?: \d)? {2}[EWNS]){1,2})$/];
 const PART = /(\d+(?:[. ]\d+)?)(?:'| ) ([EWNS])/g;
-/** A bare spot, written out in either way, or held wherever the telescope was let go. */
-const BARE = /^(\d\dh\d\dm\d\d[. ]\ds +[+-]?\d\dd\d\dm\d\ds|here)$/;
+/** What a place is called that has no name of its own. */
+export const SPOT = "this spot";
+/** A bare spot: written out in either way, held wherever the telescope was let go, or no more than a spot. */
+const BARE = /^(\d\dh\d\dm\d\d[. ]\ds +[+-]?\d\dd\d\dm\d\ds|here|this spot)$/;
 
 /**
  * Which target a place belongs to, and how far off it is, from its name alone. None for a target itself. A mosaic's
@@ -143,7 +145,7 @@ export const itself = (name: string): string => framed(name)?.of ?? name;
 /** What to call it to somebody who looks at it: a target that was framed by its own name, and a bare spot by none. */
 export function plainly(name: string): string {
   const at = framed(name);
-  return at == null ? name : (at.of ?? "this spot");
+  return at == null ? name : (at.of ?? SPOT);
 }
 
 /** The name that the console has for a target, and takes for one: with how far beside it that is, where it is framed. */

@@ -48,7 +48,7 @@ export function serve(first: Recorded) {
     now: first,
     told: [] as string[],
     refuse: [] as [string, number, string][],
-    /** What it answers to an order, or to a question, where that is not the night itself. A response is given as it is. */
+    /** What it answers to an order, or to a question, where that is not the night itself, and in its own time. A response is given as it is. */
     answer: {} as Record<string, () => unknown>,
     /** Out of reach: refused at once, or never answered. */
     down: false as boolean | "silent",
@@ -68,7 +68,7 @@ export function serve(first: Recorded) {
         return body({ error }, status);
       }
     }
-    const own = at.answer[method === "GET" ? path : `${method} ${path}`]?.();
+    const own = await at.answer[method === "GET" ? path : `${method} ${path}`]?.();
     if (own != null) return own instanceof Response ? own : body(own);
     if (path === "/api/setup" || path.startsWith("/api/setup/")) return body({ setup: at.now.setup });
     if (path === "/api/status") return body(at.now.status);
@@ -133,6 +133,11 @@ export async function passes(at: { now: Recorded }, seconds: number, change?: (n
   await waitFor(() => expect(getNight().now).toBe(at.now.session.time));
   // The other answers come in at about the same time.
   await later(20);
+}
+/** Have it stay on its target after its hour. What it begins with goes by the clock of wherever a test runs. */
+export async function staying() {
+  const away = screen.queryByRole("button", { name: /^puts itself away/ });
+  if (away != null) await press(away);
 }
 /** Let that many milliseconds go by. */
 export const later = (ms: number) => act(async () => void (await new Promise((then) => setTimeout(then, ms))));

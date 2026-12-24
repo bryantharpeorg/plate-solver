@@ -12,7 +12,7 @@ import { Icon } from "../look/icons";
 import { Framed, frameOn, Portrait, Thumb } from "../parts/Chart";
 import { yours } from "../parts/Closer";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
-import { asked, EachPhoto, lasting, Lengths } from "../parts/Lengths";
+import { asked, comes, EachPhoto, lasting, Lengths } from "../parts/Lengths";
 import { panels } from "../mosaic";
 import { lay, type Place, visit } from "../place";
 import { chooseView, handle, isUp, lookUp, outOf, targetView, when, type Choice, type Listing } from "../plan";
@@ -476,6 +476,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
     turn: "you",
     sheet: options.length > 0 && mosaic != null ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
+    line: comes(n, ui, picked, t.id),
     onMain: () => {
       if (picked == null && listing != null && !t.out) {
         if (listing !== "on") relist([...list, { id: t.id }]);

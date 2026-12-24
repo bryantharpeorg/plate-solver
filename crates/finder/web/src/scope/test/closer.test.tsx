@@ -29,7 +29,8 @@ const onToM45 = (state: "slewing" | "stacking") =>
   night("runStacking", (n) => {
     n.session.time = T + 60;
     const run = n.imaging["run"] as Body;
-    Object.assign(run, { id: M45, by: "plan", state, target: { ...(run["target"] as Body), id: "M45", name: "M45" } });
+    const target = { ...(run["target"] as Body), id: "M45", name: "M45" };
+    Object.assign(run, { id: M45, by: "plan", state, started_at: T + 1, target });
     if (state === "slewing") {
       delete run["folder"];
       n.imaging["stack"] = ended(100).imaging["stack"] as Body;
@@ -254,7 +255,7 @@ describe("the photograph up close", () => {
     set.session["target"] = { ...(set.session["target"] as Body), id: "M45", messier: "M45" };
     set.session["goto_refusal"] = "M45 is below 20°.";
     await next(set);
-    await waitFor(() => expect(headline()).toBe("Can't reach M45 right now"));
+    await waitFor(() => expect(headline()).toBe("On M42"));
     expect(words()).toBe("Orion Nebula, M42. 100 photos, 25 min of light.");
     const on = onToM45("slewing");
     Object.assign(on.imaging["run"] as Body, { state: "paused_by_tracker" });
@@ -881,7 +882,10 @@ describe("what a list is done with", () => {
   });
 
   it("opens the last one as well, as soon as it is over", async () => {
-    const plan = { ...list(item("M42", { saved_runs: [M42] })), current: null };
+    const plan = {
+      ...list(item("M1", { failures: 1, done: true }), item("M42", { saved_runs: [M42] })),
+      current: null,
+    };
     await open(ended(12), { plan });
     await waitFor(() => expect(row(/^M42/)).toBeTruthy());
     await press(row(/^M42/)!);

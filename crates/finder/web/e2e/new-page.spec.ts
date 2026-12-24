@@ -135,7 +135,7 @@ test("a line above the sheet takes no button away", async ({ page }) => {
     ["low", "noKind", ""],
     ["any", "focused", "#choose/M42"],
     ["tall", "nextNight", "#start"],
-    ["rows", "runSlewing", ""],
+    ["pair", "runSlewing", ""],
     ["pair", "runStacking", "", two],
     ["more", "runStacking", "#choose/M42"],
     ["more", "there", ""],

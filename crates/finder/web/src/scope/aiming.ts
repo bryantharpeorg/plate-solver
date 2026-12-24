@@ -8,13 +8,25 @@ import {
   postImagingFrame,
   postImagingSolve,
   postTrack,
+  putImagingSettings,
   type ImagingView,
   type ObservingSession,
 } from "../api";
 import { asSet, change, getNight, setNight, type Night } from "./console";
 import { exactly } from "./framing";
 import { broken, held, moving } from "./guide";
-import { ARRIVES_S, beside, dueAt, givenUpAt, inFlight, LATE_S, matching, taken, type Aiming } from "./viewfinder";
+import {
+  ARRIVES_S,
+  beside,
+  dueAt,
+  givenUpAt,
+  inFlight,
+  LATE_S,
+  matching,
+  occupied,
+  taken,
+  type Aiming,
+} from "./viewfinder";
 import { span } from "./words";
 
 /** Gives the mount its orders one after another, and none once Stop has been pressed. */
@@ -92,8 +104,11 @@ const MOVE_S = 300;
 const CALM_S = 10;
 /** So many more photos may try to tell it. */
 const TRIES = 3;
-/** It takes hold of a place with a little swing, and a photo begun in that moment has lines in it for stars. */
-const SWING_S = 1;
+/**
+ * It takes hold of a place with a little swing. That comes a second after it has got there and is over after some more,
+ * and a photo that is begun before then has lines in it for stars.
+ */
+const SWING_S = 4;
 
 /** The telescope has come to rest on what was chosen, and follows it. */
 export const there = (n: Night) => {
@@ -121,7 +136,8 @@ interface Look {
  */
 export function look(what: Look): Promise<void> {
   const mine = (looks += 1);
-  const over = () => mine !== looks;
+  // Somebody elsewhere may begin a photograph meanwhile. To let go of the target would end that.
+  const over = () => mine !== looks || occupied(getNight());
   const { exposure_ms = 0 } = getNight().imaging?.settings ?? {};
   const due = what.wait != null ? getNight().now + what.wait + exposure_ms / 1000 + ARRIVES_S : null;
   setNight({ aiming: { step: "stand", bring: false, due, first: null, far: null } });
@@ -130,7 +146,7 @@ export function look(what: Look): Promise<void> {
       .catch(refused)
       .finally(() => {
         begun();
-        if (!over()) setNight({ aiming: null });
+        if (mine === looks) setNight({ aiming: null });
       });
   });
 }
@@ -199,8 +215,14 @@ async function go({ orders, moved = false, wait = 0 }: Look, over: () => boolean
   }
 }
 
-/** The answer to an order for a photo while there is one on its way that this page had not heard of. */
-const ONE_ON = /already in progress/;
+/** What the console says to any order for the camera while there is a photo on its way, also one this page had not heard of. */
+export const SHOT = /an exposure is (already )?in progress/i;
+
+/** Before the first photo since the console was switched on: how the photos of the last photograph were taken. */
+export async function sendAhead() {
+  const ahead = getNight().imaging?.ahead;
+  if (ahead != null) await change(() => putImagingSettings(ahead), imaging);
+}
 
 /** One photo. One that somebody else has just begun will do as well. Null when it came to nothing. */
 async function take(over: () => boolean, say: (part: Partial<Aiming>) => void, begun: () => void) {
@@ -217,11 +239,12 @@ async function take(over: () => boolean, say: (part: Partial<Aiming>) => void, b
       continue;
     }
     try {
+      await sendAhead();
       const { frame } = await change(postImagingFrame, imaging);
       if (frame == null) return null;
       id = frame.id;
     } catch (error) {
-      if (late || tries === TRIES || !(error instanceof ApiError) || !ONE_ON.test(error.message)) throw error;
+      if (late || tries === TRIES || !(error instanceof ApiError) || !SHOT.test(error.message)) throw error;
       await nap(400);
     }
   }

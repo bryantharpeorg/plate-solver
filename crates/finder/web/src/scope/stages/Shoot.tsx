@@ -2,7 +2,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ImagingRun, PlanView } from "../../api";
 import { brighten, guarded, photograph } from "../actions";
+import { savedBefore } from "../alone";
 import type { Night } from "../console";
+import { asTaken } from "../darks";
 import { exactly, itself } from "../framing";
 import { warm } from "../gear";
 import {
@@ -40,7 +42,7 @@ import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
 import { stackUrl, useShots } from "../parts/shots";
 import { followed, gridOf, type Panel } from "../mosaic";
-import type { Choice } from "../plan";
+import { spoken, type Choice } from "../plan";
 import { mosaicId, tonightsRows } from "../several";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
@@ -73,6 +75,9 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   // The way there looks the same whether it was asked for by an eye or a camera.
   if (run?.state === "slewing" && moving(n))
     return withPanels(n, ui, { ...moveSlots(n), view, sheet: leadRoom(view), work: <Lead n={n} /> });
+  // It puts itself away, and that is something to see from outside.
+  if (n.alone?.state === "resting" && moving(n))
+    return { ...moveSlots(n), view, sheet: "low", turn: "scope", work: undefined };
   // A night plan's own moves are to its next target, or away to rest: neither is the target of the last one.
   const plan = planning(n);
   if (plan != null && running(n) == null)
@@ -90,10 +95,12 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   const frame = frameOf(n);
   const shot = run != null && mine ? lastPhoto(n)?.preview : undefined;
   const floor = (box: Box) => (hill != null ? hill.edge(box.w / 2, box) : 0);
-  // Before it starts, the button says for how long. What it asks for is then just that.
+  // Of the one that a power cut has ended nobody knows any more for how long it was to be. So the button says for how
+  // long the next one is.
   const length = !mine && view.main?.deed === "run.start" && sight != null ? lasting(n, ui, sight).picked : undefined;
-  if (length != null) view.main!.label += `, ${length.label[0]!.toLowerCase()}${length.label.slice(1)}`;
-  const until = length?.ends ?? (run != null && run.state !== "ended" ? n.now + run.settings.duration_s : undefined);
+  if (length != null) view.main!.label += `, ${spoken(length)}`;
+  const asFar = () => (running(n) != null ? (progress(n, run!).endsAt ?? n.now + run!.settings.duration_s) : undefined);
+  const until = length?.ends ?? asFar();
   const ready = running(n) != null && view.quiet === true;
   const waiting: Waiting = {
     scene: shot != null ? "frame" : sight != null ? `frame ${sight.id}` : "finder",
@@ -116,7 +123,9 @@ export function shootSlots(n: Night, ui: Ui): Slots {
         <LiveSince n={n} />
       ),
   };
-  if (run != null && mine && (stackUrl(n) != null ? STARTED.has(run.state) : run.state === "stacking"))
+  // Between two of its photographs the picture so far stays.
+  const begun = run != null && (STARTED.has(run.state) || run.alone === "between");
+  if (run != null && mine && (stackUrl(n) != null ? begun : run.state === "stacking"))
     return withPanels(n, ui, growing(n, waiting));
   return withPanels(n, ui, {
     scene: waiting.scene,
@@ -176,7 +185,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   if (mosaic != null && sight == null) meet(mosaic.name);
   if (at == null || mosaic == null || sight == null) return slots;
   const all = followed(at.plan, at.mosaic);
-  const exposure = (n.imaging?.settings?.exposure_ms ?? Infinity) / 1000;
+  const exposure = (asTaken(n.imaging!).settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
   const photo = stackUrl(n) ?? lastPhoto(n)?.preview;
@@ -366,14 +375,19 @@ function growing(n: Night, waiting: Waiting): Slots {
   const p = progress(n, run);
   const over = run.state === "ended";
   const from = run.stacking_since ?? run.started_at;
-  const to = over ? run.ended!.at : Math.max(n.now + 60, p.endsAt ?? n.now + 60);
+  // A plain stack without an end is as long as it has been so far.
+  const endless = run.bare != null && !over && p.endsAt == null;
+  const to = over ? run.ended!.at : endless ? n.now : Math.max(n.now + 60, p.endsAt ?? n.now + 60);
   const url = stackUrl(n);
   const plan = planOver(n) ?? (run.by === "plan" ? planning(n) : null);
   const several = plan != null && plan.items.length > 1;
   const live = run.state === "stacking";
   const name = named(runName(n, run));
+  // What there is to say of a plain stack that has no end, or gets nowhere, is all there is room for. So it is with a
+  // second picture.
+  const own = (run.bare != null && (p.left == null || view.tone === "warn")) || savedBefore(n) != null;
   // In the last seconds a change of light could come too late, and begin a new stack.
-  const brighter = url != null && !over && (p.left == null || p.left > 5);
+  const brighter = url != null && !over && run.alone !== "between" && (p.left == null || p.left > 5);
   return {
     scene: url != null ? "photo" : waiting.scene,
     sheet: plan == null ? (over && view.more.length > 1 ? "rows" : "low") : roomFor(plan, over && view.more.length > 0),
@@ -382,7 +396,7 @@ function growing(n: Night, waiting: Waiting): Slots {
     view: live
       ? {
           ...view,
-          line: [view.line, facts(n, run)].filter(Boolean).join(" "),
+          line: own ? view.line : [view.line, facts(n, run)].filter(Boolean).join(" "),
           more: slipped(n, run) ? [...view.more, { deed: "focus.start", label: "Focus again" }] : view.more,
         }
       : view,
@@ -390,7 +404,7 @@ function growing(n: Night, waiting: Waiting): Slots {
       url != null ? (
         <Photo
           src={url}
-          alt={`${runName(n, run)} so far, ${count(p.stacked, "photo")} stacked`}
+          alt={`${capital(runName(n, run))} so far, ${count(p.stacked, "photo")} stacked`}
           place={cover(box, { turn: true })}
         />
       ) : (
@@ -409,7 +423,9 @@ function growing(n: Night, waiting: Waiting): Slots {
           over
             ? `Ended ${clock(to)}`
             : p.endsAt == null
-              ? undefined
+              ? endless
+                ? `Since ${clock(from)}`
+                : undefined
               : // With others to come, that is only when this one is done. One that is cut short then is not.
                 several
                 ? cutAt(n, run) === p.endsAt

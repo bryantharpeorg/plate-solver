@@ -178,6 +178,10 @@ describe("the photo on show", () => {
       (x.session!.track!.push = { state: "following", ...M42, at: x.now - ago });
     expect([opened(30, match(5), sent(40)), opened(30, match(5), sent(20))]).toEqual([5, undefined]);
     expect([opened(30, match(5), push(40)), opened(30, match(5), push(20))]).toEqual([5, undefined]);
+    // Stopped, it holds nothing. The stars drift on, and the console no longer says when it was sent there.
+    const stopped = (x: Facts) =>
+      Object.assign(x.session!, { motion: undefined, track: { wanted: false, state: "off" } });
+    expect(opened(30, match(5), stopped)).toBeUndefined();
   });
 
   it("stays under a finger until the telescope is there and has another one", () => {
@@ -290,6 +294,10 @@ describe("what the viewfinder says", () => {
     expect(said(watched(withPhoto(f, photo(f, 5, { state: "exposing" }))))).toEqual(SOON);
     expect(said(watched(withPhoto(f, photo(f, 5))))).toEqual(SOON);
     expect(said(watched(withPhoto(f, photo(f, 5), match(5, 0, { state: "solving" }))))).toEqual(SOON);
+    // The console matches only its last photo. After one that was broken off, the one before that never gets a match.
+    const off = withPhoto(later(f, 5), photo(f, 6, { state: "aborted", preview: undefined }));
+    const before = watched(withPhoto(f, photo(f, 5))).photos;
+    expect(said(watched(off, before))).toEqual(["On M42", "Take a new photo to frame it.", SHOOT, NEW]);
     const v = {
       ...watched(withPhoto(f, null)),
       aiming: { step: "stand" as const, bring: true, due: null, first: null, far: null },
@@ -306,6 +314,8 @@ describe("what the viewfinder says", () => {
   it("on its target: drag the picture, or photograph it", () => {
     expect(said(ready())).toEqual(["On M42", "Drag the picture to frame it.", SHOOT, NEW]);
     expect(drags(ready(), ready().photos.on, null)).toBe(true);
+    // A photograph that waits for the camera is one of what was in the picture when it was asked for.
+    expect(drags(ready(), ready().photos.on, "camera.free")).toBe(false);
     const f = facts();
     const untold = watched(withPhoto(f, photo(f, 5), no(5, "no_database")));
     expect(said(untold)).toEqual(["On M42", "This photo couldn't be matched, so it can't be dragged.", SHOOT, NEW]);
@@ -331,6 +341,19 @@ describe("what the viewfinder says", () => {
     // The next photo is in, and what the last one has said is the newest there is until that is matched.
     const next = watched(withPhoto(facts(), photo(facts(), 15)));
     expect(said({ ...next, aiming: { ...aiming, step: "match", far: 3786 } })).toEqual(CENTRING);
+  });
+
+  it("a few minutes begin as it stands, so nothing is said that they would put right", () => {
+    const brief = (v: Viewed) => aimView(v, null, null, true).line;
+    expect(brief(ready(undefined, 12))).toBe("12′ off the middle. You can drag it there.");
+    expect(brief(ready(framedAs, 0))).toBe("7′ off. You can drag it back.");
+    expect(brief(ready())).toBe("Drag the picture to frame it.");
+  });
+
+  it("only what can be done makes way for what comes after the photograph, not how it stands", () => {
+    const hint = (v: Viewed) => aimView(v, null, null).hint === true;
+    expect([hint(ready()), hint(watched(withPhoto(facts(), null)))]).toEqual([true, true]);
+    expect([hint(ready(undefined, 12)), hint(ready(framedAs, 0))]).toEqual([false, false]);
   });
 
   it("dragged, on its way there, and there", () => {
@@ -406,20 +429,22 @@ describe("what the viewfinder says", () => {
     const spot = ready(here);
     expect(said(spot)).toEqual(["On this spot", "In Orion, 43° up in the south.", "Photograph this spot", NEW]);
     expect(aimView(spot, null, null).main?.deed).toBe("frame.spot");
+    // It is wherever the camera looks, and not beside that.
+    expect(off(spot, spot.photos.on)).toBeNull();
     expect(drags(spot, spot.photos.on, null)).toBe(true);
     // Sent to a place that was written out it stands on a target, and that has no name either.
     const out = ready(on(place("05h35m16.5s -05d23m23s")));
     expect(said(out)).toEqual(["On this spot", "43° up in the south.", "Photograph this spot", NEW]);
     expect(aimView(out, null, null).main?.deed).toBe("run.start");
-    const off = { wanted: false, state: "off" };
+    const ended = { wanted: false, state: "off" };
     const still = ready((f) => {
-      track({ ...off, target: null })(f);
+      track({ ...ended, target: null })(f);
       f.session!.goto = undefined;
     });
     expect(said(still)).toEqual(["Standing still", "The stars drift through the picture.", "Hold this spot", NEW]);
     expect(drags(still, still.photos.on, null)).toBe(false);
     // Whoever has stopped it on a bare spot has not lost any target, though one was chosen before.
-    expect(said(ready(track({ ...off, ended_reason: "stopped", target: place("here") })))[0]).toBe("Standing still");
+    expect(said(ready(track({ ...ended, ended_reason: "stopped", target: place("here") })))[0]).toBe("Standing still");
   });
 
   it("stopped on its way to a target it only stands still, once somebody wants to see what is there", () => {
@@ -592,6 +617,7 @@ describe("a move", () => {
 
   it("of less than two degrees stays with the picture, however near its end a longer one is", () => {
     expect(nearby(trip(null, going(1.9)))).toBe(true);
+    expect(nearby(trip(null, going(2.1)))).toBe(false);
     const long = trip(null, going(40));
     expect(nearby(long)).toBe(false);
     expect(nearby(trip(long, going(0.5)))).toBe(false);

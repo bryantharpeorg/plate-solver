@@ -139,10 +139,10 @@ describe("a finger on the picture", () => {
 
 describe("tonight's list, left on when somebody changed to an eyepiece", () => {
   const LIST = "/api/imaging/plan";
-  const waiting = (n: Recorded) => ({
+  const waiting = (n: Recorded, ...names: string[]) => ({
     state: "running",
     by: "mcp",
-    items: [{ target: "M42", name: "M42", stacked_s: 0, stacked_subs: 0, runs: 0, done: false }],
+    items: names.map((name) => ({ target: name, name, stacked_s: 0, stacked_subs: 0, runs: 0, done: false })),
     current: null,
     rest: { alt_deg: 45, az_deg: 180 },
     rest_at_end: true,
@@ -153,7 +153,7 @@ describe("tonight's list, left on when somebody changed to an eyepiece", () => {
 
   it("is said with its hour, and ended only by somebody who says so", async () => {
     const first = night("swung");
-    let plan: Body | null = waiting(first);
+    let plan: Body | null = waiting(first, "M42", "M45");
     const at = await open(first, {
       answer: {
         [LIST]: () => plan,
@@ -175,9 +175,17 @@ describe("tonight's list, left on when somebody changed to an eyepiece", () => {
     await waitFor(() => expect(says()).toBeNull());
   });
 
+  it("goes by its target where it has only one", async () => {
+    const first = night("swung");
+    await open(first, { answer: { [LIST]: () => waiting(first, "M42") } });
+    await waitFor(() => expect(says()).toBe(`M42 starts at ${clock(first.session.time + 4 * 3600)}`));
+    await press(strip()!);
+    expect(on()).toBe("End M42?");
+  });
+
   it("is nothing out of the way on a night with the camera, which is about that list", async () => {
     const first = night("focused");
-    await open(first, { answer: { [LIST]: () => waiting(first) } });
+    await open(first, { answer: { [LIST]: () => waiting(first, "M42", "M45") } });
     await waitFor(() => expect(document.querySelector(".steps [aria-current]")!.textContent).toBe("Shoot"));
     expect(says()).toBeNull();
   });

@@ -255,11 +255,15 @@ describe("taking darks", () => {
       n.session.time = night("focused").session.time;
     };
     const { step } = await begin({ place: "#choose/M42", set, edit });
-    await waitFor(() => expect(button(/^Each photo/).textContent).toBe("Each photo3 s, gain 120"));
+    await waitFor(() => expect(button(/^Each photo/).textContent).toBe("Each photo3 s, gain 120, −10 °C"));
     // Nor can they be changed now.
-    expect(button(/^Each photo/)).toHaveProperty("disabled", true);
+    await tap(/^Each photo/);
+    expect(screen.getByText(/^They stay like this until the darks are done at /)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Longer" })).toBeNull();
     await step({ state: "stopped" });
-    await waitFor(() => expect(button(/^Each photo/)).toHaveProperty("disabled", false));
+    await waitFor(() => expect(button("Longer")).toBeTruthy());
+    await tap("Done");
+    await later(30);
 
     // The light decides how long flats are, and the console does not say what it was before.
     cleanup();
@@ -271,7 +275,7 @@ describe("taking darks", () => {
         Object.assign(n.imaging["settings"] as Body, { exposure_ms: 195.3125 });
       },
     });
-    await waitFor(() => expect(button(/^Each photo/).textContent).toBe("Each photogain 120"));
+    await waitFor(() => expect(button(/^Each photo/).textContent).toBe("Each photogain 120, −10 °C"));
   });
 
   it("reckons by the console's clock, also where that is heard after the camera", async () => {
@@ -636,13 +640,23 @@ describe("darks and flats there are", () => {
   it("are taken for the length of the last photos, and the camera is set back", async () => {
     const { at, orders } = await begin({
       masters: [master("dark")],
-      edit: (n) => void (n.imaging["stack"] = { state: "ended", stacked: 40, exposure_s: 20, started_at: T - 3000 }),
+      edit: (n) =>
+        void (n.imaging["stack"] = {
+          state: "ended",
+          id: "2026-12-24T01-10-00Z",
+          options: {},
+          dropped: {},
+          stacked: 40,
+          exposure_s: 20,
+          started_at: T - 3000,
+          ended_at: T - 2900,
+        }),
     });
     await waitFor(() =>
-      expect(line()).toBe("For 1 s photos at gain 120 and −10 °C. There are none for your last photos, of 0.5 s."),
+      expect(line()).toBe("For 1 s photos at gain 120 and −10 °C. There are none for your last photos, of 1/2 s."),
     );
-    await tap("For 0.5 s photos");
-    await waitFor(() => expect(headline()).toBe("No darks for 0.5 s photos"));
+    await tap("For 1/2 s photos");
+    await waitFor(() => expect(headline()).toBe("No darks for 1/2 s photos"));
     await tap("Back to 1 s");
     await waitFor(() => expect(headline()).toBe("Darks from Sunday"));
     expect(orders()).toEqual([
@@ -652,8 +666,8 @@ describe("darks and flats there are", () => {
     expect(at.told).toHaveLength(2);
 
     // The way back is still there on a page that was loaded again.
-    await tap("For 0.5 s photos");
-    await waitFor(() => expect(headline()).toBe("No darks for 0.5 s photos"));
+    await tap("For 1/2 s photos");
+    await waitFor(() => expect(headline()).toBe("No darks for 1/2 s photos"));
     cleanup();
     const again = await begin({ edit: (n) => Object.assign(n.imaging["settings"] as Body, { exposure_ms: 500 }) });
     await tap("Back to 1 s");
@@ -663,14 +677,17 @@ describe("darks and flats there are", () => {
   });
 
   it("are spoken of where the camera is set, which is out of reach while they are taken", async () => {
-    const { step } = await begin({ masters: [master("dark", { exposure_ms: 2000 })] });
+    const { step } = await begin({
+      masters: [master("dark", { exposure_ms: 8000 })],
+      edit: (n) => Object.assign(n.imaging["settings"] as Body, { exposure_ms: 5000 }),
+    });
     await press(await screen.findByRole("button", { name: /^Each photo/ }));
-    expect(screen.getByText("There are no darks for 1 s photos yet. You have them for 2 s photos.")).toBeTruthy();
+    expect(screen.getByText("There are no darks for 5 s photos yet. You have them for 8 s photos.")).toBeTruthy();
     await tap("Longer");
     await waitFor(() => expect(screen.queryByText(/^There are no darks/)).toBeNull());
     await tap("Done");
     // There are some for those, and none of the other kind. That is no reason to go there unasked.
-    await waitFor(() => expect(line()).toBe("For 2 s photos at gain 120 and −10 °C."));
+    await waitFor(() => expect(line()).toBe("For 8 s photos at gain 120 and −10 °C."));
     await tap("Take new darks");
     await step({ state: "frames", taken: 1 });
     await more(/^Camera/);
@@ -783,8 +800,8 @@ describe("where darks belong in a night", () => {
       Object.assign(n.imaging, { run: null, stack: undefined, focus });
       (n.setup as { steps: Body[] }).steps.find((step) => step["id"] === "imaging_focus")!["state"] = "done";
     };
-    const { orders } = await begin({ name: "runEnded", place: "#shoot", set, edit });
-    await press(await screen.findByRole("button", { name: /^Photograph M42, / }));
+    const { orders } = await begin({ name: "runEnded", place: "#choose/M42", set, edit });
+    await press(await screen.findByRole("button", { name: "Photograph M42" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("heading").textContent).toBe("Stop taking darks?");
     expect(dialog.getByText("The one so far is lost.")).toBeTruthy();

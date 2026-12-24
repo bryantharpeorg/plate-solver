@@ -236,10 +236,11 @@ describe("a night of several targets", () => {
     await tap("Plan 1 target");
     await waitFor(() => expect(kept.plan).not.toBeNull());
     await tap("Start the night");
-    await waitFor(() => expect(button("End the night")).toBeTruthy());
+    // With one target on its list the night is a photograph of that.
+    await waitFor(() => expect(headline()).toBe("Moving to M42"));
     // Ended and cleared in the chat, it is gone from the console, and here it is to be photographed again.
     kept.plan = null;
-    await waitFor(() => expect(screen.queryByRole("button", { name: "End the night" })).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(headline()).not.toBe("Moving to M42"), { timeout: 4000 });
     at.told.length = 0;
     await tap("Choose");
     await tap("Pick several");

@@ -1,13 +1,13 @@
 // The page. It follows the night by itself: whatever is true right now decides the screen,
 // and a tap on a step only looks somewhere else for a while.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { dismiss, endLeftOn, forget, halt, listed, settle, toDarks, useDoing } from "./actions";
+import { dismiss, endLeftOn, forget, halt, listed, settle, tend, toDarks, useDoing } from "./actions";
 import { drop } from "./aiming";
 import { finderAid, getNight, known, refresh, setNight, start, useNight, type Night } from "./console";
 import { alikeFor, setNews, sideOf, takingWords } from "./darks";
 import {
   camera,
-  cutOff,
+  cutNews,
   finderFocusView,
   focusing,
   halfDone,
@@ -16,6 +16,7 @@ import {
   moving,
   nightBeside,
   planning,
+  photographOn,
   planOver,
   road,
   running,
@@ -83,7 +84,9 @@ export function stageFor(n: Night, place: Place): Stage {
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
   if (place.stage === "darks" && !camera(n)) return stageNow(n, finderAid(n));
-  if (place.stage === "aim") return aimFor(n, stageNow(n, finderAid(n)));
+  // With no photograph to look at, that step is what the camera sees.
+  if (place.stage === "aim" || (place.stage === "shoot" && !photographOn(n)))
+    return aimFor(n, stageNow(n, finderAid(n)));
   if (place.stage != null) return place.stage;
   // Darks can be taken on any afternoon, and are no beginning of a night.
   const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null));
@@ -139,7 +142,7 @@ const news = (n: Night) =>
       ? `night ${planOver(n)!.ended!.at}`
       : justEnded(n)
         ? n.imaging!.run!.id
-        : cutOff(n) != null
+        : cutNews(n) != null
           ? n.imaging!.unfinished_run!
           : null;
 
@@ -178,7 +181,8 @@ function goingOn(n: Night, stage: Stage): string | null {
     const { title, tone } = shootView(n);
     const name = runName(n, run);
     const plain = `${capital(name)}: ${title[0]!.toLowerCase()}${title.slice(1)}`;
-    return tone === "warn" || title.toLowerCase().includes(name.toLowerCase()) ? title : plain;
+    const whole = title.toLowerCase().includes(name.toLowerCase()) || title.startsWith("Photographing");
+    return tone === "warn" || whole || n.alone?.state === "resting" ? title : plain;
   }
   if (planning(n) != null) return shootView(n).title;
   if (moving(n)) return moveView(n).title;
@@ -284,6 +288,9 @@ export function Scope() {
     if (session?.mount?.connected === true && session.mount.moving === false && !moving(getNight())) settle();
   }, [n.session]);
 
+  // A plain stack that was begun here is ended from here, too.
+  useEffect(() => void tend(n), [n]);
+
   const stage = stageFor(n, place);
   // How a photograph ended is news until its own screen has been up.
   const ended = n.online && HERE[stage] === "finish" && stage !== "aim" ? news(n) : null;
@@ -378,7 +385,7 @@ export function Scope() {
   const lost = n.paired && !n.online;
   const still = !lost
     ? null
-    : running(n) != null
+    : running(n) != null && n.alone?.state !== "resting"
       ? "If only the Wi-Fi is gone, it carries on photographing. Trying again."
       : moving(n)
         ? "It keeps moving on its own. Trying again."
@@ -392,7 +399,12 @@ export function Scope() {
   return (
     <>
       <Frame
-        slots={{ ...slots, view, loud: loud || (lost && moving(n)) }}
+        slots={{
+          ...slots,
+          view,
+          line: view === slots.view ? slots.line : undefined,
+          loud: loud || (lost && moving(n)),
+        }}
         road={road(n, stage)}
         here={HERE[stage]}
         clock={clock(n.now)}
