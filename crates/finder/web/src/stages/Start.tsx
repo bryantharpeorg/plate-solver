@@ -99,8 +99,8 @@ function moonPath(site: { lat: number; lon: number }, [from, to]: [number, numbe
  * them. `lift`: how high the path is there. Without a name `highest` is null.
  */
 export function labels(box: Box, lift: (x: number) => number, highest: number | null) {
-  // Half of how wide each is at the most, with a little room. Only on the narrowest phones is red light no wider.
-  const [name, hours] = box.wide ? [62, 90] : box.w < 340 ? [50, 81] : [54, 87];
+  // Half of how wide each is at the most, which is in red light, with a little room.
+  const [name, hours] = box.wide ? [62, 90] : [54, 87];
   const [first, last] = [box.m, box.w - box.m];
   const within = (at: number, half: number) => Math.min(last - half, Math.max(first + half, at));
   const along = (at: number, half: number) => Array.from({ length: 9 }, (_, i) => lift(at + (i / 4 - 1) * half));

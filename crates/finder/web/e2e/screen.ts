@@ -106,6 +106,10 @@ export const misfits = (page: Page) =>
       // What finds no room on such a line is left out as a whole.
       const line = on.closest(".oneline")?.getBoundingClientRect().bottom ?? Infinity;
       for (const r of range.getClientRects()) if (r.top < line - 1) say("words", cut(r, on), words);
+      // Words that need a second line make their row taller, and don't run into the next one.
+      const row = on.closest(".gear > li")?.getBoundingClientRect();
+      const { top, bottom } = range.getBoundingClientRect();
+      if (row != null) say("words, by their own row,", Math.round(Math.max(row.top - top, bottom - row.bottom)), words);
     }
     for (const b of document.querySelectorAll("button, a, input"))
       if (seen(b)) say("button", cut(b.getBoundingClientRect(), b.parentElement), b.ariaLabel ?? b.textContent ?? "");

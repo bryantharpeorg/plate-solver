@@ -229,6 +229,23 @@ test("the first screen at its fullest fits, also on a phone held sideways", asyn
   }
 });
 
+test("a part whose words need two lines has a row as tall as they are", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("finder.night", "true"));
+  await page.setViewportSize({ width: 640, height: 360 });
+  const { session, setup, status } = structuredClone(nights["nextNight"]);
+  const words = "Not synced · 30 min behind this device";
+  status.groups[0].rows.push({ key: "clock", name: "Clock", state: "look", words });
+  await open(page, "nextNight", "#start", { session, setup, status });
+  await expect(page.getByRole("button", { name: "Use last time's focus" })).toBeVisible();
+  const row = page.locator(".gear > li", { hasText: /Clock\s*30 min behind this/ });
+  // The rows give way here, so every other one is lower than two lines are.
+  await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(36);
+  await expect.poll(() => misfits(page)).toEqual([]);
+  // A row that is lower than its words would be found.
+  await page.addStyleTag({ content: ".gear > li { flex: 0 0 26px !important; min-height: 0 !important }" });
+  expect((await misfits(page)).join()).toContain("by their own row");
+});
+
 test("every moment of a night fits, and is red in red light", async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(() => localStorage.setItem("finder.night", "true"));

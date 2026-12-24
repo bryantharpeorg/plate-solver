@@ -73,7 +73,7 @@ export function HillMarks({
   // The height it has now sits beside the dot, low enough that all of it is inside the hill.
   const beside = x(here) + (box.wide ? 18 : 13);
   const under = Math.min(...[0, 18, 36].map((step) => hill.edge(beside + step, box)));
-  const fits = under > (box.wide ? 44 : 32);
+  const fits = under > (box.wide ? 44 : 26);
   const up = target.out ? null : { from: target.from ?? here, to: target.until ?? hill.dark.light };
   let ridge = "";
   if (plan != null)
@@ -104,7 +104,11 @@ export function HillMarks({
       {ridge && <path className="plan" d={ridge} />}
       <NowDot x={x(here)} up={lift(here)} box={box} />
       {alt > 0 && (!room || apart > 80) && fits && (
-        <text className="tx big" x={tidy(beside)} y={tidy(box.h - under + (box.wide ? 28 : 22))}>
+        <text
+          className="tx big"
+          x={tidy(beside)}
+          y={tidy(box.h - under + (box.wide ? 28 : Math.min(22, under / 2 + 6)))}
+        >
           {degrees(alt)}
         </text>
       )}

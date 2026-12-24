@@ -982,7 +982,8 @@ figure {
   min-height: inherit;
 }
 /* The first screen's list, with the switch under it and maybe a small button. Where there is too little room for all of
-   them the rows give way, and then the list scrolls by itself: what can be pressed under it stays whole. */
+   them the rows give way, down to what is in them, and then the list scrolls by itself: what can be pressed under it
+   stays whole. */
 .gear:has(~ .foot) {
   display: flex;
   flex: 0 1 auto;
@@ -996,10 +997,7 @@ figure {
 }
 .gear:has(~ .foot) li {
   flex: 0 1 var(--row);
-  min-height: 26px;
-}
-.gear:has(~ .foot) li:has(.quiet) {
-  min-height: 34px;
+  min-height: auto;
 }
 /* And a little air before the switch. */
 .gear:has(~ .foot)::after {
@@ -1008,7 +1006,7 @@ figure {
 }
 .gear:has(~ .foot) .door {
   align-self: stretch;
-  min-height: 0;
+  min-height: 25px;
 }
 .gear .quiet {
   position: relative;
@@ -1023,6 +1021,9 @@ figure {
   content: "";
   position: absolute;
   inset: -6px 0;
+}
+.gear:has(~ .foot) .quiet {
+  margin: 2px 0;
 }
 /* One of the telescope's parts: how it is, and the way to its page. */
 .door {
@@ -1109,6 +1110,22 @@ figure {
 }
 .night .setting {
   flex: 1;
+  min-height: 44px;
+}
+/* What is set under them has no line over it, and stands a little apart where there is room. */
+.night:has(> .end) {
+  display: flex;
+  flex-direction: column;
+}
+.night > li {
+  flex: none;
+}
+.night li:has(+ .end) {
+  border-bottom: 0;
+}
+.night .end {
+  flex: 0 1 50px;
+  align-items: flex-end;
   min-height: 44px;
 }
 /* A setting: what it is, what it is set to, and a tap to change it. */

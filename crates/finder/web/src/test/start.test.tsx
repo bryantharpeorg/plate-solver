@@ -49,8 +49,8 @@ it("writes the Moon's name and the dark's hours whole, neither over the other, w
         const lift = (x: number) => Math.max(0, high * Math.cos(((x - highest) / (box.w - 2 * box.m)) * 3.8));
         const { moon, dark } = labels(box, lift, highest);
         placed.add(dark.from);
-        // As wide as they are on the page at the most, which is in red light wherever that has its own letters.
-        const [name, hours] = box.w < 340 ? [98, 160] : [105, 171];
+        // As wide as they are on the page at the most, which is in red light.
+        const [name, hours] = [105, 171];
         const from = { start: dark.x, middle: dark.x - hours / 2, end: dark.x - hours }[dark.from];
         const where = JSON.stringify({ w: box.w, high, at, moon, dark });
         for (const [left, wide] of [
