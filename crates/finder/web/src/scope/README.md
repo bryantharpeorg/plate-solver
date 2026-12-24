@@ -26,7 +26,7 @@ and offers one button for it.
 | `width.ts`                 | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
 | `soft.ts`                  | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
 | `Scope.tsx`                | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
-| `look/`                    | The one frame every screen fills, its colours, and the drawing of photographs.                                                                                           |
+| `look/`                    | The one frame every screen fills, its colours, and how photographs are drawn and moved.                                                                                  |
 | `stages/`, `sheets/`       | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
 | `parts/`                   | What both are made of.                                                                                                                                                   |
 | `parts/shots.ts`           | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |

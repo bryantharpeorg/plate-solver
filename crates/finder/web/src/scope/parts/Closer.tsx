@@ -1,9 +1,18 @@
 // The photograph up close, over the whole screen: drag to move it, pinch or double-tap to go in.
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { halt } from "../actions";
 import { useNight, type Night } from "../console";
-import { justEnded, planning, runName, running, shootView, stirring } from "../guide";
+import { justEnded, planning, runName, running, shootView, startView, stirring } from "../guide";
 import { useGround } from "../look/ground";
+import { came, larger, onPull, type Pair, type Pull } from "../look/hand";
 import { across, Photo } from "../look/Photo";
 import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
@@ -132,6 +141,7 @@ function useShown(n: Night): Shown | null {
 
 /** What waits for somebody to see to it, or has broken this one off. Up close nothing else would say so. */
 function trouble(n: Night, shot: Ui["shot"]): string[] {
+  if (!n.online) return [`${startView(n, false).title}.`];
   const { title, tone } = shootView(n);
   const [run, on] = [n.imaging?.run, running(n)];
   const its = run?.id === shot?.run;
@@ -179,8 +189,6 @@ function Colour({ onHold }: { onHold: (on: boolean) => void }) {
 /** The whole of it can be seen with black around it, and its pixels large. */
 const [LEAST, MOST] = [0.5, 6];
 
-type Pair = [number, number];
-
 /** How a picture of that size fills the screen: on its side where more of it is seen so. The `room` is along it and down it. */
 function filling([w, h]: Pair, [wide, high]: Pair) {
   const turned = across({ w: wide, h: high }, w, h);
@@ -189,16 +197,14 @@ function filling([w, h]: Pair, [wide, high]: Pair) {
 }
 
 /** What lies on the picture is not the picture. */
-const buttonAt = (on: EventTarget | null) => (on as Element | null)?.closest("button, a") ?? null;
+const BUTTONS = "button, a";
+const buttonAt = (on: EventTarget | null) => (on as Element | null)?.closest(BUTTONS) ?? null;
 
 /** How far in from there, and which spot of it is in the middle of the screen: shares of its sides, from its own middle. */
 interface View {
   z: number;
   spot: Pair;
 }
-
-/** Somebody has made the whole page larger. Its buttons may lie beyond the edge of the screen then. */
-const larger = () => (window.visualViewport?.scale ?? 1) > 1.01;
 
 /** A phone is turned to see more of it. */
 const turning = (then: () => void) => {
@@ -219,9 +225,8 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
   useEffect(() => setFirst(null), []);
   const [view, setView] = useState<View>({ z: 1, spot: [0, 0] });
   const [size, setSize] = useState<Pair>([1, 1]);
-  const fingers = useRef(new Map<number, Pair>());
-  /** What the last one came down on. */
-  const began = useRef<EventTarget | null>(null);
+  /** What the last finger may be for: the button it came down on, or one of those it came down beside. */
+  const meant = useRef<(string | null)[] | null>(null);
   /** The whole screen. Safari's own word for that is only what is seen of it, once the page has been made larger. */
   const screen = (): Pair => [hold.current?.clientWidth || innerWidth, hold.current?.clientHeight || innerHeight];
   useSyncExternalStore(turning, () => `${screen()} ${larger()}`);
@@ -239,8 +244,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
   const at = inside(view);
   /** From the middle of the screen, along the picture and down it. */
   const along = ([x, y]: Pair): Pair => (turned ? [y - high / 2, wide / 2 - x] : [x - wide / 2, y - high / 2]);
-  /** What lies under one point of the screen goes to another, and grows so many times. */
-  const pull = (was: Pair, now: Pair, by = 1) =>
+  const pull: Pull = (was, now, by = 1) =>
     // Two fingers are heard of one after the other, before anything is drawn.
     setView((last) => {
       const { z: before, spot } = inside(last);
@@ -249,36 +253,21 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
       const next = (side: 0 | 1) => spot[side] + from[side] / long(side, before) - to[side] / long(side, z);
       return inside({ z, spot: [next(0), next(1)] });
     });
-  const drag = (e: PointerEvent) => {
-    const was = fingers.current.get(e.pointerId);
-    // Two fingers that opened it in the window go on in here, though all they do is told there.
-    if (was == null && (e.target as Element).closest?.(".touch") == null) return;
-    const now: Pair = [e.clientX, e.clientY];
-    fingers.current.set(e.pointerId, now);
-    if (was == null) return;
-    const other = [...fingers.current].find(([id]) => id !== e.pointerId)?.[1];
-    if (other == null) return pull(was, now);
-    const middle = (p: Pair): Pair => [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2];
-    const apart = (p: Pair) => Math.hypot(p[0] - other[0], p[1] - other[1]);
-    if (apart(was) > 8) pull(middle(was), middle(now), apart(now) / apart(was));
-  };
   const zoom = (by: number, e: { clientX: number; clientY: number }) =>
     pull([e.clientX, e.clientY], [e.clientX, e.clientY], by);
-  const lift = (e: PointerEvent) => fingers.current.delete(e.pointerId);
+  const pulled = useEffectEvent(pull);
   // Two fingers on a trackpad are told of as a wheel that turns with Ctrl held, and would make the whole page larger.
-  const wheel = (e: WheelEvent) => {
+  const wheel = useEffectEvent((e: WheelEvent) => {
     if (larger()) return;
     e.preventDefault();
     zoom(Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 500)), e);
-  };
-  useEffect(() => {
-    const till = new AbortController();
-    const { signal } = till;
-    addEventListener("wheel", wheel, { passive: false, signal });
-    addEventListener("pointermove", drag, { signal });
-    for (const end of ["pointerup", "pointercancel"] as const) addEventListener(end, lift, { signal });
-    return () => till.abort();
   });
+  useEffect(() => {
+    const turned = (e: WheelEvent) => wheel(e);
+    addEventListener("wheel", turned, { passive: false });
+    return () => removeEventListener("wheel", turned);
+  }, []);
+  useEffect(() => onPull((was, now, by) => pulled(was, now, by)), []);
   return (
     <div
       className="closer"
@@ -289,19 +278,23 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
       ref={hold}
       data-colour={colour || undefined}
       data-larger={larger() || undefined}
-      onPointerDownCapture={(e) => void (began.current = e.target)}
+      onPointerDownCapture={(e) => {
+        const [on, bar] = [buttonAt(e.target), (e.target as Element).closest(".bar")];
+        const near = on != null ? [on] : [...(bar?.querySelectorAll(BUTTONS) ?? [])];
+        meant.current = near.map((button) => button.textContent);
+      }}
       onClickCapture={(e) => {
         // Stop comes up by itself where "Save picture" was, and whoever was about to press that does not mean it.
-        const was = began.current;
-        began.current = null;
-        if (e.detail === 0 || was == null || buttonAt(was) === buttonAt(e.target)) return;
+        const [button, those] = [buttonAt(e.target), meant.current];
+        meant.current = null;
+        if (e.detail === 0 || button == null || those == null || those.includes(button.textContent)) return;
         e.preventDefault();
         e.stopPropagation();
       }}
       onPointerDown={(e) => {
-        if (larger() || buttonAt(e.target) != null) return;
+        if (buttonAt(e.target) != null) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
+        came(e);
       }}
       onDragStart={(e) => e.preventDefault()}
       onDoubleClick={(e) => !larger() && buttonAt(e.target) == null && zoom(at.z > 1.6 ? 1 / at.z : 2.4, e)}

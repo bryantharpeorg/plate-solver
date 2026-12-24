@@ -20,13 +20,15 @@ export interface Print {
 type Album = Record<string, Print>;
 let album: Album | null = null;
 
-function read(): Album {
+/** What this phone remembers under that name. Some allow no page to keep anything. */
+export function recall<T>(key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Album;
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
   } catch {
-    return {};
+    return null;
   }
 }
+const read = () => recall<Album>(KEY) ?? {};
 const open = () => (album ??= read());
 
 /** There is less in it than in the other: less light, or fewer photos where nobody knows that. */
