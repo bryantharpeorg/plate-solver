@@ -138,7 +138,7 @@ pub struct RangeView {
 }
 
 /// A region of the sensor, in unbinned pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RoiView {
     pub x: u32,
     pub y: u32,
@@ -224,8 +224,9 @@ impl From<proto::ImagingStatusReply> for StatusView {
 }
 
 /// The settings in force, the camera's and the console's own three together.
-/// Non-exhaustive: later specs add parts.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Non-exhaustive: later specs add parts. An imaging plan keeps it in its file and
+/// reads it back after a restart, so a later part needs a `serde(default)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SettingsView {
     pub exposure_ms: f64,

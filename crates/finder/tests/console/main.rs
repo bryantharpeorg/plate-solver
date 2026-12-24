@@ -45,6 +45,7 @@ mod imaging_focus_tonight;
 mod imaging_frames;
 mod imaging_hints;
 mod imaging_lease;
+mod imaging_plan_camera;
 mod imaging_plan_carry_on;
 mod imaging_plan_docs;
 mod imaging_plan_endings;

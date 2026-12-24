@@ -288,7 +288,7 @@ shown to do and the limits.
 - **A Wi-Fi drop no longer stops the mount.** The heartbeat now runs over localhost. Track and a
   run carry on under the console's own guards while the page goes dark until the link comes
   back. An imaging plan carries on with no page connected: the console keeps it in its state
-  folder with GoTo's cable wind and resumes it after a restart.
+  folder with GoTo's cable wind and resumes it after a restart, with the camera's settings.
 
 **What stays:**
 

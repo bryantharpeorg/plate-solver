@@ -191,6 +191,9 @@ pub(super) struct Record {
     message: String,
     current: Option<Current>,
     pub wind: Option<Value>,
+    /// The camera's settings the runs go on with, as the parts gave them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera_settings: Option<Value>,
 }
 
 impl Record {
@@ -242,6 +245,7 @@ impl Record {
             message: state.message.clone(),
             current,
             wind: steps.wind(),
+            camera_settings: state.camera.clone(),
         }
     }
 
@@ -283,6 +287,7 @@ impl Record {
         state.paused_at = self.paused_at;
         state.fail_streak = self.fail_streak;
         state.retry = self.retry;
+        state.camera = self.camera_settings;
         state.by = match self.by.as_deref() {
             Some("page") => Some("page"),
             Some("mcp") => Some("mcp"),

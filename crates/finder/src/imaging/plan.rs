@@ -32,6 +32,8 @@ use crate::{session::Clock, targets};
 
 /// How often the plan reads its run and asks the rule.
 pub const POLL: Duration = Duration::from_secs(1);
+/// How often the camera's settings are tried again after a console restart.
+const PUT_BACK_RETRY_S: f64 = 5.0;
 const STOP_MESSAGE: &str =
     "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
 const DONE_MESSAGE: &str =
@@ -213,6 +215,15 @@ pub trait PlanSteps: Send + Sync {
     }
     /// Give the parts back the cable wind that `wind` kept before a console restart.
     fn restore_wind(&self, _wind: Value) {}
+    /// The imaging camera's settings in force, kept without interpreting them, or
+    /// `None` while the camera is not ready or something holds it.
+    fn camera_settings(&self) -> Option<Value> {
+        None
+    }
+    /// Set the imaging camera as `camera_settings` kept it before a console restart.
+    fn restore_camera_settings(&self, _settings: Value) -> StepFuture<'_, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// The run's public progress, copied by the parts without depending on RunView's
@@ -614,6 +625,12 @@ struct State {
     resume_at: Option<f64>,
     refusal_until: Option<f64>,
     retry_at: Option<f64>,
+    /// The camera's settings as they were when no run was current: a run
+    /// changes the exposure for a while.
+    camera: Option<Value>,
+    /// After a console restart, when `camera` is next tried on the camera;
+    /// `None` once it is set, or with nothing to put back.
+    put_back_at: Option<f64>,
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
@@ -650,6 +667,8 @@ impl State {
             resume_at: None,
             refusal_until: None,
             retry_at: None,
+            camera: None,
+            put_back_at: None,
             rest_at_end: true,
             stop_marked: false,
             stop_rest: None,
@@ -891,6 +910,7 @@ impl Plan {
                             let at = now + 60.0;
                             state.resume_at = Some(at);
                             state.refusal_until = Some(at + 300.0);
+                            state.put_back_at = state.camera.is_some().then_some(now);
                             if let Some(p) = state.paused_at {
                                 let passed = (((at - p) / PAUSE_STEP_S).ceil() as i64 - 1)
                                     .clamp(0, i64::from(PAUSE_RETRIES))
@@ -1449,6 +1469,46 @@ impl PlanTask {
         None
     }
 
+    /// With no run current, keep the camera's settings in force; after a restart
+    /// put the kept ones back first, while the plan has a run to go on with.
+    async fn see_to_camera(&self) {
+        let now = self.clock.now();
+        let due = {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            if state.current.is_some() {
+                return;
+            }
+            let Some(at) = state.put_back_at else {
+                if let Some(settings) = self.steps.camera_settings() {
+                    state.camera = Some(settings);
+                }
+                return;
+            };
+            now >= at && !matches!(state.next(now), rule::Next::End)
+        };
+        if due {
+            // Refused, it is tried again: only a run that is due has to have it.
+            let _ = self.put_camera_back().await;
+        }
+    }
+
+    /// Put the kept settings back if a restart left them to be put back.
+    async fn put_camera_back(&self) -> Result<(), String> {
+        let kept = {
+            let inner = self.inner.lock().unwrap();
+            let state = inner.as_ref().unwrap();
+            state.put_back_at.and(state.camera.clone())
+        };
+        let Some(settings) = kept else {
+            return Ok(());
+        };
+        let answer = self.steps.restore_camera_settings(settings).await;
+        let again = self.clock.now() + PUT_BACK_RETRY_S;
+        self.inner.lock().unwrap().as_mut().unwrap().put_back_at = answer.is_err().then_some(again);
+        answer
+    }
+
     fn has_current(&self) -> bool {
         self.inner
             .lock()
@@ -1737,9 +1797,19 @@ impl PlanTask {
             subs: start.subs,
             keep_subs: Some(start.keep_subs),
         };
+        // No run goes on at the settings of a console that has just started.
+        let restored = self.put_camera_back().await;
+        if self.finish_requested(false).await {
+            return true;
+        }
+        self.see_to_camera().await;
         let now = self.clock.now();
         self.checkpoint();
-        match self.steps.start(&target, request).await {
+        let started = match restored {
+            Ok(()) => self.steps.start(&target, request).await,
+            Err(words) => Err(words),
+        };
+        match started {
             Ok(run) => {
                 self.inner.lock().unwrap().as_mut().unwrap().current = Some(CurrentView {
                     item: start.item,
@@ -1806,6 +1876,7 @@ impl PlanTask {
                 (wait, retrying)
             };
             if wait {
+                self.see_to_camera().await;
                 time::sleep(POLL).await;
                 continue;
             }
@@ -1874,6 +1945,7 @@ impl PlanTask {
                     }
                 }
             }
+            self.see_to_camera().await;
             self.checkpoint();
             time::sleep(POLL).await;
         }

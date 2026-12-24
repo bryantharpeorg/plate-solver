@@ -8,7 +8,9 @@ use super::{rule, Disk, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFutu
 use crate::{
     api,
     goto::{WindRecord, REACH_MARGIN_DEG},
-    imaging::{focus, run, stack, PlanHold, SettingsEdit},
+    imaging::{
+        focus, run, stack, CameraView, PlanHold, RoiEdit, RoiView, SettingsEdit, SettingsView,
+    },
     session::SessionEdit,
     targets, AppState,
 };
@@ -35,6 +37,40 @@ pub fn camera_hold(plan: Weak<Plan>, runner: Weak<run::Runner>) -> PlanHold {
                 .and_then(|runner| runner.view())
                 .is_some_and(|run| run.ended.is_none()))
     })
+}
+
+/// The change that takes a camera from the settings in force to the kept ones.
+/// The camera is sent only what differs: after a restart of the console alone it
+/// still has all of it, and is not asked for anything.
+fn back_to(kept: SettingsView, camera: &CameraView, now: &SettingsView) -> SettingsEdit {
+    let whole = RoiView {
+        x: 0,
+        y: 0,
+        width: camera.width,
+        height: camera.height,
+    };
+    let rebinned = kept.binning != now.binning;
+    SettingsEdit {
+        exposure_ms: Some(kept.exposure_ms),
+        gain: kept.gain.filter(|_| kept.gain != now.gain),
+        offset: kept.offset.filter(|_| kept.offset != now.offset),
+        binning: rebinned.then_some(kept.binning),
+        // A camera moves its region with the binning, so the two go together.
+        roi: (rebinned || kept.roi != now.roi).then(|| {
+            (kept.roi != whole).then_some(RoiEdit {
+                x: kept.roi.x,
+                y: kept.roi.y,
+                width: kept.roi.width,
+                height: kept.roi.height,
+            })
+        }),
+        cooler_on: (camera.cooler && kept.cooler_on != now.cooler_on).then_some(kept.cooler_on),
+        set_temp_c: kept
+            .set_temp_c
+            .filter(|_| camera.cooler && kept.set_temp_c != now.set_temp_c),
+        forward_kib_per_s: Some(kept.forward_kib_per_s.map(f64::from)),
+        save_at_node: Some(kept.save_at_node),
+    }
 }
 
 struct ConsoleSteps {
@@ -277,5 +313,40 @@ impl PlanSteps for ConsoleSteps {
         if let Some(goto) = self.state.goto() {
             goto.restore_wind(record);
         }
+    }
+
+    fn camera_settings(&self) -> Option<Value> {
+        let imaging = self.state.imaging()?;
+        // Whatever holds the camera may have set it otherwise for a while.
+        if imaging.holder().is_some() {
+            return None;
+        }
+        serde_json::to_value(imaging.view().settings?).ok()
+    }
+
+    fn restore_camera_settings(&self, settings: Value) -> StepFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            // What cannot be read any more must not cost the night.
+            let Ok(kept) = serde_json::from_value::<SettingsView>(settings) else {
+                return Ok(());
+            };
+            let imaging = self
+                .state
+                .imaging()
+                .ok_or("this console takes no imaging frames")?;
+            let view = imaging.view();
+            let Some((camera, now)) = view.camera.zip(view.settings) else {
+                // An empty change is refused with why the camera is not ready.
+                return Err(match imaging.set(SettingsEdit::default()).await {
+                    Err(refusal) => refusal.message,
+                    Ok(_) => "the imaging camera was not ready".into(),
+                });
+            };
+            imaging
+                .set(back_to(kept, &camera, &now))
+                .await
+                .map(|_| ())
+                .map_err(|refusal| refusal.message)
+        })
     }
 }

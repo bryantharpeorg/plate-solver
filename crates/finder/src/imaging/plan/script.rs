@@ -207,6 +207,8 @@ struct Inner {
     go_anyway_failure: Option<String>,
     rest_az_deg: f64,
     wind: Option<serde_json::Value>,
+    camera: Option<serde_json::Value>,
+    camera_failure: Option<String>,
     save_delay_s: f64,
     start_delay_s: f64,
     calls: Vec<(f64, String)>,
@@ -238,6 +240,8 @@ impl Script {
                 go_anyway_failure: None,
                 rest_az_deg: 0.0,
                 wind: None,
+                camera: None,
+                camera_failure: None,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
                 calls: Vec::new(),
@@ -323,6 +327,16 @@ impl Script {
     /// The cable wind is opaque to the plan, just as the console parts give it.
     pub fn set_wind(&self, wind: serde_json::Value) {
         self.inner.lock().unwrap().wind = Some(wind);
+    }
+
+    /// The camera's settings in force, opaque to the plan, or none while it is not ready.
+    pub fn set_camera(&self, settings: Option<serde_json::Value>) {
+        self.inner.lock().unwrap().camera = settings;
+    }
+
+    /// Refuse to put the camera's settings back with these words, or take them again.
+    pub fn fail_camera(&self, words: Option<&str>) {
+        self.inner.lock().unwrap().camera_failure = words.map(str::to_string);
     }
 
     /// The words of every call the plan has made, in order.
@@ -504,6 +518,25 @@ impl PlanSteps for Script {
     fn restore_wind(&self, wind: serde_json::Value) {
         self.called("restore_wind");
         self.set_wind(wind);
+    }
+
+    fn camera_settings(&self) -> Option<serde_json::Value> {
+        self.inner.lock().unwrap().camera.clone()
+    }
+
+    fn restore_camera_settings(
+        &self,
+        settings: serde_json::Value,
+    ) -> StepFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            self.called(format!("restore_camera_settings {settings}"));
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(words) = inner.camera_failure.clone() {
+                return Err(words);
+            }
+            inner.camera = Some(settings);
+            Ok(())
+        })
     }
 
     fn disk(&self) -> Disk {
