@@ -14,6 +14,7 @@ import { justEnded, planning, runName, running, shootView, startView, stirring }
 import { useGround } from "../look/ground";
 import { came, larger, onPull, type Pair, type Pull } from "../look/hand";
 import { across, Photo } from "../look/Photo";
+import { buttonAt, BUTTONS } from "../look/press";
 import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
 import { count, span, whenKept } from "../words";
@@ -43,9 +44,9 @@ export function lookCloser(target: string, run?: string) {
   if (getUi().over.at(-1) !== "picture") open("picture");
 }
 
-export function SavePicture({ url, name }: { url: string; name: string }) {
+export function SavePicture({ url, name }: { url: string | null; name: string }) {
   return (
-    <a className="quiet" href={url} download={`${name.replaceAll(/,? /g, "-")}.jpg`}>
+    <a className="quiet" href={url ?? undefined} download={`${name.replaceAll(/,? /g, "-")}.jpg`}>
       Save picture
     </a>
   );
@@ -69,7 +70,9 @@ function from(n: Night, shot: Ui["shot"], here: ReadonlySet<string>): "console" 
 export const canShow = (n: Night) => from(n, getUi().shot, getShots()) != null;
 
 interface Shown {
-  url: string;
+  url: string | null;
+  /** By now the console gives out another one under that address. */
+  past?: boolean;
   name: string;
   /** What it is of, from when if not from now, and how much is in it. */
   words: string[];
@@ -100,27 +103,36 @@ function kept({ target, at, photos, light: seconds, folder }: Shot, url: string,
   return { url, name, words: [`${name}, from ${whenKept(at, now)}.`, light(photos, seconds)], folder };
 }
 
-/** The small copy of it, for as long as the whole one takes to come, or because it is `all` there is. */
-function small(shot: NonNullable<Ui["shot"]>, now: number, all: boolean): Shown | null {
+/** The small copy of it, for as long as the whole one takes to come, or because there is no other to be had. */
+function small(shot: NonNullable<Ui["shot"]>, now: number, why?: string): Shown | null {
   const print = smallOf(shot);
   if (print == null) return null;
   const name = named(shot.target);
   const much = print.light != null ? light(print.photos, print.light) : `${count(print.photos, "photo")}.`;
-  const words = [`${name}, from ${whenKept(print.at, now)}.`, much];
-  return { url: print.url, name, words: all ? [...words, "Only this small copy is left."] : words };
+  return { url: print.url, name, words: [`${name}, from ${whenKept(print.at, now)}.`, much, why ?? []].flat() };
+}
+
+/** The phone has it, and does not hand it out. */
+function unread(shot: NonNullable<Ui["shot"]>, now: number): Shown {
+  const name = named(shot.target);
+  const words = [`${name}.`, "This phone can't read it right now."];
+  return small(shot, now, "Only this small copy can be read right now.") ?? { url: null, name, words };
 }
 
 function useShown(n: Night): Shown | null {
   const { shot } = useUi();
   const source = from(n, shot, useShots());
   const [whole, setWhole] = useState<{ shot: Shot; url: string } | null>(null);
+  /** After a long sleep some phones hand nothing out, until the page is opened anew. */
+  const [stuck, setStuck] = useState(false);
   const run = source === "phone" ? shot!.run! : null;
   useEffect(() => {
     if (run == null) return;
     let url: string | undefined;
     let gone = false;
     void shotOf(run).then((found) => {
-      if (found == null || gone) return;
+      if (gone) return;
+      if (found == null) return setStuck(true);
       url = URL.createObjectURL(new Blob([found.jpeg], { type: "image/jpeg" }));
       setWhole({ shot: found, url });
     });
@@ -134,8 +146,10 @@ function useShown(n: Night): Shown | null {
   const last = useRef<Shown | null>(null);
   if (source === "console") last.current = own(n);
   else if (whole != null) last.current = kept(whole.shot, whole.url, n.now);
-  else if (source === "print" || (source != null && last.current == null))
-    last.current = small(shot!, n.now, source === "print");
+  else if (source === "print") last.current = small(shot!, n.now, "Only this small copy is left.");
+  else if (source === "phone" && stuck) last.current = unread(shot!, n.now);
+  else if (source === "phone")
+    last.current = last.current != null ? { ...last.current, past: true, fits: false } : small(shot!, n.now);
   return last.current;
 }
 
@@ -195,10 +209,6 @@ function filling([w, h]: Pair, [wide, high]: Pair) {
   const room: Pair = turned ? [high, wide] : [wide, high];
   return { turned, room, fit: Math.max(room[0] / w, room[1] / h) };
 }
-
-/** What lies on the picture is not the picture. */
-const BUTTONS = "button, a";
-const buttonAt = (on: EventTarget | null) => (on as Element | null)?.closest(BUTTONS) ?? null;
 
 /** How far in from there, and which spot of it is in the middle of the screen: shares of its sides, from its own middle. */
 interface View {
@@ -292,6 +302,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
         e.stopPropagation();
       }}
       onPointerDown={(e) => {
+        // What lies on the picture is not the picture.
         if (buttonAt(e.target) != null) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
         came(e);
@@ -340,7 +351,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
             </button>
           ) : (
             <>
-              {shown != null && <SavePicture url={shown.url} name={shown.name} />}
+              {shown?.url != null && <SavePicture url={shown.past ? null : shown.url} name={shown.name} />}
               {shown?.fits && (
                 <a className="quiet fits" href="/api/imaging/stack/stack.fits" download>
                   Save FITS
