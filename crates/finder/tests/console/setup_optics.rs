@@ -436,6 +436,7 @@ async fn mcp_reset_setup_takes_optics_and_stop() {
     let description = tool["description"].as_str().unwrap();
     assert!(description.contains("what optics, I changed the optics"));
     assert!(description.contains("stop true"));
+    assert!(description.contains("ends flats not yet finished, without asking for stop"));
     assert!(tool["inputSchema"]["properties"]["stop"]
         .to_string()
         .contains("boolean"));

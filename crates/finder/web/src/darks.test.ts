@@ -8,6 +8,7 @@ import {
   darksNote,
   darksView,
   flatFor,
+  haves,
   lastLength,
   paced,
   pictured,
@@ -571,6 +572,34 @@ describe("when they are done", () => {
     turned.imaging!.calibration!.masters.push(master("flat", { made_at: at(22, 17, 30) }));
     expect(say(turned, "flat")[0]).toBe("Flats from earlier tonight");
   });
+
+  it("wants new flats once the optics have changed", () => {
+    const old = master("flat", { set_aside: true });
+    const f = facts([master("dark"), old]);
+    const words = [
+      "These flats no longer fit",
+      "They are from before the optics changed, so photos go without. Stretch a white cloth over the open tube and point it at an even, steady light: the sky by day, away from the Sun, or a panel. Right after that it needs the cover.",
+      "Remove them, Take new flats",
+    ];
+    expect(flatFor(f.imaging!)).toBeNull();
+    expect(say(f, "flat")).toEqual(words);
+    // It offers them where it offers missing ones.
+    expect(sideOf(f, null)).toBe("flat");
+    expect(standing(f, "flat")).toBe("No longer fit");
+    expect(haves(f)).toBe("Darks yes, flats from before the optics changed");
+    // Also where they were taken within the hour: that they are done is no news any more.
+    Object.assign(old, { id: `flat-${stamp(NOW - 120)}`, made_at: NOW - 5 });
+    f.imaging!.calibration!.set = setOf("flat", "done");
+    expect(setNews(f)).toBeNull();
+    expect(say(f, "flat")).toEqual(words);
+    // New ones count at once. Of old ones for another size of photo nothing is said.
+    f.imaging!.calibration!.masters.push(master("flat", { made_at: at(22, 17, 30) }));
+    f.imaging!.calibration!.set = undefined;
+    expect(say(f, "flat")[0]).toBe("Flats from earlier tonight");
+    expect(standing(f, "flat")).toBe("Earlier tonight");
+    expect(haves(f)).toBe("Darks yes, flats yes");
+    expect(standing(facts([master("flat", { set_aside: true, binning: 2 })]), "flat")).toBe("None yet");
+  });
 });
 
 describe("when they come to nothing", () => {
@@ -778,6 +807,14 @@ describe("while something else has the camera", () => {
       "The camera has turned 12°",
       expect.stringContaining("no longer fit") as string,
       "Remove them",
+    ]);
+  });
+
+  it("can wait for new flats after the optics changed", () => {
+    expect(say(busy([master("flat", { set_aside: true })]), "flat")).toEqual([
+      "These flats no longer fit",
+      "They are from before the optics changed, so photos go without. New ones can wait until M42 is done.",
+      "",
     ]);
   });
 

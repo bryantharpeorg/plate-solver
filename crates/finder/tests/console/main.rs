@@ -14,6 +14,7 @@ mod calibration_darks;
 mod calibration_flats;
 mod calibration_flats_sim;
 mod calibration_library;
+mod calibration_optics;
 mod databases;
 mod finder_focus_aid;
 mod finder_focus_hold;

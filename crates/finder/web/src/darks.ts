@@ -84,11 +84,14 @@ export function darkFor(v: ImagingView, exposure_ms = v.settings?.exposure_ms): 
   );
 }
 
-/** The flats for photos with this camera. Whatever they were taken with, the newest ones count. */
-export const flatFor = (v: ImagingView): CalibrationMaster | null =>
+const flatsOf = (v: ImagingView, aside: boolean): CalibrationMaster | null =>
   all(v, "flat")
-    .filter((m) => ofCamera(v, m))
+    .filter((m) => ofCamera(v, m) && (m.set_aside ?? false) === aside)
     .sort(newest)[0] ?? null;
+/** The flats for photos with this camera. Whatever they were taken with, the newest since the optics changed count. */
+export const flatFor = (v: ImagingView) => flatsOf(v, false);
+/** Those from before that, where there are none since. The photos go without. */
+export const asideFor = (v: ImagingView) => (flatFor(v) == null ? flatsOf(v, true) : null);
 
 /** The darks that will suit the photos once the camera is as cold as it is usually kept. */
 const onceCold = (v: ImagingView): CalibrationMaster | null =>
@@ -311,8 +314,6 @@ function whenTaken({ made_at }: CalibrationMaster, now: number): string {
 /** Those the photos use now, or would once the camera is cold. */
 const inUse = (f: Facts, v: ImagingView, side: Side) =>
   side === "flat" ? flatFor(v) : (darkFor(v) ?? (warm(f) ? onceCold(v) : null));
-/** The console goes by the camera alone. Whatever has cast its shadow on these flats may be out of the light since. */
-const outworn = (f: Facts, flats: CalibrationMaster) => flats.made_at < (f.optics ?? 0);
 
 /** Both in a few words, for the camera's own page. */
 export function haves(f: Facts): string {
@@ -320,7 +321,7 @@ export function haves(f: Facts): string {
   if (v?.calibration?.error != null) return UNREADABLE.join(". ");
   if (v == null || all(v, "dark").length + all(v, "flat").length === 0) return "They take out specks and dark corners";
   const [dark, flat] = [inUse(f, v, "dark"), inUse(f, v, "flat")];
-  const flats = flat == null ? "no" : outworn(f, flat) ? "no longer fit" : "yes";
+  const flats = flat != null ? "yes" : asideFor(v) != null ? "from before the optics changed" : "no";
   return `Darks ${dark != null ? "yes" : noneFor(v).replace(/^/, "none ")}, flats ${flats}`;
 }
 const UNREADABLE = ["The darks can't be read", "Is the disk all right?"] as const;
@@ -329,10 +330,10 @@ const UNREADABLE = ["The darks can't be read", "Is the disk all right?"] as cons
 export function standing(f: Facts, side: Side): string {
   const v = asTaken(f.imaging!);
   const have = inUse(f, v, side);
+  if (side === "flat" && asideFor(v) != null) return "No longer fit";
   // "None for 5 s": there is no room for more.
   if (have == null)
     return side === "dark" && all(v, side).length > 0 ? `None ${noneFor(v).replace(" photos", "")}` : "None yet";
-  if (side === "flat" && outworn(f, have)) return "No longer fit";
   const when = whenTaken(have, f.now);
   return when[0]!.toUpperCase() + when.slice(1);
 }
@@ -476,7 +477,10 @@ function meanwhile(f: Facts, v: ImagingView, side: Side): View {
         };
   }
   const have = flatFor(v);
-  if (have == null) return { title: "No flats yet", line: `They ${until}.`, tone: "plain", more: [] };
+  if (have == null)
+    return asideFor(v) != null
+      ? { title: OUTWORN[0], line: `${OUTWORN[1]} New ones ${until}.`, tone: "plain", more: [] }
+      : { title: "No flats yet", line: `They ${until}.`, tone: "plain", more: [] };
   const { main: _, mild: __, ...view } = flatView(f, v, null, null);
   return { ...view, more: turnedFor(f, have) != null ? view.more : [] };
 }
@@ -625,33 +629,34 @@ function darkView(
 const turnedFor = (f: Facts, flats: CalibrationMaster) =>
   f.imaging?.calibration?.match?.flat === flats.id ? turnedBy(f) : null;
 
+/** Whatever has cast its shadow on them may be out of the light since. */
+const OUTWORN = [
+  "These flats no longer fit",
+  "They are from before the optics changed, so photos go without.",
+] as const;
+
 function flatView(f: Facts, v: ImagingView, made: CalibrationMaster | null, cold: Cooling | null): View {
   const have = flatFor(v);
-  const take: Act = { deed: "flats.take", label: have != null ? "Take new flats" : "Take flats" };
+  const old = asideFor(v) != null;
+  const take: Act = { deed: "flats.take", label: have != null || old ? "Take new flats" : "Take flats" };
   const remove: Act = { deed: "flats.remove", label: "Remove them" };
   if (have == null)
     return {
-      title: "No flats yet",
-      line:
+      title: old ? OUTWORN[0] : "No flats yet",
+      line: join(
+        old && OUTWORN[1],
         cold?.line ??
-        "Stretch a white cloth over the open tube and point it at an even, steady light: the sky by day, away from the Sun, or a panel. Right after that it needs the cover.",
+          "Stretch a white cloth over the open tube and point it at an even, steady light: the sky by day, away from the Sun, or a panel. Right after that it needs the cover.",
+      ),
       tone: underWay(cold) ? "busy" : "plain",
       main: cold?.stay ?? take,
-      more: [],
+      more: old ? [remove] : [],
     };
   const turned = turnedFor(f, have);
   if (turned != null)
     return {
       title: `The camera has turned ${degrees(turned)}`,
       line: "Its flats were taken before that and no longer fit. Photos still use them until there are new ones, or these are removed.",
-      tone: "warn",
-      main: take,
-      more: [remove],
-    };
-  if (outworn(f, have))
-    return {
-      title: "These flats no longer fit",
-      line: "They are from before the optics changed. Photos still use them until there are new ones, or these are removed.",
       tone: "warn",
       main: take,
       more: [remove],
@@ -689,10 +694,14 @@ function flatView(f: Facts, v: ImagingView, made: CalibrationMaster | null, cold
 export function setNews(f: Facts): { id: string; words: string } | null {
   const set = f.imaging?.calibration?.set;
   if (set == null || !lately(f, set)) return null;
+  const made = madeOf(f, set);
   const words = {
     needs_darks: "The flats need their darks",
-    // Removed since, they are nobody's news.
-    done: madeOf(f, set) && `The ${set.kind === "dark" ? `${seconds(set.exposure_ms)} darks` : "flats"} are done`,
+    // Removed since, or from before the optics changed, they are nobody's news.
+    done:
+      made != null &&
+      !made.set_aside &&
+      `The ${set.kind === "dark" ? `${seconds(set.exposure_ms)} darks` : "flats"} are done`,
     failed: `The ${set.kind}s came to nothing`,
   }[set.state as string];
   return words ? { id: `${set.id} ${set.state}`, words } : null;

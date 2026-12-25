@@ -81,11 +81,10 @@ import {
   noteResume,
   type Night,
   noteBare,
-  noteOptics,
   planOf,
   setNight,
 } from "./console";
-import { allIn, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
+import { allIn, asideFor, darkFor, flatFor, lastLength, PHOTOS, setBack, type Side } from "./darks";
 import { beside, setHere } from "./each";
 import { unheld } from "./eyepiece";
 import { aligning, liningUp, whyNot } from "./finderline";
@@ -528,7 +527,6 @@ const changed = (stop: boolean): Promise<unknown> =>
         () => postSetupStep("imaging_focus", "unskip"),
         (setup) => ({ setup }),
       );
-    noteOptics();
     close();
     visit("focus");
   });
@@ -537,7 +535,7 @@ const changed = (stop: boolean): Promise<unknown> =>
 export const changedOptics = () =>
   ask({
     title: "Focus again from the start?",
-    line: "Tonight's focus no longer counts. Darks stay. Flats only fit the optics they were taken with: take new ones.",
+    line: "Tonight's focus no longer counts, nor do flats taken until now, today's included. Take new ones after this. Darks stay.",
     yes: "Start over",
     no: "No",
     go: () => (engaged(getNight()) ? guarded("Start over", () => void changed(true)) : changed(false)),
@@ -1688,11 +1686,14 @@ function today(): string {
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }
 
-/** Those that the photos use now. The ones before them come back into use, if there are any that suit. */
+/**
+ * Those that the photos use now, or that are on show although none does any more. The ones before them come back into
+ * use, if there are any that suit.
+ */
 function remove(side: Side) {
   const { imaging: v, now } = getNight();
   const pick = side === "dark" ? darkFor : flatFor;
-  const it = v != null ? pick(v) : null;
+  const it = v != null ? (pick(v) ?? (side === "flat" ? asideFor(v) : null)) : null;
   if (v?.calibration == null || it == null) return;
   const masters = v.calibration.masters.filter((m) => m !== it);
   const older = pick({ ...v, calibration: { masters } });
@@ -1701,7 +1702,7 @@ function remove(side: Side) {
     line:
       older != null
         ? `The photos go back to the ones from ${whenKept(older.made_at, now)}.`
-        : "The photos go without until there are new ones.",
+        : `The photos go ${it.set_aside ? "without them already" : "without until there are new ones"}.`,
     yes: "Remove them",
     no: "Keep them",
     go: () => run("set", async () => void (await change(() => deleteCalibration(it.id), calibration))),

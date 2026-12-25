@@ -861,6 +861,9 @@ size, its best so far and a history whose changes show, wherever Focus runs.
   after `aim_point`, as `{"what":"optics","name":"I changed the optics","clears":"Re-opens
   the focus and line-up steps, sets aside their kept results, and forgets tonight's focus
   record and the imaging scale."}`. **Refs**: extends 062 FR-021, FR-023; D2.
+  Amended 2026-12-24 (owner): it SHALL also set aside every master flat made until then (034
+  FR-015) and end flats not yet finished, and its `clears` says "sets aside their kept results
+  and the flats taken until now".
 - **FR-019**: In the imaging kind, a done `imaging_focus` or `line_up` that has `kept` SHALL
   carry the `check` "Same optics as when this was kept? If not, choose I changed the
   optics."; the visual kind's `line_up` check stays.

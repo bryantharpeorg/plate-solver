@@ -219,7 +219,7 @@ An imaging frame taken with the telescope covered, to record the sensor's own si
 _Avoid_: dark frame (in code and specs; fine in prose to the observer)
 
 **Flat**:
-An imaging frame of an evenly lit field, to record vignetting and dust shadows. A **master flat** is the average of a set, less its own dark.
+An imaging frame of an evenly lit field, to record vignetting and dust shadows. A **master flat** is the average of a set, less its own dark. One from before the optics last changed is set aside: it is kept, and no imaging frame gets it.
 _Avoid_: flat field
 
 **Offset level**:
