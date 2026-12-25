@@ -1542,7 +1542,7 @@ impl Session {
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
     ) -> Result<(), String> {
-        let result = async {
+        let result: Result<(), String> = async {
             // Re-check a here run's own place after braking the old tracker:
             // guards and pointability still apply, but the solve cannot age out.
             let source = self
@@ -1574,11 +1574,19 @@ impl Session {
                 }
                 tracker.set_dead_zone(values.dead_zone);
                 let track = values.track.as_mut().unwrap();
-                track.armed = false;
                 track.tracker = Some(tracker.clone());
                 track.target.clone()
             };
-            tracker.start_with_resets(target, self.mount_resets()).await
+            tracker
+                .start_with_resets(target, self.mount_resets())
+                .await?;
+            // Armed until the tracker runs: it reads `off` until then, and an imaging
+            // run that looks at Track in between would take that for its end.
+            let mut values = self.values.lock().expect("observing session");
+            if values.track_generation == generation {
+                values.track.as_mut().unwrap().armed = false;
+            }
+            Ok(())
         }
         .await;
         if let Err(reason) = &result {

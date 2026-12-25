@@ -142,6 +142,26 @@ async fn track_arms_during_goto_then_starts_within_two_seconds() {
     moving(&rig).await;
     track(&rig, false).await;
 }
+/// An imaging run ends with a Track that is off, so Track is never off on the way from the
+/// GoTo to the tracker, not even while the mount is asked for its axes.
+#[tokio::test(start_paused = true)]
+async fn track_is_never_off_between_the_goto_and_the_tracker() {
+    let rig = Rig::new(START, 50.0, 120.0, true).await;
+    rig.sync().await;
+    assert_eq!(rig.call("/api/goto", false).await.0, 200);
+    assert_eq!(track(&rig, true).await["track"]["state"], "armed");
+    // A thread of its own looks all the time, whatever the tasks are waiting for.
+    let (session, now) = (rig.state.session().clone(), rig.now());
+    let watcher = std::thread::spawn(move || loop {
+        let track = session.snapshot(now).track.expect("Track is on");
+        if track.state != "armed" {
+            return (track.state, track.wanted, track.ended_reason);
+        }
+    });
+    tracking(&rig).await;
+    assert_eq!(watcher.join().unwrap(), ("tracking", true, None));
+    track(&rig, false).await;
+}
 #[tokio::test(start_paused = true)]
 async fn five_degree_error_starts_goto_and_off_leaves_telescope_where_it_is() {
     let rig = Rig::new(START, 50.0, 120.0, true).await;
