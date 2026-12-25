@@ -470,7 +470,7 @@ pub async fn checklist(state: &AppState) -> SetupView {
             Reset {
                 what: "optics",
                 name: "I changed the optics",
-                clears: "Re-opens the focus and line-up steps, sets aside their kept results, and forgets tonight's focus record and the imaging scale.",
+                clears: "Re-opens the focus and line-up steps, sets aside their kept results and the flats taken until now, and forgets tonight's focus record and the imaging scale.",
             },
             Reset {
                 what: "night",
@@ -1100,8 +1100,18 @@ pub(crate) async fn reset(
     if what == "optics" {
         // 075 FR-018: both steps re-open with one reason, their kept results
         // are set aside, and tonight's focus part and the imaging scale go.
-        // The holder is stopped only with `stop`.
+        // Those holders are stopped only with `stop`; flats not yet finished
+        // are ended in any case. The master flats come first: where that
+        // cannot be written, focus and aim are not reset either.
         stop_holder(state, stop, "reset").await?;
+        if let Some(calibration) = state.calibration() {
+            calibration.optics_changed().await.map_err(|message| {
+                (
+                    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, message),
+                    None,
+                )
+            })?;
+        }
         session.set_aside_aim(now).map_err(storage_error)?;
         if let Some(imaging) = state.imaging() {
             imaging.forget_aim_readings();

@@ -593,6 +593,22 @@ describe("darks and flats there are", () => {
     expect(orders()).toHaveLength(1);
   });
 
+  it("removes flats from before the optics changed, which no photo uses", async () => {
+    const [older, old] = [
+      master("flat", { made_at: T - 9 * 86_400, set_aside: true }),
+      master("flat", { set_aside: true }),
+    ];
+    const { orders } = await begin({ masters: [master("dark"), older, old] });
+    await waitFor(() => expect(headline()).toBe("These flats no longer fit"));
+    expect(line()).toMatch(/^They are from before the optics changed, so photos go without\./);
+    expect(offered()).toEqual(["Remove them", "Take new flats"]);
+    await tap("Remove them");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("The photos go without them already.")).toBeTruthy();
+    await press(dialog.getByRole("button", { name: "Remove them" }));
+    expect(orders()).toEqual([`DELETE /api/imaging/calibration/${old.id}`]);
+  });
+
   it("asks no more whether to remove those that somebody else has removed", async () => {
     const { kept } = await begin({ masters: [master("dark"), master("flat")] });
     await waitFor(() => expect(headline()).toBe("Darks from Sunday"));

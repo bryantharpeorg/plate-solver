@@ -74,8 +74,6 @@ export interface Facts {
   goesOn?: GoesOn | null;
   /** When someone said, on this phone, that an earlier night's focus will do. */
   asItWas?: number;
-  /** When someone last said here that something about the optics was changed. Flats from before that no longer fit. */
-  optics?: number;
   /** When the focusing began that was let go of where this phone said that it was in focus. */
   sharp?: number;
   /** What the camera's photos have shown while it looks for a star to focus on. */

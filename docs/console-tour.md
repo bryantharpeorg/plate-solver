@@ -172,6 +172,10 @@ They take the specks and the dark corners out of the photos. **Take darks** is o
 photograph is over, and **Darks and flats** is always in the camera's part. The page says when to
 cover the telescope, how long it takes, and when the cover can come off. Flats need an even
 light, such as the sky by day through a white cloth, and dark photos of their own right after.
+They fit only the optics they were taken with. After a new filter or spacer, tap **I changed the
+optics** first and take the new flats then: it sets aside all that were taken before, that day's
+too. Photos go without flats until there are new ones; the page says so, and **Remove them**
+deletes the old ones.
 
 If it says "Light is getting in" although the cover sits tight, **Take them anyway** keeps them.
 
@@ -212,7 +216,7 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 | **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. The address **For the chat (MCP)**, once the console listens to other devices. **Its address or code has changed**, for as long as it is silent. |
 | **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
 | **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
-| **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer. |
+| **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer: the focus is done again, and photos go without the flats from before. |
 
 A part that was set by hand elsewhere says so, with a button that puts it back.
 
