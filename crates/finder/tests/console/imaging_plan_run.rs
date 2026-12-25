@@ -503,3 +503,265 @@ async fn dawn_ends_the_plan_before_a_refused_starts_next_try() {
     rig.until(620.0).await;
     assert_eq!(rig.script.calls().len(), 4);
 }
+
+/// FR-021 must also win over a pause's pending retry. The two literal failures
+/// end at 700 s and 1,400 s; the next retry (2,300 s) is after dawn (2,000 s).
+/// The independent oracle is the script's calls, with 2 s for the 1 s poll.
+#[tokio::test(start_paused = true)]
+async fn dawn_ends_a_paused_plan_before_its_next_retry() {
+    let clock: Arc<dyn Clock> = Arc::new(ConsoleClock(VirtualClock::new(T)));
+    let script = Script::new(clock.clone(), T + 2000.0, T + 4000.0);
+    let plan = Plan::new(script.steps(), clock.clone());
+    plan.set(
+        plan::validate(&json!({"items": [
+            {"target": "M45", "until_set": true},
+            {"target": "M42", "until_set": true}
+        ]}))
+        .unwrap(),
+    )
+    .unwrap();
+    let rig = Rig {
+        clock,
+        script,
+        plan,
+    };
+    for _ in 0..2 {
+        rig.script.push(Scripted::Ends {
+            lead_s: 700.0,
+            stack_s: 0.0,
+            reason: "subs_failing",
+            subs: 0,
+            saved: false,
+        });
+    }
+    // A pending run must stay unused once dawn ends the plan.
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(1402.0).await;
+    assert_eq!(rig.view()["state"], "paused");
+    near(&rig.view()["next"]["at"], T + 2300.0);
+    assert_eq!(
+        rig.script.calls(),
+        [
+            "start M45 duration_s=43200 keep_subs=true",
+            "start M42 duration_s=43200 keep_subs=true",
+            "track_off"
+        ]
+    );
+    rig.until(1999.0).await;
+    assert_eq!(rig.view()["state"], "paused");
+    rig.until(2002.0).await;
+    let view = ended(&rig, "night_end");
+    near(&view["ended"]["at"], T + 2000.0);
+    assert_eq!(&rig.script.calls()[3..], END_STEPS);
+    for (at, _) in &rig.script.timed_calls()[3..] {
+        assert!((at - (T + 2000.0)).abs() <= 2.0);
+    }
+    for item in view["items"].as_array().unwrap() {
+        assert_eq!(item["runs"], 1);
+        assert_eq!(item["failures"], 1);
+        near(&item["stacked_s"], 0.0);
+    }
+    rig.until(2302.0).await;
+    assert_eq!(rig.script.calls().len(), 6);
+}
+
+/// FR-015 forwards all three shares to the run. Literal requests and stacking
+/// durations are the oracle, with 2 s for completion and exact sub counts.
+#[tokio::test(start_paused = true)]
+async fn shares_forward_the_sub_count_and_keep_subs_choice_to_the_run() {
+    for (share, stack_s, reason, call) in [
+        (
+            json!({"duration_s": 3600.0}),
+            3600.0,
+            "duration_limit",
+            "start M42 duration_s=3600 keep_subs=false",
+        ),
+        (
+            json!({"until_set": true}),
+            2000.0,
+            "too_low",
+            "start M42 duration_s=43200 keep_subs=false",
+        ),
+        (
+            json!({"subs": 200}),
+            2000.0,
+            "subs_limit",
+            "start M42 duration_s=43200 subs=200 keep_subs=false",
+        ),
+    ] {
+        let mut item = share;
+        item["target"] = json!("M42");
+        item["keep_subs"] = json!(false);
+        let rig = Rig::new(json!([item]));
+        rig.script.push(Scripted::Ends {
+            lead_s: 120.0,
+            stack_s,
+            reason,
+            subs: 200,
+            saved: true,
+        });
+        rig.plan.start(By::Page).await.unwrap();
+        rig.until(stack_s + 122.0).await;
+        assert_eq!(
+            rig.script.calls(),
+            [call, "track_off", "rest 16 0", "cooler_off"]
+        );
+        let view = ended(&rig, "done");
+        near(&view["items"][0]["stacked_s"], stack_s);
+        assert_eq!(view["items"][0]["stacked_subs"], 200);
+        assert_eq!(view["items"][0]["runs"], 1);
+        assert_eq!(view["items"][0]["failures"], 0);
+        for (key, value) in item.as_object().unwrap() {
+            assert_eq!(&view["items"][0][key], value);
+        }
+        for key in ["duration_s", "until_set", "subs"] {
+            if item.get(key).is_none() {
+                assert!(view["items"][0].get(key).is_none());
+            }
+        }
+    }
+}
+
+/// FR-016's predicate is the oracle: any ordinary ending fails iff no stack
+/// was saved or no sub was stacked. `too_low` is exempt. Progress is counted
+/// even for failed runs; exact counts and 2 s of stacking tolerance apply.
+#[tokio::test(start_paused = true)]
+async fn run_failures_depend_on_the_saved_stack_and_not_the_ending_name() {
+    for (reason, saved, subs, failures) in [
+        ("duration_limit", false, 60, 1),
+        ("duration_limit", true, 0, 1),
+        ("subs_failing", true, 60, 0),
+        ("too_low", false, 0, 0),
+    ] {
+        let rig = Rig::one();
+        rig.script.push(Scripted::Ends {
+            lead_s: 120.0,
+            stack_s: 600.0,
+            reason,
+            subs,
+            saved,
+        });
+        rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+        rig.plan.start(By::Page).await.unwrap();
+        rig.until(722.0).await;
+        let item = &rig.view()["items"][0];
+        near(&item["stacked_s"], 600.0);
+        assert_eq!(item["stacked_subs"], subs, "{reason}, saved={saved}");
+        assert_eq!(item["runs"], 1, "{reason}, saved={saved}");
+        assert_eq!(item["failures"], failures, "{reason}, saved={saved}");
+        if reason == "too_low" {
+            ended(&rig, "done");
+            assert_eq!(&rig.script.calls()[1..], END_STEPS);
+        } else {
+            assert_eq!(rig.view()["current"]["run"], "run-2");
+            assert_eq!(
+                rig.script.calls()[1],
+                "start M42 duration_s=3000 keep_subs=true"
+            );
+        }
+    }
+}
+
+/*
+US3 development evidence, 2026-12-25.
+
+The twelve scenario_* tests earlier in this module predate this dispatch; the
+named results below record their execution with their source in
+crates/finder/tests/console/imaging_plan_run.rs. The rule tests are defined in
+crates/finder/tests/console/imaging_plan_rule.rs. Existing tests and assertions
+are unchanged. The extra tests above cover FR-015, FR-016 and FR-021.
+
+Assumption: retain the later owner decisions already in this checkout. S6 uses
+FR-019's lasting refusal after minute retries for five minutes. For S7, an
+unasked stopped/target_changed ending is observer; 092 G3's pushed_away ending
+turns Track and the cooler off without resting. The old immediate-refusal and
+rest-after-a-hand-push expectations were not restored. Recovery's 60 s grace
+period is also retained; ordinary pauses are covered by the new dawn test.
+
+Environment for the cargo commands:
+export PATH="$CARGO_HOME/bin:$PATH" CC=gcc CXX=g++ CARGO_TARGET_DIR="$PWD/target" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc
+export RUSTFLAGS="-D warnings -C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+
+Negative control: temporarily replace the fixed wait with the base's unbounded
+retry wait, run the regression, then restore the source in a finally block.
+cargo nextest run -p finder --test console imaging_plan_run::dawn_ends_the_plan_before_a_refused_starts_next_try --locked --color never
+Output excerpts (expected failure, exit 100):
+    assertion `left == right` failed
+      left: String("running")
+     right: "ended"
+     Summary [   0.011s] 1 test run: 0 passed, 1 failed, 1029 skipped
+
+After restoring the fix, the story's development command (exit 0):
+cargo nextest run -p finder --test console imaging_plan_run:: imaging_plan_rule:: --locked --color never
+   Compiling finder v0.1.0 (<worktree>/crates/finder)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7.80s
+────────────
+ Nextest run ID 4a052121-bbe8-49c0-ac6c-6c960bcbc962 with nextest profile: default
+    Starting 42 tests across 1 binary (988 tests skipped)
+        PASS [   0.003s] ( 1/42) finder::console imaging_plan_rule::disk_rounds_each_run_up_and_keeps_only_the_largest_temporary_run
+        PASS [   0.003s] ( 2/42) finder::console imaging_plan_rule::scenario_01_finds_the_analytic_rise_and_set
+        PASS [   0.003s] ( 3/42) finder::console imaging_plan_rule::scenario_02_clips_an_up_span_to_the_requested_window
+        PASS [   0.003s] ( 4/42) finder::console imaging_plan_rule::scenario_03_finds_both_periodic_spans_in_order
+        PASS [   0.003s] ( 5/42) finder::console imaging_plan_rule::scenario_06_refuses_a_summer_without_astronomical_darkness
+        PASS [   0.003s] ( 6/42) finder::console imaging_plan_rule::expected_sub_shares_use_the_exposure_and_spend_exactly_the_sub_count
+        PASS [   0.003s] ( 7/42) finder::console imaging_plan_rule::scenario_05_refuses_after_dawn_before_sunrise
+        PASS [   0.003s] ( 8/42) finder::console imaging_plan_rule::scenario_04_night_agrees_with_the_independent_solar_oracle
+        PASS [   0.003s] ( 9/42) finder::console imaging_plan_rule::expected_waits_and_names_share_set_and_dawn_in_tie_order
+        PASS [   0.010s] (10/42) finder::console imaging_plan_rule::scenario_07_target_crossings_bracket_the_altitude_level
+        PASS [   0.010s] (11/42) finder::console imaging_plan_run::scenario_06_a_lasting_refusal_ends_with_its_words_and_the_end_steps
+        PASS [   0.010s] (12/42) finder::console imaging_plan_run::scenario_09_start_and_set_refuse_in_the_required_order_without_start_calls
+        PASS [   0.010s] (13/42) finder::console imaging_plan_run::scenario_11_ready_items_keep_only_their_requested_share_key
+        PASS [   0.013s] (14/42) finder::console imaging_plan_run::scenario_05_a_failed_item_yields_to_the_other_target
+        PASS [   0.014s] (15/42) finder::console imaging_plan_run::scenario_07_an_unasked_stop_or_target_change_is_the_observer
+        PASS [   0.014s] (16/42) finder::console imaging_plan_run::scenario_12_empty_items_clear_a_ready_plan_but_leave_an_active_plan_running
+        PASS [   0.017s] (17/42) finder::console imaging_plan_run::scenario_10_starting_an_ended_plan_resets_all_progress
+        PASS [   0.020s] (18/42) finder::console imaging_plan_run::scenario_08_the_cooler_is_turned_off_even_when_rest_fails
+        PASS [   0.024s] (19/42) finder::console imaging_plan_rule::scenario_14_waits_for_a_rise_only_when_it_leaves_a_stretch_before_dawn
+        PASS [   0.024s] (20/42) finder::console imaging_plan_rule::scenario_15_until_set_and_sub_count_starts_carry_the_run_limits
+        PASS [   0.025s] (21/42) finder::console imaging_plan_rule::scenario_08_starts_the_target_that_sets_first
+        PASS [   0.025s] (22/42) finder::console imaging_plan_rule::scenario_12_holds_a_failed_item_until_other_items_have_had_a_turn
+        PASS [   0.004s] (23/42) finder::console imaging_plan_rule::scenario_20_glossary_defines_imaging_plan_and_rest_in_place
+        PASS [   0.004s] (24/42) finder::console imaging_plan_rule::scenario_11_a_time_share_needs_at_least_300_seconds_left
+        PASS [   0.004s] (25/42) finder::console imaging_plan_rule::scenario_17_disk_counts_kept_subs_or_the_largest_temporary_run
+        PASS [   0.026s] (26/42) finder::console imaging_plan_rule::scenario_09_equal_sets_at_dawn_keep_typed_order
+        PASS [   0.005s] (27/42) finder::console imaging_plan_rule::scenario_18_sub_size_is_two_bytes_per_binned_pixel
+        PASS [   0.026s] (28/42) finder::console imaging_plan_rule::scenario_10_requires_300_seconds_after_the_240_second_allowance
+        PASS [   0.026s] (29/42) finder::console imaging_plan_rule::scenario_13_retries_a_failed_item_when_it_is_alone
+        PASS [   0.006s] (30/42) finder::console imaging_plan_rule::spans_sample_the_bounds_and_never_miss_a_300_second_span
+        PASS [   0.027s] (31/42) finder::console imaging_plan_rule::sets_after_the_nights_end_tie_there_and_typed_order_decides
+        PASS [   0.006s] (32/42) finder::console imaging_plan_rule::scenario_16_expected_night_uses_the_same_rule_and_counts_the_short_share
+        PASS [   0.020s] (33/42) finder::console imaging_plan_run::shares_forward_the_sub_count_and_keep_subs_choice_to_the_run
+        PASS [   0.031s] (34/42) finder::console imaging_plan_rule::validation_keeps_typed_aliases_and_planets_and_rejects_wrong_value_kinds
+        PASS [   0.033s] (35/42) finder::console imaging_plan_rule::scenario_19_validates_each_request_in_the_declared_order
+        PASS [   0.013s] (36/42) finder::console imaging_plan_run::dawn_ends_the_plan_before_a_refused_starts_next_try
+        PASS [   0.014s] (37/42) finder::console imaging_plan_run::dawn_ends_a_paused_plan_before_its_next_retry
+        PASS [   0.015s] (38/42) finder::console imaging_plan_run::scenario_03_waits_without_starting_until_the_target_rises
+        PASS [   0.015s] (39/42) finder::console imaging_plan_run::run_failures_depend_on_the_saved_stack_and_not_the_ending_name
+        PASS [   0.018s] (40/42) finder::console imaging_plan_run::scenario_01_runs_the_earliest_set_first_and_finishes_both_shares
+        PASS [   0.047s] (41/42) finder::console imaging_plan_run::scenario_04_too_low_closes_only_the_span_that_was_running
+        PASS [   0.067s] (42/42) finder::console imaging_plan_run::scenario_02_dawn_saves_the_run_before_resting_and_turning_the_cooler_off
+────────────
+     Summary [   0.068s] 42 tests run: 42 passed, 988 skipped
+
+Broader imaging-plan regression command (exit 0):
+cargo nextest run -p finder --test console imaging_plan_ --locked --color never --status-level fail --final-status-level fail
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
+────────────
+ Nextest run ID 9a4f7470-d078-407f-b3e2-cf481d902688 with nextest profile: default
+    Starting 165 tests across 1 binary (865 tests skipped)
+────────────
+     Summary [  12.716s] 165 tests run: 165 passed, 865 skipped
+
+Focused Clippy (exit 0):
+cargo clippy -p finder --test console --all-features --locked -- -D warnings
+   Compiling finder v0.1.0 (<worktree>/crates/finder)
+    Checking scope-node v0.1.0 (<worktree>/crates/scope-node)
+    Checking simulator v0.1.0 (<worktree>/crates/simulator)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.63s
+
+Formatting (exit 0, no output):
+cargo fmt --all --check
+
+The complete declared gates remain the factory's handoff checks.
+*/
