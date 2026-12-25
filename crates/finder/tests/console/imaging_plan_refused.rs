@@ -139,10 +139,16 @@ async fn a_refused_start_is_tried_again_and_then_the_night_goes_on() {
     rig.until(5.0).await;
     rig.waits();
     assert_eq!(rig.view()["state"], "running");
-    rig.until(130.0).await;
+    // It stays said while a try is on its way.
+    rig.script.set_start_delay(20.0);
+    rig.until(70.0).await;
+    assert_eq!(rig.starts().len(), 2);
+    assert_eq!(rig.view()["message"], WAITS);
+    assert!(!rig.view()["next"].is_null());
+    rig.until(150.0).await;
     rig.waits();
-    rig.until(190.0).await;
-    rig.started_at(&[0.0, 60.0, 120.0, 180.0]);
+    rig.until(210.0).await;
+    rig.started_at(&[0.0, 60.0, 140.0, 200.0]);
     let view = rig.view();
     assert_eq!(view["message"], RUNNING, "{view}");
     assert!(view["next"].is_null(), "{view}");
@@ -359,9 +365,12 @@ async fn after_a_restart_the_same_rule_holds_whenever_the_first_refusal_comes() 
     let rig = Rig::load(Some(saved));
     rig.refuse(1);
     rig.script.push(Scripted::Stacks { lead_s: 0.0 });
-    assert_eq!(rig.view()["message"], PAUSED);
-    rig.until(70.0).await;
-    assert_eq!(rig.view()["message"], PAUSED);
+    // It says so from the first moment.
+    for elapsed_s in [0.0, 58.0, 70.0] {
+        rig.until(elapsed_s).await;
+        assert_eq!(rig.view()["message"], PAUSED);
+        assert_eq!(rig.view()["next"]["at"], T + 850.0, "{elapsed_s}");
+    }
     rig.until(860.0).await;
     rig.waits();
     rig.until(920.0).await;

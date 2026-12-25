@@ -1718,7 +1718,7 @@ the settings back and releases the camera. A camera still stopping an aborted
 exposure can refuse the settings for a moment, so a put-back the scope node
 refuses while the camera is ready is tried again once a second for up to 5 s,
 and a stop answers that much later. One that never takes is the aid's
-`restore_error`. The exposure and the console's own `forward_kib_per_s` and `save_at_node`
+`restore_error`. The exposure and `save_at_node`, which are the console's own,
 come back all the same, but the camera keeps the aid's region and binning until they are changed
 by hand: **Use all of it**, on the page under **Camera**, or `PUT /api/imaging/settings`
 with `{"roi":null}`. Until then the region is named as the aid's, even after a
@@ -2028,8 +2028,8 @@ imaging frames and their master about 65 MB. They are not automatically
 deleted. Stop a running set with `DELETE /api/imaging/calibration/<id>` or
 by aborting its exposure with `POST /api/imaging/abort`. The final state
 is `done`, `failed` or `stopped`; before publishing it, the console puts
-the original exposure back and releases the imaging camera. If the
-camera is no longer ready, it may refuse that restoration.
+the original exposure back and releases the imaging camera. The
+exposure comes back also when the camera or the link is away.
 
 A set holds the imaging camera from acceptance until its end: an imaging
 frame, a settings change, the focus aid or a stack asked for meanwhile is
@@ -2367,9 +2367,8 @@ stack share one exposure and a master dark matches one. The stack sets the
 console's exposure setting through its own camera lease; the setting
 cannot be edited while the stack holds the camera. It puts the observer's
 setting back before releasing the camera as it ends. If the initial change
-is refused, the stack ends with reason `camera` without taking a sub. A
-refused restoration leaves the stack's exposure setting in place and
-changes nothing else about the ending.
+is refused, the stack ends with reason `camera` without taking a sub. The
+observer's setting comes back also when the camera or the link is away.
 
 `over_limit` means the current limit has fallen below the exposure held.
 The stack keeps running until that limit falls under half the held
@@ -2703,7 +2702,8 @@ sunrise.`, then `The cooler could not be turned off: <words>.` when that
 failed. A start the parts
 refuse, as while a photo is being taken or the camera is away, is tried
 again every minute; meanwhile `message` says what was refused and
-`next.at` when it is tried again. A run that starts ends that. Five
+`next.at` when it is tried again. A run that starts, or a wait
+for a target to rise, ends that. Five
 minutes after the first refusal the plan ends with reason `refused` and
 the refusal's words. A run
 that ends `too_low` closes its span and counts neither failed nor toward
@@ -2779,7 +2779,8 @@ gain, offset, binning, region, cooler, and the console's own `forward_kib_per_s`
 `save_at_node`. A plan that carries on sets the camera like that again as soon as the camera is
 ready, in those 60 s too, so that it cools meanwhile; the camera is sent only what differs. What
 somebody has set since the restart stays as they set it. It does the same after each of its runs,
-as a run that loses the link in the middle cannot leave the camera as it found it. A run that is due
+as a run that loses the link in the middle cannot leave the camera as it found it, and when the
+camera was away between two runs, as it may come back at settings of its own. A run that is due
 before that counts as a refused start. After a Stop or an ending nothing is put back.
 A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared

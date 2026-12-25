@@ -160,6 +160,8 @@ export const triesAgain = ({ message }: PlanView) => /run was refused: .+; it is
 export function inTheWay(message: string): string | undefined {
   const why = /run was refused: (.+?)(?:\.* The imaging plan ended|; it is tried again)/.exec(message)?.[1];
   if (why == null) return undefined;
+  if (/region of interest|could not put the imaging camera's settings back/.test(why))
+    return "Only a part of the sensor is in use. Change that under Camera.";
   if (/held by|exposure|focus aid/.test(why)) return "The camera was busy with something else.";
   if (/camera|scope node/.test(why)) return LOOK_AT.camera_failed;
   if (/is below the/.test(why)) return "It was too low.";

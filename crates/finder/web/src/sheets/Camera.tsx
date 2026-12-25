@@ -1,5 +1,6 @@
 // The camera: how it takes its photos, what is taken out of them, and what to say when something about it was changed.
 import { act, fullPhotos, keepPhotos, listed, toDarks, useDoing, wholeSensor } from "../actions";
+import { triesAgain } from "../alone";
 import { useNight } from "../console";
 import { haves } from "../darks";
 import { engaged, taking } from "../guide";
@@ -19,6 +20,8 @@ export function Camera() {
   const { camera: info, settings: s } = n.imaging ?? {};
   if (s == null || info == null) return <Part part="camera" />;
   const free = busy == null && !engaged(n);
+  // A list that waits to try again has let go of the camera, and this can be what is in its way.
+  const waits = busy == null && [n.plan, n.alone].some((plan) => plan != null && triesAgain(plan));
   const partly = s.roi.width < info.width || s.roi.height < info.height;
   return (
     <Part part="camera">
@@ -38,7 +41,7 @@ export function Camera() {
       {partly && (
         <div>
           Only a part of the sensor
-          <button className="quiet" disabled={!free} onClick={wholeSensor}>
+          <button className="quiet" disabled={!free && !waits} onClick={wholeSensor}>
             Use all of it
           </button>
         </div>

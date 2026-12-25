@@ -32,7 +32,7 @@ use crate::{session::Clock, targets};
 
 /// How often the plan reads its run and asks the rule.
 pub const POLL: Duration = Duration::from_secs(1);
-/// How often the camera's settings are tried again after a console restart.
+/// How often the camera's settings are tried again, once they have to be put back.
 const PUT_BACK_RETRY_S: f64 = 5.0;
 /// How often a refused start is tried again, and for how long from the first refusal.
 const REFUSED_RETRY_S: f64 = 60.0;
@@ -637,8 +637,9 @@ struct State {
     /// The camera's settings as they were when no run was current: a run
     /// changes the exposure for a while.
     camera: Option<Value>,
-    /// After a console restart, and after a run, when `camera` is next tried on
-    /// the camera; `None` once it is set, or with nothing to put back.
+    /// After a console restart, after a run and once the camera was away, when
+    /// `camera` is next tried on the camera; `None` once it is set, or with nothing
+    /// to put back.
     put_back_at: Option<f64>,
     rest_at_end: bool,
     stop_marked: bool,
@@ -959,6 +960,10 @@ impl Plan {
                                     .clamp(0, i64::from(PAUSE_RETRIES))
                                     as u32;
                                 state.retry = state.retry.max(passed);
+                                if state.state == "paused" && state.retry < PAUSE_RETRIES {
+                                    let at = p + PAUSE_STEP_S * f64::from(state.retry + 1);
+                                    state.next = Some(NextView { at });
+                                }
                             }
                         }
                     }
@@ -1512,8 +1517,9 @@ impl PlanTask {
         None
     }
 
-    /// With no run current, keep the camera's settings in force; after a restart or
-    /// a run put the kept ones back first, while the plan has a run to go on with.
+    /// With no run current, keep the camera's settings in force. After a restart, a
+    /// run or a while without the camera, which may come back at settings of its own,
+    /// put the kept ones back first, while the plan has a run to go on with.
     async fn see_to_camera(&self) {
         let now = self.clock.now();
         let due = {
@@ -1523,8 +1529,9 @@ impl PlanTask {
                 return;
             }
             let Some(at) = state.put_back_at else {
-                if let Some(settings) = self.steps.camera_settings() {
-                    state.camera = Some(settings);
+                match self.steps.camera_settings() {
+                    Some(settings) => state.camera = Some(settings),
+                    None => state.put_back_at = state.camera.is_some().then_some(now),
                 }
                 return;
             };
@@ -1536,7 +1543,7 @@ impl PlanTask {
         }
     }
 
-    /// Put the kept settings back if a restart or a run left them to be put back.
+    /// Put the kept settings back if they have to be.
     async fn put_camera_back(&self) -> Result<(), String> {
         let kept = {
             let inner = self.inner.lock().unwrap();

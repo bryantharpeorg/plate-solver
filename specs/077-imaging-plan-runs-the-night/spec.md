@@ -1470,8 +1470,8 @@ run` (`--test motion imaging_plan_kept::`).
   changed through the console since the restart; a run due before that SHALL count as a refused
   start, and an ending SHALL put nothing back. Amended 2026-12-24 (owner): FR-019's five minutes from
   the first refusal SHALL hold after a restart as at any other time, and the saved camera settings
-  SHALL be put back in the same way after each of the plan's runs, but for what was changed through the
-  console since they were kept.
+  SHALL be put back in the same way after each of the plan's runs, and once the camera was away with no
+  run current, but for what was changed through the console since they were kept.
 
 **The console keeps its plan, the rest choice's route and the docs (US11)**
 

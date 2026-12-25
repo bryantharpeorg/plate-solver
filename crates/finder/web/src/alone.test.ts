@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImagingRun, ImagingView, PlanItem, PlanView } from "./api";
-import { asOne, usually, wanted } from "./alone";
+import { asOne, inTheWay, usually, wanted } from "./alone";
 import { justEnded, lead, moving, planOver, progress, shootView, stageNow, type Facts } from "./guide";
 import nights from "./test/nights.json";
 import { clock } from "./words";
@@ -223,6 +223,17 @@ describe("a list of one between two photographs", () => {
         const next = between(state, (told) => (refused(told), (told.run.ended!.reason = reason)));
         expect(says(next)).toEqual(["Can't go on with M42 yet", again, "End it"]);
       }
+  });
+
+  it("does not send anybody to a cable for a part of the sensor that is left on", () => {
+    // Both as the console says them, the second after a focus check that lost the camera.
+    for (const why of [
+      "the imaging camera has a region of interest set: clear it before an imaging run",
+      "the focus aid could not put the imaging camera's settings back: the scope node is not connected",
+    ])
+      expect(inTheWay(`The next imaging run was refused: ${why}. The imaging plan ended.`)).toBe(
+        "Only a part of the sensor is in use. Change that under Camera.",
+      );
   });
 });
 
