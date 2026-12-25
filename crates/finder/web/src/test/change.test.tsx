@@ -514,15 +514,23 @@ describe("the camera's cold on a night's list", () => {
     Object.assign(plan, { state: "ended", current: null, ended: { ...ended, rested: false } });
   };
 
-  it("is asked for again before it goes on, and said", async () => {
-    localStorage.setItem("finder.cooled", JSON.stringify({ at: T - 600, to: -10 }));
-    const { at } = await under(pushed);
-    expect(headline()).toBe("The telescope was pushed");
+  it("is left to the console, which has the camera as it was for the list, and said", async () => {
+    // This phone was open during another photograph, before the console was started again.
+    const { at } = await under((n, plan) => {
+      pushed(n, plan);
+      const { model } = n.imaging["camera"] as { model: string };
+      localStorage.setItem("finder.last", JSON.stringify({ of: "a", exposure_ms: 500, gain: 90, camera: model }));
+      localStorage.setItem("finder.cooled", JSON.stringify({ at: T - 600, to: -10 }));
+      Object.assign(n.imaging["settings"] as Body, { exposure_ms: 1000 });
+      Object.assign(n.imaging, { run: undefined, stack: undefined });
+    });
     await tap("Carry on with the night");
     await waitFor(() => expect(at.told).toContain(ON));
-    const cold = 'PUT /api/imaging/settings {"cooler_on":true,"set_temp_c":-10}';
-    expect(at.told.indexOf(cold)).toBeGreaterThanOrEqual(0);
-    expect(at.told.indexOf(cold)).toBeLessThan(at.told.indexOf(ON));
+    expect(at.told.filter((t) => t.startsWith("PUT /api/imaging/settings"))).toEqual([]);
+    await passes(at, 2, (n) => {
+      Object.assign(n.imaging["settings"] as Body, { cooler_on: true });
+      Object.assign(n.imaging["status"] as Body, { set_temp_c: -10 });
+    });
     await waitFor(() => expect(screen.getByText("Cooling again: 3 °C, going to −10 °C.")).toBeTruthy());
   });
 

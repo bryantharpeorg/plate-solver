@@ -801,6 +801,26 @@ async fn what_the_list_puts_back_is_nobodys_word() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn what_was_said_of_the_cooler_before_the_ending_is_over_with_it() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, _) = console_state(&scratch.0, None);
+    let app = finder::router(state.clone());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let path = "/api/imaging/settings";
+    ask(&app, "PUT", path, json!({"cooler_on":true,"set_temp_c":-5})).await;
+    let steps = plan::console::steps(&state);
+    let kept = steps.camera_settings().unwrap();
+    // Set colder while the list puts the telescope away, and then the list ends.
+    ask(&app, "PUT", path, json!({"cooler_on":true,"set_temp_c":-8})).await;
+    assert_eq!(steps.cooler_off(None).await, Ok(()));
+    assert_eq!(settled(&app).await["cooler_on"], false);
+    assert_eq!(steps.restore_camera_settings(kept).await, Ok(()));
+    let settings = settled(&app).await;
+    assert_eq!(settings["cooler_on"], true);
+    assert_eq!(settings["set_temp_c"], -8.0);
+}
+
 /// The plan of a list stopped by its own button, the telescope to be put away.
 async fn end(app: &Router) -> Value {
     ask(app, "POST", "/api/imaging/plan/stop", json!({"rest":true})).await;
@@ -891,7 +911,7 @@ async fn nothing_takes_the_camera_while_its_cooler_is_switched_off_late() {
     let lease = imaging.lease("the stack").unwrap();
     assert_eq!(steps.cooler_off_later(None).await, Ok(false));
     drop(lease);
-    assert_eq!(imaging.view().settings.unwrap().cooler_on, true);
+    assert!(imaging.view().settings.unwrap().cooler_on);
 
     camera.slow.store(true, Ordering::SeqCst);
     let later = tokio::spawn(async move { steps.cooler_off_later(None).await });
@@ -899,7 +919,7 @@ async fn nothing_takes_the_camera_while_its_cooler_is_switched_off_late() {
     let refused = imaging.lease("the stack").err().unwrap().message;
     assert_eq!(refused, "the imaging camera is held by the imaging plan");
     assert_eq!(later.await.unwrap(), Ok(true));
-    assert_eq!(imaging.view().settings.unwrap().cooler_on, false);
+    assert!(!imaging.view().settings.unwrap().cooler_on);
     assert!(imaging.lease("the stack").is_ok());
 }
 

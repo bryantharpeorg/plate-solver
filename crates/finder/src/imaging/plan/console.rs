@@ -300,9 +300,8 @@ impl PlanSteps for ConsoleSteps {
                 Ok(false) => Ok(()),
                 Err(words) => Err(words),
             };
-            if answer.is_err() {
-                imaging.forget_cooler_asked();
-            }
+            // Whatever was said of it before that is over; what is said from now on counts.
+            imaging.forget_cooler_asked();
             answer
         })
     }
