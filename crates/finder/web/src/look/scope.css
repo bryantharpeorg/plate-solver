@@ -2639,10 +2639,15 @@ input.exact {
   .sheet {
     inset: 0 0 0 auto;
     width: var(--col);
-    padding: 12px max(var(--m), env(safe-area-inset-right)) 12px var(--m);
     box-shadow: -1.5px 0 0 var(--cut);
   }
-  .act {
+  /* What lies over the sheet is as close to the edges as that, and its last button is where the page's own one is. */
+  .sheet,
+  .over {
+    padding: 12px max(var(--m), env(safe-area-inset-right)) 12px var(--m);
+  }
+  .act,
+  .over .buttons {
     margin-top: 8px;
   }
   [data-sheet="aim"] {
@@ -2689,6 +2694,12 @@ input.exact {
     width: var(--col);
     max-height: 100dvh;
     border-radius: 14px 0 0 14px;
+    box-shadow: -1px -1px 0 var(--cut);
+  }
+  /* There is width to spare here and no height, and in longer lines the same words take fewer. Only a picture that
+     belongs to what lies beside it is not covered. */
+  .veil:not([data-clear]) .over {
+    width: min(100%, 440px);
   }
   .settings > .halt {
     --foot: max(6px, env(safe-area-inset-bottom));
@@ -2704,9 +2715,14 @@ input.exact {
 }
 /* With the browser's own bars over and under the page there is less of it still. */
 @media (orientation: landscape) and (max-height: 379px) {
-  .sheet {
+  .sheet,
+  .over {
     padding-top: 8px;
     padding-bottom: 8px;
+  }
+  /* One line each, and so many of them that they are only as high as a finger needs. */
+  .settings > .door {
+    min-height: 44px;
   }
   .near button {
     height: 40px;
