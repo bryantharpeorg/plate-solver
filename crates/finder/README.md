@@ -2754,7 +2754,7 @@ and the ending says to cap the tube. When its cooler could not be turned off, th
 `rest`, whatever `rest_at_end` says.
 
 The stops and the ending's words:
-Only the console's Stop, a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved.
+Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with nothing moved. A push by hand also ends it with nothing moved; counting all three, the full rule is: Only the console's Stop, a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved.
 The console's Stop halts the mount at once, waits for the run in progress
 to finish saving (30 s at most), turns the cooler off and ends the plan
 with `Stop: the imaging plan ended and moved nothing. Cap the tube before

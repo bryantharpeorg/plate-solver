@@ -718,6 +718,24 @@ impl State {
                 .is_some_and(|ending| !ending.cooler_off && ending.cooler_failure.is_some())
     }
 
+    /// The rest the end steps make, decided as they begin and kept with the
+    /// ending (FR-022, FR-038): the console's Stop and a push by hand move
+    /// nothing, the plan's own stop follows its own `rest`, and any other
+    /// ending follows `rest_at_end`.
+    fn rests_at_end(&self, reason: &str) -> bool {
+        match reason {
+            "stopped" | "pushed_away" => false,
+            "plan_stopped" => self.stop_rest.unwrap_or(true),
+            _ => self.rest_at_end,
+        }
+    }
+
+    /// The rest choice a start carries (FR-038): a ready plan keeps the
+    /// observer's choice, and an ended plan starts resting again.
+    fn rest_at_end_for_start(&self) -> bool {
+        self.state == "ended" || self.rest_at_end
+    }
+
     fn begin_ending(&mut self, reason: &str, sentence: String, at: f64) {
         self.state = "resting";
         self.next = None;
@@ -738,11 +756,7 @@ impl State {
                 ));
             }
         } else if self.ending.is_none() {
-            let rest = match reason {
-                "stopped" | "pushed_away" => false,
-                "plan_stopped" => self.stop_rest.unwrap_or(true),
-                _ => self.rest_at_end,
-            };
+            let rest = self.rests_at_end(reason);
             self.ending = Some(store::Ending::new(reason, sentence, rest, at));
         }
         self.message = self.ending.as_ref().unwrap().message.clone();
@@ -1044,6 +1058,14 @@ impl Plan {
         }
     }
 
+    /// The rest choice a list set now carries (FR-038): kept on a `ready`
+    /// plan, and true again on a plan set after its night has ended.
+    fn rest_at_end_for_set(state: Option<&State>) -> bool {
+        state
+            .filter(|state| state.state == "ready")
+            .is_none_or(|state| state.rest_at_end)
+    }
+
     /// Replace the list and progress; an empty list clears the plan entirely.
     pub fn set(&self, items: Vec<PlanItem>) -> Result<Option<PlanView>, Refusal> {
         let mut inner = self.inner.lock().unwrap();
@@ -1056,11 +1078,7 @@ impl Plan {
             .as_mut()
             .map(|state| std::mem::take(&mut state.alerts))
             .unwrap_or_default();
-        // Kept on a ready plan; a list set on an ended plan starts resting again.
-        let rest_at_end = inner
-            .as_ref()
-            .filter(|state| state.state == "ready")
-            .is_none_or(|state| state.rest_at_end);
+        let rest_at_end = Self::rest_at_end_for_set(inner.as_ref());
         *inner = (!items.is_empty()).then(|| {
             let mut state = State::new(items);
             state.alerts = alerts;
@@ -1135,7 +1153,7 @@ impl Plan {
         // A ready plan keeps its rest choice; an ended one starts resting again.
         // The last night's alerts are dropped (092 FR-008, FR-023).
         let mut fresh = State::new(requests);
-        fresh.rest_at_end = state.state == "ended" || state.rest_at_end;
+        fresh.rest_at_end = state.rest_at_end_for_start();
         Ok(self.begin(state, fresh, by, night, now))
     }
 
@@ -1286,16 +1304,21 @@ impl Plan {
             .map(|state| self.make_view(state))
     }
 
-    /// The observer's choice to rest the telescope at the plan's end:
-    /// `no imaging plan is set` with none, `the imaging plan is ending or has
-    /// ended` while `resting` or `ended`.
+    /// The observer's choice to rest the telescope at the plan's end
+    /// (FR-038): changed while the plan is `ready`, `waiting`, `running` or
+    /// `paused`, refused with `no imaging plan is set` when none is set, and
+    /// with `the imaging plan is ending or has ended` while `resting` or
+    /// `ended`.
     pub fn set_rest_at_end(&self, on: bool) -> Result<PlanView, Refusal> {
         let mut inner = self.inner.lock().unwrap();
         let state = inner
             .as_mut()
             .ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
-        if matches!(state.state, "resting" | "ended") {
-            return Err(Refusal::conflict("the imaging plan is ending or has ended"));
+        match state.state {
+            "ready" | "waiting" | "running" | "paused" => {}
+            _ => {
+                return Err(Refusal::conflict("the imaging plan is ending or has ended"));
+            }
         }
         state.rest_at_end = on;
         self.save(Some(state));
@@ -2109,13 +2132,7 @@ impl PlanTask {
         } else {
             ending.message.clone()
         };
-        let plan = match (reason, ending.rest) {
-            ("stopped", _) => EndPlan::Stopped,
-            ("pushed_away", _) => EndPlan::Pushed,
-            (_, true) => EndPlan::Rest,
-            ("plan_stopped", false) => EndPlan::StopNoRest,
-            (_, false) => EndPlan::NoRest,
-        };
+        let plan = EndPlan::decide(reason, ending.rest);
         if !ending.track_off && !self.stopped() {
             self.steps.track_off().await;
             let mut inner = self.inner.lock().unwrap();
@@ -2304,7 +2321,14 @@ impl PlanTask {
             return false;
         }
         let rested = matches!(outcome, RestOutcome::Made) && !stopped;
-        let message = self.ending_message(sentence, outcome, cooler_failure.as_deref(), stopped);
+        let message = ending_message(
+            sentence,
+            outcome,
+            cooler_failure.as_deref(),
+            stopped,
+            self.steps.rest_az_deg(),
+            self.steps.lowest_alt_deg(),
+        );
         let rest_failed = match (outcome, stopped) {
             (RestOutcome::Failed(words), false) => Some(format!(
                 "The rest move failed: {words}. Cap the tube before sunrise.{}",
@@ -2337,57 +2361,56 @@ impl PlanTask {
         self.save(state);
         true
     }
+}
 
-    fn ending_message(
-        &self,
-        sentence: &str,
-        outcome: &RestOutcome,
-        cooler_failure: Option<&str>,
-        stopped: bool,
-    ) -> String {
-        if matches!(outcome, RestOutcome::Stopped) {
-            return STOP_MESSAGE.into();
+/// An ending's message (FR-023): its own sentence, then where the telescope
+/// is and the cooler's state after the end steps. `rest_az_deg` is the
+/// direction the rest aims, 0 for due north and 180 for due south.
+fn ending_message(
+    sentence: &str,
+    outcome: &RestOutcome,
+    cooler_failure: Option<&str>,
+    stopped: bool,
+    rest_az_deg: f64,
+    lowest_alt_deg: f64,
+) -> String {
+    if matches!(outcome, RestOutcome::Stopped) {
+        return STOP_MESSAGE.into();
+    }
+    if stopped {
+        return format!("{sentence} Cap the tube before sunrise.");
+    }
+    let cooler = cooler_sentence(cooler_failure);
+    match outcome {
+        RestOutcome::Made => {
+            let direction = if rest_az_deg == 0.0 { "north" } else { "south" };
+            match cooler_failure {
+                Some(words) => format!(
+                    "{sentence} The telescope rests due {direction} at {lowest_alt_deg}°; the cooler could not be turned off: {words}."
+                ),
+                None => format!(
+                    "{sentence} The telescope rests due {direction} at {lowest_alt_deg}°, with the cooler off."
+                ),
+            }
         }
-        if stopped {
-            return format!("{sentence} Cap the tube before sunrise.");
+        RestOutcome::Failed(words) => format!(
+            "{sentence} The rest move failed: {words}. Cap the tube before sunrise.{cooler}"
+        ),
+        RestOutcome::StopNoRest => format!(
+            "{sentence} Track is off; the telescope was not moved. Cap the tube before sunrise."
+        ),
+        RestOutcome::Pushed => {
+            format!("{sentence} It has not been rested: cap it before sunrise.{cooler}")
         }
-        let cooler = cooler_sentence(cooler_failure);
-        match outcome {
-            RestOutcome::Made => {
-                let direction = if self.steps.rest_az_deg() == 0.0 {
-                    "north"
-                } else {
-                    "south"
-                };
-                let altitude = self.steps.lowest_alt_deg();
-                match cooler_failure {
-                    Some(words) => format!(
-                        "{sentence} The telescope rests due {direction} at {altitude}°; the cooler could not be turned off: {words}."
-                    ),
-                    None => format!(
-                        "{sentence} The telescope rests due {direction} at {altitude}°, with the cooler off."
-                    ),
-                }
-            }
-            RestOutcome::Failed(words) => format!(
-                "{sentence} The rest move failed: {words}. Cap the tube before sunrise.{cooler}"
-            ),
-            RestOutcome::StopNoRest => format!(
-                "{sentence} Track is off; the telescope was not moved. Cap the tube before sunrise."
-            ),
-            RestOutcome::Pushed => {
-                format!("{sentence} It has not been rested: cap it before sunrise.{cooler}")
-            }
-            // With the cooler failed only Track is known off, as the plan's own stop says.
-            RestOutcome::NoRestChosen if cooler_failure.is_some() => format!(
-                "{sentence} The plan was set not to rest the telescope: Track is off; the telescope was not moved. Cap the tube before sunrise.{cooler}"
-            ),
-            RestOutcome::NoRestChosen => format!(
-                "{sentence} The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise."
-            ),
-            RestOutcome::Skipped | RestOutcome::Stopped => {
-                format!("{sentence} Cap the tube before sunrise.")
-            }
+        // With the cooler failed only Track is known off, as the plan's own stop says.
+        RestOutcome::NoRestChosen if cooler_failure.is_some() => format!(
+            "{sentence} The plan was set not to rest the telescope: Track is off; the telescope was not moved. Cap the tube before sunrise.{cooler}"
+        ),
+        RestOutcome::NoRestChosen => format!(
+            "{sentence} The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise."
+        ),
+        RestOutcome::Skipped | RestOutcome::Stopped => {
+            format!("{sentence} Cap the tube before sunrise.")
         }
     }
 }
@@ -2423,6 +2446,22 @@ enum EndPlan {
     /// A push by hand: Track and the cooler off and nothing moved, whatever
     /// `rest_at_end` says.
     Pushed,
+}
+
+impl EndPlan {
+    /// The one condition on the rest move, decided when the end steps begin
+    /// (FR-038): the console's Stop and a push by hand move nothing, the
+    /// plan's own stop follows its own `rest` whatever `rest_at_end` says, and
+    /// every other ending follows the choice read when the ending began.
+    fn decide(reason: &str, rest: bool) -> Self {
+        match (reason, rest) {
+            ("stopped", _) => Self::Stopped,
+            ("pushed_away", _) => Self::Pushed,
+            (_, true) => Self::Rest,
+            ("plan_stopped", false) => Self::StopNoRest,
+            (_, false) => Self::NoRest,
+        }
+    }
 }
 
 /// What the rest step did, for the ending's words.
