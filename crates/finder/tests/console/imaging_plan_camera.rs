@@ -1,0 +1,599 @@
+//! A console restart in the middle of a list keeps how its photos are taken
+//! (077 FR-034 and FR-035, amended 2026-12-24). Oracles: settings written out
+//! here, the plan's file, the scripted parts' recorded calls and the changes
+//! a scope node's camera is asked for. Console time follows paused tokio time;
+//! a poll allows 2 s, a try to put the settings back comes every 5 s.
+
+use std::{
+    fs,
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+
+use axum::Router;
+use finder::{
+    imaging::{
+        plan::{
+            self,
+            script::{Script, Scripted},
+            Plan,
+        },
+        run::By,
+        SettingsEdit,
+    },
+    link::Transport,
+    samples::Samples,
+    session::{Clock, Session},
+    simulate::ConsoleClock,
+    AppState,
+};
+use scope_link::memory;
+use scope_node::{
+    clock::NodeClock,
+    imaging::{
+        synthetic::SyntheticImagingCamera, Exposure, ImagingCamera, ImagingError, ImagingFrame,
+        ImagingFuture, ImagingInfo, ImagingSettings, ImagingStatus,
+    },
+    service::NodeService,
+    synthetic::SyntheticCamera,
+    Settings,
+};
+use serde_json::{json, Value};
+use simulator::{mount::SimMount, VirtualClock};
+
+use crate::support::{live, Scratch};
+
+const T: f64 = 1_768_528_800.0;
+const AWAY: &str = "the scope node is not connected";
+
+struct Rig {
+    clock: Arc<dyn Clock>,
+    script: Arc<Script>,
+    plan: Arc<Plan>,
+}
+
+impl Rig {
+    /// Scripted parts at console time `at`, whose plan is kept in `file`.
+    fn load(file: &Path, at: f64) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(ConsoleClock(VirtualClock::new(at)));
+        let script = Script::new(clock.clone(), T + 30_000.0, T + 34_000.0);
+        let plan = Plan::with_file(script.steps(), clock.clone(), file);
+        Self {
+            clock,
+            script,
+            plan,
+        }
+    }
+
+    /// The same with an hour of M42 on the list and the camera set to `settings`.
+    fn new(file: &Path, settings: Option<Value>) -> Self {
+        let rig = Self::load(file, T);
+        rig.script.set_camera(settings);
+        let items = json!({"items":[{"target":"M42","duration_s":3600}]});
+        rig.plan.set(plan::validate(&items).unwrap()).unwrap();
+        rig
+    }
+
+    async fn until(&self, at: f64) {
+        let left = at - self.clock.now();
+        assert!(left >= 0.0);
+        tokio::time::sleep(Duration::from_secs_f64(left)).await;
+    }
+
+    /// When a call that begins with `name` was made, with its words.
+    fn calls(&self, name: &str) -> Vec<(f64, String)> {
+        let calls = self.script.timed_calls().into_iter();
+        calls.filter(|(_, call)| call.starts_with(name)).collect()
+    }
+
+    fn view(&self) -> Value {
+        serde_json::to_value(self.plan.view().unwrap()).unwrap()
+    }
+}
+
+fn read(file: &Path) -> Value {
+    serde_json::from_slice(&fs::read(file).unwrap()).unwrap()
+}
+
+/// How somebody set the camera for the list, and how it comes up when the
+/// telescope's computer has started again.
+fn asked() -> Value {
+    json!({"exposure_ms":10_000.0,"gain":200.0,"cooler_on":true})
+}
+fn fresh() -> Value {
+    json!({"exposure_ms":1_000.0,"gain":120.0,"cooler_on":false})
+}
+
+/// A list cut 1320 s into its first run, its file holding `asked`.
+async fn cut(file: &Path) {
+    let rig = Rig::new(file, Some(asked()));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(T + 1320.0).await;
+    assert_eq!(read(file)["camera_settings"], asked());
+}
+
+fn near(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() <= 2.0, "{actual} != {expected}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_holds_what_was_set_between_runs_and_nothing_a_run_sets() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    // Not ready yet: there is nothing to keep, and the file says nothing of it.
+    let rig = Rig::new(&file, None);
+    rig.script.set_spans("M42", &[(T + 100.0, T + 20_000.0)]);
+    rig.script.push(Scripted::Ends {
+        lead_s: 10.0,
+        stack_s: 600.0,
+        reason: "duration_limit",
+        subs: 60,
+        saved: true,
+    });
+    rig.script.push(Scripted::Stacks { lead_s: 10.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(T + 5.0).await;
+    assert!(read(&file).get("camera_settings").is_none());
+
+    rig.script.set_camera(Some(fresh()));
+    rig.until(T + 10.0).await;
+    assert_eq!(read(&file)["camera_settings"], fresh());
+    // Set otherwise while the list waits, it is that from then on.
+    rig.script.set_camera(Some(asked()));
+    rig.until(T + 15.0).await;
+    assert_eq!(read(&file)["camera_settings"], asked());
+
+    // A photograph near the zenith takes shorter photos for a while.
+    rig.until(T + 200.0).await;
+    assert_eq!(rig.view()["current"]["run"], "run-1");
+    rig.script
+        .set_camera(Some(json!({"exposure_ms":2_500.0,"gain":200.0})));
+    rig.until(T + 300.0).await;
+    assert_eq!(read(&file)["camera_settings"], asked());
+    // Nor is what is known given up while the camera is away between two runs.
+    rig.script.set_camera(None);
+    rig.until(T + 800.0).await;
+    assert_eq!(rig.view()["current"]["run"], "run-2");
+    assert_eq!(read(&file)["camera_settings"], asked());
+    assert!(rig.calls("restore_camera_settings").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_is_not_written_again_while_nothing_changes() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    let rig = Rig::new(&file, Some(asked()));
+    rig.script.set_spans("M42", &[(T + 5_000.0, T + 20_000.0)]);
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(T + 5.0).await;
+    fs::remove_file(&file).unwrap();
+    rig.until(T + 1_000.0).await;
+    assert!(
+        !file.exists(),
+        "a waiting list writes only what has changed"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restart_puts_them_back_once_as_soon_as_the_camera_is_there() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    cut(&file).await;
+
+    let at = T + 1400.0;
+    let rig = Rig::load(&file, at);
+    rig.script.set_camera(Some(fresh()));
+    rig.script.fail_camera(Some(AWAY));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.until(at + 21.0).await;
+    let tries = rig.calls("restore_camera_settings");
+    assert!((4..=5).contains(&tries.len()), "{tries:?}");
+    near(tries[0].0, at);
+    // What the console begins with has not taken its place, not even for the next restart.
+    assert_eq!(read(&file)["camera_settings"], asked());
+    drop(rig);
+
+    let rig = Rig::load(&file, at);
+    rig.script.set_camera(Some(fresh()));
+    rig.script.fail_camera(Some(AWAY));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.until(at + 21.0).await;
+    let before = rig.calls("restore_camera_settings").len();
+    rig.script.fail_camera(None);
+    rig.until(at + 28.0).await;
+    let tries = rig.calls("restore_camera_settings");
+    assert_eq!(tries.len(), before + 1, "{tries:?}");
+    let words = format!("restore_camera_settings {}", asked());
+    assert_eq!(tries.last().unwrap().1, words);
+
+    // From then on somebody's own change counts, and the run begins when it would have.
+    let other = json!({"exposure_ms":20_000.0,"gain":90.0});
+    rig.script.set_camera(Some(other.clone()));
+    rig.until(at + 62.0).await;
+    let starts = rig.calls("start ");
+    assert_eq!(starts.len(), 1);
+    near(starts[0].0, at + 60.0);
+    assert_eq!(rig.calls("restore_camera_settings").len(), before + 1);
+    assert_eq!(read(&file)["camera_settings"], other);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_waits_for_them_and_counts_as_refused_without() {
+    for comes_back in [true, false] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let file = scratch.0.join("imaging-plan.json");
+        cut(&file).await;
+        let at = T + 1400.0;
+        let rig = Rig::load(&file, at);
+        rig.script.set_camera(Some(fresh()));
+        rig.script.fail_camera(Some(AWAY));
+        rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+        rig.until(at + 70.0).await;
+        assert!(rig.calls("start ").is_empty());
+        near(rig.view()["next"]["at"].as_f64().unwrap(), at + 120.0);
+        if comes_back {
+            rig.script.fail_camera(None);
+            rig.until(at + 122.0).await;
+            let starts = rig.calls("start ");
+            assert_eq!(starts.len(), 1);
+            near(starts[0].0, at + 120.0);
+            assert_eq!(rig.view()["state"], "running");
+        } else {
+            rig.until(at + 358.0).await;
+            assert_ne!(rig.view()["state"], "ended");
+            rig.until(at + 363.0).await;
+            let view = rig.view();
+            assert_eq!(view["ended"]["reason"], "refused", "{view}");
+            let words = view["ended"]["message"].as_str().unwrap();
+            assert!(words.contains(AWAY), "{words}");
+            assert!(rig.calls("start ").is_empty());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ending_wins_over_what_was_still_to_be_put_back() {
+    // The console's Stop, the plan's own, and the end of the night.
+    for ending in ["stopped", "plan_stopped", "night_end"] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let file = scratch.0.join("imaging-plan.json");
+        cut(&file).await;
+        let dawn = ending == "night_end";
+        let at = if dawn { T + 31_000.0 } else { T + 1400.0 };
+        let rig = Rig::load(&file, at);
+        rig.script.set_camera(Some(fresh()));
+        if !dawn {
+            rig.script.fail_camera(Some(AWAY));
+            rig.until(at + 12.0).await;
+        }
+        let tries = rig.calls("restore_camera_settings").len();
+        assert_eq!(tries == 0, dawn, "{ending}");
+        match ending {
+            "stopped" => rig.plan.observer_stopped(),
+            "plan_stopped" => drop(rig.plan.stop(true)),
+            _ => {}
+        }
+        rig.script.fail_camera(None);
+        rig.until(at + 600.0).await;
+        assert_eq!(rig.view()["ended"]["reason"], ending);
+        assert_eq!(rig.calls("restore_camera_settings").len(), tries);
+        assert!(rig.calls("start ").is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_while_they_are_on_their_way_starts_no_run() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    cut(&file).await;
+    let at = T + 1400.0;
+    let rig = Rig::load(&file, at);
+    rig.script.set_camera(Some(fresh()));
+    rig.script.fail_camera(Some(AWAY));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    // The camera answers again just before the run is due, and takes its time.
+    rig.until(at + 58.0).await;
+    let before = rig.calls("restore_camera_settings").len();
+    rig.script.fail_camera(None);
+    rig.script.set_camera_delay(20.0);
+    rig.until(at + 65.0).await;
+    let tries = rig.calls("restore_camera_settings");
+    assert_eq!(tries.len(), before + 1, "{tries:?}");
+    near(tries[before].0, at + 60.0);
+    rig.plan.observer_stopped();
+    rig.until(at + 600.0).await;
+    assert_eq!(rig.view()["ended"]["reason"], "stopped");
+    assert!(rig.calls("start ").is_empty());
+    // The cooler that has just been switched on again does not stay on.
+    assert_eq!(rig.script.calls().last().unwrap(), "cooler_off");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ending_under_way_and_a_file_without_them_ask_nothing_of_the_camera() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    cut(&file).await;
+    let running = read(&file);
+
+    let mut saved = running.clone();
+    saved["stop_marked"] = json!(true);
+    fs::write(&file, saved.to_string()).unwrap();
+    let rig = Rig::load(&file, T + 1400.0);
+    rig.until(T + 1500.0).await;
+    assert_eq!(rig.view()["ended"]["reason"], "stopped");
+    assert!(rig.calls("restore_camera_settings").is_empty());
+    drop(rig);
+
+    let mut saved = running.clone();
+    saved["state"] = json!("resting");
+    saved["ended"] = json!({"reason":"night_end","at":T,"message":"The imaging plan ended.",
+        "rest":true,"rested":false,"track_off":false,"rest_done":false,"cooler_off":false});
+    fs::write(&file, saved.to_string()).unwrap();
+    let rig = Rig::load(&file, T + 1400.0);
+    rig.until(T + 1500.0).await;
+    assert_eq!(rig.view()["ended"]["reason"], "night_end");
+    assert!(rig.calls("restore_camera_settings").is_empty());
+    drop(rig);
+
+    // Written before this was kept: the list goes on as it did then.
+    let mut saved = running;
+    saved.as_object_mut().unwrap().remove("camera_settings");
+    fs::write(&file, saved.to_string()).unwrap();
+    let rig = Rig::load(&file, T + 1400.0);
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.until(T + 1462.0).await;
+    assert_eq!(rig.calls("start ").len(), 1);
+    assert!(rig.calls("restore_camera_settings").is_empty());
+}
+
+// ---------------------------------------------------------------- the console's own camera
+
+/// The scope node's stand-in camera, and every change it is asked for.
+#[derive(Clone)]
+struct Camera {
+    inner: Arc<SyntheticImagingCamera>,
+    asked: Arc<Mutex<Vec<ImagingSettings>>>,
+    /// Its cooler cannot be switched on.
+    no_cooler: Arc<AtomicBool>,
+}
+
+impl Camera {
+    fn asked(&self) -> Vec<ImagingSettings> {
+        std::mem::take(&mut self.asked.lock().unwrap())
+    }
+}
+
+impl ImagingCamera for Camera {
+    fn describe(&self) -> ImagingFuture<'_, ImagingInfo> {
+        self.inner.describe()
+    }
+    fn status(&self) -> ImagingFuture<'_, ImagingStatus> {
+        self.inner.status()
+    }
+    fn apply<'a>(&'a self, edit: &'a ImagingSettings) -> ImagingFuture<'a, ImagingSettings> {
+        if *edit != ImagingSettings::default() {
+            self.asked.lock().unwrap().push(edit.clone());
+        }
+        if edit.cooler_on == Some(true) && self.no_cooler.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ImagingError::Failed("no power for the cooler".into())) });
+        }
+        self.inner.apply(edit)
+    }
+    fn expose<'a>(&'a self, exposure: &'a Exposure) -> ImagingFuture<'a, ImagingFrame> {
+        self.inner.expose(exposure)
+    }
+    fn abort(&self) -> ImagingFuture<'_, ()> {
+        self.inner.abort()
+    }
+}
+
+/// The scope node's clock reads the console's virtual one.
+struct NodeTime(VirtualClock);
+impl NodeClock for NodeTime {
+    fn now(&self) -> f64 {
+        self.0.node_now()
+    }
+}
+
+/// A console on `folder` with the scope node's camera, a new one unless one is
+/// given: a camera of its own comes up at its own settings.
+async fn console(folder: &Path, camera: Option<Camera>) -> (Router, Camera) {
+    let (state, camera) = console_state(folder, camera);
+    (finder::router(state), camera)
+}
+
+fn console_state(folder: &Path, camera: Option<Camera>) -> (AppState, Camera) {
+    let sim = live::sim();
+    sim.connect_mount(SimMount::new(sim.clock().clone()));
+    sim.push_to(50.0, 120.0);
+    let clock = Arc::new(NodeTime(sim.clock().clone()));
+    let camera = camera.unwrap_or_else(|| Camera {
+        inner: Arc::new(SyntheticImagingCamera::new(clock.clone())),
+        asked: Arc::default(),
+        no_cooler: Arc::default(),
+    });
+    let node = NodeService::new(
+        SyntheticCamera::new(clock.clone()),
+        clock,
+        "test-token",
+        Settings::default(),
+    )
+    .unwrap()
+    .with_imaging(camera.clone());
+    let link = Transport::connector(move || {
+        let node = node.clone();
+        async move {
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(async move { memory::serve_routes_on(server, node.routes()).await });
+            Ok::<_, std::io::Error>(client)
+        }
+    });
+    let session = Session::with_state_file(folder.join("session.json")).unwrap();
+    let paired = json!({"node":{"address":"scope.local:1","token":"test-token"},
+        "site":{"lat_deg":40,"lon_deg":-75}});
+    session
+        .edit(serde_json::from_value(paired).unwrap(), live::START)
+        .unwrap();
+    let state = AppState::shared(live::DB.clone(), Samples::default())
+        .with_session(session)
+        .with_clock(Arc::new(live::ConsoleClock(sim.clock().clone())))
+        .with_link(link)
+        .with_live()
+        .with_imaging(folder.join("imaging"))
+        .with_imaging_run()
+        .with_imaging_plan_file(folder.join("imaging-plan.json"));
+    (state, camera)
+}
+
+async fn ask(app: &Router, method: &str, path: &str, body: Value) -> Value {
+    let (status, answer) = live::request(app, method, path, body).await;
+    assert_eq!(status.as_u16(), 200, "{path}: {answer}");
+    answer
+}
+
+/// The settings in force some seconds after the console has come up.
+async fn settled(app: &Router) -> Value {
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    ask(app, "GET", "/api/imaging", Value::Null).await["settings"].clone()
+}
+
+/// A list that waits for M13 to rise, with the camera set to `edit`.
+async fn waiting(app: &Router, edit: Value) -> Value {
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    ask(app, "PUT", "/api/imaging/settings", edit).await;
+    let items = json!({"items":[{"target":"M13","duration_s":3600}]});
+    ask(app, "PUT", "/api/imaging/plan", items).await;
+    let plan = ask(app, "POST", "/api/imaging/plan/start", json!({})).await;
+    assert_eq!(plan["state"], "waiting", "{plan}");
+    settled(app).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_camera_that_came_up_anew_is_set_as_it_was() {
+    let region = json!({"x":8,"y":4,"width":32,"height":24});
+    let sensor = json!({"x":0,"y":0,"width":64,"height":48});
+    for (edit, in_force) in [
+        (
+            json!({"exposure_ms":10_000,"gain":200,"offset":30,"binning":2,"roi":region,
+                "cooler_on":true,"set_temp_c":-10,"forward_kib_per_s":512,"save_at_node":true}),
+            json!({"exposure_ms":10_000.0,"gain":200.0,"offset":30.0,"binning":2,"roi":region,
+                "cooler_on":true,"set_temp_c":-10.0,"forward_kib_per_s":512,"save_at_node":true}),
+        ),
+        // The whole sensor, no limit, and a cooler that nobody has switched on.
+        (
+            json!({"exposure_ms":20_000,"gain":90,"offset":30}),
+            json!({"exposure_ms":20_000.0,"gain":90.0,"offset":30.0,"binning":1,"roi":sensor,
+                "cooler_on":false,"set_temp_c":null,"forward_kib_per_s":null,"save_at_node":false}),
+        ),
+        // Only the binning differs from how the camera comes up.
+        (
+            json!({"binning":2}),
+            json!({"exposure_ms":1_000.0,"gain":100.0,"offset":10.0,"binning":2,"roi":sensor,
+                "cooler_on":false,"set_temp_c":null,"forward_kib_per_s":null,"save_at_node":false}),
+        ),
+    ] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (app, _) = console(&scratch.0, None).await;
+        assert_eq!(waiting(&app, edit).await, in_force);
+        drop(app);
+
+        let (app, camera) = console(&scratch.0, None).await;
+        assert_eq!(settled(&app).await, in_force);
+        // All of it in one change.
+        let asked = camera.asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        // A camera may move its region with the binning: it is told both.
+        if asked[0].binning.is_some() {
+            assert!(asked[0].roi.is_some(), "{asked:?}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_somebody_sets_before_they_are_back_stays() {
+    // The cooler works again after a while, or somebody does without it.
+    for without in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (app, _) = console(&scratch.0, None).await;
+        let edit = json!({"exposure_ms":10_000,"gain":200,"offset":30,"cooler_on":true});
+        let mut expected = waiting(&app, edit).await;
+        drop(app);
+
+        let (app, camera) = console(&scratch.0, None).await;
+        camera.no_cooler.store(true, Ordering::SeqCst);
+        assert_eq!(settled(&app).await["exposure_ms"], 1_000.0);
+        // Two changes, one of them to just what the camera came up with.
+        let gain = json!({"gain":100});
+        ask(&app, "PUT", "/api/imaging/settings", gain).await;
+        let mut own = json!({"exposure_ms":20_000});
+        if without {
+            own["cooler_on"] = json!(false);
+        }
+        ask(&app, "PUT", "/api/imaging/settings", own).await;
+        camera.no_cooler.store(without, Ordering::SeqCst);
+
+        expected["exposure_ms"] = json!(20_000.0);
+        expected["gain"] = json!(100.0);
+        expected["cooler_on"] = json!(!without);
+        assert_eq!(settled(&app).await, expected);
+        assert_eq!(expected["offset"], 30.0);
+        let file = read(&scratch.0.join("imaging-plan.json"));
+        assert_eq!(file["camera_settings"], expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_read_while_something_holds_the_camera() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, _) = console_state(&scratch.0, None);
+    let _app = finder::router(state.clone());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let steps = plan::console::steps(&state);
+    let exposure = || {
+        steps
+            .camera_settings()
+            .map(|kept| kept["exposure_ms"].clone())
+    };
+    assert_eq!(exposure(), Some(json!(1_000.0)));
+    let lease = state.imaging().unwrap().lease("the stack").unwrap();
+    let shorter = SettingsEdit {
+        exposure_ms: Some(500.0),
+        ..SettingsEdit::default()
+    };
+    lease.set(shorter).await.unwrap();
+    assert_eq!(exposure(), None);
+    drop(lease);
+    assert_eq!(exposure(), Some(json!(500.0)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_camera_that_kept_its_settings_is_asked_for_none_of_them() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (app, camera) = console(&scratch.0, None).await;
+    let set = waiting(
+        &app,
+        json!({"exposure_ms":10_000,"gain":200,"cooler_on":true,"set_temp_c":-10}),
+    )
+    .await;
+    assert_eq!(camera.asked().len(), 1);
+    drop(app);
+
+    let (app, camera) = console(&scratch.0, Some(camera)).await;
+    assert_eq!(settled(&app).await, set);
+    assert_eq!(set["exposure_ms"], 10_000.0);
+    assert_eq!(camera.asked(), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_that_cannot_be_read_do_not_hold_up_the_list() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, _) = console_state(&scratch.0, None);
+    let steps = plan::console::steps(&state);
+    let unreadable = json!({"exposure_ms":"ten seconds"});
+    assert_eq!(steps.restore_camera_settings(unreadable).await, Ok(()));
+}

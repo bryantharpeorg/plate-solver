@@ -1,13 +1,8 @@
 // How each photo is taken: its length, the gain and the temperature, as somebody set them, and the one line about what
 // comes of that. The console sets the camera otherwise for a while, for a star that is focused or where the sky turns too
-// fast, and it forgets the length whenever it is switched off. Pure, like the guide.
-import {
-  planActive,
-  type ImagingCameraInfo,
-  type ImagingRange,
-  type ImagingSettingsEdit,
-  type ImagingView,
-} from "./api";
+// fast, and it forgets the length whenever it is switched off, but for a night's list, which keeps its own. Pure, like
+// the guide.
+import { type ImagingCameraInfo, type ImagingRange, type ImagingSettingsEdit, type ImagingView } from "./api";
 import { course, darksNote, stuck, type Alike } from "./darks";
 import { chill } from "./gear";
 import { itself } from "./framing";
@@ -68,7 +63,8 @@ const START_MS = 1000;
 
 /**
  * What the console has still to be told of how the last photograph was taken. It says of itself that it is set to one
- * second then, and whoever did not look would photograph all night like that.
+ * second then, and whoever did not look would photograph all night like that. A list that goes on after a restart needs
+ * nobody for it: the console keeps with it how its photos are taken.
  */
 function untold(v: ImagingView, last: Last | null): ImagingSettingsEdit | undefined {
   const { settings: s, camera: c, run, stack } = v;
@@ -91,13 +87,6 @@ export function asAsked(v: ImagingView, last: Last | null): ImagingView {
   const ahead = untold(v, last);
   return ahead == null ? v : { ...v, settings: { ...v.settings, ...ahead }, ahead };
 }
-
-/**
- * Switched on again in the middle of a list, the console goes on with that by itself a minute later, but with photos of
- * one second. Nobody asks for anything then, so a phone that has seen how the ones before were taken has to say so.
- */
-export const forgotten = ({ imaging, alone, plan }: Facts, last: Last | null): boolean =>
-  imaging?.ahead != null && planActive(alone ?? plan) && imaging.unfinished_run?.split("/").at(-1) === last?.of;
 
 // ---------------------------------------------------------------- the line
 

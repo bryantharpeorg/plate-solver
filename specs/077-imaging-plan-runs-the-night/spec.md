@@ -1443,7 +1443,8 @@ run` (`--test motion imaging_plan_kept::`).
   least once a minute while a run is in progress, with that run's `stacking_since`, stacking so far
   and stacked subs as `current`; and whenever its parts' wind has moved 45° or more since the last
   write (read every poll), keeping the wind as its parts give it. The file SHALL hold `rest_at_end`,
-  and a plan cleared by an empty list SHALL remove its file.
+  and a plan cleared by an empty list SHALL remove its file. Amended 2026-12-24 (owner): the file
+  SHALL also hold the imaging camera's settings as its parts gave them while no run was current.
 - **FR-035**: A plan started with a file whose plan was `waiting`, `running`, `paused` or `resting`,
   while the console's time is before the file's saved sunrise, SHALL keep the file's night (never
   asking `rule::night` again) and add the interrupted run's stacking so far and stacked subs to its
@@ -1459,7 +1460,11 @@ run` (`--test motion imaging_plan_kept::`).
   after that ends it as FR-019 says. At or after the saved sunrise, the plan SHALL come up `ended`
   with reason `interrupted`, ask nothing of its parts, and add a `restarted` alert (`The console
   restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the
-  tube.`). A file whose plan was `ready` or `ended` SHALL come up as it was.
+  tube.`). A file whose plan was `ready` or `ended` SHALL come up as it was. Amended 2026-12-24
+  (owner): a plan that carries on with a run to come SHALL put the saved camera settings back as
+  soon as the camera takes them, the 60 s included, and only once, but for each setting that was
+  changed through the console since the restart; a run due before that SHALL count as a refused
+  start, and an ending SHALL put nothing back.
 
 **The console keeps its plan, the rest choice's route and the docs (US11)**
 
