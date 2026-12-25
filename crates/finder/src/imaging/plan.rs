@@ -207,14 +207,15 @@ pub trait PlanSteps: Send + Sync {
     fn rest(&self, since: u64, alt_deg: f64, az_deg: f64) -> StepFuture<'_, Result<(), String>>;
     /// Toward the visible pole: 0 north of the equator, 180 south of it.
     fn rest_az_deg(&self) -> f64;
-    /// Ok at once when there is no cooler or it is already off. With the camera away
-    /// `known`, what `camera_settings` gave last, says whether a cooler was on: then
-    /// it still is, and that is refused in words.
+    /// Ok at once when there is no cooler or it is already off. A cooler that was on
+    /// when the camera was last seen, or else by `known`, what `camera_settings` gave
+    /// last, still is while the camera is away, and that is refused in words.
     fn cooler_off(&self, known: Option<Value>) -> StepFuture<'_, Result<(), String>>;
-    /// Whether the cooler is somebody else's by now: switched since `cooler_off` was
-    /// last refused, or something holds the camera.
-    fn cooler_taken_over(&self) -> bool {
-        false
+    /// `cooler_off` for a plan that is over: true once it is off, and false where it is
+    /// somebody else's by now, who has switched it since `cooler_off` was refused or
+    /// has something hold the camera. Nothing can take the camera meanwhile.
+    fn cooler_off_later(&self, known: Option<Value>) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move { self.cooler_off(known).await.map(|()| true) })
     }
     /// What the parts know of an exposure and the imaging folder's space.
     fn disk(&self) -> Disk;
@@ -433,6 +434,9 @@ pub struct Ended {
     pub message: String,
     /// Whether the telescope was rested.
     pub rested: bool,
+    /// Whether the cooler is still to be turned off, which is tried every minute.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cooler_due: bool,
 }
 
 /// One projected run, including a run already in progress.
@@ -944,6 +948,7 @@ impl Plan {
                         at: now,
                         message: message.clone(),
                         rested: false,
+                        cooler_due: false,
                     });
                     state.alerts.push(Alert {
                         kind: "restarted".into(),
@@ -1392,7 +1397,10 @@ impl Plan {
             },
             alerts: state.alerts.clone(),
             message,
-            ended: state.ended.clone(),
+            ended: state.ended.clone().map(|ended| Ended {
+                cooler_due: state.cooler_due(),
+                ..ended
+            }),
             rest_at_end: state.rest_at_end,
         }
     }
@@ -2241,10 +2249,13 @@ impl PlanTask {
                 return;
             }
             let run = self.steps.run().filter(|run| run.ended.is_none());
-            let own_run = run.is_some() && run.as_ref().map(|run| &run.id) == own.as_ref();
-            let taken_over = !own_run && (run.is_some() || self.steps.cooler_taken_over());
-            if taken_over || self.steps.cooler_off(known.clone()).await.is_ok() {
-                self.settle_cooler(!taken_over);
+            let answer = match run {
+                Some(run) if Some(&run.id) == own.as_ref() => continue,
+                Some(_) => Ok(false),
+                None => self.steps.cooler_off_later(known.clone()).await,
+            };
+            if let Ok(off) = answer {
+                self.settle_cooler(off);
                 return;
             }
         }
@@ -2258,16 +2269,13 @@ impl PlanTask {
         let Some(state) = inner.as_mut().filter(|state| state.cooler_due()) else {
             return;
         };
-        let stopped = state.stop_marked;
         let ending = state.ending.as_mut().unwrap();
         ending.cooler_off = true;
         if off {
-            ending.cooler_failure = None;
-            let outcome = ending.outcome.clone().unwrap_or(RestOutcome::Skipped);
-            let message = self.ending_message(&ending.message, &outcome, None, stopped);
-            state.message = message.clone();
+            let failure = ending.cooler_failure.take().unwrap_or_default();
             if let Some(ended) = &mut state.ended {
-                ended.message = message;
+                ended.message = without_cooler_failure(&ended.message, &failure);
+                state.message = ended.message.clone();
             }
             state.alerts.push(Alert {
                 kind: "cooler_off".into(),
@@ -2312,6 +2320,7 @@ impl PlanTask {
             at,
             message: message.clone(),
             rested,
+            cooler_due: false,
         });
         state.alerts.push(Alert {
             kind: "plan_ended".into(),
@@ -2381,6 +2390,16 @@ impl PlanTask {
             }
         }
     }
+}
+
+/// An ending's message once the cooler that `words` were about is off after all.
+fn without_cooler_failure(message: &str, words: &str) -> String {
+    message
+        .replace(
+            &format!("; the cooler could not be turned off: {words}."),
+            ", with the cooler off.",
+        )
+        .replace(&cooler_sentence(Some(words)), "")
 }
 
 /// The cooler's failure as an ending's last sentence, with its leading space.

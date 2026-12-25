@@ -709,7 +709,8 @@ export interface PlanView {
   disk: { need_bytes: number | null; free_bytes: number | null };
   alerts: PlanAlert[];
   message: string;
-  ended: { reason: string; at: number; message: string; rested: boolean } | null;
+  /** `cooler_due`: the console couldn't switch the cooler off and tries again every minute. */
+  ended: { reason: string; at: number; message: string; rested: boolean; cooler_due?: boolean } | null;
 }
 
 /** waiting, running, paused or resting (077 FR-030). */

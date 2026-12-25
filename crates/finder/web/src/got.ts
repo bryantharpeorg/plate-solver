@@ -177,12 +177,20 @@ export function strayed(plan: PlanView): string | null {
 export function leftAt(f: Facts, plan: PlanView): { line: string; failed: boolean } {
   const { reason, rested, at = 0 } = plan.ended ?? {};
   const cooled = chilliness(f) != null && f.now - at > LATER_S;
+  // Without the camera there is nothing to see of it, but the console knows that it could not tell it.
+  const due = plan.ended?.cooler_due === true && f.imaging?.settings == null;
   if (rested) {
-    const cold = cooled ? ", but the cooler is still on" : warm(f) ? " and the cooler is off" : "";
+    const cold = cooled
+      ? ", but the cooler is still on"
+      : due
+        ? ", but couldn't switch the cooler off"
+        : warm(f)
+          ? " and the cooler is off"
+          : "";
     return { line: `It has put itself away${cold}.`, failed: false };
   }
   const failed = strayed(plan);
-  const on = cooled && "The cooler is still on.";
+  const on = cooled ? "The cooler is still on." : due && "The cooler couldn't be switched off.";
   const off = warm(f) && reason === "stopped" && "The cooler is off too.";
   return { line: join(failed, on || off, cap(plan.night?.sunrise, f.now)), failed: failed != null };
 }

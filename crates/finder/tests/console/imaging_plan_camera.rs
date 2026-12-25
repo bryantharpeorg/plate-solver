@@ -364,23 +364,31 @@ async fn a_restart_after_the_end_still_sees_to_a_cooler_left_on() {
     rig.script.fail_cooler(AWAY);
     rig.plan.start(By::Page).await.unwrap();
     rig.until(T + 1320.0).await;
-    rig.plan.observer_stopped();
+    rig.plan.stop(true);
     rig.until(T + 1360.0).await;
+    let rests = "The imaging plan was stopped. The telescope rests due north at 16°";
+    let left_on = format!("{rests}; the cooler could not be turned off: {AWAY}.");
     let saved = read(&file);
-    assert_eq!(saved["state"], "ended");
+    assert_eq!(saved["ended"]["message"], left_on);
     assert_eq!(saved["ended"]["cooler_off"], false);
-    assert_eq!(saved["ended"]["cooler_failure"], AWAY);
     drop(rig);
 
     let rig = Rig::load(&file, T + 1400.0);
+    assert_eq!(rig.view()["ended"]["message"], left_on);
+    assert_eq!(rig.view()["ended"]["cooler_due"], true);
     rig.until(T + 1800.0).await;
     let calls = rig.calls("");
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].1, "cooler_off");
     near(calls[0].0, T + 1460.0);
+    let view = rig.view();
+    let off = format!("{rests}, with the cooler off.");
+    assert_eq!(view["ended"]["message"], off);
+    assert_eq!(view["message"], off);
+    assert!(view["ended"]["cooler_due"].is_null(), "{view}");
     let saved = read(&file);
     assert_eq!(saved["ended"]["cooler_off"], true);
-    assert_eq!(saved["ended"]["cooler_failure"], Value::Null);
+    assert_eq!(saved["ended"]["message"], off);
     drop(rig);
 
     // Then there is nothing left to do.
@@ -435,6 +443,8 @@ struct Camera {
     away: Arc<AtomicBool>,
     /// Its cooler cannot be switched on.
     no_cooler: Arc<AtomicBool>,
+    /// It takes 2 s to be set.
+    slow: Arc<AtomicBool>,
 }
 
 impl Camera {
@@ -470,7 +480,12 @@ impl ImagingCamera for Camera {
         if edit.cooler_on == Some(true) && self.no_cooler.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ImagingError::Failed("no power for the cooler".into())) });
         }
-        Box::pin(async { self.inner()?.apply(edit).await })
+        Box::pin(async {
+            if self.slow.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            self.inner()?.apply(edit).await
+        })
     }
     fn expose<'a>(&'a self, exposure: &'a Exposure) -> ImagingFuture<'a, ImagingFrame> {
         Box::pin(async { self.inner()?.expose(exposure).await })
@@ -508,6 +523,7 @@ fn console_state(folder: &Path, camera: Option<Camera>) -> (AppState, Camera) {
         asked: Arc::default(),
         away: Arc::default(),
         no_cooler: Arc::default(),
+        slow: Arc::default(),
     });
     let node = NodeService::new(
         SyntheticCamera::new(clock.clone()),
@@ -822,6 +838,7 @@ async fn ends_without_its_camera(own: Value, stays: bool) {
     let plan = ask(&app, "GET", "/api/imaging/plan", Value::Null).await;
     let message = plan["ended"]["message"].as_str().unwrap();
     assert_eq!(message.contains("cooler"), stays, "{message}");
+    assert!(plan["ended"]["cooler_due"].is_null(), "{plan}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -833,6 +850,57 @@ async fn a_cooler_goes_off_once_the_camera_of_an_ended_list_is_back() {
 #[tokio::test(start_paused = true)]
 async fn a_cooler_somebody_switched_on_after_the_end_stays_on() {
     ends_without_its_camera(json!({"cooler_on":true}), true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_begun_without_the_camera_still_knows_of_its_cooler() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (app, camera) = console(&scratch.0, None).await;
+    waiting(&app, json!({"cooler_on":true,"set_temp_c":-10})).await;
+    camera.away.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(15)).await;
+    end(&app).await;
+    // The same list from zero has none of what was kept with the one before.
+    ask(&app, "POST", "/api/imaging/plan/start", json!({})).await;
+    let plan = end(&app).await;
+    let message = plan["ended"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("The cooler could not be turned off"),
+        "{message}"
+    );
+    assert_eq!(plan["ended"]["cooler_due"], true);
+    camera.away.store(false, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(62)).await;
+    let view = ask(&app, "GET", "/api/imaging", Value::Null).await;
+    assert_eq!(view["settings"]["cooler_on"], false);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_takes_the_camera_while_its_cooler_is_switched_off_late() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, camera) = console_state(&scratch.0, None);
+    let app = finder::router(state.clone());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let edit = json!({"cooler_on":true,"set_temp_c":-10});
+    ask(&app, "PUT", "/api/imaging/settings", edit).await;
+    let (steps, imaging) = (plan::console::steps(&state), state.imaging().unwrap());
+    // Somebody has just switched it on.
+    assert_eq!(steps.cooler_off_later(None).await, Ok(false));
+    steps.camera_settings().unwrap();
+    // Something holds the camera.
+    let lease = imaging.lease("the stack").unwrap();
+    assert_eq!(steps.cooler_off_later(None).await, Ok(false));
+    drop(lease);
+    assert_eq!(imaging.view().settings.unwrap().cooler_on, true);
+
+    camera.slow.store(true, Ordering::SeqCst);
+    let later = tokio::spawn(async move { steps.cooler_off_later(None).await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let refused = imaging.lease("the stack").err().unwrap().message;
+    assert_eq!(refused, "the imaging camera is held by the imaging plan");
+    assert_eq!(later.await.unwrap(), Ok(true));
+    assert_eq!(imaging.view().settings.unwrap().cooler_on, false);
+    assert!(imaging.lease("the stack").is_ok());
 }
 
 #[tokio::test(start_paused = true)]

@@ -2761,9 +2761,10 @@ A plan set not to rest ends with
 
 A cooler that could not be turned off is asked again every minute after the ending, also after a
 console restart, until it is off: a plan that ends without the link or the camera cannot reach it,
-and it would cool until somebody notices. Then a `cooler_off` alert says `The cooler is off now.`
-and the ending's message no longer says that it could not be turned off. It is let be once
-somebody has switched it, takes photos again or starts a plan.
+and it would cool until somebody notices. `ended.cooler_due` is true meanwhile. Then a `cooler_off`
+alert says `The cooler is off now.` and the ending's message no longer says that it could not be
+turned off. It is let be once somebody has switched it, or has begun a photograph, a stack, darks
+or a plan; single photos are nothing of that kind.
 
 The disk need is an estimate from the expected night: each expected run's
 subs at the imaging camera's exposure setting, each the size of the whole

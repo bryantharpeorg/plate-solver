@@ -294,6 +294,18 @@ describe("where a list has left the telescope", () => {
     expect(leftAt(facts(true), just).line).toBe(CAP);
   });
 
+  it("may have its cooler on where the camera was gone at the end", () => {
+    const gone = facts(true);
+    Object.assign(gone.imaging!, { settings: null, status: null });
+    const due = (rested: boolean) =>
+      ended("refused", rested, { ended: { reason: "refused", at: NOW - 60, message: "", rested, cooler_due: true } });
+    expect(leftAt(gone, due(true)).line).toBe("It has put itself away, but couldn't switch the cooler off.");
+    expect(leftAt(gone, due(false)).line).toBe(`The cooler couldn't be switched off. ${CAP}`);
+    expect(leftAt(gone, ended("refused", false)).line).toBe(CAP);
+    // Once the camera is back it is seen.
+    expect(leftAt(facts(true), due(false)).line).toBe(`The cooler is still on. ${CAP}`);
+  });
+
   it("is where it was because it couldn't get away from there, with why", () => {
     const failed = (why: string): Partial<PlanView> => ({
       alerts: [{ kind: "rest_failed", at: NOW, message: `The rest move failed: ${why}. Cap the tube before sunrise.` }],

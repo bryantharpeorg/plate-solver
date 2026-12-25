@@ -531,8 +531,16 @@ impl PlanSteps for Script {
         })
     }
 
-    fn cooler_taken_over(&self) -> bool {
-        self.inner.lock().unwrap().cooler_taken_over
+    fn cooler_off_later(
+        &self,
+        known: Option<serde_json::Value>,
+    ) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            if self.inner.lock().unwrap().cooler_taken_over {
+                return Ok(false);
+            }
+            self.cooler_off(known).await.map(|()| true)
+        })
     }
 
     fn wind(&self) -> Option<serde_json::Value> {

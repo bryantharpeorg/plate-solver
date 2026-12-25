@@ -40,6 +40,30 @@ pub fn camera_hold(plan: Weak<Plan>, runner: Weak<run::Runner>) -> PlanHold {
     })
 }
 
+/// The change that switches the cooler and nothing else.
+fn cooler(on: bool) -> SettingsEdit {
+    SettingsEdit {
+        cooler_on: Some(on),
+        ..SettingsEdit::default()
+    }
+}
+
+/// Whether there is a cooler to switch off, or why the camera that has one is away.
+async fn cooler_on(imaging: &Imaging, known: Option<Value>) -> Result<bool, String> {
+    let view = imaging.view();
+    if let Some((camera, settings)) = view.camera.zip(view.settings) {
+        return Ok(camera.cooler && settings.cooler_on);
+    }
+    let known = known.and_then(|known| serde_json::from_value::<SettingsView>(known).ok());
+    let was_on = imaging
+        .cooler_last_seen()
+        .or(known.map(|known| known.cooler_on));
+    match was_on {
+        Some(true) => Err(why_away(imaging).await),
+        _ => Ok(false),
+    }
+}
+
 /// Why the camera is not ready: an empty change is refused with that.
 async fn why_away(imaging: &Imaging) -> String {
     match imaging.set_own(SettingsEdit::default()).await {
@@ -267,24 +291,14 @@ impl PlanSteps for ConsoleSteps {
             let Some(imaging) = self.state.imaging() else {
                 return Ok(());
             };
-            let view = imaging.view();
-            let answer = match view.camera.zip(view.settings) {
-                Some((camera, settings)) if camera.cooler && settings.cooler_on => imaging
-                    .set_own(SettingsEdit {
-                        cooler_on: Some(false),
-                        ..SettingsEdit::default()
-                    })
+            let answer = match cooler_on(&imaging, known).await {
+                Ok(true) => imaging
+                    .set_own(cooler(false))
                     .await
                     .map(|_| ())
                     .map_err(|refusal| refusal.message),
-                Some(_) => Ok(()),
-                None if known
-                    .and_then(|known| serde_json::from_value::<SettingsView>(known).ok())
-                    .is_some_and(|known| known.cooler_on) =>
-                {
-                    Err(why_away(&imaging).await)
-                }
-                None => Ok(()),
+                Ok(false) => Ok(()),
+                Err(words) => Err(words),
             };
             if answer.is_err() {
                 imaging.forget_cooler_asked();
@@ -293,10 +307,24 @@ impl PlanSteps for ConsoleSteps {
         })
     }
 
-    fn cooler_taken_over(&self) -> bool {
-        self.state
-            .imaging()
-            .is_some_and(|imaging| imaging.cooler_asked() || imaging.holder().is_some())
+    fn cooler_off_later(&self, known: Option<Value>) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            let Some(imaging) = self.state.imaging() else {
+                return Ok(true);
+            };
+            if imaging.cooler_asked() || imaging.holder().is_some() {
+                return Ok(false);
+            }
+            if !cooler_on(&imaging, known).await? {
+                return Ok(true);
+            }
+            // Whatever began while the cooler is switched off would go on uncooled.
+            let Ok(lease) = imaging.lease("the imaging plan") else {
+                return Ok(false);
+            };
+            let answer = lease.set(cooler(false)).await;
+            answer.map(|_| true).map_err(|refusal| refusal.message)
+        })
     }
 
     fn disk(&self) -> Disk {

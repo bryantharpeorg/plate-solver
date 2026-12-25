@@ -335,6 +335,8 @@ struct Held {
     exposure_ms: f64,
     forward_kib_per_s: Option<u32>,
     save_at_node: bool,
+    /// Whether the cooler was on when the camera was last seen, once it was away.
+    cooler_last_seen: Option<bool>,
     /// What `Imaging::set` was asked for since the console started, or since an
     /// imaging plan kept the settings; the latest of each.
     asked: SettingsEdit,
@@ -382,6 +384,16 @@ struct Held {
     align: align::State,
 }
 
+impl Held {
+    /// The camera is away: how it was set is not known any more, but its cooler
+    /// goes on as it was.
+    fn forget_settings(&mut self) {
+        if let Some(settings) = self.settings.take() {
+            self.cooler_last_seen = Some(settings.cooler_on);
+        }
+    }
+}
+
 impl Default for Held {
     fn default() -> Self {
         Self {
@@ -395,6 +407,7 @@ impl Default for Held {
             exposure_ms: DEFAULT_EXPOSURE_MS,
             forward_kib_per_s: None,
             save_at_node: false,
+            cooler_last_seen: None,
             asked: SettingsEdit::default(),
             frame: None,
             ended: None,
@@ -735,6 +748,12 @@ impl Imaging {
     fn cooler_asked(&self) -> bool {
         let held = self.state.lock().expect("imaging state");
         held.asked.cooler_on.is_some()
+    }
+
+    /// Whether the cooler was on when the camera was last seen; it keeps cooling
+    /// while the camera is away.
+    fn cooler_last_seen(&self) -> Option<bool> {
+        self.state.lock().expect("imaging state").cooler_last_seen
     }
 
     fn forget_cooler_asked(&self) {
@@ -1303,7 +1322,7 @@ fn classify(held: &Arc<Mutex<Held>>, failure: Failure) {
     held.client = None;
     held.camera = None;
     held.status = None;
-    held.settings = None;
+    held.forget_settings();
     match failure {
         Failure::Classified(state) => {
             held.state = state;
@@ -1323,7 +1342,7 @@ fn drop_link(held: &Arc<Mutex<Held>>) {
     held.error = None;
     held.camera = None;
     held.status = None;
-    held.settings = None;
+    held.forget_settings();
     held.client = None;
 }
 
