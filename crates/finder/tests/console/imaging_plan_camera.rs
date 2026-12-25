@@ -7,7 +7,10 @@
 use std::{
     fs,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
@@ -20,6 +23,7 @@ use finder::{
             Plan,
         },
         run::By,
+        SettingsEdit,
     },
     link::Transport,
     samples::Samples,
@@ -31,8 +35,8 @@ use scope_link::memory;
 use scope_node::{
     clock::NodeClock,
     imaging::{
-        synthetic::SyntheticImagingCamera, Exposure, ImagingCamera, ImagingFrame, ImagingFuture,
-        ImagingInfo, ImagingSettings, ImagingStatus,
+        synthetic::SyntheticImagingCamera, Exposure, ImagingCamera, ImagingError, ImagingFrame,
+        ImagingFuture, ImagingInfo, ImagingSettings, ImagingStatus,
     },
     service::NodeService,
     synthetic::SyntheticCamera,
@@ -283,6 +287,33 @@ async fn an_ending_wins_over_what_was_still_to_be_put_back() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_stop_while_they_are_on_their_way_starts_no_run() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    cut(&file).await;
+    let at = T + 1400.0;
+    let rig = Rig::load(&file, at);
+    rig.script.set_camera(Some(fresh()));
+    rig.script.fail_camera(Some(AWAY));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    // The camera answers again just before the run is due, and takes its time.
+    rig.until(at + 58.0).await;
+    let before = rig.calls("restore_camera_settings").len();
+    rig.script.fail_camera(None);
+    rig.script.set_camera_delay(20.0);
+    rig.until(at + 65.0).await;
+    let tries = rig.calls("restore_camera_settings");
+    assert_eq!(tries.len(), before + 1, "{tries:?}");
+    near(tries[before].0, at + 60.0);
+    rig.plan.observer_stopped();
+    rig.until(at + 600.0).await;
+    assert_eq!(rig.view()["ended"]["reason"], "stopped");
+    assert!(rig.calls("start ").is_empty());
+    // The cooler that has just been switched on again does not stay on.
+    assert_eq!(rig.script.calls().last().unwrap(), "cooler_off");
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_ending_under_way_and_a_file_without_them_ask_nothing_of_the_camera() {
     let scratch = Scratch::new("imaging-plan-camera");
     let file = scratch.0.join("imaging-plan.json");
@@ -327,6 +358,8 @@ async fn an_ending_under_way_and_a_file_without_them_ask_nothing_of_the_camera()
 struct Camera {
     inner: Arc<SyntheticImagingCamera>,
     asked: Arc<Mutex<Vec<ImagingSettings>>>,
+    /// Its cooler cannot be switched on.
+    no_cooler: Arc<AtomicBool>,
 }
 
 impl Camera {
@@ -345,6 +378,9 @@ impl ImagingCamera for Camera {
     fn apply<'a>(&'a self, edit: &'a ImagingSettings) -> ImagingFuture<'a, ImagingSettings> {
         if *edit != ImagingSettings::default() {
             self.asked.lock().unwrap().push(edit.clone());
+        }
+        if edit.cooler_on == Some(true) && self.no_cooler.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ImagingError::Failed("no power for the cooler".into())) });
         }
         self.inner.apply(edit)
     }
@@ -367,6 +403,11 @@ impl NodeClock for NodeTime {
 /// A console on `folder` with the scope node's camera, a new one unless one is
 /// given: a camera of its own comes up at its own settings.
 async fn console(folder: &Path, camera: Option<Camera>) -> (Router, Camera) {
+    let (state, camera) = console_state(folder, camera);
+    (finder::router(state), camera)
+}
+
+fn console_state(folder: &Path, camera: Option<Camera>) -> (AppState, Camera) {
     let sim = live::sim();
     sim.connect_mount(SimMount::new(sim.clock().clone()));
     sim.push_to(50.0, 120.0);
@@ -374,6 +415,7 @@ async fn console(folder: &Path, camera: Option<Camera>) -> (Router, Camera) {
     let camera = camera.unwrap_or_else(|| Camera {
         inner: Arc::new(SyntheticImagingCamera::new(clock.clone())),
         asked: Arc::default(),
+        no_cooler: Arc::default(),
     });
     let node = NodeService::new(
         SyntheticCamera::new(clock.clone()),
@@ -405,7 +447,7 @@ async fn console(folder: &Path, camera: Option<Camera>) -> (Router, Camera) {
         .with_imaging(folder.join("imaging"))
         .with_imaging_run()
         .with_imaging_plan_file(folder.join("imaging-plan.json"));
-    (finder::router(state), camera)
+    (state, camera)
 }
 
 async fn ask(app: &Router, method: &str, path: &str, body: Value) -> Value {
@@ -448,6 +490,12 @@ async fn a_camera_that_came_up_anew_is_set_as_it_was() {
             json!({"exposure_ms":20_000.0,"gain":90.0,"offset":30.0,"binning":1,"roi":sensor,
                 "cooler_on":false,"set_temp_c":null,"forward_kib_per_s":null,"save_at_node":false}),
         ),
+        // Only the binning differs from how the camera comes up.
+        (
+            json!({"binning":2}),
+            json!({"exposure_ms":1_000.0,"gain":100.0,"offset":10.0,"binning":2,"roi":sensor,
+                "cooler_on":false,"set_temp_c":null,"forward_kib_per_s":null,"save_at_node":false}),
+        ),
     ] {
         let scratch = Scratch::new("imaging-plan-camera");
         let (app, _) = console(&scratch.0, None).await;
@@ -459,7 +507,68 @@ async fn a_camera_that_came_up_anew_is_set_as_it_was() {
         // All of it in one change.
         let asked = camera.asked();
         assert_eq!(asked.len(), 1, "{asked:?}");
+        // A camera may move its region with the binning: it is told both.
+        if asked[0].binning.is_some() {
+            assert!(asked[0].roi.is_some(), "{asked:?}");
+        }
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_somebody_sets_before_they_are_back_stays() {
+    // The cooler works again after a while, or somebody does without it.
+    for without in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (app, _) = console(&scratch.0, None).await;
+        let edit = json!({"exposure_ms":10_000,"gain":200,"offset":30,"cooler_on":true});
+        let mut expected = waiting(&app, edit).await;
+        drop(app);
+
+        let (app, camera) = console(&scratch.0, None).await;
+        camera.no_cooler.store(true, Ordering::SeqCst);
+        assert_eq!(settled(&app).await["exposure_ms"], 1_000.0);
+        // Two changes, one of them to just what the camera came up with.
+        let gain = json!({"gain":100});
+        ask(&app, "PUT", "/api/imaging/settings", gain).await;
+        let mut own = json!({"exposure_ms":20_000});
+        if without {
+            own["cooler_on"] = json!(false);
+        }
+        ask(&app, "PUT", "/api/imaging/settings", own).await;
+        camera.no_cooler.store(without, Ordering::SeqCst);
+
+        expected["exposure_ms"] = json!(20_000.0);
+        expected["gain"] = json!(100.0);
+        expected["cooler_on"] = json!(!without);
+        assert_eq!(settled(&app).await, expected);
+        assert_eq!(expected["offset"], 30.0);
+        let file = read(&scratch.0.join("imaging-plan.json"));
+        assert_eq!(file["camera_settings"], expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_read_while_something_holds_the_camera() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, _) = console_state(&scratch.0, None);
+    let _app = finder::router(state.clone());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let steps = plan::console::steps(&state);
+    let exposure = || {
+        steps
+            .camera_settings()
+            .map(|kept| kept["exposure_ms"].clone())
+    };
+    assert_eq!(exposure(), Some(json!(1_000.0)));
+    let lease = state.imaging().unwrap().lease("the stack").unwrap();
+    let shorter = SettingsEdit {
+        exposure_ms: Some(500.0),
+        ..SettingsEdit::default()
+    };
+    lease.set(shorter).await.unwrap();
+    assert_eq!(exposure(), None);
+    drop(lease);
+    assert_eq!(exposure(), Some(json!(500.0)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -478,4 +587,13 @@ async fn a_camera_that_kept_its_settings_is_asked_for_none_of_them() {
     assert_eq!(settled(&app).await, set);
     assert_eq!(set["exposure_ms"], 10_000.0);
     assert_eq!(camera.asked(), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_that_cannot_be_read_do_not_hold_up_the_list() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, _) = console_state(&scratch.0, None);
+    let steps = plan::console::steps(&state);
+    let unreadable = json!({"exposure_ms":"ten seconds"});
+    assert_eq!(steps.restore_camera_settings(unreadable).await, Ok(()));
 }

@@ -2754,9 +2754,9 @@ run; after sunrise it comes up ended, reason `interrupted`, and moves nothing.
 The file also holds how the camera was set for the list, as it was when no run was on: exposure,
 gain, offset, binning, region, cooler, and the console's own `forward_kib_per_s` and
 `save_at_node`. A plan that carries on sets the camera like that again as soon as the camera is
-ready, in those 60 s too, so that it cools meanwhile; the camera is sent only what differs. A
-run that is due before that counts as a refused start. After a Stop or an ending nothing is put
-back.
+ready, in those 60 s too, so that it cools meanwhile; the camera is sent only what differs. What
+somebody has set since the restart stays as they set it. A run that is due before that counts as
+a refused start. After a Stop or an ending nothing is put back.
 A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest

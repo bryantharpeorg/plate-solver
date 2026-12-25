@@ -74,7 +74,10 @@ export interface Ui {
   shot: { target: string; run?: string } | null;
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
-  /** How the photos of the last photograph were taken. The console forgets that whenever it is switched off. */
+  /**
+   * How the photos of the last photograph were taken. The console forgets that whenever it is switched off, but for a
+   * night's list, which keeps its own.
+   */
   last: Last | null;
   /** The last plain stack: what it is of, and when it is to end if it was begun here. The console knows neither. */
   bare: Bare | null;

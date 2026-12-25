@@ -1462,8 +1462,9 @@ run` (`--test motion imaging_plan_kept::`).
   restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the
   tube.`). A file whose plan was `ready` or `ended` SHALL come up as it was. Amended 2026-12-24
   (owner): a plan that carries on with a run to come SHALL put the saved camera settings back as
-  soon as the camera takes them, the 60 s included, and only once; a run due before that SHALL
-  count as a refused start, and an ending SHALL put nothing back.
+  soon as the camera takes them, the 60 s included, and only once, but for each setting that was
+  changed through the console since the restart; a run due before that SHALL count as a refused
+  start, and an ending SHALL put nothing back.
 
 **The console keeps its plan, the rest choice's route and the docs (US11)**
 

@@ -209,6 +209,7 @@ struct Inner {
     wind: Option<serde_json::Value>,
     camera: Option<serde_json::Value>,
     camera_failure: Option<String>,
+    camera_delay_s: f64,
     save_delay_s: f64,
     start_delay_s: f64,
     calls: Vec<(f64, String)>,
@@ -242,6 +243,7 @@ impl Script {
                 wind: None,
                 camera: None,
                 camera_failure: None,
+                camera_delay_s: 0.0,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
                 calls: Vec::new(),
@@ -337,6 +339,12 @@ impl Script {
     /// Refuse to put the camera's settings back with these words, or take them again.
     pub fn fail_camera(&self, words: Option<&str>) {
         self.inner.lock().unwrap().camera_failure = words.map(str::to_string);
+    }
+
+    /// Delay the next answer to putting the camera's settings back.
+    pub fn set_camera_delay(&self, seconds: f64) {
+        assert!(seconds.is_finite() && seconds >= 0.0);
+        self.inner.lock().unwrap().camera_delay_s = seconds;
     }
 
     /// The words of every call the plan has made, in order.
@@ -530,6 +538,10 @@ impl PlanSteps for Script {
     ) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.called(format!("restore_camera_settings {settings}"));
+            let delay = std::mem::take(&mut self.inner.lock().unwrap().camera_delay_s);
+            if delay > 0.0 {
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
             let mut inner = self.inner.lock().unwrap();
             if let Some(words) = inner.camera_failure.clone() {
                 return Err(words);

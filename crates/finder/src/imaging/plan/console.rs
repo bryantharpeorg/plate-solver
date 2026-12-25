@@ -326,9 +326,13 @@ impl PlanSteps for ConsoleSteps {
 
     fn restore_camera_settings(&self, settings: Value) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
-            // What cannot be read any more must not cost the night.
-            let Ok(kept) = serde_json::from_value::<SettingsView>(settings) else {
-                return Ok(());
+            let kept = match serde_json::from_value::<SettingsView>(settings) {
+                Ok(kept) => kept,
+                // What cannot be read any more must not cost the night.
+                Err(error) => {
+                    eprintln!("could not read the imaging plan's camera settings: {error}");
+                    return Ok(());
+                }
             };
             let imaging = self
                 .state
@@ -342,6 +346,7 @@ impl PlanSteps for ConsoleSteps {
                     Ok(_) => "the imaging camera was not ready".into(),
                 });
             };
+            let kept = imaging.with_asked(kept, &now);
             imaging
                 .set(back_to(kept, &camera, &now))
                 .await
