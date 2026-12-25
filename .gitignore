@@ -23,6 +23,7 @@ crates/finder/web/dist/
 crates/finder/web/node_modules/
 crates/finder/web/*.tsbuildinfo
 crates/finder/web/test-results/
+crates/finder/web/regression-results/
 crates/finder/web/playwright-report/
 
 # Python bytecode (e.g. from running the vendored cedar-solve)

@@ -94,7 +94,7 @@ use crate::live::{Live, Solver};
 use crate::recording::{RawRefusal, Recorder, Sources, FRAME_LIMIT, MAX_RAW_FRAMES};
 use crate::samples::{self, SampleInfo, Samples};
 use crate::session::{Clock, Session, SessionEdit, SessionError, SessionView, SystemClock};
-use crate::simulate::{Push, Simulation, SimulationTransport, Telescope};
+use crate::simulate::{Answers, Push, Simulation, SimulationTransport, Telescope};
 use crate::sky::Observer;
 use crate::solve::{self, DecodeError, SolveOptions, SolveReport};
 use crate::targets::{self, SearchResult};
@@ -764,7 +764,8 @@ fn console_routes(state: AppState) -> Router {
                 get(sim_screws).post(sim_turn_screws),
             )
             .route("/api/sim/light-path", get(sim_light).post(sim_set_light))
-            .route("/api/sim/mount/power-cycle", post(sim_power_cycle));
+            .route("/api/sim/mount/power-cycle", post(sim_power_cycle))
+            .route("/api/sim/answers", get(sim_answers).post(sim_set_answers));
     }
     if state.mcp.enabled {
         routes = routes.merge(
@@ -1080,6 +1081,23 @@ pub(crate) fn set_light(
         ..sim.light_path()
     });
     Ok(light_view(&sim))
+}
+
+async fn sim_answers(State(state): State<AppState>, _write: SessionWrite) -> Json<Answers> {
+    Json(state.simulation.as_ref().expect("simulate route").answers())
+}
+
+async fn sim_set_answers(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    control: Result<Json<Answers>, JsonRejection>,
+) -> Result<Json<Answers>, ApiError> {
+    let answers = sim_json(control)?;
+    let simulation = state.simulation.as_ref().expect("simulate route");
+    simulation
+        .set_answers(answers)
+        .map(Json)
+        .map_err(|error| ApiError::new(StatusCode::CONFLICT, error))
 }
 
 pub(crate) fn sim_json<T>(result: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {

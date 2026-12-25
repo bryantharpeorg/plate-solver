@@ -7,7 +7,11 @@ use pattern_database::{PatternDatabase, StarId};
 use serde::{Deserialize, Serialize};
 use simulator::{SimNode, Simulator, VirtualClock};
 use std::{io::Read, sync::Arc};
-use tokio::task::JoinHandle;
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::watch,
+    task::JoinHandle,
+};
 
 /// Production simulation uses random-port loopback TCP; paused tests use duplex IO.
 #[derive(Clone, Copy)]
@@ -26,12 +30,74 @@ impl Clock for ConsoleClock {
     }
 }
 
+/// The network between the console and the simulated scope node, which can drop out as Wi-Fi
+/// does. While it is out nothing on it is answered or refused, and once it is back the
+/// connections from before are gone.
+struct Network {
+    up: watch::Sender<bool>,
+    relay: JoinHandle<()>,
+}
+impl Drop for Network {
+    fn drop(&mut self) {
+        self.relay.abort();
+    }
+}
+impl Network {
+    /// A second port on the loopback that leads to `node`, and its address.
+    async fn before(node: std::net::SocketAddr) -> std::io::Result<(Self, std::net::SocketAddr)> {
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let (up, changes) = watch::channel(true);
+        let relay = tokio::spawn(async move {
+            while let Ok((console, _)) = listener.accept().await {
+                tokio::spawn(Self::carry(console, node, changes.clone()));
+            }
+        });
+        Ok((Self { up, relay }, address))
+    }
+
+    async fn carry(
+        mut console: TcpStream,
+        node: std::net::SocketAddr,
+        mut up: watch::Receiver<bool>,
+    ) {
+        if *up.borrow_and_update() {
+            let Ok(mut node) = TcpStream::connect(node).await else {
+                return;
+            };
+            // As on the direct way: what is small isn't held back to be sent with more.
+            if console.set_nodelay(true).is_err() || node.set_nodelay(true).is_err() {
+                return;
+            }
+            tokio::select! {
+                _ = tokio::io::copy_bidirectional(&mut console, &mut node) => return,
+                _ = up.wait_for(|up| !up) => {}
+            }
+            // The node hears no more from the console either; its own end stays open with this one.
+            let _ = up.wait_for(|up| *up).await;
+            return;
+        }
+        let _ = up.wait_for(|up| *up).await;
+    }
+}
+
+/// What of the simulated telescope answers: its computer, its mount and its imaging camera.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Answers {
+    link: bool,
+    mount: bool,
+    camera: bool,
+}
+
 /// Own the service, its pairing and the telemetry/settings bridge together.
 pub(crate) struct Simulation {
     pub(crate) simulator: Simulator,
     pub(crate) link: Arc<LinkManager>,
     pub(crate) clock: Arc<ConsoleClock>,
     _node: Arc<SimNode>,
+    /// None for the in-memory transport, which cannot drop out.
+    network: Option<Network>,
     bridge: JoinHandle<()>,
 }
 impl Drop for Simulation {
@@ -40,6 +106,29 @@ impl Drop for Simulation {
     }
 }
 impl Simulation {
+    pub(crate) fn answers(&self) -> Answers {
+        Answers {
+            link: self.network.as_ref().is_none_or(|it| *it.up.borrow()),
+            mount: self.simulator.mount().is_some_and(|it| it.answering()),
+            camera: self.simulator.imaging_answers(),
+        }
+    }
+
+    pub(crate) fn set_answers(&self, answers: Answers) -> Result<Answers, &'static str> {
+        match &self.network {
+            Some(network) => {
+                network.up.send_replace(answers.link);
+            }
+            None if !answers.link => return Err("this simulator's link cannot be cut"),
+            None => {}
+        }
+        if let Some(mount) = self.simulator.mount() {
+            mount.set_answering(answers.mount);
+        }
+        self.simulator.set_imaging_answers(answers.camera);
+        Ok(self.answers())
+    }
+
     pub(crate) async fn start(
         db: Arc<PatternDatabase>,
         session: Arc<Session>,
@@ -69,9 +158,12 @@ impl Simulation {
         } else {
             SimNode::without_imaging(simulator.clone(), &token, Default::default())?
         });
+        let mut network = None;
         let (address, transport) = match mode {
             SimulationTransport::Loopback => {
-                (node.listen_loopback().await?.to_string(), Transport::Tcp)
+                let (before, address) = Network::before(node.listen_loopback().await?).await?;
+                network = Some(before);
+                (address.to_string(), Transport::Tcp)
             }
             SimulationTransport::Memory => {
                 let service = node.service();
@@ -133,6 +225,7 @@ impl Simulation {
             link,
             clock,
             _node: node,
+            network,
             bridge,
         })
     }

@@ -54,6 +54,8 @@ These are the detailed references the manuals link into:
 
 - [`ENVIRONMENT.md`](../ENVIRONMENT.md): what CI enforces on `main`, and which files define
   "correct".
+- [`regression.md`](regression.md): the regression test plan. How to show that the whole system
+  works, on the simulated telescope with one command, and on the real one.
 - [`coverage.md`](coverage.md): running and reading the coverage reports.
 - [`quality.md`](quality.md): the code-quality report and what each figure means.
 - [`audit-e2e-parity.md`](audit-e2e-parity.md): the 2026-10-17 audit of the parity gate against
