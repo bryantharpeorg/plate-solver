@@ -693,6 +693,52 @@ fn removal_and_unreadable_index_recovery() {
     assert!(library.error().unwrap().contains("missing field"));
 }
 
+/// The spec's edge case "The disk fills": a master that cannot be written leaves
+/// the list as it was. A folder standing where `index.json.part` goes fails the
+/// index write for any user. Lists, bytes and ids are compared exactly.
+#[test]
+fn a_failed_index_write_leaves_the_list_as_it_was() {
+    let scratch = Scratch::new("calibration-library-unwritten");
+    let root = scratch.0.join("calibration");
+    let part = root.join("index.json.part");
+    let library = Library::open(root.clone());
+    let dark = add(&library, entry("A", Kind::Dark));
+    let index = fs::read(root.join("index.json")).unwrap();
+    fs::create_dir(&part).unwrap();
+    let mut newer = entry("B", Kind::Dark);
+    newer.made_at += 1000.0;
+    assert!(library.add(newer.clone(), &[0.0; 8]).is_err());
+    assert_eq!(library.masters(), vec![dark.clone()]);
+    assert_eq!(
+        library.select(&key(), None, None).dark.as_deref(),
+        Some("A")
+    );
+    assert!(!root.join("darks/B.fits").exists());
+    assert!(library.remove("A").is_err());
+    assert_eq!(library.masters(), vec![dark.clone()]);
+    assert!(root.join(&dark.file).exists());
+    assert_eq!(fs::read(root.join("index.json")).unwrap(), index);
+    fs::remove_dir(&part).unwrap();
+    // A set of flats asks again under the same id once its darks are retaken.
+    let newer = add(&library, newer);
+    assert_eq!(library.masters(), vec![dark, newer]);
+    assert!(library.remove("A").unwrap());
+
+    fs::write(root.join("index.json"), "not json").unwrap();
+    let library = Library::open(root.clone());
+    fs::create_dir(&part).unwrap();
+    assert!(library.add(entry("C", Kind::Dark), &[0.0; 8]).is_err());
+    assert!(library.masters().is_empty());
+    assert!(library.error().is_some());
+    fs::remove_dir(&part).unwrap();
+    add(&library, entry("C", Kind::Dark));
+    assert_eq!(library.error(), None);
+    assert_eq!(
+        fs::read_to_string(root.join("index.json.unreadable")).unwrap(),
+        "not json"
+    );
+}
+
 /// The required-card order is declared in the plan. Optional values stay absent;
 /// EXPTIME is converted from seconds, and XBINNING is the single binning key.
 #[test]

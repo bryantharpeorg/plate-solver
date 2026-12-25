@@ -470,14 +470,24 @@ impl Library {
             let _ = fs::remove_file(&part);
             return Err(error);
         }
-        if held.error.is_some() {
+        let aside = held.error.is_some().then(|| {
             fs::rename(
                 self.root.join("index.json"),
                 self.root.join("index.json.unreadable"),
-            )?;
-        }
+            )
+        });
         held.index.masters.push(entry.clone());
-        self.write_index(&held.index)?;
+        let listed = match aside {
+            // NotFound: an earlier add moved it, then could not write the new one.
+            Some(Err(error)) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => self.write_index(&held.index),
+        };
+        if let Err(error) = listed {
+            // The list is left as it was, and the id is free for another try.
+            held.index.masters.pop();
+            let _ = fs::remove_file(&file);
+            return Err(error);
+        }
         held.error = None;
         Ok(entry)
     }
@@ -535,7 +545,10 @@ impl Library {
             return Ok(false);
         };
         let entry = held.index.masters.remove(position);
-        self.write_index(&held.index)?;
+        if let Err(error) = self.write_index(&held.index) {
+            held.index.masters.insert(position, entry);
+            return Err(error);
+        }
         *self.read.lock().expect("calibration masters") = ReadMasters::default();
         for file in [
             self.root.join(&entry.file),
