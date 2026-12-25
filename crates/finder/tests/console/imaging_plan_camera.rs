@@ -1,7 +1,7 @@
-//! A console restart in the middle of a list keeps how its photos are taken
-//! (077 FR-034 and FR-035, amended 2026-12-24). Oracles: settings written out
-//! here, the plan's file, the scripted parts' recorded calls and the changes
-//! a scope node's camera is asked for. Console time follows paused tokio time;
+//! A console restart in the middle of a list, and each of its runs, keeps how
+//! its photos are taken (077 FR-034 and FR-035, amended 2026-12-24). Oracles:
+//! settings written out here, the plan's file, the scripted parts' recorded
+//! calls and the changes a scope node's camera is asked for. Console time follows paused tokio time;
 //! a poll allows 2 s, a try to put the settings back comes every 5 s.
 
 use std::{
@@ -160,7 +160,11 @@ async fn the_file_holds_what_was_set_between_runs_and_nothing_a_run_sets() {
     rig.until(T + 800.0).await;
     assert_eq!(rig.view()["current"]["run"], "run-2");
     assert_eq!(read(&file)["camera_settings"], asked());
-    assert!(rig.calls("restore_camera_settings").is_empty());
+    // And the next photograph began with them.
+    let back = rig.calls("restore_camera_settings");
+    assert_eq!(back.len(), 1, "{back:?}");
+    assert_eq!(back[0].1, format!("restore_camera_settings {}", asked()));
+    assert!(back[0].0 <= rig.calls("start ")[1].0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -569,6 +573,44 @@ async fn nothing_is_read_while_something_holds_the_camera() {
     assert_eq!(exposure(), None);
     drop(lease);
     assert_eq!(exposure(), Some(json!(500.0)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_run_left_otherwise_goes_back_and_what_somebody_set_since_stays() {
+    // Without the link, the focus check of a run cannot give its region back.
+    for own in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (state, camera) = console_state(&scratch.0, None);
+        let app = finder::router(state.clone());
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        // Asked for before the list kept it, this is no later word.
+        let edit = json!({"exposure_ms":10_000,"gain":200,"roi":null,"cooler_on":true});
+        ask(&app, "PUT", "/api/imaging/settings", edit).await;
+        let mut expected = settled(&app).await;
+        let steps = plan::console::steps(&state);
+        let kept = steps.camera_settings().unwrap();
+        assert_eq!(kept, expected);
+
+        let lease = state.imaging().unwrap().lease("the focus aid").unwrap();
+        let checking = json!({"exposure_ms":1_000,"roi":{"x":8,"y":4,"width":16,"height":12}});
+        let checking = serde_json::from_value(checking).unwrap();
+        lease.set(checking).await.unwrap();
+        drop(lease);
+        assert_ne!(settled(&app).await, expected);
+        if own {
+            let edit = json!({"exposure_ms":20_000,"gain":90});
+            ask(&app, "PUT", "/api/imaging/settings", edit).await;
+            expected["exposure_ms"] = json!(20_000.0);
+            expected["gain"] = json!(90.0);
+        }
+        camera.asked();
+        assert_eq!(steps.restore_camera_settings(kept).await, Ok(()));
+        assert_eq!(settled(&app).await, expected);
+        // Only the region is asked of the camera, which still has the rest.
+        let asked = camera.asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(asked[0].roi.is_some() && asked[0].gain.is_none() && asked[0].cooler_on.is_none());
+    }
 }
 
 #[tokio::test(start_paused = true)]

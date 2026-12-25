@@ -263,11 +263,14 @@ async fn scenario_06_the_night_refused_and_observer_endings_keep_their_words() {
         format!("Astronomical dawn: the imaging plan ended. {RESTING_NORTH}")
     );
 
+    // A refusal ends the plan once it has lasted five minutes.
     let rig = Rig::until_set();
-    rig.script
-        .push(Scripted::Refused("the imaging camera is not ready".into()));
+    for _ in 0..6 {
+        rig.script
+            .push(Scripted::Refused("the imaging camera is not ready".into()));
+    }
     rig.plan.start(By::Page).await.unwrap();
-    rig.until(10.0).await;
+    rig.until(310.0).await;
     let view = ended(&rig, "refused", true);
     assert_eq!(
         view["ended"]["message"],

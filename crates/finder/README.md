@@ -1718,7 +1718,8 @@ the settings back and releases the camera. A camera still stopping an aborted
 exposure can refuse the settings for a moment, so a put-back the scope node
 refuses while the camera is ready is tried again once a second for up to 5 s,
 and a stop answers that much later. One that never takes is the aid's
-`restore_error`, and the camera keeps the aid's settings until they are changed
+`restore_error`. The exposure and the console's own `forward_kib_per_s` and `save_at_node`
+come back all the same, but the camera keeps the aid's region and binning until they are changed
 by hand: **Use all of it**, on the page under **Camera**, or `PUT /api/imaging/settings`
 with `{"roi":null}`. Until then the region is named as the aid's, even after a
 later check, and the next aid or check puts the whole sensor back rather than
@@ -2700,7 +2701,11 @@ the rest, ends it the same way. The ending says `The plan ended because
 the telescope was pushed by hand. It has not been rested: cap it before
 sunrise.`, then `The cooler could not be turned off: <words>.` when that
 failed. A start the parts
-refuse ends the plan with reason `refused` and the refusal's words. A run
+refuse, as while a photo is being taken or the camera is away, is tried
+again every minute; meanwhile `message` says what was refused and
+`next.at` when it is tried again. A run that starts ends that. Five
+minutes after the first refusal the plan ends with reason `refused` and
+the refusal's words. A run
 that ends `too_low` closes its span and counts neither failed nor toward
 the breaker. A run that ends too low never counts as failed.
 
@@ -2773,8 +2778,9 @@ The file also holds how the camera was set for the list, as it was when no run w
 gain, offset, binning, region, cooler, and the console's own `forward_kib_per_s` and
 `save_at_node`. A plan that carries on sets the camera like that again as soon as the camera is
 ready, in those 60 s too, so that it cools meanwhile; the camera is sent only what differs. What
-somebody has set since the restart stays as they set it. A run that is due before that counts as
-a refused start. After a Stop or an ending nothing is put back.
+somebody has set since the restart stays as they set it. It does the same after each of its runs,
+as a run that loses the link in the middle cannot leave the camera as it found it. A run that is due
+before that counts as a refused start. After a Stop or an ending nothing is put back.
 A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest

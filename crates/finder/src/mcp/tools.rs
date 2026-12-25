@@ -1871,7 +1871,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run, night, expected runs, disk need and free space, alerts, message and ended; null before any plan. With a mosaic, each of its items says which panel it is and mosaics lists the mosaics; an item's saved_runs are its runs that saved a stack, to be joined outside the console, and cut_runs those cut off, which may have none. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
+    #[tool(description = "Read the imaging plan, as GET /api/imaging/plan does: its state, by, items, current run, rest, next run (a target to rise, or a refused start that is tried again every minute for up to five), night, expected runs, disk need and free space, alerts, message and ended; null before any plan. With a mosaic, each of its items says which panel it is and mosaics lists the mosaics; an item's saved_runs are its runs that saved a stack, to be joined outside the console, and cut_runs those cut off, which may have none. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         output_schema = object_schema(), annotations(read_only_hint = true))]
     async fn get_imaging_plan(&self) -> CallToolResult {
         let result = imaging_plan(&self.state).map(|plan| plan.view());

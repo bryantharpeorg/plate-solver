@@ -256,18 +256,20 @@ async fn scenario_05_a_failed_item_yields_to_the_other_target() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn scenario_06_a_refused_run_ends_with_its_words_and_the_end_steps() {
+async fn scenario_06_a_lasting_refusal_ends_with_its_words_and_the_end_steps() {
     let rig = Rig::one();
-    rig.script
-        .push(Scripted::Refused("the imaging camera is not ready".into()));
+    for _ in 0..6 {
+        rig.script
+            .push(Scripted::Refused("the imaging camera is not ready".into()));
+    }
     rig.plan.start(By::Page).await.unwrap();
-    rig.until(2.0).await;
+    rig.until(310.0).await;
     let view = ended(&rig, "refused");
     assert!(view["ended"]["message"]
         .as_str()
         .unwrap()
         .contains("the imaging camera is not ready"));
-    assert_eq!(&rig.script.calls()[1..], END_STEPS);
+    assert_eq!(&rig.script.calls()[6..], END_STEPS);
     assert_eq!(view["items"][0]["runs"], 0);
 }
 

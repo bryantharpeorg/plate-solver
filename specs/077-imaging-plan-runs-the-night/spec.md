@@ -1276,7 +1276,11 @@ run` (`--test motion imaging_plan_kept::`).
   `plan_ended` (US3), `focus_pause`, `waiting_for_track`, `plan_paused` (US4), `rest_failed` (US9)
   and `restarted` (US7). Sending them is 078's.
 - **FR-019**: A start the parts refuse SHALL end the plan with reason `refused` and the refusal's
-  words in its message.
+  words in its message. Amended 2026-12-24 (owner): only a refusal that lasts SHALL end it; a refused
+  start SHALL be tried again every minute until five minutes after the first refusal, in a pause too,
+  the message meanwhile saying what was refused and that it is tried again and `next` saying when; a
+  run that starts, or a wait for a target to rise, SHALL end the count, and a refused start SHALL be
+  no turn of its target's.
 - **FR-021**: At the night's end the plan SHALL stop the run in progress (saving its stack) and end
   with reason `night_end`.
 - **FR-022**: Every ending SHALL be followed by the end steps, but as FR-020 says for the console's
@@ -1464,7 +1468,10 @@ run` (`--test motion imaging_plan_kept::`).
   (owner): a plan that carries on with a run to come SHALL put the saved camera settings back as
   soon as the camera takes them, the 60 s included, and only once, but for each setting that was
   changed through the console since the restart; a run due before that SHALL count as a refused
-  start, and an ending SHALL put nothing back.
+  start, and an ending SHALL put nothing back. Amended 2026-12-24 (owner): FR-019's five minutes from
+  the first refusal SHALL hold after a restart as at any other time, and the saved camera settings
+  SHALL be put back in the same way after each of the plan's runs, but for what was changed through the
+  console since they were kept.
 
 **The console keeps its plan, the rest choice's route and the docs (US11)**
 
