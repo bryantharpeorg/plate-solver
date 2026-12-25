@@ -269,6 +269,9 @@ pub fn deep_field(seed: u64, ra_deg: f64, dec_deg: f64, radius_deg: f64) -> Vec<
     stars
 }
 
+/// What a camera whose cable is out answers everything with.
+pub const UNPLUGGED: &str = "the simulated imaging camera is unplugged";
+
 /// The words of a settings change refused while the camera is still stopping
 /// an aborted exposure (054), as a real camera's driver refuses one.
 pub const STILL_STOPPING: &str =
@@ -415,6 +418,13 @@ impl SimImagingCamera {
             }),
             binnings: vec![1, 2],
             cooler: true,
+        }
+    }
+
+    fn plugged_in(&self) -> Result<(), ImagingError> {
+        match self.simulator.imaging_answers() {
+            true => Ok(()),
+            false => Err(ImagingError::Failed(UNPLUGGED.to_string())),
         }
     }
 
@@ -751,11 +761,15 @@ fn place(
 
 impl ImagingCamera for SimImagingCamera {
     fn describe(&self) -> ImagingFuture<'_, ImagingInfo> {
-        Box::pin(async move { Ok(self.info()) })
+        Box::pin(async move {
+            self.plugged_in()?;
+            Ok(self.info())
+        })
     }
 
     fn status(&self) -> ImagingFuture<'_, ImagingStatus> {
         Box::pin(async move {
+            self.plugged_in()?;
             let state = self.state.lock().unwrap();
             let (temp_c, cooler_power) = cooler(&state.settings);
             Ok(ImagingStatus {
@@ -769,6 +783,7 @@ impl ImagingCamera for SimImagingCamera {
 
     fn apply<'a>(&'a self, settings: &'a ImagingSettings) -> ImagingFuture<'a, ImagingSettings> {
         Box::pin(async move {
+            self.plugged_in()?;
             let mut state = self.state.lock().unwrap();
             // While an exposure runs, an empty edit answers the settings in
             // force and any other is Busy before any check, changing nothing.
@@ -795,6 +810,7 @@ impl ImagingCamera for SimImagingCamera {
 
     fn expose<'a>(&'a self, exposure: &'a Exposure) -> ImagingFuture<'a, ImagingFrame> {
         Box::pin(async move {
+            self.plugged_in()?;
             check_exposure(&self.info(), exposure)?;
             // The settings in force are fixed here, and their region is the
             // frame's roi; the frame number is the next one this camera
@@ -836,6 +852,7 @@ impl ImagingCamera for SimImagingCamera {
                 .simulator
                 .imaging_rotation_at(self.simulator.clock().now())
                 .0;
+            self.plugged_in()?;
             let shot = Shot {
                 settings,
                 sensor_pattern,

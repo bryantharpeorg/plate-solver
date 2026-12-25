@@ -395,6 +395,18 @@ mount <rate|goto> on axis <axis> failed (<error>): stopping both axes
 `RateAxis` and `GotoAxis` still answer the console OK, including when the node has
 handled a failed move by stopping both axes.
 
+To try the node without a mount, there is an emulated board on a serial device of its own:
+
+```sh
+cargo run --release -p scope-node --example emulated_mount /tmp/mount
+```
+
+Name that path as `device` in `[mount]`. `off` and `on` on its standard input cut and restore its
+power. `unplug` pulls its cable from the computer, `loosen` from the mount, and `plug` puts it back.
+`counts` prints where its axes stand.
+The [regression checks](../../docs/regression.md) run the node and the console on it as two
+programs.
+
 ## The finder camera over INDI
 
 `adapter = "indi"` takes the finder camera from an INDI server, as the imaging camera

@@ -9,7 +9,10 @@ use math_core::{attitude::RotationMatrix, PinholeCamera, UnitVector};
 use pattern_database::PatternDatabase;
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 /// How long the simulator remembers where its telescope pointed, in seconds of
@@ -87,6 +90,7 @@ pub struct Simulator {
     pub(crate) state: Arc<Mutex<Pointing>>,
     pub(crate) imaging_bench: Arc<Mutex<(SensorPattern, LightPath)>>,
     pub(crate) imaging_scene: Arc<Mutex<Scene>>,
+    pub(crate) imaging_unplugged: Arc<AtomicBool>,
     history: Arc<Mutex<VecDeque<(f64, f64, f64)>>>,
     clock: VirtualClock,
 }
@@ -106,6 +110,7 @@ impl Simulator {
             })),
             imaging_bench: Arc::new(Mutex::new((SensorPattern::default(), LightPath::default()))),
             imaging_scene: Arc::new(Mutex::new(Scene::default())),
+            imaging_unplugged: Arc::default(),
             history: Arc::new(Mutex::new(VecDeque::new())),
             clock,
         }
@@ -312,6 +317,17 @@ impl Simulator {
     pub fn set_focus_error(&self, error: f64) {
         assert!(error.is_finite());
         self.state.lock().unwrap().imaging.focus_error = error;
+    }
+
+    /// Whether the imaging camera answers. True by default.
+    pub fn imaging_answers(&self) -> bool {
+        !self.imaging_unplugged.load(Ordering::Relaxed)
+    }
+
+    /// Pull the imaging camera's cable, or put it back. While it is out the camera
+    /// refuses every request, and an exposure in progress fails at its end.
+    pub fn set_imaging_answers(&self, on: bool) {
+        self.imaging_unplugged.store(!on, Ordering::Relaxed);
     }
 
     /// The finder camera's focus error (051): 0 is best focus, and its sign

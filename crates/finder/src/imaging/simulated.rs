@@ -114,6 +114,12 @@ fn answer(
         simulator.imaging_optics(),
     );
     let (answer, stars) = geometry(truth, &optics, frame);
+    // It looks at no pixel, so it has to be told that there is nothing on them.
+    let stars = if simulator.light_path().cover {
+        0
+    } else {
+        stars
+    };
     if stars < MIN_STARS {
         return Err(SolveError::TooFewStars {
             detail: Some(format!("{stars} stars")),
@@ -174,7 +180,7 @@ fn measure(
                 .is_some_and(|(px, py)| px >= x && px < x + width && py >= y && py < y + height)
         })
         .count();
-    if stars == 0 {
+    if stars == 0 || simulator.light_path().cover {
         return Err(SolveError::TooFewStars {
             detail: Some("0 stars".to_string()),
         });

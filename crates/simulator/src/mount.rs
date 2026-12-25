@@ -339,6 +339,11 @@ impl SimMount {
         self.inner.lock().unwrap().answering = on;
     }
 
+    /// Whether it reports itself connected.
+    pub fn answering(&self) -> bool {
+        self.inner.lock().unwrap().answering
+    }
+
     /// Delay reads and moves until this duration from now on tokio's clock.
     /// Waiting calls execute when the stall ends; stopping never waits.
     pub fn stall_for(&self, duration: Duration) {

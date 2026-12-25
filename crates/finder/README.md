@@ -963,6 +963,7 @@ Only simulate mode registers these controls, all behind the console's same-origi
 | `GET /api/sim/telescope` | `{camera: {alt, az, ra, dec}, eyepiece: {alt, az, ra, dec}}`, true directions in degrees, RA/Dec in J2000. |
 | `POST /api/sim/telescope` | Exactly one of `{alt_deg, az_deg}`, `{turn_deg, tilt_deg}`, or `{eyepiece_on_star: true}`; answers the true directions. |
 | `POST /api/sim/frames` | `{running: false}` stops exposures; `{running: true}` resumes them. Answers `{running}`. |
+| `GET /api/sim/answers`, `POST /api/sim/answers` | `{link, mount, camera}`, all three required: whether the link to the scope node, the mount and the imaging camera answer. Answers the same. |
 | `GET /api/sim/focus`, `POST /api/sim/focus` | `{focus_error}`, from -100 to 100: the simulated focuser. 0 is best focus; the simulated imaging camera's stars grow with its size either way. Answers `{focus_error}`. |
 
 Turn is clockwise positive; tilt is up positive. `eyepiece_on_star` centres the brightest
@@ -1118,6 +1119,18 @@ removes the panel. Panel rates and the three colour values must be finite and
 not negative. The corner light and dust stay as they were. These routes use the
 same origin checks and JSON rejections as the other simulator controls; without
 `--simulate` they answer 404.
+
+Under the cover no photo can be matched to the sky and no star can be measured, so
+`{"cover":true}` during a run is also what clouds do to it. The finder camera has its own cover:
+`POST /api/sim/frames` with `{"running":false}`.
+
+`GET` and `POST /api/sim/answers` read and set what of the simulated telescope
+answers. `{"link":false,"mount":true,"camera":true}` is a network that has dropped
+out: nothing on it is answered or refused, and once it is back the connections from before
+are gone. `"mount":false` is a mount whose cable is out, and `"camera":false` an
+imaging camera that is unplugged: asking it is refused, and so is a photo that was being
+taken. All three stay so until they are set again. A console that was started
+without a link of its own answers 409 to `"link":false`. There is no MCP tool for this route.
 
 `POST /api/sim/mount/power-cycle` cuts and restores the simulated mount's power:
 both axis counts become zero and the tube's true direction stays. It reports a
