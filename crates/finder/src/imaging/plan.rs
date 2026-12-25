@@ -2104,6 +2104,7 @@ impl PlanTask {
                 if !self.has_current() {
                     break;
                 }
+                self.checkpoint();
                 if time::timeout_at(deadline, time::sleep(POLL)).await.is_err() {
                     break;
                 }
@@ -2156,14 +2157,13 @@ impl PlanTask {
                 EndPlan::NoRest => RestOutcome::NoRestChosen,
                 EndPlan::Pushed => RestOutcome::Pushed,
                 EndPlan::Rest if self.stopped() => RestOutcome::Skipped,
-                EndPlan::Rest => match self
-                    .steps
-                    .rest(since, self.steps.lowest_alt_deg(), self.steps.rest_az_deg())
-                    .await
-                {
-                    Ok(()) => RestOutcome::Made,
-                    Err(words) => RestOutcome::Failed(words),
-                },
+                EndPlan::Rest => {
+                    let (alt, az) = (self.steps.lowest_alt_deg(), self.steps.rest_az_deg());
+                    match self.reading_wind(self.steps.rest(since, alt, az)).await {
+                        Ok(()) => RestOutcome::Made,
+                        Err(words) => RestOutcome::Failed(words),
+                    }
+                }
             };
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
@@ -2186,6 +2186,18 @@ impl PlanTask {
             self.record_end(reason, &sentence, &outcome, cooler_failure, true);
         }
         self.cooler_later().await;
+    }
+
+    /// Await a move of the end steps, still reading the wind every poll
+    /// (077 FR-034): a restart during the move hands back the last one written.
+    async fn reading_wind<T>(&self, moving: impl Future<Output = T>) -> T {
+        let mut moving = std::pin::pin!(moving);
+        loop {
+            match time::timeout(POLL, moving.as_mut()).await {
+                Ok(answer) => return answer,
+                Err(_) => self.checkpoint(),
+            }
+        }
     }
 
     /// A run still current 30 s after it was stopped is counted as a restart counts
