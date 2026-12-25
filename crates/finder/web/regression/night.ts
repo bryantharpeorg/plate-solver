@@ -39,19 +39,24 @@ export const take = (simulator: number, telescope: number) =>
 // ---------------------------------------------------------------- as it was found
 
 interface Kept {
+  /** By day the stars are drawn, and that console keeps a list and settings of its own. */
+  drawn: boolean;
   target: string | null;
   settings?: ImagingSettings;
   list: { items: PlanRequestItem[]; rest: boolean } | null;
+  /** The targets of the list that a check has put in its place. */
+  made?: string[];
 }
 /** For each telescope one of its own: what one was set to is nothing for another. */
 const KEPT = resolve(
   import.meta.dirname,
   `../regression-results/as-it-was-${(TELESCOPE ?? "").replace(/\W+/g, "-")}.json`,
 );
+const kept = () => JSON.parse(readFileSync(KEPT, "utf8")) as Kept;
 
 /** What it is at, if anything. Nobody's photograph is ended for a check. */
 export async function atWork(request: APIRequestContext): Promise<string | null> {
-  const [{ mount, goto, track }, { run, stack, focus, align }, list] = await Promise.all([
+  const [{ mount, goto, track }, { run, stack, focus, align, frame, calibration }, list] = await Promise.all([
     session(request),
     camera(request),
     plan(request),
@@ -59,57 +64,100 @@ export async function atWork(request: APIRequestContext): Promise<string | null>
   if (planActive(list)) return "a list is on its way";
   if (run != null && run.state !== "ended") return "it is photographing";
   if (stack?.state === "stacking") return "it is photographing";
+  if (["offset", "frames", "search", "flat_darks"].includes(calibration?.set?.state ?? ""))
+    return "it is taking darks or flats";
   if (focus?.aid != null && focus.aid.state !== "ended") return "the camera is being focused";
   if (align?.state === "running") return "the finder is being lined up";
+  if (frame?.state === "exposing" || frame?.state === "receiving") return "it is taking a photo";
   if (["slewing", "solving", "correcting"].includes(goto?.state ?? "")) return "it is on its way somewhere";
-  if (mount?.moving === true && track?.wanted !== true) return "it is moving";
+  if (track?.wanted === true) return `it is following ${track.target?.messier ?? track.target?.id ?? "something"}`;
+  if (mount?.moving === true) return "it is moving";
   return null;
 }
 
 /** The list as it was asked for, to be sent back. Null when that would lose something: what has been photographed of it. */
 function asked(list: PlanView | null): Kept["list"] {
   if (list == null) return { items: [], rest: true };
-  if (list.items.some(({ runs, stacked_subs }) => runs > 0 || stacked_subs > 0)) return null;
-  const single = list.items.filter((it) => it.panel == null);
-  const items = single.map(({ target, keep_subs, duration_s, until_set, subs }): PlanRequestItem => {
-    if (subs != null) return { target, keep_subs, subs };
-    return until_set === true ? { target, keep_subs, until_set } : { target, keep_subs, duration_s: duration_s! };
+  const { items: all, mosaics = [], rest_at_end: rest } = list;
+  if (all.some(({ runs, stacked_subs }) => runs > 0 || stacked_subs > 0)) return null;
+  const items = all.flatMap(({ target, keep_subs, duration_s, until_set, subs, panel }, place): PlanRequestItem[] => {
+    // A mosaic is one again, where its first panel stands.
+    if (panel != null)
+      return all.findIndex((it) => it.panel?.mosaic === panel.mosaic) === place ? [mosaics[panel.mosaic]!.request] : [];
+    if (subs != null) return [{ target, keep_subs, subs }];
+    return until_set === true ? [{ target, keep_subs, until_set }] : [{ target, keep_subs, duration_s: duration_s! }];
   });
-  return { items: [...items, ...(list.mosaics ?? []).map((it) => it.request)], rest: list.rest_at_end };
+  return { items, rest };
 }
 
-/** Once, before anything is moved: note how it was found. If the last checks were cut short, that is still noted. */
+/** Once, before anything is moved: note how it was found. */
 export async function note(request: APIRequestContext) {
   const busy = await atWork(request);
   if (busy != null) throw new Error(`These checks need the telescope to themselves, and ${busy}.`);
-  if (existsSync(KEPT)) return;
-  const [{ target }, { settings }, list] = await Promise.all([session(request), camera(request), plan(request)]);
-  const kept: Kept = { target: target?.id ?? null, settings, list: asked(list) };
+  if (existsSync(KEPT)) {
+    // Somebody may have set it otherwise since then, and photographed. That is not to be undone without a word.
+    const how = said("LEFT_OVER");
+    if (how !== "restore" && how !== "forget")
+      throw new Error(
+        `The last checks were cut short. How they had found the telescope is in ${KEPT}. ` +
+          "LEFT_OVER=restore puts that back first, LEFT_OVER=forget leaves all as it is now.",
+      );
+    if (how === "restore") await putBack(request);
+    else unlinkSync(KEPT);
+  }
+  const [{ target, mount_sky }, { settings }, list] = await Promise.all([
+    session(request),
+    camera(request),
+    plan(request),
+  ]);
   mkdirSync(dirname(KEPT), { recursive: true });
-  writeFileSync(KEPT, JSON.stringify(kept));
+  keep({ drawn: mount_sky != null, target: target?.id ?? null, settings, list: asked(list) });
 }
+const keep = (it: Kept) => writeFileSync(KEPT, JSON.stringify(it));
 
 /** Whether a list may be made for a check. */
-export const mayList = () => TELESCOPE == null || (JSON.parse(readFileSync(KEPT, "utf8")) as Kept).list != null;
+export const mayList = () => TELESCOPE == null || kept().list != null;
+/** Before it is: from here on there is something to put back. */
+export function listing(targets: string[]) {
+  if (TELESCOPE != null) keep({ ...kept(), made: targets });
+}
 
 /** Once, at the end: whatever is still on is ended, the telescope stands still, and all is set as it was. */
 export async function putBack(request: APIRequestContext) {
-  await atRest(request);
-  if (!existsSync(KEPT)) return;
-  const { target, settings, list } = JSON.parse(readFileSync(KEPT, "utf8")) as Kept;
-  if (settings != null) {
-    await expect.poll(async () => (await camera(request)).status?.exposing, { timeout: 60_000 }).toBe(false);
-    const { roi: _, forward_kib_per_s, ...all } = settings;
-    // What had no value can't be left without one again.
-    const had = Object.fromEntries(Object.entries(all).filter(([, value]) => value != null));
-    await tell(request, "put", "/api/imaging/settings", { ...had, forward_kib_per_s });
-    expect((await camera(request)).settings, "set as it was").toMatchObject(had);
+  const wrong: string[] = [];
+  /** One that goes wrong leaves the others their turn. */
+  const part = async (what: string, does: () => Promise<unknown>) => {
+    try {
+      await does();
+    } catch (error) {
+      wrong.push(`${what}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    }
+  };
+  await part("it doesn't stand still", () => atRest(request));
+  const { drawn, target, settings, list, made } = kept();
+  const same = () => session(request).then(({ mount_sky }) => expect(mount_sky != null, "the same sky").toBe(drawn));
+  await part("it is another console", same);
+  if (wrong.length === 0) {
+    if (settings != null)
+      await part("the camera's settings", async () => {
+        await expect.poll(async () => (await camera(request)).status?.exposing, { timeout: 60_000 }).toBe(false);
+        const { roi: _, forward_kib_per_s, ...all } = settings;
+        // What had no value can't be left without one again.
+        const had = Object.fromEntries(Object.entries(all).filter(([, value]) => value != null));
+        await tell(request, "put", "/api/imaging/settings", { ...had, forward_kib_per_s });
+        expect((await camera(request)).settings, "set as it was").toMatchObject(had);
+      });
+    await part("the target", () => tell(request, "put", "/api/session", { target }));
+    if (list != null && made != null)
+      await part("the list", async () => {
+        // Another one than the check's is somebody's own.
+        if (`${(await plan(request))?.items.map((it) => it.target)}` !== `${made}`) return;
+        await tell(request, "put", "/api/imaging/plan", { items: list.items });
+        if (list.items.length > 0)
+          await tell(request, "put", "/api/imaging/plan/rest_at_end", { rest_at_end: list.rest });
+      });
   }
-  await tell(request, "put", "/api/session", { target });
-  if (list != null && ((await plan(request)) != null || list.items.length > 0)) {
-    await tell(request, "put", "/api/imaging/plan", { items: list.items });
-    if (list.items.length > 0) await tell(request, "put", "/api/imaging/plan/rest_at_end", { rest_at_end: list.rest });
-  }
+  if (wrong.length > 0) throw new Error(`The telescope isn't as it was found. ${wrong.join(". ")}. See ${KEPT}`);
   unlinkSync(KEPT);
 }
 
@@ -124,7 +172,8 @@ export const test = base.extend<object, { alone: void }>({
       if (allowed("MAY_MOVE")) await putBack(request);
       await request.dispose();
     },
-    { scope: "worker", auto: true, timeout: 180_000 },
+    // A photograph that is ended has its picture saved first.
+    { scope: "worker", auto: true, timeout: 420_000 },
   ],
 });
 
@@ -142,13 +191,33 @@ export async function ready(request: APIRequestContext) {
   await sees(request);
   await expect.poll(async () => (await camera(request)).state, { timeout: 60_000 }).toBe("ready");
 }
-/** Nothing is on, and nothing turns. */
+/**
+ * Nothing is on, and nothing turns. Stop comes first, and once more when all else is ended: a photograph that is ended leaves
+ * the telescope following. None of these keeps the next from being sent.
+ */
 export async function atRest(request: APIRequestContext) {
-  // What isn't on can't be ended, and the console says so.
-  await request.post("/api/imaging/plan/stop", { data: { rest: false } });
-  for (const what of ["imaging/run", "imaging/focus", "imaging/stack", "imaging/align"])
-    await request.delete(`/api/${what}`);
-  await tell(request, "post", "/api/stop");
+  const send = async (how: "post" | "delete", path: string, s: number, data?: object) => {
+    try {
+      const answer = await request[how](path, { data, timeout: s * 1000 });
+      // What isn't on can't be ended, and the console says so.
+      return answer.ok() ? ((await answer.json()) as { acknowledged?: boolean } | null) : null;
+    } catch {
+      return null;
+    }
+  };
+  await send("post", "/api/stop", 10);
+  await send("post", "/api/imaging/plan/stop", 10, { rest: false });
+  await send("delete", "/api/imaging/run", 120);
+  for (const what of ["focus", "stack", "align"]) await send("delete", `/api/imaging/${what}`, 30);
+  await expect(async () => {
+    // The mount has to say that it has heard it. That it was sent isn't enough.
+    expect((await send("post", "/api/stop", 10))?.acknowledged, "Stop, confirmed by the mount").toBe(true);
+    const { mount, track } = await session(request);
+    expect(mount?.moving ?? false, "moving").toBe(false);
+    expect(track?.wanted ?? false, "following").toBe(false);
+    // The end of a list switches the cooler off. Till then nothing that is set stays.
+    expect(planActive(await plan(request)), "a list").toBe(false);
+  }, "The telescope may still be moving: press Stop, or switch the mount off").toPass({ timeout: 60_000 });
 }
 /** The finder camera's photos show where the telescope points. */
 export async function sees(request: APIRequestContext) {

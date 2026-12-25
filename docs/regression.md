@@ -15,7 +15,7 @@ from the run before.
 
 | Where | What it needs | How long | Command |
 |---|---|---|---|
-| Simulated telescope, and the bench | Nothing | 13 minutes, once it is built | `scripts/regression.sh` |
+| Simulated telescope, and the bench | Nothing | 15 minutes, once it is built | `scripts/regression.sh` |
 | The telescope, only looked at | It is switched on | 2 minutes | `scripts/regression.sh --telescope ADDRESS` |
 | The telescope by day, covers on | Somebody beside it | 20 minutes | `MAY_MOVE=yes scripts/regression.sh --telescope ADDRESS look motion` |
 | The telescope under the stars | Somebody beside it, a clear sky | 1 hour | `MAY_MOVE=yes MAY_REST=yes scripts/regression.sh --telescope ADDRESS` |
@@ -75,6 +75,7 @@ left to a later one: a clear night is too short for that.
 | The cable is out of the computer: it stops, and says so | ● | | ● | | by hand | `programs` |
 | The console is killed while the mount turns: the mount stops | ● | | ● | | | `programs` |
 | The scope node is killed, or told to end, while the mount turns | ● | | ● | | | `programs` |
+| These checks themselves: they only look unless told otherwise, leave a busy telescope alone, end with Stop, and leave all as it was | | ● | | | | `manners` |
 
 ## On the simulated telescope and the bench
 
@@ -104,17 +105,28 @@ The telescope is never moved without being told that it may be:
 - `ADDRESS` is the one the page is opened with. If the console wants a device to be paired first,
   go to it through a tunnel, as `http://127.0.0.1:PORT`:
   `ssh -N -L 18080:127.0.0.1:8080 USER@HOST`.
-- The checks refuse to begin while the telescope is doing something, and end nobody's photograph.
+- The checks refuse to begin while the telescope is doing something, following a target included,
+  and end nobody's photograph.
 - They note what it was set to, and put that back: the target, the camera's settings, the list. A
-  list with photographs of its own isn't touched, and the check of a list is left out then. If a
-  run is cut short, the next one puts back what the first one found.
+  list with photographs of its own isn't touched, and the check of a list is left out then.
+- The first check that goes wrong is the last one. It may be a cable that has caught, or somebody
+  who has pressed Stop: nothing moves again before you have looked. Then go on with the others by
+  their names.
+- If the checks themselves are killed, or lose the console, nothing is put back, and the telescope may
+  still be following: press Stop. The next run that may move it says so and doesn't begin, as you
+  may have set it otherwise since. `LEFT_OVER=restore` puts back what the first one found, and
+  `LEFT_OVER=forget` leaves all as it is.
 - They never set what would cost a new focus or a new line-up. If one is missing, make it first.
 - The two targets are chosen by the hour, between 30° and 70° up and at least 15° apart.
   `TARGETS=M42,M45` names them. `AZIMUTHS=90-200` keeps them out of the trees: from which
   direction to which, clockwise.
 
-**Stop it at any time** with the page's Stop on a phone, or the mount's switch. `Ctrl-C` ends the
-checks, and the telescope is stopped and set back on the way out.
+**Stop it at any time** with the page's Stop on a phone, or the mount's switch: the check that is
+on goes wrong, and with that the run ends. `Ctrl-C` ends it as well. Either way the telescope is
+stopped and set back on the way out.
+
+`scripts/regression.sh manners` shows that these promises are kept. It lets the same checks loose on
+a simulated telescope that they take for a real one.
 
 ### By day, with the covers on
 
@@ -153,7 +165,7 @@ beside it are enough.
 | 1 | Begin the evening on the phone, with nothing but taps, up to a photograph | Every step says what to do next, and you never need the chat |
 | 2 | Push the tube two degrees while it follows | It follows from the new place, and says so |
 | 3 | Push it during a photograph | It goes back by itself within two minutes and photographs on |
-| 4 | Pull the mount's USB cable out of the computer for five seconds while it follows, and plug it in | It stands still and says that the mount lost power and came back. Once it has seen the stars, one press has it follow again |
+| 4 | Pull the mount's USB cable out of the computer for five seconds while it follows, and plug it in | It stands still and says that the mount stopped answering, or that it lost power and came back. Once it has seen the stars, one press has it follow again |
 | 5 | Put the phone in flight mode for a minute during a photograph | The page says that it can't reach the telescope, and is right again by itself |
 | 6 | Walk to the end of the garden with the phone, and press Stop there | The telescope stands still at once |
 | 7 | Leave a list on till the end of the night | In the morning the pictures are there, the telescope is put away and the cooler is off |
@@ -196,7 +208,7 @@ checks send it off once more; on the real one that is a fault.
 ## Whether the checks notice
 
 A check that can't fail proves nothing. When these were written, faults were put into a copy of the
-program on purpose, one at a time:
+program, or of the checks, on purpose, one at a time:
 
 | Put in | Caught by |
 |---|---|
@@ -210,6 +222,7 @@ program on purpose, one at a time:
 | The press that goes back to the target does nothing | `faults`: the link is gone for 20 seconds |
 | The page doesn't ask again once its network is back | `faults`: a phone without a network |
 | One screen breaks | `look` |
+| The checks move the telescope unasked, end somebody's photograph, go on after Stop, or don't put back the target or the list | `manners` |
 
 Two of them weren't noticed at first, the wrong place and the cooler, and those checks now measure it.
 One changed nothing: with the first guard against going too low taken out, the ones behind it

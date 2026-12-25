@@ -12,7 +12,8 @@ export interface Limit {
 }
 export interface Measured extends Limit {
   what: string;
-  value: number;
+  /** Null: no number, such as the time till something that never came. */
+  value: number | null;
   good: boolean;
 }
 

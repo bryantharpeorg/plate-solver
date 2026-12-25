@@ -8,6 +8,7 @@ import {
   allowed,
   camera,
   isFor,
+  listing,
   mayList,
   miss,
   on,
@@ -22,7 +23,8 @@ import {
 } from "./night";
 
 test.skip(!allowed("MAY_MOVE"), "the telescope moves: MAY_MOVE=yes allows it, with somebody beside it");
-test.beforeEach(({ request }) => ready(request));
+// `alone` is named, so that it isn't done when the telescope wasn't free: it would end what it is at.
+test.beforeEach(({ alone: _, request }) => ready(request));
 
 const seconds = (since: number) => (Date.now() - since) / 1000;
 const median = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)]!;
@@ -117,6 +119,7 @@ test("a list of two: from one to the next by itself, and both pictures are there
   const subs = take(2, 6);
   // So that there is something to switch off at the end. The real one's is as somebody wants it tonight.
   if (TELESCOPE == null) await tell(request, "put", "/api/imaging/settings", { cooler_on: true, set_temp_c: -5 });
+  listing(both.map(({ id }) => id));
   await order(request, "set_imaging_plan", {
     items: both.map(({ id }) => ({ target: id, subs, keep_subs: false })),
   });

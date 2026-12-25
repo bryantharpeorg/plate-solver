@@ -294,6 +294,7 @@ test("it gets light while a list is on: the picture is saved, the telescope is p
   // This one has a morning of its own: ten minutes before the end of the night, and it begins nothing in less than nine.
   const it = await Simulated.start("dawn", Date.UTC(2026, 0, 16, 10, 33, 30) / 1000);
   const request = await playwright.request.newContext({ baseURL: it.url });
+  let good = false;
   try {
     await ready(request);
     await tell(request, "put", "/api/imaging/settings", { cooler_on: true, set_temp_c: -5 });
@@ -313,9 +314,11 @@ test("it gets light while a list is on: the picture is saved, the telescope is p
     const turn = ((((az - rest.az_deg) % 360) + 540) % 360) - 180;
     measure(info, "put away, off by", Math.hypot(alt - rest.alt_deg, turn), { atMost: 3, unit: "°" });
     expect(mount?.moving).toBe(false);
+    good = info.errors.length === 0;
   } finally {
     await request.dispose();
     await it.off();
+    if (good) rmSync(it.folder, { recursive: true });
   }
 });
 

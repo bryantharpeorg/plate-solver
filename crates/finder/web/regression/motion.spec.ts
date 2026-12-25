@@ -25,12 +25,13 @@ import {
 } from "./night";
 
 test.skip(!allowed("MAY_MOVE"), "the telescope moves: MAY_MOVE=yes allows it, with somebody beside it");
-test.beforeEach(async ({ request }) => {
+// `alone` is named, so that neither is done when the telescope wasn't free: they would end what it is at.
+test.beforeEach(async ({ alone: _, request }) => {
   test.setTimeout(900_000);
   await evening(request);
   await sees(request);
 });
-test.afterEach(({ request }) => atRest(request));
+test.afterEach(({ alone: _, request }) => atRest(request));
 
 const seconds = (since: number) => (Date.now() - since) / 1000;
 const median = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)]!;

@@ -165,23 +165,34 @@ test("the cable is out of the computer for 3 s while it follows a target: it sto
   await expect.poll(async () => (await session(request)).mount?.connected, { timeout: 30_000 }).toBe(true);
   measure(info, "the mount is back after", seconds(since), { atMost: 15, unit: "s" });
   await expect.poll(async () => (await session(request)).track?.state, { timeout: 30_000 }).toBe("off");
-  await expect(page.getByText("The mount lost power and came back.").first()).toBeVisible({ timeout: 30_000 });
+  // Which of the two it says depends on how soon the mount has been found again.
+  const words = page.getByText(/The mount (lost power and came back|stopped answering)\./).first();
+  await expect(words).toBeVisible({ timeout: 30_000 });
   const { after, by } = await standstill(it);
   measure(info, "it stands still after", after, { atMost: 4, unit: "s" });
   measure(info, "it has turned since by", by, { atMost: 0.1, unit: "°" });
 });
 
-test("the mount loses its 12 V: it is not trusted till the stars were seen again, and then goes on", async ({
+// The drawn stars stop for good when the mount has been off, as its counts say nothing of where it stands then. So what comes
+// after they are seen again is checked with the simulated telescope.
+test("the mount loses its 12 V: it is sent nowhere, neither without them nor after, as no star was seen since", async ({
   page,
   request,
   it,
 }) => {
+  await tell(request, "put", "/api/setup/kind", { kind: "visual", stop: true });
+  await followed(request, it);
   await open(page);
-  await tell(request, "put", "/api/session", { target: "M31" });
   await it.mount.tell("off");
   await expect.poll(async () => (await session(request)).mount?.connected, { timeout: 30_000 }).toBe(false);
   expect((await request.post("/api/goto")).ok(), "sent off without a mount").toBe(false);
   await it.mount.tell("on");
   await expect.poll(async () => (await session(request)).mount?.connected, { timeout: 60_000 }).toBe(true);
-  expect((await session(request)).mount).toMatchObject({ moving: false });
+  await expect(page.getByText("The mount lost power and came back.").first()).toBeVisible({ timeout: 30_000 });
+  const from = await it.mount.axes();
+  const refused = await request.post("/api/goto");
+  expect(refused.ok(), "sent off with counts that are worth nothing").toBe(false);
+  expect(await refused.text()).toMatch(/sync/);
+  await sleep(2);
+  expect(await it.mount.axes(), "where it stands").toEqual(from);
 });

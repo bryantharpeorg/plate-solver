@@ -15,6 +15,9 @@ export default defineConfig({
   workers: ALONE ? 1 : 10,
   fullyParallel: !ALONE,
   retries: 0,
+  // A check that goes wrong on the telescope may be somebody who has pressed Stop, or a cable that has caught. Nothing is
+  // moved again before somebody has looked.
+  maxFailures: ALONE && (REHEARSE != null || process.env["MAY_MOVE"]?.trim() === "yes") ? 1 : 0,
   globalSetup: REHEARSE == null ? undefined : "./rehearse.ts",
   reporter: [["list"], ["./report.ts"]],
   use: {
