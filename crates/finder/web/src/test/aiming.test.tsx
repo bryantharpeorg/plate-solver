@@ -139,21 +139,26 @@ describe("bringing a target into the middle", () => {
   it.each(["before its first photo", "between two photos"])("leaves it where a hand has pushed it %s", async (when) => {
     const it = await look({ beside: 66, edit: (n) => (n.session["target"] = null) });
     it.s.track = { wanted: false, state: "off" };
+    // No later photo is matched before the page has heard of the push, however long that takes.
+    it.kept = "later match";
     await goThere();
     const first = when.startsWith("before");
     // Nobody waits for that photo, so none is taken yet.
     if (first) await tap("Choose");
     else await waitFor(() => expect(headline()).toBe("Centring M42"));
     await waitFor(() => expect(it.s.track?.state).toBe("tracking"));
-    it.told.length = 0;
+    // The next photo may have been asked for by the time that the first one is seen here.
+    const from = first ? it.told.length : it.told.indexOf(PHOTO[1]!) + 1;
+    const since = () => it.told.slice(from);
     it.s.track!.push = { state: "following", ra_deg: 81.5, dec_deg: -5.7, at: it.s.time };
     if (first) await tap("Shoot");
     await waitFor(() => expect(headline()).toBe("Holding where you left it"));
+    it.kept = null;
     // One photo shows what it is on now, and that is all.
-    await waitFor(() => expect(it.told).toEqual(PHOTO), { timeout: 8000 });
+    await waitFor(() => expect(since()).toEqual(PHOTO), { timeout: 8000 });
     await later(1200);
     expect(headline()).toBe("Holding where you left it");
-    expect(it.told).toEqual(PHOTO);
+    expect(since()).toEqual(PHOTO);
   });
 
   it.each(["a photograph", "another move"])(
