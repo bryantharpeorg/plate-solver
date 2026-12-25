@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FinishedRun } from "../api";
 import { writtenOut } from "../framing";
+import type { Shot } from "../parts/shots";
 import { moonFrom } from "../sky/moon";
 import { button, fresh, later, more, night, passes, press, serve, tap, type Body, type Recorded } from "./page";
 
@@ -44,6 +45,17 @@ const morning = (edit?: (n: Recorded) => void) =>
     edit?.(n);
   });
 
+/** The telescope is on its way somewhere: nothing is copied meanwhile. */
+const moving = () =>
+  morning((n) => {
+    n.session["goto"] = night("going").session["goto"];
+    n.session["mount"] = { ...(n.session["mount"] as Body), moving: true };
+  });
+const arrived = (n: Recorded) => {
+  n.session["goto"] = null;
+  Object.assign(n.session["mount"] as Body, { moving: false });
+};
+
 /** One of a night's targets, done with. */
 const item = (name: string, saved_runs: string[], edit: Body = {}): Body => ({
   target: name,
@@ -76,16 +88,25 @@ const over = (items: Body[], edit: Body = {}): Body => ({
   ...edit,
 });
 
+type Copy = Pick<Shot, "photos" | "light" | "jpeg">;
+
 /** The page is in front, or it is not: another one is, or the phone is asleep. */
 async function front(on: boolean) {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => !on });
   await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
 }
 
-/** The whole page on a phone that has nothing yet, and what it has asked for of the pictures. */
-async function open(runs: FinishedRun[], { first = morning(), plan = null as Body | null, stage = "" } = {}) {
+/**
+ * The whole page on a phone that has nothing yet, or has a copy of the photograph of M42, and what it has asked for of the
+ * pictures. It begins to fetch them by itself a second after it opens, and a slow machine can need longer than that for the
+ * next step of a test. Where they are `lost` on the way, it never gets one.
+ */
+async function open(
+  runs: FinishedRun[],
+  { first = morning(), plan = null as Body | null, stage = "", lost = false, has = null as Copy | null } = {},
+) {
   const at = serve(first);
-  const now = { runs, lost: false, silent: false, asked: [] as string[], lists: 0 };
+  const now = { runs, lost, silent: false, asked: [] as string[], lists: 0 };
   at.answer["/api/imaging/plan"] = () => plan;
   at.answer["/api/imaging/runs"] = () => {
     now.lists += 1;
@@ -110,6 +131,7 @@ async function open(runs: FinishedRun[], { first = morning(), plan = null as Bod
     import("../parts/shots"),
     import("../parts/album"),
   ]);
+  if (has != null) await shots.keepShot({ run: M42.run, target: "M42", folder: "runs/x", at: T - 4 * H, ...has });
   await act(async () => void render(<Scope />));
   return { at, now, refresh, shots, printOf };
 }
@@ -173,8 +195,7 @@ describe("after a night that nobody was awake for", () => {
   });
 
   it("shows it small until it has come whole, and asks again where it was lost on the way", async () => {
-    const { now } = await open([M42], { plan: list(), stage: "#shoot" });
-    now.lost = true;
+    const { now } = await open([M42], { plan: list(), stage: "#shoot", lost: true });
     const row = await screen.findByRole("button", { name: /^M42/ });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await act(async () => void fireEvent.click(row));
@@ -333,18 +354,11 @@ describe("the copies on this phone", () => {
   });
 
   it("wait while the telescope moves, and while something lies over the page", async () => {
-    const moving = morning((n) => {
-      n.session["goto"] = night("going").session["goto"];
-      n.session["mount"] = { ...(n.session["mount"] as Body), moving: true };
-    });
-    const { at, now } = await open([M42], { first: moving });
+    const { at, now } = await open([M42], { first: moving() });
     await later(1500);
     expect(now.asked).toEqual([]);
     await tap(/^More(\.|$)/);
-    await passes(at, 5, (n) => {
-      n.session["goto"] = null;
-      Object.assign(n.session["mount"] as Body, { moving: false });
-    });
+    await passes(at, 5, arrived);
     await later(1500);
     expect(now.asked).toEqual([]);
     fireEvent.keyDown(window, { key: "Escape" });
@@ -363,9 +377,11 @@ describe("the copies on this phone", () => {
   });
 
   it("are fetched only while the page is in front, and so is the list of what there is", async () => {
-    const { now } = await open([M42]);
+    const { at, now } = await open([M42], { first: moving() });
     await waitFor(() => expect(now.lists).toBe(1));
     await front(false);
+    // From here on only that keeps it from fetching.
+    await passes(at, 5, arrived);
     await later(1500);
     expect(now).toMatchObject({ lists: 1, asked: [] });
     await front(true);
@@ -392,18 +408,7 @@ describe("the copies on this phone", () => {
   });
 
   it("make way for the finished one where the phone went to sleep before the last photos", async () => {
-    const { shots, printOf } = await open([M42]);
-    await act(() =>
-      shots.keepShot({
-        run: M42.run,
-        target: "M42",
-        folder: "runs/x",
-        at: T - 4 * H,
-        photos: 64,
-        light: 960,
-        jpeg: new ArrayBuffer(64),
-      }),
-    );
+    const { shots, printOf } = await open([M42], { has: { photos: 64, light: 960, jpeg: new ArrayBuffer(64) } });
     const { lookCloser } = await import("../parts/Closer");
     await act(async () => lookCloser("M42", M42.run));
     await waitFor(() => expect(picture()).toBe("blob:120"));
@@ -526,13 +531,8 @@ describe("the list of them all", () => {
   });
 
   it("stays as it is when the link drops, and says which of them this phone has", async () => {
-    const { at, shots } = await open([M45, M42]);
-    await act(() =>
-      shots.keepShot({
-        ...{ run: M42.run, target: "M42", folder: "runs/x", at: T - 4 * H },
-        ...{ photos: 120, light: 1800, jpeg: new ArrayBuffer(120) },
-      }),
-    );
+    const has = { photos: 120, light: 1800, jpeg: new ArrayBuffer(120) };
+    const { at } = await open([M45, M42], { lost: true, has });
     await more(/^Telescope computer/, "Photographs");
     const rows = () => [...document.querySelectorAll<HTMLButtonElement>(".over .row")];
     const before = rows();
@@ -546,7 +546,7 @@ describe("the list of them all", () => {
   });
 
   it("doesn't say that there are none where it only can't ask", async () => {
-    const { at } = await open([M42]);
+    const { at } = await open([M42], { lost: true });
     await more(/^Telescope computer/);
     const row = await screen.findByRole("button", { name: "Photographs" });
     at.down = true;
