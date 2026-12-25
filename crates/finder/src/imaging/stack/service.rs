@@ -992,11 +992,10 @@ impl Stacker {
         .await;
         // Restore before the task's lease drops, on every way out of the loop.
         if let Some(ms) = restore_ms.take() {
-            let edit = SettingsEdit {
+            lease.put_back_own(&SettingsEdit {
                 exposure_ms: Some(ms),
                 ..Default::default()
-            };
-            let _ = lease.set(edit).await;
+            });
         }
     }
 

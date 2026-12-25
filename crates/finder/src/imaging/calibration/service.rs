@@ -358,7 +358,7 @@ impl Calibration {
                 stop,
             };
             let result = calibration.run_darks(&lease, &run).await;
-            calibration.end_step(lease, exposure_ms).await;
+            calibration.end_step(lease, exposure_ms);
             calibration.update_set(|set| match result {
                 Ok(()) => set.state = "done",
                 Err(SetEnd::Stopped) => set.state = "stopped",
@@ -414,13 +414,11 @@ impl Calibration {
 
     /// No set_frame path leaves an exposure in flight. Restore and release
     /// before any final state is visible, including needs_darks on a retry.
-    async fn end_step(&self, lease: Lease, exposure_ms: f64) {
-        let _ = lease
-            .set(SettingsEdit {
-                exposure_ms: Some(exposure_ms),
-                ..Default::default()
-            })
-            .await;
+    fn end_step(&self, lease: Lease, exposure_ms: f64) {
+        lease.put_back_own(&SettingsEdit {
+            exposure_ms: Some(exposure_ms),
+            ..Default::default()
+        });
         drop(lease);
     }
 
@@ -488,7 +486,7 @@ impl Calibration {
                     stop,
                 };
                 let result = calibration.run_flats(&lease, &run, longest_ms, label).await;
-                calibration.end_step(lease, original_ms).await;
+                calibration.end_step(lease, original_ms);
                 let mut held = calibration.set.lock().expect("latest set");
                 let set = held.as_mut().expect("running flat set");
                 if run.stop.load(Ordering::Acquire) {
@@ -538,7 +536,7 @@ impl Calibration {
                 let result = calibration
                     .run_flat_darks(&lease, &run, flats.clone())
                     .await;
-                calibration.end_step(lease, original_ms).await;
+                calibration.end_step(lease, original_ms);
                 let mut held = calibration.set.lock().expect("latest set");
                 let set = held.as_mut().expect("running flat darks");
                 if run.stop.load(Ordering::Acquire) {

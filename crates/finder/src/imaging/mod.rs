@@ -1153,6 +1153,39 @@ impl Lease {
         }
     }
 
+    /// Put back the settings of `edit` that are the console's own: the exposure, the
+    /// limit on what the node sends and its copy. They ask nothing of the camera, so
+    /// unlike `set` this is never refused while the camera or the link is away, and
+    /// what a procedure changed for a while does not stay for the rest of the night.
+    pub(crate) fn put_back_own(&self, edit: &SettingsEdit) {
+        let Some(imaging) = self.imaging.upgrade() else {
+            return;
+        };
+        let mut guard = imaging.state.lock().expect("imaging state");
+        let held: &mut Held = &mut guard;
+        if held.lease.is_none_or(|(grant, _)| grant != self.grant) {
+            return;
+        }
+        if let Some(exposure_ms) = edit.exposure_ms {
+            held.exposure_ms = exposure_ms;
+            if let Some(settings) = &mut held.settings {
+                settings.exposure_ms = exposure_ms;
+            }
+        }
+        if let Some(forward) = edit.forward_kib_per_s {
+            held.forward_kib_per_s = forward.map(|limit| limit as u32);
+            if let Some(settings) = &mut held.settings {
+                settings.forward_kib_per_s = held.forward_kib_per_s;
+            }
+        }
+        if let Some(save_at_node) = edit.save_at_node {
+            held.save_at_node = save_at_node;
+            if let Some(settings) = &mut held.settings {
+                settings.save_at_node = save_at_node;
+            }
+        }
+    }
+
     /// `Imaging::take` for the holder, as `set` (FR-030).
     pub async fn take(&self, purpose: &str) -> Result<ImagingView, Refusal> {
         match self.imaging.upgrade() {

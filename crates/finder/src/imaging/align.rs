@@ -402,11 +402,13 @@ async fn run(
     };
     let error = if let Some(remembered) = remembered {
         let error = steps(&imaging, &lease, solver.as_ref(), exposure_ms).await;
-        let restore_error = lease
-            .set(remembered)
-            .await
-            .err()
-            .map(|refusal| refusal.message);
+        let restore_error = match lease.set(remembered.clone()).await {
+            Ok(_) => None,
+            Err(refusal) => {
+                lease.put_back_own(&remembered);
+                Some(refusal.message)
+            }
+        };
         error.or(restore_error)
     } else {
         Some(state_refusal(&imaging.state.lock().expect("imaging state")).message)

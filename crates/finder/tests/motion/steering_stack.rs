@@ -577,10 +577,11 @@ async fn stopping_during_the_first_gap_releases_without_exposing() {
     assert_eq!(tracker.events(), ["gap", "release"]);
 }
 
-/// S10: the second gap does not set again. The take's exact refusal wins;
-/// refusing restoration changes nothing else and keeps the 30 s setting.
+/// S10: the second gap does not set again. The take's exact refusal wins. The
+/// observer's 60 s is the console's own setting and comes back without the link
+/// (amended 2026-12-24).
 #[tokio::test(start_paused = true)]
-async fn losing_the_link_in_the_second_gap_keeps_the_take_refusal_and_setting() {
+async fn losing_the_link_in_the_second_gap_keeps_the_take_refusal_and_the_observers_setting() {
     let (rig, tracker) = scripted_rig().await;
     rig.start().await;
     rig.wait("/api/imaging", |v| v["stack"]["taken"] == 1).await;
@@ -595,7 +596,7 @@ async fn losing_the_link_in_the_second_gap_keeps_the_take_refusal_and_setting() 
     assert_eq!(tracker.events().last(), Some(&"release"));
     rig.sim.set_unresponsive(false);
     let ready = rig.wait("/api/imaging", |v| v["state"] == "ready").await;
-    assert_eq!(ready["settings"]["exposure_ms"], 30000.0);
+    assert_eq!(ready["settings"]["exposure_ms"], 60000.0);
 }
 
 // 074's span rig: exact scripted limits distinguish a short counted stack
