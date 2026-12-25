@@ -119,9 +119,9 @@ impl PlanSteps for Parts {
     fn rest_az_deg(&self) -> f64 {
         self.script.rest_az_deg()
     }
-    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
+    fn cooler_off(&self, known: Option<Value>) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async {
-            let answer = self.script.cooler_off().await;
+            let answer = self.script.cooler_off(known).await;
             self.delay("cooler_off").await;
             answer
         })

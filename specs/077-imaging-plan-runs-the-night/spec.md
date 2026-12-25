@@ -1361,7 +1361,12 @@ run` (`--test motion imaging_plan_kept::`).
   sunrise.`; and after end steps without the rest because `rest_at_end` is false, `The plan was set
   not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the
   tube before sunrise.` (with `The cooler could not be turned off: <words>.` when that failed). When
-  the rest fails, the `rest_failed` alert follows the `plan_ended` alert.
+  the rest fails, the `rest_failed` alert follows the `plan_ended` alert. Amended 2026-12-24 (owner):
+  with the camera away, a cooler that was on when its settings were last kept SHALL count as one that
+  could not be turned off. Such a cooler SHALL be asked again every 60 s once the plan is `ended`,
+  after a console restart too, until it is off, or until somebody has switched it, takes photos or
+  starts a plan; once it is off a `cooler_off` alert SHALL say `The cooler is off now.` and the
+  ending's message SHALL be the one for a cooler that is off.
 - **FR-024**: README SHALL end with § An imaging plan, saying what US9-S3 holds.
 - **FR-038**: The plan SHALL carry `rest_at_end`, true for a new plan and kept by `Plan::set` on
   a `ready` plan; a list set on an `ended` plan SHALL start with it true again, so each night

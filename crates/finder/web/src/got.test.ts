@@ -277,7 +277,9 @@ describe("where a list has left the telescope", () => {
   });
 
   it("is where it was, and has to be capped by hand before the Sun comes up", () => {
-    expect(leftAt(facts(true), ended("pushed_away", false))).toEqual({ line: CAP, failed: false });
+    expect(leftAt(facts(false), ended("pushed_away", false))).toEqual({ line: CAP, failed: false });
+    // The console goes on trying, and until it is off this is as true of every other ending.
+    expect(leftAt(facts(true), ended("pushed_away", false)).line).toBe(`The cooler is still on. ${CAP}`);
     // Stop switches the cooler off as well, and says nothing of it.
     expect(leftAt(facts(false), ended("stopped", false)).line).toBe(`The cooler is off too. ${CAP}`);
     expect(leftAt(facts(true), ended("stopped", false)).line).toBe(`The cooler is still on. ${CAP}`);
@@ -296,12 +298,13 @@ describe("where a list has left the telescope", () => {
     const failed = (why: string): Partial<PlanView> => ({
       alerts: [{ kind: "rest_failed", at: NOW, message: `The rest move failed: ${why}. Cap the tube before sunrise.` }],
     });
-    expect(leftAt(facts(true), ended("done", false, failed("mount did not answer")))).toEqual({
-      line: `It couldn't put itself away. The mount stopped answering. ${CAP}`,
-      failed: true,
-    });
+    const silent = failed("mount did not answer");
+    const words = "It couldn't put itself away. The mount stopped answering.";
+    expect(leftAt(facts(false), ended("done", false, silent))).toEqual({ line: `${words} ${CAP}`, failed: true });
+    // With the link gone nobody could reach the cooler either.
+    expect(leftAt(facts(true), ended("refused", false, silent)).line).toBe(`${words} The cooler is still on. ${CAP}`);
     // Words that nobody at a telescope would understand are left out.
-    expect(leftAt(facts(true), ended("done", false, failed("axis 2 limit"))).line).toBe(
+    expect(leftAt(facts(false), ended("done", false, failed("axis 2 limit"))).line).toBe(
       `It couldn't put itself away. ${CAP}`,
     );
   });

@@ -401,7 +401,9 @@ the mosaic has got.
   sets it. It SHALL be refused, changing nothing, in this order: today's words for no plan set, then for a
   plan under way, then US2-S4's for a plan that has not ended and for one all done, then today's
   others. MCP SHALL give these before any setup warning. Without it, or with
-  false, the start SHALL be today's.
+  false, the start SHALL be today's. Amended 2026-12-24 (owner): a plan carried on SHALL put back the
+  camera settings its file holds (077 FR-034) before its first run, as 077 FR-035 does after a
+  restart, but for what was changed through the console since the plan ended.
 - **FR-006**: Each item SHALL keep and show `saved_runs`, the ids of its runs that ended with a saved
   stack, in order, and `cut_runs`, the ids of those counted with no ending seen, which are the run a
   restart interrupted and one that never reported its end; each left out while empty and emptied by a

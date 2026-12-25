@@ -188,8 +188,8 @@ impl PlanSteps for Blocking {
     fn rest_az_deg(&self) -> f64 {
         self.script.rest_az_deg()
     }
-    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
-        self.script.cooler_off()
+    fn cooler_off(&self, known: Option<Value>) -> StepFuture<'_, Result<(), String>> {
+        self.script.cooler_off(known)
     }
     fn disk(&self) -> Disk {
         if self.armed.swap(false, Ordering::SeqCst) {

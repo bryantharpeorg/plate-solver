@@ -355,6 +355,74 @@ async fn an_ending_under_way_and_a_file_without_them_ask_nothing_of_the_camera()
     assert!(rig.calls("restore_camera_settings").is_empty());
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_restart_after_the_end_still_sees_to_a_cooler_left_on() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let file = scratch.0.join("imaging-plan.json");
+    let rig = Rig::new(&file, Some(asked()));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.script.fail_cooler(AWAY);
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(T + 1320.0).await;
+    rig.plan.observer_stopped();
+    rig.until(T + 1360.0).await;
+    let saved = read(&file);
+    assert_eq!(saved["state"], "ended");
+    assert_eq!(saved["ended"]["cooler_off"], false);
+    assert_eq!(saved["ended"]["cooler_failure"], AWAY);
+    drop(rig);
+
+    let rig = Rig::load(&file, T + 1400.0);
+    rig.until(T + 1800.0).await;
+    let calls = rig.calls("");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].1, "cooler_off");
+    near(calls[0].0, T + 1460.0);
+    let saved = read(&file);
+    assert_eq!(saved["ended"]["cooler_off"], true);
+    assert_eq!(saved["ended"]["cooler_failure"], Value::Null);
+    drop(rig);
+
+    // Then there is nothing left to do.
+    let rig = Rig::load(&file, T + 1900.0);
+    rig.until(T + 2300.0).await;
+    assert!(rig.script.calls().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_carried_on_after_a_restart_has_them_put_back_before_its_run() {
+    for carried in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let file = scratch.0.join("imaging-plan.json");
+        cut(&file).await;
+        let rig = Rig::load(&file, T + 1400.0);
+        rig.plan.stop(true);
+        rig.until(T + 1410.0).await;
+        assert_eq!(rig.view()["state"], "ended");
+        drop(rig);
+
+        let rig = Rig::load(&file, T + 1500.0);
+        rig.script.set_camera(Some(fresh()));
+        rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+        rig.until(T + 1510.0).await;
+        assert!(rig.script.calls().is_empty());
+        if carried {
+            rig.plan.carry_on(By::Mcp).await.unwrap();
+        } else {
+            // Started from zero it is a new night, photographed as the camera is set now.
+            rig.plan.start(By::Mcp).await.unwrap();
+        }
+        rig.until(T + 1515.0).await;
+        let calls = rig.script.calls();
+        let restored = format!("restore_camera_settings {}", asked());
+        let run = calls.last().unwrap();
+        assert!(run.starts_with("start M42"), "{calls:?}");
+        assert_eq!(calls[..calls.len() - 1], vec![restored; carried.into()]);
+        let kept = if carried { asked() } else { fresh() };
+        assert_eq!(read(&file)["camera_settings"], kept);
+    }
+}
+
 // ---------------------------------------------------------------- the console's own camera
 
 /// The scope node's stand-in camera, and every change it is asked for.
@@ -694,4 +762,117 @@ async fn settings_that_cannot_be_read_do_not_hold_up_the_list() {
     let steps = plan::console::steps(&state);
     let unreadable = json!({"exposure_ms":"ten seconds"});
     assert_eq!(steps.restore_camera_settings(unreadable).await, Ok(()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_list_puts_back_is_nobodys_word() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (state, camera) = console_state(&scratch.0, None);
+    let app = finder::router(state.clone());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let edit = json!({"exposure_ms":10_000,"gain":200,"cooler_on":true,"set_temp_c":-10});
+    ask(&app, "PUT", "/api/imaging/settings", edit).await;
+    let steps = plan::console::steps(&state);
+    let kept = steps.camera_settings().unwrap();
+    // It loses its power, and once more just after everything was put back.
+    for _ in 0..2 {
+        camera.away.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        camera.comes_back_anew();
+        assert_eq!(settled(&app).await["gain"], 100.0);
+        assert_eq!(steps.restore_camera_settings(kept.clone()).await, Ok(()));
+        assert_eq!(settled(&app).await, kept);
+    }
+}
+
+/// The plan of a list stopped by its own button, the telescope to be put away.
+async fn end(app: &Router) -> Value {
+    ask(app, "POST", "/api/imaging/plan/stop", json!({"rest":true})).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let plan = ask(app, "GET", "/api/imaging/plan", Value::Null).await;
+    assert_eq!(plan["state"], "ended", "{plan}");
+    plan
+}
+
+/// A list that ends while its camera is away with the cooler on. The camera is back
+/// soon after, somebody sets `own`, and a minute after the ending the cooler is on as
+/// `stays` says.
+async fn ends_without_its_camera(own: Value, stays: bool) {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (app, camera) = console(&scratch.0, None).await;
+    waiting(&app, json!({"cooler_on":true,"set_temp_c":-10})).await;
+    camera.away.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(15)).await;
+    let plan = end(&app).await;
+    let message = plan["ended"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("The cooler could not be turned off: the imaging camera"),
+        "{message}"
+    );
+    let file = scratch.0.join("imaging-plan.json");
+    assert_eq!(read(&file)["ended"]["cooler_off"], false);
+
+    camera.away.store(false, Ordering::SeqCst);
+    assert_eq!(settled(&app).await["cooler_on"], true);
+    ask(&app, "PUT", "/api/imaging/settings", own).await;
+    tokio::time::sleep(Duration::from_secs(50)).await;
+    let view = ask(&app, "GET", "/api/imaging", Value::Null).await;
+    assert_eq!(view["settings"]["cooler_on"], stays);
+    assert_eq!(read(&file)["ended"]["cooler_off"], true);
+    let plan = ask(&app, "GET", "/api/imaging/plan", Value::Null).await;
+    let message = plan["ended"]["message"].as_str().unwrap();
+    assert_eq!(message.contains("cooler"), stays, "{message}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cooler_goes_off_once_the_camera_of_an_ended_list_is_back() {
+    // Another setting is no word on the cooler.
+    ends_without_its_camera(json!({"gain":90}), false).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cooler_somebody_switched_on_after_the_end_stays_on() {
+    ends_without_its_camera(json!({"cooler_on":true}), true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cooler_that_was_not_on_is_not_worth_a_word_when_the_camera_is_away() {
+    let scratch = Scratch::new("imaging-plan-camera");
+    let (app, camera) = console(&scratch.0, None).await;
+    waiting(&app, json!({"gain":200})).await;
+    camera.away.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    let plan = end(&app).await;
+    assert!(!plan.to_string().contains("ooler"), "{plan}");
+    let file = read(&scratch.0.join("imaging-plan.json"));
+    assert_eq!(file["ended"]["cooler_off"], true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_carried_on_has_the_camera_as_it_was_but_for_what_somebody_set() {
+    for own in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (app, _) = console(&scratch.0, None).await;
+        let edit = json!({"exposure_ms":10_000,"gain":200,"cooler_on":true,"set_temp_c":-10});
+        let mut expected = waiting(&app, edit).await;
+        end(&app).await;
+        assert_eq!(settled(&app).await["cooler_on"], false);
+        drop(app);
+
+        // The camera has lost its power meanwhile.
+        let (app, _) = console(&scratch.0, None).await;
+        assert_eq!(settled(&app).await["exposure_ms"], 1_000.0);
+        if own {
+            let edit = json!({"exposure_ms":20_000,"cooler_on":false});
+            ask(&app, "PUT", "/api/imaging/settings", edit).await;
+            expected["exposure_ms"] = json!(20_000.0);
+            expected["cooler_on"] = json!(false);
+        }
+        let plan = json!({"carry_on":true});
+        ask(&app, "POST", "/api/imaging/plan/start", plan).await;
+        assert_eq!(settled(&app).await, expected);
+        assert_eq!(expected["gain"], 200.0);
+        let file = read(&scratch.0.join("imaging-plan.json"));
+        assert_eq!(file["camera_settings"], expected);
+    }
 }

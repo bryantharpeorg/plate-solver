@@ -182,8 +182,7 @@ export function leftAt(f: Facts, plan: PlanView): { line: string; failed: boolea
     return { line: `It has put itself away${cold}.`, failed: false };
   }
   const failed = strayed(plan);
-  // Ended by hand and left where it was, nothing else tells of the cooler: Stop switches it off, the list's own button not.
-  const on = cooled && (reason === "stopped" || reason === "plan_stopped") && "The cooler is still on.";
+  const on = cooled && "The cooler is still on.";
   const off = warm(f) && reason === "stopped" && "The cooler is off too.";
   return { line: join(failed, on || off, cap(plan.night?.sunrise, f.now)), failed: failed != null };
 }
