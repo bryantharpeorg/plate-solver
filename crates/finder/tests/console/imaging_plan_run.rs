@@ -663,105 +663,289 @@ async fn run_failures_depend_on_the_saved_stack_and_not_the_ending_name() {
     }
 }
 
-/*
-US3 development evidence, 2026-12-25.
+// The story's scenarios as whole evenings: every call the plan made, each with
+// its console time, which the scenario_* tests above pin only in part.
 
-The twelve scenario_* tests earlier in this module predate this dispatch; the
-named results below record their execution with their source in
-crates/finder/tests/console/imaging_plan_run.rs. The rule tests are defined in
-crates/finder/tests/console/imaging_plan_rule.rs. Existing tests and assertions
-are unchanged. The extra tests above cover FR-015, FR-016 and FR-021.
+const UNTIL_SET: &str = "start M42 duration_s=43200 keep_subs=true";
+const HOUR: &str = "start M42 duration_s=3600 keep_subs=true";
 
-Assumption: retain the later owner decisions already in this checkout. S6 uses
-FR-019's lasting refusal after minute retries for five minutes. For S7, an
-unasked stopped/target_changed ending is observer; 092 G3's pushed_away ending
-turns Track and the cooler off without resting. The old immediate-refusal and
-rest-after-a-hand-push expectations were not restored. Recovery's 60 s grace
-period is also retained; ordinary pauses are covered by the new dawn test.
+/// These calls and no others, in order, each within 2 s of its second after T.
+fn evening(rig: &Rig, expected: &[(f64, &str)]) {
+    let calls: Vec<_> = expected.iter().map(|(_, call)| *call).collect();
+    assert_eq!(rig.script.calls(), calls);
+    for ((at, call), (second, _)) in rig.script.timed_calls().iter().zip(expected) {
+        let at = at - T;
+        assert!((at - second).abs() <= 2.0, "{call}: {at} != {second}");
+    }
+}
 
-Environment for the cargo commands:
-export PATH="$CARGO_HOME/bin:$PATH" CC=gcc CXX=g++ CARGO_TARGET_DIR="$PWD/target" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc
-export RUSTFLAGS="-D warnings -C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+/// The calls so far, then Track off, the rest and the cooler off at `at`.
+fn then_end_steps(mut calls: Vec<(f64, &str)>, at: f64) -> Vec<(f64, &str)> {
+    calls.extend(END_STEPS.map(|call| (at, call)));
+    calls
+}
 
-Negative control: temporarily replace the fixed wait with the base's unbounded
-retry wait, run the regression, then restore the source in a finally block.
-cargo nextest run -p finder --test console imaging_plan_run::dawn_ends_the_plan_before_a_refused_starts_next_try --locked --color never
-Output excerpts (expected failure, exit 100):
-    assertion `left == right` failed
-      left: String("running")
-     right: "ended"
-     Summary [   0.011s] 1 test run: 0 passed, 1 failed, 1029 skipped
+/// US3-S1.
+#[tokio::test(start_paused = true)]
+async fn evening_01_the_first_to_set_runs_first_and_both_shares_finish() {
+    let rig = Rig::new(json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "duration_s":1800}
+    ]));
+    rig.script.set_spans("M42", &[(T - 3600.0, T + 20_000.0)]);
+    rig.script.set_spans("M45", &[(T - 3600.0, T + 6000.0)]);
+    rig.script.push(ends(1800.0, 180));
+    rig.script.push(ends(3600.0, 360));
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(5642.0).await;
+    let starts = vec![
+        (0.0, "start M45 duration_s=1800 keep_subs=true"),
+        (1920.0, HOUR),
+    ];
+    evening(&rig, &then_end_steps(starts, 5640.0));
+    let view = ended(&rig, "done");
+    near(&view["ended"]["at"], T + 5640.0);
+    for (item, target, stacked_s) in [(0, "M42", 3600.0), (1, "M45", 1800.0)] {
+        assert_eq!(view["items"][item]["target"], target);
+        near(&view["items"][item]["stacked_s"], stacked_s);
+        assert_eq!(view["items"][item]["done"], true);
+    }
+}
 
-After restoring the fix, the story's development command (exit 0):
-cargo nextest run -p finder --test console imaging_plan_run:: imaging_plan_rule:: --locked --color never
-   Compiling finder v0.1.0 (<worktree>/crates/finder)
-    Finished `test` profile [optimized + debuginfo] target(s) in 7.80s
-────────────
- Nextest run ID 4a052121-bbe8-49c0-ac6c-6c960bcbc962 with nextest profile: default
-    Starting 42 tests across 1 binary (988 tests skipped)
-        PASS [   0.003s] ( 1/42) finder::console imaging_plan_rule::disk_rounds_each_run_up_and_keeps_only_the_largest_temporary_run
-        PASS [   0.003s] ( 2/42) finder::console imaging_plan_rule::scenario_01_finds_the_analytic_rise_and_set
-        PASS [   0.003s] ( 3/42) finder::console imaging_plan_rule::scenario_02_clips_an_up_span_to_the_requested_window
-        PASS [   0.003s] ( 4/42) finder::console imaging_plan_rule::scenario_03_finds_both_periodic_spans_in_order
-        PASS [   0.003s] ( 5/42) finder::console imaging_plan_rule::scenario_06_refuses_a_summer_without_astronomical_darkness
-        PASS [   0.003s] ( 6/42) finder::console imaging_plan_rule::expected_sub_shares_use_the_exposure_and_spend_exactly_the_sub_count
-        PASS [   0.003s] ( 7/42) finder::console imaging_plan_rule::scenario_05_refuses_after_dawn_before_sunrise
-        PASS [   0.003s] ( 8/42) finder::console imaging_plan_rule::scenario_04_night_agrees_with_the_independent_solar_oracle
-        PASS [   0.003s] ( 9/42) finder::console imaging_plan_rule::expected_waits_and_names_share_set_and_dawn_in_tie_order
-        PASS [   0.010s] (10/42) finder::console imaging_plan_rule::scenario_07_target_crossings_bracket_the_altitude_level
-        PASS [   0.010s] (11/42) finder::console imaging_plan_run::scenario_06_a_lasting_refusal_ends_with_its_words_and_the_end_steps
-        PASS [   0.010s] (12/42) finder::console imaging_plan_run::scenario_09_start_and_set_refuse_in_the_required_order_without_start_calls
-        PASS [   0.010s] (13/42) finder::console imaging_plan_run::scenario_11_ready_items_keep_only_their_requested_share_key
-        PASS [   0.013s] (14/42) finder::console imaging_plan_run::scenario_05_a_failed_item_yields_to_the_other_target
-        PASS [   0.014s] (15/42) finder::console imaging_plan_run::scenario_07_an_unasked_stop_or_target_change_is_the_observer
-        PASS [   0.014s] (16/42) finder::console imaging_plan_run::scenario_12_empty_items_clear_a_ready_plan_but_leave_an_active_plan_running
-        PASS [   0.017s] (17/42) finder::console imaging_plan_run::scenario_10_starting_an_ended_plan_resets_all_progress
-        PASS [   0.020s] (18/42) finder::console imaging_plan_run::scenario_08_the_cooler_is_turned_off_even_when_rest_fails
-        PASS [   0.024s] (19/42) finder::console imaging_plan_rule::scenario_14_waits_for_a_rise_only_when_it_leaves_a_stretch_before_dawn
-        PASS [   0.024s] (20/42) finder::console imaging_plan_rule::scenario_15_until_set_and_sub_count_starts_carry_the_run_limits
-        PASS [   0.025s] (21/42) finder::console imaging_plan_rule::scenario_08_starts_the_target_that_sets_first
-        PASS [   0.025s] (22/42) finder::console imaging_plan_rule::scenario_12_holds_a_failed_item_until_other_items_have_had_a_turn
-        PASS [   0.004s] (23/42) finder::console imaging_plan_rule::scenario_20_glossary_defines_imaging_plan_and_rest_in_place
-        PASS [   0.004s] (24/42) finder::console imaging_plan_rule::scenario_11_a_time_share_needs_at_least_300_seconds_left
-        PASS [   0.004s] (25/42) finder::console imaging_plan_rule::scenario_17_disk_counts_kept_subs_or_the_largest_temporary_run
-        PASS [   0.026s] (26/42) finder::console imaging_plan_rule::scenario_09_equal_sets_at_dawn_keep_typed_order
-        PASS [   0.005s] (27/42) finder::console imaging_plan_rule::scenario_18_sub_size_is_two_bytes_per_binned_pixel
-        PASS [   0.026s] (28/42) finder::console imaging_plan_rule::scenario_10_requires_300_seconds_after_the_240_second_allowance
-        PASS [   0.026s] (29/42) finder::console imaging_plan_rule::scenario_13_retries_a_failed_item_when_it_is_alone
-        PASS [   0.006s] (30/42) finder::console imaging_plan_rule::spans_sample_the_bounds_and_never_miss_a_300_second_span
-        PASS [   0.027s] (31/42) finder::console imaging_plan_rule::sets_after_the_nights_end_tie_there_and_typed_order_decides
-        PASS [   0.006s] (32/42) finder::console imaging_plan_rule::scenario_16_expected_night_uses_the_same_rule_and_counts_the_short_share
-        PASS [   0.020s] (33/42) finder::console imaging_plan_run::shares_forward_the_sub_count_and_keep_subs_choice_to_the_run
-        PASS [   0.031s] (34/42) finder::console imaging_plan_rule::validation_keeps_typed_aliases_and_planets_and_rejects_wrong_value_kinds
-        PASS [   0.033s] (35/42) finder::console imaging_plan_rule::scenario_19_validates_each_request_in_the_declared_order
-        PASS [   0.013s] (36/42) finder::console imaging_plan_run::dawn_ends_the_plan_before_a_refused_starts_next_try
-        PASS [   0.014s] (37/42) finder::console imaging_plan_run::dawn_ends_a_paused_plan_before_its_next_retry
-        PASS [   0.015s] (38/42) finder::console imaging_plan_run::scenario_03_waits_without_starting_until_the_target_rises
-        PASS [   0.015s] (39/42) finder::console imaging_plan_run::run_failures_depend_on_the_saved_stack_and_not_the_ending_name
-        PASS [   0.018s] (40/42) finder::console imaging_plan_run::scenario_01_runs_the_earliest_set_first_and_finishes_both_shares
-        PASS [   0.047s] (41/42) finder::console imaging_plan_run::scenario_04_too_low_closes_only_the_span_that_was_running
-        PASS [   0.067s] (42/42) finder::console imaging_plan_run::scenario_02_dawn_saves_the_run_before_resting_and_turning_the_cooler_off
-────────────
-     Summary [   0.068s] 42 tests run: 42 passed, 988 skipped
+/// US3-S2.
+#[tokio::test(start_paused = true)]
+async fn evening_02_dawn_stops_the_run_and_then_makes_the_end_steps() {
+    let rig = Rig::new(json!([{"target":"M42", "until_set":true}]));
+    rig.script.set_spans("M42", &[(T - 3600.0, T + 50_000.0)]);
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(30_002.0).await;
+    let run = vec![(0.0, UNTIL_SET), (30_000.0, "stop_run")];
+    evening(&rig, &then_end_steps(run, 30_000.0));
+    let view = ended(&rig, "night_end");
+    near(&view["items"][0]["stacked_s"], 29_880.0);
+}
 
-Broader imaging-plan regression command (exit 0):
-cargo nextest run -p finder --test console imaging_plan_ --locked --color never --status-level fail --final-status-level fail
-    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
-────────────
- Nextest run ID 9a4f7470-d078-407f-b3e2-cf481d902688 with nextest profile: default
-    Starting 165 tests across 1 binary (865 tests skipped)
-────────────
-     Summary [  12.716s] 165 tests run: 165 passed, 865 skipped
+/// US3-S3.
+#[tokio::test(start_paused = true)]
+async fn evening_03_nothing_is_asked_until_the_target_rises() {
+    let rig = Rig::one();
+    rig.script.set_spans("M42", &[(T + 1800.0, T + 9000.0)]);
+    rig.script.push(ends(3600.0, 360));
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(1000.0).await;
+    assert_eq!(rig.view()["state"], "waiting");
+    assert_eq!(rig.view()["next"]["at"], T + 1800.0);
+    evening(&rig, &[]);
+    rig.until(1802.0).await;
+    evening(&rig, &[(1800.0, HOUR)]);
+}
 
-Focused Clippy (exit 0):
-cargo clippy -p finder --test console --all-features --locked -- -D warnings
-   Compiling finder v0.1.0 (<worktree>/crates/finder)
-    Checking scope-node v0.1.0 (<worktree>/crates/scope-node)
-    Checking simulator v0.1.0 (<worktree>/crates/simulator)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.63s
+/// US3-S4.
+#[tokio::test(start_paused = true)]
+async fn evening_04_after_too_low_the_next_span_is_waited_for() {
+    let rig = Rig::new(json!([{"target":"M42", "until_set":true}]));
+    rig.script.set_spans(
+        "M42",
+        &[(T - 600.0, T + 20_000.0), (T + 25_000.0, T + 29_000.0)],
+    );
+    rig.script.push(Scripted::Ends {
+        lead_s: 120.0,
+        stack_s: 2880.0,
+        reason: "too_low",
+        subs: 288,
+        saved: true,
+    });
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(24_999.0).await;
+    evening(&rig, &[(0.0, UNTIL_SET)]);
+    rig.until(30_002.0).await;
+    let runs = vec![
+        (0.0, UNTIL_SET),
+        (25_000.0, UNTIL_SET),
+        (30_000.0, "stop_run"),
+    ];
+    evening(&rig, &then_end_steps(runs, 30_000.0));
+    let view = ended(&rig, "night_end");
+    assert_eq!(view["items"][0]["runs"], 2);
+    assert_eq!(view["items"][0]["failures"], 0);
+}
 
-Formatting (exit 0, no output):
-cargo fmt --all --check
+/// US3-S5.
+#[tokio::test(start_paused = true)]
+async fn evening_05_a_failed_run_gives_the_other_target_its_turn() {
+    let rig = Rig::new(json!([
+        {"target":"M45", "duration_s":3600},
+        {"target":"M42", "duration_s":3600}
+    ]));
+    rig.script.set_spans("M45", &[(T - 3600.0, T + 6000.0)]);
+    rig.script.set_spans("M42", &[(T - 3600.0, T + 20_000.0)]);
+    rig.script.push(Scripted::Ends {
+        lead_s: 700.0,
+        stack_s: 0.0,
+        reason: "subs_failing",
+        subs: 0,
+        saved: false,
+    });
+    rig.script.push(ends(3600.0, 360));
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(702.0).await;
+    evening(
+        &rig,
+        &[
+            (0.0, "start M45 duration_s=3600 keep_subs=true"),
+            (700.0, HOUR),
+        ],
+    );
+    assert_eq!(rig.view()["items"][0]["failures"], 1);
+}
 
-The complete declared gates remain the factory's handoff checks.
-*/
+/// US3-S6 under FR-019 as amended on 2026-12-24: the start is tried every
+/// minute, and only a refusal that has lasted five minutes ends the plan.
+#[tokio::test(start_paused = true)]
+async fn evening_06_a_lasting_refusal_ends_the_plan_in_its_words() {
+    let rig = Rig::one();
+    for _ in 0..6 {
+        rig.script
+            .push(Scripted::Refused("the imaging camera is not ready".into()));
+    }
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(310.0).await;
+    let tries = (0..6).map(|n| (60.0 * f64::from(n), HOUR)).collect();
+    evening(&rig, &then_end_steps(tries, 300.0));
+    let view = ended(&rig, "refused");
+    let message = view["ended"]["message"].as_str().unwrap();
+    assert!(message.contains("the imaging camera is not ready"));
+}
+
+/// US3-S7. Spec 092 FR-005 (owner, 2026-12-19) replaces its `pushed_away`
+/// half: somebody is at the telescope, so the plan ends with nothing rested.
+#[tokio::test(start_paused = true)]
+async fn evening_07_an_unasked_stop_rests_but_a_push_by_hand_does_not() {
+    for (end, reason, rests) in [
+        ("stopped", "observer", true),
+        ("pushed_away", "pushed_away", false),
+    ] {
+        let rig = Rig::one();
+        rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+        rig.plan.start(By::Page).await.unwrap();
+        rig.until(1000.0).await;
+        rig.script.end_run(end, true);
+        rig.until(1002.0).await;
+        let mut calls = then_end_steps(vec![(0.0, HOUR)], 1000.0);
+        calls.retain(|(_, call)| rests || *call != "rest 16 0");
+        evening(&rig, &calls);
+        ended(&rig, reason);
+    }
+}
+
+/// US3-S8.
+#[tokio::test(start_paused = true)]
+async fn evening_08_the_cooler_goes_off_after_a_rest_made_or_failed() {
+    for (failure, rested) in [(Some("Sun is up"), false), (None, true)] {
+        let rig = Rig::one();
+        if let Some(words) = failure {
+            rig.script.fail_rest(words);
+        }
+        rig.script.push(ends(3600.0, 360));
+        rig.plan.start(By::Page).await.unwrap();
+        rig.until(3722.0).await;
+        evening(&rig, &then_end_steps(vec![(0.0, HOUR)], 3720.0));
+        assert_eq!(ended(&rig, "done")["ended"]["rested"], rested);
+    }
+}
+
+/// US3-S9: each refusal is asked for while the later ones hold too.
+#[tokio::test(start_paused = true)]
+async fn evening_09_refusals_come_in_their_order_and_ask_for_no_start() {
+    const BUSY: &str = "an imaging run is running: stop it first";
+    const NIGHT: &str = "the night is over: astronomical dawn has passed";
+    let unable = |script: &Script| {
+        script.set_busy(Some(BUSY));
+        script.refuse_night(NIGHT);
+    };
+
+    let clock: Arc<dyn Clock> = Arc::new(ConsoleClock(VirtualClock::new(T)));
+    let script = Script::new(clock.clone(), T + 30_000.0, T + 34_000.0);
+    let unset = Plan::new(script.steps(), clock);
+    unable(&script);
+    refused(unset.start(By::Page).await, "no imaging plan is set");
+    assert!(script.calls().is_empty());
+
+    let running = Rig::one();
+    running.script.push(Scripted::Stacks { lead_s: 120.0 });
+    running.plan.start(By::Page).await.unwrap();
+    running.until(2.0).await;
+    unable(&running.script);
+    refused(running.plan.start(By::Page).await, ACTIVE);
+    let other = plan::validate(&json!({"items":[{"target":"M45", "subs":200}]}));
+    refused(running.plan.set(other.unwrap()), ACTIVE);
+    evening(&running, &[(0.0, HOUR)]);
+
+    let idle = Rig::one();
+    unable(&idle.script);
+    refused(idle.plan.start(By::Page).await, BUSY);
+    idle.script.set_busy(None);
+    refused(idle.plan.start(By::Page).await, NIGHT);
+    evening(&idle, &[]);
+}
+
+/// US3-S10.
+#[tokio::test(start_paused = true)]
+async fn evening_10_a_done_plan_starts_again_from_nothing() {
+    let rig = Rig::one();
+    rig.script.push(ends(3600.0, 360));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(3722.0).await;
+    assert_eq!(ended(&rig, "done")["items"][0]["runs"], 1);
+    let again = serde_json::to_value(rig.plan.start(By::Page).await.unwrap()).unwrap();
+    assert_eq!(again["state"], "running");
+    for key in ["stacked_s", "runs", "failures"] {
+        assert_eq!(again["items"][0][key].as_f64(), Some(0.0), "{key}");
+    }
+}
+
+/// US3-S11.
+#[tokio::test(start_paused = true)]
+async fn evening_11_each_item_shows_its_share_under_one_key() {
+    let rig = Rig::new(json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "until_set":true},
+        {"target":"NGC 752", "subs":200}
+    ]));
+    let shares: Vec<_> = rig.view()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let mut share = item.as_object().unwrap().clone();
+            share.retain(|key, _| ["duration_s", "until_set", "subs"].contains(&key.as_str()));
+            Value::Object(share)
+        })
+        .collect();
+    assert_eq!(
+        json!(shares),
+        json!([{"duration_s":3600.0}, {"until_set":true}, {"subs":200}])
+    );
+}
+
+/// US3-S12.
+#[tokio::test(start_paused = true)]
+async fn evening_12_no_items_clear_a_ready_plan_and_leave_a_running_one() {
+    let ready = Rig::one();
+    assert!(ready.plan.set(vec![]).unwrap().is_none());
+    assert!(ready.plan.view().is_none());
+    refused(ready.plan.start(By::Page).await, "no imaging plan is set");
+
+    let running = Rig::one();
+    running.script.push(Scripted::Stacks { lead_s: 120.0 });
+    running.plan.start(By::Page).await.unwrap();
+    running.until(122.0).await;
+    refused(running.plan.set(vec![]), ACTIVE);
+    running.until(1000.0).await;
+    assert_eq!(running.view()["state"], "running");
+    assert_eq!(running.view()["current"]["run"], "run-1");
+    evening(&running, &[(0.0, HOUR)]);
+}
