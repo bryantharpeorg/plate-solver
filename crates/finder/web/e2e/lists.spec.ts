@@ -45,6 +45,20 @@ test("a list with a mosaic: both panels are photographed, and the telescope stay
   await expect(title(page)).toHaveText("The night is done", { timeout: 120_000 });
   expect(await result(request)).toMatchObject({ reason: "done", rested: false });
   await screen(page, "a mosaic that is done");
+  // A phone that has seen neither of them come opens both all the same.
+  await tap(page, /^M42 mosaic/);
+  const panels = page.getByRole("group", { name: "Panels" }).getByRole("button");
+  await expect(panels).toHaveCount(2);
+  // Only where its words don't run into anything, and the panels are large enough for a finger.
+  const [size, hint] = [page.viewportSize()!, page.getByText("Tap a panel to look closer.")];
+  await expect(hint).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect(hint).toBeHidden();
+  await page.setViewportSize(size);
+  // The console's own last picture is of the second.
+  await tap(page, /^Panel 1 of 2, /);
+  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText(/^M42, panel 1 of 2, from /);
+  await tap(page, "Close");
 });
 
 test("a list: made with a few taps, one taken off again, run, and put away by itself", async ({ page, request }) => {
@@ -81,4 +95,19 @@ test("a list: made with a few taps, one taken off again, run, and put away by it
     ],
   });
   await screen(page, "a night that is done");
+  await tap(page, /^M42/);
+  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText("Orion Nebula, M42, from ");
+  await expect(page.getByRole("link", { name: "Save picture" })).toHaveAttribute("href", /^blob:/);
+  await tap(page, "Close");
+  await tap(page, /^More/);
+  await tap(page, /^Telescope computer/);
+  await tap(page, "Photographs");
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Flame Nebula/ })
+      .first(),
+  ).toBeVisible();
+  await screen(page, "every photograph there is");
+  await tap(page, "Done");
 });

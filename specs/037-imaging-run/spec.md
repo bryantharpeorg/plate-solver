@@ -938,7 +938,9 @@ Its tests make no `Runner`, and those that await a part run under
   rewritten whole, under a `.part` name and renamed, at every change of state it
   lists once the run has a folder, at most once every 60 s while the stacked count has
   risen since
-  the last write, and at the ending. It SHALL hold no site, node address or token. A
+  the last write, and at the ending. Amended 2026-12-24 (owner): for a run that images
+  one panel of an imaging plan's mosaic it SHALL also hold `mosaic`, the name of what
+  the mosaic is of. It SHALL hold no site, node address or token. A
   write that fails while the run is on SHALL end the run `save_failed`; one that fails
   at the ending SHALL add a warning (owner approval 4).
 - **FR-018**: `AppState::with_imaging_run_steps` SHALL give the console the parts of its

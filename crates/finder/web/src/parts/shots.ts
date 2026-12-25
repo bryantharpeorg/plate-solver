@@ -1,21 +1,25 @@
-// The photographs themselves, whole, kept on this phone. The console has only the last one, and that until the next one
-// begins. So each target's best stays here as it came, and so does everything from tonight, to be looked at up close.
+// Photographs, whole, kept on this phone. The telescope's computer has every one of them, and once it is switched off
+// nobody can ask it. So each target's best stays here as it came, and so does everything from tonight, to be looked at up
+// close. What this phone was not awake for it fetches when there is time.
 import { useEffect, useSyncExternalStore } from "react";
 import type { ImagingView } from "../api";
-import type { Night } from "../console";
+import { finderAid, getNight, type Night } from "../console";
 import { pictureOf } from "../done";
 import { framed, itself } from "../framing";
-import { isPanel, stackOf } from "../guide";
+import { focusing, isPanel, stackOf, stirring } from "../guide";
 import { drawnWith, redrawable } from "../look/redraw";
 import { useUi } from "../ui";
-import { bestRuns, keepPrint, printOf, shrink } from "./album";
+import { bestRuns, keepPrint, poorer, printOf, shrink } from "./album";
 import { begin, begun, lookOf } from "./looks";
+import { nameOf, ofTarget, useRuns, type Finished } from "./runs";
 
 /** One photograph, by the run that took it: its name begins with the day and the hour. */
 export interface Shot {
   run: string;
   /** What it is of, by its number in the list. */
   target: string;
+  /** What it is called, where that is not the target's own name: a mosaic's panel. */
+  name?: string;
   /** Where it lies on the telescope's computer. */
   folder: string;
   /** Every single photo of it lies there as well. */
@@ -222,4 +226,98 @@ export function useKeeper(n: Night) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mark]);
+}
+
+// ---------------------------------------------------------------- what this phone has not seen come
+
+/** One from the telescope's computer, whole. */
+export async function copied(it: Finished, n: Night): Promise<Shot> {
+  const answer = await fetch(it.picture, { signal: AbortSignal.timeout(PATIENCE_MS) });
+  if (!answer.ok || !answer.headers.get("content-type")?.startsWith("image/")) throw new Error(answer.statusText);
+  return {
+    run: it.run,
+    target: itself(it.name),
+    name: ofTarget(n, it) ? undefined : nameOf(n, it),
+    folder: it.folder,
+    every: it.every || undefined,
+    at: it.at,
+    photos: it.photos,
+    light: it.light,
+    stretch: it.stretch,
+    jpeg: await answer.arrayBuffer(),
+  };
+}
+
+const DAY_S = 86_400;
+/** Of so many targets the best is fetched, those of the newest first. A phone hardly has room for the small copies of more. */
+const TARGETS = 30;
+
+/** What there is of the last day, and then the best of each target, where that has more light in it than what is here. */
+function worth(all: readonly Finished[], n: Night): Finished[] {
+  const best = new Map<string, Finished>();
+  for (const it of all) {
+    const [of, was] = [itself(it.name), best.get(itself(it.name))];
+    if (it.photos > 0 && ofTarget(n, it) && (was == null || poorer(was, it))) best.set(of, it);
+  }
+  const missing = [...best].slice(0, TARGETS).filter(([of, it]) => {
+    const print = printOf(of);
+    return print == null || poorer(print, it) || (print.run === it.run && !runs.has(it.run));
+  });
+  return [...new Set([...all.filter((it) => n.now - it.at < DAY_S), ...missing.map(([, it]) => it)])];
+}
+
+/** Those that were looked after since the page was opened. */
+const seen = new Set<string>();
+/** The telescope has the link for most of the time, and for longer where it did not hand one out. */
+const [PAUSE_MS, AGAIN_MS] = [1000, 30_000];
+
+/** Whether this phone has all of it now. */
+async function copy(it: Finished): Promise<boolean> {
+  // With more photos in it than before, it is another picture.
+  const mark = `${it.run} ${it.photos}`;
+  if (seen.has(mark)) return true;
+  try {
+    const had = runs.has(it.run) ? await shotOf(it.run) : null;
+    if (had == null || had.photos < it.photos) {
+      const shot = await copied(it, getNight());
+      // A panel shows a part of the target, and a bare spot has no name to look it up by.
+      if (shot.name == null) shrunk(shot);
+      await keepShot(shot);
+    }
+    seen.add(mark);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fetches them one after another, while the page is awake, the telescope is at rest, nothing lies over the page and nobody
+ * turns a focuser: that one waits for every photo.
+ */
+export function useCopier(n: Night) {
+  const [all, { over }] = [useRuns(), useUi()];
+  const still = !stirring(n) && focusing(n, finderAid(n)) == null;
+  const quiet = n.online && n.session != null && still && over.length === 0;
+  useEffect(() => {
+    if (!quiet || all.length === 0) return;
+    let on = true;
+    const nap = (ms: number) => new Promise((then) => setTimeout(then, ms));
+    const go = async () => {
+      let lost = false;
+      for (const it of worth(all, getNight())) {
+        do await nap(PAUSE_MS);
+        while (on && document.hidden);
+        if (!on) return;
+        lost = !(await copy(it)) || lost;
+      }
+      if (!lost) return;
+      await nap(AGAIN_MS);
+      if (on) void go();
+    };
+    void go();
+    return () => {
+      on = false;
+    };
+  }, [all, quiet]);
 }

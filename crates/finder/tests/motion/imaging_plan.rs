@@ -156,6 +156,15 @@ impl Rig {
         self.unchanged_for_minute(halted).await;
     }
 
+    /// The last run's own `run.json`.
+    fn record(&self) -> Value {
+        let run = self.state.imaging_runner().unwrap().view().unwrap();
+        let imaging = self.state.imaging().unwrap();
+        let folder = imaging.root().join(run.folder.unwrap());
+        let record = folder.join("run.json");
+        serde_json::from_slice(&std::fs::read(record).unwrap()).unwrap()
+    }
+
     async fn rested(&self) {
         assert!(self.stationary().await);
         let truth = self.mount.true_direction();
@@ -262,20 +271,25 @@ async fn start_sets_session_target_and_asks_the_run_to_point() {
     rig.ok("POST", "/api/stop", Value::Null).await;
     rig.script.set_mount(MountState::Ended(Ending::Stopped));
     rig.ended(2.0, "stopped", false).await;
-    let run = rig.state.imaging_runner().unwrap().view().unwrap();
-    let record: Value = serde_json::from_slice(
-        &std::fs::read(
-            rig.state
-                .imaging()
-                .unwrap()
-                .root()
-                .join(run.folder.unwrap())
-                .join("run.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let record = rig.record();
     assert_eq!(record["by"], "plan");
+    assert!(record.get("mosaic").is_none(), "{record}");
+}
+
+// The middle panel of three goes by its target's own name. Only its run's own
+// record still tells the two apart once the plan has made room for another.
+#[tokio::test(start_paused = true)]
+async fn a_panels_run_records_what_its_mosaic_is_of() {
+    let rig = Rig::new().await;
+    let mosaic = json!({"columns":3,"rows":1,"step_arcmin":19,"leave_out":[1,3]});
+    let item = json!({"target":"M45","duration_s":3600,"mosaic":mosaic});
+    rig.ok("PUT", PLAN, json!({"items":[item]})).await;
+    rig.start().await;
+    assert_eq!(rig.current().await["current"]["target"], "M45");
+    rig.ok("POST", "/api/stop", Value::Null).await;
+    rig.script.set_mount(MountState::Ended(Ending::Stopped));
+    rig.ended(2.0, "stopped", false).await;
+    assert_eq!(rig.record()["mosaic"], "M45");
 }
 
 // S5: observer Stop marks the plan, and no rest follows the run's acknowledgement.

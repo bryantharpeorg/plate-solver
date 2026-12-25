@@ -451,6 +451,10 @@ pub struct RunRequest {
     pub subs: Option<u32>,
     pub duration_s: Option<f64>,
     pub keep_subs: Option<bool>,
+    /// What the mosaic is of that this run images one panel of. Only an imaging
+    /// plan knows that, so no body may say it.
+    #[serde(skip)]
+    pub mosaic: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -667,6 +671,9 @@ pub struct RunView {
     pub started_at: f64,
     pub elapsed_s: f64,
     pub settings: RunSettings,
+    /// For the record alone: in the view the plan's own items say it.
+    #[serde(skip)]
+    mosaic: Option<String>,
     pub subs: SubCounts,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<FocusNote>,
@@ -887,6 +894,7 @@ impl Runner {
                 duration_s: request.duration_s.unwrap_or(DEFAULT_DURATION_S),
                 keep_subs: request.keep_subs.unwrap_or(true),
             },
+            mosaic: request.mosaic,
             subs: SubCounts::default(),
             focus: None,
             centring: None,

@@ -1718,7 +1718,7 @@ impl PlanTask {
     /// Start the run the rule picked. Returns true when the plan has finished:
     /// a Stop during the start ends it `stopped`, a refusal `refused`.
     async fn start_run(&self, start: rule::Start) -> bool {
-        let target = {
+        let (target, mosaic) = {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
             state.turn += 1;
@@ -1730,12 +1730,15 @@ impl PlanTask {
             state.next = None;
             state.focus = None;
             state.track_wait = None;
-            state.items[start.item].request.target.clone()
+            let item = &state.items[start.item].request;
+            let mosaic = item.panel.as_ref().map(|panel| panel.of.name.clone());
+            (item.target.clone(), mosaic)
         };
         let request = RunRequest {
             duration_s: Some(start.duration_s),
             subs: start.subs,
             keep_subs: Some(start.keep_subs),
+            mosaic,
         };
         let now = self.clock.now();
         self.checkpoint();

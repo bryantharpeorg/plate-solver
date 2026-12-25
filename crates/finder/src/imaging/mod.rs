@@ -14,6 +14,7 @@ pub mod preview;
 pub mod relation;
 pub mod routes;
 pub mod run;
+mod runs;
 pub mod simulated;
 pub mod solver;
 pub mod solving;
@@ -452,6 +453,8 @@ pub struct Imaging {
     run: OnceLock<Weak<run::Runner>>,
     plan_hold: Mutex<Option<PlanHold>>,
     steering: Arc<steering::Steering>,
+    /// The finished pictures on disk, as far as they have been read.
+    runs: runs::Runs,
 }
 
 impl Drop for Imaging {
@@ -565,6 +568,7 @@ impl Imaging {
             stack: OnceLock::new(),
             run: OnceLock::new(),
             plan_hold: Mutex::new(None),
+            runs: runs::Runs::default(),
         })
     }
 

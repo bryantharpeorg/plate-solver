@@ -1245,6 +1245,35 @@ export interface McpStatus {
   allowed_hosts: string[];
 }
 
+/** A finished picture on the telescope's computer. */
+export interface FinishedRun {
+  /** Its folder, under `runs/`. */
+  folder: string;
+  /** The photograph's own id. A plain stack has none. */
+  run?: string;
+  /** What it is of. A plain stack has only what its folder says, with dashes for gaps, or nothing. */
+  target?: string;
+  target_id?: string;
+  /** What the mosaic is of, where it is one of its panels. */
+  mosaic?: string;
+  started_at: number;
+  ended_at: number;
+  reason: string;
+  stacked: number;
+  exposure_s: number;
+  keep_subs: boolean;
+  /** Where that is not the usual one. */
+  stretch?: number;
+  picture: string;
+  fits?: string;
+}
+
+/** All of them, the newest first. */
+export async function getFinishedRuns(): Promise<FinishedRun[]> {
+  const { runs } = await json<{ runs?: FinishedRun[] }>(await fetch("/api/imaging/runs"));
+  return Array.isArray(runs) ? runs : [];
+}
+
 export async function getMcp(): Promise<McpStatus> {
   return json(await fetch("/api/mcp"));
 }

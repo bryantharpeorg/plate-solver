@@ -47,7 +47,8 @@ pub const HOLDER: &str = "the imaging run";
 
 /// Bytes per sub pixel in the saved stack: twelve in FITS and three in PNG.
 pub const RESERVE_PER_PIXEL: u64 = 15;
-/// Room for headers, framing, the stack manifest and the run's record.
+/// Room for headers, framing, the page's own small picture, the stack manifest
+/// and the run's record.
 pub const RESERVE_MARGIN: u64 = 16 * 1024 * 1024;
 /// Bytes written between yields while reserving room for the stack's save.
 pub const RESERVE_CHUNK: usize = 4 * 1024 * 1024;

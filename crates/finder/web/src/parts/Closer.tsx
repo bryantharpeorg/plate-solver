@@ -21,19 +21,13 @@ import { came, larger, onPull, type Pair, type Pull } from "../look/hand";
 import { across } from "../look/Photo";
 import { buttonAt, BUTTONS } from "../look/press";
 import { drawnWith, type Picture, type Redraw } from "../look/redraw";
-import { SIGHTS } from "../sky/sights";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
-import { capital, count, span, whenKept } from "../words";
+import { count, span, whenKept } from "../words";
 import { printOf } from "./album";
 import { CleanUp } from "./CleanUp";
 import { set, turn, useLook } from "./looks";
-import { getShots, shotOf, takenBy, USUAL, useShots, type Shot } from "./shots";
-
-/** What people call a target, and its number: "Orion Nebula, M42". */
-export function named(id: string): string {
-  const name = SIGHTS.find((s) => s.id === id)?.name;
-  return name ? `${name}, ${id}` : capital(id);
-}
+import { finishedRun, little, named, nameOf, useRuns, type Finished } from "./runs";
+import { copied, getShots, shotOf, takenBy, USUAL, useShots, type Shot } from "./shots";
 
 /** Said after what the window's picture is of, where a tap on it brings it up close. */
 export const TAP = "Tap to look closer.";
@@ -81,12 +75,15 @@ function smallOf({ target, run }: NonNullable<Ui["shot"]>) {
   return print?.run === run ? print : null;
 }
 
-/** Where to have it from: the console, as long as it has this very one, then this phone, whole or only small. */
-function from(n: Night, shot: Ui["shot"], here: ReadonlySet<string>): "console" | "phone" | "print" | null {
+/**
+ * Where to have it from: the console's stack, as long as that is this very one, then where the finished ones are kept, on
+ * this phone and on the telescope's computer, then only small.
+ */
+function from(n: Night, shot: Ui["shot"], here: ReadonlySet<string>): "console" | "kept" | "print" | null {
   if (shot == null) return null;
   const { run } = shot;
   if (run != null && takenBy(n)?.id === run && pictureOf(n.imaging?.stack) != null) return "console";
-  if (run != null && here.has(run)) return "phone";
+  if (run != null && (here.has(run) || finishedRun(run) != null)) return "kept";
   return smallOf(shot) != null ? "print" : null;
 }
 /** Whether what was opened is still there to be shown: one that has only just begun may go before any of it is kept. */
@@ -104,8 +101,8 @@ interface Shown {
   /** Where it lies on the telescope's computer, once it does, and whether every single photo does. */
   folder?: string;
   every?: boolean;
-  /** All that the camera got can be had as well, to finish it on a computer. */
-  fits?: boolean;
+  /** Where all that the camera got can be had as well, to finish it on a computer. */
+  fits?: string;
 }
 
 const light = (photos: number, seconds: number) => `${count(photos, "photo")}, ${span(seconds)} of light.`;
@@ -121,15 +118,27 @@ function own(n: Night): Shown {
     whole: true,
     folder: fits ? run.folder : undefined,
     every: run.settings.keep_subs,
-    fits,
+    fits: fits ? "/api/imaging/stack/stack.fits" : undefined,
   };
 }
 
-/** One that this phone has kept. */
-function kept({ target, at, photos, light: seconds, folder, every }: Shot, url: string, now: number): Shown {
-  const name = named(target);
-  const words = [`${name}, from ${whenKept(at, now)}.`, light(photos, seconds)];
-  return { url, name, words, whole: true, folder, every };
+/** One that is kept, as it came. */
+function kept(
+  { target, name = named(target), at, photos, light: seconds, folder, every }: Shot,
+  url: string,
+  n: Night,
+) {
+  const words = [`${name}, from ${whenKept(at, n.now)}.`, light(photos, seconds)];
+  const fits = n.online ? finishedRun(getUi().shot?.run)?.fits : undefined;
+  return { url, name, words, whole: true, folder, every, fits };
+}
+
+/** The same of one that is still on its way from the telescope's computer. */
+function coming(it: Finished, n: Night): Shown {
+  const name = nameOf(n, it);
+  const words = [`${name}, from ${whenKept(it.at, n.now)}.`, light(it.photos, it.light)];
+  // It lies in the browser's own store already where it was on the list of them.
+  return { url: little(it), past: true, name, words, folder: it.folder, every: it.every };
 }
 
 /** The small copy of it, for as long as the whole one takes to come, or because there is no other to be had. */
@@ -148,38 +157,58 @@ function unread(shot: NonNullable<Ui["shot"]>, now: number): Shown {
   return small(shot, now, "Only this small copy can be read right now.") ?? { url: null, name, words };
 }
 
+/** So long after the telescope's computer has not handed one out it is asked once more. */
+const AGAIN_MS = 5000;
+
 function useShown(n: Night): Shown | null {
   const { shot } = useUi();
+  useRuns();
   const source = from(n, shot, useShots());
   const [whole, setWhole] = useState<{ shot: Shot; url: string } | null>(null);
   /** After a long sleep some phones hand nothing out, until the page is opened anew. */
   const [stuck, setStuck] = useState(false);
-  const run = source === "phone" ? shot!.run! : null;
+  const run = source === "kept" ? shot!.run! : null;
+  const listed = finishedRun(run);
+  const night = useEffectEvent(() => n);
   useEffect(() => {
     if (run == null) return;
-    let url: string | undefined;
-    let gone = false;
-    void shotOf(run).then((found) => {
-      if (gone) return;
-      if (found == null) return setStuck(true);
-      url = URL.createObjectURL(new Blob([found.jpeg], { type: "image/jpeg" }));
+    const urls: string[] = [];
+    let [gone, late]: [boolean, number | undefined] = [false, undefined];
+    const put = (found: Shot) => {
+      const url = URL.createObjectURL(new Blob([found.jpeg], { type: "image/jpeg" }));
       drawnWith(url, found.stretch ?? USUAL);
+      urls.push(url);
       setWhole({ shot: found, url });
+    };
+    const fetched = (it: Finished): Promise<void> =>
+      copied(it, night()).then(
+        (found) => void (gone || put(found)),
+        () => {
+          if (!gone) late = window.setTimeout(() => void fetched(it), AGAIN_MS);
+        },
+      );
+    void (getShots().has(run) ? shotOf(run) : Promise.resolve(null)).then((found) => {
+      if (gone) return;
+      if (found != null) put(found);
+      // This phone may have gone to sleep before the last photos came. The telescope's computer has them all.
+      if (listed != null && (found == null || found.photos < listed.photos)) return void fetched(listed);
+      if (found == null) setStuck(true);
     });
     return () => {
       gone = true;
+      clearTimeout(late);
       // Somebody may be saving it just now.
-      if (url != null) setTimeout(() => URL.revokeObjectURL(url!), 60_000);
+      setTimeout(() => urls.forEach((url) => URL.revokeObjectURL(url)), 60_000);
     };
-  }, [run]);
+  }, [run, listed?.photos]);
   // What is on show stays until there is something to put in its place.
   const last = useRef<Shown | null>(null);
   if (source === "console") last.current = own(n);
-  else if (whole != null) last.current = kept(whole.shot, whole.url, n.now);
+  else if (whole != null) last.current = kept(whole.shot, whole.url, n);
   else if (source === "print") last.current = small(shot!, n.now, "Only this small copy is left.");
-  else if (source === "phone" && stuck) last.current = unread(shot!, n.now);
-  else if (source === "phone")
-    last.current = last.current != null ? { ...last.current, past: true, fits: false } : small(shot!, n.now);
+  else if (source === "kept" && stuck) last.current = unread(shot!, n.now);
+  else if (source === "kept" && last.current != null) last.current = { ...last.current, past: true, fits: undefined };
+  else if (source === "kept") last.current = small(shot!, n.now) ?? (listed != null ? coming(listed, n) : null);
   return last.current;
 }
 
@@ -431,8 +460,8 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
                   seen={seen}
                 />
               )}
-              {shown?.fits && (
-                <a className="quiet fits" href="/api/imaging/stack/stack.fits" download>
+              {shown?.fits != null && (
+                <a className="quiet fits" href={shown.fits} download>
                   Save FITS
                 </a>
               )}

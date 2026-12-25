@@ -32,15 +32,16 @@ import { Icon, Mark } from "../look/icons";
 import { cover, Photo } from "../look/Photo";
 import { Framed, Portrait, Thumb } from "../parts/Chart";
 import { SoFar } from "../parts/CleanUp";
-import { lookCloser, named, TAP } from "../parts/Closer";
+import { lookCloser, TAP } from "../parts/Closer";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { HillMarks, hillOf, siteOf } from "../parts/hill";
 import { Little, Panels } from "../parts/Panels";
 import { Rest } from "../parts/Rest";
 import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
+import { finishedRun, named, useRuns } from "../parts/runs";
 import { getShots, stackUrl, takenBy, useShots } from "../parts/shots";
-import { followed, gridOf, type Panel } from "../mosaic";
+import { followed, gridOf, itemsOf, placeWas, type Panel } from "../mosaic";
 import { spoken, type Choice } from "../plan";
 import { justFinished } from "../done";
 import { allRows, happened } from "../got";
@@ -172,9 +173,12 @@ export function shootSlots(n: Night, ui: Ui): Slots {
   });
 }
 
+/** Whether a photograph is kept anywhere: on this phone, or on the telescope's computer. */
+const canOpen = (run: string) => getShots().has(run) || finishedRun(run) != null;
+
 /** The picture that a night's list has just finished, while it goes on to the next. */
 const staying = (n: Night, { url, name, run, held }: NonNullable<ReturnType<typeof justFinished>>): Partial<Slots> => {
-  const kept = run != null && getShots().has(run);
+  const kept = run != null && canOpen(run);
   const words = held ? "so far" : "just finished";
   // Of a mosaic's panel the name says which one it is.
   const target = takenBy(n)?.target.name ?? name;
@@ -241,6 +245,14 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   if (mosaic != null && sight == null) meet(mosaic.name);
   if (plan == null || which == null || mosaic == null || sight == null) return slots;
   const all = followed(plan, which);
+  const panels = itemsOf(plan, which).map((i) => plan.items[i]!);
+  /** A tap on a panel brings its last picture up close. */
+  const door = (number: number) => {
+    const item = panels.find((i) => i.panel!.number === number);
+    const run = item?.saved_runs?.filter(canOpen).at(-1);
+    if (run == null) return {};
+    return { name: capital(placeWas(plan, item!)), open: () => lookCloser(item!.name, run) };
+  };
   const exposure = (asTaken(n.imaging!).settings?.exposure_ms ?? Infinity) / 1000;
   const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
@@ -273,7 +285,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
               box={box}
               floor={highest(edge, box)}
               beside={alone ? undefined : [x, y]}
-              square={(i) => squareFor(all[i - 1]!, exposure)}
+              square={(i) => ({ ...squareFor(all[i - 1]!, exposure), ...door(i) })}
             />
           ) : (
             slots.picture(box)
@@ -307,6 +319,9 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
     caption: large ? (
       <span>
         {mosaicId(mosaic.name)}, {coverOf(grid)}
+        {panels.some((i) => door(i.panel!.number).open != null) && (
+          <span className="tap">. Tap a panel to look closer.</span>
+        )}
       </span>
     ) : (
       slots.caption
@@ -376,13 +391,15 @@ const known = (id: string) => SIGHTS.find((s) => s.id === id)?.name || undefined
  * mosaic shows how far each of its panels has got, and one on what is done its picture, where there is one to be had.
  */
 function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
-  const shots = useShots();
+  // Which of them can be opened changes with these.
+  useShots();
+  useRuns();
   const rows = allRows(n.kept, plan);
   const shown = plan.mosaics?.[openMap(n, ui, plan) ?? -1]?.name;
   const door = ({ name, mosaic: of, runs = [] }: (typeof rows)[number]) => {
     if (of != null && sightOf(of, n.now) != null)
       return () => setUi({ panels: of === shown ? null : { of, run: n.imaging?.run?.id ?? null } });
-    const run = runs.filter((id) => shots.has(id)).at(-1);
+    const run = runs.filter(canOpen).at(-1);
     return run != null ? () => lookCloser(name, run) : undefined;
   };
   const at = plan.state === "ended" ? 0 : rows.findIndex((part) => !part.past);

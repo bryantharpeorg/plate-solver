@@ -158,11 +158,14 @@ imaging plan.
   **Carry on with the night** goes on from there. **End the night** asks where to leave the
   telescope. Left where it is, it stops tracking, and the camera's cooler stays on until you switch
   it off (the dots, **Camera**, **Each photo**).
+- **In the morning**, the list says what each target got. Tap one to see its picture
+  [up close](#the-photograph-up-close).
 - **A mosaic.** **Mosaic** on a target's page lays a grid of panels over the star chart, once a
   first photo has measured the camera's frame. Choose how many across and down, and the minutes
   for each. Tap a panel to give it less time, or to leave it out. A list takes up to twenty
   photographs, and each panel is one. What doesn't fit waits for another night: **Carry on with
   the night** then photographs only what is missing, as `carry_on` does in the chat and the API.
+  Tap the mosaic on the list to see how far each panel has got, and a panel to see its picture.
   The console does not join the panels. Each is saved as a picture of its own; join them on a
   computer, for example in Siril.
 
@@ -213,7 +216,7 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 
 | Part | What its page says and does |
 |---|---|
-| **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. The address **For the chat (MCP)**, once the console listens to other devices. **Its address or code has changed**, for as long as it is silent. |
+| **Telescope computer** | How it runs, on mains or on battery, and how much room there is for photos. **Photographs** lists the newest 200, by night, and a tap brings it [up close](#the-photograph-up-close). The address **For the chat (MCP)**, once the console listens to other devices. **Its address or code has changed**, for as long as it is silent. |
 | **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
 | **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
 | **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer: the focus is done again, and photos go without the flats from before. |
@@ -256,8 +259,17 @@ set how bright the picture is and how dark its sky. It changes how the picture l
 phone and deletes nothing, so tap it again to see the picture as it came. **Save picture** puts it
 on your phone the way you see it. A laptop has **Save FITS** as well, for finishing it there.
 
-The page keeps the photographs it has seen, on each phone for itself: of each target the one with
-the most light, and all of the last day. Choose shows them under their targets.
+The newest 200 finished photographs can be opened like this, on any phone and whoever was awake for
+them: from the row on tonight's list, from the panel on a mosaic's map, and under the target on
+Choose. **Photographs** lists them by night, the newest first: tap the dots, then **Telescope
+computer**. Older ones stay on that computer, in their folders.
+
+The photographs lie on the telescope's computer. Each phone keeps copies: of each target the one
+with the most light, and all of the last day. What it hasn't seen it fetches, for the thirty targets
+photographed last, while the page is open, the telescope isn't moving and nobody is focusing. Leave
+the page open when you switch that computer off, and the copies are behind the dots, under
+**Photographs**. The page itself comes from that computer, so it can't be opened anew until the
+computer is on again.
 
 ## What the chat does instead
 

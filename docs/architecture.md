@@ -179,8 +179,8 @@ One button on the page, or one MCP tool, starts the same run. The console sequen
    bad pixels), debayered and placed on the first sub's grid using its own solve. The stack
    averages the subs with outlier rejection. The page shows a live preview of the stack.
 5. **End.** The run stops with a stated reason, such as Stop, a guard, focus, or the time
-   limit. It saves `stack.fits`, `stack.png` and `stack.json` in the run's folder, with the subs
-   in `subs/` unless **Keep every photo** was set to **No**. Track stays on unless a guard or
+   limit. It saves `stack.fits`, `stack.png`, `stack.jpg` and `stack.json` in the run's folder, with
+   the subs in `subs/` unless **Keep every photo** was set to **No**. Track stays on unless a guard or
    Stop ended it.
 
 ### An imaging plan
