@@ -65,7 +65,8 @@ A running imaging plan moves the telescope by itself: a GoTo for each run, and t
 dawn or after any ending but Stop and a push by hand, unless the plan is set not to rest.
 Stop ends the plan with nothing moved. A push by hand also ends the plan with nothing moved
 when the run is not back from it within 10 minutes, or ends before it is back. Track and the
-cooler go off, and the ending says to cap the tube. A console restarted before
+cooler go off, and the ending says to cap the tube. A cooler that cannot be reached then is
+turned off once it can be. A console restarted before
 sunrise carries the plan on by itself: an ending under way goes on at once, its rest
 included, and a running plan starts its next run about a minute later. It sets the camera as it
 was before, cooler included. That needs no one at the console.

@@ -329,6 +329,71 @@ async fn scenario_07_the_rest_azimuth_and_the_cooler_failure_of_a_plan_set_not_t
     assert_eq!(rig.script.calls()[1..], ["track_off", "cooler_off"]);
 }
 
+/// When the cooler was asked to go off, in seconds since T.
+fn cooler_asked(rig: &Rig) -> Vec<f64> {
+    let calls = rig.script.timed_calls().into_iter();
+    calls
+        .filter(|(_, call)| call == "cooler_off")
+        .map(|(at, _)| (at - T).round())
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cooler_left_on_is_asked_again_until_it_is_off() {
+    let rig = Rig::m42();
+    rig.script.fail_cooler("no cooler answer");
+    rig.script.push(ends(3600.0, 360));
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(3730.0).await;
+    let first = cooler_asked(&rig)[0];
+    let view = ended(&rig, "done", true);
+    let message = view["ended"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with("; the cooler could not be turned off: no cooler answer."),
+        "{message}"
+    );
+
+    rig.until(first + 90.0).await;
+    rig.script.mend_cooler();
+    rig.until(first + 1000.0).await;
+    assert_eq!(cooler_asked(&rig), [first, first + 60.0, first + 120.0]);
+    // The ending no longer says that it is on; what was said then stays in the alerts.
+    let view = rig.view();
+    let message = view["ended"]["message"].as_str().unwrap();
+    assert!(message.ends_with(", with the cooler off."), "{message}");
+    assert_eq!(view["message"], message);
+    assert_eq!(kinds(&view), ["plan_ended", "cooler_off"], "{view}");
+    assert_eq!(view["alerts"][1]["message"], "The cooler is off now.");
+    near(view["alerts"][1]["at"].as_f64().unwrap(), T + first + 120.0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cooler_left_on_is_let_be_once_somebody_uses_it() {
+    for another_list in [false, true] {
+        let rig = Rig::m42();
+        rig.script.fail_cooler("no cooler answer");
+        rig.script.push(ends(3600.0, 360));
+        rig.plan.start(By::Page).await.unwrap();
+        rig.until(3730.0).await;
+        rig.script.mend_cooler();
+        if another_list {
+            rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+            rig.plan.start(By::Page).await.unwrap();
+        } else {
+            rig.script.take_cooler_over();
+        }
+        rig.until(4500.0).await;
+        assert_eq!(cooler_asked(&rig).len(), 1);
+        if !another_list {
+            // It is still on, as far as the ending knows.
+            let view = ended(&rig, "done", true);
+            assert_eq!(kinds(&view), ["plan_ended"], "{view}");
+            let message = view["ended"]["message"].as_str().unwrap();
+            assert!(message.contains("could not be turned off"), "{message}");
+        }
+    }
+}
+
 #[test]
 fn scenario_09_the_readme_says_how_a_plan_ends() {
     let readme = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"))

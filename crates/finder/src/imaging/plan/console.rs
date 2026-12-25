@@ -9,7 +9,8 @@ use crate::{
     api,
     goto::{WindRecord, REACH_MARGIN_DEG},
     imaging::{
-        focus, run, stack, CameraView, PlanHold, RoiEdit, RoiView, SettingsEdit, SettingsView,
+        focus, run, stack, CameraView, Imaging, PlanHold, RoiEdit, RoiView, SettingsEdit,
+        SettingsView,
     },
     session::SessionEdit,
     targets, AppState,
@@ -37,6 +38,38 @@ pub fn camera_hold(plan: Weak<Plan>, runner: Weak<run::Runner>) -> PlanHold {
                 .and_then(|runner| runner.view())
                 .is_some_and(|run| run.ended.is_none()))
     })
+}
+
+/// The change that switches the cooler and nothing else.
+fn cooler(on: bool) -> SettingsEdit {
+    SettingsEdit {
+        cooler_on: Some(on),
+        ..SettingsEdit::default()
+    }
+}
+
+/// Whether there is a cooler to switch off, or why the camera that has one is away.
+async fn cooler_on(imaging: &Imaging, known: Option<Value>) -> Result<bool, String> {
+    let view = imaging.view();
+    if let Some((camera, settings)) = view.camera.zip(view.settings) {
+        return Ok(camera.cooler && settings.cooler_on);
+    }
+    let known = known.and_then(|known| serde_json::from_value::<SettingsView>(known).ok());
+    let was_on = imaging
+        .cooler_last_seen()
+        .or(known.map(|known| known.cooler_on));
+    match was_on {
+        Some(true) => Err(why_away(imaging).await),
+        _ => Ok(false),
+    }
+}
+
+/// Why the camera is not ready: an empty change is refused with that.
+async fn why_away(imaging: &Imaging) -> String {
+    match imaging.set_own(SettingsEdit::default()).await {
+        Err(refusal) => refusal.message,
+        Ok(_) => "the imaging camera was not ready".into(),
+    }
 }
 
 /// The change that takes a camera from the settings in force to the kept ones.
@@ -253,24 +286,43 @@ impl PlanSteps for ConsoleSteps {
         }
     }
 
-    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
+    fn cooler_off(&self, known: Option<Value>) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             let Some(imaging) = self.state.imaging() else {
                 return Ok(());
             };
-            let view = imaging.view();
-            if view.camera.is_some_and(|camera| camera.cooler)
-                && view.settings.is_some_and(|settings| settings.cooler_on)
-            {
-                imaging
-                    .set(SettingsEdit {
-                        cooler_on: Some(false),
-                        ..SettingsEdit::default()
-                    })
+            let answer = match cooler_on(&imaging, known).await {
+                Ok(true) => imaging
+                    .set_own(cooler(false))
                     .await
-                    .map_err(|refusal| refusal.message)?;
+                    .map(|_| ())
+                    .map_err(|refusal| refusal.message),
+                Ok(false) => Ok(()),
+                Err(words) => Err(words),
+            };
+            // Whatever was said of it before that is over; what is said from now on counts.
+            imaging.forget_cooler_asked();
+            answer
+        })
+    }
+
+    fn cooler_off_later(&self, known: Option<Value>) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            let Some(imaging) = self.state.imaging() else {
+                return Ok(true);
+            };
+            if imaging.cooler_asked() || imaging.holder().is_some() {
+                return Ok(false);
             }
-            Ok(())
+            if !cooler_on(&imaging, known).await? {
+                return Ok(true);
+            }
+            // Whatever began while the cooler is switched off would go on uncooled.
+            let Ok(lease) = imaging.lease("the imaging plan") else {
+                return Ok(false);
+            };
+            let answer = lease.set(cooler(false)).await;
+            answer.map(|_| true).map_err(|refusal| refusal.message)
         })
     }
 
@@ -335,15 +387,11 @@ impl PlanSteps for ConsoleSteps {
                 .ok_or("this console takes no imaging frames")?;
             let view = imaging.view();
             let Some((camera, now)) = view.camera.zip(view.settings) else {
-                // An empty change is refused with why the camera is not ready.
-                return Err(match imaging.set(SettingsEdit::default()).await {
-                    Err(refusal) => refusal.message,
-                    Ok(_) => "the imaging camera was not ready".into(),
-                });
+                return Err(why_away(&imaging).await);
             };
             let kept = imaging.with_asked(kept, &now);
             imaging
-                .set(back_to(kept, &camera, &now))
+                .set_own(back_to(kept, &camera, &now))
                 .await
                 .map(|_| ())
                 .map_err(|refusal| refusal.message)

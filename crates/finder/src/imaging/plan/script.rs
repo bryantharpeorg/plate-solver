@@ -204,6 +204,7 @@ struct Inner {
     track: bool,
     rest_failure: Option<String>,
     cooler_failure: Option<String>,
+    cooler_taken_over: bool,
     go_anyway_failure: Option<String>,
     rest_az_deg: f64,
     wind: Option<serde_json::Value>,
@@ -238,6 +239,7 @@ impl Script {
                 track: true,
                 rest_failure: None,
                 cooler_failure: None,
+                cooler_taken_over: false,
                 go_anyway_failure: None,
                 rest_az_deg: 0.0,
                 wind: None,
@@ -300,6 +302,16 @@ impl Script {
     /// Make every later cooler-off fail with these words.
     pub fn fail_cooler(&self, words: &str) {
         self.inner.lock().unwrap().cooler_failure = Some(words.into());
+    }
+
+    /// Make every later cooler-off succeed again.
+    pub fn mend_cooler(&self) {
+        self.inner.lock().unwrap().cooler_failure = None;
+    }
+
+    /// Say from now on that the cooler is somebody else's.
+    pub fn take_cooler_over(&self) {
+        self.inner.lock().unwrap().cooler_taken_over = true;
     }
 
     /// Answer every later go anyway with `Err(words)` and leave the run paused. The
@@ -509,13 +521,25 @@ impl PlanSteps for Script {
         self.inner.lock().unwrap().rest_az_deg
     }
 
-    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>> {
+    fn cooler_off(&self, _known: Option<serde_json::Value>) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.called("cooler_off");
             match self.inner.lock().unwrap().cooler_failure.clone() {
                 Some(words) => Err(words),
                 None => Ok(()),
             }
+        })
+    }
+
+    fn cooler_off_later(
+        &self,
+        known: Option<serde_json::Value>,
+    ) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            if self.inner.lock().unwrap().cooler_taken_over {
+                return Ok(false);
+            }
+            self.cooler_off(known).await.map(|()| true)
         })
     }
 

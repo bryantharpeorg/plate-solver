@@ -58,6 +58,7 @@ impl Ending {
             at: self.at,
             message: self.message.clone(),
             rested: self.rested,
+            cooler_due: false,
         }
     }
 }

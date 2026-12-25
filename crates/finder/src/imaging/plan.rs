@@ -37,6 +37,8 @@ const PUT_BACK_RETRY_S: f64 = 5.0;
 /// How often a refused start is tried again, and for how long from the first refusal.
 const REFUSED_RETRY_S: f64 = 60.0;
 const REFUSED_TOTAL_S: f64 = 300.0;
+/// How long after a list's end a cooler that is still on is asked again to go off.
+const COOLER_RETRY_S: f64 = 60.0;
 const RUNNING_MESSAGE: &str = "Imaging plan running.";
 const STOP_MESSAGE: &str =
     "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
@@ -46,6 +48,7 @@ const NIGHT_END_MESSAGE: &str = "Astronomical dawn: the imaging plan ended.";
 const PLAN_STOPPED_MESSAGE: &str = "The imaging plan was stopped.";
 const PUSHED_MESSAGE: &str = "The plan ended because the telescope was pushed by hand.";
 const RESTARTED_MESSAGE: &str = "The console restarted while the imaging plan ran; it carries on.";
+const COOLER_OFF_MESSAGE: &str = "The cooler is off now.";
 const INTERRUPTED_MESSAGE: &str = "The console restarted after the imaging plan's night; the plan was not resumed and nothing moved. Cap the tube.";
 const FOCUS_ANSWER_S: f64 = 300.0;
 const TRACK_WAIT_S: f64 = 600.0;
@@ -204,8 +207,16 @@ pub trait PlanSteps: Send + Sync {
     fn rest(&self, since: u64, alt_deg: f64, az_deg: f64) -> StepFuture<'_, Result<(), String>>;
     /// Toward the visible pole: 0 north of the equator, 180 south of it.
     fn rest_az_deg(&self) -> f64;
-    /// Ok at once when there is no cooler or it is already off.
-    fn cooler_off(&self) -> StepFuture<'_, Result<(), String>>;
+    /// Ok at once when there is no cooler or it is already off. A cooler that was on
+    /// when the camera was last seen, or else by `known`, what `camera_settings` gave
+    /// last, still is while the camera is away, and that is refused in words.
+    fn cooler_off(&self, known: Option<Value>) -> StepFuture<'_, Result<(), String>>;
+    /// `cooler_off` for a plan that is over: true once it is off, and false where it is
+    /// somebody else's by now, who has switched it since `cooler_off` was refused or
+    /// has something hold the camera. Nothing can take the camera meanwhile.
+    fn cooler_off_later(&self, known: Option<Value>) -> StepFuture<'_, Result<bool, String>> {
+        Box::pin(async move { self.cooler_off(known).await.map(|()| true) })
+    }
     /// What the parts know of an exposure and the imaging folder's space.
     fn disk(&self) -> Disk;
     /// The imaging frame's shorter side on the sky in arcminutes, which spaces
@@ -423,6 +434,9 @@ pub struct Ended {
     pub message: String,
     /// Whether the telescope was rested.
     pub rested: bool,
+    /// Whether the cooler is still to be turned off, which is tried every minute.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cooler_due: bool,
 }
 
 /// One projected run, including a run already in progress.
@@ -695,6 +709,15 @@ impl State {
         matches!(self.state, "waiting" | "running" | "paused" | "resting")
     }
 
+    /// Whether the plan is over with a cooler that was to go off and has not.
+    fn cooler_due(&self) -> bool {
+        self.state == "ended"
+            && self
+                .ending
+                .as_ref()
+                .is_some_and(|ending| !ending.cooler_off && ending.cooler_failure.is_some())
+    }
+
     fn begin_ending(&mut self, reason: &str, sentence: String, at: f64) {
         self.state = "resting";
         self.next = None;
@@ -925,6 +948,7 @@ impl Plan {
                         at: now,
                         message: message.clone(),
                         rested: false,
+                        cooler_due: false,
                     });
                     state.alerts.push(Alert {
                         kind: "restarted".into(),
@@ -971,6 +995,7 @@ impl Plan {
             }
             state
         });
+        let cooler_due = state.as_ref().is_some_and(State::cooler_due);
         let plan = Arc::new(Self {
             steps,
             clock,
@@ -987,6 +1012,10 @@ impl Plan {
         }
         if resume {
             *plan.task.lock().unwrap() = Some(tokio::spawn(plan.make_task().run()));
+        } else if cooler_due {
+            let task = plan.make_task();
+            *plan.task.lock().unwrap() =
+                Some(tokio::spawn(async move { task.cooler_later().await }));
         }
         plan
     }
@@ -1111,7 +1140,8 @@ impl Plan {
     }
 
     /// Refuse before changing anything, then start an ended plan again with what
-    /// each item has stacked and the runs it has had. Its failures, turns, alerts,
+    /// each item has stacked and the runs it has had, and with the camera as it was
+    /// set for them, but for what somebody has set since. Its failures, turns, alerts,
     /// pause and spans begin anew, and it rests at its end.
     pub async fn carry_on(self: &Arc<Self>, by: By) -> Result<PlanView, Refusal> {
         let mut inner = self.inner.lock().unwrap();
@@ -1125,6 +1155,8 @@ impl Plan {
             .into_iter()
             .map(Item::carried)
             .collect();
+        fresh.camera = state.camera.take();
+        fresh.put_back_at = fresh.camera.is_some().then_some(now);
         Ok(self.begin(state, fresh, by, night, now))
     }
 
@@ -1365,7 +1397,10 @@ impl Plan {
             },
             alerts: state.alerts.clone(),
             message,
-            ended: state.ended.clone(),
+            ended: state.ended.clone().map(|ended| Ended {
+                cooler_due: state.cooler_due(),
+                ..ended
+            }),
             rest_at_end: state.rest_at_end,
         }
     }
@@ -2125,16 +2160,15 @@ impl PlanTask {
         let cooler_asked = !matches!(plan, EndPlan::StopNoRest) || self.stopped();
         let mut cooler_failure = ending.cooler_failure.clone();
         if cooler_asked && !ending.cooler_off {
-            cooler_failure = self.steps.cooler_off().await.err();
-            self.record_cooler(cooler_failure.clone());
+            cooler_failure = self.turn_cooler_off().await;
         }
         if !self.record_end(reason, &sentence, &outcome, cooler_failure, cooler_asked) {
             // A Stop can arrive between a no-rest ending's cooler check and
             // committing `ended`. The state lock makes that final mark count.
-            let cooler_failure = self.steps.cooler_off().await.err();
-            self.record_cooler(cooler_failure.clone());
+            let cooler_failure = self.turn_cooler_off().await;
             self.record_end(reason, &sentence, &outcome, cooler_failure, true);
         }
+        self.cooler_later().await;
     }
 
     /// A run still current 30 s after it was stopped is counted as a restart counts
@@ -2177,12 +2211,78 @@ impl PlanTask {
         self.save(state);
     }
 
-    fn record_cooler(&self, failure: Option<String>) {
+    /// Turn the cooler off and write down whether it is, answering the failure's words.
+    async fn turn_cooler_off(&self) -> Option<String> {
+        let known = self.inner.lock().unwrap().as_ref().unwrap().camera.clone();
+        let failure = self.steps.cooler_off(known).await.err();
         let mut inner = self.inner.lock().unwrap();
         let state = inner.as_mut().unwrap();
         let ending = state.ending.as_mut().unwrap();
+        ending.cooler_off = failure.is_none();
+        ending.cooler_failure = failure.clone();
+        self.save(state);
+        failure
+    }
+
+    /// Once the plan is over, ask a cooler that is still on again every minute until
+    /// it is off: with the link or the camera away nobody could tell it. It is let be
+    /// once somebody has switched it, photographs again or has started a list.
+    async fn cooler_later(&self) {
+        // The list's last run may still be saving, and holds the camera meanwhile.
+        let own = self.steps.run().map(|run| run.id);
+        let known = {
+            let inner = self.inner.lock().unwrap();
+            let Some(state) = inner.as_ref().filter(|state| state.cooler_due()) else {
+                return;
+            };
+            state.camera.clone()
+        };
+        loop {
+            time::sleep(Duration::from_secs_f64(COOLER_RETRY_S)).await;
+            if self
+                .inner
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(State::active)
+            {
+                return;
+            }
+            let run = self.steps.run().filter(|run| run.ended.is_none());
+            let answer = match run {
+                Some(run) if Some(&run.id) == own.as_ref() => continue,
+                Some(_) => Ok(false),
+                None => self.steps.cooler_off_later(known.clone()).await,
+            };
+            if let Ok(off) = answer {
+                self.settle_cooler(off);
+                return;
+            }
+        }
+    }
+
+    /// Nothing is left to do about the cooler; `off` corrects what the ending said.
+    fn settle_cooler(&self, off: bool) {
+        let at = self.clock.now();
+        let mut inner = self.inner.lock().unwrap();
+        // The list may have been replaced or cleared meanwhile.
+        let Some(state) = inner.as_mut().filter(|state| state.cooler_due()) else {
+            return;
+        };
+        let ending = state.ending.as_mut().unwrap();
         ending.cooler_off = true;
-        ending.cooler_failure = failure;
+        if off {
+            let failure = ending.cooler_failure.take().unwrap_or_default();
+            if let Some(ended) = &mut state.ended {
+                ended.message = without_cooler_failure(&ended.message, &failure);
+                state.message = ended.message.clone();
+            }
+            state.alerts.push(Alert {
+                kind: "cooler_off".into(),
+                at,
+                message: COOLER_OFF_MESSAGE.into(),
+            });
+        }
         self.save(state);
     }
 
@@ -2220,6 +2320,7 @@ impl PlanTask {
             at,
             message: message.clone(),
             rested,
+            cooler_due: false,
         });
         state.alerts.push(Alert {
             kind: "plan_ended".into(),
@@ -2289,6 +2390,16 @@ impl PlanTask {
             }
         }
     }
+}
+
+/// An ending's message once the cooler that `words` were about is off after all.
+fn without_cooler_failure(message: &str, words: &str) -> String {
+    message
+        .replace(
+            &format!("; the cooler could not be turned off: {words}."),
+            ", with the cooler off.",
+        )
+        .replace(&cooler_sentence(Some(words)), "")
 }
 
 /// The cooler's failure as an ending's last sentence, with its leading space.

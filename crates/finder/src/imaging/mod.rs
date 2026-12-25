@@ -335,6 +335,8 @@ struct Held {
     exposure_ms: f64,
     forward_kib_per_s: Option<u32>,
     save_at_node: bool,
+    /// Whether the cooler was on when the camera was last seen, once it was away.
+    cooler_last_seen: Option<bool>,
     /// What `Imaging::set` was asked for since the console started, or since an
     /// imaging plan kept the settings; the latest of each.
     asked: SettingsEdit,
@@ -382,6 +384,16 @@ struct Held {
     align: align::State,
 }
 
+impl Held {
+    /// The camera is away: how it was set is not known any more, but its cooler
+    /// goes on as it was.
+    fn forget_settings(&mut self) {
+        if let Some(settings) = self.settings.take() {
+            self.cooler_last_seen = Some(settings.cooler_on);
+        }
+    }
+}
+
 impl Default for Held {
     fn default() -> Self {
         Self {
@@ -395,6 +407,7 @@ impl Default for Held {
             exposure_ms: DEFAULT_EXPOSURE_MS,
             forward_kib_per_s: None,
             save_at_node: false,
+            cooler_last_seen: None,
             asked: SettingsEdit::default(),
             frame: None,
             ended: None,
@@ -704,10 +717,8 @@ impl Imaging {
     /// answers the view of the settings then in force. While a lease is out,
     /// anyone but the holder answers its 409 (FR-029).
     pub async fn set(&self, edit: SettingsEdit) -> Result<ImagingView, Refusal> {
-        let view = self.set_as(None, edit.clone()).await?;
+        let view = self.set_own(edit.clone()).await?;
         let mut held = self.state.lock().expect("imaging state");
-        // A region an aid left is the observer's once they change the settings (054).
-        held.focus.forget_left();
         let before = std::mem::take(&mut held.asked);
         held.asked = SettingsEdit {
             exposure_ms: edit.exposure_ms.or(before.exposure_ms),
@@ -721,6 +732,33 @@ impl Imaging {
             save_at_node: edit.save_at_node.or(before.save_at_node),
         };
         Ok(view)
+    }
+
+    /// `set` for an imaging plan, whose changes are nobody's word on the settings.
+    async fn set_own(&self, edit: SettingsEdit) -> Result<ImagingView, Refusal> {
+        let view = self.set_as(None, edit).await?;
+        // A region an aid left is the observer's once the settings change (054).
+        let mut held = self.state.lock().expect("imaging state");
+        held.focus.forget_left();
+        Ok(view)
+    }
+
+    /// Whether somebody has switched the cooler since `forget_cooler_asked`, or since
+    /// the settings were last kept.
+    fn cooler_asked(&self) -> bool {
+        let held = self.state.lock().expect("imaging state");
+        held.asked.cooler_on.is_some()
+    }
+
+    /// Whether the cooler was on when the camera was last seen; it keeps cooling
+    /// while the camera is away.
+    fn cooler_last_seen(&self) -> Option<bool> {
+        self.state.lock().expect("imaging state").cooler_last_seen
+    }
+
+    fn forget_cooler_asked(&self) {
+        let mut held = self.state.lock().expect("imaging state");
+        held.asked.cooler_on = None;
     }
 
     /// The settings in force, for an imaging plan to put back later: none while
@@ -1284,7 +1322,7 @@ fn classify(held: &Arc<Mutex<Held>>, failure: Failure) {
     held.client = None;
     held.camera = None;
     held.status = None;
-    held.settings = None;
+    held.forget_settings();
     match failure {
         Failure::Classified(state) => {
             held.state = state;
@@ -1304,7 +1342,7 @@ fn drop_link(held: &Arc<Mutex<Held>>) {
     held.error = None;
     held.camera = None;
     held.status = None;
-    held.settings = None;
+    held.forget_settings();
     held.client = None;
 }
 

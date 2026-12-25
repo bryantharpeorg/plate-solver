@@ -1,7 +1,7 @@
 // The telescope's parts: which there are tonight, how each of them is, and what to do with one's hands when one is not
 // well. What the console says of them is for a log, so none of it is passed on: every row of its status has the page's
 // own words here, and of what has none here nothing is said. Pure, like the guide.
-import { planActive, type ImagingView, type StatusRow } from "./api";
+import { planActive, type ImagingView, type PlanView, type StatusRow } from "./api";
 import { SPOT } from "./framing";
 import {
   called,
@@ -161,11 +161,16 @@ export interface Cooled {
 }
 /** The console switches the cooler off when a list ends, and says so within so many seconds. */
 const ENDS_S = 120;
+/** The list has just switched it off, or still means to: with the camera away at its end that comes later. */
+function byList(p: PlanView | null | undefined, now: number): boolean {
+  const off = [p?.ended, ...(p?.alerts ?? []).filter((a) => a.kind === "cooler_off")];
+  return planActive(p) || p?.ended?.cooler_due === true || off.some((e) => now - (e?.at ?? 0) < ENDS_S);
+}
 /** One more answer about the camera, after what was known until then. */
 export function keptCold(f: Facts, { settings: s }: ImagingView): Cooled | null {
   const [before, now] = [f.cooled, f.now];
   if (!s?.cooler_on || s.set_temp_c == null) {
-    const listed = [f.plan, f.alone].some((p) => planActive(p) || now - (p?.ended?.at ?? 0) < ENDS_S);
+    const listed = byList(f.plan, now) || byList(f.alone, now);
     // Anywhere else it was somebody's hand, on another device or in the chat, and stays off.
     const byHand = s?.cooler_on === false && f.imaging?.settings?.cooler_on === true && !listed;
     return byHand ? null : (before ?? null);

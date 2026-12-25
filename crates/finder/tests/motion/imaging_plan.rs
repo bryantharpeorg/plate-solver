@@ -509,14 +509,14 @@ async fn parts_read_sensor_disk_and_turn_the_real_camera_cooler_off() {
     assert_eq!(disk.stack_bytes, Some(15 * 618 * 411 + 16 * 1024 * 1024));
     assert!(disk.free_bytes.unwrap() > 0);
     assert!(imaging.view().settings.unwrap().cooler_on);
-    parts.cooler_off().await.unwrap();
+    parts.cooler_off(None).await.unwrap();
     assert!(!imaging.view().settings.unwrap().cooler_on);
     // Already off is successful even when another taker holds the camera.
     let _lease = imaging.lease("the focus aid").unwrap();
-    parts.cooler_off().await.unwrap();
+    parts.cooler_off(None).await.unwrap();
     let bare = goto::Rig::new(live::START, 40.0, 120.0, true).await;
     let bare_parts = imaging::plan::console::steps(&bare.state);
-    bare_parts.cooler_off().await.unwrap();
+    bare_parts.cooler_off(None).await.unwrap();
     let disk = bare_parts.disk();
     assert_eq!(
         (

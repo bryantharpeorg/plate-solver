@@ -1265,7 +1265,9 @@ async function coolAgain() {
 /** The console goes from target to target by itself from here on. `on`: from what each has got already. */
 async function setGoing(order: Order, on: boolean) {
   const stays = on && !putAway(getNight());
-  await coolAgain();
+  // Carried on, the console has the camera as it was for the list, whatever this phone has seen before.
+  if (!on) await coolAgain();
+  else if (toCool(getNight()) != null) noteCooler(true);
   listBegun();
   await order(
     () => postImagingPlanStart(on),
@@ -1293,7 +1295,7 @@ export const startNight = (items: PlanRequestItem[]) =>
     await letGo();
     if (moving(getNight())) await change(postStop);
     await still();
-    await sendAhead();
+    if (!on) await sendAhead();
     await setGoing(order, on);
     setUi({ ...CHOSEN, mosaic: null });
     unlist();
@@ -1801,7 +1803,6 @@ async function nightOn(same = false) {
   if (unfinished(plan, n.now) && !goesOn) return visit("night");
   const order = orders();
   await still();
-  await sendAhead();
   await setGoing(order, true);
   visit(null);
 }

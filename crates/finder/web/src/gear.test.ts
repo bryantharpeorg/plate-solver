@@ -390,8 +390,8 @@ describe("a cooler that went off without a word", () => {
 
   it("is let be where somebody has switched it off on another device, and not a list at its end", () => {
     const first = { at: 1000, to: -10 };
-    const list = (state: string, at?: number) =>
-      ({ state, items: [], ...(at != null && { ended: { at } }) }) as unknown as Facts["plan"];
+    const list = (state: string, at?: number, more: object = {}, alerts: object[] = []) =>
+      ({ state, items: [], alerts, ...(at != null && { ended: { at, ...more } }) }) as unknown as Facts["plan"];
     const goes = (more: Partial<Facts>) =>
       kept(first, settings(false, -10), 1800, { imaging: settings(true, -10), ...more });
     expect(goes({})).toBeNull();
@@ -400,6 +400,11 @@ describe("a cooler that went off without a word", () => {
     expect(goes({ plan: list("ended", 1790) })).toBe(first);
     expect(goes({ plan: list("resting") })).toBe(first);
     expect(goes({ alone: list("running") })).toBe(first);
+    // With the camera away at its end it does so once the camera is back.
+    expect(goes({ plan: list("ended", 900, { cooler_due: true }) })).toBe(first);
+    const late = (at: number) => list("ended", 900, {}, [{ kind: "cooler_off", at, message: "" }]);
+    expect(goes({ plan: late(1790) })).toBe(first);
+    expect(goes({ plan: late(1200) })).toBeNull();
   });
 
   const off = (f: Facts) => void Object.assign(f.imaging!.settings!, { cooler_on: false, set_temp_c: -10 });

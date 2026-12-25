@@ -2759,6 +2759,13 @@ or the rest's failure and the words to cap the tube. A plan that ends
 A plan set not to rest ends with
 `The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise.`
 
+A cooler that could not be turned off is asked again every minute after the ending, also after a
+console restart, until it is off: a plan that ends without the link or the camera cannot reach it,
+and it would cool until somebody notices. `ended.cooler_due` is true meanwhile. Then a `cooler_off`
+alert says `The cooler is off now.` and the ending's message no longer says that it could not be
+turned off. It is let be once somebody has switched it, or has begun a photograph, a stack, darks
+or a plan; single photos are nothing of that kind.
+
 The disk need is an estimate from the expected night: each expected run's
 subs at the imaging camera's exposure setting, each the size of the whole
 sensor's 16-bit pixels at the binning, counted for items that keep their
@@ -2781,7 +2788,8 @@ ready, in those 60 s too, so that it cools meanwhile; the camera is sent only wh
 somebody has set since the restart stays as they set it. It does the same after each of its runs,
 as a run that loses the link in the middle cannot leave the camera as it found it, and when the
 camera was away between two runs, as it may come back at settings of its own. A run that is due
-before that counts as a refused start. After a Stop or an ending nothing is put back.
+before that counts as a refused start. After a Stop or an ending nothing is put back, until the
+plan is carried on (§ Carrying on).
 A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest
@@ -2853,6 +2861,8 @@ ended plan again with what each target has already stacked, so only what is left
 a mosaic too large for one night is finished on another. Each target keeps its stacked time,
 stacked subs, run count, `saved_runs` and `cut_runs`; failures, alerts and any pause begin
 anew, and `rest_at_end` is true again, as for any start of an ended plan.
+The camera is set as it was for the list, cooler included, as after a console restart, but for
+what somebody has set since the plan ended.
 Changing the list starts the count again, though every saved stack stays on disk, so put
 every target of a campaign on one list before the first start.
 
