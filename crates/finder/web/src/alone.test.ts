@@ -202,6 +202,28 @@ describe("a list of one between two photographs", () => {
     // It has had its time, and the console comes to that in a moment.
     expect(says(between("resting"))).toEqual(["M42 is done", ""]);
   });
+
+  it("says that it tries again while the console would not begin it", () => {
+    const refused = ({ plan, f }: Told) => {
+      const why = "an exposure is in progress; it is tried again every minute for up to five minutes.";
+      Object.assign(plan, { message: `The next imaging run was refused: ${why}`, next: { at: f.now + 60 } });
+    };
+    // Nothing of it was begun, and it would look as if the telescope were on its way.
+    const first = between("running", (told) => {
+      refused(told);
+      Object.assign(told.item, { runs: 0, saved_runs: undefined });
+      told.f.imaging.run = undefined;
+    });
+    const again = `The camera was busy with something else. It tries again at ${clock(first.now + 60)}.`;
+    expect(says(first)).toEqual(["Can't start M42 yet", again, "End it"]);
+    expect(shootView(first).tone).toBe("warn");
+    // Whatever it had before, and however that ended.
+    for (const reason of ["duration_limit", "camera_failed"])
+      for (const state of ["running", "paused"] as const) {
+        const next = between(state, (told) => (refused(told), (told.run.ended!.reason = reason)));
+        expect(says(next)).toEqual(["Can't go on with M42 yet", again, "End it"]);
+      }
+  });
 });
 
 describe("the end of a list of one", () => {

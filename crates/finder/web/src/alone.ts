@@ -112,7 +112,8 @@ function shape(plan: PlanView, last: ImagingRun | undefined, f: Pick<Facts, "ses
     };
   }
   // Asked for a moment ago it is about to go there, as a photograph does at once.
-  const first = plan.state === "running" && own == null && !(item.runs > 0) && !restarted(plan, f.now);
+  const first =
+    plan.state === "running" && own == null && !(item.runs > 0) && !restarted(plan, f.now) && !triesAgain(plan);
   // Its end is where the console sees it now. What has gone by without a photo is not taken off its time.
   return first ? run : { ...run, state: "tracking", limit_at: plan.expected[0]?.end, alone: "between" };
 }
@@ -152,9 +153,12 @@ function had({ items }: PlanView): string {
     : "Nothing was saved.";
 }
 
+/** The console would not begin the next photograph, and tries that again every minute for a while. */
+export const triesAgain = ({ message }: PlanView) => /run was refused: .+; it is tried again/.test(message);
+
 /** What was in the way where the console would not photograph it, out of the message that it puts that in. */
-function inTheWay(message: string): string | undefined {
-  const why = /run was refused: (.+?)\.* The imaging plan ended/.exec(message)?.[1];
+export function inTheWay(message: string): string | undefined {
+  const why = /run was refused: (.+?)(?:\.* The imaging plan ended|; it is tried again)/.exec(message)?.[1];
   if (why == null) return undefined;
   if (/held by|exposure|focus aid/.test(why)) return "The camera was busy with something else.";
   if (/camera|scope node/.test(why)) return LOOK_AT.camera_failed;
@@ -180,10 +184,18 @@ export function whileAlone(f: Facts, run: ImagingRun): View | null {
   }
   const more: Act[] = [{ deed: "run.end", label: "End it" }];
   const at = plan.next != null ? clock(plan.next.at) : null;
+  const again = at != null && `It tries again at ${at}.`;
+  if (triesAgain(plan))
+    return {
+      title: `Can't ${plan.items[0]!.runs > 0 ? "go on with" : "start"} ${name} yet`,
+      line: join(inTheWay(plan.message), again),
+      tone: "warn",
+      more,
+    };
   if (plan.state === "paused")
     return {
       title: "Nothing saved, twice in a row",
-      line: join(LOOK_AT[why] ?? "Check for cloud or dew.", at != null && `It tries again at ${at}.`),
+      line: join(LOOK_AT[why] ?? "Check for cloud or dew.", again),
       tone: "warn",
       more,
     };
