@@ -3,7 +3,7 @@
 // for every button, at every moment of a night, also those that the simulated telescope is through with in a second.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, misfits, offRed, pixels, screen, test } from "./screen";
+import { expect, misfits, offRed, pixels, screen, sheet, test } from "./screen";
 
 const nights = JSON.parse(readFileSync(new URL("../src/test/nights.json", import.meta.url), "utf8"));
 
@@ -228,6 +228,57 @@ test("the first screen at its fullest fits, also on a phone held sideways", asyn
     await expect.poll(() => misfits(page), `${width} by ${height}`).toEqual([]);
   }
 });
+
+/**
+ * The page of the telescope's computer at its fullest: the program on it finds no finder camera and so answers nothing,
+ * photographs lie there, and a chat can be told where it is.
+ */
+const unanswered = () => {
+  const { session, status, imaging } = structuredClone(nights["focused"]);
+  session.node = { ...session.node, connected: false, address: "127.0.0.1:50051", token_set: true };
+  for (const { rows } of status.groups)
+    for (const row of rows) if (row.key === "scope_node") Object.assign(row, { state: "down", words: "Not connected" });
+  const [started_at, ended_at] = [session.time - 7200, session.time - 3600];
+  const run = { folder: "one", target: "M42", started_at, ended_at, stacked: 10, exposure_s: 250, keep_subs: true };
+  // Whatever is asked about the camera gets the same answer here, and so does the list of photographs.
+  return { session, status, imaging: { ...imaging, runs: [{ ...run, picture: "/api/imaging/runs/one/picture" }] } };
+};
+
+for (const [light, key, value] of [
+  ["red light", "finder.night", "true"],
+  ["daylight", "finder.light", "light"],
+] as const)
+  test(`the telescope's computer fits on a phone held sideways while it is silent, in ${light}`, async ({ page }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [key, value] as const);
+    await open(page, "focused", "#start", unanswered());
+    const urls = ["http://localhost:8080/mcp", "http://192.168.222.222:8080/mcp"];
+    await page.route("**/api/mcp", (route) => route.fulfill({ json: { enabled: true, local_only: false, urls } }));
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await sheet(page, "More")
+      .getByRole("button", { name: /^Telescope computer/ })
+      .tap();
+    const it = sheet(page, "Telescope computer");
+    await expect(it.getByText("can't find the finder camera")).toBeVisible();
+    await expect(it.getByText(urls[1]!)).toBeVisible();
+    // While it still rises it can't be seen yet, and nothing would be found wrong with it.
+    await it.evaluate((sheet) => Promise.all(sheet.getAnimations().map((rise) => rise.finished)));
+    for (const [width, height] of [
+      [998, 344],
+      [844, 390],
+      [740, 360],
+      [667, 375],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const here = `${width} by ${height}`;
+      await expect.poll(() => misfits(page), here).toEqual([]);
+      // Nothing was left out for that, and a finger still finds all of it.
+      for (const name of ["Photographs", "Its address or code has changed", "Done"]) {
+        const button = it.getByRole("button", { name, exact: true });
+        await expect(button, `${name}, ${here}`).toBeInViewport({ ratio: 1 });
+        expect((await button.boundingBox())!.height, `${name}, ${here}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
 
 test("a part whose words need two lines has a row as tall as they are", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("finder.night", "true"));
