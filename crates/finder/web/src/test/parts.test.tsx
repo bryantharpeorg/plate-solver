@@ -436,6 +436,45 @@ describe("the camera", () => {
     expect((button("Full size") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("uses all of it again while a list waits to try a refused photograph again", async () => {
+    const why = "the imaging camera has a region of interest set: clear it before an imaging run";
+    const item = { stacked_s: 0, stacked_subs: 0, runs: 0, failures: 0, done: false, short: false, until_set: true };
+    // A list of one is a photograph like any other on the page.
+    for (const names of [["M42"], ["M42", "M45"]])
+      for (const refused of [true, false]) {
+        const first = night("focused", (n) => settings(n, { roi: { x: 0, y: 0, width: 800, height: 600 } }));
+        const { time } = first.session;
+        const plan = {
+          state: "running",
+          by: "page",
+          items: names.map((name) => ({ target: name, name, ...item })),
+          current: null,
+          rest: { alt_deg: 16, az_deg: 0 },
+          rest_at_end: true,
+          next: refused ? { at: time + 60 } : null,
+          night: { end: time + 9 * 3600, sunrise: time + 10 * 3600 },
+          expected: [],
+          disk: { need_bytes: 9e9, free_bytes: 9e11 },
+          alerts: [],
+          message: refused
+            ? `The next imaging run was refused: ${why}; it is tried again every minute for up to five minutes.`
+            : "Imaging plan running.",
+          ended: null,
+        };
+        const at = await open(first, { answer: { "/api/imaging/plan": () => plan } });
+        if (refused) await waitFor(() => expect(document.body.textContent).toContain("Change that under Camera."));
+        await more(/^Camera/);
+        await waitFor(() => expect((button("Use all of it") as HTMLButtonElement).disabled).toBe(!refused));
+        if (refused) {
+          await tap("Use all of it");
+          await tap("Use all of it");
+          expect(told(at)).toEqual(['PUT /api/imaging/settings {"roi":null}']);
+        }
+        cleanup();
+        history.replaceState(null, "", "/");
+      }
+  });
+
   it("is focused from the start again after a change in the light's way", async () => {
     const at = await open(night("focused"));
     await more(/^Camera/, /^I changed the optics/);

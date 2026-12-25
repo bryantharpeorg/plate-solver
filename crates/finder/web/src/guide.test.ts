@@ -1267,6 +1267,21 @@ describe("a night plan", () => {
     expect(shootView(between("running", alerts(900))).title).toBe("Going on to the next target");
   });
 
+  it("says that it tries again while the console would not begin the next one", () => {
+    const why = "the scope node is not connected; it is tried again every minute for up to five minutes.";
+    const refused = { message: `The next imaging run was refused: ${why}`, next: { at: 1_000_000 } };
+    const line = `Check the camera's power and cable. It tries again at ${clock(1_000_000)}.`;
+    const said = (state: PlanView["state"], more: Partial<PlanView> = {}) => {
+      const { title, line, tone, more: acts } = shootView(between(state, { ...refused, ...more }));
+      return [title, line, tone, acts.map((a) => a.label).join(", ")];
+    };
+    expect(said("running")).toEqual(["Can't go on yet", line, "warn", "End the night, Change"]);
+    expect(said("paused")).toEqual(["Can't go on yet", line, "warn", "End the night, Focus, Change"]);
+    const { items } = between("running").plan!;
+    const none = { items: items.map((item) => ({ ...item, runs: 0 })) };
+    expect(said("running", none)[0]).toBe("Can't start yet");
+  });
+
   it("says it is putting the telescope away only while it does", () => {
     const go = (f: Facts) => (f.session!.goto = structuredClone(nights.going.session.goto) as never);
     expect(shootView(between("resting", {}, go))).toMatchObject({

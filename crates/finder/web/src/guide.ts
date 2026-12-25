@@ -17,7 +17,7 @@ import {
   type StackView,
   type StatusView,
 } from "./api";
-import { whileAlone } from "./alone";
+import { inTheWay, triesAgain, whileAlone } from "./alone";
 import { whilePlain, type Grown } from "./bare";
 import { doneView, type Whose, type Witness } from "./done";
 import { soFar, type Recent } from "./during";
@@ -1791,6 +1791,16 @@ function betweenView(f: Facts, plan: PlanView): View {
   const first = plan.expected[0]?.item;
   const next = first != null && plan.items[first] != null ? nameOf(plan, first) : null;
   const at = plan.next != null ? clock(plan.next.at) : null;
+  const again = at != null && `It tries again at ${at}.`;
+  // The camera is not in use in a pause, and a focuser that has slipped is one of the reasons for it.
+  const paused: Act[] = [more[0]!, { deed: "focus.start", label: "Focus" }, CHANGE];
+  if (triesAgain(plan))
+    return {
+      title: `Can't ${unbegun(plan) ? "start" : "go on"} yet`,
+      line: join(inTheWay(plan.message), again),
+      tone: "warn",
+      more: plan.state === "paused" ? paused : more,
+    };
   switch (plan.state) {
     case "resting":
       // Ended by someone at the telescope it goes nowhere: it only closes its books.
@@ -1810,11 +1820,10 @@ function betweenView(f: Facts, plan: PlanView): View {
           fellSilent(f, "finder_camera")
             ? "It needs the finder camera's pictures."
             : (LOOK_AT[f.imaging?.run?.ended?.reason ?? ""] ?? "Check for cloud or dew."),
-          at != null ? `It tries again at ${at}.` : undefined,
+          again,
         ),
         tone: "warn",
-        // The camera is not in use meanwhile, and a focuser that has slipped is one of the reasons.
-        more: [more[0]!, { deed: "focus.start", label: "Focus" }, CHANGE],
+        more: paused,
       };
     case "waiting":
       return {

@@ -1,7 +1,7 @@
-//! A console restart in the middle of a list keeps how its photos are taken
-//! (077 FR-034 and FR-035, amended 2026-12-24). Oracles: settings written out
-//! here, the plan's file, the scripted parts' recorded calls and the changes
-//! a scope node's camera is asked for. Console time follows paused tokio time;
+//! A console restart in the middle of a list, and each of its runs, keeps how
+//! its photos are taken (077 FR-034 and FR-035, amended 2026-12-24). Oracles:
+//! settings written out here, the plan's file, the scripted parts' recorded
+//! calls and the changes a scope node's camera is asked for. Console time follows paused tokio time;
 //! a poll allows 2 s, a try to put the settings back comes every 5 s.
 
 use std::{
@@ -160,7 +160,11 @@ async fn the_file_holds_what_was_set_between_runs_and_nothing_a_run_sets() {
     rig.until(T + 800.0).await;
     assert_eq!(rig.view()["current"]["run"], "run-2");
     assert_eq!(read(&file)["camera_settings"], asked());
-    assert!(rig.calls("restore_camera_settings").is_empty());
+    // And the next photograph began with them.
+    let back = rig.calls("restore_camera_settings");
+    assert_eq!(back.len(), 1, "{back:?}");
+    assert_eq!(back[0].1, format!("restore_camera_settings {}", asked()));
+    assert!(back[0].0 <= rig.calls("start ")[1].0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -356,8 +360,11 @@ async fn an_ending_under_way_and_a_file_without_them_ask_nothing_of_the_camera()
 /// The scope node's stand-in camera, and every change it is asked for.
 #[derive(Clone)]
 struct Camera {
-    inner: Arc<SyntheticImagingCamera>,
+    inner: Arc<Mutex<Arc<SyntheticImagingCamera>>>,
+    clock: Arc<NodeTime>,
     asked: Arc<Mutex<Vec<ImagingSettings>>>,
+    /// It has no power, and answers nothing.
+    away: Arc<AtomicBool>,
     /// Its cooler cannot be switched on.
     no_cooler: Arc<AtomicBool>,
 }
@@ -366,14 +373,27 @@ impl Camera {
     fn asked(&self) -> Vec<ImagingSettings> {
         std::mem::take(&mut self.asked.lock().unwrap())
     }
+
+    fn inner(&self) -> Result<Arc<SyntheticImagingCamera>, ImagingError> {
+        if self.away.load(Ordering::SeqCst) {
+            return Err(ImagingError::Failed("the camera is away".into()));
+        }
+        Ok(self.inner.lock().unwrap().clone())
+    }
+
+    /// With its power back it knows nothing of how it was set.
+    fn comes_back_anew(&self) {
+        *self.inner.lock().unwrap() = Arc::new(SyntheticImagingCamera::new(self.clock.clone()));
+        self.away.store(false, Ordering::SeqCst);
+    }
 }
 
 impl ImagingCamera for Camera {
     fn describe(&self) -> ImagingFuture<'_, ImagingInfo> {
-        self.inner.describe()
+        Box::pin(async { self.inner()?.describe().await })
     }
     fn status(&self) -> ImagingFuture<'_, ImagingStatus> {
-        self.inner.status()
+        Box::pin(async { self.inner()?.status().await })
     }
     fn apply<'a>(&'a self, edit: &'a ImagingSettings) -> ImagingFuture<'a, ImagingSettings> {
         if *edit != ImagingSettings::default() {
@@ -382,13 +402,13 @@ impl ImagingCamera for Camera {
         if edit.cooler_on == Some(true) && self.no_cooler.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ImagingError::Failed("no power for the cooler".into())) });
         }
-        self.inner.apply(edit)
+        Box::pin(async { self.inner()?.apply(edit).await })
     }
     fn expose<'a>(&'a self, exposure: &'a Exposure) -> ImagingFuture<'a, ImagingFrame> {
-        self.inner.expose(exposure)
+        Box::pin(async { self.inner()?.expose(exposure).await })
     }
     fn abort(&self) -> ImagingFuture<'_, ()> {
-        self.inner.abort()
+        Box::pin(async { self.inner()?.abort().await })
     }
 }
 
@@ -413,8 +433,12 @@ fn console_state(folder: &Path, camera: Option<Camera>) -> (AppState, Camera) {
     sim.push_to(50.0, 120.0);
     let clock = Arc::new(NodeTime(sim.clock().clone()));
     let camera = camera.unwrap_or_else(|| Camera {
-        inner: Arc::new(SyntheticImagingCamera::new(clock.clone())),
+        inner: Arc::new(Mutex::new(Arc::new(SyntheticImagingCamera::new(
+            clock.clone(),
+        )))),
+        clock: clock.clone(),
         asked: Arc::default(),
+        away: Arc::default(),
         no_cooler: Arc::default(),
     });
     let node = NodeService::new(
@@ -569,6 +593,80 @@ async fn nothing_is_read_while_something_holds_the_camera() {
     assert_eq!(exposure(), None);
     drop(lease);
     assert_eq!(exposure(), Some(json!(500.0)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_run_left_otherwise_goes_back_and_what_somebody_set_since_stays() {
+    // Without the link, the focus check of a run cannot give its region back.
+    for own in [false, true] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (state, camera) = console_state(&scratch.0, None);
+        let app = finder::router(state.clone());
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        // Asked for before the list kept it, this is no later word.
+        let edit = json!({"exposure_ms":10_000,"gain":200,"roi":null,"cooler_on":true});
+        ask(&app, "PUT", "/api/imaging/settings", edit).await;
+        let mut expected = settled(&app).await;
+        let steps = plan::console::steps(&state);
+        let kept = steps.camera_settings().unwrap();
+        assert_eq!(kept, expected);
+
+        let lease = state.imaging().unwrap().lease("the focus aid").unwrap();
+        let checking = json!({"exposure_ms":1_000,"roi":{"x":8,"y":4,"width":16,"height":12}});
+        let checking = serde_json::from_value(checking).unwrap();
+        lease.set(checking).await.unwrap();
+        drop(lease);
+        assert_ne!(settled(&app).await, expected);
+        if own {
+            let edit = json!({"exposure_ms":20_000,"gain":90});
+            ask(&app, "PUT", "/api/imaging/settings", edit).await;
+            expected["exposure_ms"] = json!(20_000.0);
+            expected["gain"] = json!(90.0);
+        }
+        camera.asked();
+        assert_eq!(steps.restore_camera_settings(kept).await, Ok(()));
+        assert_eq!(settled(&app).await, expected);
+        // Only the region is asked of the camera, which still has the rest.
+        let asked = camera.asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(asked[0].roi.is_some() && asked[0].gain.is_none() && asked[0].cooler_on.is_none());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_camera_that_comes_back_anew_between_two_photographs_is_set_as_it_was() {
+    // M13 has yet to rise. M42 is up, and its start is refused: no mount is aligned.
+    for (target, says) in [("M13", "Waiting for"), ("M42", "it is tried again")] {
+        let scratch = Scratch::new("imaging-plan-camera");
+        let (app, camera) = console(&scratch.0, None).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let edit = json!({"exposure_ms":10_000,"gain":200,"offset":30,"cooler_on":true,
+            "set_temp_c":-10});
+        ask(&app, "PUT", "/api/imaging/settings", edit).await;
+        let items = json!({"items":[{"target":target,"duration_s":3600}]});
+        ask(&app, "PUT", "/api/imaging/plan", items).await;
+        ask(&app, "POST", "/api/imaging/plan/start", json!({})).await;
+        let mut expected = settled(&app).await;
+        assert_eq!(expected["gain"], 200.0);
+        let plan = ask(&app, "GET", "/api/imaging/plan", Value::Null).await;
+        let message = plan["message"].as_str().unwrap();
+        assert!(message.contains(says), "{message}");
+
+        camera.away.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        let view = ask(&app, "GET", "/api/imaging", Value::Null).await;
+        assert!(view["settings"].is_null(), "{view}");
+        camera.comes_back_anew();
+        assert_eq!(settled(&app).await, expected, "{target}");
+        let file = read(&scratch.0.join("imaging-plan.json"));
+        assert_eq!(file["camera_settings"], expected);
+
+        // From then on somebody's own change counts again.
+        let own = json!({"gain":90});
+        ask(&app, "PUT", "/api/imaging/settings", own).await;
+        expected["gain"] = json!(90.0);
+        assert_eq!(settled(&app).await, expected);
+    }
 }
 
 #[tokio::test(start_paused = true)]

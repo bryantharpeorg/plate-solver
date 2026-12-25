@@ -92,3 +92,26 @@ async fn stop_aborts_a_long_exposure_before_it_finishes() {
     assert_eq!(view["align"]["frames"], 0);
     assert_eq!(view["frame"]["state"], "aborted");
 }
+
+/// The exposure and the node copy are the console's own settings: they come back
+/// although the link is gone when the alignment ends.
+#[tokio::test(start_paused = true)]
+async fn its_own_settings_come_back_although_the_link_is_gone_at_the_end() {
+    let rig = rig((700.0, 420.0), Setup::default());
+    ready(&rig.app).await;
+    let edit = json!({"exposure_ms": 2000, "save_at_node": true});
+    let (status, _) = call(&rig.app, "PUT", "/api/imaging/settings", edit).await;
+    assert_eq!(status, StatusCode::OK);
+    start(&rig.app, json!({"exposure_ms": 8000})).await;
+    wait_until(&rig.app, |v| v["frame"]["state"] == "exposing").await;
+    rig.sim.set_unresponsive(true);
+    wait_until(&rig.app, |v| v["state"] != "ready").await;
+    // It would go on by itself with the link: the observer ends it now.
+    let (_, view) = call(&rig.app, "DELETE", "/api/imaging/align", json!(null)).await;
+    assert_eq!(view["align"]["state"], "ended", "{view}");
+    assert_ne!(view["state"], "ready", "{view}");
+    rig.sim.set_unresponsive(false);
+    let view = wait_until(&rig.app, |v| v["state"] == "ready").await;
+    assert_eq!(view["settings"]["exposure_ms"], 2000.0, "{view}");
+    assert_eq!(view["settings"]["save_at_node"], true, "{view}");
+}

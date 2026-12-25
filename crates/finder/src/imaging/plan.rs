@@ -32,8 +32,12 @@ use crate::{session::Clock, targets};
 
 /// How often the plan reads its run and asks the rule.
 pub const POLL: Duration = Duration::from_secs(1);
-/// How often the camera's settings are tried again after a console restart.
+/// How often the camera's settings are tried again, once they have to be put back.
 const PUT_BACK_RETRY_S: f64 = 5.0;
+/// How often a refused start is tried again, and for how long from the first refusal.
+const REFUSED_RETRY_S: f64 = 60.0;
+const REFUSED_TOTAL_S: f64 = 300.0;
+const RUNNING_MESSAGE: &str = "Imaging plan running.";
 const STOP_MESSAGE: &str =
     "Stop: the imaging plan ended and moved nothing. Cap the tube before sunrise.";
 const DONE_MESSAGE: &str =
@@ -216,11 +220,13 @@ pub trait PlanSteps: Send + Sync {
     /// Give the parts back the cable wind that `wind` kept before a console restart.
     fn restore_wind(&self, _wind: Value) {}
     /// The imaging camera's settings in force, kept without interpreting them, or
-    /// `None` while the camera is not ready or something holds it.
+    /// `None` while the camera is not ready or something holds it. What somebody
+    /// sets from then on is theirs, and `restore_camera_settings` leaves it.
     fn camera_settings(&self) -> Option<Value> {
         None
     }
-    /// Set the imaging camera as `camera_settings` kept it before a console restart.
+    /// Set the imaging camera as `camera_settings` kept it before a console restart
+    /// or a run.
     fn restore_camera_settings(&self, _settings: Value) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
@@ -372,7 +378,8 @@ pub struct RestView {
 /// When the plan's next imaging run is due.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NextView {
-    /// Console time at which the next run is due, as the plan waits for a target to rise.
+    /// Console time at which the next run is due, as the plan waits for a target to
+    /// rise or tries a refused start again.
     pub at: f64,
 }
 
@@ -470,7 +477,8 @@ pub struct PlanView {
     pub current: Option<CurrentView>,
     /// Where the plan leaves the telescope at its end.
     pub rest: RestView,
-    /// When the next run is due, while the plan waits for a target to rise.
+    /// When the next run is due, while the plan waits for a target to rise or tries
+    /// a refused start again.
     pub next: Option<NextView>,
     /// The night the plan works within, when there is one.
     pub night: Option<NightView>,
@@ -623,13 +631,15 @@ struct State {
     ending: Option<store::Ending>,
     /// Recovery timing is local to this process; each restart waits anew.
     resume_at: Option<f64>,
+    /// While starts are refused: until when they are tried again, and the next try.
     refusal_until: Option<f64>,
     retry_at: Option<f64>,
     /// The camera's settings as they were when no run was current: a run
     /// changes the exposure for a while.
     camera: Option<Value>,
-    /// After a console restart, when `camera` is next tried on the camera;
-    /// `None` once it is set, or with nothing to put back.
+    /// After a console restart, after a run and once the camera was away, when
+    /// `camera` is next tried on the camera; `None` once it is set, or with nothing
+    /// to put back.
     put_back_at: Option<f64>,
     rest_at_end: bool,
     stop_marked: bool,
@@ -738,8 +748,36 @@ impl State {
         rule::next(&items, now, self.night.unwrap().end)
     }
 
+    /// Try a refused start again in a minute, until five minutes after the first
+    /// refusal; false once they are over.
+    fn try_again(&mut self, words: &str, now: f64) -> bool {
+        let until = *self.refusal_until.get_or_insert(now + REFUSED_TOTAL_S);
+        if now >= until {
+            return false;
+        }
+        let at = now + REFUSED_RETRY_S;
+        self.retry_at = Some(at);
+        self.next = Some(NextView { at });
+        self.message = format!(
+            "The next imaging run was refused: {words}; it is tried again every minute for up to five minutes."
+        );
+        true
+    }
+
+    /// No start is refused any more: the message goes back to what the plan does.
+    fn going_on(&mut self) {
+        self.refusal_until = None;
+        self.next = None;
+        self.message = if self.state == "paused" {
+            PAUSED_MESSAGE.into()
+        } else {
+            RUNNING_MESSAGE.into()
+        };
+    }
+
     fn waiting(&mut self, at: f64) {
         self.state = "waiting";
+        self.refusal_until = None;
         self.next = Some(NextView { at });
         self.message = "Waiting for an imaging target to rise.".into();
     }
@@ -792,6 +830,9 @@ impl State {
         }
         self.focus = None;
         self.track_wait = None;
+        // With the link gone in the middle, the run could not leave the camera as
+        // it found it.
+        self.put_back_at = self.camera.is_some().then_some(end.at);
         Finished {
             observer,
             failed,
@@ -909,13 +950,20 @@ impl Plan {
                         if state.state != "resting" {
                             let at = now + 60.0;
                             state.resume_at = Some(at);
-                            state.refusal_until = Some(at + 300.0);
+                            if state.state != "waiting" {
+                                // A start refused before the restart waits no longer.
+                                state.going_on();
+                            }
                             state.put_back_at = state.camera.is_some().then_some(now);
                             if let Some(p) = state.paused_at {
                                 let passed = (((at - p) / PAUSE_STEP_S).ceil() as i64 - 1)
                                     .clamp(0, i64::from(PAUSE_RETRIES))
                                     as u32;
                                 state.retry = state.retry.max(passed);
+                                if state.state == "paused" && state.retry < PAUSE_RETRIES {
+                                    let at = p + PAUSE_STEP_S * f64::from(state.retry + 1);
+                                    state.next = Some(NextView { at });
+                                }
                             }
                         }
                     }
@@ -1098,7 +1146,7 @@ impl Plan {
             item.progress.spans = self.steps.spans(&item.request.target, now, night.end);
         }
         state.state = "running";
-        state.message = "Imaging plan running.".into();
+        state.message = RUNNING_MESSAGE.into();
         if let rule::Next::Wait(at) = state.next(now) {
             state.waiting(at);
         }
@@ -1469,7 +1517,8 @@ impl PlanTask {
         None
     }
 
-    /// With no run current, keep the camera's settings in force; after a restart
+    /// With no run current, keep the camera's settings in force. After a restart, a
+    /// run or a while without the camera, which may come back at settings of its own,
     /// put the kept ones back first, while the plan has a run to go on with.
     async fn see_to_camera(&self) {
         let now = self.clock.now();
@@ -1480,8 +1529,9 @@ impl PlanTask {
                 return;
             }
             let Some(at) = state.put_back_at else {
-                if let Some(settings) = self.steps.camera_settings() {
-                    state.camera = Some(settings);
+                match self.steps.camera_settings() {
+                    Some(settings) => state.camera = Some(settings),
+                    None => state.put_back_at = state.camera.is_some().then_some(now),
                 }
                 return;
             };
@@ -1493,7 +1543,7 @@ impl PlanTask {
         }
     }
 
-    /// Put the kept settings back if a restart left them to be put back.
+    /// Put the kept settings back if they have to be.
     async fn put_camera_back(&self) -> Result<(), String> {
         let kept = {
             let inner = self.inner.lock().unwrap();
@@ -1675,7 +1725,7 @@ impl PlanTask {
                     state.paused_at = None;
                     state.retry = 0;
                     state.next = None;
-                    state.message = "Imaging plan running.".into();
+                    state.message = RUNNING_MESSAGE.into();
                     return false;
                 }
                 let now = self.clock.now();
@@ -1776,18 +1826,18 @@ impl PlanTask {
     }
 
     /// Start the run the rule picked. Returns true when the plan has finished:
-    /// a Stop during the start ends it `stopped`, a refusal `refused`.
+    /// a Stop during the start ends it `stopped`, a refusal that lasts `refused`.
     async fn start_run(&self, start: rule::Start) -> bool {
         let (target, mosaic) = {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
-            state.turn += 1;
-            state.items[start.item].progress.last_start = Some(state.turn);
             if state.state != "paused" {
                 state.state = "running";
-                state.message = "Imaging plan running.".into();
             }
-            state.next = None;
+            // What was refused stays said until a try succeeds.
+            if state.refusal_until.is_none() {
+                state.going_on();
+            }
             state.focus = None;
             state.track_wait = None;
             let item = &state.items[start.item].request;
@@ -1814,15 +1864,23 @@ impl PlanTask {
         };
         match started {
             Ok(run) => {
-                self.inner.lock().unwrap().as_mut().unwrap().current = Some(CurrentView {
-                    item: start.item,
-                    target,
-                    run,
-                    stacking_since: None,
-                    started_at: now,
-                    track_failed: false,
-                });
-                self.checkpoint();
+                {
+                    let mut inner = self.inner.lock().unwrap();
+                    let state = inner.as_mut().unwrap();
+                    state.going_on();
+                    // A refused start was no turn of its target's.
+                    state.turn += 1;
+                    state.items[start.item].progress.last_start = Some(state.turn);
+                    state.current = Some(CurrentView {
+                        item: start.item,
+                        target,
+                        run,
+                        stacking_since: None,
+                        started_at: now,
+                        track_failed: false,
+                    });
+                    self.save(state);
+                }
                 // A start can read its own Stop generation after the console's
                 // Stop. Halt that newly started run and Track even though the
                 // mark is already set.
@@ -1835,10 +1893,7 @@ impl PlanTask {
                 {
                     let mut inner = self.inner.lock().unwrap();
                     let state = inner.as_mut().unwrap();
-                    let now = self.clock.now();
-                    if state.refusal_until.is_some_and(|until| now < until) {
-                        state.retry_at = Some(now + 60.0);
-                        state.next = Some(NextView { at: now + 60.0 });
+                    if state.try_again(&words, self.clock.now()) {
                         self.save(state);
                         return false;
                     }
@@ -1926,12 +1981,16 @@ impl PlanTask {
                 }
             }
             if !self.has_current() {
-                if self.paused() && !retrying {
+                let next = self.inner.lock().unwrap().as_ref().unwrap().next(now);
+                if self.paused() && !(retrying && matches!(next, rule::Next::Start(_))) {
+                    if retrying {
+                        // Nothing is left to try before the pause's next mark.
+                        self.inner.lock().unwrap().as_mut().unwrap().going_on();
+                    }
                     if self.paused_tick(now).await {
                         return;
                     }
                 } else {
-                    let next = self.inner.lock().unwrap().as_ref().unwrap().next(now);
                     match next {
                         rule::Next::Start(start) => {
                             if self.start_run(start).await {

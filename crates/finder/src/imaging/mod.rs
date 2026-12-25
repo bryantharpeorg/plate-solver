@@ -335,7 +335,8 @@ struct Held {
     exposure_ms: f64,
     forward_kib_per_s: Option<u32>,
     save_at_node: bool,
-    /// What `Imaging::set` was asked for since the console started, the latest of each.
+    /// What `Imaging::set` was asked for since the console started, or since an
+    /// imaging plan kept the settings; the latest of each.
     asked: SettingsEdit,
     /// The latest imaging frame, and the last one that ended (031 US2).
     frame: Option<FrameView>,
@@ -722,8 +723,20 @@ impl Imaging {
         Ok(view)
     }
 
-    /// `kept` from before a console restart, but as in `now` wherever somebody has
-    /// set the camera since: the later word counts.
+    /// The settings in force, for an imaging plan to put back later: none while
+    /// something holds the camera, which may have set it otherwise for a while.
+    fn settings_to_keep(&self) -> Option<SettingsView> {
+        let mut held = self.state.lock().expect("imaging state");
+        if held.state != "ready" || held.lease.is_some() {
+            return None;
+        }
+        held.asked = SettingsEdit::default();
+        held.settings.clone()
+    }
+
+    /// `kept` from before a console restart, a run or a while without the camera,
+    /// but as in `now` wherever somebody has set the camera since: the later word
+    /// counts.
     fn with_asked(&self, kept: SettingsView, now: &SettingsView) -> SettingsView {
         let held = self.state.lock().expect("imaging state");
         let asked = &held.asked;
@@ -1150,6 +1163,33 @@ impl Lease {
         match self.imaging.upgrade() {
             Some(imaging) => imaging.set_as(Some(self.grant), edit).await,
             None => Err(gone()),
+        }
+    }
+
+    /// Put back the settings of `edit` that are the console's own: the exposure and
+    /// the node's copy. They ask nothing of the camera, so unlike `set` this is never
+    /// refused while the camera or the link is away, and what a procedure changed for
+    /// a while does not stay for the rest of the night.
+    pub(crate) fn put_back_own(&self, edit: &SettingsEdit) {
+        let Some(imaging) = self.imaging.upgrade() else {
+            return;
+        };
+        let mut guard = imaging.state.lock().expect("imaging state");
+        let held: &mut Held = &mut guard;
+        if held.lease.is_none_or(|(grant, _)| grant != self.grant) {
+            return;
+        }
+        if let Some(exposure_ms) = edit.exposure_ms {
+            held.exposure_ms = exposure_ms;
+            if let Some(settings) = &mut held.settings {
+                settings.exposure_ms = exposure_ms;
+            }
+        }
+        if let Some(save_at_node) = edit.save_at_node {
+            held.save_at_node = save_at_node;
+            if let Some(settings) = &mut held.settings {
+                settings.save_at_node = save_at_node;
+            }
         }
     }
 

@@ -1855,6 +1855,8 @@ async fn put_back(
             || refusal.status != StatusCode::BAD_GATEWAY
             || first.elapsed() + RESTORE_PAUSE > RESTORE_WAIT
         {
+            // The exposure and the node copy are not the camera's to refuse.
+            lease.put_back_own(&remembered.edit());
             return Some(refusal.message);
         }
         tokio::time::sleep(RESTORE_PAUSE).await;

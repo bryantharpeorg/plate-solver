@@ -712,6 +712,8 @@ page steady to read at the focuser.
   remembering SHALL take a region in force that an earlier put-back left (FR-003) as the
   whole sensor. `RESTORE_PAUSE` and `RESTORE_WAIT` SHALL be public constants of
   `crates/finder/src/imaging/focus/run.rs` (owner decision 1 (a), owner approval 2).
+  Amended 2026-12-24 (owner): after the last refusal the exposure and the node copy,
+  which are the console's own settings, SHALL be put back all the same.
 - **FR-003**: 041 FR-021 says that holding the lease the console's camera part "SHALL
   refuse … with `the imaging camera has a region of interest set: clear it before an
   imaging run` while the settings hold one (owner decision 24)". This spec keeps the

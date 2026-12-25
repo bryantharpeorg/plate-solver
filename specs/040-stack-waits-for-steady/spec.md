@@ -993,7 +993,9 @@ theirs (031 spec.md US8), and reached through the MCP door as they reach it.
   count a sub it is told to drop under `not_steady`, a twelfth count of `dropped`; and
   SHALL call `accepted` for every sub it stacks (owner approval 6).
   `crates/finder/src/imaging/stack/service.rs` SHALL hold none of the thirteen names
-  036's FR-005 lists.
+  036's FR-005 lists. Amended 2026-12-24 (owner): putting the observer's exposure back
+  SHALL NOT need the camera, so that it comes back also while the camera or the link is
+  away (US7-S10 then reads 60000.0).
 - **FR-024**: Giving the console its imaging solver SHALL give its steering the
   session's running tracker as its source, in the binary and under `--simulate` alike.
 - **FR-025**: `crates/finder/README.md` SHALL gain a section on tracking from the subs:

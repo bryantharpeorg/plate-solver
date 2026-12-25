@@ -2283,7 +2283,10 @@ development,
   lease (`Lease::set`, `Lease::take`), and, however it ends, put the exposure in force
   before the request back through it, a refusal there being ignored, then drop the
   lease, and only then write its final state. It SHALL add no lock of its own over the
-  camera (US6-S1, US6-S6, US6-S9; owner decision 23). US6 implements it.
+  camera (US6-S1, US6-S6, US6-S9; owner decision 23). US6 implements it. Amended
+  2026-12-24 (owner): the exposure is the console's own setting, and putting it back
+  SHALL NOT need the camera, so that it is never refused while the camera or the link is
+  away.
 - **FR-043**: A set of darks asked for with `"anyway":true` SHALL be taken and averaged
   whatever FR-025's three tests would say. A master's entry SHALL say `checked` false,
   and its file `DARKTEST` F, when its darks were taken so, and `checked` true and

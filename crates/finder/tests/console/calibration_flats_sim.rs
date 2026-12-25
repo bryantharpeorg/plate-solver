@@ -404,3 +404,37 @@ async fn console_masters_make_the_simulated_sky_background_level() {
     assert_eq!(calibration["match"]["bad_pixels"], 3);
     assert_eq!(calibration["match"]["missing"], json!([]));
 }
+
+/// The search tries other exposures. The one it began with is the console's own
+/// setting and comes back although the link is gone when the set ends.
+#[tokio::test(start_paused = true)]
+async fn the_exposure_comes_back_although_the_link_is_gone_at_the_end() {
+    let scratch = Scratch::new("flats-sim-link");
+    let sim = patterned_sim();
+    let rig = console_rig(&sim, &scratch.0.join("imaging"));
+    ready(&rig.app).await;
+    edit(&rig.app, json!({"exposure_ms":2_000})).await;
+    post(&rig.app, FLATS, json!({"count":20,"label":"dob"})).await;
+    wait_until(&rig.app, "/api/imaging", |v| {
+        v["settings"]["exposure_ms"] != 2_000.0 && v["frame"]["state"] == "exposing"
+    })
+    .await;
+    sim.set_unresponsive(true);
+    wait_until(&rig.app, "/api/imaging", |v| v["state"] != "ready").await;
+    let view = wait_until(&rig.app, CAL, |v| v["set"]["id"].is_string()).await;
+    let id = view["set"]["id"].as_str().unwrap();
+    request(
+        &rig.app,
+        "DELETE",
+        &format!("{CAL}/{id}"),
+        Value::Null,
+        None,
+    )
+    .await;
+    set_ended(&rig.app, "stopped").await;
+    let view = wait_until(&rig.app, "/api/imaging", |_| true).await;
+    assert_ne!(view["state"], "ready", "{view}");
+    sim.set_unresponsive(false);
+    let view = wait_until(&rig.app, "/api/imaging", |v| v["state"] == "ready").await;
+    assert_eq!(view["settings"]["exposure_ms"], 2_000.0);
+}

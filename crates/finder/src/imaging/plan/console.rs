@@ -40,8 +40,8 @@ pub fn camera_hold(plan: Weak<Plan>, runner: Weak<run::Runner>) -> PlanHold {
 }
 
 /// The change that takes a camera from the settings in force to the kept ones.
-/// The camera is sent only what differs: after a restart of the console alone it
-/// still has all of it, and is not asked for anything.
+/// The camera is sent only what differs: after a run, or a restart of the console
+/// alone, it still has all of it, and is not asked for anything.
 fn back_to(kept: SettingsView, camera: &CameraView, now: &SettingsView) -> SettingsEdit {
     let whole = RoiView {
         x: 0,
@@ -316,12 +316,7 @@ impl PlanSteps for ConsoleSteps {
     }
 
     fn camera_settings(&self) -> Option<Value> {
-        let imaging = self.state.imaging()?;
-        // Whatever holds the camera may have set it otherwise for a while.
-        if imaging.holder().is_some() {
-            return None;
-        }
-        serde_json::to_value(imaging.view().settings?).ok()
+        serde_json::to_value(self.state.imaging()?.settings_to_keep()?).ok()
     }
 
     fn restore_camera_settings(&self, settings: Value) -> StepFuture<'_, Result<(), String>> {

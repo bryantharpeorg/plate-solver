@@ -1073,4 +1073,6 @@ async fn the_aid_ends() {
             .is_some_and(|words| !words.is_empty()),
         "{aid}"
     );
+    // The exposure is the console's own, and comes back without the camera.
+    assert_eq!(view["settings"]["exposure_ms"], json!(2000.0), "{view}");
 }
