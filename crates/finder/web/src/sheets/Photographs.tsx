@@ -1,18 +1,33 @@
 // Every photograph that lies on the telescope's computer, night by night, the newest first. A tap brings one up close.
-import { useEffect, useRef } from "react";
+// While nobody can ask that computer, those of them that this phone has a copy of.
+import { useEffect, useRef, useState } from "react";
 import { useNight } from "../console";
 import { lookCloser } from "../parts/Closer";
 import { little, nameOf, useRuns, type Finished } from "../parts/runs";
+import { shotOf, useShots } from "../parts/shots";
 import { clock, count, sameNight, span, theNight } from "../words";
 import { Done } from "./Veil";
 
 /** The one that was brought up close last: the list is there again where it was left. */
 let left: string | null = null;
 
+/** Its picture as the telescope's computer hands it out, small. Where it doesn't, this phone's own copy, if it has one. */
+function Small({ it }: { it: Finished }) {
+  const [own, setOwn] = useState<string | null>();
+  useEffect(() => () => void (own != null && URL.revokeObjectURL(own)), [own]);
+  if (own === null) return null;
+  const instead = async () => {
+    const shot = own == null ? await shotOf(it.run) : null;
+    setOwn(shot && URL.createObjectURL(new Blob([shot.jpeg], { type: "image/jpeg" })));
+  };
+  return <img src={own ?? little(it)} alt="" loading="lazy" onError={() => void instead()} />;
+}
+
 export function Photographs() {
   const n = useNight();
+  const [all, here] = [useRuns(), useShots()];
   const nights: Finished[][] = [];
-  for (const it of useRuns()) {
+  for (const it of n.online ? all : all.filter(({ run }) => here.has(run))) {
     const last = nights.at(-1);
     if (last != null && sameNight(last[0]!.began, it.began)) last.push(it);
     else nights.push([it]);
@@ -42,7 +57,7 @@ export function Photographs() {
                 }}
               >
                 <span className="thumb">
-                  <img src={little(it)} alt="" loading="lazy" />
+                  <Small it={it} />
                 </span>
                 <b>{nameOf(n, it)}</b>
                 <i>{clock(it.began)}</i>

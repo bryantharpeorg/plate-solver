@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, getFinishedRuns, type FinishedRun } from "../api";
 import type { Night } from "../console";
-import { framed, itself, SPOT } from "../framing";
+import { framed, SPOT } from "../framing";
 import { placeWas } from "../mosaic";
 import { isMoon, plainly } from "../position";
 import { SIGHTS } from "../sky/sights";
@@ -68,15 +68,16 @@ export function named(id: string): string {
 
 /**
  * One panel of a mosaic, by its name, or null. Once the list it was on is gone, only its neighbours tell: photographs of
- * the same target and the same night, each a little beside the others.
+ * the same night, each a little beside the same target.
  */
 export function panelName({ plan }: Pick<Night, "plan">, { run, name, began }: Finished): string | null {
   const item = plan?.items.find((i) => i.saved_runs?.includes(run));
   const of = item?.panel && plan?.mosaics?.[item.panel.mosaic]?.name;
   if (of != null) return `${plainly(of)}, ${placeWas(plan!, item!)}`;
-  const its = itself(name);
-  const beside = list.some((it) => itself(it.name) === its && it.name !== name && sameNight(it.began, began));
-  return beside ? `One panel of ${plainly(its)}` : null;
+  const its = framed(name)?.of;
+  if (its == null) return null;
+  const beside = (it: Finished) => framed(it.name)?.of === its && it.name !== name && sameNight(it.began, began);
+  return list.some(beside) ? `One panel of ${plainly(its)}` : null;
 }
 
 export const nameOf = (n: Pick<Night, "plan" | "session">, it: Finished): string =>

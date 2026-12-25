@@ -260,9 +260,11 @@ its row on tonight's list, from its panel on a mosaic's map, and under its targe
 **Photographs** lists them all by night, the newest first: tap the dots, then **Telescope
 computer**.
 
-The photographs lie on the telescope's computer. For when that is switched off, each phone keeps
-copies: of each target the one with the most light, and all of the last day. It fetches what it
-hasn't seen while the page is open and the telescope is at rest.
+The photographs lie on the telescope's computer. Each phone keeps copies: of each target the one
+with the most light, and all of the last day. It fetches what it hasn't seen while the page is open
+and the telescope isn't moving. Leave the page open when you switch that computer off, and the
+copies are behind the dots, under **Photographs**. The page itself comes from that computer, so it
+can't be opened anew until the computer is on again.
 
 ## What the chat does instead
 

@@ -236,29 +236,42 @@ describe("a mosaic's panels", () => {
     expect(printOf("M42")).toBeNull();
   });
 
-  it("are known by their neighbours once their list is gone", async () => {
-    const { shots, printOf } = await open(runs);
+  it("are known by their neighbours once their list is gone, and the target itself is not one of them", async () => {
+    const beside = [
+      finished("2026-01-16T03-00-00Z-M42-9-5--W", "M42 9.5' W", 200, T - 4 * H),
+      finished("2026-01-16T04-00-00Z-M42-9-5--E", "M42 9.5' E", 200, T - 3 * H),
+    ];
+    const { shots, printOf } = await open([...beside, M42]);
     await more(/^Telescope computer/, "Photographs");
     expect(screen.getAllByText("One panel of M42")).toHaveLength(2);
+    expect(within(screen.getByRole("dialog")).getAllByText("Orion Nebula, M42")).toHaveLength(1);
     await tap("Done");
-    await waitFor(() => expect(shots.getShots().size).toBe(2), { timeout: 8000 });
-    expect(printOf("M42")).toBeNull();
+    await waitFor(() => expect(shots.getShots().size).toBe(3), { timeout: 8000 });
+    expect(printOf("M42")!.run).toBe(M42.run);
   });
 });
 
 describe("the copies on this phone", () => {
   it("are fetched one after another, and are what there is once the telescope's computer is off", async () => {
-    const { at, now, shots, printOf, refresh } = await open([M45, M42]);
+    const poor = { ...M42, run: "poor", stacked: 20, exposure_s: 300, picture: "/poor", started_at: T - 3 * DAY };
+    const { at, now, shots, printOf } = await open([M45, M42, { ...poor, ended_at: T - 3 * DAY + 300 }]);
     await waitFor(() => expect(shots.getShots().size).toBe(2), { timeout: 8000 });
     expect(now.asked).toEqual([M45.picture, M42.picture]);
     expect(printOf("M42")).toMatchObject({ url: "data:small", photos: 120, light: 1800, run: M42.run });
+    // While it answers, they are with the rest of what it has.
+    await tap(/^More(\.|$)/);
+    expect(screen.queryByRole("button", { name: "Photographs" })).toBeNull();
     at.down = true;
-    await act(async () => refresh());
-    const { lookCloser } = await import("../parts/Closer");
-    await act(async () => lookCloser("M42", M42.run));
+    await press(await screen.findByRole("button", { name: "Photographs" }, { timeout: 9000 }));
+    const rows = within(screen.getByRole("dialog", { name: "Photographs" })).getAllByRole("button", { name: /photos/ });
+    expect(rows.map((row) => row.querySelector("b")!.textContent)).toEqual(["Pleiades, M45", "Orion Nebula, M42"]);
+    // A small one that the browser has not kept either is made of the copy.
+    fireEvent.error(rows[1]!.querySelector("img")!);
+    await waitFor(() => expect(rows[1]!.querySelector("img")!.getAttribute("src")).toBe("blob:120"));
+    await press(rows[1]!);
     await waitFor(() => expect(picture()).toBe("blob:120"));
     expect(link("Save picture")).not.toBeNull();
-    await waitFor(() => expect(link("Save FITS")).toBeNull(), { timeout: 9000 });
+    expect(link("Save FITS")).toBeNull();
   });
 
   it("put your own picture on the page to choose on, on a second phone too", async () => {

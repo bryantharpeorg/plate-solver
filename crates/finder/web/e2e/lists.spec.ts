@@ -45,6 +45,13 @@ test("a list with a mosaic: both panels are photographed, and the telescope stay
   await expect(title(page)).toHaveText("The night is done", { timeout: 120_000 });
   expect(await result(request)).toMatchObject({ reason: "done", rested: false });
   await screen(page, "a mosaic that is done");
+  // A phone that has seen neither of them come opens both all the same.
+  await tap(page, /^M42 mosaic/);
+  const panels = page.getByRole("group", { name: "Panels" }).getByRole("button");
+  await expect(panels).toHaveCount(2);
+  await panels.first().click();
+  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText(/^M42, panel \d of 2, /);
+  await tap(page, "Close");
 });
 
 test("a list: made with a few taps, one taken off again, run, and put away by itself", async ({ page, request }) => {
@@ -81,4 +88,19 @@ test("a list: made with a few taps, one taken off again, run, and put away by it
     ],
   });
   await screen(page, "a night that is done");
+  await tap(page, /^M42/);
+  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText("Orion Nebula, M42, from ");
+  await expect(page.getByRole("link", { name: "Save picture" })).toHaveAttribute("href", /^blob:/);
+  await tap(page, "Close");
+  await tap(page, /^More/);
+  await tap(page, /^Telescope computer/);
+  await tap(page, "Photographs");
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Flame Nebula/ })
+      .first(),
+  ).toBeVisible();
+  await screen(page, "every photograph there is");
+  await press(page, "Done");
 });
