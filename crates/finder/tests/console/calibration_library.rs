@@ -1234,3 +1234,114 @@ fn an_index_rename_failure_leaves_no_partial_file_and_can_be_retried() {
     assert_eq!(index["masters"].as_array().unwrap().len(), 2);
     assert_eq!(Library::open(root).masters(), library.masters());
 }
+
+/// US3-S2 / FR-013: create_new protects a master's unfinished file too. An
+/// interrupted write is independent fixture data, compared byte for byte; a
+/// blocked add must preserve the existing index and allow a later retry.
+#[test]
+fn an_existing_master_part_is_preserved_without_listing_a_new_master() {
+    let scratch = Scratch::new("calibration-library-master-part");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let first_id = library.new_id(Kind::Dark, 1_768_528_803.7);
+    let first = add(&library, entry(&first_id, Kind::Dark));
+    let index_before = fs::read(root.join("index.json")).unwrap();
+    let first_bytes = fs::read(root.join(&first.file)).unwrap();
+    let id = library.new_id(Kind::Dark, 1_768_528_803.7);
+    let file = root.join(format!("darks/{id}.fits"));
+    let part = file.with_extension("fits.part");
+    let unfinished = b"an interrupted master's samples";
+    fs::write(&part, unfinished).unwrap();
+
+    assert_eq!(
+        library
+            .add(entry(&id, Kind::Dark), &[200.0; 8])
+            .unwrap_err()
+            .kind(),
+        ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(&part).unwrap(), unfinished);
+    assert!(!file.exists());
+    assert_eq!(library.masters(), std::slice::from_ref(&first));
+    assert_eq!(library.error(), None);
+    assert_eq!(fs::read(root.join("index.json")).unwrap(), index_before);
+    assert_eq!(fs::read(root.join(&first.file)).unwrap(), first_bytes);
+    assert_eq!(
+        Library::open(root.clone()).masters(),
+        std::slice::from_ref(&first)
+    );
+
+    fs::remove_file(&part).unwrap();
+    let saved = library.add(entry(&id, Kind::Dark), &[200.0; 8]).unwrap();
+    assert!(!part.exists());
+    assert_eq!(read_fits(&fs::read(file).unwrap()).samples, [200.0; 8]);
+    assert_eq!(Library::open(root).masters(), [first, saved]);
+}
+
+/// US3-S5/S6: remove forgets the masters last read. Reusing a removed id
+/// must use the new file's samples, even though the selection names the same id.
+/// The independent arithmetic is (560 - 160)/0.5 = 800, then
+/// (560 - 360)/0.5 = 400, then (560 - 360)/0.25 = 800, at every sample.
+#[test]
+fn removed_master_ids_can_be_reused_without_their_cached_samples() {
+    let scratch = Scratch::new("calibration-library-cache-removal");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let k = change(&key(), |k| k.height = 4);
+    let dark_id = library.new_id(Kind::Dark, 1_768_528_803.7);
+    let flat_id = library.new_id(Kind::Flat, 1_768_528_803.7);
+    let mut dark = entry(&dark_id, Kind::Dark);
+    dark.height = 4;
+    let mut flat = entry(&flat_id, Kind::Flat);
+    flat.height = 4;
+    let mut samples = [160.0; 16];
+    samples[10] = 1160.0;
+    let dark = library.add(dark, &samples).unwrap();
+    let flat = library.add(flat, &[0.5; 16]).unwrap();
+    let mut image = sub();
+    let applied = library.calibrate(&k, &mut image, None, None);
+    assert_eq!(image.samples, [800.0; 16]);
+    assert!(applied.problems.is_empty());
+
+    for (removed, replacement, expected) in [
+        (
+            &dark,
+            {
+                let mut samples = [360.0; 16];
+                samples[10] = 1360.0;
+                samples
+            },
+            400.0,
+        ),
+        (&flat, [0.25; 16], 800.0),
+    ] {
+        assert!(library.remove(&removed.id).unwrap());
+        assert!(!root.join(&removed.file).exists());
+        assert_eq!(library.new_id(removed.kind, 1_768_528_803.7), removed.id);
+        library.add(removed.clone(), &replacement).unwrap();
+        let mut image = sub();
+        let applied = library.calibrate(&k, &mut image, None, None);
+        assert_eq!(applied.selection.dark.as_deref(), Some(dark_id.as_str()));
+        assert_eq!(applied.selection.flat.as_deref(), Some(flat_id.as_str()));
+        assert_eq!(applied.selection.missing, ["bad_pixels"]);
+        assert_eq!(image.samples, [expected; 16]);
+        assert_eq!(
+            (
+                applied.report.dark,
+                applied.report.flat,
+                applied.report.bad_pixels,
+                applied.report.repaired,
+            ),
+            ("applied", "applied", "sub", 0)
+        );
+        assert!(applied.problems.is_empty());
+    }
+    let reopened = Library::open(root);
+    assert_eq!(reopened.masters(), library.masters());
+    let mut image = sub();
+    assert!(reopened
+        .calibrate(&k, &mut image, None, None)
+        .problems
+        .is_empty());
+    assert_eq!(image.samples, [800.0; 16]);
+}
