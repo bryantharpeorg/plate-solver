@@ -1100,8 +1100,9 @@ pub(crate) async fn reset(
     if what == "optics" {
         // 075 FR-018: both steps re-open with one reason, their kept results
         // are set aside, and tonight's focus part and the imaging scale go.
-        // The holder is stopped only with `stop`. The master flats come first:
-        // where that cannot be written, focus and aim are not reset either.
+        // Those holders are stopped only with `stop`; flats not yet finished
+        // are ended in any case. The master flats come first: where that
+        // cannot be written, focus and aim are not reset either.
         stop_holder(state, stop, "reset").await?;
         if let Some(calibration) = state.calibration() {
             calibration.optics_changed().await.map_err(|message| {

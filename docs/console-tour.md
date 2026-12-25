@@ -172,8 +172,10 @@ They take the specks and the dark corners out of the photos. **Take darks** is o
 photograph is over, and **Darks and flats** is always in the camera's part. The page says when to
 cover the telescope, how long it takes, and when the cover can come off. Flats need an even
 light, such as the sky by day through a white cloth, and dark photos of their own right after.
-They fit only the optics they were taken with. After **I changed the optics** photos go without
-them until there are new ones; the page says so, and **Remove them** deletes the old ones.
+They fit only the optics they were taken with. After a new filter or spacer, tap **I changed the
+optics** first and take the new flats then: it sets aside all that were taken before, that day's
+too. Photos go without flats until there are new ones; the page says so, and **Remove them**
+deletes the old ones.
 
 If it says "Light is getting in" although the cover sits tight, **Take them anyway** keeps them.
 

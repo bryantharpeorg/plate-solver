@@ -535,7 +535,7 @@ const changed = (stop: boolean): Promise<unknown> =>
 export const changedOptics = () =>
   ask({
     title: "Focus again from the start?",
-    line: "Tonight's focus no longer counts, and photos go without flats until you take new ones. Darks stay.",
+    line: "Tonight's focus no longer counts, nor do flats taken until now, today's included. Take new ones after this. Darks stay.",
     yes: "Start over",
     no: "No",
     go: () => (engaged(getNight()) ? guarded("Start over", () => void changed(true)) : changed(false)),

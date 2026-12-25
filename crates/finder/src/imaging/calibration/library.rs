@@ -377,14 +377,13 @@ impl Library {
     }
 
     /// The optics changed at `at`: no flat made before that is selected again.
-    /// An unreadable index lists no flats and is left for recovery; the next
-    /// master added writes the time with it.
+    /// An unreadable index lists no flats and is left for recovery.
     pub fn optics_changed(&self, at: f64) -> io::Result<()> {
         let mut held = self.held.lock().expect("calibration index");
-        let before = held.index.optics_changed_at.replace(at);
         if held.error.is_some() {
             return Ok(());
         }
+        let before = held.index.optics_changed_at.replace(at);
         let written = fs::create_dir_all(&self.root).and_then(|()| self.write_index(&held.index));
         if written.is_err() {
             held.index.optics_changed_at = before;
