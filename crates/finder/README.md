@@ -116,10 +116,11 @@ The page has that one address. The links that MCP's tools hand out open it at wh
 about: `/setup` at **Start**, or at **Align** when the eyepiece has to be lined up, `/imaging`
 at the camera, `/tools` at the finder camera.
 
-The console serves every finished picture on its disk, and the page keeps copies in the phone's
-own storage for when the telescope's computer is off: of each target the photograph with the most
-light, and all of the last day. **Photographs**, under **Telescope computer** behind the dots,
-lists them all by night.
+The console serves the newest 200 finished pictures on its disk; older ones stay there, in their
+folders. The page keeps copies in the phone's own storage for when the telescope's computer is off:
+of each target the photograph with the most light, and all of the last day. Of those the phone did
+not see come, it fetches the best of the thirty latest targets. **Photographs**, under **Telescope
+computer** behind the dots, lists what the console serves by night.
 **Clean up** takes the glow out of one and sets how bright it is, on the phone alone: the stack's
 own stretch and colour stay as they are.
 
@@ -554,7 +555,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `DELETE /api/imaging/stack` | No body. Stop the live stack and save it; answers 200 with the imaging view once its files are written: `stack.json`, and with a sub stacked `stack.fits`, `stack.png` and `stack.jpg`; `stack.save_error` when they could not be. On a node that has stopped answering, the abort of the sub in flight is given up after 5 s and the stop answers then. While an imaging plan runs it answers 409 `an imaging plan is running: stop it first` and stops nothing: Stop ends the plan. Same-origin writes only. |
 | `GET /api/imaging/stack/preview.jpg` | The stack's latest picture, a colour JPEG at most 1920 wide; 404 before there is one. |
 | `GET /api/imaging/stack/stack.fits` | The latest ended stack's saved `stack.fits`, `application/fits`, as an attachment named `<id>.fits` for the stack's `id`. Open to every reader; 404 with `{"error":"the console holds no saved stack"}` unless that stack has ended with a FITS file that can be read. |
-| `GET /api/imaging/runs` | `{"runs":[...]}`: the finished pictures on disk, newest first, at most the newest 200. Each has its `folder` under `runs/`, `started_at`, `ended_at`, `reason`, `stacked`, `exposure_s` (seconds of light), `keep_subs`, and the address of its `picture` and, while the file is there, its `fits`; for an imaging run also its id as `run`, `target` (the name) and `target_id`, and for a stack without a run the label in its record as `target`, if it has one; `stretch` when it is not the usual 10. A folder that is unfinished, unreadable or has no picture is left out. Open to every reader. |
+| `GET /api/imaging/runs` | `{"runs":[...]}`: the finished pictures on disk, newest first, at most the newest 200. Each has its `folder` under `runs/`, `started_at`, `ended_at`, `reason`, `stacked`, `exposure_s` (seconds of light), `keep_subs`, and the address of its `picture` and, while the file is there, its `fits`; for an imaging run also its id as `run`, `target` (the name) and `target_id`, and `mosaic` (what the mosaic is of) when it is one of a mosaic's panels; for a stack without a run the label in its record as `target`, if it has one; `stretch` when it is not the usual 10. A folder that is unfinished, unreadable or has no picture is left out. Open to every reader. |
 | `GET /api/imaging/runs/{folder}/picture.jpg` | A listed folder's picture, a colour JPEG at most 1920 wide, as the live stack's last one: `stack.jpg`, or made from `stack.png` where an older console wrote only that. `?width=N`, a whole number from 64 to 1920, answers it at most that wide; anything else answers 400 with a JSON `error`. It never changes, so it may be cached for good. 404 with `{"error":"the console holds no such picture"}` for any other folder. |
 | `GET /api/imaging/runs/{folder}/stack.fits` | A listed folder's saved `stack.fits`, as `GET /api/imaging/stack/stack.fits` answers the latest one's; 404 with the same `error` as its picture when there is none. |
 | `PUT /api/imaging/steering` | JSON with any of `on` (true or false), `smear_px` (0.1 to 20), `step_share` and `rate_share` (each 0 to 1). Whether the subs steer the tracker during a stack, how many pixels the field may turn at the corner of a sub in one exposure, and the shares of a tracking error and of a drift that one gap takes out. Answers 200 with the imaging view. Run-only: on, 6 px, 0.5 and 0.3 at every start. Same-origin writes only. |
@@ -2570,7 +2571,7 @@ imaging frame; when it is a sub it ends the stack and the run as `stopped`.
 
 `run.json` is in the stack's folder, `runs/<stack id>/` under the console's
 imaging folder, or in `runs/<run id>/` when the run ends before stacking.
-It records `format` (`imaging-run/1`), `finder` (version), `id`, `by` (`page`, `mcp` or `plan`), `target`, `started_at`, `started_utc`, `settings`, `state`,
+It records `format` (`imaging-run/1`), `finder` (version), `id`, `by` (`page`, `mcp` or `plan`), `target`, for one panel of an imaging plan's mosaic `mosaic` (the name of what that is of), `started_at`, `started_utc`, `settings`, `state`,
 `events` (each state's `at` and `state`), `subs` (stacked and dropped by
 reason), and, when present, `focus`, `centring`, `warnings` and `ended`.
 The ending holds `reason`, `at`, `message`, `saved` and `track_on`. The

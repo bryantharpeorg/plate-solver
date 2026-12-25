@@ -216,6 +216,7 @@ ol,
 p,
 h1,
 h2,
+h3,
 dl,
 dd,
 figure {
@@ -1430,6 +1431,9 @@ figure {
   height: 21px;
   color: var(--ink);
 }
+.row:disabled {
+  opacity: 0.5;
+}
 .row .when {
   grid-column: 2/4;
   font-size: var(--small);
@@ -2438,6 +2442,10 @@ input.exact {
   }
   .app:not([data-sheet]):has(.away) {
     --window: clamp(150px, calc(100dvh - 446px), 46dvh);
+  }
+  /* The panels are too small for a finger here, and there is no room beside the small picture to speak of them. */
+  .plate .tap {
+    display: none;
   }
   .settings > *,
   .settings > button {

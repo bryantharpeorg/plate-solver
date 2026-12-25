@@ -168,7 +168,8 @@ async fn request_settings_target_and_constants_have_the_declared_shapes() {
         RunRequest {
             subs: Some(3),
             duration_s: Some(60.0),
-            keep_subs: Some(false)
+            keep_subs: Some(false),
+            mosaic: None,
         }
     );
     assert!(serde_json::from_str::<RunRequest>(r#"{"exposure_ms":500}"#).is_err());

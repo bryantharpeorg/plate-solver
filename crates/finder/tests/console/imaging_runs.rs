@@ -193,11 +193,14 @@ async fn a_run_is_listed_by_its_own_record() {
     stack["options"]["stretch"] = json!(25.0);
     write(&folder, "stack.json", &stack);
     let run = "2026-01-16T01-58-00Z-NGC-281";
-    write(&folder, "run.json", &run_json(run, 880.0));
+    let mut record = run_json(run, 880.0);
+    record["mosaic"] = json!("NGC 281");
+    write(&folder, "run.json", &record);
     assert_eq!(
         listed(&rig.app).await,
         [json!({
             "folder": id, "run": run, "target": "NGC 281", "target_id": "NGC281",
+            "mosaic": "NGC 281",
             "started_at": 880.0, "ended_at": 1610.0, "reason": "duration_limit",
             "stacked": 20, "exposure_s": 400.0, "keep_subs": false, "stretch": 25.0,
             "picture": format!("{RUNS}/{id}/picture.jpg"),
@@ -338,6 +341,16 @@ async fn a_picture_is_made_from_the_full_size_one_and_shrunk_on_request() {
     let small = image::load_from_memory(&bytes).unwrap().to_rgb8();
     assert_eq!(small.dimensions(), (96, 48));
     is_about(&small, [10, 20, 200]);
+    // A power cut may leave it empty, blank or cut short. It is no picture then.
+    let whole = fs::read(folder.join("stack.jpg")).unwrap();
+    for broken in [&[][..], &vec![0; whole.len()], &whole[..whole.len() - 9]] {
+        fs::write(folder.join("stack.jpg"), broken).unwrap();
+        for query in ["", "?width=400"] {
+            let (status, _, bytes) = get(&rig.app, &format!("{picture}{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}");
+            is_about(&image::load_from_memory(&bytes).unwrap().to_rgb8(), colour);
+        }
+    }
 
     for query in [
         "width=63",

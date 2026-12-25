@@ -73,6 +73,7 @@ impl Store {
             id: &view.id,
             by: view.by,
             target: &view.target,
+            mosaic: view.mosaic.as_deref(),
             started_at: view.started_at,
             started_utc: format!("{}Z", &utc[..19]),
             settings: &view.settings,
@@ -100,6 +101,8 @@ struct Record<'a> {
     id: &'a str,
     by: &'static str,
     target: &'a RunTarget,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mosaic: Option<&'a str>,
     started_at: f64,
     started_utc: String,
     settings: &'a RunSettings,

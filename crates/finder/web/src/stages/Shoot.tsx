@@ -319,7 +319,9 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
     caption: large ? (
       <span>
         {mosaicId(mosaic.name)}, {coverOf(grid)}
-        {panels.some((i) => door(i.panel!.number).open != null) && ". Tap a panel to look closer."}
+        {panels.some((i) => door(i.panel!.number).open != null) && (
+          <span className="tap">. Tap a panel to look closer.</span>
+        )}
       </span>
     ) : (
       slots.caption

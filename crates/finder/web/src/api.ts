@@ -1252,6 +1252,8 @@ export interface FinishedRun {
   /** What it is of. A plain stack has only what its folder says, with dashes for gaps, or nothing. */
   target?: string;
   target_id?: string;
+  /** What the mosaic is of, where it is one of its panels. */
+  mosaic?: string;
   started_at: number;
   ended_at: number;
   reason: string;

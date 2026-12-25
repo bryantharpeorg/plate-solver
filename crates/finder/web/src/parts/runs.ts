@@ -1,5 +1,5 @@
-// Every finished photograph on the telescope's computer, whoever has seen it come: the list of them, and what each is
-// called. The pictures themselves stay there. What this phone keeps of them is a copy, for when that is switched off.
+// The finished photographs on the telescope's computer, the newest 200 of them, whoever has seen them come: the list, and
+// what each is called. The pictures themselves stay there. What this phone keeps of them is a copy, for when that is switched off.
 import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, getFinishedRuns, type FinishedRun } from "../api";
 import type { Night } from "../console";
@@ -7,7 +7,7 @@ import { framed, SPOT } from "../framing";
 import { placeWas } from "../mosaic";
 import { isMoon, plainly } from "../position";
 import { SIGHTS } from "../sky/sights";
-import { capital, sameNight } from "../words";
+import { capital } from "../words";
 
 /** One of them. */
 export interface Finished {
@@ -15,6 +15,8 @@ export interface Finished {
   run: string;
   /** What it is of, as the console wrote it down. */
   name: string;
+  /** What the mosaic is of that it is one panel of. */
+  mosaic?: string;
   /** Where it lies on the telescope's computer. */
   folder: string;
   every: boolean;
@@ -33,6 +35,7 @@ function asFinished(it: FinishedRun): Finished {
     run: it.run ?? it.folder,
     // The name of a folder has only dashes for whatever is no letter.
     name: it.run != null ? (it.target ?? SPOT) : (it.target?.replaceAll("-", " ") ?? SPOT),
+    mosaic: it.mosaic,
     folder: `runs/${it.folder}`,
     every: it.keep_subs,
     began: it.started_at,
@@ -67,17 +70,14 @@ export function named(id: string): string {
 }
 
 /**
- * One panel of a mosaic, by its name, or null. Once the list it was on is gone, only its neighbours tell: photographs of
- * the same night, each a little beside the same target.
+ * One panel of a mosaic, by its name, or null. Once it is off the list only its own record says that it was one, and no
+ * more which. Its name doesn't tell: the middle one has the target's own, and somebody may have framed another like that.
  */
-export function panelName({ plan }: Pick<Night, "plan">, { run, name, began }: Finished): string | null {
+export function panelName({ plan }: Pick<Night, "plan">, { run, mosaic }: Finished): string | null {
   const item = plan?.items.find((i) => i.saved_runs?.includes(run));
   const of = item?.panel && plan?.mosaics?.[item.panel.mosaic]?.name;
   if (of != null) return `${plainly(of)}, ${placeWas(plan!, item!)}`;
-  const its = framed(name)?.of;
-  if (its == null) return null;
-  const beside = (it: Finished) => framed(it.name)?.of === its && it.name !== name && sameNight(it.began, began);
-  return list.some(beside) ? `One panel of ${plainly(its)}` : null;
+  return mosaic != null ? `One panel of ${plainly(mosaic)}` : null;
 }
 
 export const nameOf = (n: Pick<Night, "plan" | "session">, it: Finished): string =>

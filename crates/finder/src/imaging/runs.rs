@@ -46,6 +46,9 @@ pub struct FinishedRun {
     pub target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_id: Option<String>,
+    /// What the mosaic is of, for a picture that is one of its panels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mosaic: Option<String>,
     pub started_at: f64,
     pub ended_at: f64,
     pub reason: String,
@@ -85,6 +88,7 @@ struct StackOptions {
 struct RunRecord {
     id: String,
     target: RunTarget,
+    mosaic: Option<String>,
     started_at: f64,
     settings: RunSettings,
     ended: Option<RunEnd>,
@@ -180,6 +184,7 @@ fn read(folder: &Path, name: &str) -> Option<(Option<FinishedRun>, bool)> {
         run: None,
         target: stack.target,
         target_id: None,
+        mosaic: None,
         started_at: stack.started_at,
         ended_at,
         reason,
@@ -194,6 +199,7 @@ fn read(folder: &Path, name: &str) -> Option<(Option<FinishedRun>, bool)> {
         listed.run = Some(run.id);
         listed.target = Some(run.target.name);
         listed.target_id = Some(run.target.id);
+        listed.mosaic = run.mosaic;
         listed.started_at = run.started_at;
         listed.keep_subs = run.settings.keep_subs;
         if let Some(ended) = run.ended {
@@ -210,7 +216,11 @@ fn json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 
 /// The picture as the live stack's last one, or at most `width` wide. Blocking.
 fn draw(folder: &Path, width: Option<u32>) -> Option<Vec<u8>> {
-    let saved = fs::read(folder.join("stack.jpg")).ok();
+    // A power cut soon after the save can leave it empty or cut short, and then
+    // the end that every JPEG has is missing. The full-size one is still there.
+    let saved = fs::read(folder.join("stack.jpg"))
+        .ok()
+        .filter(|jpeg| jpeg.ends_with(&[0xff, 0xd9]));
     let (bytes, width) = match (saved, width) {
         (Some(saved), None) => return Some(saved),
         (Some(saved), Some(width)) => (saved, width),

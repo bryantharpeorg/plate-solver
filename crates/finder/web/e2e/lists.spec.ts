@@ -49,6 +49,12 @@ test("a list with a mosaic: both panels are photographed, and the telescope stay
   await tap(page, /^M42 mosaic/);
   const panels = page.getByRole("group", { name: "Panels" }).getByRole("button");
   await expect(panels).toHaveCount(2);
+  // Only where its words don't run into anything, and the panels are large enough for a finger.
+  const [size, hint] = [page.viewportSize()!, page.getByText("Tap a panel to look closer.")];
+  await expect(hint).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect(hint).toBeHidden();
+  await page.setViewportSize(size);
   // The console's own last picture is of the second.
   await tap(page, /^Panel 1 of 2, /);
   await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText(/^M42, panel 1 of 2, from /);

@@ -1,4 +1,4 @@
-// Every photograph that lies on the telescope's computer, night by night, the newest first. A tap brings one up close.
+// The photographs that lie on the telescope's computer, night by night, the newest first. A tap brings one up close.
 // While nobody can ask that computer, those of them that this phone has a copy of.
 import { useEffect, useRef, useState } from "react";
 import { useNight } from "../console";
@@ -26,8 +26,11 @@ function Small({ it }: { it: Finished }) {
 export function Photographs() {
   const n = useNight();
   const [all, here] = [useRuns(), useShots()];
+  // Nothing goes from under a finger where the link drops while it is looked through.
+  const [whole, setWhole] = useState(n.online);
+  if (n.online && !whole) setWhole(true);
   const nights: Finished[][] = [];
-  for (const it of n.online ? all : all.filter(({ run }) => here.has(run))) {
+  for (const it of whole ? all : all.filter(({ run }) => here.has(run))) {
     const last = nights.at(-1);
     if (last != null && sameNight(last[0]!.began, it.began)) last.push(it);
     else nights.push([it]);
@@ -42,7 +45,13 @@ export function Photographs() {
     <>
       <h2>Photographs</h2>
       <div className="list" ref={ref}>
-        {nights.length === 0 && <p>None on the telescope's computer.</p>}
+        {nights.length === 0 && (
+          <p>
+            {n.online
+              ? "None on the telescope's computer."
+              : "Can't reach the telescope, and this phone has no copies yet."}
+          </p>
+        )}
         {nights.map((those) => (
           <section key={those[0]!.run}>
             <h3>{theNight(those[0]!.began, n.now)}</h3>
@@ -51,6 +60,7 @@ export function Photographs() {
                 key={it.run}
                 className="row"
                 data-run={it.run}
+                disabled={!n.online && !here.has(it.run)}
                 onClick={() => {
                   left = it.run;
                   lookCloser(it.name, it.run);
@@ -62,7 +72,9 @@ export function Photographs() {
                 <b>{nameOf(n, it)}</b>
                 <i>{clock(it.began)}</i>
                 <span className="when">
-                  {count(it.photos, "photo")}, {span(it.light)}
+                  {n.online || here.has(it.run)
+                    ? `${count(it.photos, "photo")}, ${span(it.light)}`
+                    : "Not on this phone"}
                 </span>
               </button>
             ))}

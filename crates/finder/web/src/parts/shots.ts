@@ -3,10 +3,10 @@
 // close. What this phone was not awake for it fetches when there is time.
 import { useEffect, useSyncExternalStore } from "react";
 import type { ImagingView } from "../api";
-import { getNight, type Night } from "../console";
+import { finderAid, getNight, type Night } from "../console";
 import { pictureOf } from "../done";
 import { framed, itself } from "../framing";
-import { isPanel, stackOf, stirring } from "../guide";
+import { focusing, isPanel, stackOf, stirring } from "../guide";
 import { drawnWith, redrawable } from "../look/redraw";
 import { useUi } from "../ui";
 import { bestRuns, keepPrint, poorer, printOf, shrink } from "./album";
@@ -291,10 +291,14 @@ async function copy(it: Finished): Promise<boolean> {
   }
 }
 
-/** Fetches them one after another, while the page is awake, the telescope is at rest and nothing lies over the page. */
+/**
+ * Fetches them one after another, while the page is awake, the telescope is at rest, nothing lies over the page and nobody
+ * turns a focuser: that one waits for every photo.
+ */
 export function useCopier(n: Night) {
   const [all, { over }] = [useRuns(), useUi()];
-  const quiet = n.online && n.session != null && !stirring(n) && over.length === 0;
+  const still = !stirring(n) && focusing(n, finderAid(n)) == null;
+  const quiet = n.online && n.session != null && still && over.length === 0;
   useEffect(() => {
     if (!quiet || all.length === 0) return;
     let on = true;
