@@ -299,7 +299,8 @@ impl Script {
         self.inner.lock().unwrap().rest_failure = Some(words.into());
     }
 
-    /// Make every later cooler-off fail with these words.
+    /// Make every later cooler-off fail with these words; the call is still
+    /// recorded.
     pub fn fail_cooler(&self, words: &str) {
         self.inner.lock().unwrap().cooler_failure = Some(words.into());
     }

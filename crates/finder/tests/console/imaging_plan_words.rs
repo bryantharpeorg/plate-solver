@@ -25,12 +25,14 @@ const DONE_SENTENCE: &str =
     "Every target has had its share, or none can run again tonight: the imaging plan ended.";
 const REST_FAILED: &str = "The rest move failed: Sun is up. Cap the tube before sunrise.";
 const NOT_RESTING: &str = "The plan was set not to rest the telescope: Track and the cooler are off, and the telescope was not moved. Cap the tube before sunrise.";
-const README_TEXTS: [&str; 15] = [
+const README_TEXTS: [&str; 16] = [
     "starts one imaging run at a time",
     "it starts the one that sets soonest",
     "A target whose run failed waits until every other target that can run has had a turn",
     "At astronomical dawn",
     "toward the visible pole, 1° above the minimum altitude",
+    // 092 added the push by hand; US9's sentence stays as the rule without one.
+    "Only the console's Stop, or the plan's own stop without the rest, ends a plan set to rest with nothing moved",
     "Only the console's Stop, a push by hand, or the plan's own stop without the rest, ends a plan set to rest with nothing moved",
     "A second sync makes the rest land where it aims",
     "waits 5 minutes, then goes on anyway",
@@ -117,6 +119,8 @@ fn kinds(view: &Value) -> Vec<String> {
         .collect()
 }
 
+/// US9-S1: a failed rest says so in the ending's message and adds a
+/// `rest_failed` alert after the `plan_ended` alert.
 #[tokio::test(start_paused = true)]
 async fn scenario_01_a_failed_rest_says_so_and_alerts_after_the_ending() {
     let rig = Rig::m42();
@@ -152,6 +156,8 @@ async fn scenario_01_a_failed_rest_says_so_and_alerts_after_the_ending() {
     assert_eq!(alerts[failed]["message"], REST_FAILED);
 }
 
+/// US9-S2: a rested ending says where the telescope is, reports a cooler
+/// failure, and `plan.stop(false)` says Track is off and nothing moved.
 #[tokio::test(start_paused = true)]
 async fn scenario_02_a_rested_ending_says_so_reports_a_cooler_failure_and_stops_without_rest() {
     let rig = Rig::m42();
@@ -184,6 +190,7 @@ async fn scenario_02_a_rested_ending_says_so_reports_a_cooler_failure_and_stops_
         "{alert_kinds:?}"
     );
 
+    // When the cooler could not be turned off, the ending names it instead.
     let rig = Rig::m42();
     rig.script.fail_cooler("no cooler answer");
     rig.script.push(ends(3600.0, 360));
@@ -197,6 +204,7 @@ async fn scenario_02_a_rested_ending_says_so_reports_a_cooler_failure_and_stops_
     );
     assert!(!kinds(&view).iter().any(|k| k == "rest_failed"));
 
+    // A stop without the rest moves nothing and says to cap the tube.
     let rig = Rig::m42();
     rig.script.push(Scripted::Stacks { lead_s: 120.0 });
     rig.plan.start(By::Page).await.unwrap();
@@ -216,6 +224,8 @@ async fn scenario_02_a_rested_ending_says_so_reports_a_cooler_failure_and_stops_
     );
 }
 
+/// US9-S3: `README.md` ends with `## An imaging plan`, after the field
+/// checklist, holding every text the story names.
 #[test]
 fn scenario_03_the_readme_ends_with_an_imaging_plan_section() {
     let readme = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"))
@@ -239,6 +249,8 @@ fn scenario_03_the_readme_ends_with_an_imaging_plan_section() {
     }
 }
 
+/// US9-S4: `rest_at_end` false skips the rest move and says so, both when the
+/// plan ends `done` and when it reaches the night's end.
 #[tokio::test(start_paused = true)]
 async fn scenario_04_a_plan_set_not_to_rest_skips_the_rest_and_says_so() {
     let rig = Rig::m42();
@@ -291,6 +303,8 @@ async fn scenario_04_a_plan_set_not_to_rest_skips_the_rest_and_says_so() {
     near(&view["ended"]["at"], T + 30_000.0);
 }
 
+/// US9-S5: `set_rest_at_end` is refused with no plan, kept by `set` on a
+/// ready plan, and changed while the plan runs.
 #[tokio::test(start_paused = true)]
 async fn scenario_05_the_rest_choice_is_refused_unset_kept_by_set_and_changed_while_running() {
     let rig = Rig::bare();
@@ -340,6 +354,8 @@ async fn scenario_05_the_rest_choice_is_refused_unset_kept_by_set_and_changed_wh
     );
 }
 
+/// US9-S6: the plan's own stop follows its own `rest`, whatever `rest_at_end`
+/// says.
 #[tokio::test(start_paused = true)]
 async fn scenario_06_the_plan_stops_own_rest_decides_over_the_choice() {
     let rig = Rig::m42();
@@ -364,6 +380,8 @@ async fn scenario_06_the_plan_stops_own_rest_decides_over_the_choice() {
     );
 }
 
+/// US9-S7: a list set on an ended plan starts with `rest_at_end` true again,
+/// and an ended plan refuses a change to its rest choice.
 #[tokio::test(start_paused = true)]
 async fn scenario_07_a_list_set_on_an_ended_plan_starts_resting_again() {
     let rig = Rig::m42();
