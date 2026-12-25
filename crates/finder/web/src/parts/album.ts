@@ -1,5 +1,5 @@
-// The last photograph of each target, small, kept on this phone. The console has no list of
-// past pictures, and the list of what to shoot next is far better with your own in it.
+// The best photograph of each target, small, kept on this phone, also for when the telescope's
+// computer is off. The list of what to shoot next is far better with your own in it.
 import { itself } from "../framing";
 import type { Look } from "../look/clean";
 import type { Picture } from "../look/redraw";
@@ -30,8 +30,10 @@ let album: Album | null = null;
 const read = () => stored<Album>(KEY) ?? {};
 const open = () => (album ??= read());
 
+type Much = Pick<Print, "photos" | "light">;
 /** There is less in it than in the other: less light, or fewer photos where nobody knows that. */
-const poorer = (a: Print, b: Print) => (a.light != null && b.light != null ? a.light < b.light : a.photos < b.photos);
+export const poorer = (a: Much, b: Much) =>
+  a.light != null && b.light != null ? a.light < b.light : a.photos < b.photos;
 
 /** The same page in another tab may have kept some since this one read them. */
 function renew(): Album {

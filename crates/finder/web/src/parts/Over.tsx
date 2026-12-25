@@ -14,6 +14,7 @@ import { Finder } from "../sheets/Finder";
 import { FinderLine } from "../sheets/FinderLine";
 import { Menu } from "../sheets/Menu";
 import { Mount } from "../sheets/Mount";
+import { Photographs } from "../sheets/Photographs";
 import { Place } from "../sheets/Place";
 import { Recording } from "../sheets/Recording";
 import { Sheet, useHold, Veil } from "../sheets/Veil";
@@ -40,6 +41,7 @@ const SHEETS: Record<Exclude<Lying, "picture">, Kind> = {
   photo: { label: "Each photo", Body: Each, clear: true },
   place: { label: "Place", Body: Place },
   recording: { label: "Recording", Body: Recording },
+  photographs: { label: "Photographs", Body: Photographs },
   finderline: { label: "Line up the finder", Body: FinderLine, clear: true, firm: true },
 };
 

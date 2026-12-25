@@ -36,9 +36,12 @@ export interface Square {
   as?: string;
   /** It says more than there is room for. */
   short?: string;
+  /** What a tap on this one does, where not all of them take one, and what it is called then. */
+  open?: (() => void) | undefined;
+  name?: string | undefined;
 }
 
-/** The stars, and the panels over them. Without `onTap` they are only looked at. */
+/** The stars, and the panels over them. Without `onTap` they are only looked at, but for those that open something. */
 export function Panels({
   grid,
   sight,
@@ -82,14 +85,14 @@ export function Panels({
           gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
         }}
       >
-        {squares.map(({ i, words, short = words, as }) => {
+        {squares.map(({ i, words, short = words, as, name = `Panel ${i}`, open = onTap && (() => onTap(i)) }) => {
           const text = roomy ? words : side >= 26 ? short : "";
-          return onTap == null ? (
+          return open == null ? (
             <span key={i} data-as={as}>
               {text}
             </span>
           ) : (
-            <button key={i} data-as={as} aria-label={`Panel ${i}, ${words}`} onClick={() => onTap(i)}>
+            <button key={i} data-as={as} aria-label={`${name}, ${words}`} onClick={open}>
               {text}
             </button>
           );

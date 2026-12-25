@@ -154,6 +154,9 @@ export function onNight(at: number, now: number): string {
   return `on ${evening(at).toLocaleDateString(LOCALE, { day: "numeric", month: "long", ...year })}`;
 }
 
+/** That night as a heading: "Tonight", "Last night", "Saturday", "12 November". */
+export const theNight = (at: number, now: number) => capital(onNight(at, now).replace(/^(on|earlier) /, ""));
+
 /** A few sentences, of those that there are. */
 export const join = (...said: (string | false | null | undefined)[]) => said.filter(Boolean).join(" ");
 

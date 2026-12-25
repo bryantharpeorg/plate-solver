@@ -45,7 +45,8 @@ import { FinderView, LiveSince } from "./parts/Finder";
 import { siteOf } from "./parts/hill";
 import { lying, Over } from "./parts/Over";
 import { lookAt, SkyView } from "./parts/Sky";
-import { useKeeper } from "./parts/shots";
+import { useFinishedRuns } from "./parts/runs";
+import { useCopier, useKeeper } from "./parts/shots";
 import { begin, getPlace, hasBegun, usePlace, visit, type Place } from "./place";
 import { recordingNews } from "./recording";
 import { tendFocus } from "./refocus";
@@ -307,6 +308,8 @@ export function Scope() {
   useEffect(tendFocus, []);
   useShade(siteOf(n.session?.site), n.now);
   useKeeper(n);
+  useFinishedRuns(n);
+  useCopier(n);
   // Whatever it was busy with is not forgotten when it ends.
   const going = n.online && begun(n);
   useEffect(() => {

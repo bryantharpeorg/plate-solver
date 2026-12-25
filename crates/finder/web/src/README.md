@@ -49,7 +49,8 @@ and offers one button for it.
 | `look/`                       | The one frame every screen fills, its colours, how photographs are drawn, moved and cleaned up, a tap beside a thumb that rests there, and which second tap is no order. |
 | `stages/`, `sheets/`          | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
 | `parts/`                      | What both are made of.                                                                                                                                                   |
-| `parts/shots.ts`              | Keeps the photographs on this phone, whole, because the console has only its last one: of each target the one with the most light, and all of the last day.              |
+| `parts/runs.ts`               | The finished photographs on the telescope's computer: the list of them, and what each is called.                                                                         |
+| `parts/shots.ts`              | Copies of them on this phone, whole, for when that computer is off: of each target the one with the most light, and all of the last day.                                 |
 | `sky/`                        | Its own small sky, so that it needs no internet. It has a README of its own.                                                                                             |
 | `test/`                       | The whole page, against answers recorded from the simulator (`nights.json`). What only a browser can tell is in `e2e/`.                                                  |
 

@@ -1343,7 +1343,7 @@ figure {
 .list::-webkit-scrollbar {
   display: none;
 }
-.list h2 {
+.list :is(h2, h3) {
   padding: 12px 8px 4px;
   font-size: var(--note);
   line-height: var(--note-lh);
@@ -1829,6 +1829,11 @@ figure {
   margin-top: 4px;
   color: var(--ink-2);
   text-wrap: pretty;
+}
+/* A list can be longer than any screen. It moves by itself, between its name and the way out. */
+.over:has(> .list) {
+  display: flex;
+  flex-direction: column;
 }
 .over .buttons {
   display: grid;

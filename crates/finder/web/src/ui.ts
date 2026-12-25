@@ -26,6 +26,7 @@ export type Lying =
   | "place"
   | "photo"
   | "recording"
+  | "photographs"
   | "picture";
 
 /** A star in the finder's picture that the eyepiece had in its middle when it was tapped. */

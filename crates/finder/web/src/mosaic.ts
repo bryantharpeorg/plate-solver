@@ -267,3 +267,15 @@ export function placeOf(plan: PlanView, item: PlanItem): string {
   const on = plan.state !== "ended" && plan.items[plan.current?.item ?? -1]?.panel === item.panel;
   return `panel ${finished(item) && !on ? done : done + 1} of ${all}`;
 }
+
+/** The same of one that there is a picture of: which of them it was while that was taken. */
+export function placeWas(plan: PlanView, item: PlanItem): string {
+  const at = item.panel!.mosaic;
+  const mine = itemsOf(plan, at).map((i) => plan.items[i]!);
+  // Those of another night are finished, and on the list no more.
+  const [earlier, all] = [tally(plan, at).done - mine.filter(finished).length, tally(plan, at).all];
+  // The name of a run begins with the day and the hour.
+  const since = ({ saved_runs }: PlanItem) => saved_runs?.[0] ?? "";
+  const before = mine.filter((i) => pictured(i) && since(i) < since(item)).length;
+  return `panel ${earlier + before + 1} of ${all}`;
+}
