@@ -139,7 +139,7 @@ pub struct RangeView {
 }
 
 /// A region of the sensor, in unbinned pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RoiView {
     pub x: u32,
     pub y: u32,
@@ -225,8 +225,9 @@ impl From<proto::ImagingStatusReply> for StatusView {
 }
 
 /// The settings in force, the camera's and the console's own three together.
-/// Non-exhaustive: later specs add parts.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Non-exhaustive: later specs add parts. An imaging plan keeps it in its file and
+/// reads it back after a restart, so a later part needs a `serde(default)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SettingsView {
     pub exposure_ms: f64,
@@ -254,7 +255,7 @@ pub struct RoiEdit {
 
 /// The body of `PUT /api/imaging/settings`. Absent is unchanged; null is
 /// refused but for `roi` (the whole sensor) and `forward_kib_per_s` (no limit).
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsEdit {
     #[serde(default, deserialize_with = "present_value")]
@@ -334,6 +335,8 @@ struct Held {
     exposure_ms: f64,
     forward_kib_per_s: Option<u32>,
     save_at_node: bool,
+    /// What `Imaging::set` was asked for since the console started, the latest of each.
+    asked: SettingsEdit,
     /// The latest imaging frame, and the last one that ended (031 US2).
     frame: Option<FrameView>,
     ended: Option<FrameView>,
@@ -391,6 +394,7 @@ impl Default for Held {
             exposure_ms: DEFAULT_EXPOSURE_MS,
             forward_kib_per_s: None,
             save_at_node: false,
+            asked: SettingsEdit::default(),
             frame: None,
             ended: None,
             frame_task: None,
@@ -699,14 +703,52 @@ impl Imaging {
     /// answers the view of the settings then in force. While a lease is out,
     /// anyone but the holder answers its 409 (FR-029).
     pub async fn set(&self, edit: SettingsEdit) -> Result<ImagingView, Refusal> {
-        let view = self.set_as(None, edit).await?;
+        let view = self.set_as(None, edit.clone()).await?;
+        let mut held = self.state.lock().expect("imaging state");
         // A region an aid left is the observer's once they change the settings (054).
-        self.state
-            .lock()
-            .expect("imaging state")
-            .focus
-            .forget_left();
+        held.focus.forget_left();
+        let before = std::mem::take(&mut held.asked);
+        held.asked = SettingsEdit {
+            exposure_ms: edit.exposure_ms.or(before.exposure_ms),
+            gain: edit.gain.or(before.gain),
+            offset: edit.offset.or(before.offset),
+            binning: edit.binning.or(before.binning),
+            roi: edit.roi.or(before.roi),
+            cooler_on: edit.cooler_on.or(before.cooler_on),
+            set_temp_c: edit.set_temp_c.or(before.set_temp_c),
+            forward_kib_per_s: edit.forward_kib_per_s.or(before.forward_kib_per_s),
+            save_at_node: edit.save_at_node.or(before.save_at_node),
+        };
         Ok(view)
+    }
+
+    /// `kept` from before a console restart, but as in `now` wherever somebody has
+    /// set the camera since: the later word counts.
+    fn with_asked(&self, kept: SettingsView, now: &SettingsView) -> SettingsView {
+        let held = self.state.lock().expect("imaging state");
+        let asked = &held.asked;
+        fn pick<T, A>(asked: &Option<A>, now: T, kept: T) -> T {
+            if asked.is_some() {
+                now
+            } else {
+                kept
+            }
+        }
+        SettingsView {
+            exposure_ms: pick(&asked.exposure_ms, now.exposure_ms, kept.exposure_ms),
+            gain: pick(&asked.gain, now.gain, kept.gain),
+            offset: pick(&asked.offset, now.offset, kept.offset),
+            binning: pick(&asked.binning, now.binning, kept.binning),
+            roi: pick(&asked.roi, now.roi, kept.roi),
+            cooler_on: pick(&asked.cooler_on, now.cooler_on, kept.cooler_on),
+            set_temp_c: pick(&asked.set_temp_c, now.set_temp_c, kept.set_temp_c),
+            forward_kib_per_s: pick(
+                &asked.forward_kib_per_s,
+                now.forward_kib_per_s,
+                kept.forward_kib_per_s,
+            ),
+            save_at_node: pick(&asked.save_at_node, now.save_at_node, kept.save_at_node),
+        }
     }
 
     /// `set` for one caller (US9): no grant for anyone, a lease's grant for

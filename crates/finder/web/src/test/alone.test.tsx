@@ -242,7 +242,7 @@ describe("a list of one", () => {
     expect(orders().slice(2)).toEqual(['POST /api/imaging/plan/stop {"rest":false}']);
   });
 
-  it("goes on after a restart with photos as long as before", async () => {
+  it("goes on after a restart without this phone, which has nothing to tell the console", async () => {
     const { at, kept, orders } = await going(40);
     const its = at.now.imaging["settings"] as Body;
     its["exposure_ms"] = 10_000;
@@ -250,16 +250,15 @@ describe("a list of one", () => {
     await look();
     await later(300);
     at.told.length = 0;
-    // Its computer is on again. All it still knows is the list, and what it was in the middle of.
+    // Its computer is on again, and has not yet set the camera as it keeps it with the list.
     its["exposure_ms"] = 1000;
     Object.assign(at.now.imaging, { run: undefined, stack: undefined, unfinished_run: `runs/${RUN}` });
     const alerts = [{ kind: "restarted", at: at.now.session.time, message: "" }];
     kept.plan = { ...kept.plan, current: null, alerts };
     await look();
     await waitFor(() => expect(headline()).toBe("Going back to M42"));
-    await waitFor(() => expect(orders()).toEqual(['PUT /api/imaging/settings {"exposure_ms":10000}']));
     await later(300);
-    expect(orders()).toHaveLength(1);
+    expect(orders()).toEqual([]);
   });
 
   it("puts the telescope away, and is still no list when it is over", async () => {

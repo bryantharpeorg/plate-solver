@@ -1301,7 +1301,8 @@ the camera keeps them, and so do the console's own three.
 The console keeps three settings of its own, for one run of the console and never
 in `session.json`: `exposure_ms` (1000 ms until set, kept within the camera's
 range), `forward_kib_per_s` (a whole number from 64 to 1048576 KiB a second, sent
-with each exposure as the forwarding limit, or no limit) and `save_at_node`. Every
+with each exposure as the forwarding limit, or no limit) and `save_at_node`. Only
+an imaging plan under way brings them back (§ An imaging plan). Every
 other setting is the camera's, changed through `PUT /api/imaging/settings` and
 read back from the camera: an edit sends only the fields it names, `roi: null`
 asks for the whole sensor, and the node's answer is what the view shows.
@@ -2768,6 +2769,12 @@ The console keeps the plan in `imaging-plan.json` in its state folder, with GoTo
 After a console restart the plan carries on by itself: before its night's sunrise it resumes
 where it left off, counting the interrupted run's time and waiting 60 s before its first new
 run; after sunrise it comes up ended, reason `interrupted`, and moves nothing.
+The file also holds how the camera was set for the list, as it was when no run was on: exposure,
+gain, offset, binning, region, cooler, and the console's own `forward_kib_per_s` and
+`save_at_node`. A plan that carries on sets the camera like that again as soon as the camera is
+ready, in those 60 s too, so that it cools meanwhile; the camera is sent only what differs. What
+somebody has set since the restart stays as they set it. A run that is due before that counts as
+a refused start. After a Stop or an ending nothing is put back.
 A plan whose console Stop was saved comes back ending with nothing moved and only the cooler turned off.
 Starting a plan again clears its alerts; setting its list again keeps them. A plan cleared
 with an empty list removes its file. `PUT /api/imaging/plan/rest_at_end` changes the rest
