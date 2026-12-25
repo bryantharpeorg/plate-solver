@@ -49,8 +49,9 @@ test("a list with a mosaic: both panels are photographed, and the telescope stay
   await tap(page, /^M42 mosaic/);
   const panels = page.getByRole("group", { name: "Panels" }).getByRole("button");
   await expect(panels).toHaveCount(2);
-  await panels.first().click();
-  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText(/^M42, panel \d of 2, /);
+  // The console's own last picture is of the second.
+  await tap(page, /^Panel 1 of 2, /);
+  await expect(page.getByRole("dialog", { name: "The photo up close" })).toContainText(/^M42, panel 1 of 2, from /);
   await tap(page, "Close");
 });
 
@@ -102,5 +103,5 @@ test("a list: made with a few taps, one taken off again, run, and put away by it
       .first(),
   ).toBeVisible();
   await screen(page, "every photograph there is");
-  await press(page, "Done");
+  await tap(page, "Done");
 });
