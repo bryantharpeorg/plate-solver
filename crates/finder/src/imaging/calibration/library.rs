@@ -534,8 +534,14 @@ impl Library {
 
     fn write_index(&self, index: &Index) -> io::Result<()> {
         let part = self.root.join("index.json.part");
-        fs::write(&part, serde_json::to_vec_pretty(index)?)?;
-        fs::rename(part, self.root.join("index.json"))
+        let written = fs::write(&part, serde_json::to_vec_pretty(index)?)
+            .and_then(|()| fs::rename(&part, self.root.join("index.json")));
+        if written.is_err() {
+            let _ = fs::remove_file(&part);
+        }
+        // Rename commits the new index. No fallible work follows its success:
+        // callers can safely roll back their in-memory list on any error.
+        written
     }
 
     /// Unlist, save the index, then delete the master's files and forget the cache.

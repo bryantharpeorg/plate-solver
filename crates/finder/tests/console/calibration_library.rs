@@ -872,3 +872,365 @@ fn flat_cards_optional_values_and_equal_time_ties() {
     let read = read_fits(&fs::read(scratch.0.join(angle_flat.file)).unwrap());
     assert_eq!(read.cards.last(), Some(&("IMGANGLE".into(), C::Real(17.0))));
 }
+
+/// US3-S1: a fixture assembled without either encoder keeps the reader's oracle
+/// independent of the writer. Header columns and IEEE bytes are worked by hand.
+#[test]
+fn real_fits_reads_an_independent_fixture_and_checks_errors_in_order() {
+    let mut bytes = vec![b' '; 2880];
+    for (i, card) in [
+        "SIMPLE  =                    T",
+        "BITPIX  =                  -32",
+        "NAXIS   =                    2",
+        "NAXIS1  =                    2",
+        "NAXIS2  =                    2",
+        "IMAGETYP= 'MASTER DARK'",
+        "NFRAMES =                    4",
+        "END",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bytes[i * 80..i * 80 + card.len()].copy_from_slice(card.as_bytes());
+    }
+    bytes.extend_from_slice(&[
+        0x3f, 0x80, 0, 0, 0xc0, 0x20, 0, 0, 0, 0, 0, 0, 0x43, 0x20, 0x40, 0,
+    ]);
+    bytes.resize(5760, 0);
+    assert_eq!(
+        fits::decode_real(&bytes).unwrap(),
+        RealImage {
+            width: 2,
+            height: 2,
+            samples: vec![1.0, -2.5, 0.0, 160.25],
+            cards: vec![
+                ("IMAGETYP".into(), text("MASTER DARK")),
+                ("NFRAMES".into(), C::Int(4)),
+            ],
+        }
+    );
+    bytes.truncate(2888);
+    assert_eq!(
+        fits::decode_real(&bytes).unwrap_err().to_string(),
+        "the FITS data is short: 8 of 16 bytes"
+    );
+    bytes[80 + 27..80 + 30].copy_from_slice(b" 16");
+    assert_eq!(
+        fits::decode_real(&bytes).unwrap_err().to_string(),
+        "not a 32-bit real FITS image: BITPIX 16"
+    );
+    bytes[2 * 80 + 29] = b'3';
+    assert_eq!(
+        fits::decode_real(&bytes).unwrap_err().to_string(),
+        "a 3-axis FITS file is not one image"
+    );
+    bytes[29] = b'F';
+    assert_eq!(
+        fits::decode_real(&bytes).unwrap_err().to_string(),
+        "not a FITS image"
+    );
+}
+
+/// US3-S3: inclusive boundaries, both absent settings, and the cooler-off
+/// distance rule must survive reopening. Expectations use the declared numbers,
+/// with zero as the settings' base to make the 0.001 boundary exact in f64.
+#[test]
+fn reopened_darks_keep_inclusive_tolerances_and_sensor_distance_order() {
+    let scratch = Scratch::new("calibration-library-boundaries");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let mut dark = entry("A", Kind::Dark);
+    dark.gain = Some(0.0);
+    dark.offset = Some(0.0);
+    add(&library, dark);
+    let library = Library::open(root.clone());
+    let k = change(&key(), |k| {
+        k.gain = Some(0.0);
+        k.offset = Some(0.0);
+    });
+    for sign in [-1.0, 1.0] {
+        for (inside, outside) in [
+            (
+                change(&k, |k| k.gain = Some(sign * 0.001)),
+                change(&k, |k| k.gain = Some(sign * 0.0011)),
+            ),
+            (
+                change(&k, |k| k.offset = Some(sign * 0.001)),
+                change(&k, |k| k.offset = Some(sign * 0.0011)),
+            ),
+            (
+                change(&k, |k| k.exposure_ms += sign),
+                change(&k, |k| k.exposure_ms += sign * 1.1),
+            ),
+            (
+                change(&k, |k| k.set_temp_c = Some(-10.0 + sign)),
+                change(&k, |k| k.set_temp_c = Some(-10.0 + sign * 1.1)),
+            ),
+        ] {
+            assert_eq!(
+                library.select(&inside, None, None).dark.as_deref(),
+                Some("A")
+            );
+            assert_eq!(library.select(&outside, None, None).dark, None);
+        }
+        let inside = change(&k, |k| k.set_temp_c = Some(sign * 0.001));
+        let outside = change(&k, |k| k.set_temp_c = Some(sign * 0.0011));
+        let first = change(&k, |k| k.set_temp_c = Some(0.0));
+        assert!(inside.agrees(&first, 5000.0));
+        assert!(!outside.agrees(&first, 5000.0));
+    }
+    let mut warm = entry("B", Kind::Dark);
+    warm.set_temp_c = None;
+    warm.temp_c = Some(20.0);
+    warm.gain = None;
+    warm.offset = None;
+    add(&library, warm.clone());
+    let warm_key = change(&key(), |k| {
+        k.set_temp_c = None;
+        k.temp_c = Some(28.0);
+        k.gain = None;
+        k.offset = None;
+    });
+    assert!(warm_key.agrees(&warm_key, 5000.0));
+    for temp in [12.0, 28.0] {
+        let boundary = change(&warm_key, |k| k.temp_c = Some(temp));
+        assert_eq!(
+            library.select(&boundary, None, None).dark.as_deref(),
+            Some("B")
+        );
+    }
+    for temp in [11.9, 28.1] {
+        assert_eq!(
+            library
+                .select(&change(&warm_key, |k| k.temp_c = Some(temp)), None, None)
+                .dark,
+            None
+        );
+    }
+    warm.id = "nearer".into();
+    warm.temp_c = Some(27.0);
+    warm.made_at -= 1000.0;
+    add(&library, warm.clone());
+    warm.id = "nearest-newer".into();
+    warm.made_at += 500.0;
+    add(&library, warm);
+    let library = Library::open(root);
+    assert_eq!(
+        library.select(&warm_key, None, None).dark.as_deref(),
+        Some("nearest-newer")
+    );
+}
+
+/// US3-S4 / FR-015's amendment: a label cannot bring back a flat from before
+/// the optics changed. The boundary and the view's mark are checked on disk,
+/// without building a console; no master entry or FITS file is rewritten.
+#[test]
+fn reopened_flat_labels_respect_the_persisted_optics_change() {
+    let scratch = Scratch::new("calibration-library-optics-labels");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let dark = add(&library, entry("A", Kind::Dark));
+    let old = add(&library, entry("F1", Kind::Flat));
+    let old_bytes = fs::read(root.join(&old.file)).unwrap();
+    let mut new = entry("F2", Kind::Flat);
+    new.made_at += 1000.0;
+    new.label = Some("corrector".into());
+    new.gain = Some(0.0);
+    let new = add(&library, new);
+    // A flat made at exactly this time still belongs to the present optics.
+    library.optics_changed(new.made_at).unwrap();
+    let library = Library::open(root.clone());
+    assert_eq!(library.masters(), [dark, old.clone(), new.clone()]);
+    let index: Value = serde_json::from_slice(&fs::read(root.join("index.json")).unwrap()).unwrap();
+    assert_eq!(index["format"], "finder-calibration/1");
+    assert_eq!(index["optics_changed_at"], new.made_at);
+    assert_eq!(index["masters"][1], serde_json::to_value(&old).unwrap());
+    assert_eq!(fs::read(root.join(&old.file)).unwrap(), old_bytes);
+    let listed = serde_json::to_value(library.listed()).unwrap();
+    assert_eq!(listed[1]["set_aside"], true);
+    assert!(listed[0].get("set_aside").is_none());
+    assert!(listed[2].get("set_aside").is_none());
+    let k = change(&key(), |k| {
+        k.gain = None;
+        k.offset = None;
+        k.set_temp_c = None;
+        k.temp_c = Some(35.0);
+        k.exposure_ms = 2.0;
+    });
+    assert_eq!(library.select(&k, None, None).flat.as_deref(), Some("F2"));
+    assert_eq!(
+        library.select(&k, Some("corrector"), None).flat.as_deref(),
+        Some("F2")
+    );
+    let excluded = library.select(&k, Some("desk"), Some(19.5));
+    assert_eq!(excluded.flat, None);
+    assert_eq!(excluded.flat_turned_deg, None);
+    assert_eq!(library.select(&k, Some("other"), None).flat, None);
+}
+
+/// US3-S5: failed reads are independent, preserve the selection, and are retried.
+/// A different shape with the same sample count must also be refused. The
+/// arithmetic oracle remains (560 - 160) / 0.5 = 800, including the hot sample.
+#[test]
+fn unusable_masters_report_each_problem_and_failed_reads_can_recover() {
+    let scratch = Scratch::new("calibration-library-unusable");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let k = change(&key(), |k| k.height = 4);
+    let mut dark = entry("A", Kind::Dark);
+    dark.height = 4;
+    let mut samples = [160.0; 16];
+    samples[10] = 1160.0;
+    let dark = library.add(dark, &samples).unwrap();
+    let mut flat = entry("F1", Kind::Flat);
+    flat.height = 4;
+    let flat = library.add(flat, &[0.5; 16]).unwrap();
+    let dark_file = root.join(&dark.file);
+    let flat_file = root.join(&flat.file);
+    let dark_bytes = fs::read(&dark_file).unwrap();
+    let flat_bytes = fs::read(&flat_file).unwrap();
+    fs::write(&dark_file, b"not a FITS file").unwrap();
+    fs::write(&flat_file, &flat_bytes[..2888]).unwrap();
+    let mut image = sub();
+    let applied = library.calibrate(&k, &mut image, None, None);
+    assert_eq!(applied.selection.dark.as_deref(), Some("A"));
+    assert_eq!(applied.selection.flat.as_deref(), Some("F1"));
+    assert_eq!(applied.selection.missing, ["bad_pixels"]);
+    assert_eq!(
+        (
+            applied.report.dark,
+            applied.report.flat,
+            applied.report.bad_pixels,
+            applied.report.repaired
+        ),
+        ("missing", "missing", "sub", 1)
+    );
+    assert_eq!(image.samples, [560.0; 16]);
+    assert_eq!(
+        applied.problems,
+        [
+            "the master dark A could not be used: not a FITS image",
+            "the master flat F1 could not be used: the FITS data is short: 8 of 64 bytes",
+        ]
+    );
+    fs::write(&dark_file, dark_bytes).unwrap();
+    fs::write(&flat_file, flat_bytes).unwrap();
+    let mut image = sub();
+    let applied = library.calibrate(&k, &mut image, None, None);
+    assert_eq!(image.samples, [800.0; 16]);
+    assert_eq!(
+        (
+            applied.report.dark,
+            applied.report.flat,
+            applied.report.bad_pixels,
+            applied.report.repaired
+        ),
+        ("applied", "applied", "sub", 0)
+    );
+    assert!(applied.problems.is_empty());
+    fs::write(
+        &flat_file,
+        fits::encode_real(&RealImage {
+            width: 8,
+            height: 2,
+            samples: vec![0.5; 16],
+            cards: vec![],
+        }),
+    )
+    .unwrap();
+    let library = Library::open(root);
+    let mut image = sub();
+    let applied = library.calibrate(&k, &mut image, None, None);
+    assert_eq!(image.samples, [400.0; 16]);
+    assert_eq!(
+        (applied.report.dark, applied.report.flat),
+        ("applied", "missing")
+    );
+    assert_eq!(
+        applied.problems,
+        ["the master flat F1 could not be used: it is 8 × 2 and the sub 4 × 4"]
+    );
+}
+
+/// US3-S6: an unreadable index is preserved even if moving it aside fails.
+/// Retrying the same id after that failure must save one master, clear the
+/// diagnostic and replace the backup with the original bytes, exactly.
+#[test]
+fn unreadable_index_recovery_can_retry_a_blocked_backup() {
+    let scratch = Scratch::new("calibration-library-backup");
+    let root = scratch.0.join("calibration");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("index.json"), "not json").unwrap();
+    let backup = root.join("index.json.unreadable");
+    fs::create_dir(&backup).unwrap();
+    let library = Library::open(root.clone());
+    let error = library.error().unwrap();
+    assert!(error.starts_with("the calibration index could not be read: "));
+    let id = library.new_id(Kind::Dark, 1_768_528_803.7);
+    assert!(library.add(entry(&id, Kind::Dark), &[160.0; 8]).is_err());
+    assert!(library.masters().is_empty());
+    assert_eq!(library.error().as_deref(), Some(error.as_str()));
+    assert_eq!(
+        fs::read_to_string(root.join("index.json")).unwrap(),
+        "not json"
+    );
+    assert!(!root.join(format!("darks/{id}.fits")).exists());
+    assert!(!root.join(format!("darks/{id}.fits.part")).exists());
+    fs::remove_dir(backup).unwrap();
+    let saved = add(&library, entry(&id, Kind::Dark));
+    assert_eq!(library.error(), None);
+    assert_eq!(
+        fs::read_to_string(root.join("index.json.unreadable")).unwrap(),
+        "not json"
+    );
+    let index: Value = serde_json::from_slice(&fs::read(root.join("index.json")).unwrap()).unwrap();
+    assert_eq!(
+        index,
+        json!({"format":"finder-calibration/1", "masters":[saved]})
+    );
+    assert_eq!(Library::open(root.clone()).masters(), library.masters());
+    assert!(!root.join("index.json.part").exists());
+}
+
+/// US3-S2/S6: rename can fail after the complete index has been written. The
+/// failed operation must leave the old list and files intact and no .part file;
+/// the same id must work after the obstruction is removed. A directory at the
+/// destination forces this failure without permissions or a particular OS error.
+#[test]
+fn an_index_rename_failure_leaves_no_partial_file_and_can_be_retried() {
+    let scratch = Scratch::new("calibration-library-rename");
+    let root = scratch.0.join("calibration");
+    let library = Library::open(root.clone());
+    let dark = add(&library, entry("A", Kind::Dark));
+    let flat = add(&library, entry("F1", Kind::Flat));
+    let file = root.join("index.json");
+    let before = fs::read(&file).unwrap();
+    let dark_bytes = fs::read(root.join(&dark.file)).unwrap();
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    let id = library.new_id(Kind::Dark, 1_768_528_803.7);
+    assert!(library.add(entry(&id, Kind::Dark), &[0.0; 8]).is_err());
+    assert_eq!(library.masters(), [dark.clone(), flat.clone()]);
+    assert!(!root.join(format!("darks/{id}.fits")).exists());
+    assert!(!root.join("index.json.part").exists());
+    assert!(library.remove(&dark.id).is_err());
+    assert_eq!(library.masters(), [dark.clone(), flat]);
+    assert_eq!(fs::read(root.join(&dark.file)).unwrap(), dark_bytes);
+    assert!(!root.join("index.json.part").exists());
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, before).unwrap();
+    assert_eq!(Library::open(root.clone()).masters(), library.masters());
+    assert_eq!(library.new_id(Kind::Dark, 1_768_528_803.7), id);
+    let saved = add(&library, entry(&id, Kind::Dark));
+    assert_eq!(
+        read_fits(&fs::read(root.join(&saved.file)).unwrap()).samples,
+        [160.0; 8]
+    );
+    assert!(library.remove(&dark.id).unwrap());
+    assert!(!library.remove(&dark.id).unwrap());
+    assert!(!root.join(&dark.file).exists());
+    let index: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(index["format"], "finder-calibration/1");
+    assert_eq!(index["masters"].as_array().unwrap().len(), 2);
+    assert_eq!(Library::open(root).masters(), library.masters());
+}
