@@ -37,7 +37,7 @@ Each panel has a **cell**, its own piece of the grid. Three sentences settle eve
    and a cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the
    frame turns in that time and 3° more either way.
 2. **Photographing.** A panel is photographed only while its cell lies inside the frame with that much to spare.
-   When those hours begin, the mosaic goes before a target whose own time ends later.
+   The time its panels need in those hours is booked first, and the night is planned around it.
 3. **Nights.** Every night takes every panel, each for the time it was given. The hours of one night set how
    large the picture gets, and each further night adds light.
 
@@ -220,10 +220,12 @@ few per cent smaller for it. Two panels of M42 around due south, one above the o
 | Three nights, 1 hour each | 3 h | 39′ × 30′ |
 | Two nights, and the second never comes | 1 h | 39′ × 30′ |
 
-**What goes first.** The review found that another target can hold the telescope until the mosaic's hours are over, on
-every night alike. The list's order stays: whichever target's time ends first goes first. The spec adds that a mosaic's
-time ends with its hours, and that the order is asked again when they begin. A target that can still be photographed
-after them is then broken off and goes on later. That is recommended and not yet answered (the spec's decision 5).
+**What goes first.** The review found that another target can hold the telescope until the mosaic's hours are
+over, on every night alike. The owner: "shouldnt a viewing plan, auto populate mosaic time into its schedule for
+the night so that it plans around it from the start?" So the time the panels need is kept for them at the end of
+the mosaic's hours, before anything else is planned. A target that is up all night comes before and after the
+mosaic. One that sinks early goes first, and ends in time for all panels. On its first night a mosaic has no
+hours yet and takes its place like any target.
 
 [Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md) holds where it differs from this plan.
 

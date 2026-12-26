@@ -147,7 +147,7 @@ pub fn holds(frame_arcmin: [f64; 2], step_arcmin: [f64; 2], turned_deg: f64) -> 
 // imaging/plan.rs, both with a default
 trait PlanSteps { fn turn_measured_at(&self) -> Option<f64>; fn nights(&self, from: f64, to: f64) -> Vec<(f64, f64)>; }   // None; one span, all of it
 // imaging/plan/script.rs
-impl Script { pub fn set_turn_measured(&self, after_start_s: f64); pub fn set_nights(&self, spans: &[(f64, f64)]); }   // after the start of every run; night() then answers the end of the present or next one
+impl Script { pub fn set_turn_measured(&self, after_start_s: Option<f64>); pub fn set_nights(&self, spans: &[(f64, f64)]); }   // after the start of every run from now on, None: not at all; night() then answers the end of the present or next one
 ```
 
 The console's `nights` run from sunset, the Sun 0.83° below the horizon, to the night's end of `rule::night`.
@@ -162,30 +162,48 @@ and all cells fit, else 0, and the level 0.5. Up to the end of the night the lis
 `window` the later nights of `nights` count too. The rule does not change here: `next` and `expected` go by `spans`.
 
 The start that only measures is a second question. `next` is asked with the times of the angle last known. Where it does
-not answer `Start` and nothing has been measured since the list was started, it is asked again with the panels' heights
-alone, and that answer holds, also a wait or an end.
+not answer `Start` and nothing has been measured since the list was started, it is asked again for the panels of fixed
+mosaics alone, by their heights. A `Start` of that second answer holds, and the earlier one of two waits. The plan ends
+only when both say so.
 
 **US5**
 
 ```rust
 // imaging/plan/rule.rs; `next` and `expected` stay as they are for others, and call these with no panels
-/// What the rule has to know of an item that is a panel of a laid mosaic.
+/// What the rule has to know of an item that is a panel of a laid mosaic. US6 adds `nights`, those it had before this one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Panel { pub mosaic: usize, pub hours: bool, pub retries: bool }   // hours: FR-013 holds; retries: fewer than two of its runs in a row failed
 pub fn next_among(items: &[Item], panels: &[Option<Panel>], now: f64, night_end: f64) -> Next;
 pub fn expected_among(items: &[Item], panels: &[Option<Panel>], now: f64, night_end: f64, exposure_s: f64) -> Expected;
+/// What is kept for each fixed mosaic that is not done: (mosaic, from, to), in the order of the mosaics.
+pub fn kept(items: &[Item], panels: &[Option<Panel>], now: f64, night_end: f64) -> Vec<(usize, f64, f64)>;
+/// When a run of `item` that stacks from `stacking_from` has to make room, or None. The forecast asks it.
+pub fn makes_room(items: &[Item], panels: &[Option<Panel>], item: usize, now: f64, stacking_from: f64, night_end: f64) -> Option<f64>;
 ```
 
+- `kept` takes, of the times in which any panel of a mosaic that is not done can be photographed, the last part, as long
+  as 240 s and what is left for each of these panels. A panel's time that is too short to start it, less than 240 s and
+  300 s or what is left of it, does not count. The times may lie apart. What an earlier mosaic of the list has taken is
+  no longer there for the next. A mosaic without `hours` or without `retries` has none.
 - `next_among` compares, for a panel, the earliest end of all runnable panels of its mosaic in place of its own. Whether
-  there is time to run goes by its own. Equal ends go in the order of the items given
-  (`crates/finder/src/imaging/plan/rule.rs:230`): the plan gives a mosaic's panels in the order of FR-015, in the places
-  the mosaic has in the list, and takes the answer's `item` back to its place.
+  there is time to run goes by its own, and for whatever is no panel of that mosaic by the next begin of something kept
+  too. That begin never counts as an end in the order: the target would seem to sink there and be started before the
+  mosaic's hours begin. A wait can end where something kept ends.
+- Equal ends go in the order of the items given (`crates/finder/src/imaging/plan/rule.rs:230`). The plan gives a
+  mosaic's panels by number, in the places the mosaic has in the list, and takes the answer's `item` back to its place.
+  From US6 on `next_among` puts the panels of a mosaic in the order of FR-019 itself, for in the forecast that order
+  changes from run to run.
 - While `retries` holds, only panels of the same mosaic hold a failed panel back. Landed tests build `Item` with all its
   fields, so this stands beside `Item` and not in it.
-- `expected_among` ends a run at the first begin of an `hours` panel's span inside it at which `next_among`, with what
-  the run has stacked by then, starts a panel of that mosaic. Such a run has `until` `set`.
-- The tick does the same with the run under way: at the first tick a second or more after such a begin, and at the
-  first angle measured after a start. It asks once for each (trap 26).
+- `makes_room` gives the first of two times: the next begin of something kept for another mosaic, and the next begin of
+  an `hours` panel's span at which `next_among`, with what the run has stacked by then, starts another item. Only spans
+  of panels of another mosaic than the run's own count, and a run that is done by then goes on to its end.
+  `expected_among` and `Plan::expected` (`crates/finder/src/imaging/plan.rs:1433`, for the run under way) end a run
+  there. Such a run has `until` `set`; one that ends before its `stacking_from` adds nothing, not less than nothing, and
+  is given all the same.
+- The tick does the same with the run under way. Something kept ends it by the clock, by the times worked out at its
+  start and at the first angle measured after a start of the list. A begin of hours is asked about when it comes, once
+  (trap 26).
 
 **US6**
 
@@ -195,10 +213,11 @@ impl Item { fn tonight(&self) -> rule::Item; }   // the share and the progress o
 // ItemView: pub nights_had: Option<f64>, pub left_s: Option<f64>, pub left_subs: Option<u64>
 ```
 
-With d for what a panel gets in one night, n nights and b the nights it had before this one, `tonight` has the share
-d · min(1, n − b) and as stacked what came in this night. `next`, `expected` and the alert get these. When a night
-begins, b grows by 1 where the last one is done by `rule::done`, else by the part of d it brought, and never past n. For
-photos d is their number, the share is rounded up. With one night all of that is today's sum.
+With d for what a panel gets in one night, n nights and b the nights it had before this one, `tonight` has the share d ·
+min(1, n − b) and as stacked what came in this night. `next`, `expected` and the alert get these. When a night begins, b
+grows by 1 where the last one is done by `rule::done`, else by the part of d it brought, and never past n. For photos d
+is their number, the share is rounded up. An item that is no panel of a mosaic, and one of a mosaic with a typed step
+and one night, keeps today's sum.
 
 **US7**: `GET /api/imaging/plan/mosaic?target=&columns=&rows=&from=&until=`. Answer: `target`, `columns`, `rows`,
 `from`, `until`, `grid` as in the view, `covers_arcmin`.
@@ -226,7 +245,10 @@ the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's 
 - Calculated outside the repository: every number in the scenarios, from the formulas above written anew in another
   language; the cell against brute force at five angles; clean picture, crop and gaps for four layouts. The scenarios of
   US4 to US6 were played through with a copy of the plan's rule and of what US4 and US5 add to it. On 600 lists made at
-  random, with up to two mosaics and three other targets, the expected night and the played one agreed.
+  random, with up to two mosaics and three other targets, the expected night and the played one agreed but for 8: there
+  a run of a few minutes came at the end of a mosaic's hours, mostly the start that only measures. On 296 lists with one
+  mosaic whose time fits its hours, 23 left it short by the order alone, and none with its time kept. In 271 of them the
+  other targets lose nothing by that, in the worst one 69 minutes together.
 - Measured on two pairs of M42 of 26 December: the first pair lined up by hand lost 2 % where 4 % was calculated. In the
   long pair, about an hour each and laid 21′ apart by hand, where the rule takes some 15′, 1540 square arcminutes are in
   every photo by the photos' own solves.
@@ -239,7 +261,9 @@ the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's 
   good, that a camera turned before the first photo could go unnoticed, that another target could take the mosaic's
   hours, and that two scenarios could not pass on the simulator. A second review found that a first answer to that, the
   mosaic before all others, let failing panels keep the whole list out, and that a list begun in the evening's last
-  light lost its panels. US1-S9, US3-S4, US4-S3, US4-S4, US4-S7 to US4-S11, US5 and US6-S4 to US6-S7 answer the two.
+  light lost its panels. A third review found that a start only to measure could fail its way into a pause under cloud,
+  and that a panel could be broken off for its own mosaic. US1-S9, US3-S4, US4-S3, US4-S4, US4-S7 to US4-S11, US5 and
+  US6-S4 to US6-S7 answer the three.
 - Not run: no part of this was built or tried in the console, and no test of it exists. The clean areas are calculated
   for ideal frames at 40° north, for hours around due south. Another way to count them gave 5 to 10 % more.
 
@@ -255,8 +279,8 @@ The plan document came first. Where the two differ, `spec.md` holds:
 - Every night takes every panel. The document first shared the panels out among the nights; two rows of its table still
   show that.
 - The owner decided against the document's 20° of turn: the page goes on proposing all the time the night has.
-- A target that can still be photographed after a mosaic's hours is broken off when they begin. The document did not
-  speak of it.
+- The night is planned around a mosaic's hours: its time is kept for it, and a target that is up all night comes before
+  and after it. The document at first did not speak of it.
 
 ## Shapes that existing tests pin
 
@@ -299,11 +323,13 @@ The plan document came first. Where the two differ, `spec.md` holds:
 5. **Laying changes the items' targets.** `target` and `name` of a panel's item follow the grid, in `set`, `begin` and
    `start_run`. The mosaic is shared by its items through an `Arc`: replace it in all of them, never in one.
 6. **Forecast by height at the object, not at the panels.** The panels' places depend on the grid that is being laid.
-   The other items of the list count by their own times, a fixed mosaic by its hours (US4-S4).
+   The other items of the list count by their own times, a fixed mosaic by its hours (US5-S9). Another one may come
+   between two panels, so take the time from the first start to the last end, not a sum.
 7. **A stop the plan asked for is not the observer's act.** `read_run(true)` is how the plan says that it asked. A run
    stopped for FR-012 has no stack and must not count as failed (`complete_run`,
    `crates/finder/src/imaging/plan.rs:824`), and while the plan is paused it must not wait in `after_ending` for the
-   next mark (US3-S10).
+   next mark (US3-S10). `complete_run` leaves the count of failures alone at every stop that was asked for: one that
+   saved a stack ends it (FR-016).
 8. **`rule::done` and the 540 s.** `next` starts no run with less than 240 s and 300 s before the end of its span. A
    window shorter than that is none, and the alert of FR-017 goes by what `next` would start.
 9. **The tick asks once a second.** FR-014 looks at one time, now. FR-012 reads the frame's up for the time the grid was
@@ -312,7 +338,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
 10. **The edge of a time.** `rule::spans` finds it to half a second. A run started on that very second may see its cell
     outside by a hair: let FR-014 pass 0.01° more than the times do. And times that are worked out anew after a run can
     begin half a second later than before: a target stopped in the very second of the begin would be followed by another
-    target. Stop it a second or more after it.
+    target. Stop it a second or more after it, and for something kept likewise.
 11. **A window ends the run, not its share.** `next` still asks for all the time that is left, so that a run that starts
     late in a window is stopped by FR-014. `expected` cuts at the span's end, which is the end of the hours of all
     panels, and a run may go on for a minute or two after that, until its own cell is out.
@@ -328,9 +354,9 @@ The plan document came first. Where the two differ, `spec.md` holds:
 16. **`drawField`'s `angle` turns the camera's outline, not the stars** (`crates/finder/web/src/sky/fields.ts:84`). Turn
     the canvas in `Field` of `crates/finder/web/src/parts/Chart.tsx`, clockwise by the grid's angle, before the field is
     drawn, and keep the panels upright.
-17. **The page has three orders for a mosaic's panels.** A fixed one takes them by the nights they had, then by number.
-    A laid one that is not fixed goes by number. One with a typed step goes west first, as the console takes it.
-    `crates/finder/web/src/rule.test.ts` plays all three.
+17. **The page has three orders for a mosaic's panels.** A fixed one takes them by `nights_had`, what this night brought
+    included, then by number. A laid one that is not fixed goes by number. One with a typed step goes west first, as the
+    console takes it. `crates/finder/web/src/rule.test.ts` plays all three.
 18. **`finished.ts` remembers finished panels by the mosaic's step** (`crates/finder/web/src/finished.ts:16`). That is
     for lists with a typed step alone. For a grid the console keeps count, so the phone remembers nothing.
 19. **Panels a finger finds.** `gridOn` makes a panel at least 56 pixels by its step. With two steps the smaller one
@@ -348,12 +374,21 @@ The plan document came first. Where the two differ, `spec.md` holds:
     (`crates/finder/src/imaging/plan.rs:1191`). Count the last night before that. The end of the same night is worked
     out anew each time and may differ by a second: more than 12 hours later is another night.
 24. **The list itself is not sorted.** The page and the plan's file find a panel by its place in it. Only what
-    `next_among` and `expected_among` are given has the order of FR-015.
+    `next_among` and `expected_among` are given has the order of FR-015, and the mosaics' own numbers say which of two
+    is first on the list.
 25. **A mosaic's row counts finished panels** (`crates/finder/web/src/got.ts:44`). After the first of two nights none is
     finished, and it must not say "0 of 2 panels".
 26. **The order is asked once when hours begin, not every second.** A target with less than 300 s left is done by the
-    rule, and whoever asks again and again breaks it off for its last minutes. If the answer is another target, the run
-    goes on to its own end.
+    rule, and whoever asks again and again breaks it off for its last minutes. So ask whether the run under way is done
+    before anything else: it then goes on to its own end. Any other answer than the target under way ends the run,
+    whether it is a panel or not (US5-S8).
+27. **A start only to measure is no try.** It counts neither as failed nor for the pause, and while the plan is paused
+    it is not begun: `paused_tick` (`crates/finder/src/imaging/plan.rs:1837`) counts every mark at which nothing could
+    be stacked as one try less. After one that ended without an angle the list waits a quarter of an hour, or until the
+    hours by the angle last known, whichever comes first (US4-S4).
+28. **A target in two parts is one target on the page.** `spanOf` and `expected`
+    (`crates/finder/web/src/several.ts:385`) take all of an item's coming runs as one, from the first to the last. M81
+    before and after M42 would be drawn over it. `Turn` gets its parts, and whoever sums time sums the parts (US9-S9).
 
 ## Risks
 
@@ -362,8 +397,10 @@ The plan document came first. Where the two differ, `spec.md` holds:
   The size on the page is what tells.
 - **Waiting looks like a fault.** On another night a list with only a mosaic on it may wait for hours, or end early. The
   console's message, the alert, `window` and the page's hour are there for that.
-- **A target that sinks before a mosaic's hours are over** goes first, as today, and can leave the mosaic too little
-  time that night. The panels that got none go first on the next one. The expected night says so before the start.
+- **A target that sinks early can get less than it was given**, for the mosaic's time comes first. The expected night
+  and the page say so before the start (FR-020's `short`).
+- **On a mosaic's first night nothing is kept for it.** It has no hours until its grid is fixed, and an earlier target
+  can take much of its time, as today.
 - **The first long move of a night.** Before the base's lean is fitted, the forecast can be some degrees off. The first
   solve on the target corrects it before the grid is fixed; at worst a panel is begun twice.
 - **A wrong solve** can move the grid or stop a panel. The scale has the same weakness today. The next right solve
@@ -375,10 +412,10 @@ The plan document came first. Where the two differ, `spec.md` holds:
 
 ## Size estimates
 
-Raw bytes of each story's change, against a line of about 47 KB: US1 25 KB, US2 38 KB, US3 27 KB, US4 38 KB, US5 28 KB,
-US6 36 KB, US7 33 KB, US8 40 KB, US9 30 KB. If US8 grows past the line, the panel numbers (FR-027 and owner approval 5)
+Raw bytes of each story's change, against a line of about 47 KB: US1 25 KB, US2 38 KB, US3 27 KB, US4 39 KB, US5 37 KB,
+US6 36 KB, US7 33 KB, US8 40 KB, US9 34 KB. If US8 grows past the line, the panel numbers (FR-027 and owner approval 5)
 go into a story of their own before it. US4 is the other one near it: landed stories of 8 to 12 such scenarios came to
-47 to 49 KB. Keep the rig in one function of the test file.
+47 to 49 KB. Keep the rig in one function of the test file. If US4 grows past the line, US4-S8 and US4-S9 go to US5.
 
 ## Outside the factory
 
@@ -394,7 +431,7 @@ go into a story of their own before it. US4 is the other one near it: landed sto
 
 ## Prerequisites before this spec is flipped to ready
 
-1. Decisions 1 to 4 are made. The owner answers decision 5, and approves the six groups of test changes in spec.md.
+1. All five decisions are made. The owner approves the six groups of test changes in spec.md.
 2. A review that finds nothing that blocks, by somebody other than its author.
 3. `main` is looked at again: the lines cited here are those of e6f49080. If 099, 100 or 102 lands first, their changes
    to the shared files are read before the record is written.
