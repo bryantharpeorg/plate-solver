@@ -84,10 +84,32 @@ first and 0.6′ to the side, and the middle of the pair at 54.0°, 1.7° past t
 This proves the layout for short panels. The console's own calculation of the angle is still to be built
 and proven.
 
-*Still to come: a pair of 51 minutes each, one after the other. It too is laid 25′ apart, which is C and
-not the rule: the frame turns some 28° in that time, and for that the rule takes about 18′. Calculated
-before the result: about 1510 square arcminutes clean, a third cropped, and perhaps a small gap. The rule
-would give about 1610 with a fifth cropped, and today's layout about 1410.*
+**Long panels.** The same night M42 was photographed as a pair once more, 48 minutes on the first panel and
+an hour on the second, one after the other: 168 of 187 and 202 of 238 photos kept, 77 minutes of light.
+The frame turned 16° during the first and 15° during the second, about 32° in all. The panels lay 21′ apart
+along the short side. That is not the rule, which takes 16.7′ for so much turn.
+
+The joined picture has a clean rectangle of 42.5′ × 44.1′ = 1871 square arcminutes, 18 % cropped. **That
+counts every spot that any photo reached.** A stack keeps the outline of its first photo, and while the
+frame turns, fewer and fewer photos reach its corners: one in 15 to 20 there, with 3 to 5 times the noise.
+The calculations above count only what is in every photo. For two short panels the two ways agree. For long
+ones they do not, so here are both, calculated for these two panels:
+
+| Clean, square arcminutes | In every photo | Reached by any photo |
+|---|---|---|
+| As photographed, 21′ apart | 1568 | 1908 (measured: 1871) |
+| The rule, along the short side, 16.7′ | 1512 | 1746 |
+| 25′ apart, as first meant | 1398 | 1929 |
+| Today's, north-south, 19′ | 1490 | 1655 |
+
+- **The calculation holds**: 2 % from the measured size, and 17 % cropped against 18 %.
+- **With this much turn the rule gains little over today's layout**: 1512 side by side or 1576 end to end,
+  against 1490 north-south or 1389 east-west. Two short panels gained 68 %. What helps a long mosaic is less
+  turning: shorter panels, or a second night at the same hours. "How long a panel" below says how much.
+- 21′ gives 4 % more than the rule's 16.7′, but leaves a gap of up to 5 square arcminutes in 17 % of tries with
+  panels up to 1.5′ off centre. The rule leaves none.
+- A stack does not save how many photos reached each spot. So a trial with long panels has to calculate it
+  from the solves, and not only look for light.
 
 ## What happens when
 
