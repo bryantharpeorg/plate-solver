@@ -122,6 +122,7 @@ pub mod stars;
 pub mod status;
 pub mod targets;
 pub mod tracking;
+pub mod tube_up;
 
 pub use api::{router, AppState};
 
