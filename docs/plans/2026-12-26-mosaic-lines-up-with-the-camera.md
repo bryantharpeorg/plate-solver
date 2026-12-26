@@ -224,8 +224,9 @@ few per cent smaller for it. Two panels of M42 around due south, one above the o
 over, on every night alike. The owner: "shouldnt a viewing plan, auto populate mosaic time into its schedule for
 the night so that it plans around it from the start?" So the time the panels need is kept for them at the end of
 the mosaic's hours, before anything else is planned. A target that is up all night comes before and after the
-mosaic. One that sinks early goes first, and ends in time for all panels. On its first night a mosaic has no
-hours yet and takes its place like any target.
+mosaic. One that sinks early goes first, and ends in time for all panels. On a mosaic's first night the same
+holds: until its first photo it can be taken whenever it is high enough, and the last part of that time is kept
+for it.
 
 [Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md) holds where it differs from this plan.
 
