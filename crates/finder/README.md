@@ -433,8 +433,7 @@ host, and a camera's error text is never repeated.
 **Red light**, behind the dots at the page's top right, turns the whole page, pictures
 included, into dim red, to keep your eyes dark-adapted: nothing on it is brighter than
 `#e00000`. Each phone remembers it for itself. A photograph up close is the one exception:
-while you hold **Hold for colour** there, it shows its own colours for up to 10 seconds, then
-goes red again.
+turn **Color** on there and it shows its own colors until you turn that off or close it.
 
 ## How it works
 

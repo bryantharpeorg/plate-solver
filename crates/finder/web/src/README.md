@@ -68,7 +68,7 @@ and open the address it prints.
 - Yellow marks what is live, and only that.
 - Say what is happening in the words of somebody standing at the telescope, not the program's.
 - Red light means only red, and nothing brighter than `#e00000`. A photograph has to be
-  readable in it too, and shows its colours while a finger rests on **Hold for colour**.
+  readable in it too, and shows its colors while **Color** is on.
 - It is made for a phone held in one hand, down to 320 pixels wide, then for a laptop.
 
 ## A night's list

@@ -920,64 +920,56 @@ describe("the photograph up close", () => {
 
 describe("a photograph in red light", () => {
   const colour = () => photo().hasAttribute("data-colour");
-  const hold = () => within(photo()).getByRole("button", { name: "Hold for colour" });
+  const button = () => within(photo()).getByRole("button", { name: "Color" });
+  const pressed = () => button().getAttribute("aria-pressed");
 
-  it("shows its colours for as long as a finger rests on the button", async () => {
+  it("shows its colours from one press of the button to the next", async () => {
     localStorage.setItem("finder.night", "true");
     await open(going(100));
     await tap("Look closer");
-    expect(colour()).toBe(false);
-    for (const end of [fireEvent.pointerUp, fireEvent.pointerLeave, fireEvent.pointerCancel, fireEvent.blur]) {
-      fireEvent.pointerDown(hold());
-      expect(colour()).toBe(true);
-      end(hold());
-      expect(colour()).toBe(false);
-    }
-    for (const key of [" ", "Enter"]) {
-      fireEvent.keyDown(hold(), { key });
-      expect(colour()).toBe(true);
-      fireEvent.keyUp(hold(), { key });
-      expect(colour()).toBe(false);
-    }
-    fireEvent.keyDown(hold(), { key: "Tab" });
-    expect(colour()).toBe(false);
-    // A long press brings up no menu.
-    expect(fireEvent.contextMenu(hold())).toBe(false);
+    expect([colour(), pressed()]).toEqual([false, "false"]);
+    await press(button());
+    expect([colour(), pressed()]).toEqual([true, "true"]);
+    await press(button());
+    expect([colour(), pressed()]).toEqual([false, "false"]);
   });
 
-  it("goes back to red when the telescope moves on under the finger", async () => {
-    localStorage.setItem("finder.night", "true");
-    const { next } = await open(ended(100));
-    await tap("Look closer");
-    fireEvent.pointerDown(hold());
-    await next(onToM45("slewing"));
-    await within(photo()).findByRole("button", { name: "Stop the telescope" });
-    expect(colour()).toBe(false);
-  });
-
-  it("goes back to red after ten seconds, whatever still rests on it", async () => {
+  it("keeps them for as long as it is left on", async () => {
     localStorage.setItem("finder.night", "true");
     await open(going(100));
     await tap("Look closer");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
-    fireEvent.pointerDown(hold());
-    await pass(6000);
-    // Held anew, it has ten seconds again.
-    fireEvent.pointerUp(hold());
-    fireEvent.pointerDown(hold());
-    await pass(9900);
+    fireEvent.click(button());
+    await act(async () => void vi.advanceTimersByTime(3_600_000));
     expect(colour()).toBe(true);
-    // A key that is held says so over and over.
-    fireEvent.keyDown(hold(), { key: " ", repeat: true });
-    await pass(200);
+  });
+
+  it("keeps them when the telescope moves on, and they can still be turned off beside Stop", async () => {
+    localStorage.setItem("finder.night", "true");
+    const { next } = await open(ended(100));
+    await tap("Look closer");
+    await press(button());
+    await next(onToM45("slewing"));
+    await within(photo()).findByRole("button", { name: "Stop the telescope" });
+    expect([colour(), pressed()]).toEqual([true, "true"]);
+    await press(button());
     expect(colour()).toBe(false);
+  });
+
+  it("is red again the next time it is opened", async () => {
+    localStorage.setItem("finder.night", "true");
+    await open(going(100));
+    await tap("Look closer");
+    await press(button());
+    await tap("Close");
+    await tap("Look closer");
+    expect([colour(), pressed()]).toEqual([false, "false"]);
   });
 
   it("has no such button in any other light", async () => {
     await open(going(100));
     await tap("Look closer");
-    expect(within(photo()).queryByRole("button", { name: "Hold for colour" })).toBeNull();
+    expect(within(photo()).queryByRole("button", { name: "Color" })).toBeNull();
   });
 });
 
