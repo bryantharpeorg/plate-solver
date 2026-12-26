@@ -22,6 +22,10 @@ panels in place of 9. There is no new question to answer.
 panels of an hour each, back to back, gain 15 % at best. Shorter panels, or the same hours on two
 nights, gain far more.
 
+**After a first review** of the spec, on the same day, the rule keeps more to spare: 3° of turn and the 1.5′ of
+centring. The clean picture gets about a tenth smaller for it, and no thin gap is left. "The rule" below is the
+stricter one. The comparison, the trials and the minutes were calculated before that, and say so.
+
 **What it costs.** Today much of the picture is in two panels and gets the light of both; with less
 overlap, less of it does. And a panel that is left out leaves a real hole.
 
@@ -31,8 +35,9 @@ Each panel has a **cell**, its own piece of the grid. Three sentences settle eve
 
 1. **Laying.** The grid lies as the frame will lie in the middle of the time its panels take in a night,
    and a cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the
-   frame turns in that time.
-2. **Photographing.** A panel is photographed only while its cell lies inside the frame.
+   frame turns in that time and 3° more either way.
+2. **Photographing.** A panel is photographed only while its cell lies inside the frame with that much to spare.
+   In those hours the mosaic goes before the list's other targets.
 3. **Nights.** Every night takes every panel, each for the time it was given. The hours of one night set how
    large the picture gets, and each further night adds light.
 
@@ -40,15 +45,19 @@ For the 45.1′ × 30.0′ frame, by how far it turns either way from the middle
 
 | Turn either way | 0° | 2° | 5° | 10° | 15° | 20° | 30° | 45° |
 |---|---|---|---|---|---|---|---|---|
-| Cell, arcminutes | 42 × 27 | 41 × 26 | 40 × 24 | 39 × 21 | 39 × 18 | 40 × 14 | 27 × 16 | 19 × 19 |
+| Cell, arcminutes | 41 × 25 | 40 × 24 | 39 × 22 | 39 × 19 | 39 × 16 | 34 × 15 | 25 × 16 | 19 × 19 |
 
 The last column is today's layout. So "angle unknown" is no special case, only 45° either way, and
 that is all that stays of today's layout. An equatorial mount is the first column.
 
-The second sentence uses the whole frame, without the 1.5′. That leaves 4° to 5° for a forecast that is
-a little off; with every frame 5° off, the calculation still showed no real gap.
+The 3° are for a forecast that is a little off and a start that is some minutes late. The rule first had none, and
+the second sentence used the whole frame without the 1.5′. The review showed that two panels off their places at
+the two ends of such a time can leave a gap 3′ wide.
 
 ### Compared by calculation
+
+This was calculated with the rule's first form, with nothing to spare. The stricter one gives about 4 to 5 % less clean
+picture for short panels and up to 10 % less for long ones, and the order of the four stays.
 
 Clean picture in square arcminutes: what is in every photo of at least one panel. **A** is today. **B**
 lies along the camera's sides at the start, with a tenth of overlap. **C** lies along them at the middle
@@ -132,7 +141,7 @@ ones they do not, so here are both, calculated for these two panels:
 
 ## How long a panel
 
-Two panels of M42 around due south, one after the other, the better way round:
+Two panels of M42 around due south, one after the other, the better way round, by the rule's first form:
 
 | Minutes each | 10 | 20 | 30 | 45 | 60 | 60, half of it on each of two nights |
 |---|---|---|---|---|---|---|
@@ -149,15 +158,15 @@ turns 5° an hour or less until two hours before due south, and very fast at its
 ## On the page, at phone size
 
 - **The grid stays upright and the stars turn behind it**, with a small mark for north. It then looks as
-  the camera's own photos do, and the panels stay easy to tap. Cells are 40 : 24, no longer square.
-- The caption reads "2 panels, at least 80′ × 24′ clean": panels times cell, which is always there. The
+  the camera's own photos do, and the panels stay easy to tap. Cells are 40 : 23, no longer square.
+- The caption reads "2 panels, at least 80′ × 23′ clean": panels times cell, which is always there. The
   clean picture itself came out 16 to 24 % larger.
 - **How many panels** the whole target takes, counted the page's way, the camera 45° from north:
 
 | | M42 | M31 | M33 | M45 | NGC 7000 |
 |---|---|---|---|---|---|
 | Today | 9 | 35 | 6 | 25 | 25 |
-| Turning 5° / 10° either way | 6 / 8 | 12 / 16 | 4 / 4 | 12 / 15 | 12 / 15 |
+| Turning 5° / 10° either way, first form | 6 / 8 | 12 / 16 | 4 / 4 | 12 / 15 | 12 / 15 |
 
   The page proposes at most four a side, so today it cuts the largest three short.
 - The page asks the console for the grid and drops its own copy of the rule (`stepOf`,
@@ -191,25 +200,29 @@ The owner's answers of 26 December are under each. On the third the owner chose 
 
 **How much overlap.** The owner: "more overlap, more data, less fov is what i want. less overlap, more data
 leads gaps. i dont want that". That is the rule above: the longer the panels take, the more they overlap, and
-every spot of the cells is in every photo of its panel. Two panels of M42 side by side:
+every spot of the cells is in every photo of its panel. Two panels of M42, one above the other:
 
 | Turn in all | Overlap | Clean for sure |
 |---|---|---|
-| 2° | about 4′ | 42′ × 52′ |
-| 20° | 9.5′ | 39′ × 41′ |
-| 33° | 13.4′ | 39′ × 33′ |
-| 40° | 15.7′ | 39′ × 29′ |
+| 2° | 6′ | 40′ × 48′ |
+| 20° | 11′ | 39′ × 37′ |
+| 33° | 15′ | 39′ × 29′ |
+| 40° | 15′ | 34′ × 29′ |
 
 **Several nights.** This plan first gave each night some of the panels. A night that never came would then
-have left holes. The owner, asked whether every night should take all of them: "Yes, change it". The picture is
-2 to 5 % smaller for it. Two panels of M42 around due south, for sure clean:
+have left holes. The owner, asked whether every night should take all of them: "Yes, change it". The picture is a
+few per cent smaller for it. Two panels of M42 around due south, one above the other, for a site at 40° north:
 
 | Plan | Light for each panel | Clean for sure |
 |---|---|---|
-| One night, 2 hours each | 2 h | 23′ × 33′ |
-| Two nights, 1 hour each | 2 h | 38′ × 29′ |
-| Three nights, 1 hour each | 3 h | 38′ × 29′ |
-| Two nights, and the second never comes | 1 h | 38′ × 29′ |
+| One night, 2 hours each | 2 h | 25′ × 32′ |
+| Two nights, 1 hour each | 2 h | 39′ × 30′ |
+| Three nights, 1 hour each | 3 h | 39′ × 30′ |
+| Two nights, and the second never comes | 1 h | 39′ × 30′ |
+
+**What goes first.** The review found that another target can hold the telescope until the mosaic's hours are over, on
+every night alike. The spec therefore lets the mosaic go first in its hours and breaks the other target off for it.
+That is recommended and not yet answered (the spec's decision 5).
 
 [Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md) holds where it differs from this plan.
 
@@ -223,7 +236,7 @@ have left holes. The owner, asked whether every night should take all of them: "
 | Tube's up on the sky | `parallactic` is private to `src/nudge.rs:218`. The pointing model knows what a tilted base adds (`src/model.rs:352`, by `inverse` 394 and `predict` 381, less its `camera` term) | One function in the mount's code: tube's up, east of north, for a place and time. A base 4° out of level moves it by several degrees, so the fitted tilt counts. An equatorial mount will answer a constant |
 | What the plan may ask | `frame_shorter_arcmin` (`src/imaging/plan.rs:224`, `plan/console.rs:351`) | Both sides, and the frame's angle for a target and time. Nothing under `src/imaging/` works out field rotation, as [the imaging plan](2026-11-15-specs-030-037-imaging.md) asks |
 | Grid | `step_arcmin` and `panels` (`src/imaging/plan/mosaic.rs:65`, `163`) | One form: an angle and two steps. Today's is angle 0 with equal steps. The time the panels take comes from the plan's own forecast by altitude, each panel with what it gets in one night |
-| Window | `spans` holds when a target is high enough (`plan/rule.rs:100`, filled at `plan.rs:1196` and `1347`) | Also when the cell is inside the frame; one window for all of a mosaic's panels. A run must end with its window: today `next` asks for all the time left (`rule.rs:236`) and only altitude cuts it |
+| Window | `spans` holds when a target is high enough (`plan/rule.rs:100`, filled at `plan.rs:1196` and `1347`) | Also when the cell is inside the frame with the 1.5′ to spare; one window for all of a mosaic's panels that are still to be had. A run must end with its window: today `next` asks for all the time left (`rule.rs:236`) and only altitude cuts it |
 
 With turn δ (at most 45°) and the sides less 3′, L and S: if S > L·sin 2δ, the cell is
 (L cos δ − S sin δ)/cos 2δ by (S cos δ − L sin δ)/cos 2δ; else S/(2 sin δ) by S/(2 cos δ). Brute force
