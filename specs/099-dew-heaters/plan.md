@@ -74,7 +74,7 @@ crates/finder/src/accessories/mod.rs                 new: the poll, when to use,
 crates/finder/src/accessories/problem.rs             new: dew likely, the one problem, and every word of it on Status (US6); names in them (US7)
 crates/finder/src/accessories/kept.rs                new: accessories.json (US7)
 crates/finder/src/accessories/heat.rs                new: a setting, and what is said when it fails (US8)
-crates/finder/src/accessories/routes.rs              new: GET (US5); names, seen, use, forget (US7); dew (US8)
+crates/finder/src/accessories/routes.rs              new: GET (US5); names, seen, tonight, use, forget (US7); dew (US8)
 crates/finder/src/{link,api,lib,main,simulate}.rs    US5; api.rs, lib.rs and main.rs again in US7, lib.rs in US8
 crates/finder/src/status.rs                          the group (US6)
 crates/finder/src/mcp/tools.rs                       three tools (US8)
@@ -430,6 +430,7 @@ services, made in `pair` and sent and cleared beside `HealthClient` (`crates/fin
 
   | `state` | When |
   |---|---|
+  | `left_out` | somebody said not tonight (US7), whatever else holds |
   | `no_link` | the link is down, or there is no fresh list |
   | `not_plugged_in` | the list does not have it |
   | `waiting` | it is unused and the console will start it by itself once the telescope rests: it has starts left, and its last one did not take the computer down (US7); or a start somebody asked for has not gone out yet |
@@ -459,7 +460,7 @@ services, made in `pair` and sent and cleared beside `HealthClient` (`crates/fin
 | `off` | dew is likely, by hand, and a heater not named `""` reads 0 % after rounding |
 
 The first five are judged for every kind, the last three for `dew_heaters` alone. In the states `no_link`, `waiting` and `starting`
-there is no problem of any kind; `vanished` is there again after `no_link` when the box is still not listed. The two 60 s count from
+there is no problem of any kind, and in `left_out` (US7) none but a `vanished` that would be there without it; `vanished` is there again after `no_link` when the box is still not listed. The two 60 s count from
 the first such reading, for `no_current` each heater by itself, and a gap of over 30 s between readings starts them again, as in
 `cooler.rs`. `sockets` is there for the last two. **Dew is likely** from a reading with `air_c - dew_point_c` at 5.0 or less until
 one with it over 6.0. Without a reading of the air, or in a state that is not `ready`, it is not likely. When a reading of the air
@@ -474,12 +475,12 @@ from the view, with the words of US6-S9, and `status.rs` only places it. A heate
 `crates/finder/src/accessories/kept.rs` (US7): `accessories.json` beside `session.json`:
 
 ```json
-{"format": "accessories/1", "accessories": [{"id": "...", "kind": "dew_heaters", "model": "...", "seen": true, "starting": false, "names": {"A": "Secondary mirror", "B": ""}}]}
+{"format": "accessories/1", "accessories": [{"id": "...", "kind": "dew_heaters", "model": "...", "seen": true, "starting": false, "left_out_at": 1768528800.0, "names": {"A": "Secondary mirror", "B": ""}}]}
 ```
 
 Written the way the session is (`crates/finder/src/session.rs:2932-2974`): a temporary file of mode 0600, synced, then renamed. Read
 the way the session is (`crates/finder/src/session.rs:2624-2646`): one that cannot be read is renamed with `.bad` and nothing is
-remembered. It is written when an accessory is first listed, named, seen, started or forgotten, and when `starting` changes; a poll
+remembered. It is written when an accessory is first listed, named, seen, left out, taken back, started or forgotten, and when `starting` changes; a poll
 that changes none of these writes nothing.
 
 `starting` is set and synced before every start the console sends. When that write fails the start is not sent: it stays due and is
@@ -489,6 +490,14 @@ what it was before, and the start stays due. Otherwise `starting` is taken out:
 - once that start was ready;
 - once the accessory is still listed `AT_START` 30 s after the start, when the scope link was not down in between;
 - once a list without it and after that a list with it have been read, both after that start and since the link last came up.
+
+`left_out_at` is the console clock's time of the last `{"tonight": false}`; `{"tonight": true}` takes it out of the file. The
+accessory is left out while `left_out_at` plus six hours is not before `setup::tonight` of the session's site and now
+(`crates/finder/src/setup.rs:842-866`), which is the last solar noon, or without a site twelve hours ago. The six hours are for
+somebody who sets up by day and says it before noon. While it is left out, no start goes out, one that was asked for and has not
+gone out is dropped, one that went out runs on, and the poll goes on reading and judging: taken back, the view is at once what it
+would have been. Status has a row for it only while it is `vanished`. Nothing is said to the node, which has no call to let one
+go.
 
 An accessory that is listed as unused while `starting` is set, because the console or the node has started anew, is started only
 when asked, and its problem is `held` (US7-S10).
@@ -503,7 +512,7 @@ whole list.
 | Route | Story | Body |
 |---|---|---|
 | `GET /api/accessories` | US5 | |
-| `PUT /api/accessories/{id}` | US7 | `{"names": {...}}`, `{"seen": true}`, or both |
+| `PUT /api/accessories/{id}` | US7 | `{"names": {...}}`, `{"seen": true}`, `{"tonight": false}` or `true`, or several of these |
 | `POST /api/accessories/{id}/use` | US7 | `{}` or none |
 | `DELETE /api/accessories/{id}` | US7 | |
 | `PUT /api/accessories/{id}/dew` | US8 | `{"auto": true}` or `{"percent": {"A": 50}}` |
@@ -522,6 +531,7 @@ decides from what stood before, what was asked and what stands now:
 
 Heaters named `""` are left out of the words, unless all of them are: then all are said. When the node answers `UNAVAILABLE`,
 `NOT_FOUND` or `FAILED_PRECONDITION`, the answer is US8-S4's 409 for a box that is not answering, not plugged in, or waiting.
+A box that is left out is refused before anything goes to the node.
 
 MCP: `get_accessories`, `set_accessory` and `set_dew_heaters`, after `get_status` (`crates/finder/src/mcp/tools.rs:1198-1209`),
 modelled on `get_imaging_camera` and `set_imaging_camera` (`crates/finder/src/mcp/tools.rs:1211-1244`), with the descriptions of
@@ -543,8 +553,8 @@ Every word and layout in spec.md was tried in nine sizes and two lights. What a 
   the whole list.
 - `console.ts` asks `/api/accessories` every 5 s and takes an answer without `accessories`, or a refusal, as none. `Facts` in
   `guide.ts` gains `accessories`.
-- `dew.ts` is pure, like the guide, and holds every word: `dewBox` (the first box that is plugged in, else the first with a problem,
-  else the first), `dewDoor`, `dewAtStart`, `dewLine`, `dewTroubles`; US10 adds `unnamed` and the small print of `What they warm`,
+- `dew.ts` is pure, like the guide, and holds every word: `dewBox` (the first box that is plugged in and not left out, else the first
+  with a problem, else the first), `dewDoor`, `dewAtStart`, `dewLine`, `dewTroubles`; US10 adds `unnamed`, `canLeave`, the words for `left_out`, and the small print of `What they warm`,
   US11 `levels`. Of a problem's `sockets` those whose heater is named `""` are left out, and "all" means all of several heaters that
   are not named `""`. A problem that had `sockets` and has none left is spoken of as none, in the row, the line, the paragraph and
   on Start: the console may still send it for up to 10 s after the name was given.
@@ -582,7 +592,11 @@ Every word and layout in spec.md was tried in nine sizes and two lights. What a 
   * { overflow-wrap: anywhere }`, and `.settings > .warms, .settings .choice { overflow-wrap: normal }`, or `Socket` breaks in the
   middle. With seven rows on Start a row may be 23 px high and its small button 27 px: `.gear:has(> :nth-child(7)):has(~ .foot)
   .door { min-height: 23px; line-height: 18px }` and `.gear:has(> :nth-child(7)):has(~ .foot) .quiet { min-height: 27px; margin: 0
-  }`.
+  }`. On a phone held sideways `What they warm` and `Not tonight` share a line, or **Done** is 13 to 43 px too low: `Row` in
+  `Part.tsx` gains `beside`, a class of that name, and in the block for `(orientation: landscape) and (max-height: 559px)`
+  `.settings:has(> .beside)` is a grid of two equal columns 28 px apart, in which every other row takes both, and the small print of
+  the two is not shown. `Not tonight` has the class only while `What they warm` is there: alone it keeps the whole line and its small
+  print.
 - The lines of the panel are said through `Part`, so the page's own words for a phone without its console come first. US11 gives
   `Part` its `now` only for `One moment.` and `Pick a level. ...`, only while `known(n)`, and the second only while the box is on
   automatic and a level stands under it.
@@ -595,7 +609,7 @@ What an electronic focuser or a filter wheel finds here, and what it brings:
 |---|---|---|
 | Found by its USB name, used, let go, its driver run as a child, and the safe connection of a serial driver | `accessories/mod.rs`, `program.rs` | a line in the table, and an adapter beside `powerbox.rs`; for one without a serial port, as ZWO's focuser and wheel are, also a second source of names, which `Accessories::new` takes as it is, and a narrower udev rule in `docs/guide/scope-node.md`, whose optional one restarts the cameras' INDI server for every ZWO device that is plugged in |
 | Listed over the link, used when told to | `ScopeNodeAccessories` | a service of its own for what it reads and does |
-| Used at the right moment, remembered, tried again, forgotten | the console's `accessories/` | its view, its own problems and their words on Status, and when it may be connected: a wheel that comes back during a plan cannot wait for rest |
+| Used at the right moment, remembered, tried again, left out for a night, forgotten | the console's `accessories/` | its view, its own problems and their words on Status, and when it may be connected: a wheel that comes back during a plan cannot wait for rest |
 | On the page | `GET /api/accessories`, `api.ts` | its place: the focuser on Focus, the wheel on Each photo; what a photograph waits for, and for a focuser what Stop does to it |
 
 One thing is not built because nothing here needs it: a focuser is often a bare USB chip whose name says nothing. Then the page has
@@ -609,7 +623,7 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
   the search on, that it runs over its own streams without a server, and that nothing it saves holds a heater's setting.
 - Tried once, outside the repository, on a pseudo-terminal: a second open fails with `EBUSY` while the lock is on; clearing it
   through a duplicate, opening again and locking again works while the first descriptor is held.
-- Tried: the page part, against recorded nights, in 41 states, nine sizes and two lights, and Start at its fullest. The page's own
+- Tried: the page part, against recorded nights, in 43 states, nine sizes and two lights, and Start at its fullest. The page's own
   1847 tests pass with it, unedited.
 - Not run: any code of the node or the console. The sizes below are estimates, those of the page from the try-out.
 
@@ -621,10 +635,10 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
 | US4 | 30 |
 | US5 | 44 |
 | US6 | 41 |
-| US7 | 40 |
-| US8 | 40 |
-| US9 | 43 |
-| US10 | 21 |
+| US7 | 44 |
+| US8 | 41 |
+| US9 | 44 |
+| US10 | 25 |
 | US11 | 21 |
 
 ## Shapes that existing tests pin
@@ -684,7 +698,7 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
 16. **`List` runs on every call** and reads one small folder with `std::fs`. Do not cache it and do not watch it: a name that is
     gone, or that leads to another device, is how a box that lost its power is told.
 17. **A list that is let go must not hold its lock while a child ends,** or a silent driver holds up every call.
-18. **Hours are jumped, not lived.** The scenarios of an hour, six and eight move the paused clock with one `tokio::time::advance`
+18. **Hours are jumped, not lived.** The scenarios of an hour and of up to 28 move the paused clock with one `tokio::time::advance`
     and then wait up to 20 s for the link and the poll to be back. A simulated night that lives through six hours finds stars in
     43,000 frames. The poll's interval uses `MissedTickBehavior::Skip`. Minutes that readings must add up to, as in US6-S2 and
     US6-S8, are lived: a jump of more than a second loses the link, which ends a found `no_current`, and one of more than 30 s also
@@ -717,6 +731,8 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
     button that is cut off today, and `misfits` counts the page behind too. Filter nothing out of `misfits`.
 30. **`starting` in the file is written before the call goes out,** not after it was answered: the computer may be down by then. No
     write, no call.
+31. **A night left out ends by the console's clock,** and the six and the eight hours by tokio's. A new console on the old folder has
+    only the first of them.
 
 ## Risks
 
@@ -750,7 +766,7 @@ eleven stories are in: US9's words name what US10 and US11 bring.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- Owner decisions 1 to 3 answered, and owner approvals 1 to 6 given.
+- Owner decisions 1 to 3 answered, and owner approvals 1 to 6 given: done, 2026-12-25.
 - The owner has weighed the USB failure, with the result of the two-hour check (§ What the bench showed).
 - Every `path:line` and `shared_writes` entry checked against `main` on the day, and no placeholder left in the three files.
 
@@ -1448,13 +1464,18 @@ stories:
       - path: crates/finder/tests/console/accessory_names.rs
         status: new
         disposition: add
-        assertion: "README: what is kept, and three API rows"
+        assertion: "README: what is kept, rule 4 with the end of a night, and three API rows"
         decision: "spec.md:US7-S9"
       - path: crates/finder/tests/console/accessory_names.rs
         status: new
         disposition: add
         assertion: "both ended 10 s after a start, and the node alone: held and 0 starts in 60 s; use, or a new plug: a start; ended while ready: started by itself"
         decision: "spec.md:US7-S10"
+      - path: crates/finder/tests/console/accessory_names.rs
+        status: new
+        disposition: add
+        assertion: "tonight false: left_out, no dew, no problem, no row on Status, the box as it was, use 409; so for 60 s after a new plug, after a new start and at 14 h; 16 h, noon among them: ready by itself; tonight true: ready within 10 s with its problem, 1 start, also for a new console; said at 15:00 UTC: still at 24 h, no more at 28; no site: still at 17 h, no more at 19; one that never answers, unplugged: vanished, with its row"
+        decision: "spec.md:US7-S11"
     preserved_behavior:
       - "US5's and US6's scenarios, unedited"
       - "session.json, by content: no accessory is written there"
@@ -1527,7 +1548,7 @@ stories:
       - path: crates/finder/tests/console/dew_heat.rs
         status: new
         disposition: add
-        assertion: "waiting, starting, not answering, not plugged in, link down: 409 with each one's words; 404; 403"
+        assertion: "waiting, starting, not answering, not plugged in, left out, link down: 409 with each one's words; 404; 403"
         decision: "spec.md:US8-S4"
       - path: crates/finder/tests/console/dew_heat.rs
         status: new
@@ -1537,7 +1558,7 @@ stories:
       - path: crates/finder/tests/mcp/accessories.rs
         status: new
         disposition: add
-        assertion: "three tools, each as its routes, in answers and words; none or two arguments of set_accessory: an error; what each description says, use and forget too"
+        assertion: "three tools, each as its routes, in answers and words; none or two arguments of set_accessory: an error; tonight false: left_out; what each description says, use, forget and tonight too"
         decision: "spec.md:US8-S6"
       - path: crates/finder/tests/mcp/accessories.rs
         status: new
@@ -1803,13 +1824,18 @@ stories:
       - path: crates/finder/web/e2e/heaters.spec.ts
         status: new
         disposition: add
-        assertion: "the question, What they warm, Try again and Forget it in nine sizes and two lights; Socket A on one line, its answers within the row"
+        assertion: "the question, What they warm, Try again, Forget it, Not tonight and Use them tonight in nine sizes and two lights; Socket A on one line, its answers within the row; sideways two rows beside each other"
         decision: "spec.md:US10-S8"
       - path: crates/finder/web/src/test/sockets.test.tsx
         status: new
         disposition: add
         assertion: "the tour says what each of them does"
         decision: "spec.md:US10-S8"
+      - path: crates/finder/web/src/test/sockets.test.tsx
+        status: new
+        disposition: add
+        assertion: "Not tonight in each state that has it and in no other, one PUT; left_out: its row's words and ring, no line, no mark, no row on Start, its paragraph, Use them tonight and one PUT; with vanished: spoken of as before"
+        decision: "spec.md:US10-S9"
     preserved_behavior:
       - "US9's scenarios, unedited"
       - "every landed test of the page, unedited"

@@ -173,22 +173,24 @@ description: "Tasks for 099: dew heaters"
 ### Tests first
 
 - [ ] T039 [US7] Create `crates/finder/tests/console/accessory_names.rs` with US7-S1, US7-S2, US7-S3, US7-S4, US7-S5,
-  US7-S6, US7-S7, US7-S9 and US7-S10, and its `mod` line. A new start of the console is a new `AppState` on the same
-  folder and the same node; in US7-S10 the node is new too, and the box is first plugged in when the console has read
-  a list without it. Create `crates/finder/tests/cli/accessory_names.rs` with US7-S8 on the built program, and its
-  `mod` line. Read plan traps 18 and 30.
+  US7-S6, US7-S7, US7-S9, US7-S10 and US7-S11, and its `mod` line. A new start of the console is a new `AppState` on
+  the same folder and the same node; in US7-S10 the node is new too, and the box is first plugged in when the console
+  has read a list without it. Create `crates/finder/tests/cli/accessory_names.rs` with US7-S8 on the built program,
+  and its `mod` line. Read plan traps 18, 30 and 31.
 
 ### Implementation
 
 - [ ] T040 [US7] `crates/finder/src/accessories/kept.rs`: the file (`Kept`); `crates/finder/src/accessories/mod.rs`:
-  `seen` and `name` in the view, what is remembered in the list, a start that somebody asked for, and `starting`
-  before every start (FR-014, FR-019, FR-020).
+  `seen` and `name` in the view, what is remembered in the list, a start that somebody asked for, `starting`
+  before every start, and `left_out` (FR-014, FR-019, FR-020).
 - [ ] T041 [US7] `crates/finder/src/accessories/problem.rs`: a heater named `""` has no problem, a named one is said
-  by socket and name, and `held` after a start that took the computer down (FR-017).
+  by socket and name, `held` after a start that took the computer down, and for one that is left out no problem but
+  `vanished`, and without that no row on Status (FR-017, FR-018, FR-020).
 - [ ] T042 [US7] `crates/finder/src/accessories/routes.rs`: the three writes and their refusals;
   `crates/finder/src/api.rs`: `with_accessories_file`; `crates/finder/src/lib.rs`: the routes in its list;
   `crates/finder/src/main.rs`: it is called with `accessories.json` (FR-019, FR-020, FR-023).
-- [ ] T043 [US7] `crates/finder/README.md`: what is kept and where, and three API rows (FR-024).
+- [ ] T043 [US7] `crates/finder/README.md` § Accessories: what is kept and where, rule 4 with when a night is over,
+  `left_out` in the list of states, and three API rows (FR-024).
 - [ ] T044 [US7] Run the commands of plan.md's record for US7, then the gates.
 
 ---
@@ -240,8 +242,8 @@ description: "Tasks for 099: dew heaters"
   `crates/finder/web/src/parts/Over.tsx`, `crates/finder/web/src/ui.ts`, `crates/finder/web/src/actions.ts`: the
   panel, its line in `GONE`, and that somebody has seen it (FR-025, FR-026).
 - [ ] T056 [US9] `crates/finder/web/src/look/scope.css`: every rule plan.md § The page names: the menu with five parts
-  in two columns on a phone held sideways, the pickers where the sheet is narrow, a heater's long name, and Start with
-  seven rows (FR-030).
+  in two columns on a phone held sideways, the pickers where the sheet is narrow, a heater's long name, two rows of
+  the panel beside each other, for which `Row` gains `beside`, and Start with seven rows (FR-030).
 - [ ] T057 [US9] `docs/console-tour.md` and `crates/finder/web/src/README.md`: what US9-S9 names (FR-031).
 - [ ] T058 [US9] Run the commands of plan.md's record for US9, then the gates.
 
@@ -252,15 +254,15 @@ description: "Tasks for 099: dew heaters"
 ### Tests first
 
 - [ ] T059 [US10] Create `crates/finder/web/src/test/sockets.test.tsx` with US10-S1, US10-S2, US10-S3, US10-S4,
-  US10-S5, US10-S6 and US10-S7 and US10-S8's sentence of the tour; add US10-S8's screens to
+  US10-S5, US10-S6, US10-S7 and US10-S9 and US10-S8's sentence of the tour; add US10-S8's screens to
   `crates/finder/web/e2e/heaters.spec.ts`. Read plan trap 27.
 
 ### Implementation
 
 - [ ] T060 [US10] `crates/finder/web/src/dew.ts` and `crates/finder/web/src/sheets/Dew.tsx`: the question, the row
-  `What they warm`, `Try again` and `Forget it`, with `unnamed` for the sockets still to ask about, each socket's row
-  with the class `warms`, for which US9 made the rule; `crates/finder/web/src/api.ts` and
-  `crates/finder/web/src/actions.ts`: their writes (FR-027, FR-028).
+  `What they warm`, `Try again`, `Forget it`, `Not tonight` and `Use them tonight`, with `unnamed` for the sockets
+  still to ask about, each socket's row with the class `warms`, for which US9 made the rule;
+  `crates/finder/web/src/api.ts` and `crates/finder/web/src/actions.ts`: their writes (FR-027, FR-028).
 - [ ] T061 [US10] `docs/console-tour.md` § Behind the dots (FR-031).
 - [ ] T062 [US10] Run the commands of plan.md's record for US10, then the gates.
 

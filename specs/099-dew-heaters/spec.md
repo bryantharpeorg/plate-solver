@@ -7,8 +7,9 @@ Second draft, 2026-12-25, by the plate-solver operator session, at the owner's w
 the first draft of 2026-12-22 (GitHub draft PR 671, commit 17b19197), which was written before the real box had been
 tried and before the new page. Read against `main` at 68a41ebb. The box's behaviour comes from a bench test with the
 owner's own Powerbox and both heaters on 2026-12-25 (plan.md § What the bench showed). The page part was built as a
-try-out and looked at in nine screen sizes; the owner saw a picture of its look and said "Yes looks great". No story of
-this spec is built. No story carries a `persona:` line.
+try-out and looked at in nine screen sizes; the owner saw a picture of its look and said "Yes looks great". On the same
+evening the owner answered decisions 1 to 3 and gave approvals 1 to 6, and asked for a way to leave the heaters out of a
+night, which came in then (US7-S11, US10-S9). No story of this spec is built. No story carries a `persona:` line.
 -->
 # Feature Specification: Dew Heaters
 
@@ -30,7 +31,7 @@ switched itself off without the console saying so (`docs/field/2026-12-19-crash-
 speaks up only when dew is likely and a heater is cold or when nobody can tell any more, and changes the heat only when
 somebody asks.
 
-## Three rules, for this accessory and every later one
+## Four rules, for this accessory and every later one
 
 An **accessory** is what is plugged into the scope node's computer besides its cameras and the mount. The dew heaters are
 the first; an electronic focuser and a filter wheel are expected. The parts every accessory needs are built once here
@@ -43,6 +44,8 @@ the first; an electronic focuser and a filter wheel are expected. The parts ever
 3. **An accessory that is missing or silent never holds up a night.** It is no part of the equipment step, on Status it is at
    worst a `look`, and nothing waits for it to come back. It gets a row behind the dots only if it belongs to no step of the
    evening: a focuser will be found at Focus, a filter wheel at Each photo.
+4. **One press leaves it out for the night.** Whoever does not want it tonight says so in its panel. The console then neither
+   connects it nor speaks of it until the next day. What the thing does by itself goes on.
 
 ## Clarifications
 
@@ -59,6 +62,13 @@ the first; an electronic focuser and a filter wheel are expected. The parts ever
 
 - Q: What replaces the draft? → A: A new draft with a part for the page, which he sees as a picture before anything is built. He
   saw it: "Yes looks great".
+- Q: When a box that worked earlier tonight goes silent, is it said in dry air too? → A: "Yes, once, in any air", and with
+  it: "it'd be nice to get the warning, but then the dew heater node could be disabled in settings if i wanted to turn it off
+  for that nights session". Settled as `Not tonight` in the heaters' own panel, where the line leads: until the next day
+  nothing is said about them and nothing is connected (US7-S11, US10-S9). It is no switch for the heat. The box goes on as it
+  was, because nothing turns the heaters off but a hand.
+- Q: Is something said when such a box comes back while the telescope works, or when automatic holds both heaters at 0 %
+  although dew is likely? → A: "No, stay quiet", and "No, only when I open the heaters".
 
 ### Session 2026-12-25 (settled while drafting)
 
@@ -97,35 +107,35 @@ held for Stop; US1 says how that goes on under a lock. 071 counts 14 lines in th
 - Dew control of our own.
 - A focuser, a filter wheel, and the question what an unknown USB chip is. plan.md § The next accessory says what each will add
   and what it will find here.
-- Two boxes on the page. The API and the chat list each of them; the page shows the first that is plugged in or, when none is,
-  the first that has a problem.
+- Two boxes on the page. The API and the chat list each of them; the page shows the first that is plugged in and not left
+  out or, when none is, the first that has a problem.
 - The page's older lines that already guess at dew ("A cloud, or dew on its lens?"). They can use these readings later.
 - The air's readings in a run's record, and phone alerts.
 - A check of the node computer's own USB. US6-S6 says what can be known of it without one.
 
 ## Owner decisions
 
-1. **When a box goes silent that worked earlier tonight: it is said once, in any air** (US6-S5, US9-S3, US9-S4). The same goes
-   for an air sensor that is missing, and for a box that went away while it was being connected (US6-S6), because the mount or a
-   camera may have gone with it. Once the Sun is coming up, or a night's list has ended, none of it is said any more; the row
-   and Status still have it. The owner's rule is to be warned only when dew is likely; without the box or its sensor nobody can
-   tell. A box that was left at home, or that never answered, says nothing by itself. *Drafted so; not yet confirmed by the
-   owner.* The other way is to say nothing unless dew was likely at the last reading.
-2. **When such a box comes back while the telescope is at something: nothing is said** (US6-S5). A followed target counts, and
-   so does a night's list that waits for its hour or is paused. The box is read again once the telescope rests; with a night's
-   list on, that can be in the morning. Until then its row reads `Plugged in`. If its heat was set by hand, the levels may be
-   gone with the 12 V, so its heaters may be cold until then, and nobody hears of it. Nor is anything said of one that the
-   console no longer connects by itself, after three starts in six hours or after one that took the computer down (US5-S3,
-   US7-S10): its row reads `Not connected`, and Try again connects it. *Drafted so; not yet confirmed by the owner.* The other
-   way is that a box whose last reading was by hand keeps its line until it is read again.
-3. **When automatic holds both heaters at 0 % although dew is likely: nothing is said by itself** (US6-S3). The box has judged
-   the air, and its own limit is not known. The panel says it when somebody looks (US9-S5). Automatic has not yet been seen to
-   heat, because the bench was dry. *Drafted so; not yet confirmed by the owner.* The other way is to call it `off` after ten
-   minutes.
+1. **When a box goes silent that worked earlier tonight: it is said once, in any air** (US6-S5, US9-S3, US9-S4). The same
+   goes for an air sensor that is missing, and for a box that went away while it was being connected (US6-S6), because the
+   mount or a camera may have gone with it. Once the Sun is coming up, or a night's list has ended, none of it is said any
+   more; the row and Status still have it. The owner's rule is to be warned only when dew is likely; without the box or its
+   sensor nobody can tell. A box that was left at home, or that never answered, says nothing by itself. Who does not want to
+   hear of it any more tonight presses `Not tonight` in the panel; one that went away while it was being connected is spoken
+   of all the same. *The owner, 2026-12-25: "Yes, once, in any air".*
+2. **When such a box comes back while the telescope is at something: nothing is said** (US6-S5). A followed target counts,
+   and so does a night's list that waits for its hour or is paused. The box is read again once the telescope rests; with a
+   night's list on, that can be in the morning. Until then its row reads `Plugged in`. If its heat was set by hand, the
+   levels may be gone with the 12 V, so its heaters may be cold until then, and nobody hears of it. Nor is anything said of
+   one that the console no longer connects by itself, after three starts in six hours or after one that took the computer
+   down (US5-S3, US7-S10): its row reads `Not connected`, and Try again connects it. *The owner, 2026-12-25: "No, stay
+   quiet".*
+3. **When automatic holds both heaters at 0 % although dew is likely: nothing is said by itself** (US6-S3). The box has
+   judged the air, and its own limit is not known. The panel says it when somebody looks (US9-S5). Automatic has not yet
+   been seen to heat, because the bench was dry. *The owner, 2026-12-25: "No, only when I open the heaters".*
 
 ## Owner approvals
 
-Those of 2026-12-22 were given for the first draft. These are the same in kind, with other numbers, and wait for the owner:
+All six were given by the owner on 2026-12-25:
 
 1. **`crates/finder/tests/console/status_docs.rs:53-56`** (US6): the count of lines in the README's status table goes from 14 to
    15. Every line it names stays.
@@ -421,7 +431,7 @@ paused time on the simulated box.
    is read, **Then** the box is `ready` within 30 s. With `--simulate` alone the list is empty after 30 s, `--with` without
    `--simulate` ends the program with an error that names `--simulate`, and `--with toaster` with one that names `dew-heaters`.
 9. **US5-S9. The README says so.** **Given** `crates/finder/README.md`, **When** it is read, **Then** it has a section `##
-   Accessories` between `## Status` and `## Red light` that holds the three rules, the states, when the console connects an
+   Accessories` between `## Status` and `## Red light` that holds rules 1 to 3, the states, when the console connects an
    accessory, that a night's list counts as work also while it waits or is paused, and how often, and its API table has a row
    for `GET /api/accessories`.
 
@@ -537,18 +547,19 @@ As the observer, I say once what hangs on each socket, and every phone and the c
    `DELETE /api/accessories/simulated-dew-heaters` is sent, **Then** it answers 200 with an empty list, which is empty after a
    new start as well; and when the box is plugged in again it has no names and its `seen` is false. On one that is plugged in it
    answers 409 with `unplug it first`, and while the scope link is down 409 with `the scope node is not connected`.
-7. **US7-S7. What is refused.** **Given** a console that reads the box, **When** `PUT` is sent `{}`, `[]`, `{"seen": false}`,
-   `{"names": {}}`, `{"names": {"C": "Eyepiece"}}`, `{"names": {"A": "   "}}`, a name of 25 letters, or `{"name": "x"}`,
-   **Then** each answers 400 with a JSON `error` and nothing has changed; each of the three writes answers 404 for an `id` that
-   is not listed, and 403 with the `Origin` of another site. `names` for a box that has not been read since the console started
-   answers 409 with `it has not been read yet`; `{"seen": true}` alone is taken then too.
+7. **US7-S7. What is refused.** **Given** a console that reads the box, **When** `PUT` is sent `{}`, `[]`, `{"seen":
+   false}`, `{"names": {}}`, `{"names": {"C": "Eyepiece"}}`, `{"names": {"A": " "}}`, `{"tonight": 0}`, a name of 25
+   letters, or `{"name": "x"}`, **Then** each answers 400 with a JSON `error` and nothing has changed; each of the three
+   writes answers 404 for an `id` that is not listed, and 403 with the `Origin` of another site. `names` for a box that has
+   not been read since the console started answers 409 with `it has not been read yet`; `{"seen": true}` alone is taken then
+   too.
 8. **US7-S8. The program keeps it, and a file that cannot be read stops nothing.** **Given** the built `finder` with `--simulate
    --with dew-heaters` and a state folder of its own, **When** the box is `ready` and named and the program is started again on
    that folder, **Then** the box has those names once it is `ready`. **Given** such a folder whose `accessories.json` is not
    JSON, or has another `format`, **When** the program starts, **Then** it runs with nothing remembered, says so on stderr, and
    the old file is beside it as `accessories.json.bad`.
-9. **US7-S9. The README says so.** **Given** `crates/finder/README.md`, **When** it is read, **Then** § Accessories says what is
-   kept and where, and its API table has a row for each of the three writes.
+9. **US7-S9. The README says so.** **Given** `crates/finder/README.md`, **When** it is read, **Then** § Accessories says
+   what is kept and where, has rule 4 with when a night is over, and its API table has a row for each of the three writes.
 10. **US7-S10. A connection that took the computer down is not repeated.** **Given** a console on a state folder, and a box that
    is plugged in while the console runs, after a list without it, and never answers when it is started, **When** the box is
    unplugged 10 s after its start, and the console and the node are started anew, the console on the same folder, with the box
@@ -557,6 +568,20 @@ As the observer, I say once what hangs on each socket, and every phone and the c
    runs on, **Then** the same holds from at most 10 s after the link is back. **When** `POST .../use` is sent, or the box is
    unplugged for 10 s and plugged in again, **Then** it is started at rest. **Given** a box that was `ready` when both ended,
    **Then** after the new start it is started by itself.
+11. **US7-S11. Not tonight.** **Given** a console with a state folder and the site 40° N, 75° W, whose clock starts at
+   2026-01-16 02:00 UTC, and that reads a box by hand at 60 % and 0 % in damp air, whose problem is `off` with `["B"]`,
+   **When** `PUT /api/accessories/simulated-dew-heaters` is sent `{"tonight": false}`, **Then** it answers 200 with the
+   list, in which the box has the `state` `left_out`, no `dew` and no problem; Status has no row for it; and the box itself
+   still has its two levels. `POST .../use` then answers 409 with `it is left out for tonight`. It is `left_out` still, and
+   has not been started again, 60 s after it was unplugged and plugged in again, after a new start of the console on the
+   same folder, and 14 hours after the `PUT`. **When** 16 hours have passed since the `PUT`, solar noon among them, **Then**
+   it is `ready` within 30 s without anybody's asking. **Given** a box left out while it is `ready`, **When** `{"tonight":
+   true}` is sent, **Then** it is `ready` within 10 s, with its problem again, and was started no second time; and it is not
+   left out after a new start of the console either. **Given** a box left out at 15:00 UTC, which is two hours before solar
+   noon there, **Then** it is left out still after 24 hours, and no more after 28. **Given** a console without a site,
+   **Then** a box is left out still after 17 hours, and no more after 19. **Given** a box that never answers when it is
+   started, left out 5 s after its start and unplugged 5 s later, **Then** within 10 s its `state` is `left_out` and its
+   problem `vanished`, with its row on Status.
 
 ### User Story 8 - The heat is set over the API and in the chat (Priority: P2)
 
@@ -578,11 +603,12 @@ As the observer, or as the assistant at my side, I can read the heaters, name th
    `PUT` is sent `{}`, `[]`, `{"auto": false}`, `{"auto": true, "percent": {"A": 1}}`, `{"percent": {}}`, `{"percent": {"A":
    50.5}}`, `{"percent": {"A": 101}}`, `{"percent": {"A": -1}}`, `{"percent": {"C": 1}}` or `{"auto": true, "led": true}`,
    **Then** each answers 400 with a JSON `error`, and the box still has those levels.
-4. **US8-S4. A box that cannot be set.** **Given** a box that is waiting, one that is starting, one that is not answering, one
-   that is not plugged in, and one whose scope link is down, **When** `{"auto": true}` is sent, **Then** the five answer 409
-   with `the dew heaters are read once the telescope rests`, `the dew heaters are just starting, try again in half a minute`,
-   `the dew heaters don't answer`, `the dew heaters are not plugged in` and `the scope node is not connected`. An `id` that is
-   not listed answers 404, and the `Origin` of another site 403.
+4. **US8-S4. A box that cannot be set.** **Given** a box that is waiting, one that is starting, one that is not answering,
+   one that is not plugged in, one that is left out, and one whose scope link is down, **When** `{"auto": true}` is sent,
+   **Then** the six answer 409 with `the dew heaters are read once the telescope rests`, `the dew heaters are just starting,
+   try again in half a minute`, `the dew heaters don't answer`, `the dew heaters are not plugged in`, `the dew heaters are
+   left out for tonight` and `the scope node is not connected`. An `id` that is not listed answers 404, and the `Origin` of
+   another site 403.
 5. **US8-S5. A setting the box does not take.** **Given** a box on automatic that ignores settings, **When** `{"percent": {"A":
    40}}` is sent, the level that automatic holds just then, **Then** it answers 502 with `It didn't take that. It is still
    automatic`, and the next `GET` has it on automatic. With levels of 60 % and 100 % set, `{"percent": {"A": 50}}` is answered
@@ -592,19 +618,21 @@ As the observer, or as the assistant at my side, I can read the heaters, name th
    40%`; one that no longer answers gives `It doesn't answer now, so nobody can tell whether it took that`. When what was asked
    stands after all, the answer is 200 with the list.
 6. **US8-S6. The assistant has three tools.** **Given** a console that reads the box, **When** an MCP client calls
-   `get_accessories`, **Then** the answer equals `GET /api/accessories`'s. `set_dew_heaters` with the bodies of US8-S1 answers
-   what the route answers, and with `{"auto": false}` is an error with the route's words. `set_accessory` with `names` `{"B":
-   "Guide scope"}` names that heater; with `use` true on a box that is `ready` it starts nothing and gives the list; with
-   `forget` true on one that is plugged in it is an error with `unplug it first`; exactly one of `names`, `use` true and
-   `forget` true must be given: with none or with more than one it is an error, and nothing has changed. `get_accessories` is
-   marked read-only, and its description says that the box runs the heaters by itself, also while its state is `waiting`, that
-   nothing is to be stopped for it, and that `get_status` has the words for each problem. That of `set_dew_heaters` says: only
-   when the observer asks; `auto` true, or `percent` with whole numbers from 0 to 100 by socket, where a socket left out keeps
-   its level; and, as a committed test reads there, a level set by hand stays until `auto` is set again. That of `set_accessory`
+   `get_accessories`, **Then** the answer equals `GET /api/accessories`'s. `set_dew_heaters` with the bodies of US8-S1
+   answers what the route answers, and with `{"auto": false}` is an error with the route's words. `set_accessory` with
+   `names` `{"B": "Guide scope"}` names that heater; with `use` true on a box that is `ready` it starts nothing and gives
+   the list; with `forget` true on one that is plugged in it is an error with `unplug it first`; with `tonight` false on a
+   box that is `ready` the box is `left_out`; exactly one of `names`, `use` true, `forget` true and `tonight` must be given:
+   with none or with more than one it is an error, and nothing has changed. `get_accessories` is marked read-only, and its
+   description says that the box runs the heaters by itself, also while its state is `waiting`, that nothing is to be
+   stopped for it, and that `get_status` has the words for each problem. That of `set_dew_heaters` says: only when the
+   observer asks; `auto` true, or `percent` with whole numbers from 0 to 100 by socket, where a socket left out keeps its
+   level; and, as a committed test reads there, a level set by hand stays until `auto` is set again. That of `set_accessory`
    says that `use` true is what `try it again` on Status means, that the box is started once the telescope rests, that an
-   imaging plan which waits or is paused counts as no rest, so the answer may still say `waiting`, and that `forget` true is for
-   one that is not plugged in; it names `Secondary mirror` and `Finder camera` as the page's own names, and the empty name for a
-   socket with nothing on it.
+   imaging plan which waits or is paused counts as no rest, so the answer may still say `waiting`, that `forget` true is for
+   one that is not plugged in, and that `tonight` false leaves it out until the next day, so that nothing is said about it
+   and it is not connected, while the box itself goes on, and `tonight` true takes that back; it names `Secondary mirror`
+   and `Finder camera` as the page's own names, and the empty name for a socket with nothing on it.
 7. **US8-S7. One box needs no id.** **Given** one box, **When** `set_dew_heaters` or `set_accessory` is called without `id`,
    **Then** it is about that one. **Given** two, **Then** it is an error that names both ids, and with an `id` it is about that
    one. **Given** none, **Then** it is an error, `no dew heaters are known here` and `no accessory is known here`.
@@ -785,13 +813,24 @@ creates.
    problem, `no_link`, or `not_plugged_in` with `vanished`, **When** the panel is opened, **Then** neither `Try again` nor
    `Forget it` is there. **Given** `Try again` refused with `it is not plugged in`, **Then** `It is not plugged in.` stands on
    the panel.
-8. **US10-S8. It still fits, and the tour says so.** **Given** the panel over Start at 448 × 838, 390 × 844, 360 × 640, 320 ×
-   568, 998 × 344, 844 × 390, 740 × 360, 667 × 375 and 1440 × 800, in daylight and in red light, **When** the question, the
-   answers beside a problem, `What they warm`, `Try again` and `Forget it` are on show, **Then** a committed browser test shows
-   that nothing is cut off, nothing has to be scrolled, `Socket A` and `Socket B` each stand on one line, their answers end
-   where the row ends, **Done** is on the screen, and in red light every pixel is red; and § Behind the dots of
-   `docs/console-tour.md` says what each of them does, that `Other` keeps the socket's letter, and that a box once forgotten
-   asks again.
+8. **US10-S8. It still fits, and the tour says so.** **Given** the panel over Start at 448 × 838, 390 × 844, 360 × 640, 320
+   × 568, 998 × 344, 844 × 390, 740 × 360, 667 × 375 and 1440 × 800, in daylight and in red light, **When** the question,
+   the answers beside a problem, `What they warm`, `Try again`, `Forget it`, `Not tonight` and `Use them tonight` are on
+   show, **Then** a committed browser test shows that on a phone held sideways `What they warm` and `Not tonight` stand
+   beside each other, by their names alone, that nothing is cut off, nothing has to be scrolled, `Socket A` and `Socket B`
+   each stand on one line, their answers end where the row ends, **Done** is on the screen, and in red light every pixel is
+   red; and § Behind the dots of `docs/console-tour.md` says what each of them does, that `Other` keeps the socket's letter,
+   that a box once forgotten asks again, and that `Not tonight` leaves the heat as it is.
+9. **US10-S9. Not tonight.** **Given** a box that is `waiting`, `ready` with or without a problem, `not_answering`, or
+   `not_plugged_in` with `gone`, **When** its panel is opened, **Then** it has the row `Not tonight` with `Nothing is said
+   about them until tomorrow` in small, after `What they warm` or `Try again` and before `Forget it`, but not while the
+   sockets are on show; in every other state it is not there. **When** it is pressed, **Then** the page sends one `PUT` with
+   `{"tonight": false}`. **Given** a box in the state `left_out` without a problem, seen or never seen, **Then** its row
+   behind the dots says `Not tonight` with the open ring, Start has no row for it, no line is said, and the triangle that a
+   pressed line had left beside the dots is gone; and its panel has the paragraph `You left them out for tonight, so nothing
+   is said about them. That turns nothing off: with its 12 V the box goes on as it was.` and one row, `Use them tonight`
+   with `Tomorrow they are back by themselves` in small, which sends one `PUT` with `{"tonight": true}`. With the problem
+   `vanished` it is spoken of as in US9, and has that row too.
 
 ### User Story 11 - The heat is set by hand on the page (Priority: P2)
 
@@ -859,6 +898,10 @@ A "named" box has `Secondary mirror` on `A` and `Finder camera` on `B`.
   says that they are off.
 - **Automatic changes the levels only every ten seconds or so.** After a change to automatic the old levels can stand for that
   long.
+- **Not tonight is pressed in the morning,** when the telescope is set up by day. It holds for the coming night: only a
+  solar noon that comes six hours or more later ends it.
+- **A box is left out, and plugged in again later that night.** What was said stands: it is not connected and nothing is said,
+  and its row and its panel say so. `Use them tonight` is one press away.
 - **Two people set the heat at once.** The node takes one setting after the other, and both see what the box reports.
 - **A name that is as long as it may be.** The panel wraps it, one in a single word too, and the line uses the socket's letter
   (US9-S3, US11-S8).
@@ -908,26 +951,32 @@ A "named" box has `Secondary mirror` on `A` and `Finder camera` on `B`.
 - **FR-013**: The console SHALL read the node's list and each ready accessory every 5 s and serve them at `GET
   /api/accessories`, with no readings that are not of now. (US5-S1, US5-S4 to US5-S7)
 - **FR-014**: The console SHALL have an unused accessory of a kind it knows used by itself, only once the telescope has been at
-  rest for 10 s, and one accessory at most three times in any six hours of one run of the console. (US5-S2, US5-S3, US5-S5 to
-  US5-S7)
+  rest for 10 s, one accessory at most three times in any six hours of one run of the console, and none that is left out.
+  (US5-S2, US5-S3, US5-S5 to US5-S7, US7-S11)
 - **FR-015**: `finder --simulate --with dew-heaters` SHALL plug the simulated box in. (US5-S8)
 - **FR-016**: Dew SHALL count as likely from the first reading with the air 5.0 °C or less above the dew point until one with it
   more than 6.0 °C above, and never without a reading of the air. After more than 30 s without one it starts anew. (US6-S1,
   US6-S4)
 - **FR-017**: The console SHALL give each accessory at most one problem, by the rules and in the order of US6-S2 to US6-S8.
   (US6-S2 to US6-S8)
-- **FR-018**: Status SHALL have a row for each accessory of a kind it knows that is plugged in or has a problem, never `down`,
-  and no accessory SHALL be part of the equipment step. (US6-S9, US6-S10)
-- **FR-019**: The console SHALL keep each accessory's kind and model, its names, whether it was seen, and whether a start is
-  under way, in a file of its own, which outlives the program, and never in the observing session. One whose start was under way
-  when the computer or the link went down, and that is unused after it, SHALL not be started by the console itself until it has
-  been unplugged and plugged in again. (US7-S1 to US7-S4, US7-S6, US7-S8, US7-S10)
-- **FR-020**: Somebody SHALL be able to have an accessory used again, and to forget one that is not plugged in. (US7-S5, US7-S6)
+- **FR-018**: Status SHALL have a row for each accessory of a kind it knows that is plugged in and not left out, or that has
+  a problem, never `down`, and no accessory SHALL be part of the equipment step. (US6-S9, US6-S10, US7-S11)
+- **FR-019**: The console SHALL keep each accessory's kind and model, its names, whether it was seen, when it was left out,
+  and whether a start is under way, in a file of its own, which outlives the program, and never in the observing session.
+  One whose start was under way when the computer or the link went down, and that is unused after it, SHALL not be started
+  by the console itself until it has been unplugged and plugged in again. (US7-S1 to US7-S4, US7-S6, US7-S8, US7-S10,
+  US7-S11)
+- **FR-020**: Somebody SHALL be able to have an accessory used again, to forget one that is not plugged in, and to leave one
+  out for the night: until the first solar noon that comes six hours or more after that was said, so that said in the
+  morning it holds for the coming night, or for eighteen hours without a site. One that is left out SHALL be neither started
+  nor told anything, and SHALL have no problem but `vanished`, which is about the computer it was plugged into. (US7-S5,
+  US7-S6, US7-S11)
 - **FR-021**: The heat SHALL be set over the API, for one socket, for both or to automatic, whatever the telescope is at, and a
   setting that was not taken SHALL say what stands instead. (US8-S1 to US8-S5)
 - **FR-022**: Three MCP tools SHALL do what the routes do, and every page that counts the tools SHALL count 57. (US8-S6 to
   US8-S8)
-- **FR-023**: Every write SHALL refuse what US7-S5 to US7-S7, US8-S3 and US8-S4 name. (US7-S5 to US7-S7, US8-S3, US8-S4)
+- **FR-023**: Every write SHALL refuse what US7-S5 to US7-S7, US7-S11, US8-S3 and US8-S4 name. (US7-S5 to US7-S7, US7-S11,
+  US8-S3, US8-S4)
 - **FR-024**: The console's README SHALL document accessories, their problems, their file, the routes and the tools. (US5-S9,
   US6-S11, US7-S9, US8-S8)
 
@@ -939,7 +988,9 @@ A "named" box has `Secondary mirror` on `A` and `Finder camera` on `B`.
   (US9-S3, US9-S4, US9-S6)
 - **FR-027**: The page SHALL ask what each socket warms in the panel, once, with the readings already at work, and SHALL let the
   answer be changed whenever the box is read. (US10-S1 to US10-S4)
-- **FR-028**: The panel SHALL offer another try and forgetting where they help, and nowhere else. (US10-S5 to US10-S7)
+- **FR-028**: The panel SHALL offer another try, forgetting, and leaving them out for the night where they help, and nowhere
+  else; and one that is left out SHALL be spoken of only behind the dots, unless its problem is `vanished`. (US10-S5 to
+  US10-S7, US10-S9)
 - **FR-029**: The panel SHALL show the levels at `By hand` without setting any, SHALL set a level and go back to automatic with
   one press each, and SHALL hold up no button outside the panel while it does. (US11-S1 to US11-S7)
 - **FR-030**: Every screen of it SHALL fit the sizes of US9-S8 in both lights. (US9-S8, US10-S8, US11-S8)
@@ -952,6 +1003,7 @@ A "named" box has `Secondary mirror` on `A` and `Finder camera` on `B`.
 - **Dew heaters**: the first kind of accessory: a box with an air sensor and two sockets, A and B, each with a heater that keeps
   one surface just above the dew point. Today a Pegasus Pocket Powerbox Micro.
 - **Automatic**: the box's own control of both heaters from its air sensor. **By hand**: a level for each, until it is changed.
+- **Left out**: somebody does not want it tonight. The console leaves it alone and says nothing about it until the next day.
 - **Problem**: the one thing that is the matter with an accessory, as the console judges it.
 
 ## Success Criteria *(mandatory)*
@@ -963,7 +1015,8 @@ A "named" box has `Secondary mirror` on `A` and `Finder camera` on `B`.
   for 10 s.
 - **SC-004**: INDI's driver never opens a port that is not the box's own, and never the mount's.
 - **SC-005**: Stopping the console or the node sends nothing to either heater.
-- **SC-006**: A telescope without accessories shows nothing new.
+- **SC-006**: A telescope without accessories shows nothing new, and one whose accessory is left out, and has not vanished,
+  shows one row behind the dots.
 - **SC-007**: A heater whose plug is out at half heat or more shows within 75 s, and a box that lost its 12 V within 45 s.
 
 ## Assumptions
