@@ -27,12 +27,14 @@ overlap, less of it does. And a panel that is left out leaves a real hole.
 
 ## The rule
 
-Each panel has a **cell**, its own piece of the grid. Two sentences settle everything:
+Each panel has a **cell**, its own piece of the grid. Three sentences settle everything:
 
 1. **Laying.** The grid lies as the frame will lie in the middle of the time its panels take in a night,
    and a cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the
    frame turns in that time.
 2. **Photographing.** A panel is photographed only while its cell lies inside the frame.
+3. **Nights.** Every night takes every panel, each for the time it was given. The hours of one night set how
+   large the picture gets, and each further night adds light.
 
 For the 45.1′ × 30.0′ frame, by how far it turns either way from the middle:
 
@@ -132,16 +134,16 @@ ones they do not, so here are both, calculated for these two panels:
 
 Two panels of M42 around due south, one after the other, the better way round:
 
-| Minutes each | 10 | 20 | 30 | 45 | 60 | 60, one a night |
+| Minutes each | 10 | 20 | 30 | 45 | 60 | 60, half of it on each of two nights |
 |---|---|---|---|---|---|---|
-| Today | 1352 | 1331 | 1300 | 1260 | 1230 | 1191 |
-| The rule | 2274 | 2056 | 1865 | 1632 | 1408 | 1888 |
+| Today | 1352 | 1331 | 1300 | 1260 | 1230 | 1300 |
+| The rule | 2274 | 2056 | 1865 | 1632 | 1408 | 1865 |
 
 Today the page shares out the time the night has (`eachOf`, `web/src/several.ts:86`), which turns the
 frame most. **It should propose what keeps the mosaic within 20° of turn**: for this pair about half an
 hour each, 43 % more clean picture than today. Longer stays a tap away, and the size of the clean
-picture shrinks as you tap. Where it shrinks much, one line offers the other way, for a tap: "Over two
-nights, at the same hours: 78′ × 21′". Objects that pass near overhead are best taken early: M45's frame
+picture shrinks as you tap. Where it shrinks much, one line offers the other way, for a tap: "The same
+light over two nights: 78′ × 20′". Objects that pass near overhead are best taken early: M45's frame
 turns 5° an hour or less until two hours before due south, and very fast at its highest.
 
 ## On the page, at phone size
@@ -167,7 +169,7 @@ turns 5° an hour or less until two hours before due south, and very fast at its
   picture. The telescope is still sent to an offset such as `M42 9.8' E 7.7' S`, which spec 094 already
   takes, to 0.1′.
 - **Request**, the same in the API and in MCP's `set_imaging_plan`: `mosaic` keeps its keys and gains
-  `nights` (1 if left out). The view adds `grid`: `angle_deg`, `step_arcmin` for both sides, and whether
+  `nights` (1 if left out), on how many nights each panel gets its time. The view adds `grid`: `angle_deg`, `step_arcmin` for both sides, and whether
   it is fixed. Once it is, the kept `request` carries it, so a list set again gives the same panels.
 - **Older lists** each carry a `step_arcmin`, and that is read as what it was: a grid with north up and
   that step both ways. Mosaics already begun keep their places and can be carried on.
@@ -198,6 +200,17 @@ every spot of the cells is in every photo of its panel. Two panels of M42 side b
 | 33° | 13.4′ | 39′ × 33′ |
 | 40° | 15.7′ | 39′ × 29′ |
 
+**Several nights.** This plan first gave each night some of the panels. A night that never came would then
+have left holes. The owner, asked whether every night should take all of them: "Yes, change it". The picture is
+2 to 5 % smaller for it. Two panels of M42 around due south, for sure clean:
+
+| Plan | Light for each panel | Clean for sure |
+|---|---|---|
+| One night, 2 hours each | 2 h | 23′ × 33′ |
+| Two nights, 1 hour each | 2 h | 38′ × 29′ |
+| Three nights, 1 hour each | 3 h | 38′ × 29′ |
+| Two nights, and the second never comes | 1 h | 38′ × 29′ |
+
 [Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md) holds where it differs from this plan.
 
 ---
@@ -209,7 +222,7 @@ every spot of the cells is in every photo of its panel. Two panels of M42 side b
 | Camera's turn | `relation.json` keeps each solve's scale (`src/imaging/relation.rs:750`, called at `solving.rs:838`). Its `angle_deg` (`relation.rs:375`) is against the *finder camera*, so it won't do | Keep "frame's up less tube's up" beside the scale |
 | Tube's up on the sky | `parallactic` is private to `src/nudge.rs:218`. The pointing model knows what a tilted base adds (`src/model.rs:352`, by `inverse` 394 and `predict` 381, less its `camera` term) | One function in the mount's code: tube's up, east of north, for a place and time. A base 4° out of level moves it by several degrees, so the fitted tilt counts. An equatorial mount will answer a constant |
 | What the plan may ask | `frame_shorter_arcmin` (`src/imaging/plan.rs:224`, `plan/console.rs:351`) | Both sides, and the frame's angle for a target and time. Nothing under `src/imaging/` works out field rotation, as [the imaging plan](2026-11-15-specs-030-037-imaging.md) asks |
-| Grid | `step_arcmin` and `panels` (`src/imaging/plan/mosaic.rs:65`, `163`) | One form: an angle and two steps. Today's is angle 0 with equal steps. The time the panels take comes from the plan's own forecast by altitude, shared over `nights` |
+| Grid | `step_arcmin` and `panels` (`src/imaging/plan/mosaic.rs:65`, `163`) | One form: an angle and two steps. Today's is angle 0 with equal steps. The time the panels take comes from the plan's own forecast by altitude, each panel with what it gets in one night |
 | Window | `spans` holds when a target is high enough (`plan/rule.rs:100`, filled at `plan.rs:1196` and `1347`) | Also when the cell is inside the frame; one window for all of a mosaic's panels. A run must end with its window: today `next` asks for all the time left (`rule.rs:236`) and only altitude cuts it |
 
 With turn δ (at most 45°) and the sides less 3′, L and S: if S > L·sin 2δ, the cell is

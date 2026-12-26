@@ -13,9 +13,11 @@ Six stories, one after another. The reasons and the comparison of four layouts b
    the panels. Today's grid is the same thing with the angle 0 and equal steps.
 3. **US3**: the grid is laid again until its first stacked photo and stays from then on. A panel is photographed only
    while its cell lies inside the frame, which is one more limit on the times the plan already keeps for each target.
+   Every night takes every panel, for as many nights as were asked for.
 4. **US4**: a route that says how a mosaic would lie, and the words of the chat and the documents.
 5. **US5**: the page draws what the console lays, sends no step of its own and says the grid's numbers.
-6. **US6**: the page says the size for every length, and offers two nights where they gain a lot.
+6. **US6**: the page says the size for every length and the light for every number of nights, and offers two nights
+   where they gain a lot.
 
 ## Technical Context
 
@@ -129,7 +131,21 @@ pub fn holds(frame_arcmin: [f64; 2], step_arcmin: [f64; 2], turned_deg: f64) -> 
 A cell p × q turned by φ lies inside a frame W × H when p |cos φ| + q |sin φ| ≤ W and p |sin φ| + q |cos φ| ≤ H.
 `rule::spans` (`crates/finder/src/imaging/plan/rule.rs:30`) finds the times: give it 1 where every kept panel is high
 enough and the cell fits, else 0, and the level 0.5. The rule itself does not change: `next` and `expected` go by
-`spans`, and equal ends go in list order (`crates/finder/src/imaging/plan/rule.rs:230`).
+`spans`, and equal ends go in the order of the items they are given (`crates/finder/src/imaging/plan/rule.rs:230`). Give
+them a laid mosaic's panels in the order of FR-013, and take the answer's `item` back to its place in the list.
+
+```rust
+// imaging/plan.rs
+impl Item { fn tonight(&self) -> rule::Item; }   // the share and the progress of this night alone
+// ItemView: pub earlier_s: Option<f64>, pub earlier_subs: Option<u64>; the same two in the plan's file, optional
+// imaging/plan/script.rs
+impl Script { pub fn set_night(&self, end: f64, sunrise: f64); }   // the night that every later question gets
+```
+
+With d for what a panel gets in one night, n nights and e earlier light, `tonight` has the share min(d, n · d − e) and
+as stacked what came after e. `next` and `expected` get these, and what `expected` answers gets e added again. With one
+night that is today's sum. `carry_on` sets e to all that is stacked when the new night's end is more than 12 hours after
+the end of the night the list last ran in, and else leaves it; a start from zero sets it to 0.
 
 **US4**: `GET /api/imaging/plan/mosaic?target=&columns=&rows=&from=&until=`. Answer: `target`, `columns`, `rows`, `from`,
 `until`, `grid` as in the view, `covers_arcmin`.
@@ -138,7 +154,7 @@ enough and the cell fits, else 0, and the level 0.5. The rule itself does not ch
 
 ```ts
 // api.ts: PlanMosaic gets grid: { angle_deg, step_arcmin: [number, number], fixed, turn_deg? }, window?: [number, number],
-// and step_arcmin becomes optional; PlanMosaicRequest gets nights? and grid?.
+// and step_arcmin becomes optional; PlanMosaicRequest gets nights? and grid?; PlanItem gets earlier_s? and earlier_subs?.
 // mosaic.ts: Grid keeps `step?: number` for a typed one and gets `laid?: { angle, step: [number, number], turn?, fixed, window? }`.
 export const cellOf: (grid: Grid) => [across: number, down: number];
 // laid.ts
@@ -174,6 +190,8 @@ The plan document came first. Where the two differ, `spec.md` holds:
 - Before the first stacked photo the grid may be laid anew three times, not once.
 - The route takes no `grid`. The page needs only what the console would lay.
 - M42 whole takes 6 panels by the page's count. The document's table said 6 to 8.
+- Every night takes every panel. The document first shared the panels out among the nights; two rows of its table still
+  show that.
 - The owner decided against the document's 20° of turn: the page goes on proposing all the time the night has.
 
 ## Shapes that existing tests pin
@@ -222,7 +240,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
 14. **`drawField`'s `angle` turns the camera's outline, not the stars** (`crates/finder/web/src/sky/fields.ts:84`). Turn the
     canvas in `Field` of `crates/finder/web/src/parts/Chart.tsx`, clockwise by the grid's angle, before the field is
     drawn, and keep the panels upright.
-15. **The page has two orders.** Laid panels go by number. Those with a typed step go west first, as the console takes
+15. **The page has two orders.** Laid panels go by the part of their share they had on earlier nights, then by number. Those with a typed step go west first, as the console takes
     them. `crates/finder/web/src/rule.test.ts` plays both.
 16. **`finished.ts` remembers finished panels by the mosaic's step** (`crates/finder/web/src/finished.ts:16`). Give a laid one
     a name of its own from angle and steps, and leave the older name as it is, or phones forget what they know.
@@ -232,6 +250,16 @@ The plan document came first. Where the two differ, `spec.md` holds:
     (`crates/finder/src/imaging/plan/script.rs:407`). The next window of US3-S8 lies later than that.
 19. **A question for every tap.** Tapping through lengths must not ask the route each time: wait until the taps have
     stopped for a quarter of a second, and show the last answer's size only for the grid it was given for.
+20. **`rule::done` is asked two things.** Whether a panel has had its night (`next`, `expected`, the alert) and whether it
+    has had its share (`done` in the view, `check_carry_on` in `crates/finder/src/imaging/plan.rs:1122`). Ask it of
+    `tonight` for the first and of all nights for the second.
+21. **`begin` forgets the night before.** It puts the fresh state in place of the old one
+    (`crates/finder/src/imaging/plan.rs:1191`). Compare the two nights' ends in `carry_on`, before that. The end of the
+    same night is worked out anew each time and may differ by a second: more than 12 hours later is another night.
+22. **The list itself is not sorted.** The page and the plan's file find a panel by its place in it. Only what `next` and
+    `expected` are given has the order of FR-013.
+23. **A mosaic's row counts finished panels** (`crates/finder/web/src/got.ts:44`). After the first of two nights none is
+    finished, and it must not say "0 of 2 panels".
 
 ## Risks
 
@@ -249,9 +277,9 @@ The plan document came first. Where the two differ, `spec.md` holds:
 
 ## Size estimates
 
-Raw bytes of each story's change, against a line of about 47 KB: US1 22 KB, US2 38 KB, US3 36 KB, US4 32 KB, US5 40 KB,
-US6 18 KB. If US5 grows past the line, the panel numbers (FR-021 and owner approval 5) go into a story of their own
-before it.
+Raw bytes of each story's change, against a line of about 47 KB: US1 22 KB, US2 38 KB, US3 42 KB, US4 32 KB, US5 39 KB,
+US6 28 KB. If US5 grows past the line, the panel numbers (FR-021 and owner approval 5) go into a story of their own
+before it. If US3 does, FR-025 with US3-S16 to US3-S18 becomes one after it.
 
 ## Outside the factory
 
@@ -266,7 +294,7 @@ before it.
 
 ## Prerequisites before this spec is flipped to ready
 
-1. The three decisions are made. The owner approves the six groups of test changes in spec.md.
+1. The four decisions are made. The owner approves the six groups of test changes in spec.md.
 2. Somebody other than its author reviews the three files as if they were wrong.
 3. `main` is looked at again: the lines cited here are those of e6f49080. If 099 or 100 lands first, their changes to
    the shared files are read before the record is written.
