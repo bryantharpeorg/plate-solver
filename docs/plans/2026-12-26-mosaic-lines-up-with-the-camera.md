@@ -1,8 +1,8 @@
 # A mosaic lines up with the camera
 
-Plan of 2026-12-26, for the owner to decide. Nothing is built. It replaces decision D1 (a) of
-[spec 095](../../specs/095-an-imaging-plan-takes-a-mosaic/spec.md). Code was read at `e6f49080`; paths
-are under `crates/finder/`.
+Plan of 2026-12-26. The owner said yes to it the same night; nothing is built. It replaces decision
+D1 (a) of [spec 095](../../specs/095-an-imaging-plan-takes-a-mosaic/spec.md). Code was read at
+`e6f49080`; paths are under `crates/finder/`.
 
 ## In short
 
@@ -132,6 +132,9 @@ turns 5° an hour or less until two hours before due south, and very fast at its
   the clean size and the turn, and sets nothing. The page draws from it.
 
 ## Decisions for you
+
+The owner's answer: "Yes, line them up." That settles the first. The other two were not answered one by
+one and stand as recommended here until the owner says otherwise.
 
 1. **Replace the any-angle spacing you chose on 12-22 (D1 (a)) by this rule?** *Yes.* What spoke
    against it then still holds: such a mosaic wants the same hours each night.
