@@ -4,7 +4,7 @@ use std::sync::{Arc, Weak};
 
 use serde_json::Value;
 
-use super::{rule, Disk, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
+use super::{rule, Disk, FrameUp, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::{
     api,
     goto::{WindRecord, REACH_MARGIN_DEG},
@@ -13,7 +13,7 @@ use crate::{
         SettingsView,
     },
     session::SessionEdit,
-    targets, AppState,
+    targets, tube_up, AppState,
 };
 
 /// Build before keeping the plan in AppState, so its parts retain no plan.
@@ -348,8 +348,23 @@ impl PlanSteps for ConsoleSteps {
         }
     }
 
-    fn frame_shorter_arcmin(&self) -> Option<f64> {
-        self.state.imaging()?.frame_shorter_arcmin()
+    fn frame_arcmin(&self) -> Option<[f64; 2]> {
+        self.state.imaging()?.frame_arcmin()
+    }
+
+    fn frame_up(&self, target: &str) -> Option<FrameUp<'_>> {
+        // All is read once, here: the answer is asked often and takes no lock.
+        let turn = self.state.imaging()?.turn_deg()?;
+        let now = self.state.clock.now();
+        let session = self.state.session();
+        let site = session.snapshot(now).site?;
+        let model = session.model(now);
+        let target = targets::lookup(target)?;
+        Some(Box::new(move |time| {
+            let (ra_deg, dec_deg) = target.place(time);
+            let tube = tube_up::up_deg(ra_deg, dec_deg, site, Some(&model), time);
+            tube_up::in_circle(tube + turn)
+        }))
     }
 
     fn wind(&self) -> Option<Value> {

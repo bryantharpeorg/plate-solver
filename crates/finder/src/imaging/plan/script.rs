@@ -7,8 +7,11 @@ use std::{
     time::Duration,
 };
 
-use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
+use super::{grid::FrameUp, rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::session::Clock;
+
+/// The frame's up, degrees east of north, at a console time, where it is known.
+type Up = Arc<dyn Fn(f64) -> Option<f64> + Send + Sync>;
 
 /// One imaging run the scripted parts will answer a start with.
 #[derive(Clone, Debug, PartialEq)]
@@ -208,6 +211,8 @@ struct Inner {
     go_anyway_failure: Option<String>,
     rest_az_deg: f64,
     wind: Option<serde_json::Value>,
+    frame_arcmin: Option<[f64; 2]>,
+    frame_up: Option<Up>,
     camera: Option<serde_json::Value>,
     camera_failure: Option<String>,
     camera_delay_s: f64,
@@ -244,6 +249,8 @@ impl Script {
                 go_anyway_failure: None,
                 rest_az_deg: 0.0,
                 wind: None,
+                frame_arcmin: None,
+                frame_up: None,
                 camera: None,
                 camera_failure: None,
                 camera_delay_s: 0.0,
@@ -366,6 +373,19 @@ impl Script {
     pub fn set_camera_delay(&self, seconds: f64) {
         assert!(seconds.is_finite() && seconds >= 0.0);
         self.inner.lock().unwrap().camera_delay_s = seconds;
+    }
+
+    /// The imaging frame's width and height on the sky in arcminutes, which a
+    /// mosaic is laid by; none until set.
+    pub fn set_frame(&self, arcmin: [f64; 2]) {
+        self.inner.lock().unwrap().frame_arcmin = Some(arcmin);
+    }
+
+    /// Which way the frame's up lies at a console time, degrees east of north,
+    /// for every target. While it answers none for the time it is asked, the
+    /// parts do not know the angle.
+    pub fn set_frame_up(&self, up: impl Fn(f64) -> Option<f64> + Send + Sync + 'static) {
+        self.inner.lock().unwrap().frame_up = Some(Arc::new(up));
     }
 
     /// The words of every call the plan has made, in order.
@@ -554,6 +574,16 @@ impl PlanSteps for Script {
             }
             self.cooler_off(known).await.map(|()| true)
         })
+    }
+
+    fn frame_arcmin(&self) -> Option<[f64; 2]> {
+        self.inner.lock().unwrap().frame_arcmin
+    }
+
+    fn frame_up(&self, _target: &str) -> Option<FrameUp<'_>> {
+        let up = self.inner.lock().unwrap().frame_up.clone()?;
+        let now = up(self.clock.now())?;
+        Some(Box::new(move |time| up(time).unwrap_or(now)))
     }
 
     fn wind(&self) -> Option<serde_json::Value> {

@@ -4,12 +4,14 @@
 #![deny(missing_docs)]
 
 pub mod console;
+pub mod grid;
 pub mod mosaic;
 pub mod rule;
 pub mod script;
 pub mod store;
 
 pub use super::run::{By, RunRequest, StepFuture};
+pub use grid::FrameUp;
 pub use rule::Share;
 
 use std::{
@@ -76,12 +78,16 @@ pub struct PlanItem {
 /// Validate the body's keys, then each item's keys, target and share, in order.
 /// An empty list is accepted as a request to clear the imaging plan. An item
 /// with a `mosaic` answers one target for each panel it keeps; one that gives
-/// no step is refused, as `Plan::validate` alone knows the frame's size.
+/// neither a step nor a grid is refused, as `Plan::validate` alone knows the
+/// frame's size.
 pub fn validate(body: &Value) -> Result<Vec<PlanItem>, String> {
     validate_with(body, &|| None)
 }
 
-fn validate_with(body: &Value, step: &dyn Fn() -> Option<u32>) -> Result<Vec<PlanItem>, String> {
+fn validate_with(
+    body: &Value,
+    frame: &dyn Fn() -> Option<[f64; 2]>,
+) -> Result<Vec<PlanItem>, String> {
     const ITEMS: &str = "items must be a list of at most 20 targets";
     const PANELS: &str = "items must be a list of at most 20 targets, a mosaic's panels counted";
     const TARGET: &str = "target must be a catalog id, a planet's name or a sky position";
@@ -148,7 +154,9 @@ fn validate_with(body: &Value, step: &dyn Fn() -> Option<u32>) -> Result<Vec<Pla
             None => true,
         };
         if let Some(mosaic) = item.get("mosaic") {
-            let of = Arc::new(mosaic::Mosaic::read(mosaic, typed, share, keep_subs, step)?);
+            let of = Arc::new(mosaic::Mosaic::read(
+                mosaic, typed, share, keep_subs, frame,
+            )?);
             for (number, target, share) in of.panels() {
                 list.push(PlanItem {
                     name: target.clone(),
@@ -219,9 +227,14 @@ pub trait PlanSteps: Send + Sync {
     }
     /// What the parts know of an exposure and the imaging folder's space.
     fn disk(&self) -> Disk;
-    /// The imaging frame's shorter side on the sky in arcminutes, which spaces
-    /// a mosaic's panels, or `None` while it is not known.
-    fn frame_shorter_arcmin(&self) -> Option<f64> {
+    /// The imaging frame's width and height on the sky in arcminutes, which a
+    /// mosaic is laid by, or `None` while they are not known.
+    fn frame_arcmin(&self) -> Option<[f64; 2]> {
+        None
+    }
+    /// Which way the frame's up lies at a target's place, at any console time,
+    /// or `None` while that is not known.
+    fn frame_up(&self, _target: &str) -> Option<FrameUp<'_>> {
         None
     }
     /// The parts' cable wind, kept without interpreting its other fields.
@@ -335,7 +348,7 @@ pub struct ItemView {
 pub struct PanelView {
     /// The mosaic's place in the view's `mosaics`.
     pub mosaic: usize,
-    /// Counted from 1 along each row, the north row first, from its east end.
+    /// Counted from 1 along each row, the upper row first, from its left.
     pub number: u32,
 }
 
@@ -344,18 +357,21 @@ pub struct PanelView {
 pub struct MosaicView {
     /// The object's Messier id when it has one, otherwise its catalog id.
     pub name: String,
-    /// Panels in a row, from east to west.
+    /// Panels in a row, along the grid's upper side from its left.
     pub columns: u32,
-    /// Rows of panels, from north to south.
+    /// Rows of panels, the upper one first.
     pub rows: u32,
-    /// Arcminutes between neighbouring panels.
-    pub step_arcmin: u32,
-    /// The sky covered, east to west and north to south: columns and rows times
-    /// the step.
-    pub covers_arcmin: [u32; 2],
+    /// The arcminutes between panels that the request typed, for one that did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_arcmin: Option<u32>,
+    /// Where the panels lie.
+    pub grid: grid::Grid,
+    /// The sky covered, across and down: columns and rows times the steps.
+    #[serde(serialize_with = "grid::wholes")]
+    pub covers_arcmin: [f64; 2],
     /// Each panel number's place in `items`, in turn; `None` for one left out.
     pub panels: Vec<Option<usize>>,
-    /// The item that makes the same mosaic, its step included.
+    /// The item that makes the same mosaic.
     pub request: Value,
 }
 
@@ -599,8 +615,15 @@ fn mosaic_views(items: &[Item]) -> Vec<MosaicView> {
             name: of.name.clone(),
             columns: of.columns,
             rows: of.rows,
-            step_arcmin: of.step_arcmin,
-            covers_arcmin: [of.columns * of.step_arcmin, of.rows * of.step_arcmin],
+            step_arcmin: match of.given {
+                mosaic::Given::Step(step) => Some(step),
+                _ => None,
+            },
+            grid: of.grid,
+            covers_arcmin: [
+                grid::tenth(f64::from(of.columns) * of.grid.step_arcmin[0]),
+                grid::tenth(f64::from(of.rows) * of.grid.step_arcmin[1]),
+            ],
             panels: (1..=of.columns * of.rows)
                 .map(|number| {
                     items.iter().position(|item| {
@@ -614,6 +637,23 @@ fn mosaic_views(items: &[Item]) -> Vec<MosaicView> {
             request: of.request(),
         })
         .collect()
+}
+
+/// Give every item of the mosaic `index` the mosaic `of` and the target its
+/// panel has in it. The mosaic is one for all its items.
+fn lay_items(items: &mut [Item], index: usize, of: Arc<mosaic::Mosaic>) {
+    let panels = of.panels();
+    for item in items {
+        let request = &mut item.request;
+        let Some(panel) = request.panel.as_mut().filter(|panel| panel.index == index) else {
+            continue;
+        };
+        panel.of = of.clone();
+        if let Some((_, target, _)) = panels.iter().find(|(number, ..)| *number == panel.number) {
+            request.target.clone_from(target);
+            request.name.clone_from(target);
+        }
+    }
 }
 
 /// A focus pause seen on the current run.
@@ -1034,12 +1074,114 @@ impl Plan {
         plan
     }
 
-    /// `validate`, with the step of a mosaic that gives none worked out from
+    /// `validate`, with a mosaic that gives neither a step nor a grid taken by
     /// the imaging frame the parts know.
     pub fn validate(&self, body: &Value) -> Result<Vec<PlanItem>, String> {
-        validate_with(body, &|| {
-            self.steps.frame_shorter_arcmin().map(mosaic::step_arcmin)
-        })
+        validate_with(body, &|| self.steps.frame_arcmin())
+    }
+
+    /// Lay each mosaic that gave neither a step nor a grid, by the frame as the
+    /// parts know it, for the time its panels are expected to take from `now`
+    /// on (101 FR-006). That changes its panels' targets.
+    fn lay(&self, state: &mut State, now: f64) {
+        let pending: Vec<_> = mosaics(&state.items)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, of)| of.pending())
+            .collect();
+        let frame = self.steps.frame_arcmin().filter(|_| !pending.is_empty());
+        let Some(frame) = frame else {
+            return;
+        };
+        let night = self.steps.night(now).ok();
+        let exposure = self.steps.disk().exposure_s;
+        // Unknown, a count of subs cannot be spent before the object sets.
+        let exposure = exposure
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(f64::MAX);
+        let runs = night.map_or_else(Vec::new, |night| {
+            self.forecast(&state.items, now, night.end, exposure)
+        });
+        for (index, of) in pending {
+            let hours = night.and_then(|night| {
+                let sets = self.steps.spans(&of.name, now, night.end);
+                Self::hours(&state.items, &runs, index, &sets, exposure)
+            });
+            let up = self.steps.frame_up(&of.name);
+            let mut of = mosaic::Mosaic::clone(&of);
+            of.grid = grid::lay(frame, up.as_ref(), hours);
+            of.laid_for = hours;
+            lay_items(&mut state.items, index, Arc::new(of));
+        }
+    }
+
+    /// The runs the rule expects from `now`. The panels of a mosaic that is
+    /// still to be laid count by their object's height alone, as their places
+    /// follow from the grid.
+    fn forecast(
+        &self,
+        items: &[Item],
+        now: f64,
+        night_end: f64,
+        exposure: f64,
+    ) -> Vec<rule::ExpectedRun> {
+        let items: Vec<_> = items
+            .iter()
+            .map(|item| {
+                let target = match &item.request.panel {
+                    Some(panel) if panel.of.pending() => &panel.of.name,
+                    _ => &item.request.target,
+                };
+                rule::Item {
+                    spans: self.steps.spans(target, now, night_end),
+                    ..item.progress.clone()
+                }
+            })
+            .collect();
+        rule::expected(&items, now, night_end, exposure).runs
+    }
+
+    /// When the kept panels of the mosaic `index` that are not done will be
+    /// photographed (FR-006), by the forecast's `runs` and the object's `spans`,
+    /// which end with the night; `None` when no panel is expected.
+    fn hours(
+        items: &[Item],
+        runs: &[rule::ExpectedRun],
+        index: usize,
+        spans: &[(f64, f64)],
+        exposure: f64,
+    ) -> Option<(f64, f64)> {
+        let panel = |item: usize| items[item].request.panel.as_ref();
+        let own = |item: usize| panel(item).is_some_and(|panel| panel.index == index);
+        let first = runs.iter().position(|run| own(run.item))?;
+        let last = runs.iter().rposition(|run| own(run.item))?;
+        let start = runs[first].start;
+        // A fixed mosaic keeps its own hours, so its panels stay between these.
+        let between = runs[first..last]
+            .iter()
+            .any(|run| panel(run.item).is_some_and(|panel| panel.of.grid.fixed));
+        let end = if between {
+            runs[last].end
+        } else {
+            let left = |item: &rule::Item| match item.share {
+                Share::Time(seconds) => seconds - item.stacked_s,
+                Share::Subs(subs) => {
+                    u64::from(subs).saturating_sub(item.stacked_subs) as f64 * exposure
+                }
+                Share::UntilSet => f64::INFINITY,
+            };
+            let needed: f64 = (0..items.len())
+                .filter(|&item| own(item) && !rule::done(&items[item].progress))
+                .map(|item| rule::ALLOWANCE_S + left(&items[item].progress))
+                .sum();
+            start + needed
+        };
+        // The span the first run starts in ends when the object sinks too low.
+        let sinks = spans
+            .iter()
+            .find(|&&(rise, set)| rise <= start && start < set)
+            .map_or(start, |&(_, set)| set);
+        Some((start, end.min(sinks)))
     }
 
     fn save(&self, state: Option<&State>) {
@@ -1083,6 +1225,7 @@ impl Plan {
             let mut state = State::new(items);
             state.alerts = alerts;
             state.rest_at_end = rest_at_end;
+            self.lay(&mut state, self.clock.now());
             state
         });
         self.save(inner.as_ref());
