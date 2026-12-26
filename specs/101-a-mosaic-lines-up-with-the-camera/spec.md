@@ -5,7 +5,7 @@ depends_on_landed: ["032-imaging-solve-and-aim-point", "037-imaging-run", "053-s
 <!--
 Drafted 2026-12-26 after the owner's "Yes, line them up" and "Write the spec", from the plan
 docs/plans/2026-12-26-mosaic-lines-up-with-the-camera.md. Changed the same day, on the owner's word for more overlap and
-more data, and for nights that each take every panel, and once more after a first review by a reader who had no part in
+more data, and for nights that each take every panel, and once more after two reviews by a reader who had no part in
 it. The code paths named here are as they stand at e6f49080. The numbers in the scenarios come from a calculation of
 its own, not from the code. Nothing of this spec is built. No story carries a `persona:` line. -->
 # Feature Specification: A Mosaic Lines Up With the Camera
@@ -26,8 +26,8 @@ several nights: "you get more by using multiple days", and "Yes, change it" to e
 1. **Laying.** The grid lies as the camera's frame will lie in the middle of the time its panels take in a night, and a
    cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the frame turns
    in that time and 3° more either way.
-2. **Photographing.** A panel is photographed only while its cell lies inside the frame with that much to spare. In
-   those hours the mosaic goes before the list's other targets.
+2. **Photographing.** A panel is photographed only while its cell lies inside the frame with that much to spare. When
+   those hours begin, the mosaic goes before a target whose own time ends later.
 3. **Nights.** Every night takes every panel, each for the time it was given. So the hours of one night set how large
    the picture gets, and each further night adds light.
 
@@ -36,12 +36,12 @@ What that means for somebody at the telescope:
 | What happens | Today | Then |
 |---|---|---|
 | Two panels of M42, a few minutes each | a staircase: 44′ × 34′ clean, a third cropped off | about 53′ × 44′ clean, 3 to 5 % cropped |
-| The whole of M42 | 9 panels | 6 panels |
+| The whole of M42 | 9 panels | 6 to 8 panels |
 | Two panels of an hour each around due south | about 1250 square arcminutes clean | about 1590 in one night, about 1970 with half an hour each on two nights |
 | The list starts later than planned | nothing changes | the panels are laid for the later hours, by themselves |
 | The camera was turned since the last photo | nothing changes | the first photo shows it, and the panels are laid anew |
 | Some panels are left for another night | they go on at any hour | they go on at about the same hours, when the frame lies along them again. Other targets go meanwhile |
-| Another target is being photographed when those hours begin | the mosaic waits for it | the other target is broken off, and goes on after the mosaic |
+| Another target is being photographed when those hours begin | the mosaic waits for it | one that can still be photographed after them is broken off, and goes on after the mosaic |
 | A second night is planned and never comes | the panels left for it are missing | no panel is missing, the picture has half the light |
 | The camera is turned in the middle of a mosaic | the panels no longer meet | the next photo shows it: the panel stops, and the list goes on with its other targets |
 | A panel is left out | the others may cover it | it leaves a hole |
@@ -86,10 +86,15 @@ The square arcminutes and percentages are calculated for a site at 40° north an
   telescope moves between the panels more often.
 - Q: When does the next night begin? → A: With the first carrying on after dawn. A list that is stopped and carried on
   before dawn goes on with the night it is in.
-- Q: When does the console believe the angle it knows? → A: It lays and forecasts by the last one it measured. It holds
-  a panel back only by one it has measured since the list was last started or carried on. So a list that is carried on
-  takes a look first, if the mosaic is high enough: one solved photo, some minutes. That shows a camera that was turned,
-  and one that was turned back.
+- Q: When does the console believe the angle it knows? → A: It lays, forecasts and chooses by the last one it measured,
+  and every solved photo of any target measures it anew. Where that leaves nothing to photograph and none has been
+  measured since the list was last started or carried on, it takes a look at a panel that is high enough: one solved
+  photo, some minutes that would be idle otherwise. That shows a camera that was turned, and one that was turned back.
+- Q: What goes first, the mosaic or another target? → A: What went first before: the one whose time ends first. New is
+  that a mosaic's time ends with its hours, and that the list asks again when they begin. Where there is time for all,
+  all get theirs that way. A target that sinks before the mosaic's hours are over still goes first, as today.
+- Q: From when to when can a mosaic have hours? → A: In the night a list is in, from its start to the night's end, also
+  in the evening's last light. On a later night from sunset to dawn. By day there are none.
 - Q: What is kept when a list is changed between two nights? → A: A mosaic that is set again with the grid the console
   holds keeps its panels' light. Nobody has to say which panels are finished.
 - Q: Whose hours count for the panels? → A: The frame has to lie along all panels that are still to be had, each at its
@@ -109,13 +114,15 @@ The square arcminutes and percentages are calculated for a site at 40° north an
 - 095 FR-004: each entry of `mosaics` has "`step_arcmin`, `covers_arcmin` (columns and rows times the step)" and
   "`request` (the item that makes the same mosaic, its step included)". Now `grid`, and `step_arcmin` only where it was
   typed; the request carries the grid once that is fixed.
-- 095 FR-007: MCP and the documents say what US3 of 095 gives. Now what US6 here gives.
+- 095 FR-007: MCP and the documents say what US3 of 095 gives. Now what US7 here gives.
 - 095 US4 (the old page's words "57′ × 57′" and its spacing) and 098's note on what a left out panel leaves describe
-  the old spacing. The page of 2026-12-24 replaced the first, and US6 and US7 here replace both.
-- 077's order, "the one that sets soonest": a mosaic whose hours have come goes first. Lists without a laid mosaic keep
-  077's order.
+  the old spacing. The page of 2026-12-24 replaced the first, and US7 and US8 here replace both.
+- 077's order, "the one that sets soonest", stays. A panel now sets when its mosaic's hours end, the panels of one
+  mosaic count as setting together, and the order is asked again when such hours begin.
+- 077's "A target whose run failed waits until every other target that can run has had a turn": a panel waits for the
+  other panels of its mosaic only, until two of the mosaic's runs in a row have failed.
 - 077's `until` value `set` in the expected night now means that the target's time is over: it sinks too low, a mosaic's
-  frame has turned out of its grid, or a mosaic's hours have come.
+  frame has turned out of its grid, or a mosaic's hours have begun.
 - A list set anew begins every target from zero (077). A mosaic set again on its own grid no longer does.
 
 ### Out of scope
@@ -144,12 +151,14 @@ The square arcminutes and percentages are calculated for a site at 40° north an
 4. **A mosaic over several nights takes every panel on each of them.** Decided: "Yes, change it". What speaks against
    it: each panel then has one stack for each night, to be put together at home, and the picture is a few per cent
    smaller than if each night took other panels.
-5. **When a mosaic's hours come, it goes first, and a target that is being photographed is broken off for it.**
-   Recommended, not yet answered. The target's photos so far are saved as one stack, and it goes on after the mosaic
-   with a second one. Without this, a target begun earlier keeps the telescope until its own time is over, and the
-   mosaic can miss its hours on every night alike. The spec is written as recommended. With the other answer FR-015 keeps
-   only the order of a mosaic's own panels, US4-S4, US4-S5 and US5-S6 change, and the page has to say when a list leaves
-   a mosaic no time.
+5. **When a mosaic's hours begin, a target that is being photographed is broken off for it, if that one can still be
+   photographed after them.** Recommended, not yet answered. The target's photos so far are saved as one stack, and it
+   goes on after the mosaic with a second one. Without this, a target begun earlier keeps the telescope until its own
+   time is over, and the mosaic can miss its hours on every night alike. What it costs: that target has two stacks in
+   place of one. What it does not do: a target that sinks before the mosaic's hours are over goes first, as today, and
+   can leave the mosaic too little time that night. The spec is written as recommended. With the other answer FR-015
+   loses its second and third sentence, US5-S1 and US5-S5 change, and the page has to say when a list leaves a mosaic
+   no time.
 
 ## Owner approvals
 
@@ -160,13 +169,13 @@ Existing tests that change. Nothing else that is committed changes its meaning.
 2. **US2**, `crates/finder/tests/console/imaging_plan_mosaic.rs:253`: with the frame's size known and its angle not, the
    view says `grid` with 19.1′ both ways (lines 282 and 288) in place of `step_arcmin` 19. What stays: the refusals
    while the size is unknown, and that the size is known without a camera.
-3. **US6**, `crates/finder/tests/mcp/imaging_plan_stars_only.rs:66`: the README words "A panel left out can leave a gap
+3. **US7**, `crates/finder/tests/mcp/imaging_plan_stars_only.rs:66`: the README words "A panel left out can leave a gap
    in the joined picture" become "A panel left out leaves a hole in the joined picture".
-4. **US7**, `crates/finder/web/src/mosaic.test.ts:118`, `crates/finder/web/src/mosaic.test.ts:126` and
+4. **US8**, `crates/finder/web/src/mosaic.test.ts:118`, `crates/finder/web/src/mosaic.test.ts:126` and
    `crates/finder/web/src/mosaic.test.ts:140`: the page's own copy of the step goes, and how many panels a target takes
    is counted from the console's cell. For the squares of an unknown angle the counts stay: 3 × 3 for M42 and M1, 2 × 3
    for M33, 2 × 1 for M8.
-5. **US7**, the page says a panel's number in the grid, not which one in turn it is. The new numbers:
+5. **US8**, the page says a panel's number in the grid, not which one in turn it is. The new numbers:
    `crates/finder/web/src/mosaic.test.ts:248` and lines 249 and 253, "panel 6 of 9"; line 434, "M42, panel 1 of 9";
    `crates/finder/web/src/guide.test.ts:1431` and line 1435, "M42, panel 2 of 3"; line 1448, "M42, panel 1 of 3";
    `crates/finder/web/src/several.test.ts:354`, "IC 1805, panel 2 of 2";
@@ -175,7 +184,7 @@ Existing tests that change. Nothing else that is committed changes its meaning.
    `crates/finder/web/src/test/photographs.test.tsx:254` and lines 256, 257 and 266, panel 3 of 3; line 304, panel 3
    of 3 and then panel 2 of 3; `crates/finder/web/src/test/mosaic.test.tsx:583`, "panel 4 of 4"; line 687, "panel 8 of
    9"; line 1128, "panel 2 of 9".
-6. **US7**, `crates/finder/web/src/test/mosaic.test.tsx`: its pretend console answers the new question of US6 and says
+6. **US8**, `crates/finder/web/src/test/mosaic.test.tsx`: its pretend console answers the new question of US7 and says
    `grid` in its view, and what opens a mosaic waits for that answer (lines 46 to 147). The captions of lines 155 and
    172 say "at least 57′ × 57′ clean", line 171 says "One left out leaves a hole.", and what the page asks for (line
    291) has no `step_arcmin` any more. In `crates/finder/web/e2e/lists.spec.ts:34` the caption goes on with ", at
@@ -186,7 +195,7 @@ the mosaic tests type a step of 19′ and stay as they are: they prove that olde
 
 ## User Scenarios & Testing *(mandatory)*
 
-**The plan rig** of US2 to US6 is the imaging plan over its scripted parts
+**The plan rig** of US2 to US7 is the imaging plan over its scripted parts
 (`crates/finder/src/imaging/plan/script.rs`). The first scenario of each story says what it needs of it. Times are
 console seconds after a time T. They are met to 3 s, angles to 0.1° and arcminutes to 0.1′, unless a scenario says
 otherwise. The offsets of the panels' names in the scenarios follow from grid and object alone.
@@ -303,18 +312,18 @@ photo the grid stays where it is.
 **Acceptance Scenarios**:
 
 1. **Given** *the plan rig*: an imaging plan over scripted parts whose clock stands at T, whose night ends at
-   T + 30,000 s, whose imaging frame is 45.1′ × 30.0′ with the long side across, and whose frame's up lies
-   45° + 10° × h east of north, h hours after T, for every target, each of them high enough at every time; and *the M42
-   pair*, `{"target":"M42","mosaic":{"columns":2,"rows":1},"duration_s":600}`, set at T with a grid at 47.3°, **When**
-   the plan is started at T + 3600 s, **Then** its first run is started on `M42 10.8' E 16.9' S`, and the view's grid has
-   the angle 57.3°. The same holds when the plan was started at T, was stopped before anything was stacked, and is
-   carried on at T + 3600 s.
+   T + 30,000 s, whose imaging frame is 45.1′ × 30.0′ with the long side across, and whose frame's up lies 45° + 10° × h
+   east of north, h hours after T, for every target, each of them high enough at every time; and *the M42 pair*,
+   `{"target":"M42","mosaic":{"columns":2,"rows":1},"duration_s":600}`, set at T with a grid at 47.3°, **When** the plan
+   is started at T + 3600 s, **Then** its first run is started on `M42 10.8' E 16.9' S`, and the view's grid has the
+   angle 57.3°. The same holds when the plan was started at T, was stopped before anything was stacked, and is carried
+   on at T + 3600 s.
 2. **Given** the same pair, started at T, whose first run stacks nothing and ends at T + 600 s, **When** the plan starts
    the next run, **Then** that one is on `M42 13.2' W 15.1' N`, panel 2 of a grid laid anew at the angle 49.0°.
 3. **Given** the same pair, started at T with runs that stack from 240 s after their start, **When** the frame's up
    jumps by 30° at T + 60 s and stays so, as after the first solve with a turned camera, **Then** within 3 s the run
    is stopped, and the next one is started on `M42 4.3' E 19.6' S`, panel 1 of a grid at 77.5°; the item has 0
-   `failures`, and the plan has no alert.
+   `failures` and 0 `runs`, and the plan has no alert.
 4. **Given** the same pair with 3600 s a panel, whose grid lies at 55.7°, started at T, **When** the frame's up jumps by
    20° at T + 60 s, **Then** the run is stopped, and the next one is on `M42 4.8' E 18.8' S`, panel 1 of a grid at
    75.8° with the steps [38.8, 18.3]; and **When** it jumps by 1.5° in place of 20°, **Then** the run goes on and the
@@ -341,8 +350,8 @@ photo the grid stays where it is.
 
 ### User Story 4 - A panel is photographed only while the frame lies along it (Priority: P1)
 
-Once a grid is fixed, its panels are photographed in the hours in which the camera's frame lies along them, and in
-those hours before anything else on the list. Outside them the list goes on with its other targets.
+Once a grid is fixed, its panels are photographed in the hours in which the camera's frame lies along them. Outside
+them the list goes on with its other targets.
 
 **Why this priority**: this is what keeps the picture free of gaps when a night goes other than planned, and on every
 later night.
@@ -353,58 +362,97 @@ later night.
 
 1. **Given** *the plan rig by day and night*: an imaging plan over scripted parts whose clock stands at T; whose imaging
    frame is 45.1′ × 30.0′ with the long side across; whose frame's up lies 45° + 10° × h east of north for every target,
-   h hours after T and every day the same again, h counting from −8 to 16; whose sky is dark from h = −8 on, until the
-   night's end at T + 30,000 s, and on every day alike; whose targets are high enough at every time; whose runs stack
-   from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and *the M42
-   pair on its grid*, `{"target":"M42","mosaic":{"columns":2,"rows":1,"grid":{"angle_deg":50.7,"step_arcmin":[39.3,
+   h hours after T and every day the same again, h counting from −8 to 16; whose nights last from h = −8 to
+   T + 30,000 s, the night's end, and at the same hours of every day; whose targets are high enough at every time; whose
+   runs stack from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and
+   *the M42 pair on its grid*,
+   `{"target":"M42","mosaic":{"columns":2,"rows":1,"grid":{"angle_deg":50.7,"step_arcmin":[39.3,
    21.3]}},"duration_s":3600}`, **When** it is started at T, with runs that stack from 120 s after their start in this
    scenario, **Then** panel 1 gets its 3600 s, panel 2 is started at T + 3720 s, and at T + 5192 s, to 15 s, its run is
-   stopped and saved, with more than 1300 s and less than 1400 s stacked; the plan then ends `done`, both items have 0 `failures`, and the view's
-   `mosaics[0].window` is [T + 85,326, T + 91,591], to 15 s, which is the next night.
+   stopped and saved, with more than 1300 s and less than 1400 s stacked; the plan then ends `done`, both items have 0
+   `failures`, and the view's `mosaics[0].window` is [T + 85,326, T + 91,591], to 15 s, which is the next night.
 2. **Given** scenario 1, **Then** the plan has one alert of the kind `mosaic_waits`, and only one, with the words `The
    sky has turned the camera's frame out of the grid of M42. Carry the list on another night at about the same hours.`
 3. **Given** the list of scenario 1 with the pair's grid at 75° and 1800 s a panel, **When** it is started at T,
-   **Then** its first run is started at T on `M42 5.1' E 19' S`, for the angle has not been measured since the start;
-   within 3 s of T + 60 s that run is stopped; the plan's state is `waiting`, `next.at` is T + 7671 s, to 15 s, and
-   `message` is `Waiting for the camera's frame to lie along the panels of M42.`; the item has 0 `failures` and no
-   `saved_runs`; and at that time panel 1 is started again, and both panels get their 1800 s without an alert. With parts
-   that never know the angle both panels get their time from T on.
-4. **Given** the list of scenario 3 with M81 for 14,400 s before the pair, **When** it is started at T, **Then** M81 is
-   started when panel 1 has been stopped, at T + 60 s; at T + 7671 s, to 15 s, M81's run is stopped and saved, with 0
-   `failures`; panel 1 and panel 2 get their 1800 s; then M81 is started again for what is left of its 14,400 s and gets
-   it; and the view's `expected`, asked at T + 120 s, has these runs in this order.
-5. **Given** the pair of scenario 1 with 1200 s a panel and M81 for 7200 s after it, **When** its first run stacks
-   nothing and ends after 600 s, **Then** panel 2 is started next, then panel 1 again, and M81 only when both have had
-   their time.
-6. **Given** the pair of scenario 3 first on a list, **When** an M31 pair of 2 × 1 panels with 1800 s a panel and
-   neither step nor grid is set after it at T, **Then** that pair's grid has the angle 50.7°: that of the time from T on,
-   for the M42 pair will only come later.
-7. **Given** the plan rig of scenario 1 whose frame's up stays at 45° at all times, **When** M42 is set as 4 × 1 with
+   **Then** its first run is started at T on `M42 5.1' E 19' S`, for nothing else can be started and the angle has not
+   been measured since the start; within 3 s of T + 60 s that run is stopped; the plan's state is `waiting`, `next.at`
+   is T + 7671 s, to 15 s, and `message` is `Waiting for the camera's frame to lie along the panels of M42.`; the item
+   has 0 `failures`, 0 `runs` and no `saved_runs`; and at that time panel 1 is started again, and both panels get their
+   1800 s without an alert. With parts that never know the angle both panels get their time from T on.
+4. **Given** the pair of scenario 3 first on a list, **When** an M31 pair of 2 × 1 panels with 1800 s a panel and
+   neither step nor grid is set after it at T, **Then** that pair's grid has the angle 50.7°: that of the time from T
+   on, for the M42 pair will only come later.
+5. **Given** the plan rig of scenario 1 whose frame's up stays at 45° at all times, **When** M42 is set as 4 × 1 with
    1200 s a panel and neither step nor grid, and is started, **Then** its grid has the angle 45.0°, a `turn_deg` of 0
    and the steps [40.8, 24.8], the four panels are photographed one after another by number, 1 to 4, and the plan ends
    `done` with every item done and no alert.
-8. **Given** scenario 7, **When** the frame's up jumps by 30° at T + 2000 s, in the middle of the second run, and stays
+6. **Given** scenario 5, **When** the frame's up jumps by 30° at T + 2000 s, in the middle of the second run, and stays
    so, **Then** that run is stopped and saved within 3 s, no other panel is started, the plan has one alert of the kind
    `camera_turned` with the words `The camera's frame lies along the panels of M42 at no hour of the next night: the
    camera has been turned since they were laid, or their season is over. Turn it back, or lay the mosaic anew.`, and the
    view's mosaic has no `window`.
-9. **Given** the ended plan of scenario 8, **When** it is carried on at T + 2100 s with the frame's up as it is then,
+7. **Given** the ended plan of scenario 6, **When** it is carried on at T + 2100 s with the frame's up as it is then,
    **Then** panel 2 is started once, is stopped within 3 s of its 60th second, and the alert comes again; and **When**
-   the jump is taken back and it is carried on at T + 2400 s, **Then** the panels 2, 3 and 4 get all of their time.
-10. **Given** the pair of scenario 1 with 1800 s a panel and its grid at 155°, along which the frame lies once by day
-    and once in the next night, **When** it is started at T + 24,000 s, **Then** after the first run has been stopped the
-    plan ends `done` with the alert `mosaic_waits`, and `window` is [T + 58,078, T + 64,323], to 15 s, not the time by
-    day.
-11. **Given** the pair of scenario 1 with 1800 s a panel whose panel 1 is high enough only until T + 1000 s, **When** its
+   it is carried on at T + 2400 s and the jump is taken back within 60 s of that start, as by the first solve with a
+   camera that was turned back, **Then** panel 2 is started at once, and the panels 2, 3 and 4 get all of their time.
+8. **Given** the pair of scenario 1 with 1800 s a panel and its grid at 155°, along which the frame lies once by day and
+   once in the next night, **When** it is started at T + 24,000 s, **Then** after the first run has been stopped the
+   plan ends `done` with the alert `mosaic_waits`, and `window` is [T + 58,078, T + 64,323], to 15 s, not the time by
+   day.
+9. **Given** the pair of scenario 1 with 1800 s a panel whose panel 1 is high enough only until T + 1000 s, **When** its
     run ends `too_low` then, **Then** panel 1 is not started again that night, panel 2 gets its 1800 s, and there is no
     alert; and the same holds where panel 1 is high enough at no time.
-12. **Given** the plan rig of scenario 1 and an M42 pair with `step_arcmin` 19 in place of the grid, 3600 s a panel, and
+10. **Given** the plan rig of scenario 1 and an M42 pair with `step_arcmin` 19 in place of the grid, 3600 s a panel, and
     M81 for 600 s before it, **When** the list is started at T, **Then** M81 goes first, then both panels get all of
     their time, however the frame turns, and the plan has no alert.
+11. **Given** the plan rig of scenario 1 whose night begins only at T + 2400 s, and the M42 pair with neither step nor
+    grid and 600 s a panel, **When** it is started at T, before the night of that rig, as in the evening's last light,
+    **Then** panel 2 is started when panel 1 has had its 600 s, both get all of their time, and the plan has no alert.
 
 ---
 
-### User Story 5 - Every night takes every panel (Priority: P1)
+### User Story 5 - A mosaic gets its hours beside other targets (Priority: P1)
+
+The list keeps its order: the target whose time ends first goes first, and a panel's time ends with the mosaic's hours.
+When those hours begin, the list asks that again. A target that can still be photographed after them then steps aside.
+
+**Why this priority**: a mosaic has two or three hours a night. A target that was begun before them would otherwise
+keep the telescope until they are over, on every night alike.
+
+**Independent Test**: `crates/finder/tests/motion/imaging_plan_order.rs` (new).
+
+**Acceptance Scenarios**:
+
+1. **Given** *the plan rig by day and night*: an imaging plan over scripted parts whose clock stands at T; whose imaging
+   frame is 45.1′ × 30.0′ with the long side across; whose frame's up lies 45° + 10° × h east of north for every target,
+   h hours after T and every day the same again, h counting from −8 to 16; whose nights last from h = −8 to
+   T + 30,000 s, the night's end, and at the same hours of every day; whose targets are high enough at every time; whose
+   runs stack from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and
+   *the late pair*, `{"target":"M42","mosaic":{"columns":2,"rows":1,"grid":{"angle_deg":75,"step_arcmin":[39.3,
+   21.3]}},"duration_s":1800}`, whose hours begin at T + 7671 s, **When** a list of M81 for 14,400 s and then the late
+   pair is started at T, **Then** M81 is started at T; at T + 7671 s, to 15 s, M81's run is stopped and saved, with 0
+   `failures`; panel 1 and panel 2 get their 1800 s; then M81 is started again for what is left of its 14,400 s and gets
+   it; and the view's `expected`, asked at T + 120 s, has these four runs in this order.
+2. **Given** the late pair with its grid at 50.7° and 1200 s a panel, and M81 for 7200 s after it, **When** its first
+   run stacks nothing and ends after 600 s, **Then** panel 2 is started next, then panel 1 again, and M81 only when both
+   have had their time.
+3. **Given** the list of scenario 2 whose runs on M42 all stack nothing and end after 600 s, **When** it is started at
+   T, **Then** the plan is paused at T + 1200 s; its first try, at T + 2100 s, is M81, not a panel; and M81 gets its
+   7200 s in one run.
+4. **Given** the plan rig of scenario 1 whose frame's up stays at 45° at all times, so that the hours last all night,
+   **When** a list of M42 as 4 × 1 with a grid at 45°, the steps [40.8, 24.8] and 1200 s a panel, and then M31 for
+   3600 s, high enough only until T + 5000 s, is started at T, **Then** M31 goes first and gets its 3600 s in one run,
+   the panels 1 to 4 get theirs after it, and the view's `expected`, asked at T + 120 s, says the same.
+5. **Given** the list of scenario 1, **When** the frame's up jumps by 25° at T + 60 s and stays so, as when M81's first
+   solve shows that the camera has been turned and the mosaic's hours have begun already, **Then** M81's run is stopped
+   within 3 s, with 0 `failures` and 0 `runs`; panel 1 and panel 2 get their 1800 s; then M81 gets its 14,400 s.
+6. **Given** the pair of scenario 2 alone on the list, panel 1 high enough until T + 4000 s and panel 2 until
+   T + 3800 s, **When** it is started at T, **Then** panel 1 goes first, though panel 2 sinks first, and both get their
+   1200 s.
+
+---
+
+### User Story 6 - Every night takes every panel (Priority: P1)
 
 A mosaic may be asked for over several nights. Each night then takes every panel for its time, and what a panel has is
 kept, also when the list is changed in between.
@@ -417,13 +465,13 @@ kept, also when the list is changed in between.
 
 1. **Given** *the plan rig by day and night*: an imaging plan over scripted parts whose clock stands at T; whose imaging
    frame is 45.1′ × 30.0′ with the long side across; whose frame's up lies 45° + 10° × h east of north for every target,
-   h hours after T and every day the same again, h counting from −8 to 16; whose sky is dark from h = −8 on, until the
-   night's end at T + 30,000 s, and on every day alike; whose targets are high enough at every time; whose runs stack
-   from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and *the pair
-   for two nights*, `{"target":"M42","mosaic":{"columns":2,"rows":1,"nights":2},"duration_s":1800}`, neither of its
-   items `short`, **When** it is started at T, **Then** both panels get 1800 s, and the plan ends `done` at T + 4080 s
-   without an alert; both items have `stacked_s` 1800, `nights_had` 1, `left_s` 0 and `done` false; and `window` is
-   [T + 85,326, T + 91,577], to 15 s.
+   h hours after T and every day the same again, h counting from −8 to 16; whose nights last from h = −8 to
+   T + 30,000 s, the night's end, and at the same hours of every day; whose targets are high enough at every time; whose
+   runs stack from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and
+   *the pair for two nights*, `{"target":"M42","mosaic":{"columns":2,"rows":1,"nights":2},"duration_s":1800}`, neither
+   of its items `short`, **When** it is started at T, **Then** both panels get 1800 s, and the plan ends `done` at
+   T + 4080 s without an alert; both items have `stacked_s` 1800, `nights_had` 1, `left_s` 0 and `done` false; and
+   `window` is [T + 85,326, T + 91,577], to 15 s.
 2. **Given** the ended plan of scenario 1, **When** it is carried on at T + 5000 s, **Then** it is refused with `every
    target has had its time for this night: carry the list on another night`; at T + 40,000 s both items' `left_s` is
    1800; and **When** it is carried on at T + 86,400 s, **Then** both panels get 1800 s again, by number and on the same
@@ -433,19 +481,21 @@ kept, also when the list is changed in between.
    run is started in that night, on panel 2, for the 1080 s that are left of its 1800; and the same holds when a new
    console has read the plan's file in between.
 4. **Given** the list of scenario 1, stopped when panel 1 has ended, **When** it is carried on at T + 86,400 s, **Then**
-   panel 2 is started first and panel 1 after it, both get 1800 s, and afterwards panel 1 is `done` and panel 2, with
+   panel 2 is started first and panel 1 after it, though on that night panel 1 sinks at T + 91,000 s and panel 2 at
+   T + 91,200 s, to be high again on the next; both get 1800 s, and afterwards panel 1 is `done` and panel 2, with
    `nights_had` 1, is not; and **When** it is carried on at T + 172,800 s, **Then** only panel 2 is started, for 1800 s.
 5. **Given** the list of scenario 1, stopped when panel 2 has 1600 of its 1800 s, which is a night that counts, **When**
    it is carried on at T + 86,400 s and stopped at the same place, **Then** panel 2 got a run of 1800 s and not of 2000,
    has `stacked_s` 3200 and `nights_had` 2, both are `done`, and carrying on is refused.
-6. **Given** the ended plan of scenario 1, **When** a list is set with M81 for 3600 s and then the `request` of the pair,
-   **Then** both panels still have `stacked_s` 1800, `nights_had` 1 and their `saved_runs`, and M81 has nothing; and
-   **When** that list is started at T + 86,400 s, **Then** panel 1, panel 2 and M81 are photographed in this order, and
-   both panels are `done`.
+6. **Given** the ended plan of scenario 1, **When** a list is set with M81 for 3600 s and then the `request` of the
+   pair, **Then** both panels still have `stacked_s` 1800, `nights_had` 1 and their `saved_runs`, and M81 has nothing;
+   and **When** that list is started at T + 86,400 s, **Then** panel 1, panel 2 and M81 are photographed in this order,
+   and both panels are `done`.
 7. **Given** the plan of scenario 2 with both nights had, **When** the pair's `request` is set again with `nights` 3,
    **Then** both panels have `stacked_s` 3600, `left_s` 1800 and `done` false; with `nights` 2 the start is refused with
-   `every target has had its share: plan the list again`; and with another angle, step, number of columns or target, or
-   after a start of the ended list from zero, they begin with nothing.
+   `every target has had its share: plan the list again`; with `nights` 3 and 3600 s in place of 1800, `left_s` is 3600,
+   for a night had stays a night; and with another angle, step, number of columns or target, or after a start of the
+   ended list from zero, they begin with nothing.
 8. **Given** the pair for two nights with `subs` 10 in place of `duration_s`, **When** it has had its first night,
    **Then** both items have 10 `stacked_subs` and `left_subs` 0, and 10 again after dawn; and **Given** one with 600 s,
    panel 2 on `half` and one night, **Then** panel 2 gets 300 s, as today, and neither item has `left_s` or `nights_had`
@@ -453,7 +503,7 @@ kept, also when the list is changed in between.
 
 ---
 
-### User Story 6 - The console says how a mosaic would lie, in every place where it speaks of one (Priority: P2)
+### User Story 7 - The console says how a mosaic would lie, in every place where it speaks of one (Priority: P2)
 
 A route answers how a mosaic would lie before anything is set, and the chat, the README and the other documents say what
 a mosaic is now.
@@ -466,11 +516,11 @@ a mosaic is now.
 **Acceptance Scenarios**:
 
 1. **Given** *the plan rig*: an imaging plan over scripted parts whose clock stands at T, whose night ends at
-   T + 30,000 s, whose imaging frame is 45.1′ × 30.0′ with the long side across, and whose frame's up lies
-   45° + 10° × h east of north, h hours after T, for every target, each of them high enough at every time, **When** `GET
+   T + 30,000 s, whose imaging frame is 45.1′ × 30.0′ with the long side across, and whose frame's up lies 45° + 10° × h
+   east of north, h hours after T, for every target, each of them high enough at every time, **When** `GET
    /api/imaging/plan/mosaic` is asked with `target=M42&columns=2&rows=1`, `from` T and `until` T + 1680 s, **Then** it
-   answers 200 with what was asked (`target` M42, `columns` 2, `rows` 1, `from` and `until`), `grid` with the angle 47.3,
-   the steps [40.1, 23.3], `fixed` false and `turn_deg` 4.7, and `covers_arcmin` [80.2, 23.3].
+   answers 200 with what was asked (`target` M42, `columns` 2, `rows` 1, `from` and `until`), `grid` with the angle
+   47.3, the steps [40.1, 23.3], `fixed` false and `turn_deg` 4.7, and `covers_arcmin` [80.2, 23.3].
 2. **Given** the same without `until`, **Then** `until` is between T + 7140 s and T + 7200 s, the longest time in
    which the frame turns no more than 20°, and `turn_deg` is between 19.8 and 20.0; and with a frame's up that stays
    at 45°, `until` is the night's end.
@@ -487,14 +537,16 @@ a mosaic is now.
    imaging plan`.
 6. **Given** the chat's tool list, **When** `set_imaging_plan` is read, **Then** its description contains `laid along
    the camera's frame as it will lie while the panels are photographed`, `a panel is photographed only while its cell
-   lies inside the frame` and `goes before the list's other targets`, and no longer `spaced to meet at any frame
-   angle`; its schema describes `nights`, with the words `every night takes every panel`, and `grid`, and says of
+   lies inside the frame` and `goes before a target whose own time ends later`, and no longer `spaced to meet at any
+   frame angle`; its schema describes `nights`, with the words `every night takes every panel`, and `grid`, and says of
    `leave_out` that it `leaves a hole in the joined picture`; and `columns` and `rows` are still the only required keys.
+   The description of `start_imaging_plan` says of a mosaic that is set again on its own grid that it `keeps what it
+   has`.
 7. **Given** README § An imaging plan, its line breaks apart, **Then** it contains `The panels lie along the camera's
    frame as it will lie while they are photographed`, `numbered along each row from the upper left of the camera's
-   picture`, `A panel left out leaves a hole in the joined picture`, `every night takes every panel`, `at about the
-   same hours`, `goes before the list's other targets`, `mosaic_waits` and `camera_turned`; and the README has a row for
-   `GET /api/imaging/plan/mosaic`.
+   picture`, `A panel left out leaves a hole in the joined picture`, `every night takes every panel`, `at about the same
+   hours`, `goes before a target whose own time ends later`, `A mosaic that is set again on its own grid keeps what it
+   has`, `mosaic_waits` and `camera_turned`; and the README has a row for `GET /api/imaging/plan/mosaic`.
 8. **Given** the glossary, `PRODUCT.md` and the console tour, **Then** the entry **Panel** contains `numbered from the
    upper left of the camera's picture`, the glossary has an entry **Cell** that begins `A panel's own piece of the
    mosaic's grid`, `PRODUCT.md` and the tour contain `along the camera's frame`, and none of these three contains
@@ -502,7 +554,7 @@ a mosaic is now.
 
 ---
 
-### User Story 7 - The page draws the mosaic as the camera will see it (Priority: P2)
+### User Story 8 - The page draws the mosaic as the camera will see it (Priority: P2)
 
 On the phone the panels stand upright and the stars lie turned behind them, as in the camera's own photos. The page says
 how large the clean picture is and calls every panel by its number in the grid.
@@ -533,24 +585,25 @@ up.
 6. **Given** a list from another night whose mosaic's `request` has a `grid`, one of its panels finished, **When**
    another target is added to it on the page, **Then** the new request carries the same `grid` and leaves no panel out;
    **Given** an older list with a step of 19′, **Then** the request carries `step_arcmin` 19 and leaves out what is
-   finished, as before this story; and **When** the columns of a mosaic that has nothing yet are changed, **Then** the
-   request carries neither.
+   finished, as before this story; **When** the columns of a mosaic that has nothing yet are changed, **Then** the
+   request carries neither; and **When** the page's offer of another night's list is taken whose mosaic, with a `grid`
+   and `nights` 1, is finished, **Then** the request carries that `grid` and `nights` 2.
 7. **Given** a mosaic of 3 × 3 with panel 1 left out, **When** the panel with the number 6 is photographed, **Then**
    the page calls it "M42, panel 6 of 9" while it is on, in the list and on its saved picture, whatever is finished
    before it.
 8. **Given** a mosaic with panel 1 left out, **Then** the line on its page begins "One left out leaves a hole.", and
    with two left out "2 left out leave holes."
-9. **Given** 400 lists made at random, now also with mosaics that are not fixed and fixed ones with a `window` that opens
-   before or after the start, beside other targets, **When** the page works out the night and the console's rule plays
-   it, a mosaic going before the others in its window, **Then** they agree to the minute on when each target begins and
-   ends, on which one is broken off, and on how many panels get their time.
+9. **Given** 400 lists made at random, now also with mosaics that are not fixed and fixed ones with a `window` that
+   opens before or after the start, beside other targets, **When** the page works out the night and the console's rule
+   plays it, the one whose time ends first going first and asked again when a window opens, **Then** they agree to the
+   minute on when each target begins and ends, on which one is broken off, and on how many panels get their time.
 10. **Given** the phone of the end-to-end tests, 390 × 844 pixels, **When** their run of a list with a mosaic of two
     panels goes through, **Then** the page shows panel 1 of 2, then panel 2 of 2, and "The night is done", and the
     caption before the start contains "Mosaic of 2 panels, at least".
 
 ---
 
-### User Story 8 - The page shows what time and nights do to the picture (Priority: P3)
+### User Story 9 - The page shows what time and nights do to the picture (Priority: P3)
 
 The page shows how large the picture gets for the time each panel gets in a night, and how much light the nights give in
 all. It offers two nights where the same light then makes a much larger picture, and says when a mosaic can go on.
@@ -581,7 +634,7 @@ brings.
    has had its one night sends its `grid` with `nights` 2.
 5. **Given** 400 lists made at random with mosaics over one to three nights, some of them begun on an earlier night,
    **When** the page works out the night from what the console gives as `left_s` and the console's rule plays it,
-   **Then** they agree to the minute as in US7-S9.
+   **Then** they agree to the minute as in US8-S9.
 6. **Given** a list that has ended after the first of a mosaic's two nights, both panels with their hour, **Then** its
    row says "1 of 2 nights", no panel is called missing, each panel's own line says "1 h of 2 h", and before dawn the
    page offers no carrying on, for `left_s` is 0; **Given** one that was stopped after panel 1 of the first night,
@@ -589,16 +642,16 @@ brings.
    the new request carries the same `grid`, `nights` 2 and both panels.
 7. **Given** a list that waits for a mosaic's hours, **Then** the page says "It starts at 9:10 PM, once the camera's
    frame lies along its panels.", with the hour from `next`.
-8. **Given** a list that has ended with a fixed mosaic not done, whose `window` begins at 9:10 PM tomorrow, **Then**
-   the page says "M42 can go on from about 9:10 PM.", whether panels or a whole night are left; and with the alert
-   `camera_turned` it says "The camera's frame lies along the panels of M42 at no hour of the next night. Turn the camera
-   back, or lay the mosaic anew." in its place.
+8. **Given** a list that has ended with a fixed mosaic not done, whose `window` begins at 9:10 PM tomorrow, **Then** the
+   page says "M42 can go on from about 9:10 PM.", whether panels or a whole night are left; and with the alert
+   `camera_turned` it says "The camera's frame lies along the panels of M42 at no hour of the next night. Turn the
+   camera back, or lay the mosaic anew." in its place.
 
 ### Edge Cases
 
 - **The camera is turned while nothing is photographed.** Nobody can know. The next solve shows it: before the first
-  stacked photo the grid is laid anew (US3-S3), after it the panel is stopped (US4-S8). A list that is carried on takes a
-  look before it holds anything back (US4-S9).
+  stacked photo the grid is laid anew (US3-S3), after it the panel is stopped (US4-S6). A list that is carried on takes
+  a look before it ends or waits for a mosaic (US4-S7).
 - **The camera is turned by a little.** The window moves by some minutes, and no word is said. Only a frame that lies
   along the panels at no hour of the next night brings the alert `camera_turned`.
 - **The camera is turned by half a turn.** The frame is the same rectangle, and everything fits. Before the first photo
@@ -615,11 +668,19 @@ brings.
 - **More panels than a night has room for.** The time they take ends with the night, and the grid is laid for that time.
   The panels that got none go first on the next night.
 - **The second of two nights never comes.** Every panel has its stack of the first night, and nothing is missing.
-- **A night is cut short.** The next one takes every panel again, first those that have had the fewest nights, so that no
-  panel stays empty. What is still missing after the last night can be had on one more (US5-S4).
+- **A night is cut short.** The next one takes every panel again, first those that have had the fewest nights, so that
+  no panel stays empty. What is still missing after the last night can be had on one more (US6-S4).
 - **A frame that hardly turns.** The window is open all night, and a panel still gets its time once a night.
-- **Two fixed mosaics on one list.** Neither breaks the other off. Of two whose hours have come, the one goes first whose
-  hours end first.
+- **Two fixed mosaics on one list.** The same order holds for them: the one goes first whose hours end first, and it can
+  break the other one off when its hours begin.
+- **A target that is wanted until it sets, and sets before the mosaic's hours are over.** It goes first and leaves the
+  mosaic what is left, on every night. The expected night shows it before the start.
+- **A mosaic with hours twice in one night**, as some targets have that pass near overhead. The console uses both.
+  `window` gives one at a time, so the page's own forecast leaves the second one out until the first is over.
+- **A list that is set by day.** The plan's forecast counts from that minute, as today, and so does the grid in the
+  view. The page asks for the time from sunset, and the start lays the grid anew.
+- **A mosaic of a target that one panel covers.** The page proposes 3 × 3, as today, which now covers some 116′ × 56′. A
+  target just at that size, such as M8, gets 2 panels at one angle and 9 at another.
 - **A half panel, or one for stars.** It counts with the time it takes.
 - **The base's lean is not fitted yet.** The forecast can be some degrees off after a long move. The first solve on the
   target puts that right before the grid is fixed.
@@ -640,10 +701,11 @@ brings.
   lies, in degrees east of north: the way the middle of the picture moves when the tube is tilted up on its mount. The
   lean of the base that the pointing model has fitted SHALL count, and a base with none fitted SHALL count as level.
   Without a site there SHALL be no answer.
-- **FR-002**: Each solved imaging frame that stores the scale, and each photo that a stack has solved, SHALL store, when
-  a site is known, the camera's turn: the frame's up less the tube's up at the solved place and the middle of the
-  exposure, from 0° to below 360°, and that time as the time it was measured. Without a site the turn stored before
-  SHALL stay. A stack's photo SHALL not change the scale.
+- **FR-002**: Each solved imaging frame that stores the scale, and each photo that a stack has solved, whether it is
+  then stacked or not, SHALL store, when a site is known, the camera's turn: the frame's up less the tube's up at the
+  solved place and the middle of the exposure, from 0° to below 360°, and that time as the time it was measured. Without
+  a site the turn stored before SHALL stay. A stack's photo SHALL not change the scale. The file SHALL be written only
+  when the turn differs by 0.1° or more from the one it holds.
 - **FR-003**: The turn and its time SHALL be kept in `relation.json` with the scale. The turn SHALL be shown as
   `relation.turn_deg` in the imaging view, and both SHALL be forgotten whenever the scale is. A file without them SHALL
   be read as today.
@@ -663,6 +725,7 @@ brings.
   nothing in that. The angle SHALL be midway between the least and the greatest that the frame's up has in that time,
   read at least once a minute at the object, and the steps the cell for half their difference and 3° more. When the
   angle is unknown, or no panel is expected before the night's end, the angle SHALL be 0 and the steps the cell for 45°.
+  The time a grid was laid for SHALL be kept with it until it is fixed.
 - **FR-007**: `mosaic` SHALL also take `nights`, a whole number from 1 to 20 and 1 when left out: on how many nights
   each panel gets its `duration_s` or its `subs`; and `grid`, with `angle_deg` and `step_arcmin`, two numbers.
   `step_arcmin` as a whole number SHALL stay what it is in 095: a grid at the angle 0 with that step both ways. Wrong
@@ -679,32 +742,36 @@ brings.
   at every start and carrying on, and whenever it is about to start one of its panels, from that time on.
 - **FR-011**: A grid SHALL be fixed from the first stacked photo of any of its panels. A plan carried on, or gone on
   with after a restart, SHALL keep it. A start from zero SHALL lay it anew, unless the request gave a grid or a step.
-- **FR-012**: While a run of a mosaic that is not fixed has stacked nothing, the plan SHALL compare its grid with the one
-  that FR-006 would lay for the same time by what is known now. Where that one lies more than 2° from it, or the angle
-  was unknown when it was laid and is known now, the plan SHALL stop the run, lay the grid again and start the next
-  panel at once, also while it is paused, at most three times without a stacked photo.
+- **FR-012**: While a run of a mosaic that is not fixed has stacked nothing, the plan SHALL compare its grid's angle
+  with the one that comes out for the very time it was laid for by what is known now. Where the two lie more than 2°
+  apart, or the angle was unknown when it was laid and is known now, the plan SHALL stop the run, lay the grid again and
+  start the next panel at once, also while it is paused, at most three times without a stacked photo.
 - **FR-013**: A panel of a grid that is fixed and was not typed as a step SHALL be started only at times at which it is
-  high enough itself, the cells of all the mosaic's kept panels that are not done lie inside the frame, and a list could
-  run, which is while the Sun is 18° below the horizon. A cell lies inside when the frame, each side less twice the
-  centring tolerance, holds it; the frame's up SHALL be read at the panel's own place, against the direction of the
-  grid's lines there. The times SHALL go by an angle that was measured since the list was last started or carried on, or
-  has been measured since then. Until there is one, a panel's own height alone SHALL count. What a run that ended
-  `too_low` has closed SHALL stay closed for that night.
-- **FR-014**: When, in a run of such a panel, its own cell no longer lies inside the frame by a measured angle, the plan
-  SHALL stop the run, save its stack and count what it stacked.
-- **FR-015**: While panels of such a mosaic have time to get in the night, their times SHALL be the mosaic's, for as long
-  as those panels still need. No other target SHALL be started in them, or so shortly before them that it could not
-  stack for 300 s, or for what is left of it where that is less. A run of another target that is under way when they
-  begin SHALL be stopped and saved, and the target SHALL go on after them. Another target is every item that is no panel
-  of such a mosaic, so also a mosaic that is not fixed yet and one with a typed step. Those of a mosaic's panels that
-  have had the fewest nights before this one SHALL go first, equal ones by number. For the rest the order SHALL be
-  077's. The view's expected night SHALL follow the same rule.
-- **FR-016**: A run that the plan stops for FR-012, FR-014 or FR-015 SHALL not count as failed, nor toward the pause after
-  two runs without a stack, and is not the observer's act.
+  high enough itself and the cells of all the mosaic's kept panels that are not done lie inside the frame, by the angle
+  last known. In the night the list is in, all of the time until its end SHALL count; of a later night the time from
+  sunset on. A cell lies inside when the frame, each side less twice the centring tolerance, holds it; the frame's up
+  SHALL be read at the panel's own place, against the direction of the grid's lines there. While no angle is known,
+  height alone SHALL count. Where nothing on the list can be started by all of this, and the angle has not been measured
+  since the list was last started or carried on, a panel that is high enough SHALL be started all the same, so that its
+  first solve measures it. What a run that ended `too_low` has closed SHALL stay closed for that night.
+- **FR-014**: When, in a run of such a panel, its own cell no longer lies inside the frame, by an angle measured since
+  the list was last started or carried on, the plan SHALL stop the run, save its stack and count what it stacked.
+- **FR-015**: The order SHALL stay 077's: the target whose time ends first goes first, and the time of a panel that
+  FR-013 holds for ends with its hours. When those hours begin while another target is being photographed, or the first
+  angle measured after a start shows then that they have begun, the plan SHALL ask once which target this order would
+  start now. If that is one of the mosaic's panels, the run SHALL be stopped and saved, and its target SHALL go on later
+  by the same order. The panels of one laid mosaic SHALL count as ending together, when the first of those that can be
+  started ends; those that had the fewest nights before this one SHALL go first, equal ones by number. A panel whose run
+  failed SHALL wait for the other panels of its mosaic only; once two of the mosaic's runs in a row have failed, also
+  for the list's other targets, as 077 says. The view's expected night SHALL follow the same rule, without the start
+  that only measures.
+- **FR-016**: A run that the plan stops for FR-012, FR-014 or FR-015 SHALL not count as failed, nor toward the pause
+  after two runs without a stack, and is not the observer's act. Where it stacked nothing, it SHALL not count in the
+  item's `runs` either.
 - **FR-017**: While the next start waits for FR-013 and not for a target to rise, the plan's `message` SHALL say
   US4-S3's words. When, with a measured angle, a panel that has not had its time for the night could still be started
   before the night's end by its height alone, and cannot by FR-013, the plan SHALL add one alert for its mosaic in that
-  start: `mosaic_waits` when the mosaic has a `window`, else `camera_turned`, with the words of US4-S2 and US4-S8. The
+  start: `mosaic_waits` when the mosaic has a `window`, else `camera_turned`, with the words of US4-S2 and US4-S6. The
   view SHALL give `window` for a mosaic that FR-013 holds for and that is not done: the present or the next time, begun
   within 24 hours, at which one of its panels that are not done could be photographed, by the angle last known, and the
   one of the next night once all of them have had their time for this one; it is left out when there is none.
@@ -714,29 +781,29 @@ brings.
 - **FR-019**: A panel's light SHALL be counted in nights. In one night a panel SHALL get its time or its number of
   photos, after any halving or quartering, or, where less than one night is left of its `nights`, that part of it. A
   night in which that is done by the plan's rule (077: less than 300 s of a time, or half of it, is missing) SHALL count
-  in full, another with the part it brought. A night SHALL last until its dawn: a list carried on or set again before
-  that goes on with the night, one more than 12 hours later begins the next. The next start, the expected night and
-  `short` SHALL go by the night, `done` by all `nights`.
+  in full, another with the part it brought. A start, or a carrying on, whose night ends no more than 12 hours after the
+  night of the one before SHALL go on with that night, any other SHALL begin the next. The next start, the expected
+  night and `short` SHALL go by the night, `done` by all `nights`.
 - **FR-020**: An item of a mosaic with more than one night, or with a grid that FR-013 holds for, SHALL show
   `nights_had`, to 0.01, and `left_s` or `left_subs`, what it still gets in this night or, once that is over, in the
-  next, each from its first stacked photo on. The plan's file SHALL keep what they need. Carrying on, and starting a list
-  that was set again by FR-021, SHALL be refused, after all other reasons that are about the list, with US5-S2's words
-  when every item has had its time for the night, and with today's when every item is done.
+  next, each from its first stacked photo on. The plan's file SHALL keep what they need. Carrying on, and starting a
+  list that was set again by FR-021, SHALL be refused, after all other reasons that are about the list, with US6-S2's
+  words when every item has had its time for the night, and with today's when every item is done.
 - **FR-021**: When a list is set, a mosaic of it with the target, columns, rows and grid of a fixed one that the console
   holds SHALL keep, panel by panel, what was stacked, its nights and its runs, and a start of that list SHALL go on from
-  there. A start from zero of a list that has ended SHALL drop them. A list with a typed step SHALL begin with nothing,
-  as today.
-- **FR-022**: `GET /api/imaging/plan/mosaic` SHALL answer what US6-S1 to US6-S3 say for `target`, `columns`, `rows`,
+  there. With another `duration_s` or `subs` a night had SHALL stay a night. A start from zero of a list that has ended
+  SHALL drop them. A list with a typed step SHALL begin with nothing, as today.
+- **FR-022**: `GET /api/imaging/plan/mosaic` SHALL answer what US7-S1 to US7-S3 say for `target`, `columns`, `rows`,
   `from` and optional `until`, by the same rule as FR-006 with the time given, repeating what was asked, and SHALL
   change nothing. Without `until` it SHALL take the longest whole number of minutes in which the frame turns no more
-  than 20° and the object stays high enough, up to the night's end and at most 12 hours. It SHALL refuse with US6-S5's
+  than 20° and the object stays high enough, up to the night's end and at most 12 hours. It SHALL refuse with US7-S5's
   words, and answer 409 with `this console runs no imaging plan` when there is none.
 - **FR-023**: MCP's `set_imaging_plan` SHALL take `nights` and `grid` as the route does; no tool is added. Its
-  description and schema, the README, the glossary, `PRODUCT.md` and the console tour SHALL say what US6-S6 to US6-S8
+  description and schema, the README, the glossary, `PRODUCT.md` and the console tour SHALL say what US7-S6 to US7-S8
   give.
 - **FR-024**: The page SHALL draw a mosaic's panels upright, in the shape of the cell, over stars turned by the grid's
   angle, with a mark for north where the angle is not 0. It SHALL take grid and size from the console, keep no rule of
-  its own for them, and say the size as US7-S1 and US7-S2 do.
+  its own for them, and say the size as US8-S1 and US8-S2 do.
 - **FR-025**: The page SHALL propose as many panels across and down as cover seven eighths of the target along the
   frame's own sides, with the console's cell for up to 20° of turn: n panels cover n steps and, beyond the outer cells,
   the frame's shorter side less twice the centring tolerance less the step, at least twice the tolerance. That leaves
@@ -744,30 +811,33 @@ brings.
   covers 3 × 3, as today.
 - **FR-026**: For a mosaic that the console has, the page SHALL send back the step or the grid that its `request` has,
   and its `nights`. With a grid it SHALL leave no panel out for being finished, for the console keeps count; with a step
-  it SHALL do as today. For a new mosaic, and one whose columns or rows were changed, it SHALL send neither.
+  it SHALL do as today. For a new mosaic, and one whose columns or rows were changed, it SHALL send neither. Where it
+  offers the list of another night to be done again, it SHALL ask one night more for a mosaic on its grid that is
+  finished.
 - **FR-027**: The page SHALL call a panel by its number in the grid and the number of the grid's places, wherever it
   names one.
 - **FR-028**: The page's own forecast SHALL follow FR-013 and FR-015 with the `window` that the view gives, and today's
-  order for all else. A mosaic with a typed step SHALL be taken west first, as today.
+  order for all else; the panels of a laid mosaic that is not fixed go by number. A mosaic with a typed step SHALL be
+  taken west first, as today.
 - **FR-029**: How long the page proposes for each panel SHALL stay as it is today. Whenever that length, the columns or
   the rows change, the page SHALL ask the console for the time the panels then take, and SHALL say the size for it.
 - **FR-030**: The page SHALL let the number of a mosaic's nights be chosen, from 1 to 20. That SHALL change neither
   the time a panel gets in a night nor the picture's size. For one night it SHALL offer two with half the time on
   each, where that is at least 10 minutes for each panel and the console's clean picture for it is at least a quarter
-  larger in area, and SHALL take that back with one press. It SHALL say what US8-S3, US8-S4, US8-S7 and US8-S8 give.
+  larger in area, and SHALL take that back with one press. It SHALL say what US9-S3, US9-S4, US9-S7 and US9-S8 give.
 - **FR-031**: The page's own forecast SHALL give each panel what its `left_s` or `left_subs` says, and offer carrying on
   only while an item of the list has something left for the night or the next one has begun. What the page says of a
-  panel's time SHALL count all nights, and a mosaic's row SHALL say what US8-S6 gives.
+  panel's time SHALL count all nights, and a mosaic's row SHALL say what US9-S6 gives.
 
 ### Key Entities
 
-- **Camera's turn**: how the imaging camera's up lies against the tube's up, in degrees, and when that was measured. Kept
-  with the imaging scale.
+- **Camera's turn**: how the imaging camera's up lies against the tube's up, in degrees, and when that was measured.
+  Kept with the imaging scale.
 - **Grid**: an angle on the sky and two steps, on which a mosaic's panels lie. Laid by the console, fixed by the first
   stacked photo.
 - **Cell**: a panel's own piece of the grid, as wide and high as the two steps.
 - **Nights**: on how many nights every panel of a mosaic gets its time. They set its light, not its size.
-- **Window**: the mosaic's hours, in which its cells lie inside the frame, the sky is dark and a panel is high enough.
+- **Window**: the mosaic's hours, in which its cells lie inside the frame, by night, and a panel is high enough.
 
 ## Success Criteria *(mandatory)*
 
@@ -814,33 +884,39 @@ US4:
   depends_on: []
   depends_on_merged: [US2, US3]
   consumes: {US2: [crates/finder/src/imaging/plan/grid.rs::Grid], US3: [crates/finder/src/imaging/plan.rs::Plan]}
-  implements: [FR-013, FR-014, FR-015, FR-017, FR-018]
+  implements: [FR-013, FR-014, FR-017, FR-018]
   concurrent_with: []
 US5:
   depends_on: []
   depends_on_merged: [US4]
   consumes: {US4: [crates/finder/src/imaging/plan.rs::MosaicView]}
-  implements: [FR-019, FR-020, FR-021]
+  implements: [FR-015]
   concurrent_with: []
 US6:
   depends_on: []
-  depends_on_merged: [US2, US5]
-  consumes: {US2: [crates/finder/src/imaging/plan/grid.rs::lay], US5: [crates/finder/src/imaging/plan.rs::ItemView]}
-  implements: [FR-022, FR-023]
+  depends_on_merged: [US5]
+  consumes: {US5: [crates/finder/src/imaging/plan/rule.rs::next_among]}
+  implements: [FR-019, FR-020, FR-021]
   concurrent_with: []
 US7:
   depends_on: []
-  depends_on_merged: [US6]
-  consumes: {US6: [crates/finder/src/imaging/routes.rs]}
-  implements: [FR-024, FR-025, FR-026, FR-027, FR-028]
+  depends_on_merged: [US2, US6]
+  consumes: {US2: [crates/finder/src/imaging/plan/grid.rs::lay], US6: [crates/finder/src/imaging/plan.rs::ItemView]}
+  implements: [FR-022, FR-023]
   concurrent_with: []
 US8:
   depends_on: []
   depends_on_merged: [US7]
-  consumes: {US7: [crates/finder/web/src/laid.ts, crates/finder/web/src/mosaic.ts]}
+  consumes: {US7: [crates/finder/src/imaging/routes.rs]}
+  implements: [FR-024, FR-025, FR-026, FR-027, FR-028]
+  concurrent_with: []
+US9:
+  depends_on: []
+  depends_on_merged: [US8]
+  consumes: {US8: [crates/finder/web/src/laid.ts, crates/finder/web/src/mosaic.ts]}
   implements: [FR-029, FR-030, FR-031]
   concurrent_with: []
 ```
 
-Eight stories, one after another. US2 to US6 write `plan.rs` or the README after the one before, US7 shows what US6
-answers, and US8 changes the files of US7.
+Nine stories, one after another. US2 to US7 write `plan.rs` or the README after the one before, US8 shows what US7
+answers, and US9 changes the files of US8.
