@@ -2247,12 +2247,6 @@ input.exact {
     min-width: 200px;
   }
 }
-/* A finger resting on it means just that, not a word to be picked out or a menu. */
-.closer .hold {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
 /* A phone has no use for it, and the place where it lies is said. */
 .closer .fits {
   display: none;
