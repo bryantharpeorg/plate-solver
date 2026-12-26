@@ -53,16 +53,16 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 - [ ] T008 [US2] `crates/finder/src/imaging/plan/script.rs`: `set_frame` and `set_frame_up`, so that the rig of the
   spec can be made. No landed test changes by it.
 - [ ] T009 [US2] Create `crates/finder/tests/console/imaging_plan_grid.rs` with US2-S2, US2-S3, US2-S4, US2-S5,
-  US2-S6, US2-S7, US2-S8, US2-S9 and US2-S10, and its `mod` line in `crates/finder/tests/console/main.rs`. Before the
+  US2-S6, US2-S7, US2-S8, US2-S9, US2-S10, US2-S12 and US2-S13, and its `mod` line in `crates/finder/tests/console/main.rs`. Before the
   code a mosaic without a step is refused or has equal steps.
 - [ ] T010 [US2] Owner approvals 1 and 2 in `crates/finder/tests/console/imaging_plan_mosaic.rs`: the table of US2-S1,
   and the `grid` of US2-S11. The other tests of that file stay as they are.
 
 ### Implementation
 
-- [ ] T011 [US2] Create `crates/finder/src/imaging/plan/grid.rs`: `Grid`, `cell`, `lay` (FR-004, FR-006). Read plan
-  trap 12.
-- [ ] T012 [US2] `crates/finder/src/imaging/plan/mosaic.rs`: `nights`, `grid`, the typed step as a grid, panels along
+- [ ] T011 [US2] Create `crates/finder/src/imaging/plan/grid.rs`: `Grid`, `Depth`, `cell`, `lay` (FR-004, FR-006). Read
+  plan traps 12 and 21.
+- [ ] T012 [US2] `crates/finder/src/imaging/plan/mosaic.rs`: `nights`, `depth`, `grid`, the typed step as a grid, panels along
   the grid, the refusals and the request (FR-005, FR-007, FR-008).
 - [ ] T013 [US2] `crates/finder/src/imaging/plan.rs`, `crates/finder/src/imaging/plan/console.rs` and
   `crates/finder/src/imaging/mod.rs`: `PlanSteps` gets `frame_arcmin` in place of `frame_shorter_arcmin`, and
@@ -77,13 +77,14 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 ### Tests first
 
 - [ ] T016 [US3] Create `crates/finder/tests/motion/imaging_plan_grid.rs` (read plan trap 18) with US3-S1, US3-S2,
-  US3-S3, US3-S4, US3-S5, US3-S6, US3-S7, US3-S8, US3-S9, US3-S10, US3-S11, US3-S12, US3-S13, US3-S14 and US3-S15, and
-  its `mod` line in `crates/finder/tests/motion/main.rs`. Before the code the first run goes to the places of the grid
+  US3-S3, US3-S4, US3-S5, US3-S6, US3-S7, US3-S8, US3-S9, US3-S10, US3-S11, US3-S12, US3-S13, US3-S14, US3-S15 and
+  US3-S16, and its `mod` line in `crates/finder/tests/motion/main.rs`. Before the code the first run goes to the places of the grid
   that was set, and no panel waits. US3-S14 passes before the code too: it guards what stays.
 
 ### Implementation
 
-- [ ] T017 [US3] `crates/finder/src/imaging/plan/grid.rs`: `holds`, and the times in which a cell fits (FR-013).
+- [ ] T017 [US3] `crates/finder/src/imaging/plan/grid.rs`: `holds`, and the times in which the frame lies along a grid
+  (FR-013). Read plan trap 20.
 - [ ] T018 [US3] `crates/finder/src/imaging/plan.rs`: lay again in `begin` and `start_run`; fix the grid with the first
   stacked photo (FR-010, FR-011). Read plan traps 5 and 11.
 - [ ] T019 [US3] `crates/finder/src/imaging/plan.rs`: the tick's two looks at a run of a mosaic (FR-012, FR-014). Read
@@ -101,8 +102,8 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 
 ### Tests first
 
-- [ ] T023 [US4] Create `crates/finder/tests/console/imaging_plan_mosaic_route.rs` with US4-S1, US4-S2, US4-S3, US4-S4
-  and US4-S5, and its `mod` line in `crates/finder/tests/console/main.rs`. Before the code the route answers 404.
+- [ ] T023 [US4] Create `crates/finder/tests/console/imaging_plan_mosaic_route.rs` with US4-S1, US4-S2, US4-S3, US4-S4,
+  US4-S5 and US4-S9, and its `mod` line in `crates/finder/tests/console/main.rs`. Before the code the route answers 404.
 - [ ] T024 [US4] Create `crates/finder/tests/mcp/imaging_plan_grid_words.rs` with US4-S6, US4-S7 and US4-S8, and its
   `mod` line in `crates/finder/tests/mcp/main.rs`. Owner approval 3 in
   `crates/finder/tests/mcp/imaging_plan_stars_only.rs`.
@@ -114,7 +115,7 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 - [ ] T026 [US4] `crates/finder/src/mcp/tools.rs`: the descriptions and the schema, also what a left out panel leaves
   (FR-017).
 - [ ] T027 [US4] `crates/finder/README.md` § A mosaic, § Carrying on and the table of routes: the grid, `nights`,
-  `grid`, the cell, the first photo, the window, the two alerts, the route, and what a typed step still does.
+  `depth`, `grid`, the cell, what `stack-light.fits` is for, the first photo, the window, the two alerts, the route, and what a typed step still does.
   `GLOSSARY.md`, `PRODUCT.md`, `docs/console-tour.md` (FR-017). Read plan.md § Shapes that existing tests pin.
 - [ ] T028 [US4] Run the Rust commands of plan.md § Technical Context, then the gates.
 
@@ -151,25 +152,49 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 
 ---
 
-## Phase 6: User Story 6 - The page proposes panels that suit the turning sky (Priority: P3)
+## Phase 6: User Story 6 - The page shows what else the mosaic could be (Priority: P2)
 
 ### Tests first
 
-- [ ] T038 [US6] Add US6-S1, US6-S2 and US6-S4 to `crates/finder/web/src/laid.test.ts`, and US6-S3, US6-S5, US6-S6
-  and US6-S7 to `crates/finder/web/src/test/mosaic.test.tsx`. Before the code the page proposes all of the night and
-  offers no second one.
+- [ ] T038 [US6] Add US6-S3 and US6-S4 to `crates/finder/web/src/laid.test.ts`, and US6-S1, US6-S2, US6-S5, US6-S6
+  and US6-S7 to `crates/finder/web/src/test/mosaic.test.tsx`. Before the code the page shows one size and offers no
+  second night. The half of US6-S4 about today's proposal passes before the code too: it guards what stays.
 
 ### Implementation
 
-- [ ] T039 [US6] `crates/finder/web/src/laid.ts` and `crates/finder/web/src/several.ts`: the proposed length (FR-023).
+- [ ] T039 [US6] `crates/finder/web/src/laid.ts`, `crates/finder/web/src/stages/Mosaic.tsx` and
+  `crates/finder/web/src/mosaic.ts`: the two ways with their sizes, and `depth` in the request (FR-023).
 - [ ] T040 [US6] `crates/finder/web/src/stages/Mosaic.tsx` and `crates/finder/web/src/mosaic.ts`: two nights and one
   again (FR-024).
 - [ ] T041 [US6] `crates/finder/web/src/guide.ts`, `crates/finder/web/src/got.ts` and
   `crates/finder/web/src/stages/Night.tsx`: what a list waits for, when the rest can go on, and a camera that was
   turned (FR-024).
-- [ ] T042 [US6] `docs/console-tour.md`: the proposed length and the two nights.
+- [ ] T042 [US6] `docs/console-tour.md`: the two ways and the two nights.
 - [ ] T043 [US6] Run the page's commands of plan.md § Technical Context, then the gates.
+
+---
+
+## Phase 7: User Story 7 - A panel's stack keeps everything its photos hold (Priority: P1)
+
+### Tests first
+
+- [ ] T044 [US7] Create `crates/finder/tests/console/stack_whole.rs` with US7-S1, US7-S2, US7-S3, US7-S4, US7-S5,
+  US7-S6 and US7-S7, and its `mod` line in `crates/finder/tests/console/main.rs`. Before the code a panel's
+  `stack.fits` is as large as one photo and there is no `stack-light.fits`. US7-S4 and US7-S7 pass before the code
+  too, as far as they say what stays.
+
+### Implementation
+
+- [ ] T045 [US7] `crates/finder/src/imaging/stack.rs`: a stack with a rim, and what it reached (FR-025).
+- [ ] T046 [US7] `crates/finder/src/imaging/stack/display.rs` and `crates/finder/src/imaging/stack/service.rs`: the
+  pictures of the first photo's outline, `stack.fits` and `stack-light.fits`, `FilesView` (FR-026, FR-027). Read plan
+  traps 22 and 23.
+- [ ] T047 [US7] `crates/finder/src/imaging/run.rs` and `crates/finder/src/imaging/run/console.rs`: a panel's run starts
+  such a stack, and the room kept free for it (FR-025, FR-027). Read plan trap 24.
+- [ ] T048 [US7] `crates/finder/src/imaging/runs.rs`: the route (FR-027).
+- [ ] T049 [US7] `crates/finder/README.md`, where the end of a stack and its files are described, and the table of routes.
+- [ ] T050 [US7] Run the Rust commands of plan.md § Technical Context, then the gates.
 
 ## Dependencies
 
-US1 → US2 → US3 → US4 → US5 → US6. Each story lands before the next begins.
+US1 → US2 → US3 → US4 → US5 → US6, each landed before the next begins. US7 needs none of them and lands before US4.
