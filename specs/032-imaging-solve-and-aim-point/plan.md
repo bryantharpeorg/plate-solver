@@ -425,6 +425,10 @@ camera gives 2472 × 1642 at full resolution and 1236 × 821 from a frame binned
    `hint.position` is `None`, else the solve one. Past it, `kill` and `wait`, and
    answer `TimedOut` with the limit in whole seconds, rounded up.
 5. Read the answer as the table below says. `took_ms` is the real time from step 3.
+   Since 2026-12-25 (FR-003's amendment), a `NotSolved` whose hint has a position and a
+   field height goes back to step 3 up to twice, with the arguments of `LATER_TRIES`
+   (0.8 of the height with `-z 2`, then with `-z 1`) and what is left of the limit; a
+   later solve counts when its height is within `SAME_HEIGHT`, 1%, of the hint's.
 6. Remove the folder with `remove_dir_all`, whatever happened, ignoring its error.
 
 | Exit code | `.ini` | `solve` answers |

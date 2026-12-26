@@ -29,6 +29,7 @@ mod imaging_align_centre;
 mod imaging_align_stop;
 mod imaging_align_trail;
 mod imaging_astap;
+mod imaging_astap_tries;
 mod imaging_checks;
 mod imaging_control;
 mod imaging_fits;

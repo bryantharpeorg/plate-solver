@@ -1474,8 +1474,8 @@ once the solve has ended, `took_ms` and `file`, and, solved, `ra_deg`,
 `stars` and `warning`, or, failed, `reason`, `error` and `detail`. It answers
 409 while the camera is not `ready`, when the console has no imaging solver,
 while a solve is running, before any frame has been taken, while the latest
-frame is still arriving, or when the latest frame was not saved. A failed solve
-is never tried again by the console.
+frame is still arriving, or when the latest frame was not saved. A solve that
+has ended as failed is never asked for again by the console.
 
 ASTAP is given a prepared copy of the frame, never the saved file itself: each
 call makes a work folder `solver/` under the imaging folder, writes the copy
@@ -1487,9 +1487,21 @@ under a `.part` name and renamed over any earlier one, with `format`, `frame`,
 the failure's `reason`, `error` and `detail`. The imaging frame's file is never
 touched.
 
+When ASTAP finds no solution and the hint has both a place and a field height,
+the same solve asks ASTAP twice more before it ends, within the same time limit:
+with 0.8 of the field height, first with ASTAP's own 2 × 2 averaging (`-z 2`),
+then without. A short exposure of a dusty field shows only a few dozen stars,
+and ASTAP reads only about as many from its catalogue. Told a smaller height it
+reads fainter ones, which such a photo does show. An answer of these two tries
+counts only when the field height it finds is within 1% of the hint's; if
+neither counts, the solve fails with what the first try said. A frame that
+solves the first time is asked about once.
+
 A failed ASTAP solve keeps the imaging solver's standard output, error output
 and `.ini` beside the imaging frame as `frames/<UTC date>/<id>.solve.log`, a few
-kilobytes each, until a later solve of that frame or until removed by hand.
+kilobytes each, until a later solve of that frame or until removed by hand. It
+holds every try, each later one under a line such as `again with -fov 0.3992 -z
+2:`.
 The log stays even when the console removes the imaging frame. Each solve first
 removes that frame's old log; a solved solve, or a failure before the program
 starts, leaves no new log. A failed solve's view and sidecar carry `log`, its
@@ -1513,7 +1525,7 @@ console started, which stops counting once the session's target changes;
 `target`, the session's target; and `none`, a search of the whole sky with no
 place. A solve takes the first source that exists, and its radius is 3° for
 `pointing`, `last_solve` and `target`, and 180° for `none`. A failed solve is
-not asked again: after three misses in a row — a miss is a solve that ended
+not asked for again: after three misses in a row — a miss is a solve that ended
 `not_solved` or `timed_out` — the next solve takes the next source that
 exists, ending at the search of the whole sky, and a solved solve starts
 again from the first.
