@@ -65,8 +65,29 @@ gaps in 9 % or more of tries, with panels up to 1.5′ off centre.
 D leaves no gap worth the name (at most 0.3 square arcminutes). C does as well for two panels end to
 end, but elsewhere its gaps reach 15. Trying every place for two panels found at most 4 % more than D.
 
-*To be added: the M42 pair laid along the camera by typed positions on the real telescope. Its result
-had not come in when this was written.*
+### Tried on the telescope
+
+On 26 December M42 was photographed again as a pair, forty minutes after the first one. This time the
+panels were two typed sky positions, 25′ apart along the camera's short side, at the angle calculated by
+hand for the middle of the pair, with 6 photos on each. Both pairs, measured the same way from the joined
+pictures:
+
+| | Clean picture | Square arcminutes | Cropped | Calculated above |
+|---|---|---|---|---|
+| The console's layout | 44′ × 33′ | 1445 | 35 % | 1496, 32 % |
+| Along the camera | 55′ × 45′ | **2428** | 2 % | 2429, 4 % |
+
+That is 68 % more from as many photos, with no gap. Worked out a second way, from the photos' own solves
+alone, it is 2413 against 1443. By those solves the second panel lay 25.1′ along the short side from the
+first and 0.6′ to the side, and the middle of the pair at 54.0°, 1.7° past the calculated 52.3°.
+
+This proves the layout for short panels. The console's own calculation of the angle is still to be built
+and proven.
+
+*Still to come: a pair of 51 minutes each, one after the other. It too is laid 25′ apart, which is C and
+not the rule: the frame turns some 28° in that time, and for that the rule takes about 18′. Calculated
+before the result: about 1510 square arcminutes clean, a third cropped, and perhaps a small gap. The rule
+would give about 1610 with a fifth cropped, and today's layout about 1410.*
 
 ## What happens when
 
