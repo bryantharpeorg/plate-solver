@@ -731,8 +731,8 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
     button that is cut off today, and `misfits` counts the page behind too. Filter nothing out of `misfits`.
 30. **`starting` in the file is written before the call goes out,** not after it was answered: the computer may be down by then. No
     write, no call.
-31. **A night left out ends by the console's clock,** and the six and the eight hours by tokio's. A new console on the old folder has
-    only the first of them.
+31. **A night left out ends by the console's clock,** its six hours too. The six hours of the three starts and the eight hours go by
+    tokio's. A new console on the old folder has only the first of them.
 
 ## Risks
 
