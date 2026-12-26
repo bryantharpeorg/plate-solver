@@ -1,0 +1,214 @@
+# A mosaic lines up with the camera
+
+Plan of 2026-12-26, for the owner to decide. Nothing is built. It replaces decision D1 (a) of
+[spec 095](../../specs/095-an-imaging-plan-takes-a-mosaic/spec.md). Code was read at `e6f49080`; paths
+are under `crates/finder/`.
+
+## In short
+
+**The fault.** The console lays panels east-west and north-south, 19′ apart, so that they meet however
+the camera is turned. The camera sits at another angle, so the joined picture is a staircase and a third
+of it is cropped off.
+
+**The fix.** The console works out how the camera's frame will lie on the sky while the panels are
+photographed, lays the grid along the frame's sides, and overlaps the panels only as much as the sky's
+turning needs.
+
+**What you get.** Two panels of M42 like the first ones give a clean picture of 55′ × 44′ in place of
+44′ × 34′: 62 % more from the same photos, with 4 % cropped in place of 32 %. M42 whole takes 6 to 8
+panels in place of 9. There is no new question to answer.
+
+**What it can't do.** Near due south M42's frame turns 20° an hour, and no layout undoes that. Two
+panels of an hour each, back to back, gain 15 % at best. Shorter panels, or the same hours on two
+nights, gain far more.
+
+**What it costs.** Today much of the picture is in two panels and gets the light of both; with less
+overlap, less of it does. And a panel that is left out leaves a real hole.
+
+## The rule
+
+Each panel has a **cell**, its own piece of the grid. Two sentences settle everything:
+
+1. **Laying.** The grid lies as the frame will lie in the middle of the time its panels take in a night,
+   and a cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the
+   frame turns in that time.
+2. **Photographing.** A panel is photographed only while its cell lies inside the frame.
+
+For the 45.1′ × 30.0′ frame, by how far it turns either way from the middle:
+
+| Turn either way | 0° | 2° | 5° | 10° | 15° | 20° | 30° | 45° |
+|---|---|---|---|---|---|---|---|---|
+| Cell, arcminutes | 42 × 27 | 41 × 26 | 40 × 24 | 39 × 21 | 39 × 18 | 40 × 14 | 27 × 16 | 19 × 19 |
+
+The last column is today's layout. So "angle unknown" is no special case, only 45° either way, and
+that is all that stays of today's layout. An equatorial mount is the first column.
+
+The second sentence uses the whole frame, without the 1.5′. That leaves 4° to 5° for a forecast that is
+a little off; with every frame 5° off, the calculation still showed no real gap.
+
+### Compared by calculation
+
+Clean picture in square arcminutes: what is in every photo of at least one panel. **A** is today. **B**
+lies along the camera's sides at the start, with a tenth of overlap. **C** lies along them at the middle
+angle, always 38′ × 25′. **D** is the rule. Two panels can lie side by side / end to end. A star marks
+gaps in 9 % or more of tries, with panels up to 1.5′ off centre.
+
+| Case | Panels | Turn | A | B | C | D, the rule | Cropped, A → D |
+|---|---|---|---|---|---|---|---|
+| The first M42 pair, 6 photos each | 2 | 2° | 1496 | 2446 / 2408 | 2358 / 2307 | **2429 / 2408** | 32 % → 4 / 7 % |
+| An hour each, ending 1 h before due south | 2 | 26° | 1663 | 1397* / 1467 | 1567* / 1742 | **1664 / 1760** | 20 % → 19 / 24 % |
+| An hour each around due south | 2 | 40° | 1230 | 1169* / 993 | 1267* / 1418 | **1315 / 1415** | 36 % → 27 / 37 % |
+| The same, one panel a night, same hour | 2 | 20° | 1191 | 1246* / 1450 | 1600* / 1869 | **1831 / 1888** | 37 % → 11 / 15 % |
+| 3 × 3 of 20 min on a large nebula, one night | 9 | 43° | 4760 | 3395* | 5345* | **5694** | 18 % → 19 % |
+| The same, three a night at the same hours | 9 | 11° | 5274 | – | – | **8960** | 6 % → 6 % |
+
+D leaves no gap worth the name (at most 0.3 square arcminutes). C does as well for two panels end to
+end, but elsewhere its gaps reach 15. Trying every place for two panels found at most 4 % more than D.
+
+*To be added: the M42 pair laid along the camera by typed positions on the real telescope. Its result
+had not come in when this was written.*
+
+## What happens when
+
+- **How the angle is known.** At each solved photo the console keeps how the camera is turned against
+  the tube. That stays the same until someone turns the camera. The mount's part of the code adds how
+  the tube lies on the sky at a place and time. On the first mosaic this matched two stacks to 0.2°.
+- **The list starts late, or the camera was turned since.** Until a mosaic's first photo is stacked, its
+  grid is laid again at each start. If that panel's first solve shows its cell outside the frame, the
+  grid is laid anew and the panel begun again. From the first stacked photo on, the grid stays for good.
+- **Carried on, or another night.** Nothing special: a panel waits until its cell is inside the frame
+  again. On an alt-az mount that is at about the same hours, four minutes earlier each night. Other
+  targets on the list go meanwhile.
+- **The camera is turned in the middle of a mosaic.** Its cells may then never fit. The list says so
+  ("The camera has been turned since. Turn it back, or lay the mosaic anew") and goes on to the rest.
+- **Nothing solved yet.** With only the angle unknown, the grid begins as today's and is laid again after
+  the first solve. With the frame's size unknown, a mosaic is refused, as now.
+- **An equatorial mount.** The angle hardly changes, cells are as large as they get, and they always fit.
+
+## How long a panel
+
+Two panels of M42 around due south, one after the other, the better way round:
+
+| Minutes each | 10 | 20 | 30 | 45 | 60 | 60, one a night |
+|---|---|---|---|---|---|---|
+| Today | 1352 | 1331 | 1300 | 1260 | 1230 | 1191 |
+| The rule | 2274 | 2056 | 1865 | 1632 | 1408 | 1888 |
+
+Today the page shares out the time the night has (`eachOf`, `web/src/several.ts:86`), which turns the
+frame most. **It should propose what keeps the mosaic within 20° of turn**: for this pair about half an
+hour each, 43 % more clean picture than today. Longer stays a tap away, and the size of the clean
+picture shrinks as you tap. Where it shrinks much, one line offers the other way, for a tap: "Over two
+nights, at the same hours: 78′ × 21′". Objects that pass near overhead are best taken early: M45's frame
+turns 5° an hour or less until two hours before due south, and very fast at its highest.
+
+## On the page, at phone size
+
+- **The grid stays upright and the stars turn behind it**, with a small mark for north. It then looks as
+  the camera's own photos do, and the panels stay easy to tap. Cells are 40 : 24, no longer square.
+- The caption reads "2 panels, at least 80′ × 24′ clean": panels times cell, which is always there. The
+  clean picture itself came out 16 to 24 % larger.
+- **How many panels** the whole target takes, counted the page's way, the camera 45° from north:
+
+| | M42 | M31 | M33 | M45 | NGC 7000 |
+|---|---|---|---|---|---|
+| Today | 9 | 35 | 6 | 25 | 25 |
+| Turning 5° / 10° either way | 6 / 8 | 12 / 16 | 4 / 4 | 12 / 15 | 12 / 15 |
+
+  The page proposes at most four a side, so today it cuts the largest three short.
+- The page asks the console for the grid and drops its own copy of the rule (`stepOf`,
+  `web/src/mosaic.ts:41`).
+
+## Names, chat, API and older lists
+
+- **Names.** People read "M42, panel 1 of 2" everywhere. Panel 1 is the upper left of the camera's
+  picture. The telescope is still sent to an offset such as `M42 9.8' E 7.7' S`, which spec 094 already
+  takes, to 0.1′.
+- **Request**, the same in the API and in MCP's `set_imaging_plan`: `mosaic` keeps its keys and gains
+  `nights` (1 if left out). The view adds `grid`: `angle_deg`, `step_arcmin` for both sides, and whether
+  it is fixed. Once it is, the kept `request` carries it, so a list set again gives the same panels.
+- **Older lists** each carry a `step_arcmin`, and that is read as what it was: a grid with north up and
+  that step both ways. Mosaics already begun keep their places and can be carried on.
+- **New route.** `GET /api/imaging/plan/mosaic` (target, columns, rows, from, until) answers the grid,
+  the clean size and the turn, and sets nothing. The page draws from it.
+
+## Decisions for you
+
+1. **Replace the any-angle spacing you chose on 12-22 (D1 (a)) by this rule?** *Yes.* What spoke
+   against it then still holds: such a mosaic wants the same hours each night.
+2. **When the frame has turned too far for a panel, wait for the same hours, or go on and accept a
+   gap?** *Wait.* The list says until when, and takes its other targets meanwhile. The cost: with nothing
+   else on the list the telescope stands idle.
+3. **Should the page propose shorter panels for a mosaic (20° of turn in all)?** *Yes.* The cost: less
+   light in each panel, unless you ask for longer or add a night.
+
+---
+
+# Details for the builder
+
+| Part | Now | Change |
+|---|---|---|
+| Camera's turn | `relation.json` keeps each solve's scale (`src/imaging/relation.rs:750`, called at `solving.rs:838`). Its `angle_deg` (`relation.rs:375`) is against the *finder camera*, so it won't do | Keep "frame's up less tube's up" beside the scale |
+| Tube's up on the sky | `parallactic` is private to `src/nudge.rs:218`. The pointing model knows what a tilted base adds (`src/model.rs:352`, by `inverse` 394 and `predict` 381, less its `camera` term) | One function in the mount's code: tube's up, east of north, for a place and time. A base 4° out of level moves it by several degrees, so the fitted tilt counts. An equatorial mount will answer a constant |
+| What the plan may ask | `frame_shorter_arcmin` (`src/imaging/plan.rs:224`, `plan/console.rs:351`) | Both sides, and the frame's angle for a target and time. Nothing under `src/imaging/` works out field rotation, as [the imaging plan](2026-11-15-specs-030-037-imaging.md) asks |
+| Grid | `step_arcmin` and `panels` (`src/imaging/plan/mosaic.rs:65`, `163`) | One form: an angle and two steps. Today's is angle 0 with equal steps. The time the panels take comes from the plan's own forecast by altitude, shared over `nights` |
+| Window | `spans` holds when a target is high enough (`plan/rule.rs:100`, filled at `plan.rs:1196` and `1347`) | Also when the cell is inside the frame; one window for all of a mosaic's panels. A run must end with its window: today `next` asks for all the time left (`rule.rs:236`) and only altitude cuts it |
+
+With turn δ (at most 45°) and the sides less 3′, L and S: if S > L·sin 2δ, the cell is
+(L cos δ − S sin δ)/cos 2δ by (S cos δ − L sin δ)/cos 2δ; else S/(2 sin δ) by S/(2 cos δ). Brute force
+found none larger at five angles.
+
+**Stories**, in a new spec under the next free number, in this order, each under the usual size line:
+
+1. The console knows how the frame lies: camera's turn kept, tube's up answered. About 20 KB.
+2. The grid lies along the frame: cell, `grid`, `nights`, view, file, older lists. About 35 KB.
+3. A grid follows the camera until its first photo, and a panel waits for its window. About 35 KB.
+4. The route, MCP's words, README, glossary, `PRODUCT.md`, console tour. About 25 KB.
+5. The page. About 45 KB; if it grows, split off the proposed length and the two nights.
+
+**Requirements amended:** 095 FR-001 to FR-004 (story US1) and FR-007 (US3). They are landed, so changing
+their text makes the factory build them again unless the squash commit on `main` settles them: its title
+settles one story, one `Rescue:` line another. These two fit one pull request. 098 types its step and
+stays, but its note on what a left out panel leaves no longer holds, nor does the page's hint on it.
+
+**Tests that change**
+
+- `tests/console/imaging_plan_mosaic.rs`: 04 (steps 19, 25, 40, 60 from the short side) becomes the cell
+  table; 05 (no step given) expects the laid grid; 06 (the view) gains `grid`. The rest type 19 and stay.
+- `tests/mcp/imaging_plan_mosaic.rs`: 02 (tool words), 04 (README: "whatever angle the frame is at",
+  "north-east corner"), 05 (glossary), and the test of `PRODUCT.md` and the tour.
+- Page: `mosaic.test.ts` (spacing, panels per target), `rule.test.ts` and `several.test.ts` (windows, and
+  page against console on 400 lists), `test/mosaic.test.tsx` (caption, proposed time), `e2e/lists.spec.ts`.
+- New: the cell against brute force; every cell inside the frame at both ends of its time; a grid laid
+  again before the first photo and never after; a second night that waits; a camera turned midway.
+
+**Proof on the simulator.** Its sky turns, and its imaging camera can be turned (`angle_deg`,
+`crates/simulator/src/imaging.rs:137`). Run a pair with the camera at 45°, one begun late, one over two
+nights. From the saved stacks' own solves, work out clean picture, crop and gaps, and compare them with
+the page's words. A tilted base moves where the simulated tube points but does not turn its picture
+(`mount.rs:220`, `sky.rs:109`), so unit tests on vectors prove the tilt.
+
+**Proof on the telescope.** The M42 pair again, 6 photos each. Pass: frames within 2° of the forecast, at
+most 10 % cropped, no gap. Then half an hour each, then a second night carried on.
+
+**Risks**
+
+- Waiting looks like a fault. The list must say what it waits for and until when.
+- Before the base's tilt is fitted, the forecast can be many degrees off after a long move. The first
+  solve on the target puts that right, before the grid is fixed.
+- The page works out its own timetable, so it must take the windows from the console. The 400 lists
+  guard that.
+- The figures are my own calculation with ideal frames. Clean areas are good to about 2 %.
+
+---
+
+# Four small faults, separate from the layout
+
+| Fault | Cause | Smallest right fix | Lands |
+|---|---|---|---|
+| **F7** A list carried on puts the telescope away though "Leave it" was chosen | `carry_on` (`src/imaging/plan.rs:1164`) starts from a new state, whose `rest_at_end` is true (`696`), and copies items and camera but not the choice | Copy it, beside line 1176. Amends 095 FR-005 (US2, a rescue line), README line 2888 and `tests/console/imaging_plan_carry_on.rs:158`, where true becomes false and the rest after it goes. The page's way round it (`setGoing`, `web/src/actions.ts`) can go | By itself, first |
+| **F8** The page numbers panels in the order taken, MCP by their place in the grid | `placeOf` (`web/src/mosaic.ts:265`) counts finished panels; MCP gives `panel.number` | The page says the grid's number. With one window for all panels the console takes them in that order, since equal ends go in list order (`plan/rule.rs:230`) | With the layout |
+| **F10** During a focus check the page flips between the finished picture and the new photo | `justFinished` (`web/src/done.ts:306`) drops the old picture only while the current frame has a preview, and it has none while the next is taken | Drop it too once a photo begun after the run started has come in. The page already keeps that photo (`web/src/stages/Shoot.tsx:109`) | By itself |
+| **F11** The time left counts up between photos | The pace is time so far over photos so far (`web/src/guide.ts:1645`), so it grows each second until the next photo | Take the pace up to the last photo that came in, and count down from there | By itself, with F10: both need that photo's time |
+
+I found no requirement that F10 or F11 amends. Each needs one new page test: no flip between two photos,
+and one second less each second.
