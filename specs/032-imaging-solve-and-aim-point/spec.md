@@ -1927,7 +1927,14 @@ development, `cargo nextest run -p finder --locked --test mcp imaging_solve::`.
   over 180, `-fov` as the hint's field height to four or `0` without one, `-z 1`, `-D`
   with the database name, and `-d` with the database folder when one is configured. A
   hint with no position SHALL be sent as RA 0 h, Dec 0° with a radius of 180°. It adds
-  no dependency (owner approval 3).
+  no dependency (owner approval 3). Amended 2026-12-25 (owner): when a solve ends in
+  `NotSolved` and its hint has a position and a field height, the adapter SHALL run the
+  program on the same copy up to twice more, with `-fov` at 0.8 of the hint's height,
+  first with `-z 2`, then with `-z 1`, and every other argument the same. Such a try's
+  solve SHALL be the answer, without ASTAP's `WARNING`, only when its own field height is
+  within 1% of the hint's; when no try's is, the first run's error SHALL be the answer.
+  The runs SHALL share FR-006's one limit, and a failed solve's log (076 FR-006) SHALL
+  hold each of them.
 - **FR-004**: The prepared copy SHALL be a 16-bit picture with the frame's top row
   first: a mono frame as it is; a frame with a Bayer pattern with each whole 2 × 2 cell
   averaged into one sample; and either halved again, 2 × 2, while it is more than 2500

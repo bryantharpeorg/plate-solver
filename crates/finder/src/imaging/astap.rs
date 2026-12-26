@@ -37,9 +37,10 @@ pub const MAX_ROWS: u32 = 2500;
 /// smaller piece of sky, and so reaches the fainter ones the photo shows.
 pub const LATER_TRIES: [(f64, u32); 2] = [(0.8, 2), (0.8, 1)];
 /// A later try's answer counts when its own field height is within this part of
-/// the hint's. The right answers measured were within 1%, the wrong ones about
-/// 4% off.
-pub const SAME_HEIGHT: f64 = 0.02;
+/// the hint's: as near as a stack asks of two subs (`stack::AREA_TOLERANCE`, 2%
+/// of the area). The right answers measured were within 0.7%, the wrong ones
+/// about 4% off.
+pub const SAME_HEIGHT: f64 = 0.01;
 
 /// The ASTAP program and where its answers land.
 #[derive(Debug, Clone)]
@@ -326,7 +327,7 @@ fn solve_with_tries(
         }
         let smaller = SolveHint {
             fov_deg: Some(height * part),
-            ..hint.clone()
+            ..*hint
         };
         let (answer, output) = ask(&smaller, z, left);
         if let Ok(mut solve) = answer {

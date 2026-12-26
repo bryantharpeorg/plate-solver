@@ -2,7 +2,7 @@
 //! frame ASTAP finds no solution for is asked about twice more with a smaller
 //! field height. Oracles: a stub program that gives each call its own reply and
 //! keeps each call's arguments, a worked answer whose height is hand-made, and
-//! the numbers of the requirement (0.8 of the height, 2%, one limit).
+//! the numbers of the requirement (0.8 of the height, 1%, one limit).
 
 use crate::support::Scratch;
 use finder::imaging::{
@@ -201,24 +201,47 @@ async fn the_third_try_answers() {
     assert_eq!(third.2, args(&scratch.0, 1).2);
 }
 
-/// An answer whose own field height is more than 2% from the hint's is a wrong
-/// one and does not count, either way; within 2% it does.
+/// An answer whose own field height is more than 1% from the hint's is a wrong
+/// one and does not count, either way; within 1% it does.
 #[tokio::test]
 async fn a_later_answer_of_another_height_does_not_count() {
-    for scale in [0.954, 0.979, 1.021] {
+    for scale in [0.954, 0.989, 1.011] {
         let scratch = Scratch::new("astap-tries-height");
         let solver = stub(
             &scratch.0,
             &[
                 ("1", Some(NONE.into())),
                 ("0", Some(solved(10.1, scale))),
-                ("0", Some(solved(10.2, 1.019))),
+                ("0", Some(solved(10.2, 1.009))),
             ],
         );
         let solve = solver.solve(frame(&scratch.0), hint()).await.unwrap();
         assert!((solve.ra_deg - 10.2).abs() < 1e-9, "scale {scale}");
         assert_eq!(calls(&scratch.0), 3);
     }
+}
+
+/// The height is the frame's own, not the prepared copy's: with a Bayer pattern
+/// the copy is 32 × 24, and an `.ini` of twice the pixel size is the same field.
+#[tokio::test]
+async fn a_colour_frames_height_is_the_frames_own() {
+    let scratch = Scratch::new("astap-tries-bayer");
+    let solver = stub(
+        &scratch.0,
+        &[
+            ("1", Some(NONE.into())),
+            ("0", Some(solved(10.1, 1.0))),
+            ("0", Some(solved(10.2, 2.0))),
+        ],
+    );
+    let frame = SolveFrame {
+        bayer: Some("RGGB".to_string()),
+        ..frame(&scratch.0)
+    };
+    let solve = solver.solve(frame, hint()).await.unwrap();
+    assert!((solve.ra_deg - 10.2).abs() < 1e-9);
+    assert!((solve.arcsec_per_px - 36.0).abs() < 1e-9);
+    assert_eq!(calls(&scratch.0), 3);
 }
 
 /// With no answer in three tries the error is the first try's, and the log holds
@@ -324,7 +347,7 @@ async fn only_a_miss_with_a_place_and_a_height_is_asked_again() {
 async fn the_tries_share_one_limit() {
     assert!(Path::new("/proc/self").exists(), "/proc is mounted");
     let scratch = Scratch::new("astap-tries-limit");
-    let limit = Duration::from_millis(1500);
+    let limit = Duration::from_secs(4);
     let solver = stub(&scratch.0, &[("1", Some(NONE.into()))]).with_limits(limit, limit, limit);
     std::fs::write(scratch.0.join("sleep-2"), "").unwrap();
     let frame = frame(&scratch.0);
@@ -332,8 +355,8 @@ async fn the_tries_share_one_limit() {
     let error = solver.solve(frame, hint()).await.unwrap_err();
     let took = started.elapsed();
     assert_eq!(error, no_solution());
-    assert!(took >= Duration::from_millis(1400), "took {took:?}");
-    assert!(took < Duration::from_secs(10), "took {took:?}");
+    assert!(took >= Duration::from_millis(3900), "took {took:?}");
+    assert!(took < Duration::from_secs(15), "took {took:?}");
     assert_eq!(calls(&scratch.0), 2);
     let pid = std::fs::read_to_string(scratch.0.join("pid")).unwrap();
     assert!(!Path::new(&format!("/proc/{}", pid.trim())).exists());
