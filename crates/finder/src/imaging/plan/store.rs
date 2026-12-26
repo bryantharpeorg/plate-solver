@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{
-    mosaic::{Mosaic, Panel},
+    grid::Grid,
+    mosaic::{Given, Mosaic, Panel},
     Alert, Ended, Item, NextView, NightView, PlanItem, PlanSteps, RestOutcome, Share, State,
 };
 
@@ -96,6 +97,16 @@ struct SavedPanel {
     number: u32,
 }
 
+/// Where a mosaic's panels lie, what its request said of that, and the times
+/// its grid was laid for (101 FR-009).
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SavedGrid {
+    grid: Grid,
+    given: Given,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    laid_for: Option<(f64, f64)>,
+}
+
 impl SavedItem {
     fn capture(item: &Item) -> Self {
         let view = item.view();
@@ -177,6 +188,9 @@ pub(super) struct Record {
     /// The request of each mosaic among the items, as the view gives it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mosaics: Vec<Value>,
+    /// The grid of each of them, in turn; absent from an older file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grids: Vec<SavedGrid>,
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
@@ -223,13 +237,19 @@ impl Record {
             saved.message = end.message.clone();
             saved.rested = end.rested;
         }
+        let mosaics = super::mosaics(&state.items);
         Self {
             format: FORMAT.into(),
             state: state.state.into(),
             items: state.items.iter().map(SavedItem::capture).collect(),
-            mosaics: super::mosaics(&state.items)
+            mosaics: mosaics.iter().map(|mosaic| mosaic.request()).collect(),
+            grids: mosaics
                 .iter()
-                .map(|mosaic| mosaic.request())
+                .map(|mosaic| SavedGrid {
+                    grid: mosaic.grid,
+                    given: mosaic.given,
+                    laid_for: mosaic.laid_for,
+                })
                 .collect(),
             rest_at_end: state.rest_at_end,
             stop_marked: state.stop_marked,
@@ -263,10 +283,14 @@ impl Record {
             "ended" => "ended",
             _ => return Err(invalid("unknown imaging plan state")),
         };
+        if !self.grids.is_empty() && self.grids.len() != self.mosaics.len() {
+            return Err(invalid("invalid imaging plan mosaic"));
+        }
         let mosaics = self
             .mosaics
             .iter()
-            .map(restore_mosaic)
+            .enumerate()
+            .map(|(index, request)| restore_mosaic(request, self.grids.get(index)))
             .collect::<io::Result<Vec<_>>>()?;
         let mut state = State::new(Vec::new());
         state.state = status;
@@ -328,13 +352,35 @@ impl Record {
     }
 }
 
-/// A mosaic's saved request, read as the plan reads any request.
-fn restore_mosaic(request: &Value) -> io::Result<Arc<Mosaic>> {
-    super::validate(&json!({ "items": [request] }))
+/// A mosaic's saved request, read as the plan reads any request, with the grid
+/// kept beside it. An older file keeps none, and its request says all of it: a
+/// step both ways, north up, fixed.
+fn restore_mosaic(request: &Value, saved: Option<&SavedGrid>) -> io::Result<Arc<Mosaic>> {
+    let bad = || invalid("invalid imaging plan mosaic");
+    let mut request = request.clone();
+    // A grid that is not fixed stands in no request, and the plan reads none
+    // without it: any grid serves, as the kept one takes its place.
+    if saved.is_some_and(|saved| saved.given == Given::Neither) {
+        request
+            .get_mut("mosaic")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(bad)?
+            .insert("grid".into(), json!({"angle_deg":0,"step_arcmin":[1,1]}));
+    }
+    let of = super::validate(&json!({ "items": [request] }))
         .ok()
         .and_then(|items| items.into_iter().next()?.panel)
         .map(|panel| panel.of)
-        .ok_or_else(|| invalid("invalid imaging plan mosaic"))
+        .ok_or_else(bad)?;
+    Ok(match saved {
+        Some(saved) => Arc::new(Mosaic {
+            given: saved.given,
+            grid: saved.grid,
+            laid_for: saved.laid_for,
+            ..Arc::unwrap_or_clone(of)
+        }),
+        None => of,
+    })
 }
 
 struct Checkpoint {

@@ -694,15 +694,26 @@ impl Relation {
         }
     }
 
-    /// The sensor's shorter side on the sky in arcseconds, its pixels times the
-    /// kept scale (095 FR-003); `None` with no scale kept. With no camera
+    /// The sensor's width and height on the sky in arcseconds, its pixels times
+    /// the kept scale (095 FR-003); `None` with no scale kept. With no camera
     /// described, the sensor and scale are those last kept in the file.
-    pub fn shorter_side_arcsec(&self) -> Option<f64> {
+    pub fn sides_arcsec(&self) -> Option<[f64; 2]> {
         let (camera, scale) = match &self.camera {
             Some(camera) => (camera.clone(), self.scale),
             None => read(&self.path).map(|whole| (whole.stored.camera, whole.stored.scale))?,
         };
-        Some(f64::from(camera.width.min(camera.height)) * scale?.arcsec_per_px)
+        let scale = scale?.arcsec_per_px;
+        Some([camera.width, camera.height].map(|pixels| f64::from(pixels) * scale))
+    }
+
+    /// The camera's turn against the tube in degrees. With no camera described,
+    /// the one last kept in the file, as the sensor's size is.
+    pub fn kept_turn_deg(&self) -> Option<f64> {
+        match (self.turn, &self.camera) {
+            (Some((turn_deg, _)), _) => Some(turn_deg),
+            (None, None) => read(&self.path)?.turn_deg,
+            (None, Some(_)) => None,
+        }
     }
 
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
