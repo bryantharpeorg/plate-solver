@@ -3,7 +3,8 @@
 //! against the focus record, notes nothing, puts the camera's settings back,
 //! releases the lease and ends by itself with `done` — at its first settled
 //! reading, at its first unmeasurable frame, or after nine frames with
-//! neither — and `focus_ended` answers the focus view once no aid or check is
+//! neither, with the verdict on their middle size (102) — and `focus_ended`
+//! answers the focus view once no aid or check is
 //! running; and the aid turned through focus on the simulator marks
 //! tonight's record `passed`. Oracles: the hand-written `focus.json`, a
 //! worked example (3.20/3.00 = 1.067; 3.20/2.80 = 1.143; 3.20/2.40 = 1.333;
@@ -473,10 +474,11 @@ async fn a_check_s_verdicts_against_every_shape_of_the_record() {
     assert_eq!(aid["verdict"], json!("good"), "{aid}");
 }
 
-/// US8-S1: the check's endings on a frame that measures nothing — at the
-/// first unmeasurable frame with its verdict, and after nine imaging frames
-/// with neither, with `unmeasurable` and no median of three (oracle: the
-/// stated readings, states and verdicts, compared exactly).
+/// US8-S1 and 102 US1-S8: the check's endings on a frame that measures
+/// nothing — at the first unmeasurable frame with its verdict — and after nine
+/// imaging frames that settle nothing, judged by their middle size (oracle:
+/// the stated readings, states and verdicts, compared exactly, and 3.0 px ×
+/// the rig's scale = 6.572972″).
 #[tokio::test(start_paused = true)]
 async fn a_check_ends_at_its_first_unmeasurable_frame() {
     let scratch = crate::support::Scratch::new("imaging-focus-check-unmeasurable");
@@ -498,8 +500,8 @@ async fn a_check_ends_at_its_first_unmeasurable_frame() {
     assert_eq!(aid["verdict"], json!("clearly_out"), "{aid}");
     assert_eq!(aid["last"]["state"], json!("far_out"), "{aid}");
 
-    // Nine frames that settle nothing, each one a change: `unmeasurable`,
-    // with no median of three readings.
+    // Nine frames that settle nothing, each one a change: their middle size,
+    // 3.0 px, is judged against the record of 3.0 px.
     let alternating = || {
         (0..9)
             .map(|n| (if n % 2 == 0 { 3.0 } else { 4.0 }, 12))
@@ -509,8 +511,12 @@ async fn a_check_ends_at_its_first_unmeasurable_frame() {
     let aid = &view["focus"]["aid"];
     assert_eq!(aid["readings"], json!(9), "{aid}");
     assert_eq!(aid["ended_reason"], json!("done"), "{aid}");
-    assert_eq!(aid["verdict"], json!("unmeasurable"), "{aid}");
-    assert!(aid.get("median").is_none(), "{aid}");
+    assert_eq!(aid["verdict"], json!("good"), "{aid}");
+    assert_eq!(aid["median"]["readings"], json!(9), "{aid}");
+    assert!(
+        (aid["median"]["value"].as_f64().unwrap() - 6.572972).abs() < 1e-5,
+        "{aid}"
+    );
 }
 
 /// US8-S1: a check on a rig with no `focus.json`, where every tile of the

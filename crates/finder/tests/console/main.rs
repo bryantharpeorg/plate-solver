@@ -38,6 +38,7 @@ mod imaging_focus_arithmetic;
 mod imaging_focus_carry;
 mod imaging_focus_check;
 mod imaging_focus_far_out;
+mod imaging_focus_one_second;
 mod imaging_focus_reading;
 mod imaging_focus_record;
 mod imaging_focus_region;
