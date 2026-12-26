@@ -1756,17 +1756,27 @@ turn of the focuser, the two frames set aside after each turn while
 the telescope stops shaking, the trend of the last turn, the best of the last
 600 settled readings, and `found` once the reading has been far from the
 best, near it, far and near again. Turn the focuser one way until the reading
-has passed its lowest and risen again, then come back to the lowest. The
-focus check, `POST /api/imaging/focus` with `check`, is the aid that stops by
-itself. If its region holds too few stars, it reads the whole sensor instead,
-keeping the region unchanged; a search with no suitable tile but a measurable
-whole frame also checks the whole sensor. It ends at its first settled reading
-with that reading's verdict, at its first unmeasurable frame with that frame's,
-or after nine imaging frames
-with `unmeasurable`, and notes nothing in the record. A focus check without
-`exposure_ms` takes its frames at the imaging camera's exposure, held between
-1 s and 10 s, so it sees the stars the subs see; the focus aid, following a star
-or not, takes 1 s.
+has passed its lowest and risen again, then come back to the lowest.
+
+The focus check, `POST /api/imaging/focus` with `check`, is the aid that stops by
+itself, and notes nothing in the record. A focus check without `exposure_ms`
+takes its frames at 1 s, as the focus aid does, so wind that widens the stars of
+a long frame does not pass for a slipped focus. If its region holds too few
+stars, it reads the whole sensor instead, keeping the region unchanged; a search
+with no suitable tile but a measurable whole frame also checks the whole sensor.
+The whole sensor's stars may be 10% wider than the region's before they are
+judged, and the reference shown stays the record's. Only when the whole sensor
+shows too few stars at 1 s does it take frames at the imaging camera's exposure,
+at most 10 s, when that is longer than 1 s; a search's whole frame with too few
+stars does the same, while a far-out one ends the check with `no_region`. A
+check whose frames are longer than 1 s, those or ones its `exposure_ms` asks
+for, can warn but never reads `clearly_out`: what would read so reads
+`slightly_soft` against a record and `no_record` without one, and such a check
+changes nothing in the setup checklist. The region, the whole sensor and the
+longer frames each start with no readings. A check ends at its first settled
+reading with that reading's verdict, at its first unmeasurable frame with that
+frame's, or after nine imaging frames with the verdict of the middle one of
+their sizes, shown as its median.
 
 All of this is in the imaging view's `focus` object, and is kept in `focus.json`
 in the imaging folder: the camera, the focus region and the focus record,

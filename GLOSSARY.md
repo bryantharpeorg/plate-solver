@@ -372,7 +372,7 @@ Imaging frames taken while the observer turns the finder camera's ring screws, w
 _Avoid_: relation (that is what the console keeps between the cameras), collimation, calibration
 
 **Focus check**:
-Up to nine imaging frames of the focus region taken without the observer, ended by the first settled reading and a verdict against the focus record.
+A verdict against the focus record from imaging frames taken without the observer, 1 s each, as the focus aid's are, unless the request names another exposure. It reads the focus region; the whole sensor, its stars allowed 10% wider, when the region shows too few; and, for a request that names no exposure, the whole sensor at the imaging camera's exposure, at most 10 s, when 1 s shows too few there too. Each of the three takes up to nine frames, judged at the first settled reading, else by the middle size of the nine. In frames longer than 1 s it never reads `clearly_out`.
 _Avoid_: autofocus (there is no motor), focus test
 
 **Settled reading**:
