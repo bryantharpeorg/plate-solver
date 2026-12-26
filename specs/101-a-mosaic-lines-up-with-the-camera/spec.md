@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["032-imaging-solve-and-aim-point", "037-imaging-run", "053-second-sync-fits-base-tilt", "074-track-holds-the-imaging-camera-centre", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "096-a-push-and-four-night-faults", "098-a-mosaic-panel-for-stars-only", "102-a-focus-check-takes-one-second-photos"]
 ---
 <!--
@@ -15,7 +15,7 @@ from the code. Nothing of this spec is built. No story carries a `persona:` line
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner, on the first mosaic of M42: "it should be lined up. because its not lined up we have to
 effectively crop a significant portion out." On the plan that answers it: "Yes, line them up." On how much the panels
