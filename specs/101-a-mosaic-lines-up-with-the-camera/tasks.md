@@ -150,7 +150,7 @@ description: "Tasks for 101: a mosaic lines up with the camera"
 
 ### Tests first
 
-- [ ] T033 [US6] Create `crates/finder/tests/motion/imaging_plan_kept.rs` (read plan trap 20) with US6-S1, US6-S2,
+- [ ] T033 [US6] Create `crates/finder/tests/motion/imaging_plan_booked.rs` (read plan trap 20) with US6-S1, US6-S2,
   US6-S3 and US6-S4, and its `mod` line in `crates/finder/tests/motion/main.rs`. Before the code M31 and M81 take the
   mosaic's time.
 
@@ -220,8 +220,11 @@ description: "Tasks for 101: a mosaic lines up with the camera"
   `crates/finder/web/src/rule.test.ts` as lists of its own beside those of today.
 - [ ] T049 [US9] Owner approval 6: the pretend console of `crates/finder/web/src/test/mosaic.test.tsx` answers the
   route. Add US9-S1, US9-S3, US9-S4, US9-S5, US9-S6, US9-S7 and US9-S8 there.
-- [ ] T050 [US9] Owner approvals 4 and 5 in the files they name, and the line of `crates/finder/web/e2e/lists.spec.ts`
-  (US9-S10). Before the code each of them shows the old number, count or caption.
+- [ ] T050 [US9] Owner approvals 4 and 5, only on the lines they name, in `crates/finder/web/src/mosaic.test.ts`,
+  `crates/finder/web/src/guide.test.ts`, `crates/finder/web/src/several.test.ts`,
+  `crates/finder/web/src/viewfinder.test.ts`, `crates/finder/web/src/test/cleanup.test.tsx`,
+  `crates/finder/web/src/test/photographs.test.tsx` and `crates/finder/web/src/test/mosaic.test.tsx`, and the line of
+  `crates/finder/web/e2e/lists.spec.ts` (US9-S10). Before the code each of them shows the old number, count or caption.
 
 ### Implementation
 
@@ -239,7 +242,8 @@ description: "Tasks for 101: a mosaic lines up with the camera"
   `crates/finder/web/src/stages/Mosaic.tsx` and `crates/finder/web/src/stages/Night.tsx`: upright panels in the cell's
   shape, turned stars, the mark for north, the caption and the page before the first answer (FR-025). Read plan traps 16
   and 19.
-- [ ] T055 [US9] `docs/console-tour.md`: what the mosaic's page shows now.
+- [ ] T055 [US9] `docs/console-tour.md`: what the mosaic's page shows now. `crates/finder/web/src/README.md`: a row for
+  `laid.ts` in its table of files.
 - [ ] T056 [US9] Run the page's commands of plan.md § Technical Context, then the gates.
 
 ---

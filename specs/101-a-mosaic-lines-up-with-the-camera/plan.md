@@ -27,7 +27,7 @@ Ten stories, one after another. The reasons and the comparison of four layouts b
 ## Technical Context
 
 - **Language**: Rust in `crates/finder`; TypeScript and React in `crates/finder/web/src`.
-- **Gates** (`ergane.yaml` at e6f49080): `lint` and `test`. For a Rust story run `cargo fmt --all --check`, `cargo
+- **Gates** (`ergane.yaml` at fce6c0f1): `lint` and `test`. For a Rust story run `cargo fmt --all --check`, `cargo
   clippy --workspace --all-targets --all-features --locked -- -D warnings` and `cargo nextest run --workspace
   --all-targets --all-features --locked`; for a page story, in `crates/finder/web`, `npm run typecheck`, `npm run
   format:check`, `npm test` and `CI=1 npm run e2e`.
@@ -79,7 +79,7 @@ crates/finder/tests/console/imaging_plan_grid.rs            US2  new; mod line i
 crates/finder/tests/motion/imaging_plan_laid_anew.rs        US3  new; mod line in motion/main.rs
 crates/finder/tests/motion/imaging_plan_hours.rs            US4  new; mod line in motion/main.rs
 crates/finder/tests/motion/imaging_plan_order.rs            US5  new; mod line in motion/main.rs
-crates/finder/tests/motion/imaging_plan_kept.rs             US6  new; mod line in motion/main.rs
+crates/finder/tests/motion/imaging_plan_booked.rs           US6  new; mod line in motion/main.rs
 crates/finder/tests/motion/imaging_plan_nights.rs           US7  new; mod line in motion/main.rs
 crates/finder/tests/console/imaging_plan_mosaic_route.rs    US8  new; mod line in console/main.rs
 crates/finder/tests/mcp/imaging_plan_grid_words.rs          US8  new; mod line in mcp/main.rs
@@ -259,7 +259,8 @@ the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's 
 
 - Read at e6f49080: the plan, its rule, store, scripted and real parts, the mosaic, the relation, the solving task, the
   stack's own solves, the pointing model, the simulator's sky and camera, the chat's tools, the page's mosaic and list,
-  and every test that names a step, a panel's number or a mosaic's size.
+  and every test that names a step, a panel's number or a mosaic's size. Every line cited here was compared with
+  fce6c0f1 and is the same there.
 - Calculated outside the repository: every number in the scenarios, from the formulas above written anew in another
   language; the cell against brute force at five angles; clean picture, crop and gaps for four layouts. The scenarios of
   US4 to US7 were played through with a copy of the plan's rule and of what US4 to US6 add to it. On 450 lists made at
@@ -268,7 +269,8 @@ the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's 
   with one fixed mosaic whose time fits its hours, 23 left it short by the order alone, and none with its time kept. In
   269 of them the other targets lose nothing by that, in the worst one 71 minutes together. Of 260 first nights with
   room for a new pair, 50 left it short by the order alone, 24 of them without a photo, and none with its time kept; the
-  other targets lose 11 minutes a night on average.
+  other targets lose 11 minutes a night on average. Thirteen lists of US4 and US5 were played without what US6 adds and
+  with it, and came out the same: no later story changes what those stories' tests say.
 - Measured on two pairs of M42 of 26 December: the first pair lined up by hand lost 2 % where 4 % was calculated. In the
   long pair, about an hour each and laid 21′ apart by hand, where the rule takes some 15′, 1540 square arcminutes are in
   every photo by the photos' own solves.
@@ -284,8 +286,8 @@ the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's 
   light lost its panels. A third review found that a start only to measure could fail its way into a pause under cloud,
   and that a panel could be broken off for its own mosaic. A fourth review found that nothing was kept on a mosaic's
   first night, and that two mosaics could break each other into pieces. US1-S9, US3-S4, US4-S3, US4-S4, US4-S7 to
-  US4-S11, US5, US6, US7-S4 to US7-S7 and US7-S9 answer the four. A fifth found nothing that blocks; US6-S3 and US6-S4
-  come from it.
+  US4-S11, US5, US6, US7-S4 to US7-S7 and US7-S9 answer the four. A fifth and a sixth found nothing that blocks; US6-S3
+  and US6-S4 come from the fifth.
 - Not run: no part of this was built or tried in the console, and no test of it exists. The clean areas are calculated
   for ideal frames at 40° north, for hours around due south. Another way to count them gave 5 to 10 % more.
 
@@ -432,18 +434,18 @@ The plan document came first. Where the two differ, `spec.md` holds:
 - **A wrong solve** can move the grid or stop a panel. The scale has the same weakness today. The next right solve
   corrects the angle; with only the mosaic on the list, that takes another carrying on.
 - **The page's own forecast** follows the console's rule in a second language. US9-S9 and US10-S5 guard it.
-- **Three other specs write some of the same files**: 099 (`README.md`, `GLOSSARY.md`, `api.ts`, the test binaries'
-  module lists), 100 (`plan.rs`, `README.md`, `GLOSSARY.md`, `guide.ts`, `got.ts`, `api.ts`) and 102 (`README.md`,
-  `GLOSSARY.md`, a module list).
+- **Two other drafts write some of the same files**: 099 (`README.md`, `GLOSSARY.md`, `api.ts`, the test binaries'
+  module lists) and 100 (`plan.rs`, `README.md`, `GLOSSARY.md`, `guide.ts`, `got.ts`, `api.ts`). 102 has landed; what it
+  changed in `README.md`, `GLOSSARY.md` and a module list lies elsewhere in them.
 
 ## Size estimates
 
 Raw bytes of each story's change, against a line of about 47 KB: US1 25 KB, US2 38 KB, US3 27 KB, US4 39 KB, US5 33 KB,
 US6 22 KB, US7 38 KB, US8 33 KB, US9 40 KB, US10 34 KB. If US9 grows past the line, the panel numbers (FR-028 and owner
 approval 5) go into a story of their own before it. US4 is the other one near it: landed stories of 8 to 12 such
-scenarios came to 47 to 49 KB. Keep the rig in one function of the test file. The start that only measures (US4-S3,
-US4-S4, US4-S7, trap 27 and the last sentences of FR-013) can be cut off as a story of its own when the record is
-written.
+scenarios came to 47 to 49 KB. Keep the rig in one function of the test file. US4 stays one story: without the start that
+only measures (US4-S3, US4-S4, US4-S7, trap 27 and the last sentences of FR-013) a story before it would have to pin a
+wait that the next one changes.
 
 ## Outside the factory
 
@@ -459,11 +461,948 @@ written.
 
 ## Prerequisites before this spec is flipped to ready
 
-1. All five decisions are made. The owner approves the six groups of test changes in spec.md.
-2. A review that finds nothing that blocks, by somebody other than its author.
-3. `main` is looked at again: the lines cited here are those of e6f49080. If 099, 100 or 102 lands first, their changes
-   to the shared files are read before the record is written.
+1. Met: all five decisions are made, and the owner approved the six groups of test changes in spec.md on 2026-12-26.
+2. Met: the last of six reviews, by somebody other than the author, found nothing that blocks. What it did find is
+   folded.
+3. Met on 2026-12-26 at fce6c0f1, with 102 landed: every line cited here reads as it did at e6f49080. If 099 or 100
+   lands before this spec is flipped, look again at the shared files and at the record.
 
 ## Refinement Record
 
-Not written yet. It is made with the last review, on the commit the stories will start from.
+Written on 2026-12-26 against `main` at fce6c0f1, after six review rounds and the owner's approval of the test changes;
+nothing built or run. The ten stories are built one after another, so no two of them write a file at the same time. A
+file that several of them write is listed under `shared_writes` where this spec first writes it, with the last landed
+story that changed it; hand-made commits on `main` have changed some of them since. The line numbers are those of
+fce6c0f1, before the first story.
+
+```yaml
+version: 1
+reviewed_revision: fce6c0f15af267c4b0bd106175766a8bd7876d20
+stories:
+  US1:
+    tests:
+    - path: crates/finder/src/tube_up.rs
+      status: new
+      disposition: add
+      assertion: up_deg answers 0, 306.0 and 54.0 degrees for the places due south, east and west, each to 0.3
+      decision: spec.md:US1-S1
+    - path: crates/finder/src/tube_up.rs
+      status: new
+      disposition: add
+      assertion: a base that leans 4 degrees east adds 5.65 to the place due south and 45 high, one that leans south adds nothing, both to 0.05
+      decision: spec.md:US1-S2
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: relation.turn_deg is 17.0 to 0.3 after each of two solves whose up_east_of_north_deg differ by more than 20
+      decision: spec.md:US1-S3
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: a new console on the same folder gives the same turn_deg before any solve
+      decision: spec.md:US1-S4
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: an older relation.json keeps its scale and has no turn_deg
+      decision: spec.md:US1-S5
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: with the camera turned to 47 the next solved frame gives 47.0 to 0.3
+      decision: spec.md:US1-S6
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: with no site a solve gives a scale and no turn_deg
+      decision: spec.md:US1-S7
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: forgetting the scale forgets the turn, also in a new console on the folder
+      decision: spec.md:US1-S8
+    - path: crates/finder/tests/console/frame_angle.rs
+      status: new
+      disposition: add
+      assertion: a running stack's next solved photo gives 47.0 to 0.3, and the scale stays
+      decision: spec.md:US1-S9
+    preserved_behavior:
+    - 'the hand controller''s directions: parallactic is moved, not changed, and every landed nudge test passes unchanged'
+    - relation.json keeps its format; angle_deg in relation, the imaging camera against the finder camera, is neither used nor changed
+    - a solve and a stacked photo store the scale as before
+    checks:
+      development:
+      - cargo nextest run -p finder --lib tube_up
+      - cargo nextest run -p finder --test console frame_angle
+      - cargo nextest run -p finder --test console imaging_relation
+      - cargo nextest run -p finder --test console imaging_hints
+      - cargo nextest run -p finder --test motion nudge
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/tube_up.rs
+    - crates/finder/src/lib.rs
+    - crates/finder/src/nudge.rs
+    - crates/finder/src/imaging/relation.rs
+    - crates/finder/src/imaging/solving.rs
+    - crates/finder/src/imaging/stack/service.rs
+    - crates/finder/README.md
+    - crates/finder/tests/console/frame_angle.rs
+    - crates/finder/tests/console/main.rs
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/src/lib.rs
+      other_spec: 076-small-faults-need-no-hand
+      other_story: US3
+      disposition: merge_order
+      reason: 101 depends_on_landed 076, whose US3 was the last story to change it (9a2b6850)
+    - path: crates/finder/src/nudge.rs
+      other_spec: 076-small-faults-need-no-hand
+      other_story: US2
+      disposition: merge_order
+      reason: 101 depends_on_landed 076, whose US2 was the last story to change it (b00b88be)
+    - path: crates/finder/src/imaging/relation.rs
+      other_spec: 095-an-imaging-plan-takes-a-mosaic
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 095, whose US1 was the last story to change it (a0b30969)
+    - path: crates/finder/src/imaging/solving.rs
+      other_spec: 076-small-faults-need-no-hand
+      other_story: US2
+      disposition: merge_order
+      reason: 101 depends_on_landed 076, whose US2 was the last story to change it (b00b88be)
+    - path: crates/finder/src/imaging/stack/service.rs
+      other_spec: 074-track-holds-the-imaging-camera-centre
+      other_story: US5
+      disposition: merge_order
+      reason: 101 depends_on_landed 074, whose US5 was the last story to change it (61506e8a)
+    - path: crates/finder/README.md
+      other_spec: 102-a-focus-check-takes-one-second-photos
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 102, whose US1 was the last story to change it (fce6c0f1)
+    - path: crates/finder/tests/console/main.rs
+      other_spec: 102-a-focus-check-takes-one-second-photos
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 102, whose US1 was the last story to change it (fce6c0f1)
+    open_questions: []
+  US2:
+    tests:
+    - path: crates/finder/tests/console/imaging_plan_mosaic.rs
+      status: existing
+      disposition: replace
+      assertion: scenario_04 checks the cells of a 45.1 by 30.0 frame for eight turns, of 80 degrees, of the frame on its side, and of a 180 by 120 and a 3 by 2 one, against the literals of US2-S1
+      decision: spec.md § Owner approvals 1, US2-S1
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: for three frames and every whole degree of turn from 0 to 45, to either side, all four corners lie inside the frame less twice the tolerance, to 0.01 arcminutes; the corners are worked out in the test
+      decision: spec.md:US2-S2
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: the M42 pair set at T has the grid 47.3, [40.1, 23.3], not fixed, turn 4.7, covers [80.2, 23.3], its two literal places, and neither key in request
+      decision: spec.md:US2-S3
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: 2 by 2 on a grid of 30 degrees and [40, 24] has the four literal places, fixed true, no turn_deg and the grid in request; panel 5 of 3 by 3 is M42
+      decision: spec.md:US2-S4
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: 3600 s a panel gives 55.7, 21.3 and [38.8, 18.3], the same with nights 2 and one run of each panel expected; 1800 s with nights 2 gives 50.7, 11.3 and [39.3, 21.3]
+      decision: spec.md:US2-S5
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: after M81 for 3000 s the pair's grid has the angle 56.3
+      decision: spec.md:US2-S6
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: with the angle unknown, or the target high enough at no time, the grid is 0 degrees and [19.0, 19.0] with no turn_deg
+      decision: spec.md:US2-S7
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: each wrong nights, grid, pair of keys and mosaic that is too wide is refused with its literal words, and the plan stays
+      decision: spec.md:US2-S8
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: 3 by 1 with step_arcmin 19 has the view, the places and the request of before, and a fixed grid of angle 0 and [19, 19]
+      decision: spec.md:US2-S9
+    - path: crates/finder/tests/console/imaging_plan_grid.rs
+      status: new
+      disposition: add
+      assertion: a new console an hour later reads the same mosaics and targets, and an older file with a step of 19 the same items, time and view
+      decision: spec.md:US2-S10
+    - path: crates/finder/tests/console/imaging_plan_mosaic.rs
+      status: existing
+      disposition: replace
+      assertion: scenario_05 reads a grid of angle 0 and [19.1, 19.1] for 1236 by 822 pixels at 2.197 with no turn, with and without a camera; both refusals while the size is unknown stay
+      decision: spec.md § Owner approvals 2, US2-S11
+    preserved_behavior:
+    - 'a mosaic with a typed step has the same panels, names, order and view as before: every other test of console/imaging_plan_mosaic.rs and all of imaging_plan_stars_only.rs pass unchanged'
+    - 'numbers without a decimal part are written without one: 19 stays 19'
+    - test parts that implement PlanSteps by themselves compile unchanged, for its new functions have defaults
+    - a list with no mosaic has the same JSON and the same file
+    checks:
+      development:
+      - cargo nextest run -p finder --test console imaging_plan_grid
+      - cargo nextest run -p finder --test console imaging_plan
+      - cargo nextest run -p finder --test motion imaging_plan
+      - cargo nextest run -p finder --test mcp imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan/grid.rs
+    - crates/finder/src/imaging/plan/mosaic.rs
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/plan/console.rs
+    - crates/finder/src/imaging/plan/script.rs
+    - crates/finder/src/imaging/plan/store.rs
+    - crates/finder/src/imaging/mod.rs
+    - crates/finder/tests/console/imaging_plan_grid.rs
+    - crates/finder/tests/console/imaging_plan_mosaic.rs
+    - crates/finder/tests/console/main.rs
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/src/imaging/plan/mosaic.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    - path: crates/finder/src/imaging/plan.rs
+      other_spec: 077-imaging-plan-runs-the-night
+      other_story: US7
+      disposition: merge_order
+      reason: 101 depends_on_landed 077, whose US7 was the last story to change it (03dee844)
+    - path: crates/finder/src/imaging/plan/console.rs
+      other_spec: 095-an-imaging-plan-takes-a-mosaic
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 095, whose US1 was the last story to change it (a0b30969)
+    - path: crates/finder/src/imaging/plan/script.rs
+      other_spec: 077-imaging-plan-runs-the-night
+      other_story: US7
+      disposition: merge_order
+      reason: 101 depends_on_landed 077, whose US7 was the last story to change it (03dee844)
+    - path: crates/finder/src/imaging/plan/store.rs
+      other_spec: 095-an-imaging-plan-takes-a-mosaic
+      other_story: US2
+      disposition: merge_order
+      reason: 101 depends_on_landed 095, whose US2 was the last story to change it (61c30dee)
+    - path: crates/finder/src/imaging/mod.rs
+      other_spec: 096-a-push-and-four-night-faults
+      other_story: US4
+      disposition: merge_order
+      reason: 101 depends_on_landed 096, whose US4 was the last story to change it (f5ecc19b)
+    - path: crates/finder/tests/console/imaging_plan_mosaic.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    open_questions: []
+  US3:
+    tests:
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: started an hour late, or stopped before a photo and carried on then, the first run goes to M42 10.8' E 16.9' S on a grid at 57.3
+      decision: spec.md:US3-S1
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: after a run that stacked nothing the next one is panel 2 of a grid laid anew at 49.0
+      decision: spec.md:US3-S2
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: a jump of 30 degrees at T + 60 s stops the run within 3 s, the next is panel 1 at 77.5, with 0 failures, 0 runs and no alert
+      decision: spec.md:US3-S3
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: with 3600 s a panel a jump of 20 degrees lays the grid at 75.8 and [38.8, 18.3], and one of 1.5 changes nothing
+      decision: spec.md:US3-S4
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: an angle first known at T + 60 s replaces the run on M42 9.5' E by one on M42 13.5' E 14.8' S within 3 s
+      decision: spec.md:US3-S5
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: with a jump after every start three runs are stopped, and the fourth goes on to its first stacked photo
+      decision: spec.md:US3-S6
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: within 3 s of the first stacked photo the grid is fixed and stands in request; carried on, targets and grid are the same
+      decision: spec.md:US3-S7
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: started from zero the grid is laid again, and a list set with the fixed request keeps that request's targets
+      decision: spec.md:US3-S8
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: a console started anew in the middle of that run has the grid still fixed on the same targets
+      decision: spec.md:US3-S9
+    - path: crates/finder/tests/motion/imaging_plan_laid_anew.rs
+      status: new
+      disposition: add
+      assertion: in a paused plan a stopped try is followed within 3 s by one on a new grid, and the pause has lost no try
+      decision: spec.md:US3-S10
+    preserved_behavior:
+    - a stop that the observer asked for ends the list as before, and a run that fails by itself counts as before
+    - a mosaic with a typed step is never laid anew
+    - every landed imaging_plan test passes unchanged
+    checks:
+      development:
+      - cargo nextest run -p finder --test motion imaging_plan_laid_anew
+      - cargo nextest run -p finder --test motion imaging_plan
+      - cargo nextest run -p finder --test console imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/plan/store.rs
+    - crates/finder/tests/motion/imaging_plan_laid_anew.rs
+    - crates/finder/tests/motion/main.rs
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/tests/motion/main.rs
+      other_spec: 096-a-push-and-four-night-faults
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 096, whose US1 was the last story to change it (b869e2fd)
+    open_questions: []
+  US4:
+    tests:
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: panel 1 gets 3600 s; panel 2's run, begun at T + 3720 s, is stopped and saved at T + 5192 s, to 15 s, with 1300 to 1400 s; the plan ends done with 0 failures and the next night's window
+      decision: spec.md:US4-S1
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: there is one alert, mosaic_waits, with its literal words
+      decision: spec.md:US4-S2
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: out of its hours one run measures and is stopped within 3 s of T + 60 s, then the plan waits with next.at T + 7671 s and its words, 0 failures and 0 runs, and both panels get 1800 s; with no angle ever known both get it from T on
+      decision: spec.md:US4-S3
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: under cloud the second measuring run starts at T + 1500 s, panel 1 again at T + 7671 s, both get 1800 s, and the plan is never paused
+      decision: spec.md:US4-S4
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: with a frame that does not turn, 4 by 1 has the grid 45.0, turn 0, [40.8, 24.8] and is photographed by number to the end with no alert
+      decision: spec.md:US4-S5
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: a jump of 30 degrees in the second run stops and saves it within 3 s, starts no other panel, gives one alert camera_turned with its literal words, and there is no window
+      decision: spec.md:US4-S6
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: carried on with the camera still turned one panel is tried once and the alert comes again; turned back within 60 s the panels 2, 3 and 4 get all their time
+      decision: spec.md:US4-S7
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: a grid at 155 has the window [T + 58,078, T + 64,323], in the next night and not by day
+      decision: spec.md:US4-S8
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: a panel that ended too_low is not started again that night, the other gets 1800 s, and there is no alert
+      decision: spec.md:US4-S9
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: a pair with a typed step gets all its time after M81 however the frame turns, with no alert
+      decision: spec.md:US4-S10
+    - path: crates/finder/tests/motion/imaging_plan_hours.rs
+      status: new
+      disposition: add
+      assertion: started in the evening's last light, both panels of a new mosaic get their 600 s with no alert
+      decision: spec.md:US4-S11
+    preserved_behavior:
+    - 'every limit the plan keeps today stays: height, night, the 240 s and 300 s, and the pause after two runs without a stack'
+    - a typed step has no hours, and a target that is no mosaic has none
+    - every landed imaging_plan test passes unchanged
+    checks:
+      development:
+      - cargo nextest run -p finder --test motion imaging_plan_hours
+      - cargo nextest run -p finder --test motion imaging_plan
+      - cargo nextest run -p finder --test console imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan/grid.rs
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/plan/console.rs
+    - crates/finder/src/imaging/plan/script.rs
+    - crates/finder/src/imaging/plan/store.rs
+    - crates/finder/src/imaging/plan/rule.rs
+    - crates/finder/tests/motion/imaging_plan_hours.rs
+    - crates/finder/tests/motion/main.rs
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/src/imaging/plan/rule.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    open_questions: []
+  US5:
+    tests:
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: M81's run is stopped and saved at T + 7671 s, to 15 s, with 0 failures; both panels get 1800 s, then M81 the rest of its 14,400 s; expected at T + 120 s has these four runs
+      decision: spec.md:US5-S1
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: after a panel's run that stacked nothing panel 2 is next, then panel 1 again, and M81 only after both
+      decision: spec.md:US5-S2
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: two runs without a stack pause the plan at T + 1200 s, and the try at T + 2100 s is M81, which gets its 7200 s in one run
+      decision: spec.md:US5-S3
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: with hours that last all night M31, which sinks first, goes first, then the panels 1 to 4, and expected says the same
+      decision: spec.md:US5-S4
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: hours that turn out to have begun at the first angle stop M81 within 3 s, with 0 failures and 0 runs, and M81 gets its time after both panels
+      decision: spec.md:US5-S5
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: panel 1 goes before panel 2 though panel 2 sinks first, or is high enough only later, each in one run
+      decision: spec.md:US5-S6
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: when the hours begin M81 makes room for M33, which sinks first, then panel 1, panel 2 and M81
+      decision: spec.md:US5-S7
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: an M31 pair set after a pair that comes later is laid at 50.7, for the time from T on
+      decision: spec.md:US5-S8
+    - path: crates/finder/tests/motion/imaging_plan_order.rs
+      status: new
+      disposition: add
+      assertion: M31, which sinks during the hours, goes on past their beginning until it ends too_low, and both panels get 1800 s after it
+      decision: spec.md:US5-S9
+    - path: crates/finder/tests/console/imaging_plan_rule.rs
+      status: existing
+      disposition: preserve
+      assertion: next and expected, called with no panels, answer every table as before
+      decision: spec.md:FR-015
+    preserved_behavior:
+    - the order of 077 for targets that are no panel, and for panels with a typed step
+    - a target whose run failed waits until every other target that can run has had a turn
+    - every landed imaging_plan test passes unchanged
+    checks:
+      development:
+      - cargo nextest run -p finder --test motion imaging_plan_order
+      - cargo nextest run -p finder --test console imaging_plan_rule
+      - cargo nextest run -p finder --test motion imaging_plan
+      - cargo nextest run -p finder --test console imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan/rule.rs
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/plan/store.rs
+    - crates/finder/tests/motion/imaging_plan_order.rs
+    - crates/finder/tests/motion/main.rs
+    no_write_reason: ''
+    shared_writes: []
+    open_questions: []
+  US6:
+    tests:
+    - path: crates/finder/tests/motion/imaging_plan_booked.rs
+      status: new
+      disposition: add
+      assertion: M31 is stopped and saved at T + 9729 s, to 15 s, with 0 failures, both panels get 1800 s after it, and expected has these runs and ends; the same with until_set and with photos in place of time
+      decision: spec.md:US6-S1
+    - path: crates/finder/tests/motion/imaging_plan_booked.rs
+      status: new
+      disposition: add
+      assertion: 'on its first night the mosaic gets the last part of the night: M81 is stopped at T + 27,000 s, the grid is 124.0 and [39.6, 22.3], both panels get 1200 s, and expected says so at T + 120 s'
+      decision: spec.md:US6-S2
+    - path: crates/finder/tests/motion/imaging_plan_booked.rs
+      status: new
+      disposition: add
+      assertion: a new M42 pair laid until T + 10,200 s at 59.2 and [39.0, 16.1] makes room at T + 742 s for the fixed M31 pair, and gets its 3600 s a panel after it
+      decision: spec.md:US6-S3
+    - path: crates/finder/tests/motion/imaging_plan_booked.rs
+      status: new
+      disposition: add
+      assertion: a new pair that is up twice is begun in the longer time, at T + 20,000 s, with one panel after the other
+      decision: spec.md:US6-S4
+    - path: crates/finder/tests/console/imaging_plan_rule.rs
+      status: existing
+      disposition: preserve
+      assertion: with no mosaic nothing is kept, and every table of the rule answers as before
+      decision: spec.md:FR-016
+    preserved_behavior:
+    - a list without a mosaic, or with a typed step alone, runs as before
+    - the runs of US5-S1 to US5-S9 stay as that story's test says
+    - the landed file motion/imaging_plan_kept.rs is another story's (077 US11) and is not touched
+    checks:
+      development:
+      - cargo nextest run -p finder --test motion imaging_plan_booked
+      - cargo nextest run -p finder --test motion imaging_plan_order
+      - cargo nextest run -p finder --test console imaging_plan_rule
+      - cargo nextest run -p finder --test motion imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan/rule.rs
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/tests/motion/imaging_plan_booked.rs
+    - crates/finder/tests/motion/main.rs
+    no_write_reason: ''
+    shared_writes: []
+    open_questions: []
+  US7:
+    tests:
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: after the first of two nights both panels have 1800 s, nights_had 1, left_s 0 and done false, the plan ended done at T + 4080 s with no alert, and window is the next night's
+      decision: spec.md:US7-S1
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: carrying on in the same night is refused with its literal words; the next night gives 1800 s more on the same targets, then done, and one more is refused with today's words
+      decision: spec.md:US7-S2
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: stopped and carried on in one night, panel 2 gets the 1080 s that are left, also from a new console on the plan's file
+      decision: spec.md:US7-S3
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: after a night with panel 1 alone panel 2 goes first, and on the third night only panel 2 is started
+      decision: spec.md:US7-S4
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: 'a night with 1600 of 1800 s counts: the next asks for 1800 and not 2000, and then both are done'
+      decision: spec.md:US7-S5
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: set again beside M81 the pair keeps its time, nights and saved runs, goes before M81, and is done after its second night
+      decision: spec.md:US7-S6
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: nights 3 leaves 1800 s, nights 2 is refused, 3600 s in place of 1800 leaves 3600, and another angle, step, column count or target, or a start from zero, begins with nothing
+      decision: spec.md:US7-S7
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: with subs the nights count photos, half gives 300 of 600 s, and one night shows no left_s or nights_had before its first photo
+      decision: spec.md:US7-S8
+    - path: crates/finder/tests/motion/imaging_plan_nights.rs
+      status: new
+      disposition: add
+      assertion: panel 1 is not broken off for its own mosaic when another mosaic's hours begin, and all four panels get 900 s
+      decision: spec.md:US7-S9
+    preserved_behavior:
+    - 'a list without nights is carried on, refused and started from zero as before: console/imaging_plan_carry_on.rs passes unchanged'
+    - done in the view still means that a target has had all of its time
+    - every landed imaging_plan test passes unchanged
+    checks:
+      development:
+      - cargo nextest run -p finder --test motion imaging_plan_nights
+      - cargo nextest run -p finder --test console imaging_plan_carry_on
+      - cargo nextest run -p finder --test motion imaging_plan
+      - cargo nextest run -p finder --test console imaging_plan
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/plan/rule.rs
+    - crates/finder/src/imaging/plan/store.rs
+    - crates/finder/tests/motion/imaging_plan_nights.rs
+    - crates/finder/tests/motion/main.rs
+    no_write_reason: ''
+    shared_writes: []
+    open_questions: []
+  US8:
+    tests:
+    - path: crates/finder/tests/console/imaging_plan_mosaic_route.rs
+      status: new
+      disposition: add
+      assertion: the route answers 200 with what was asked, the grid 47.3, [40.1, 23.3], not fixed, turn 4.7, and covers [80.2, 23.3]
+      decision: spec.md:US8-S1
+    - path: crates/finder/tests/console/imaging_plan_mosaic_route.rs
+      status: new
+      disposition: add
+      assertion: without until it answers the longest time within 20 degrees, between T + 7140 and T + 7200 s, and the night's end for a frame that does not turn
+      decision: spec.md:US8-S2
+    - path: crates/finder/tests/console/imaging_plan_mosaic_route.rs
+      status: new
+      disposition: add
+      assertion: from and until are cut to when the target is up, and one that is never up has the angle 0, no turn_deg and until equal to from
+      decision: spec.md:US8-S3
+    - path: crates/finder/tests/console/imaging_plan_mosaic_route.rs
+      status: new
+      disposition: add
+      assertion: the plan's view, its times apart, is the same before and after, and the script records no call
+      decision: spec.md:US8-S4
+    - path: crates/finder/tests/console/imaging_plan_mosaic_route.rs
+      status: new
+      disposition: add
+      assertion: each wrong question is refused with its literal words, 400 or 409
+      decision: spec.md:US8-S5
+    - path: crates/finder/tests/mcp/imaging_plan_grid_words.rs
+      status: new
+      disposition: add
+      assertion: the descriptions and the schema of the two tools hold the literal words, and no longer the old ones
+      decision: spec.md:US8-S6
+    - path: crates/finder/tests/mcp/imaging_plan_grid_words.rs
+      status: new
+      disposition: add
+      assertion: README § An imaging plan holds the nine texts, and the table of routes has the row
+      decision: spec.md:US8-S7
+    - path: crates/finder/tests/mcp/imaging_plan_grid_words.rs
+      status: new
+      disposition: add
+      assertion: the glossary, PRODUCT.md and the console tour hold their texts, and none of the three the old one
+      decision: spec.md:US8-S8
+    - path: crates/finder/tests/mcp/imaging_plan_stars_only.rs
+      status: existing
+      disposition: replace
+      assertion: the README says that a panel left out leaves a hole in the joined picture; every other assertion stays
+      decision: spec.md § Owner approvals 3, US8-S7
+    preserved_behavior:
+    - no tool is added or renamed, and columns and rows stay the only required keys
+    - the phrases that console/imaging_plan_words.rs, console/imaging_plan_rule.rs and mcp/imaging_plan_mosaic.rs read stay in the README, the glossary and the descriptions
+    - 'the route changes nothing: neither the plan nor its file'
+    checks:
+      development:
+      - cargo nextest run -p finder --test console imaging_plan_mosaic_route
+      - cargo nextest run -p finder --test console imaging_plan_words
+      - cargo nextest run -p finder --test mcp imaging_plan
+      - cargo nextest run -p finder --test mcp
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/src/imaging/plan/grid.rs
+    - crates/finder/src/imaging/plan.rs
+    - crates/finder/src/imaging/routes.rs
+    - crates/finder/src/mcp/tools.rs
+    - crates/finder/README.md
+    - GLOSSARY.md
+    - PRODUCT.md
+    - docs/console-tour.md
+    - crates/finder/tests/console/imaging_plan_mosaic_route.rs
+    - crates/finder/tests/mcp/imaging_plan_grid_words.rs
+    - crates/finder/tests/mcp/imaging_plan_stars_only.rs
+    - crates/finder/tests/console/main.rs
+    - crates/finder/tests/mcp/main.rs
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/src/imaging/routes.rs
+      other_spec: 095-an-imaging-plan-takes-a-mosaic
+      other_story: US2
+      disposition: merge_order
+      reason: 101 depends_on_landed 095, whose US2 was the last story to change it (61c30dee)
+    - path: crates/finder/src/mcp/tools.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    - path: GLOSSARY.md
+      other_spec: 102-a-focus-check-takes-one-second-photos
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 102, whose US1 was the last story to change it (fce6c0f1)
+    - path: PRODUCT.md
+      other_spec: 095-an-imaging-plan-takes-a-mosaic
+      other_story: US3
+      disposition: merge_order
+      reason: 101 depends_on_landed 095, whose US3 was the last story to change it (d9ae9496)
+    - path: docs/console-tour.md
+      other_spec: 096-a-push-and-four-night-faults
+      other_story: US3
+      disposition: merge_order
+      reason: 101 depends_on_landed 096, whose US3 was the last story to change it (e6253013)
+    - path: crates/finder/tests/mcp/imaging_plan_stars_only.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    - path: crates/finder/tests/mcp/main.rs
+      other_spec: 098-a-mosaic-panel-for-stars-only
+      other_story: US1
+      disposition: merge_order
+      reason: 101 depends_on_landed 098, whose US1 was the last story to change it (c8b73d0f)
+    open_questions: []
+  US9:
+    tests:
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: the caption is Mosaic of 2 panels, at least 80′ × 23′ clean, a panel is drawn 40.1 to 23.3 to 2 %, the stars are turned, and North points 47.3 degrees clockwise
+      decision: spec.md:US9-S1
+    - path: crates/finder/web/src/laid.test.ts
+      status: new
+      disposition: add
+      assertion: 160.4 by 69.9 arcminutes is 2.7° × 1.2°
+      decision: spec.md:US9-S2
+    - path: crates/finder/web/src/laid.test.ts
+      status: new
+      disposition: add
+      assertion: for squares of 19 M42, M1, M33 and M8 take 3 × 3, 3 × 3, 2 × 3 and 2 × 1, and for [38.8, 18.7] at 45 M42 takes 2 × 3 and M1 3 × 3
+      decision: spec.md:US9-S3
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: with the angle unknown the caption of M42 is Mosaic of 9 panels, at least 57′ × 57′ clean, and there is no mark for north
+      decision: spec.md:US9-S3
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: before the first answer there is no panel and no size and the main button is off, and the answer brings the panels without a press
+      decision: spec.md:US9-S4
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: a new mosaic is sent with columns, rows and the lists of panels, and neither step_arcmin nor grid
+      decision: spec.md:US9-S5
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: another night's list is sent again with its grid and no panel left out, an older one with step_arcmin 19 and what is finished left out, one with new columns with neither, and a finished one with its grid and nights 2
+      decision: spec.md:US9-S6
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: the panel with the number 6 is panel 6 of 9 while it is on, in the list and on its saved picture
+      decision: spec.md:US9-S7
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: the line begins One left out leaves a hole., and with two 2 left out leave holes.
+      decision: spec.md:US9-S8
+    - path: crates/finder/web/src/rule.test.ts
+      status: new
+      disposition: add
+      assertion: for 400 random lists with new and fixed mosaics the page's night and the console's rule agree to the minute on begins, ends, what is broken off and how many panels get their time
+      decision: spec.md:US9-S9
+    - path: crates/finder/web/src/mosaic.test.ts
+      status: existing
+      disposition: replace
+      assertion: how many panels a target takes is counted from the console's cell; for squares of 19 the counts stay
+      decision: spec.md § Owner approvals 4, US9-S3
+    - path: crates/finder/web/src/mosaic.test.ts
+      status: existing
+      disposition: replace
+      assertion: lines 248, 249 and 253 say panel 6 of 9, and line 434 M42, panel 1 of 9
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/guide.test.ts
+      status: existing
+      disposition: replace
+      assertion: lines 1431 and 1435 say M42, panel 2 of 3, and line 1448 M42, panel 1 of 3
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/several.test.ts
+      status: existing
+      disposition: replace
+      assertion: line 354 says IC 1805, panel 2 of 2
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/viewfinder.test.ts
+      status: existing
+      disposition: replace
+      assertion: line 408 says On M42, panel 2 of 2
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/test/cleanup.test.tsx
+      status: existing
+      disposition: replace
+      assertion: line 542 says M42, panel 2 of 3, just finished
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/test/photographs.test.tsx
+      status: existing
+      disposition: replace
+      assertion: lines 254, 256, 257 and 266 say panel 3 of 3, and line 304 panel 3 of 3 and then panel 2 of 3
+      decision: spec.md § Owner approvals 5, US9-S7
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: existing
+      disposition: replace
+      assertion: the pretend console answers the new question; lines 155, 171, 172 and 291 say the new captions and send no step, and lines 583, 687 and 1128 the grid's numbers
+      decision: spec.md § Owner approvals 5 and 6, US9-S3, US9-S5, US9-S7 and US9-S8
+    - path: crates/finder/web/e2e/lists.spec.ts
+      status: existing
+      disposition: replace
+      assertion: at 390 by 844 the caption goes on with , at least, the page shows panel 1 of 2 and panel 2 of 2, then The night is done
+      decision: spec.md § Owner approvals 6, US9-S10
+    preserved_behavior:
+    - an older list with a typed step is drawn, sent again and finished as before, with what this phone remembers of it
+    - a list with no mosaic is drawn and sent as before
+    - red light stays red, and the page is no wider than the phone at 320 and 390 pixels
+    checks:
+      development:
+      - cd crates/finder/web && npx vitest run src/laid.test.ts src/rule.test.ts src/mosaic.test.ts src/guide.test.ts src/several.test.ts src/viewfinder.test.ts
+      - cd crates/finder/web && npx vitest run src/test/mosaic.test.tsx src/test/cleanup.test.tsx src/test/photographs.test.tsx
+      - cd crates/finder/web && npm run typecheck && npm run format:check
+      - cd crates/finder/web && CI=1 npm run e2e
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/web/src/laid.ts
+    - crates/finder/web/src/mosaic.ts
+    - crates/finder/web/src/several.ts
+    - crates/finder/web/src/finished.ts
+    - crates/finder/web/src/api.ts
+    - crates/finder/web/src/console.ts
+    - crates/finder/web/src/guide.ts
+    - crates/finder/web/src/sky/tonight.ts
+    - crates/finder/web/src/parts/Panels.tsx
+    - crates/finder/web/src/parts/Chart.tsx
+    - crates/finder/web/src/parts/runs.ts
+    - crates/finder/web/src/stages/Mosaic.tsx
+    - crates/finder/web/src/stages/Night.tsx
+    - crates/finder/web/src/stages/Shoot.tsx
+    - crates/finder/web/src/README.md
+    - docs/console-tour.md
+    - crates/finder/web/src/laid.test.ts
+    - crates/finder/web/src/rule.test.ts
+    - crates/finder/web/src/test/mosaic.test.tsx
+    - crates/finder/web/src/mosaic.test.ts
+    - crates/finder/web/src/guide.test.ts
+    - crates/finder/web/src/several.test.ts
+    - crates/finder/web/src/viewfinder.test.ts
+    - crates/finder/web/src/test/cleanup.test.tsx
+    - crates/finder/web/src/test/photographs.test.tsx
+    - crates/finder/web/e2e/lists.spec.ts
+    no_write_reason: ''
+    shared_writes:
+    - path: crates/finder/web/src/api.ts
+      other_spec: 096-a-push-and-four-night-faults
+      other_story: US6
+      disposition: merge_order
+      reason: 101 depends_on_landed 096, whose US6 was the last story to change it (e319d339)
+    open_questions: []
+  US10:
+    tests:
+    - path: crates/finder/web/src/laid.test.ts
+      status: new
+      disposition: add
+      assertion: on a night of 40 degrees of turn the page proposes the same time for each panel as with a typed step of 19, and the caption says the console's size for it
+      decision: spec.md:US10-S1
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: Less time for each and More time for each ask the console again, and the caption says the new size
+      decision: spec.md:US10-S2
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: '78.0 by 19.6 beside 78.8 by 14.9 offers The same light over two nights: 78′ × 20′, a tap sends nights 2, 1800 s and both panels with the literal line, All in one night takes it back, and 78.0 by 17.0 is not offered'
+      decision: spec.md:US10-S3
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: One more night sends nights 3 and 1800 s without asking the console, with the literal line; One night less goes back by one; a mosaic that had its one night sends its grid with nights 2
+      decision: spec.md:US10-S4
+    - path: crates/finder/web/src/rule.test.ts
+      status: new
+      disposition: add
+      assertion: for 400 random lists over one to three nights the page's night from left_s and the console's rule agree to the minute
+      decision: spec.md:US10-S5
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: the row says 1 of 2 nights with no panel missing, a panel's line 1 h of 2 h, no carrying on before dawn, or Night 1, 1 of 2 panels; another target added keeps the grid, nights 2 and both panels
+      decision: spec.md:US10-S6
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: a list that waits says It starts at 9:10 PM, once the camera's frame lies along its panels.
+      decision: spec.md:US10-S7
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: an ended list says M42 can go on from about 9:10 PM., and with camera_turned the literal words in its place
+      decision: spec.md:US10-S8
+    - path: crates/finder/web/src/test/mosaic.test.tsx
+      status: new
+      disposition: add
+      assertion: M81's row begins 8:00 to 9:40 PM, then 11:05 PM to 1:05 AM, the chart has two pieces with M42's between them, and while the list runs the row says the two literal lines
+      decision: spec.md:US10-S9
+    preserved_behavior:
+    - the page proposes all the time the night has, by the owner's decision 3
+    - US9's tests of the page stay as that story made them
+    - a target that is photographed once has one time and one piece on the chart, as before
+    checks:
+      development:
+      - cd crates/finder/web && npx vitest run src/laid.test.ts src/rule.test.ts src/got.test.ts src/guide.test.ts src/several.test.ts
+      - cd crates/finder/web && npx vitest run src/test/mosaic.test.tsx
+      - cd crates/finder/web && npm run typecheck && npm run format:check
+      - cd crates/finder/web && CI=1 npm run e2e
+      handoff: declared_gates
+      independent: declared_pipeline
+      release:
+      - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
+    writes:
+    - crates/finder/web/src/laid.ts
+    - crates/finder/web/src/several.ts
+    - crates/finder/web/src/mosaic.ts
+    - crates/finder/web/src/api.ts
+    - crates/finder/web/src/got.ts
+    - crates/finder/web/src/guide.ts
+    - crates/finder/web/src/stages/Mosaic.tsx
+    - crates/finder/web/src/stages/Night.tsx
+    - docs/console-tour.md
+    - crates/finder/web/src/laid.test.ts
+    - crates/finder/web/src/rule.test.ts
+    - crates/finder/web/src/test/mosaic.test.tsx
+    no_write_reason: ''
+    shared_writes: []
+    open_questions: []
+```

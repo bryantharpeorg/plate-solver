@@ -1,13 +1,14 @@
 ---
 state: draft
-depends_on_landed: ["032-imaging-solve-and-aim-point", "037-imaging-run", "053-second-sync-fits-base-tilt", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "096-a-push-and-four-night-faults", "098-a-mosaic-panel-for-stars-only"]
+depends_on_landed: ["032-imaging-solve-and-aim-point", "037-imaging-run", "053-second-sync-fits-base-tilt", "074-track-holds-the-imaging-camera-centre", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "096-a-push-and-four-night-faults", "098-a-mosaic-panel-for-stars-only", "102-a-focus-check-takes-one-second-photos"]
 ---
 <!--
 Drafted 2026-12-26 after the owner's "Yes, line them up" and "Write the spec", from the plan
 docs/plans/2026-12-26-mosaic-lines-up-with-the-camera.md. Changed the same day, on the owner's word for more overlap and
-more data, and for nights that each take every panel, and once more after five reviews by a reader who had no part in
-it. The code paths named here are as they stand at e6f49080. The numbers in the scenarios come from a calculation of
-its own, not from the code. Nothing of this spec is built. No story carries a `persona:` line. -->
+more data, for nights that each take every panel, and for a night that is planned around the mosaic's hours, and after
+six reviews by a reader who had no part in it. The owner approved the changes to existing tests the same day. The code
+paths named here are as they stand at fce6c0f1. The numbers in the scenarios come from a calculation of its own, not
+from the code. Nothing of this spec is built. No story carries a `persona:` line. -->
 # Feature Specification: A Mosaic Lines Up With the Camera
 
 **Feature Branch**: `101-a-mosaic-lines-up-with-the-camera`
@@ -168,7 +169,8 @@ The square arcminutes and percentages are calculated for a site at 40° north an
 
 ## Owner approvals
 
-Existing tests that change. Nothing else that is committed changes its meaning.
+Existing tests that change. The owner approved all six groups on 2026-12-26: "Approve them". Nothing else that is
+committed changes its meaning.
 
 1. **US2**, `crates/finder/tests/console/imaging_plan_mosaic.rs:193`: the step from the frame's shorter side alone (19′,
    25′, 40′, 60′, 1′) becomes the table of cells of US2-S1.
@@ -478,7 +480,7 @@ targets are planned around it. One that sinks early goes first, and ends in time
 **Why this priority**: the owner wants the night planned around the mosaic from the start. By the order alone, a target
 that sinks early or is wanted all night can still leave it without its time.
 
-**Independent Test**: `crates/finder/tests/motion/imaging_plan_kept.rs` (new).
+**Independent Test**: `crates/finder/tests/motion/imaging_plan_booked.rs` (new).
 
 **Acceptance Scenarios**:
 
