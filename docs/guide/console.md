@@ -154,7 +154,8 @@ gives both recipes.
 node's config ([scope node manual](scope-node.md#1-prepare-the-raspberry-pi)).
 
 **On the console machine: ASTAP.** The console calls ASTAP's command-line solver once for each
-imaging solve.
+imaging solve, and up to twice more, with a smaller field height, when the first call finds no
+solution. That helps with short exposures of dusty fields, which show few stars.
 
 1. Install `astap_cli` and the D50 star database: Ubuntu's `astap-cli` and `d50` packages, or
    ASTAP's own downloads.
