@@ -239,8 +239,8 @@ async fn a_colour_frames_height_is_the_frames_own() {
         ..frame(&scratch.0)
     };
     let solve = solver.solve(frame, hint()).await.unwrap();
-    assert!((solve.ra_deg - 10.2).abs() < 1e-9);
     assert!((solve.arcsec_per_px - 36.0).abs() < 1e-9);
+    assert_eq!((solve.width, solve.height), (64, 48));
     assert_eq!(calls(&scratch.0), 3);
 }
 
