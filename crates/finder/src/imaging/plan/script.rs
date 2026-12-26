@@ -213,6 +213,7 @@ struct Inner {
     camera_delay_s: f64,
     save_delay_s: f64,
     start_delay_s: f64,
+    rest_delay_s: f64,
     calls: Vec<(f64, String)>,
 }
 
@@ -248,6 +249,7 @@ impl Script {
                 camera_delay_s: 0.0,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
+                rest_delay_s: 0.0,
                 calls: Vec::new(),
             }),
         })
@@ -337,6 +339,12 @@ impl Script {
     pub fn set_start_delay(&self, seconds: f64) {
         assert!(seconds.is_finite() && seconds >= 0.0);
         self.inner.lock().unwrap().start_delay_s = seconds;
+    }
+
+    /// Delay the next rest's answer, as a long move would.
+    pub fn set_rest_delay(&self, seconds: f64) {
+        assert!(seconds.is_finite() && seconds >= 0.0);
+        self.inner.lock().unwrap().rest_delay_s = seconds;
     }
 
     /// The cable wind is opaque to the plan, just as the console parts give it.
@@ -511,6 +519,10 @@ impl PlanSteps for Script {
     fn rest(&self, _since: u64, alt_deg: f64, az_deg: f64) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.called(format!("rest {alt_deg} {az_deg}"));
+            let delay = std::mem::take(&mut self.inner.lock().unwrap().rest_delay_s);
+            if delay > 0.0 {
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
             match self.inner.lock().unwrap().rest_failure.clone() {
                 Some(words) => Err(words),
                 None => Ok(()),
