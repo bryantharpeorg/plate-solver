@@ -1,0 +1,14 @@
+requires 1.4.0
+set32bits
+setext fit
+set debayer.use_bayer_header=true
+cd "WORK/check1/in"
+link one "-out=WORK/check1/work"
+cd "WORK/check1/work"
+calibrate one "-dark=WORK/darks/dark-5s-20261127T063633Z.fits" -cc=dark -cfa -equalize_cfa -debayer
+load pp_one_00001
+stat
+bgnoise
+autostretch -linked
+resample -maxdim=2000
+savejpg "WORK/check1/pp_one_00001-preview" 90
