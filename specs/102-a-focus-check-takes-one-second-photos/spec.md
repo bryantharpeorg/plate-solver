@@ -1,12 +1,13 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["033-focus-reading-and-aid", "062-console-keeps-a-setup-checklist", "066-one-focus-button-follows-a-star", "075-focus-knows-tonights-optics", "096-a-push-and-four-night-faults"]
 ---
 <!--
 Drafted 2026-12-26 by the plate-solver operator's side session at the owner's ask ("yes, fix the focus
 check before the lake. spin off a new session to plan and fix that", then "use the ergane style with a
 spec"). Read against `main` at bfe6bab3, with every spec it changes landed. Nothing was built or run.
-Folded the same day with review round 1 (4 major, 7 minor, all taken). No story carries a `persona:` line: it takes the default builder.
+Folded the same day with review round 1 (4 major, 7 minor, all taken). The owner
+answered decision 2 (a) and approved the fourth test edit the same day. No story carries a `persona:` line: it takes the default builder.
 -->
 # Feature Specification: A Focus Check Takes One Second Photos
 
@@ -14,7 +15,7 @@ Folded the same day with review round 1 (4 major, 7 minor, all taken). No story 
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner's ask of 2026-12-26, quoted above, after a windy night on which ten of eleven
 photographs were stopped by a focus check although the telescope was in focus.
@@ -91,11 +92,12 @@ Those specs' files stay as they are. Where they and this one disagree, this one 
    reads *out*. (b) Keep `unmeasurable`, which stops the photograph; the page goes on by itself about
    10 seconds later, but only while it is open on the phone that began the photograph, with a record of tonight and
    ten stars in the finder camera. **Recommendation: (a)**: with (b) a windy night still stops photographs
-   that are in focus, and a list with nobody watching waits five minutes each time. Open; it needs owner approval 4.
+   that are in focus, and a list with nobody watching waits five minutes each time.
+   **Answered (a)** on 2026-12-26.
 
 ## Owner approvals
 
-Edits to landed tests. The owner approved 1 to 3 on 2026-12-26. **4 is open.** The comments at the top of
+Edits to landed tests, all four approved by the owner on 2026-12-26. The comments at the top of
 both files and above each edited test change with them, to say what the test now does.
 
 1. `crates/finder/tests/console/imaging_focus_tonight.rs:255`,

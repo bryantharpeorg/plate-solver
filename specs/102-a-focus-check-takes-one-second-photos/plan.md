@@ -105,7 +105,7 @@ The simulated camera stands at 1000 ms unless a test sets it, so there `longer_m
 
 ## Test impact
 
-Four landed tests change (spec.md § Owner approvals; the fourth is open). Eight new tests in one new file; one `mod` line.
+Four landed tests change (spec.md § Owner approvals). Eight new tests in one new file; one `mod` line.
 
 ## Verification (before proposing)
 
@@ -136,8 +136,8 @@ Run the new tests first, then the record's `development` checks, then both gates
 
 ## Prerequisites before this spec is flipped to `ready`
 
-1. The owner answers decision 2 and approves test edit 4.
-2. Every `path:line` is checked again if `main` has moved from bfe6bab3.
+1. The owner answers decision 2 and approves test edit 4: met on 2026-12-26, (a) and yes.
+2. Every `path:line` is checked again if `main` has moved from bfe6bab3: it had not.
 
 ## Refinement Record
 
@@ -275,6 +275,5 @@ stories:
       other_story: US6
       disposition: merge_order
       reason: 102 depends_on_landed 096, whose US6 changed it
-    open_questions:
-    - 'Owner decision 2 and owner approval 4: nine frames that never settle are judged by their middle size'
+    open_questions: []
 ```
