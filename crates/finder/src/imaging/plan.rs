@@ -1982,8 +1982,10 @@ impl PlanTask {
             let (wait, retrying) = {
                 let mut inner = self.inner.lock().unwrap();
                 let state = inner.as_mut().unwrap();
+                // A refused start's retry wait must not postpone astronomical dawn.
                 let wait = state.resume_at.is_some_and(|at| now < at)
-                    || state.retry_at.is_some_and(|at| now < at);
+                    || (now < state.night.unwrap().end
+                        && state.retry_at.is_some_and(|at| now < at));
                 let retrying = !wait && state.retry_at.take().is_some();
                 if !wait {
                     state.resume_at = None;
