@@ -8,7 +8,8 @@ description: "Task list for 102-a-focus-check-takes-one-second-photos: A Focus C
 
 **Rules for the story:**
 - Change no landed test but the four that spec.md § Owner approvals names, as it says; a `mod` line in
-  `crates/finder/tests/console/main.rs` is the only other change to a landed test file. Never edit a
+  `crates/finder/tests/console/main.rs` and
+  the comments those approvals name are the only other changes to a landed test file. Never edit a
   golden, fixture, `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or `.specify/`.
   If any other landed test fails, stop and escalate with its exact output.
 - Write only the files the tasks name. No crate is added; `Cargo.toml`, `Cargo.lock` and `proto/` are never
@@ -29,7 +30,7 @@ description: "Task list for 102-a-focus-check-takes-one-second-photos: A Focus C
   `crates/finder/tests/console/imaging_focus_check.rs`.
 - [ ] T002 [US1] Take a check's frames at 1000 ms, add the longer step to the search and to
   `whole_sensor_check`, and start each step with no readings, in
-  `crates/finder/src/imaging/focus/run.rs` (FR-001, FR-003).
+  `crates/finder/src/imaging/focus/run.rs` (FR-001, FR-003), with the comments plan.md § Interfaces lists.
 - [ ] T003 [US1] Add `middle` to `crates/finder/src/imaging/focus/aid.rs`, and in
   `crates/finder/src/imaging/focus/run.rs` judge with it, with the whole sensor's allowance and without
   `clearly_out` from longer frames (FR-002, FR-004, FR-005).

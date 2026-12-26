@@ -64,10 +64,15 @@ crates/finder/tests/console/imaging_focus_check.rs                  owner approv
   check with none, a measurable frame and `run.aid.readings() >= CHECK_FRAMES`, that of `run.aid.middle()`, which is also put in
   `run.median` so the view and the run show it. The `Some(m)` arm is then taken for both; `Step` is returned as it was.
   For a check with `run.whole_sensor`, `judge` gets the reference times `WHOLE_SENSOR_WIDER`, while
-  `run.reference` stays as it is. In both arms that set a verdict, `ClearlyOut` becomes `SlightlySoft` for
-  a check with `run.exposure_ms > FOCUS_EXPOSURE_MS` (FR-004).
+  `run.reference` stays as it is. In both arms that set a verdict, for a check with
+  `run.exposure_ms > FOCUS_EXPOSURE_MS`, `ClearlyOut` becomes `SlightlySoft` with a reference and `NoRecord` without
+  one (FR-004): `judge` answers `ClearlyOut` for a far-out frame whatever the record.
 - `check_ends` (`crates/finder/src/imaging/focus/run.rs:1759`) still ends at `CHECK_FRAMES` and no
   longer sets a verdict: `note` has.
+- Comments that become untrue and change with the code: `crates/finder/src/imaging/focus/run.rs:36-43`,
+  `crates/finder/src/imaging/focus/run.rs:189-191`, `crates/finder/src/imaging/focus/run.rs:436-438`,
+  `crates/finder/src/imaging/focus/run.rs:622-624`, `crates/finder/src/imaging/focus/run.rs:930-933`,
+  `crates/finder/src/imaging/focus/run.rs:967-969` and `crates/finder/src/imaging/focus/run.rs:1754-1758`.
 
 ### `crates/finder/src/imaging/focus/aid.rs`
 
@@ -112,12 +117,16 @@ Run the new tests first, then the record's `development` checks, then both gates
 2. **A reading is not a frame.** Neither the region's sparse frame nor the whole sensor's sparse one at 1000 ms is
    counted, so S4's readings are 3, 3 and 1.
 3. **FR-004 also covers a named `exposure_ms`** over 1000 ms, in the region and on the whole sensor.
-4. **The far-out search.** A whole frame of 1000 ms that is far out must not go on to longer frames: it
+4. **A step's readings.** Today the region's readings stay when a check goes on to the whole sensor. They go
+   now: sizes of the region and the whole sensor, or of 1 and 5 seconds, are never in one median.
+5. **The far-out search.** A whole frame of 1000 ms that is far out must not go on to longer frames: it
    would turn a stop into a warning.
-5. **In the scripted solver a search asks for tiles of a whole frame**: tell the whole sensor by a whole
+6. **In the scripted solver a search asks for tiles of a whole frame**: tell the whole sensor by a whole
    region of interest and no `region`. A kept region's frame has a smaller region of interest and no `region`.
-6. **Keep the words that tests pin** in the README's `## Focus` and the glossary's **Focus record**.
-7. **`GLOSSARY.md`'s Focus check** says *Up to nine imaging frames of the focus region*: change it, since a check
+7. **Keep the words that tests pin** in the README's `## Focus` and the glossary's **Focus record**.
+   The README says further up that a reading is `good` within 10% and `slightly_soft` within 30%
+   (`crates/finder/README.md:1705-1707`): that stays true with US1-S10's words on the whole sensor beside it.
+8. **`GLOSSARY.md`'s Focus check** says *Up to nine imaging frames of the focus region*: change it, since a check
    can take more in all and also reads the whole sensor.
 
 ## Risks
@@ -132,7 +141,7 @@ Run the new tests first, then the record's `development` checks, then both gates
 
 ## Refinement Record
 
-Drafted on 2026-12-26 against `main` at bfe6bab3; nothing built or run. One story, so no concurrent pair.
+Drafted on 2026-12-26 against `main` at bfe6bab3; review round 1 folded the same day; nothing built or run. One story, so no concurrent pair.
 Each existing file it writes names a landed
 story that wrote it; hand-made commits on `main` have changed some of them since.
 
@@ -155,12 +164,12 @@ stories:
     - path: crates/finder/tests/console/imaging_focus_one_second.rs
       status: new
       disposition: add
-      assertion: 'a sparse region and a whole sensor of 3.5, 4.2 and 4.4 px at 1000 ms end good, slightly_soft and clearly_out after 3 readings with a reference of 3.0'
+      assertion: 'a sparse region and a whole sensor of 3.5, 4.2 and 4.4 px at 1000 ms end good, slightly_soft and clearly_out after 3 readings with a reference of 3.0, also when the region was read twice first'
       decision: spec.md:US1-S3
     - path: crates/finder/tests/console/imaging_focus_one_second.rs
       status: new
       disposition: add
-      assertion: 'only when the whole sensor is sparse at 1000 ms are frames taken at the camera''s exposure, at most 10000 ms; 6.0 and 25.0 px there are slightly_soft; too few stars and no record end as before'
+      assertion: 'only when the whole sensor is sparse at 1000 ms are frames taken at the camera''s exposure, at most 10000 ms; 6.0 and 25.0 px there are slightly_soft with a record and no_record without; too few stars end as before'
       decision: spec.md:US1-S4
     - path: crates/finder/tests/console/imaging_focus_one_second.rs
       status: new
@@ -195,7 +204,7 @@ stories:
     - path: crates/finder/tests/console/imaging_focus_tonight.rs
       status: existing
       disposition: replace
-      assertion: 'the README''s Focus section holds the four texts and not the old one, the glossary''s Focus check holds its own; the texts on tonight''s part stay'
+      assertion: 'the README''s Focus section holds the five texts and neither old one, the glossary''s Focus check holds its own; the texts on tonight''s part stay'
       decision: spec.md:US1-S10
     preserved_behavior:
     - 'the focus aid and the focus star keep 1000 ms, and a check that names an exposure_ms takes that'
