@@ -226,9 +226,9 @@ A part that was set by hand elsewhere says so, with a button that puts it back.
 ## Red light
 
 **Red light** turns everything red on black, photographs included, and nothing in it is brighter
-than a dim red. Each phone and laptop keeps its own choice. To see a photograph's colours, open
-it [up close](#the-photograph-up-close) and rest a finger on **Hold for colour**. That is the one
-exception, and it lasts ten seconds at most.
+than a dim red. Each phone and laptop keeps its own choice. To see a photograph's colors, open
+it [up close](#the-photograph-up-close) and turn on **Color**. That is the one exception, and it
+lasts until you turn it off or close the photograph.
 
 Without red light, **Screen** chooses between **Light** and **Dark**. **Auto** is light by day
 and dark after dusk.

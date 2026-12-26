@@ -227,6 +227,16 @@ impl Aid {
         })
     }
 
+    /// The median of the sizes in the history, frames with none left out, and
+    /// how many they are (102 FR-005): `None` with none.
+    pub fn middle(&self) -> Option<Median> {
+        let sizes: Vec<f64> = self.history.iter().flatten().copied().collect();
+        Self::median_of(&sizes).map(|px| Median {
+            px,
+            readings: sizes.len(),
+        })
+    }
+
     /// The best so far: the smallest of the settled readings kept (FR-018).
     pub fn best(&self) -> Option<f64> {
         self.settled.iter().copied().min_by(|a, b| a.total_cmp(b))
