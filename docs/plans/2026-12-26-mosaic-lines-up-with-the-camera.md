@@ -176,33 +176,29 @@ turns 5° an hour or less until two hours before due south, and very fast at its
 
 ## Decisions for you
 
-The owner's answer: "Yes, line them up." That settles the first. The second was not answered and stands as
-recommended here until the owner says otherwise. On the third the owner chose the other way.
+The owner's answers of 26 December are under each. On the third the owner chose the other way.
 
 1. **Replace the any-angle spacing you chose on 12-22 (D1 (a)) by this rule?** *Yes.* What spoke
    against it then still holds: such a mosaic wants the same hours each night.
 2. **When the frame has turned too far for a panel, wait for the same hours, or go on and accept a
    gap?** *Wait.* The list says until when, and takes its other targets meanwhile. The cost: with nothing
-   else on the list the telescope stands idle.
+   else on the list the telescope stands idle. The owner: no gaps.
 3. **Should the page propose shorter panels for a mosaic (20° of turn in all)?** Recommended: yes. The owner:
    *no*. "yes, i know the picture would get smaller because of this, but i'd rather that with more data".
    So the page goes on sharing out all the time the night has, and shows the size.
 
-**Less overlap, decided the same day.** "I'm almost always going to lean towards less overlap more data
-collected." So the rule above becomes the choice "Full depth", and a wider way is the usual one: the frame
-lies over a panel's cell for at least half of the panel's time, not for all of it. For two panels side by
-side, calculated:
+**How much overlap.** The owner: "more overlap, more data, less fov is what i want. less overlap, more data
+leads gaps. i dont want that". That is the rule above: the longer the panels take, the more they overlap, and
+every spot of the cells is in every photo of its panel. Two panels of M42 side by side:
 
-| Turn in all | Overlap, full depth | Overlap, wider | Clean for sure, full depth | Wider | Thinnest spot |
-|---|---|---|---|---|---|
-| 20° | 9.5′ | 6.5′ | 39′ × 41′ | 40′ × 47′ | 100 % of a panel's photos |
-| 33° | 13.4′ | 8.5′ | 39′ × 33′ | 39′ × 43′ | 85 % |
-| 40° | 15.7′ | 9.5′ | 39′ × 29′ | 39′ × 41′ | 77 % |
+| Turn in all | Overlap | Clean for sure |
+|---|---|---|
+| 2° | about 4′ | 42′ × 52′ |
+| 20° | 9.5′ | 39′ × 41′ |
+| 33° | 13.4′ | 39′ × 33′ |
+| 40° | 15.7′ | 39′ × 29′ |
 
-This needs stacks that keep what lies outside their first photo. The console's do not yet. From the long
-pair's own solves: 1743 square arcminutes where every spot has half of a panel's photos, 1891 had the stacks
-kept everything; laid 25′ apart, 1534 and 2035. [Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md)
-has both, and holds where it differs from this plan.
+[Spec 101](../../specs/101-a-mosaic-lines-up-with-the-camera/spec.md) holds where it differs from this plan.
 
 ---
 

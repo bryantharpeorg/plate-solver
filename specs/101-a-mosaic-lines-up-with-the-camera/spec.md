@@ -4,8 +4,8 @@ depends_on_landed: ["032-imaging-solve-and-aim-point", "037-imaging-run", "053-s
 ---
 <!--
 Drafted 2026-12-26 after the owner's "Yes, line them up" and "Write the spec", from the plan
-docs/plans/2026-12-26-mosaic-lines-up-with-the-camera.md. Changed the same day, after two pairs on the telescope and
-the owner's word for less overlap and more data. The code paths named here are as they stand at e6f49080.
+docs/plans/2026-12-26-mosaic-lines-up-with-the-camera.md. Changed the same day, on the owner's word for more overlap and
+more data. The code paths named here are as they stand at e6f49080.
 The numbers in the scenarios come from a calculation of its own, not from the code. Nothing of this spec is built, and
 nobody but its author has reviewed it yet. No story carries a `persona:` line. -->
 # Feature Specification: A Mosaic Lines Up With the Camera
@@ -17,29 +17,23 @@ nobody but its author has reviewed it yet. No story carries a `persona:` line. -
 **Status**: Draft
 
 **Input**: The owner, on the first mosaic of M42: "it should be lined up. because its not lined up we have to
-effectively crop a significant portion out." On the plan that answers it: "Yes, line them up." On the overlap: "I'm
-almost always going to lean towards less overlap more data collected."
+effectively crop a significant portion out." On the plan that answers it: "Yes, line them up." On how much the panels
+overlap: "more overlap, more data, less fov is what i want. less overlap, more data leads gaps. i dont want that".
 
-**The rule**, in three sentences. Each panel has a *cell*, its own piece of the grid.
+**The rule**, in two sentences. Each panel has a *cell*, its own piece of the grid.
 
 1. **Laying.** The grid lies as the camera's frame will lie in the middle of the time its panels take in a night, and a
-   cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, for at least half of each
-   panel's time (*wider*, the usual way) or for all of it (*full depth*).
-2. **Photographing.** A panel is photographed only while the frame is turned no farther from the grid than was reckoned
-   with when it was laid.
-3. **Keeping.** A panel's stack keeps everything its photos hold, also what lies outside the first photo's outline.
-
-"Clean" means here: every spot got at least half as many photos as a panel has.
+   cell is the largest rectangle that stays inside the frame, with 1.5′ to spare for centring, however the frame turns
+   in that time.
+2. **Photographing.** A panel is photographed only while its cell lies inside the frame.
 
 What that means for somebody at the telescope:
 
 | What happens | Today | Then |
 |---|---|---|
-| Two panels of M42, a few minutes each | a staircase: 44′ × 34′ clean, a third cropped off | about 55′ × 45′ clean, a few percent cropped |
+| Two panels of M42, a few minutes each | a staircase: 44′ × 34′ clean, a third cropped off | 55′ × 44′ clean, about 4 % cropped |
 | The whole of M42 | 9 panels | 6 panels |
-| Two panels of half an hour each around due south | 1190 to 1830 square arcminutes clean, by how the camera happens to lie | 2110 |
-| Two panels of an hour each around due south | 1070 to 1620 | 1810 |
-| Full depth is wanted in every spot | cannot be chosen | one tap: more overlap, a smaller picture. Both sizes are shown |
+| Two panels of an hour each around due south | 1230 square arcminutes clean | 1408 in one night, 1888 over two nights at the same hours |
 | The list starts later than planned | nothing changes | the panels are laid for the later hours, by themselves |
 | The camera was turned since the last photo | nothing changes | the first photo shows it, and the panels are laid anew |
 | Some panels are left for another night | they go on at any hour | they go on at about the same hours, when the frame lies along them again. Other targets go meanwhile |
@@ -69,25 +63,18 @@ What that means for somebody at the telescope:
   both ways, panels at any hour.
 - Q: Why does the second sentence leave out the 1.5′? → A: The forecast may be some 4° off then, and a panel still
   goes ahead. In the calculation frames 5° off left no gap wider than a few arcseconds.
-- Q: How much overlap? → A: The owner: "i'd almost always rather see what the option would be with decreased overlap.
-  I'm almost always going to lean towards less overlap more data collected". So the wider way is the usual one, and the
-  page shows the size of both.
-- Q: How thin does the wider way get? → A: By the rule a spot gets at least half of its own panel's photos, and near a
-  seam the neighbour's come on top. By calculation the thinnest spot of a pair that turns 20°, 33° and 40° in all has
-  100 %, 85 % and 77 % of a panel's photos.
-- Q: Why not less overlap still? → A: 5′ in place of the wider way's 8.5′ would have given last night's pair about 5 %
-  more, but nothing to spare when a panel lies off centre. With many panels that leaves holes.
-- Q: Why must a stack keep more than today? → A: It keeps the outline of its first photo, and the frame turns on. In the
-  long pair on the telescope the stacks' corners held one photo in 15 to 20, and what other photos held outside the
-  outline was lost. With such stacks less overlap makes a long mosaic smaller, not larger.
-- Q: Do all stacks keep everything then? → A: Those of a mosaic's panels. A single photograph keeps the camera's shape.
+- Q: Does the overlap go by how long the panels take? → A: Yes. The longer they take, the more the frame turns, the
+  smaller the cell and the more the panels overlap. Two panels of M42 side by side overlap by about 4′ when the frame
+  turns 2° in all, by 9.5′ for 20°, by 13′ for 33° and by 16′ for 40°.
+- Q: Could the panels lie farther apart, for a larger picture? → A: It was calculated and drafted, and the owner does not
+  want it: spots between the panels would get fewer photos, or none.
 - Q: How many photographs does a target take? → A: As the page counts today, by cells. The outer panels reach past
   their cells, so a rim is covered too.
 
 **What this spec changes, quoted.**
 
 - 095 FR-001: `mosaic` takes "optional `step_arcmin`, a whole number from 1 to 60; and optional `half` and
-  `leave_out`". Now also `nights`, `depth` and `grid`.
+  `leave_out`". Now also `nights` and `grid`.
 - 095 FR-002: "columns run east to west and rows north to south, `step_arcmin` apart, centred on the object". Now along
   the grid's own two sides, with a step for each. For a typed step nothing changes.
 - 095 FR-003: "Without `step_arcmin` the step SHALL be the whole number of arcminutes at or below (the imaging frame's
@@ -99,16 +86,12 @@ What that means for somebody at the telescope:
 - 095 FR-007: MCP and the documents say what US3 of 095 gives. Now what US4 here gives.
 - 095 US4 (the old page's words "57′ × 57′" and its spacing) and 098's note on what a left out panel leaves describe
   the old spacing. The page of 2026-12-24 replaced the first, and US4 and US5 here replace both.
-- 035's `stack.fits` has the size of the first sub. For a mosaic's panel it is now as large as what its subs reached,
-  and `stack-light.fits` lies beside it. For every other stack nothing changes.
 - 077's `until` value `set` in the expected night now means that the target's time is over: it sinks too low, or a
   mosaic's frame has turned out of its grid.
 
 ### Out of scope
 
-- Joining the panels. That stays outside the console, for example in Siril. A tool that joins them should weigh each
-  spot by `stack-light.fits`, or a thin rim spoils a deep neighbour.
-- Stacks of single photographs that keep more than the first photo's outline.
+- Joining the panels. That stays outside the console, for example in Siril.
 - Any code for an equatorial mount, or for a camera rotator.
 - A mosaic around a sky position, or one that somebody has framed by hand. The console makes neither today.
 - Turning the grid by hand. A typed `grid` can say where it lies, but the page has no control for it.
@@ -119,17 +102,14 @@ What that means for somebody at the telescope:
 
 1. **Panels lie along the camera's frame.** Decided: "Yes, line them up." What spoke against it then still holds: such
    a mosaic wants the same hours each night.
-2. **When the frame has turned too far for a panel, the panel waits for the same hours on another night** (drafted so,
-   as recommended in the plan). The list takes its other targets meanwhile. With nothing else on it the list ends and
-   the telescope is put away, as on any other list that is over. The other answer is to go on and accept a gap.
-3. **The page goes on sharing out all the time the night has**, and the picture gets smaller for it. Decided, against
-   the 20° limit that was drafted here first: "yes, i know the picture would get smaller because of this, but i'd
-   rather that with more data". Two panels of M42 give at least 39′ × 40′ in 2 hours and 39′ × 29′ in 4. The page
-   shows the size, and shorter panels are a tap away.
-4. **The wider way is the usual one**, on the page, in the chat and in a request that does not say. Decided with the
-   words under Clarifications. The page shows full depth beside it.
-5. **A panel's stack keeps everything its photos hold.** Decided with 4, which gains little without it on long panels.
-   What speaks against it: about 2.2 times the memory while a panel is photographed, and larger files.
+2. **When the frame has turned too far for a panel, the panel waits for the same hours on another night.** This follows
+   from the owner's "i'd rather have a narrower total mosaic, with no gaps, than a wider one that has gaps in data": the
+   other answer was to go on and accept a gap. The list takes its other targets meanwhile. With nothing else on it the
+   list ends and the telescope is put away, as on any other list that is over.
+3. **The page goes on sharing out all the time the night has**, and the picture gets smaller for it. Decided, against a
+   limit of 20° of turn that was drafted here first: "yes, i know the picture would get smaller because of this, but i'd
+   rather that with more data". Two panels of M42 side by side, taken around due south, give at least 39′ × 29′ in 2
+   hours. The page shows the size, and shorter panels are a tap away.
 
 ## Owner approvals
 
@@ -171,8 +151,7 @@ the mosaic tests type a step of 19′ and stay as they are: they prove that olde
 frame is 45.1′ × 30.0′, the long side across. The frame's up lies 45° + 10° × h east of north, h hours after T, for
 every target, and every target is high enough at every time, also after the night's end, unless a scenario says
 otherwise. *The M42 pair* is
-`{"target":"M42","mosaic":{"columns":2,"rows":1,"depth":"full"},"duration_s":600}`; *the wider pair* is the same
-without `depth`. Times are met to 3 s, angles to 0.1° and
+`{"target":"M42","mosaic":{"columns":2,"rows":1},"duration_s":600}`. Times are met to 3 s, angles to 0.1° and
 arcminutes to 0.1′, unless a scenario says otherwise.
 
 ### User Story 1 - The console knows how the camera's frame lies (Priority: P1)
@@ -232,7 +211,7 @@ A mosaic set without a step is laid along the camera's frame, for the hours at w
 3. **Given** the plan rig, **When** the M42 pair is set at T, **Then** the view's `mosaics[0].grid` is `angle_deg`
    47.3, `step_arcmin` [41.1, 25.3], `fixed` false and `turn_deg` 4.7; `covers_arcmin` is [82.2, 25.3]; there is no
    `step_arcmin` beside them; the two items are `M42 13.9' E 15.1' S`, number 1, and `M42 13.9' W 15.1' N`, number 2;
-   and `request` has `depth` "full" and neither `step_arcmin` nor `grid`.
+   and `request` has neither `step_arcmin` nor `grid`.
 4. **Given** the plan rig, **When** a mosaic of 2 × 2 is set with `"grid":{"angle_deg":30,"step_arcmin":[40,24]}`,
    **Then** its panels 1 to 4 are `M42 23.3' E 0.4' N`, `M42 11.3' W 20.4' N`, `M42 11.3' E 20.4' S` and
    `M42 23.3' W 0.4' S`, `grid` has `fixed` true and no `turn_deg`, and `request` carries the same `grid`; and of a
@@ -248,13 +227,11 @@ A mosaic set without a step is laid along the camera's frame, for the hours at w
    the grid has the angle 0°, the steps [19.0, 19.0] and no `turn_deg`, and the items are `M42 9.5' E` and `M42 9.5'
    W`. The same holds with the angle known, for a target that is not high enough at any time before the night's end.
 8. **Given** the plan rig, **When** a mosaic has `nights` 0, 1.5 or 21, **Then** it is refused with `nights must be a
-   whole number from 1 to 20`; with a `grid` that is no object, lacks a key, has another one, an angle below 0 or of
-   360 or more, steps that are not two numbers from 1 to 600, or a `turn_deg` below 0 or above 360, with `grid takes
-   angle_deg from 0 to below 360, step_arcmin, two numbers from 1 to 600, and turn_deg, from 0 to 360, where it is
-   known`; with both `grid` and `step_arcmin`, with `give grid or step_arcmin, not both`; with a `depth` that is
-   neither, with `depth must be half or full`; with `depth` beside `grid` or `step_arcmin`, with `depth goes with
-   neither grid nor step_arcmin`; and one of 20 × 1 panels with the steps [70, 20], or with neither and a frame of
-   180′ × 120′, with `a mosaic's panels must lie within 600′ of its object`. A refused list leaves the plan as it was.
+   whole number from 1 to 20`; with a `grid` that is no object, lacks a key, has another one, an angle below 0 or of 360
+   or more, or steps that are not two numbers from 1 to 600, with `grid takes angle_deg from 0 to below 360, and
+   step_arcmin, two numbers from 1 to 600`; with both `grid` and `step_arcmin`, with `give grid or step_arcmin, not
+   both`; and one of 20 × 1 panels with the steps [70, 20], or with neither and a frame of 180′ × 120′, with `a mosaic's
+   panels must lie within 600′ of its object`. A refused list leaves the plan as it was.
 9. **Given** the plan rig, **When** a mosaic of 3 × 1 is set with `step_arcmin` 19, **Then** its view has
    `step_arcmin` 19, `covers_arcmin` [57, 19] and `grid` with the angle 0, the steps [19, 19], `fixed` true and no
    `turn_deg`, its items are `M42 19' E`, `M42` and `M42 19' W`, and `request` carries `step_arcmin` 19 and no `grid`.
@@ -266,12 +243,6 @@ A mosaic set without a step is laid along the camera's frame, for the hours at w
     **When** M42 is set as 3 × 3 without a step, **Then** `grid` has the angle 0 and the steps [19.1, 19.1]; and without
     any scale the request is refused with today's words, `the imaging frame's size is not known yet: solve one imaging
     frame, or give step_arcmin`.
-12. **Given** the plan rig, **When** the wider pair is set at T, **Then** its grid has the angle 47.3°, the steps [41.4,
-    25.9], a `turn_deg` of 4.7 and `depth` "half", its items are `M42 14' E 15.2' S` and `M42 14' W 15.2' N`, and
-    `request` has no `depth`; with 3600 s a panel it has the angle 55.7°, a `turn_deg` of 21.3 and the steps [40, 23.1];
-    and with `nights` 2 beside that 50.3°, 10.7 and [41, 25.2].
-13. **Given** the plan rig with 45°, whatever the time, for the frame's up, or with parts that do not know it,
-    **When** a pair is set in the wider way and in full depth, **Then** both have the same grid.
 
 ---
 
@@ -331,11 +302,6 @@ A list may start late, the camera may have been turned, a mosaic may take two ni
     **Then** both panels get all of their time, however the frame turns, and the plan has neither of the two alerts.
 15. **Given** the plan of scenario 6 with its first photo stacked, **When** the console is started anew in the middle of
     that run, **Then** the grid is still fixed and the panels' targets are the same.
-16. **Given** the plan rig and the wider pair with 3600 s a panel, **When** it is started at T with runs that stack from
-    240 s after their start, **Then** panel 1's run begins at T, though its cell of 40′ × 23.1′ does not fit into the
-    frame until T + 73 s, neither run is stopped before its 3600 s are stacked, the plan ends `done` without either
-    alert, and before the last run ends the view's `window` ends at T + 9566 s, to 5 s: that of the same pair in full
-    depth.
 
 ---
 
@@ -351,10 +317,10 @@ a mosaic is now.
 
 **Acceptance Scenarios**:
 
-1. **Given** the plan rig, **When** `GET /api/imaging/plan/mosaic` is asked with
-   `target=M42&columns=2&rows=1&depth=full`, `from` T and `until` T + 1680 s, **Then** it answers 200 with what was
-   asked (`target` M42, `columns` 2, `rows` 1, `from` and `until`), `grid` with the angle 47.3, the steps [41.1,
-   25.3], `fixed` false and `turn_deg` 4.7, and `covers_arcmin` [82.2, 25.3].
+1. **Given** the plan rig, **When** `GET /api/imaging/plan/mosaic` is asked with `target=M42&columns=2&rows=1`, `from`
+   T and `until` T + 1680 s, **Then** it answers 200 with what was asked (`target` M42, `columns` 2, `rows` 1, `from`
+   and `until`), `grid` with the angle 47.3, the steps [41.1, 25.3], `fixed` false and `turn_deg` 4.7, and
+   `covers_arcmin` [82.2, 25.3].
 2. **Given** the same without `until`, **Then** `until` is between T + 7140 s and T + 7200 s, the longest time in
    which the frame turns no more than 20°, and `turn_deg` is between 19.8 and 20.0; and with a frame's up that stays
    at 45°, `until` is the night's end.
@@ -366,25 +332,20 @@ a mosaic is now.
 5. **Given** the plan rig, **When** the route is asked with 1 × 1 panels, a planet, no `from`, or an `until` that is
    not after `from`, **Then** it answers 400 with `a mosaic takes columns and rows from 1 to 20, and at least 2
    panels`, `a mosaic's target must be a catalog object`, and twice `from and until take console Unix seconds, until
-   after from`; with a `depth` or `nights` that a mosaic would not take, with the words of US2-S8; and while the frame's
-   size is unknown, 400 with today's words for that. A console that runs no imaging
+   after from`; and while the frame's size is unknown, 400 with today's words for that. A console that runs no imaging
    plan answers 409 with `this console runs no imaging plan`.
 6. **Given** the chat's tool list, **When** `set_imaging_plan` is read, **Then** its description contains `laid along
-   the camera's frame as it will lie while the panels are photographed` and `a panel is photographed only while the
-   frame lies along the grid`, and no longer `spaced to meet at any frame angle`; its schema describes `nights`, `depth`
-   and `grid`; and `columns` and `rows` are still the only required keys.
+   the camera's frame as it will lie while the panels are photographed` and `a panel is photographed only while its
+   cell lies inside the frame`, and no longer `spaced to meet at any frame angle`; its schema describes `nights` and
+   `grid`; and `columns` and `rows` are still the only required keys.
 7. **Given** README § An imaging plan, its line breaks apart, **Then** it contains `The panels lie along the camera's
    frame as it will lie while they are photographed`, `numbered along each row from the upper left of the camera's
-   picture`, `A panel left out leaves a hole in the joined picture`, `at about the same hours`, `at least half of a
-   panel's photos`, `stack-light.fits`, `mosaic_waits` and `camera_turned`; and the README has a row for `GET
-   /api/imaging/plan/mosaic`.
+   picture`, `A panel left out leaves a hole in the joined picture`, `at about the same hours`, `mosaic_waits` and
+   `camera_turned`; and the README has a row for `GET /api/imaging/plan/mosaic`.
 8. **Given** the glossary, `PRODUCT.md` and the console tour, **Then** the entry **Panel** contains `numbered from the
    upper left of the camera's picture`, the glossary has an entry **Cell** that begins `A panel's own piece of the
    mosaic's grid`, `PRODUCT.md` and the tour contain `along the camera's frame`, and none of these three contains
    `whatever angle the frame is at`, which the README says once, of a mosaic laid while the angle is unknown.
-9. **Given** the question of scenario 1 without `depth`, **Then** `grid` has the same angle and turn, `depth` "half" and
-   the steps [41.4, 25.9]; with `until` T + 7680 s the steps are [40, 23.1], and with `nights` 2 and `until` T + 3840 s
-   they are [41, 25.2].
 
 ---
 
@@ -414,7 +375,7 @@ up.
    panel and no size, and its main button is off; and **When** the answer comes, **Then** the panels are there without
    a press.
 5. **Given** a new mosaic, **When** it is planned for tonight, **Then** the request's `mosaic` has `columns`, `rows` and
-   the lists of panels, and none of `step_arcmin`, `grid` and `depth`.
+   the lists of panels, and neither `step_arcmin` nor `grid`.
 6. **Given** a list from another night whose mosaic's `request` has a `grid`, **When** another target is added to it on
    the page, **Then** the new request carries the same `grid`; **Given** an older list with a step of 19′, **Then** the
    request carries `step_arcmin` 19; and **When** the columns of a mosaic that has nothing yet are changed, **Then** the
@@ -434,74 +395,33 @@ up.
 
 ---
 
-### User Story 6 - The page shows what else the mosaic could be (Priority: P2)
+### User Story 6 - The page shows what the time does to the picture (Priority: P3)
 
-Beside the mosaic that it proposes, the page shows what full depth would give, and two nights where they gain a lot. It
-says when the rest can go on.
+The page shows how large the picture gets for the time each panel is given, and offers two nights where they gain a lot.
+It says when the rest can go on.
 
-**Why this priority**: the owner wants to see the choice nearly every time. The picture is right without it.
+**Why this priority**: the picture is right without it. With it one sees what more data costs, and what another night
+brings.
 
 **Independent Test**: `crates/finder/web/src/laid.test.ts` and `crates/finder/web/src/test/mosaic.test.tsx`.
 
 **Acceptance Scenarios**:
 
-1. **Given** a new mosaic of M42 with 2 panels and a console that answers the steps [39.4, 21.5] for the wider way and
-   [38.9, 16.6] for full depth, **When** its page is opened, **Then** it shows the two choices "Wider: 79′ × 22′" and
-   "Full depth: 78′ × 17′", the first of them chosen, with the line "Every spot gets at least half of a panel's
-   photos."; the caption says the size of the chosen one.
-2. **Given** scenario 1, **When** "Full depth" is tapped, **Then** the caption, the drawn panels and the size are
-   those of full depth, the line says "Every spot gets all of a panel's photos.", and the request's `mosaic` has
-   `depth` "full"; and **When** "Wider" is tapped again, **Then** it has none.
-3. **Given** a console that answers the same steps for both ways, or a mosaic whose `grid` is fixed or has a typed step,
-   **Then** there is no such choice.
-4. **Given** a night with room for 2 hours for each of the two panels, **When** the mosaic is opened, **Then** the page
-   proposes for each what it proposes today, whatever the frame turns in that time; and **When** "Less time for each" is
-   tapped, **Then** the console is asked again for both ways, and both sizes are the new ones.
-5. **Given** a console that answers a clean picture of 78.8′ × 14.3′ for the two panels in one night, and of 78.2′ ×
-   20.5′ for half the time and `nights` 2, **Then** the page offers "Over two nights, at the same hours: 78′ × 21′",
-   for that is at least a quarter larger; and **When** that is tapped, **Then** the request carries `nights` 2, the
-   line says "1 of the 2 fits tonight. The rest goes on at the same hours of another night.", and "All in one night"
-   takes it back. With 78.0′ × 20.1′ in one night it is not offered.
-6. **Given** a list that waits for a mosaic's window, **Then** the page says "It starts at 9:10 PM, once the camera's
+1. **Given** a night with room for 2 hours for each of the two panels of M42, **When** the mosaic is opened, **Then** the
+   page proposes for each what it proposes today, whatever the frame turns in that time, and the caption says the size
+   for that time.
+2. **Given** scenario 1, **When** "Less time for each" is tapped, **Then** the page asks the console again, and the
+   caption says the new size; the same goes for "More time for each".
+3. **Given** a console that answers a clean picture of 78.8′ × 14.3′ for the two panels in one night, and of 78.2′ ×
+   20.5′ for the time of the first of them alone, **Then** the page offers "Over two nights, at the same hours: 78′ ×
+   21′", for that is at least a quarter larger; and **When** that is tapped, **Then** the request carries `nights` 2,
+   the line says "1 of the 2 fits tonight. The rest goes on at the same hours of another night.", and "All in one
+   night" takes it back. With 78.0′ × 20.1′ in one night it is not offered.
+4. **Given** a list that waits for a mosaic's window, **Then** the page says "It starts at 9:10 PM, once the camera's
    frame lies along its panels.", with the hour from `next`.
-7. **Given** a list that has ended with a fixed mosaic not done, whose `window` begins at 9:10 PM tomorrow, **Then** the
+5. **Given** a list that has ended with a fixed mosaic not done, whose `window` begins at 9:10 PM tomorrow, **Then** the
    page says "The other panels of M42 can go on from about 9:10 PM."; and with the alert `camera_turned` it says "The
    camera has been turned since the panels of M42 were laid. Turn it back, or lay the mosaic anew." in its place.
-
----
-
-### User Story 7 - A panel's stack keeps everything its photos hold (Priority: P1)
-
-While a panel is photographed the frame turns. What later photos hold outside the first one's outline is kept, and a
-second file says how many photos each spot has.
-
-**Why this priority**: without it the wider way loses on long panels what it gains. It stands by itself and can be built
-first.
-
-**Independent Test**: `crates/finder/tests/console/stack_whole.rs` (new), beside
-`crates/finder/tests/console/stack_accumulate.rs` and `crates/finder/tests/console/stack_save.rs`.
-
-**Acceptance Scenarios**:
-
-1. **Given** a stack that keeps everything, for frames of 40 × 30 pixels, **When** a photo is added as the first one and
-   another that is turned by 90° about the same centre, **Then** its canvas is 50 × 50; the 30 × 30 pixels in the middle
-   have 2 photos, the four strips of 30 × 5 beside them that one of the two reaches have 1, and the rest has none; and
-   what it saves is 40 × 40.
-2. **Given** the console's stack rig with frames of 64 × 48 and an imaging run on a mosaic's panel, **When** its second
-   photo solves as turned by 90° about the first one's centre and the run ends, **Then** `stack.fits` is 64 × 64 with
-   `CRPIX1` and `CRPIX2` 32.5 and the `CRVAL` and `CD` cards of the first photo; `stack-light.fits` is 64 × 64 whole
-   numbers of 16 bits with the same place cards, 2 in the middle 48 × 48, 0 in the four corners of 8 × 8 and 1 in the
-   rest; and where it says 0, `stack.fits` is 0.
-3. **Given** the run of scenario 2, **Then** the live picture, `stack.jpg` and `stack.png` have the outline of the first
-   photo, 64 × 48 in the last one, and are byte for byte those of an ordinary stack of the same photos.
-4. **Given** the same photos in a run on a single target, or in a stack started by hand, **Then** `stack.fits` is 64 ×
-   48 and the same as before this story, there is no `stack-light.fits`, and `stack.json` names none.
-5. **Given** the run of scenario 2, **When** `GET /api/imaging/runs/{folder}/stack-light.fits` is asked, **Then** it
-   answers the file as `stack.fits` is answered, and 404 with the same `error` for a run that has none; and `files` of
-   `stack.json` has `light` with its name.
-6. **Given** a panel's stack that leaves outliers out, **When** a photo has one after the photos it
-   learns from, **Then** `stack-light.fits` has one photo less at that spot than beside it.
-7. **Given** a panel's run whose photos do not turn, **Then** `stack.fits` is as large as one photo.
 
 ### Edge Cases
 
@@ -516,9 +436,7 @@ first.
 - **A target that passes near overhead.** Its frame turns by up to half a turn in a few minutes. The cell is then that
   of 45°, and always fits.
 - **A long night on few panels.** The frame may turn by 70° and more. The cells get small, the page says how small, and
-  the panels no longer cover the target. More panels, less time or another night do, and all three are a tap.
-- **A photo that lies off the first one.** The canvas reaches as far as a frame turned about the first one's centre.
-  What a photo off that centre holds beyond it is lost, a few arcseconds as a rule.
+  the panels may no longer cover the target. There is still no gap between them.
 - **More panels than a night has room for.** The time they take ends with the night, and the grid is laid for that time.
 - **A half panel, or one for stars.** It counts with the time it takes.
 - **The base's lean is not fitted yet.** The forecast can be some degrees off after a long move. The first solve on the
@@ -554,22 +472,17 @@ first.
 - **FR-006**: A mosaic with neither `step_arcmin` nor `grid` SHALL be laid when it is set. The time its panels take is
   that from the first start to the last end, in the plan's own forecast by height alone, of the first of its kept panels
   not done: their number divided by `nights`, rounded up. The angle SHALL be midway between the least and the greatest
-  that the frame's up has in that time, read at least once a minute at the object; half their difference is the grid's
-  reach. With `depth` `full` the steps SHALL be the cell for the reach. With `depth` `half`, which holds when nothing is
-  said, they SHALL be the cell for the least turn within which the frame stays, against the grid's angle, for at least
-  half of the time in which each of those panels is photographed: its run in the forecast less the 240 s of getting
-  there. When the angle is unknown, or no panel is expected before the night's end, the angle SHALL be 0 and the steps
-  the cell for 45°.
-- **FR-007**: `mosaic` SHALL also take `nights`, a whole number from 1 to 20 and 1 when left out, `depth`, `half` or
-  `full`, and `grid`, with `angle_deg`, `step_arcmin`, two numbers, and optional `turn_deg`. `step_arcmin` as a whole
-  number SHALL stay what it is in 095: a grid at the angle 0 with that step both ways. Wrong ones SHALL be refused
-  with the words of US2-S8, changing nothing, and a mosaic whose kept panels could lie more than 600′ from the object
-  with the frame's largest cell SHALL be refused.
+  that the frame's up has in that time, read at least once a minute at the object, and the steps the cell for half
+  their difference. When the angle is unknown, or no panel is expected before the night's end, the angle SHALL be 0 and
+  the steps the cell for 45°.
+- **FR-007**: `mosaic` SHALL also take `nights`, a whole number from 1 to 20 and 1 when left out, and `grid`, with
+  `angle_deg` and `step_arcmin`, two numbers. `step_arcmin` as a whole number SHALL stay what it is in 095: a grid at
+  the angle 0 with that step both ways. Wrong ones SHALL be refused with the words of US2-S8, changing nothing, and a
+  mosaic whose kept panels could lie more than 600′ from the object with the frame's largest cell SHALL be refused.
 - **FR-008**: Each entry of the view's `mosaics` SHALL give `grid`: `angle_deg`, `step_arcmin`, `fixed`, and
-  `turn_deg`, the difference of FR-006, where it is known, and `depth` where the console laid it. `step_arcmin` beside
-  it SHALL be given only where it was typed. `covers_arcmin` SHALL be columns and rows times the steps. `request`
-  SHALL be what makes the same mosaic: the typed step, or the grid with its `turn_deg` once it is fixed, or neither;
-  and `depth` only where it is `full` and there is no grid. A whole number of arcminutes SHALL be written without a
+  `turn_deg`, the difference of FR-006, where it is known. `step_arcmin` beside it SHALL be given only where it was
+  typed. `covers_arcmin` SHALL be columns and rows times the steps. `request` SHALL be what makes the same mosaic: the
+  typed step, or the grid once it is fixed, or neither. A whole number of arcminutes SHALL be written without a
   decimal part.
 - **FR-009**: The plan's file SHALL keep each mosaic's grid and whether it is fixed. A file without them SHALL be read
   as what it says: a step both ways, north up, fixed.
@@ -578,16 +491,14 @@ first.
 - **FR-011**: A grid SHALL be fixed from the first stacked photo of any of its panels. A plan carried on, or gone on
   with after a restart, SHALL keep it. A start from zero SHALL lay it anew, unless the request says a grid or a step.
 - **FR-012**: While a run of a mosaic that is not fixed has stacked nothing, and the angle was unknown when the grid was
-  laid and is known now, or the frame does not lie along the grid now, the plan SHALL stop the run, lay
+  laid and is known now, or the panel's cell does not lie inside the whole frame now, the plan SHALL stop the run, lay
   the grid again and start the panel again, at most three times without a stacked photo. Such a run SHALL count neither
   as failed nor toward the pause after two runs without a stack, and is not the observer's act.
-- **FR-013**: The frame lies along a grid while the cell of FR-004 for half of the grid's `turn_deg`, or the grid's
-  own cell where it has none, lies inside the whole frame, the angle read at the object. So both ways of FR-006 have
-  the same times. A panel of a grid that is fixed and was not typed as a step SHALL be started only while the frame
-  lies along it and all of the mosaic's kept panels are high enough. All of them SHALL have the same such times, so
-  that they are taken by number. The times SHALL be worked out at every start and after every run. While the angle is
-  unknown a panel SHALL be held back by its height alone.
-- **FR-014**: When, in a run of such a panel, the frame no longer lies along the grid, the plan SHALL stop the
+- **FR-013**: A panel of a grid that is fixed and was not typed as a step SHALL be started only while its cell lies
+  inside the whole frame, the angle read at the object, and all of the mosaic's kept panels are high enough. All of
+  them SHALL have the same such times, so that they are taken by number. The times SHALL be worked out at every start
+  and after every run. While the angle is unknown a panel SHALL be held back by its height alone.
+- **FR-014**: When, in a run of such a panel, its cell no longer lies inside the whole frame, the plan SHALL stop the
   run, save its stack and count what it stacked. Such a run SHALL not count as failed, whatever it stacked.
 - **FR-015**: While the next start is held back by FR-013 and not by height, the plan's `message` SHALL say US3-S11's
   words. When a panel that is not done has no such time before the night's end in which a run can start, the plan
@@ -595,41 +506,29 @@ first.
   `camera_turned`, with the words of US3-S9 and US3-S13. The view SHALL give `window`, the present or next such time
   within 24 hours, for a mosaic that FR-013 holds for and that is not done; it is left out when there is none.
 - **FR-016**: `GET /api/imaging/plan/mosaic` SHALL answer what US4-S1 to US4-S3 say for `target`, `columns`, `rows`,
-  `from` and optional `until`, `nights` and `depth`, by the same rule as FR-006 with the time given, shared out
-  equally among the panels of one night, repeating what was asked, and SHALL change nothing. Without `until` it SHALL
-  take the longest whole number of minutes in which the frame turns no more than 20° and the object stays high enough,
-  up to the night's end and at most 12 hours. It SHALL refuse with US4-S5's words, and answer 409 with `this console
-  runs no imaging plan` when there is none.
-- **FR-017**: MCP's `set_imaging_plan` SHALL take `nights`, `depth` and `grid` as the route does; no tool is added. Its
+  `from` and optional `until`, by the same rule as FR-006 with the time given, repeating what was asked, and SHALL
+  change nothing. Without `until` it SHALL take the longest whole number of minutes in which the frame turns no more
+  than 20° and the object stays high enough, up to the night's end and at most 12 hours. It SHALL refuse with US4-S5's
+  words, and answer 409 with `this console runs no imaging plan` when there is none.
+- **FR-017**: MCP's `set_imaging_plan` SHALL take `nights` and `grid` as the route does; no tool is added. Its
   description, the README, the glossary, `PRODUCT.md` and the console tour SHALL say what US4-S6 to US4-S8 give.
 - **FR-018**: The page SHALL draw a mosaic's panels upright, in the shape of the cell, over stars turned by the grid's
   angle, with a mark for north where the angle is not 0. It SHALL take grid and size from the console, keep no rule of
   its own for them, and say the size as US5-S1 and US5-S2 do.
 - **FR-019**: The page SHALL propose as many panels across and down as cover the target by 095's measure (88 % of its
-  size) with the console's full depth cell for up to 20° of turn, along the frame's own sides. The outer frames reach
-  past their cells, by twice the centring tolerance or, where that is more, by the frame's shorter side less that less
-  the step. It SHALL propose at most four each way, as today.
+  size) with the console's cell for up to 20° of turn, along the frame's own sides. The outer frames reach past their
+  cells, by twice the centring tolerance or, where that is more, by the frame's shorter side less that less the step.
+  It SHALL propose at most four each way, as today.
 - **FR-020**: For a mosaic that the console has, the page SHALL send back the step or the grid that its `request` has.
-  For a new one, and one whose columns or rows were changed, it SHALL send neither, and `depth` only as FR-023 says.
+  For a new one, and one whose columns or rows were changed, it SHALL send neither.
 - **FR-021**: The page SHALL call a panel by its number in the grid and the number of the grid's places, wherever it
   names one.
 - **FR-022**: The page's own forecast SHALL take a mosaic's panels by number, a mosaic with a typed step west first as
   today, only within the mosaic's `window` where the view gives one, and of one over several nights only tonight's part.
-- **FR-023**: For a mosaic that is not fixed the page SHALL show both ways of FR-006 with their sizes for the time each
-  panel is to get, where they differ, with the wider one chosen until somebody chooses the other, and SHALL send `depth`
-  only for full depth. How long it proposes for each panel SHALL stay as it is today.
-- **FR-024**: The page SHALL offer two nights when the console's clean picture for `nights` 2 and half
-  of the panels' time is at least a quarter larger in area, SHALL take it back with one press, and SHALL say what US6-S6
-  and US6-S7 give.
-- **FR-025**: The stack of a mosaic's panel SHALL lie on a canvas along the first stacked photo's sides and centred on
-  it, as wide and as high as that photo's diagonal, and SHALL add each photo wherever it reaches the canvas. Every
-  other stack SHALL stay as it is.
-- **FR-026**: Of such a stack `stack.fits` SHALL be the smallest rectangle of the canvas that holds every spot with a
-  photo, its reference pixel being the first photo's centre. The pictures of it SHALL show the first photo's outline, as
-  today.
-- **FR-027**: Beside it the console SHALL save `stack-light.fits`, as large and with the same place cards: how many
-  photos each spot has, those left out as outliers not counted. `files` SHALL name it as `light`, and `GET
-  /api/imaging/runs/{folder}/stack-light.fits` SHALL answer it. The room kept free for a run's files SHALL count both.
+- **FR-023**: How long the page proposes for each panel SHALL stay as it is today. Whenever that length, the columns or
+  the rows change, the page SHALL ask the console for the time the panels then take, and SHALL say the size for it.
+- **FR-024**: The page SHALL offer two nights when the console's clean picture for half of the panels' time is at
+  least a quarter larger in area, SHALL take it back with one press, and SHALL say what US6-S4 and US6-S5 give.
 
 ### Key Entities
 
@@ -637,22 +536,17 @@ first.
 - **Grid**: an angle on the sky and two steps, on which a mosaic's panels lie. Laid by the console, fixed by the first
   stacked photo.
 - **Cell**: a panel's own piece of the grid, as wide and high as the two steps.
-- **Depth**: for how much of a panel's time the frame is sure to lie over its cell: at least half, or all of it.
-- **Light**: how many photos each spot of a panel's stack has.
 - **Window**: the time in which a fixed mosaic's cells lie inside the frame and its panels are high enough.
 
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: On the simulator, with the camera turned 45° against north, two panels of 10 minutes leave at most 10 % to
-  crop and no spot with less than half of a panel's photos, by the saved stacks' `stack-light.fits`. (Checked by hand
-  before the kit goes to the telescope; no story waits for it.)
+  crop and no gap, by the saved stacks' own solves. (Checked by hand before the kit goes to the telescope; no story
+  waits for it.)
 - **SC-002**: On the telescope, the M42 pair of 6 photos each lies within 2° of the forecast, with at most 10 % to
   crop and no gap. (Checked on the first clear night after it.)
 - **SC-003**: Every list and every plan file of before this spec gives the panels it gave.
 - **SC-004**: Nobody has to type an angle, a step or a turn for any of it.
-- **SC-005**: On the telescope, two panels of about an hour each, the wider way, give a joined picture in which every
-  spot has at least half of a panel's photos and which is at least 1650 square arcminutes large. (The pair of 26
-  December had 1540 with every photo in every spot and 1743 with half of them, laid by hand 21′ apart.)
 
 ## Assumptions
 
@@ -684,8 +578,8 @@ US3:
   concurrent_with: []
 US4:
   depends_on: []
-  depends_on_merged: [US2, US3, US7]
-  consumes: {US3: [crates/finder/src/imaging/plan.rs::MosaicView], US2: [crates/finder/src/imaging/plan/grid.rs::lay], US7: [crates/finder/src/imaging/stack/service.rs::FilesView]}
+  depends_on_merged: [US2, US3]
+  consumes: {US3: [crates/finder/src/imaging/plan.rs::MosaicView], US2: [crates/finder/src/imaging/plan/grid.rs::lay]}
   implements: [FR-016, FR-017]
   concurrent_with: []
 US5:
@@ -700,13 +594,7 @@ US6:
   consumes: {US5: [crates/finder/web/src/laid.ts, crates/finder/web/src/mosaic.ts]}
   implements: [FR-023, FR-024]
   concurrent_with: []
-US7:
-  depends_on: []
-  consumes: {}
-  implements: [FR-025, FR-026, FR-027]
-  concurrent_with: []
 ```
 
-Seven stories. US1 to US6 go one after another: US2 to US4 write `plan.rs` or the README after the one before, US5 shows
-what US4 answers, and US6 changes the files of US5. US7 touches only the stack and can be built beside US1 to US3. US4
-describes it, so it comes after it.
+Six stories, one after another. US2 to US4 write `plan.rs` or the README after the one before, US5 shows what US4
+answers, and US6 changes the files of US5.
