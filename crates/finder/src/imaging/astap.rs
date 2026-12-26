@@ -29,6 +29,17 @@ pub const MEASURE_LIMIT: Duration = Duration::from_secs(30);
 pub const ANALYSE_SNR: u32 = 30;
 /// A prepared copy is halved while it has more rows than this.
 pub const MAX_ROWS: u32 = 2500;
+/// The later tries at a frame ASTAP found no solution for: the part of the
+/// hint's field height each is given, and its `-z`, by which ASTAP averages the
+/// copy itself. ASTAP reads only as many catalogue stars as the photo's own star
+/// count suggests, so a photo of a dusty field, with some 36 stars, is compared
+/// with too few of them. Told a smaller height, it reads the same number from a
+/// smaller piece of sky, and so reaches the fainter ones the photo shows.
+pub const LATER_TRIES: [(f64, u32); 2] = [(0.8, 2), (0.8, 1)];
+/// A later try's answer counts when its own field height is within this part of
+/// the hint's. The right answers measured were within 1%, the wrong ones about
+/// 4% off.
+pub const SAME_HEIGHT: f64 = 0.02;
 
 /// The ASTAP program and where its answers land.
 #[derive(Debug, Clone)]
@@ -124,10 +135,9 @@ impl super::solver::ImagingSolver for AstapSolver {
                         eprintln!("could not remove the imaging solver's log: {error}");
                     }
                 }
-                let (ran, output) = run(&config, n, &frame, None, Kind::Solve(hint), limit);
-                let answer = ran.and_then(|ran| read_solve(ran, &frame, output.ini.as_deref()));
-                if answer.is_err() && output.spawned {
-                    if let Err(error) = std::fs::write(&log, output.log()) {
+                let (answer, output) = solve_with_tries(&config, n, &frame, &hint, limit);
+                if answer.is_err() && !output.is_empty() {
+                    if let Err(error) = std::fs::write(&log, output) {
                         eprintln!("could not save the imaging solver's log: {error}");
                     }
                 }
@@ -154,8 +164,9 @@ impl super::solver::ImagingSolver for AstapSolver {
         Box::pin(async move {
             let n = calls.fetch_add(1, Ordering::Relaxed) + 1;
             let measured = tokio::task::spawn_blocking(move || {
-                let (ran, output) = run(&config, n, &frame, region, Kind::Measure, limit);
-                ran.and_then(|ran| measure_call(ran, &output.stdout))
+                let folder = WorkFolder::make(&config, n, &frame, region)?;
+                let (ran, output) = run(&config, &folder, &analyse_args(&folder.input()), limit);
+                measure_call(ran?, &output.stdout, folder.prepared)
             })
             .await
             .unwrap_or_else(|_| {
@@ -168,17 +179,9 @@ impl super::solver::ImagingSolver for AstapSolver {
     }
 }
 
-/// What one call runs: a solve with its hint, or a star measure.
-enum Kind {
-    Solve(SolveHint),
-    Measure,
-}
-
-/// One call's outcome, before it is read: how the program ended,
-/// the prepared copy it was given and how long the program took.
+/// How one run of the program ended, before it is read, and how long it took.
 struct Ran {
     exit: Option<i32>,
-    prepared: Prepared,
     took_ms: f64,
 }
 
@@ -210,90 +213,175 @@ impl Output {
     }
 }
 
-/// One call, on the blocking pool in real time (plan.md § The ASTAP adapter):
-/// make the work folder, read and prepare the frame, write the copy, run the
-/// program to files in the folder, wait for it against a real-time deadline,
-/// then remove the folder whatever happened.
-fn run(
+/// One call's work folder with the prepared copy in it, removed with the value
+/// whatever happened (plan.md § The ASTAP adapter).
+struct WorkFolder {
+    path: std::path::PathBuf,
+    prepared: Prepared,
+}
+
+impl WorkFolder {
+    /// Make the folder, read and prepare the frame, and write the copy.
+    fn make(
+        config: &AstapConfig,
+        n: u64,
+        frame: &SolveFrame,
+        region: Option<Region>,
+    ) -> Result<Self, SolveError> {
+        let mut folder = Self {
+            path: config
+                .work_dir
+                .join(format!("solve-{}-{n}", std::process::id())),
+            prepared: Prepared {
+                x0: 0,
+                y0: 0,
+                k: 1,
+                width: 0,
+                height: 0,
+            },
+        };
+        std::fs::create_dir_all(&folder.path).map_err(unwritable)?;
+        let bytes = std::fs::read(&frame.path).map_err(|error| {
+            SolveError::Failed(format!("the imaging frame could not be read: {error}"))
+        })?;
+        let image = decode(&bytes).map_err(|error| {
+            SolveError::Failed(format!("the imaging frame could not be read: {error}"))
+        })?;
+        let (copy, prepared) =
+            prepare(&image, frame.bayer.is_some(), region).map_err(SolveError::Failed)?;
+        folder.prepared = prepared;
+        std::fs::write(folder.input(), encode(&copy)).map_err(unwritable)?;
+        Ok(folder)
+    }
+
+    /// The prepared copy.
+    fn input(&self) -> std::path::PathBuf {
+        self.path.join("frame.fits")
+    }
+
+    /// The base of the names ASTAP writes.
+    fn base(&self) -> std::path::PathBuf {
+        self.path.join("frame")
+    }
+}
+
+impl Drop for WorkFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn unwritable(error: std::io::Error) -> SolveError {
+    SolveError::Failed(format!(
+        "the imaging solver's work folder could not be written: {error}"
+    ))
+}
+
+/// A solve, on the blocking pool in real time: ASTAP asked as the hint says and,
+/// when it finds no solution and the hint has a place and a field height, asked
+/// again by `LATER_TRIES`, all within the one limit. A later try only ever adds
+/// an answer: whatever else it ends with, the first try's error stands. Answers
+/// with the text of the log, empty when no program started.
+fn solve_with_tries(
     config: &AstapConfig,
     n: u64,
     frame: &SolveFrame,
-    region: Option<Region>,
-    kind: Kind,
+    hint: &SolveHint,
     limit: Duration,
-) -> (Result<Ran, SolveError>, Output) {
-    let folder = config
-        .work_dir
-        .join(format!("solve-{}-{n}", std::process::id()));
-    let mut spawned = false;
-    let answer = call(&folder, config, frame, region, kind, limit, &mut spawned);
-    let output = Output {
-        spawned,
-        stdout: std::fs::read_to_string(folder.join("stdout.txt")).unwrap_or_default(),
-        stderr: std::fs::read_to_string(folder.join("stderr.txt")).unwrap_or_default(),
-        ini: std::fs::read_to_string(folder.join("frame.ini")).ok(),
+) -> (Result<ImagingSolve, SolveError>, String) {
+    let folder = match WorkFolder::make(config, n, frame, None) {
+        Ok(folder) => folder,
+        Err(error) => return (Err(error), String::new()),
     };
-    let _ = std::fs::remove_dir_all(&folder);
-    (answer, output)
+    let started = Instant::now();
+    let ask = |hint: &SolveHint, z: u32, limit: Duration| {
+        let args = args_with(
+            &folder.input(),
+            &folder.base(),
+            hint,
+            z,
+            &config.database_name,
+            config.database_dir.as_deref(),
+        );
+        let (ran, output) = run(config, &folder, &args, limit);
+        let answer =
+            ran.and_then(|ran| read_solve(ran, frame, folder.prepared, output.ini.as_deref()));
+        (answer, output)
+    };
+    let (first, output) = ask(hint, 1, limit);
+    let mut log = if output.spawned {
+        output.log()
+    } else {
+        String::new()
+    };
+    let (Err(SolveError::NotSolved { .. }), Some(_), Some(height)) =
+        (&first, hint.position, hint.fov_deg)
+    else {
+        return (first, log);
+    };
+    for (part, z) in LATER_TRIES {
+        let left = limit.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            break;
+        }
+        let smaller = SolveHint {
+            fov_deg: Some(height * part),
+            ..hint.clone()
+        };
+        let (answer, output) = ask(&smaller, z, left);
+        if let Ok(mut solve) = answer {
+            let found = solve.arcsec_per_px * f64::from(frame.height) / 3600.0;
+            if (found / height - 1.0).abs() <= SAME_HEIGHT {
+                solve.took_ms = started.elapsed().as_secs_f64() * 1000.0;
+                // ASTAP warns that the height it was told is wrong. It was, on
+                // purpose.
+                solve.warning = None;
+                return (Ok(solve), log);
+            }
+        }
+        log.push_str(&format!("again with -fov {:.4} -z {z}:\n", height * part));
+        log.push_str(&output.log());
+    }
+    (first, log)
 }
 
-/// One call's steps, inside the work folder.
-fn call(
-    folder: &Path,
+/// One run of the program in the work folder: its input closed, its output to
+/// files in the folder, waited for against a real-time deadline.
+fn run(
     config: &AstapConfig,
-    frame: &SolveFrame,
-    region: Option<Region>,
-    kind: Kind,
+    folder: &WorkFolder,
+    args: &[String],
+    limit: Duration,
+) -> (Result<Ran, SolveError>, Output) {
+    // What an earlier run left is not this one's answer.
+    let _ = std::fs::remove_file(folder.path.join("frame.ini"));
+    let mut spawned = false;
+    let ran = start_and_wait(config, &folder.path, args, limit, &mut spawned);
+    let read = |name: &str| std::fs::read_to_string(folder.path.join(name)).ok();
+    let output = Output {
+        spawned,
+        stdout: read("stdout.txt").unwrap_or_default(),
+        stderr: read("stderr.txt").unwrap_or_default(),
+        ini: read("frame.ini"),
+    };
+    (ran, output)
+}
+
+/// Start the program and wait for it, killing and reaping it past its limit.
+fn start_and_wait(
+    config: &AstapConfig,
+    folder: &Path,
+    args: &[String],
     limit: Duration,
     spawned: &mut bool,
 ) -> Result<Ran, SolveError> {
-    std::fs::create_dir_all(folder).map_err(|error| {
-        SolveError::Failed(format!(
-            "the imaging solver's work folder could not be written: {error}"
-        ))
-    })?;
-    let bytes = std::fs::read(&frame.path).map_err(|error| {
-        SolveError::Failed(format!("the imaging frame could not be read: {error}"))
-    })?;
-    let image = decode(&bytes).map_err(|error| {
-        SolveError::Failed(format!("the imaging frame could not be read: {error}"))
-    })?;
-    let (copy, prepared) =
-        prepare(&image, frame.bayer.is_some(), region).map_err(SolveError::Failed)?;
-    let input = folder.join("frame.fits");
-    let base = folder.join("frame");
-    std::fs::write(&input, encode(&copy)).map_err(|error| {
-        SolveError::Failed(format!(
-            "the imaging solver's work folder could not be written: {error}"
-        ))
-    })?;
-    let args = match &kind {
-        Kind::Solve(hint) => solve_args(
-            &input,
-            &base,
-            hint,
-            &config.database_name,
-            config.database_dir.as_deref(),
-        ),
-        Kind::Measure => analyse_args(&input),
-    };
-    let stdout = folder.join("stdout.txt");
-    let stderr = folder.join("stderr.txt");
-    let stdout_file = File::create(&stdout).map_err(|error| {
-        SolveError::Failed(format!(
-            "the imaging solver's work folder could not be written: {error}"
-        ))
-    })?;
-    let stderr_file = File::create(&stderr).map_err(|error| {
-        SolveError::Failed(format!(
-            "the imaging solver's work folder could not be written: {error}"
-        ))
-    })?;
+    let stdout_file = File::create(folder.join("stdout.txt")).map_err(unwritable)?;
+    let stderr_file = File::create(folder.join("stderr.txt")).map_err(unwritable)?;
     // The program's input is closed and its output goes to files in the folder,
     // so no pipe can fill.
     let started = Instant::now();
     let mut child = Command::new(&config.program)
-        .args(&args)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file))
@@ -318,17 +406,18 @@ fn call(
         }
     };
     let took_ms = started.elapsed().as_secs_f64() * 1000.0;
-    Ok(Ran {
-        exit,
-        prepared,
-        took_ms,
-    })
+    Ok(Ran { exit, took_ms })
 }
 
 /// The solve an ended call answers, by the exit-code table of plan.md: 0 reads
 /// the `.ini`, 1 is told apart by its `ERROR` line, 2 is too few stars, 16 an
 /// unreadable frame, 32 and 33 a missing database, and everything else failed.
-fn read_solve(ran: Ran, frame: &SolveFrame, ini: Option<&str>) -> Result<ImagingSolve, SolveError> {
+fn read_solve(
+    ran: Ran,
+    frame: &SolveFrame,
+    prepared: Prepared,
+    ini: Option<&str>,
+) -> Result<ImagingSolve, SolveError> {
     let detail = || ini.and_then(read_error);
     match ran.exit {
         Some(0) => match ini {
@@ -339,7 +428,7 @@ fn read_solve(ran: Ran, frame: &SolveFrame, ini: Option<&str>) -> Result<Imaging
             Some(ini) => match read_answer(ini) {
                 Ok(answer) => {
                     let mut solve =
-                        ImagingSolve::from_answer(&answer, ran.prepared, frame.width, frame.height);
+                        ImagingSolve::from_answer(&answer, prepared, frame.width, frame.height);
                     solve.took_ms = ran.took_ms;
                     Ok(solve)
                 }
@@ -378,10 +467,10 @@ fn read_solve(ran: Ran, frame: &SolveFrame, ini: Option<&str>) -> Result<Imaging
 
 /// The star measure an ended call answers: the two printed lines are read
 /// whatever the exit code, the diameter in the frame's own pixels.
-fn measure_call(ran: Ran, stdout: &str) -> Result<StarMeasure, SolveError> {
+fn measure_call(ran: Ran, stdout: &str, prepared: Prepared) -> Result<StarMeasure, SolveError> {
     match read_measure(stdout) {
         Ok(measure) if measure.stars > 0 && measure.half_flux_px > 0.0 => Ok(StarMeasure {
-            half_flux_px: measure.half_flux_px * f64::from(ran.prepared.k),
+            half_flux_px: measure.half_flux_px * f64::from(prepared.k),
             stars: measure.stars,
         }),
         Ok(_) => Err(SolveError::TooFewStars { detail: None }),
@@ -400,6 +489,18 @@ pub fn solve_args(
     input: &Path,
     base: &Path,
     hint: &SolveHint,
+    database_name: &str,
+    database_dir: Option<&Path>,
+) -> Vec<String> {
+    args_with(input, base, hint, 1, database_name, database_dir)
+}
+
+/// `solve_args` with another `-z`, as the later tries need it.
+fn args_with(
+    input: &Path,
+    base: &Path,
+    hint: &SolveHint,
+    z: u32,
     database_name: &str,
     database_dir: Option<&Path>,
 ) -> Vec<String> {
@@ -422,7 +523,7 @@ pub fn solve_args(
         Some(fov_deg) => args.push(format!("{fov_deg:.4}")),
         None => args.push("0".to_string()),
     }
-    for word in ["-z", "1", "-D", database_name] {
+    for word in ["-z", &z.to_string(), "-D", database_name] {
         args.push(word.to_string());
     }
     if let Some(dir) = database_dir {
