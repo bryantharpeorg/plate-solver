@@ -229,7 +229,9 @@ description: "Tasks for 101: a mosaic lines up with the camera"
   the question, its answers in `Night`, and the size in words (FR-025). Read plan trap 21.
 - [ ] T052 [US9] `crates/finder/web/src/mosaic.ts`, `crates/finder/web/src/several.ts` and
   `crates/finder/web/src/finished.ts`: a laid grid beside a typed step, how many panels, what is sent back, one night
-  more for a finished one, the order and the window; `stepOf` goes (FR-026, FR-027, FR-029). Read plan traps 17 and 18.
+  more for a finished one, the order, the time that is kept, the longest time a new mosaic is up
+  (`crates/finder/web/src/sky/tonight.ts` gives the first), and the window; `stepOf` goes (FR-026, FR-027, FR-029, by
+  FR-013, FR-015 and FR-016). Read plan traps 17 and 18.
 - [ ] T053 [US9] `crates/finder/web/src/mosaic.ts`, `crates/finder/web/src/guide.ts`,
   `crates/finder/web/src/parts/runs.ts` and `crates/finder/web/src/stages/Shoot.tsx`: a panel is called by its number in
   the grid; `placeWas` goes (FR-028).

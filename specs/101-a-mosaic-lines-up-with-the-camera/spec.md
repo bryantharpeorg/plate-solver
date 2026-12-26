@@ -655,8 +655,9 @@ up.
    with two left out "2 left out leave holes."
 9. **Given** 400 lists made at random, now also with mosaics that are not fixed and fixed ones with a `window` that
    opens before or after the start, beside other targets, **When** the page works out the night and the console's rule
-   plays it, by the order of FR-015 and with the time that is kept for a mosaic, **Then** they agree to the
-   minute on when each target begins and ends, on which one is broken off, and on how many panels get their time.
+   plays it, by the order of FR-015 and with the time that FR-016 keeps for a mosaic, also for a new one whose object
+   is up twice in the night, **Then** they agree to the minute on when each target begins and ends, on which one is broken off, and
+   on how many panels get their time.
 10. **Given** the phone of the end-to-end tests, 390 × 844 pixels, **When** their run of a list with a mosaic of two
     panels goes through, **Then** the page shows panel 1 of 2, then panel 2 of 2, and "The night is done", and the
     caption before the start contains "Mosaic of 2 panels, at least".
@@ -694,7 +695,8 @@ brings.
    has had its one night sends its `grid` with `nights` 2.
 5. **Given** 400 lists made at random with mosaics over one to three nights, some of them begun on an earlier night,
    **When** the page works out the night from what the console gives as `left_s` and the console's rule plays it,
-   **Then** they agree to the minute as in US9-S9.
+   **Then** they agree to the minute on when each target begins and ends, on which one is broken off, and on how many
+   panels get their time.
 6. **Given** a list that has ended after the first of a mosaic's two nights, both panels with their hour, **Then** its
    row says "1 of 2 nights", no panel is called missing, each panel's own line says "1 h of 2 h", and before dawn the
    page offers no carrying on, for `left_s` is 0; **Given** one that was stopped after panel 1 of the first night,
@@ -742,8 +744,9 @@ brings.
   done.
 - **A mosaic whose panels fail.** After two failed runs in a row nothing is kept for it and the other targets go, until
   one of its runs does not fail.
-- **A mosaic with hours twice in one night**, as some targets have that pass near overhead. The console uses both.
-  `window` gives one at a time, so the page's own forecast leaves the second one out until the first is over.
+- **A mosaic with hours twice in one night**, as some targets have that pass near overhead. Once the grid is fixed the
+  console uses both. `window` gives one at a time, so the page's own forecast leaves the second one out until the first
+  is over.
 - **A list that is set by day.** The plan's forecast counts from that minute, as today, and so does the grid in the
   view. The page asks for the time from sunset, and the start lays the grid anew.
 - **A mosaic of a target that one panel covers.** The page proposes 3 × 3, as today, which now covers some 116′ × 56′. A
@@ -847,9 +850,9 @@ brings.
   its part first. While the last two runs of a mosaic have failed, nothing SHALL be kept for it. What is kept SHALL not
   count as the end of another target's time in the order. The expected night SHALL follow this too. In it, after a run
   of a mosaic whose grid is not fixed yet and that was not broken off, the next one of its panels SHALL go next.
-- **FR-017**: A run that the plan stops for FR-012, FR-014, FR-015 or FR-016 SHALL not count as failed, nor toward the pause
-  after two runs without a stack, and is not the observer's act. Where it stacked nothing, it SHALL not count in the
-  item's `runs` either; where it saved a stack, it SHALL end a row of failures, as any run does that saves one.
+- **FR-017**: A run that the plan stops for FR-012, FR-014, FR-015 or FR-016 SHALL not count as failed, nor toward the
+  pause after two runs without a stack, and is not the observer's act. Where it stacked nothing, it SHALL not count in
+  the item's `runs` either; where it saved a stack, it SHALL end a row of failures, as any run does that saves one.
 - **FR-018**: While the next start waits for FR-013 and not for a target to rise, the plan's `message` SHALL say
   US4-S3's words. When, by an angle measured since the list was last started or carried on, a panel that has not had its
   time for the night could still be started before the night's end by its height alone, and cannot by FR-013, the plan
@@ -901,9 +904,9 @@ brings.
   finished.
 - **FR-028**: The page SHALL call a panel by its number in the grid and the number of the grid's places, wherever it
   names one.
-- **FR-029**: The page's own forecast SHALL follow FR-013 and FR-015 with the `window` that the view gives, and today's
-  order for all else; the panels of a laid mosaic that is not fixed go by number. A mosaic with a typed step SHALL be
-  taken west first, as today.
+- **FR-029**: The page's own forecast SHALL follow FR-013, FR-015 and FR-016 with the `window` that the view gives, and
+  today's order for all else; the panels of a laid mosaic that is not fixed go by number. A mosaic with a typed step
+  SHALL be taken west first, as today.
 - **FR-030**: How long the page proposes for each panel SHALL stay as it is today. Whenever that length, the columns or
   the rows change, the page SHALL ask the console for the time the panels then take, and SHALL say the size for it.
 - **FR-031**: The page SHALL let the number of a mosaic's nights be chosen, from 1 to 20. That SHALL change neither

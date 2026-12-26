@@ -72,7 +72,7 @@ crates/finder/src/imaging/plan/{store,console,script}.rs   US2 to US7
 crates/finder/src/imaging/routes.rs             US8  GET /api/imaging/plan/mosaic
 crates/finder/src/mcp/tools.rs                  US8  words and schema
 crates/finder/web/src/laid.ts                   US9  new: what is asked of the route, the size in words   US10
-crates/finder/web/src/{mosaic,several,finished,api,console,guide}.ts       US9, US10
+crates/finder/web/src/{mosaic,several,finished,api,console,guide}.ts, crates/finder/web/src/sky/tonight.ts       US9, US10
 crates/finder/web/src/parts/{Panels,Chart}.tsx, crates/finder/web/src/parts/runs.ts, crates/finder/web/src/stages/{Mosaic,Night,Shoot}.tsx   US9, US10
 crates/finder/tests/console/frame_angle.rs                  US1  new; mod line in console/main.rs
 crates/finder/tests/console/imaging_plan_grid.rs            US2  new; mod line in console/main.rs
