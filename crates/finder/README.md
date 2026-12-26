@@ -1549,6 +1549,18 @@ ignored. `--focal-length-mm FOCAL_LENGTH_MM` sets the focal length in
 millimetres, shown as `relation.focal_length_mm`, and must be a number above
 0; it sizes a solve's field until a scale is measured.
 
+Beside the scale the console keeps how the camera is turned against the tube,
+shown as `relation.turn_deg`, from 0° to below 360°: the frame's up less the
+tube's up, degrees east of north. The tube's up is the way the middle of the
+picture moves when the tube is tilted up on its mount: the vertical at the
+place, turned by the lean of the base that the pointing model has fitted. Each
+solved imaging frame that stores the scale, and each photo that a stack has
+solved, whether it is then stacked or not, measures it at the solved place and
+the middle of the exposure, when a site is set; without a site the turn kept
+before stays. A stack's photo never changes the scale. Forgetting the scale
+forgets the turn. It is not `relation.angle_deg`, which is the imaging camera
+against the finder camera.
+
 ### The measured aim point
 
 The console measures where the imaging camera's centre falls in the finder
@@ -1604,9 +1616,11 @@ may lie anywhere on the sensor — never under 0.2° or over 3°. The live point
 the hint uses is the finder camera's live solve nearest the exposure's own
 middle.
 
-`relation.json` in the imaging folder keeps the kept scale with the aim
-readings held and those set aside, each with the size of the finder frame it
-was made in; they are read at start, and dropped when the camera differs. The
+`relation.json` in the imaging folder keeps the kept scale with the turn, as
+`turn_deg`, and the time it was measured, as `turn_at`, and the aim readings
+held and those set aside, each with the size of the finder frame it was made
+in; they are read at start, and dropped when the camera differs. A turn alone
+rewrites the file only when it differs by 0.1° or more from the one there. The
 aim point itself is the session's, in `session.json`, marked `aim_measured`
 while it was measured; a session whose aim point is not the measured one drops
 the readings at its first solve.

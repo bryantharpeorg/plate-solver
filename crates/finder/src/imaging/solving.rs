@@ -11,7 +11,10 @@ use super::{
     solver::{HintSource, ImagingSolve, ImagingSolver, SolveError, SolveFrame, SolveHint},
     Held, Imaging, ImagingView, Refusal,
 };
-use crate::session::{Aim, AimView, Clock, PointingSource, Session};
+use crate::{
+    session::{Aim, AimView, Clock, PointingSource, Session},
+    tube_up,
+};
 
 /// The format line of a solve sidecar (FR-011).
 pub const SIDECAR_FORMAT: &str = "imaging-solve/1";
@@ -465,7 +468,48 @@ fn take_aim_reading(
     }
 }
 
+/// Store the camera's turn against the tube from one solved frame (101 FR-002):
+/// the frame's up less the tube's up at the solved place and the middle of the
+/// exposure, and that time. Without a site nothing is stored and the turn kept
+/// before stays. The session is read, and the tube's up worked out, before the
+/// imaging state's lock is taken.
+fn store_turn(
+    held: &std::sync::Arc<std::sync::Mutex<Held>>,
+    session: &Session,
+    now: f64,
+    frame: &SolveFrame,
+    solve: &ImagingSolve,
+) {
+    let Some(site) = session.snapshot(now).site else {
+        return;
+    };
+    let at = frame.start + frame.exposure_s / 2.0;
+    let model = session.model(now);
+    let tube = tube_up::up_deg(solve.ra_deg, solve.dec_deg, site, Some(&model), at);
+    let turn = tube_up::in_circle(solve.up_east_of_north_deg - tube);
+    held.lock()
+        .expect("imaging state")
+        .relation
+        .store_turn(turn, at);
+}
+
 impl Imaging {
+    /// Store the camera's turn from a solve that `solve_frame` made outside
+    /// `Imaging::solve`, as the stack makes its own (101 FR-002). It changes
+    /// neither the kept scale nor the misses.
+    pub(crate) fn note_turn(&self, frame: &SolveFrame, solve: &ImagingSolve) {
+        let session = self
+            .state
+            .lock()
+            .expect("imaging state")
+            .session
+            .as_ref()
+            .map(|session| session.0.clone());
+        if let Some(session) = session {
+            store_turn(&self.state, &session, self.clock.now(), frame, solve);
+        }
+    }
+
     /// Give the console its imaging solver (032), with the session that hints
     /// it and the live loop whose solves it remembers: a task that follows
     /// the live loop's reports fills the history of the finder camera's live
@@ -829,8 +873,12 @@ async fn run(task: SolveTask) {
         .as_ref()
         .and_then(|session| session.snapshot(now).target)
         .map(|target| target.id);
-    // 1. The relation: the scale a solved solve measured, the miss a failed
-    //    one counts, the centre kept with the target.
+    // 1. The relation: the turn and the scale a solved solve measured, the miss
+    //    a failed one counts, the centre kept with the target. The turn goes
+    //    first, so that the scale's write holds it (101).
+    if let (Ok(solve), Some(session)) = (&ended.outcome, task.session.as_ref()) {
+        store_turn(&task.held, session, now, &task.frame, solve);
+    }
     {
         let mut held = task.held.lock().expect("imaging state");
         match &ended.outcome {
