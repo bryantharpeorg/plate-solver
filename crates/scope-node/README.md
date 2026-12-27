@@ -265,11 +265,12 @@ connect sequence in the background, waiting 2 seconds after each failed attempt.
 Switch the mount on when ready; it connects automatically. A failure is logged as
 `mount not connected: <error>`, once per changed error until a successful connect.
 
-From its first open on, the node keeps the serial device to itself, also while the mount is off.
-Another program that opens the mount's serial device while the node runs gets "Device or resource
-busy". That includes `scope-node --probe-mount`, so stop the node before a probe. A program run
-as root is not kept out. The node lets go of the device when it ends, and when an open of its own
-fails.
+From its first open on, the node keeps the serial device to itself, also while the mount
+is off.
+Another program that opens the mount's serial device while the node runs gets "Device or resource busy".
+That includes `scope-node --probe-mount`, so stop the node before a probe. A program run
+as root is not kept out. Others get in again when the node ends, or when it fails to open
+the device itself.
 
 While disconnected, the mount describes no axes, axis reads and moves return
 `mount not connected`, and star frames carry no axis counts. Before the link's first
