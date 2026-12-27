@@ -1,8 +1,9 @@
 // What the page asks the console about how a mosaic would lie, the size it says, and how many panels it proposes.
 import { describe, expect, it } from "vitest";
 import type { MosaicAnswer } from "./api";
-import { latest, proposal, question, sizeOf } from "./laid";
-import { gridFor, type Grid } from "./mosaic";
+import { latest, lying, proposal, question, sizeOf } from "./laid";
+import { GOING_S, gridFor, type Grid } from "./mosaic";
+import { share } from "./several";
 import { SIGHTS } from "./sky/sights";
 
 /** Arcminutes across and down, as the camera of the console's tests frames them. */
@@ -93,5 +94,36 @@ describe("what the console is asked", () => {
     expect(latest(kept, m42(2, 1))?.grid.step_arcmin).toEqual([25, 25]);
     expect(latest(kept, m42(3, 3))?.grid.step_arcmin).toEqual([20, 20]);
     expect(latest(kept, m42(3, 2))).toBeUndefined();
+  });
+});
+
+describe("the time and the size of a mosaic whose frame turns (101 US10-S1)", () => {
+  const T = 1_797_990_000;
+  const m42: Grid = { around: "M42", columns: 2, rows: 1, less: {}, step: 0 };
+  const laid: Grid = { ...m42, laid: { angle: 40, step: [20, 20], fixed: false } };
+  /** Up for five hours, and nothing else on the list. */
+  const turn = (grid: Grid) => share([{ id: "M42 mosaic", grid, from: T, until: T + 5 * 3600 }], T)[0]!;
+
+  it("gives a panel the time it would get with a typed step, however far the frame turns meanwhile", () => {
+    expect(turn(laid).each).toBe(turn({ ...m42, step: 19 }).each);
+  });
+
+  it("says the size the console gave for that time, not the one it gave last", () => {
+    const { start, seconds } = turn(laid);
+    const asks = question(laid, start!, start! + seconds + GOING_S);
+    const answer = (covers: [number, number]): MosaicAnswer => ({
+      target: "M42",
+      columns: 2,
+      rows: 1,
+      from: T,
+      until: T + 3600,
+      grid: { angle_deg: 40, step_arcmin: [20, 20], fixed: false, turn_deg: 40 },
+      covers_arcmin: covers,
+    });
+    // The question that the panels are counted from is asked again every few minutes, and is then the latest.
+    const kept = { [asks]: answer([78.8, 14.9]), [question(laid, T + 300)]: answer([80, 30]) };
+    expect(lying(kept, laid, null, asks)?.covers).toEqual([78.8, 14.9]);
+    // Until the console has answered for a new time, the last size it gave for a time stands.
+    expect(lying(kept, laid, null, question(laid, start!, start! + 600))?.covers).toEqual([78.8, 14.9]);
   });
 });

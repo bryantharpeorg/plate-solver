@@ -1,8 +1,9 @@
 // The night the page works out, against the console's own rule. The console chooses again after every photograph, and
 // so after every panel: what the page says of a list has to be what the telescope then does with it.
 import { describe, expect, it } from "vitest";
+import type { PlanItem, PlanMosaic, PlanView } from "./api";
 import { GOING_S, LEAST_S, numbers, partOf, type Grid } from "./mosaic";
-import { asking, hoursOf, share, type Turn, type Want } from "./several";
+import { asking, hoursOf, listOf, share, type Turn, type Want } from "./several";
 
 const [MIN, H] = [60, 3600];
 const T = 1_797_990_000;
@@ -562,5 +563,208 @@ describe("a night with mosaics that the console plans around", () => {
     ];
     const [turn] = share([wanted({ id: "M81 mosaic", grid, own: H }, ups)], T);
     expect(turn).toMatchObject({ start: T + 5 * H, fit: 2 });
+  });
+});
+
+// 101 US10: mosaics over more than one night. Here the console's list is made first, and the page has it only as the
+// console says it: of each panel the nights it had, and what it still gets.
+
+const hundredth = (v: number) => Math.round(v * 100) / 100;
+/** The name of a run that began then. */
+const runAt = (t: number) => `${new Date(t * 1000).toISOString().slice(0, 19).replace(/:/g, "-")}Z-run`;
+
+/**
+ * Lists with mosaics over one to three nights, some begun on an earlier night, and the same ones every time. `panels`:
+ * what the console's rule is given for them (101 FR-020), by target.
+ */
+function heldLists(seed: number) {
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = <X>(of: X[]) => of[Math.floor(chance() * of.length)]!;
+  return (k: number) => {
+    let places = 20;
+    const now = T + (chance() < 0.5 ? 0 : Math.round(chance() * 6 * H));
+    // Looked at on a later evening than the list's last night, or in that night.
+    const later = chance() < 0.4;
+    const night = { end: later ? DAWN - 24 * H : DAWN, sunrise: later ? DAWN - 23 * H : DAWN + H };
+    const ups: Record<string, Span[]> = {};
+    const items: PlanItem[] = [];
+    const mosaics: PlanMosaic[] = [];
+    const panels: Record<string, Photo[]> = {};
+    const seen = { begun: false, tonight: false, last: false };
+    const item = (target: string, duration_s: number, more: Partial<PlanItem> = {}): PlanItem => ({
+      target,
+      name: target,
+      keep_subs: true,
+      duration_s,
+      stacked_s: 0,
+      stacked_subs: 0,
+      runs: 0,
+      failures: 0,
+      saved_runs: [],
+      done: false,
+      short: false,
+      expected_s: duration_s,
+      ...more,
+    });
+    for (let i = 0; i < 2 + Math.floor(chance() * 3); i += 1) {
+      const from = T + (chance() < 0.5 ? 0 : Math.round(chance() * 8 * H));
+      const until = chance() < 0.4 ? DAWN : Math.min(DAWN, from + Math.round((0.2 + chance() * 9) * H));
+      const [columns, rows] = [1 + Math.floor(chance() * 3), 1 + Math.floor(chance() * 3)];
+      const kind = pick(["single", "pending", "fixed", "fixed", "fixed", "typed"] as const);
+      const id = `${k}x${i}`;
+      if (kind === "single" || columns * rows < 2 || columns * rows > places - 3) {
+        const own = pick([30 * MIN, H, 2.5 * H]);
+        ups[id] = [[from, until]];
+        items.push(item(id, own));
+        panels[id] = [{ of: 0, share: own, got: 0, spans: ups[id] }];
+        continue;
+      }
+      places -= columns * rows;
+      const name = `${id} mosaic`;
+      ups[name] = [[from, until]];
+      // A typed step is counted in nights only when there is more than one.
+      const nights = kind === "typed" ? pick([2, 3]) : pick([1, 2, 3]);
+      const each = pick([10, 15, 20, 30, 40, 60]) * MIN;
+      const at = mosaics.length;
+      const opens = now + Math.round((chance() - 0.5) * 6 * H);
+      const window: [number, number] = [opens, opens + Math.round((0.5 + chance() * 7) * H)];
+      const spans: Span[] =
+        kind === "fixed" ? [[Math.max(from, window[0]), Math.min(until, window[1])]] : [[from, until]];
+      const less: Grid["less"] = {};
+      for (const n of numbers({ columns, rows }).slice(1)) if (chance() < 0.1) less[n] = pick(["half", "stars", "out"]);
+      const places_: (number | null)[] = [];
+      panels[name] = [];
+      const order = numbers({ columns, rows });
+      if (kind === "typed") order.sort((a, b) => ((b - 1) % columns) - ((a - 1) % columns) || b - a);
+      for (const n of numbers({ columns, rows })) places_[n - 1] = null;
+      for (const n of order) {
+        if (less[n] === "out") continue;
+        const d = partOf(less[n], each);
+        // Nothing of a mosaic that is not fixed yet has been photographed.
+        const before = kind === "pending" ? 0 : Math.min(nights, pick([0, 0, 0.25, 0.5, 1, 1.5, 1.75, 2, 2.5, 3]));
+        const tonight = d * Math.min(1, nights - before);
+        const lit = !later && kind !== "pending" && tonight > 0 && chance() < 0.3;
+        const s = lit ? Math.round(chance() * tonight) : 0;
+        const done = tonight - s < Math.min(LEAST_S, tonight / 2);
+        const had = tonight === 0 || (s > 0 && done) ? Math.min(nights, before + 1) : before + s / d;
+        const stacked_s = Math.round(before * d) + s;
+        const saved_runs = [
+          ...(before > 0 ? [runAt(now - 30 * H)] : []),
+          // Tonight's runs began in the evening.
+          ...(s > 0 ? [runAt(T - 30 * MIN)] : []),
+        ];
+        places_[n - 1] = items.length;
+        items.push(
+          item(`${name} ${n}`, d, {
+            panel: { mosaic: at, number: n },
+            stacked_s,
+            stacked_subs: Math.ceil(stacked_s / 30),
+            saved_runs,
+            done: had >= nights,
+            ...(stacked_s > 0 && { nights_had: hundredth(had), left_s: s > 0 && done ? 0 : tonight - s }),
+          }),
+        );
+        if (tonight === 0) continue;
+        if (before > 0) seen.begun = true;
+        if (s > 0) seen.tonight = true;
+        if (nights - before < 1) seen.last = true;
+        panels[name].push({
+          of: 0,
+          share: tonight,
+          got: s > 0 && done ? tonight : s,
+          spans,
+          ...(kind !== "typed" && { panel: { mosaic: at, fixed: kind === "fixed", nights: before } }),
+        });
+      }
+      const step: [number, number] = [20, 20];
+      const grid = { angle_deg: 40, step_arcmin: step, fixed: kind === "fixed" };
+      const marked = (which: string) => numbers({ columns, rows }).filter((n) => less[n] === which);
+      mosaics.push({
+        name: id,
+        columns,
+        rows,
+        ...(kind === "typed" && { step_arcmin: 19 }),
+        ...(kind !== "typed" && { grid }),
+        ...(kind === "fixed" && { window }),
+        covers_arcmin: [columns * 20, rows * 20],
+        panels: places_,
+        request: {
+          target: id,
+          keep_subs: true,
+          duration_s: each,
+          mosaic: {
+            columns,
+            rows,
+            ...(kind === "typed" && { step_arcmin: 19 }),
+            ...(kind === "fixed" && { grid: { angle_deg: 40, step_arcmin: step } }),
+            ...(nights > 1 && { nights }),
+            half: marked("half"),
+            stars_only: marked("stars"),
+            leave_out: marked("out"),
+          },
+        },
+      });
+    }
+    const plan: PlanView = {
+      state: "ended",
+      by: "page",
+      items,
+      mosaics,
+      current: null,
+      rest: { alt_deg: 0, az_deg: 0 },
+      rest_at_end: true,
+      next: null,
+      night,
+      expected: [],
+      disk: { need_bytes: null, free_bytes: null },
+      alerts: [],
+      message: "",
+      ended: { reason: later ? "night_end" : "stopped", at: later ? night.end : now - MIN, message: "", rested: true },
+    };
+    return { now, plan, ups, panels, later, seen };
+  };
+}
+
+/** What the console's rule makes of those panels, put on its list in the page's order. */
+function played101(turns: Turn[], panels: Record<string, Photo[]>, now: number) {
+  let mosaics = 0;
+  const list = turns.flatMap(({ id }, of) => {
+    const mine = panels[id]!;
+    // The order goes by each mosaic's place on the list.
+    const at = mine[0]?.panel != null ? mosaics++ : 0;
+    return mine.map((p): Photo => ({ ...p, of, ...(p.panel != null && { panel: { ...p.panel, mosaic: at } }) }));
+  });
+  const { runs, items } = forecast(list, now);
+  return turns.map(({ id, grid }, of) => {
+    const mine = runs.filter((r) => r.of === of);
+    return {
+      id,
+      start: mine[0]?.start ?? null,
+      end: mine.at(-1)?.end ?? null,
+      broken: mine.some((r) => r.broken),
+      ...(grid != null && { fit: items.filter((i) => i.of === of && over(i)).length }),
+    };
+  });
+}
+
+describe("a night with mosaics of more than one night (101 US10-S5)", () => {
+  it("is what the console's rule makes of what it says each panel still gets", () => {
+    const list = heldLists(23);
+    const seen = { begun: 0, tonight: 0, last: 0, later: 0, broken: 0, part: 0 };
+    for (let k = 0; k < 400; k += 1) {
+      const { now, plan, ups, panels, later, seen: has } = list(k);
+      const wants = listOf(plan, now).map((w) => wanted(w, ups[w.id]!));
+      const turns = share(wants, now);
+      const said_ = inMinutes(told(turns));
+      expect(said_, JSON.stringify({ now, plan, ups })).toEqual(inMinutes(played101(turns, panels, now)));
+      seen.begun += Number(has.begun);
+      seen.tonight += Number(has.tonight);
+      seen.last += Number(has.last);
+      seen.later += Number(later);
+      seen.broken += Number(said_.some((t) => t.broken));
+      seen.part += Number(said_.some((t) => "fit" in t && t.fit! > 0 && t.fit! < panels[t.id]!.length));
+    }
+    // The lists are no use unless these things happen in them.
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(20);
   });
 });
