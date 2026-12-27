@@ -1,7 +1,7 @@
 // A mosaic of one target: its panels on the star chart, each with the time it gets. A tap on one gives it less, or
 // leaves it out. From here it goes on tonight's list, like any other target.
 import { useEffect, type ReactNode } from "react";
-import { leftOver, listed, relist } from "../actions";
+import { leftOver, listed, mine, relist } from "../actions";
 import { askLaid, soughtLaid, type Night } from "../console";
 import { camera, type View } from "../guide";
 import type { Slots } from "../look/Frame";
@@ -121,8 +121,9 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
   const change = (mosaic: Wanted) => (on ? relist(list.map((w) => (w.id === id ? mosaic : w))) : setUi({ mosaic }));
   const view = mosaicView(sight, turn, { on, first: list.length === 0, low: sunk([want], from).length > 0 });
   const hours = stretch(at.night, n.now);
-  // What a list that has ended says of a grid that was never fixed was laid for another time than tonight's.
-  const lies = lying(n.laid, grid, n.plan?.state === "ended" ? null : n.plan)!;
+  // What a list that has ended says of a grid that was never fixed was laid for another time than tonight's. What the
+  // console's list says was laid for that list, and not for one that has been changed here since.
+  const lies = lying(n.laid, grid, n.plan?.state === "ended" || mine(n) ? null : n.plan)!;
   // For the time the panels take, and past what comes between them where the night is broken up.
   const asks =
     !grid.step && !grid.laid?.fixed

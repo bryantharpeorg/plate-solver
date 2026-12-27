@@ -1340,6 +1340,20 @@ describe("how the console says a mosaic would lie", () => {
     await waitFor(() => expect(screen.getByText("Mosaic of 9 panels, at least 116′ × 56′ clean")).toBeTruthy());
   });
 
+  it("says the size for the new time once the time of one on the list is changed", async () => {
+    history.replaceState(null, "", "/#mosaic/M42");
+    const mosaic = { columns: 3, rows: 3 };
+    const plan = planOf([{ target: "M42", keep_subs: true, duration_s: 1200, mosaic }] as PlanRequestItem[], T);
+    const route = () => laid(question(), 45, [22, 14]);
+    const { kept } = await begin(evening(), plan, { "/api/imaging/plan/mosaic": route });
+    // As the console's own list says it, for as long as nobody has changed that.
+    await waitFor(() => expect(screen.getByText("Mosaic of 9 panels, at least 57′ × 57′ clean")).toBeTruthy());
+    await tap("Less time for each");
+    await waitFor(() => expect(screen.getByText("Mosaic of 9 panels, at least 66′ × 42′ clean")).toBeTruthy());
+    // The console has not been told of it yet.
+    expect(kept.asked).toEqual([]);
+  });
+
   it("calls a panel by its number in the grid, on the list and on its saved picture alike", async () => {
     const mosaic = { columns: 3, rows: 3, step_arcmin: 19, leave_out: [1] };
     const plan = planOf([{ target: "M42", keep_subs: true, duration_s: 1200, mosaic }] as PlanRequestItem[], T - 3000);
