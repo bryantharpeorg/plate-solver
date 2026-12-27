@@ -1,5 +1,6 @@
 use clap::Parser;
 use scope_node::{
+    accessories::Accessories,
     clock::SystemClock,
     config::{Adapter, Config, ImagingAdapter, ImagingConfig},
     health::LinuxHost,
@@ -214,6 +215,8 @@ async fn serve(
         }
         None => service,
     };
+    // What is plugged in is found by its USB name; the config names none of it.
+    let service = service.with_accessories(Accessories::of_this_computer());
     let (stop_serving, stopped) = tokio::sync::oneshot::channel::<()>();
     let mut server = tokio::spawn(
         tonic::transport::Server::builder()

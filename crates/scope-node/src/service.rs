@@ -1,5 +1,6 @@
 //! One capture task shared by all authenticated scope-link clients.
 use crate::{
+    accessories::Accessories,
     camera::check_range,
     capture::CaptureLoop,
     clock::NodeClock,
@@ -18,6 +19,8 @@ use crate::{
 use scope_link::{
     proto::{
         self,
+        scope_node_accessories_server::ScopeNodeAccessoriesServer,
+        scope_node_dew_server::ScopeNodeDewServer,
         scope_node_health_server::ScopeNodeHealthServer,
         scope_node_imaging_server::ScopeNodeImagingServer,
         scope_node_mount_server::{ScopeNodeMount, ScopeNodeMountServer},
@@ -106,6 +109,7 @@ struct Runtime {
     token: TokenInterceptor,
     watchdog: Option<Watchdog>,
     imaging: OnceLock<Arc<ImagingHost>>,
+    accessories: OnceLock<Accessories>,
     health: HealthService,
 }
 impl Drop for Runtime {
@@ -192,6 +196,7 @@ impl NodeService {
                 token: TokenInterceptor::new(token),
                 watchdog,
                 imaging: OnceLock::new(),
+                accessories: OnceLock::new(),
                 health: HealthService::default(),
             }),
         })
@@ -216,6 +221,18 @@ impl NodeService {
     }
     pub(crate) fn imaging_host(&self) -> Option<&Arc<ImagingHost>> {
         self.runtime.imaging.get()
+    }
+    /// Attach what is plugged in besides the cameras and the mount (099). Panics
+    /// with `the accessories are already attached` when called twice.
+    pub fn with_accessories(self, accessories: Accessories) -> Self {
+        self.runtime
+            .accessories
+            .set(accessories)
+            .unwrap_or_else(|_| panic!("the accessories are already attached"));
+        self
+    }
+    pub(crate) fn accessories(&self) -> Option<&Accessories> {
+        self.runtime.accessories.get()
     }
     /// Where the node keeps its own copy of each frame asked for with `save`
     /// (030 US7). Without an imaging camera it does nothing; the first call
@@ -248,6 +265,14 @@ impl NodeService {
             ))
             .add_service(ScopeNodeHealthServer::with_interceptor(
                 self.runtime.health.clone(),
+                self.runtime.token.clone(),
+            ))
+            .add_service(ScopeNodeAccessoriesServer::with_interceptor(
+                self.clone(),
+                self.runtime.token.clone(),
+            ))
+            .add_service(ScopeNodeDewServer::with_interceptor(
+                self.clone(),
                 self.runtime.token.clone(),
             ))
     }

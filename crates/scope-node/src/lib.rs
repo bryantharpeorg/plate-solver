@@ -1,6 +1,7 @@
 //! Camera port, adapters and cedar star detection for the scope node.
 #![forbid(unsafe_code)]
 
+pub mod accessories;
 pub mod camera;
 pub mod capture;
 pub mod clock;

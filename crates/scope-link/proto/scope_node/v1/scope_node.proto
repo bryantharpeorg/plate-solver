@@ -297,3 +297,71 @@ message IndiHealth {
   // Devices named in the config, across those servers.
   uint32 named = 3;
 }
+
+// What is plugged into the node's computer besides its cameras and the mount (099).
+// Every call requires the session's bearer token. A node built before 099 answers UNIMPLEMENTED.
+service ScopeNodeAccessories {
+  // Starts nothing.
+  rpc ListAccessories(ListAccessoriesRequest) returns (ListAccessoriesReply);
+  // Starts one that is unused, not answering or without its driver; any other is left as it is.
+  rpc UseAccessory(UseAccessoryRequest) returns (Accessory);
+}
+message ListAccessoriesRequest {}
+message ListAccessoriesReply { repeated Accessory accessories = 1; }
+message UseAccessoryRequest { string id = 1; }
+message Accessory {
+  // The node's own name for it; nothing is to be read into it.
+  string id = 1;
+  // "dew_heaters".
+  string kind = 2;
+  string model = 3;
+  AccessoryState state = 4;
+  // Why it is not answering; else empty.
+  string problem = 5;
+}
+enum AccessoryState {
+  ACCESSORY_STATE_UNSPECIFIED = 0;
+  ACCESSORY_STATE_UNUSED = 1;
+  ACCESSORY_STATE_STARTING = 2;
+  ACCESSORY_STATE_READY = 3;
+  ACCESSORY_STATE_NOT_ANSWERING = 4;
+  ACCESSORY_STATE_NO_DRIVER = 5;
+}
+
+// Accessories of the kind "dew_heaters" (099). Every call requires the session's bearer token.
+service ScopeNodeDew {
+  rpc GetDew(GetDewRequest) returns (DewReply);
+  // Answers the reading after the change, once the box itself shows it.
+  rpc SetDew(SetDewRequest) returns (DewReply);
+}
+message GetDewRequest { string id = 1; }
+message DewReply {
+  // Whether the box runs its heaters by itself, from its air sensor.
+  bool automatic = 1;
+  // All three, or none without an air sensor.
+  optional double air_c = 2;
+  // Percent.
+  optional double humidity = 3;
+  optional double dew_point_c = 4;
+  // In the order of the sockets.
+  repeated DewHeater heaters = 5;
+}
+message DewHeater {
+  string socket = 1;
+  double percent = 2;
+  double amps = 3;
+}
+message SetDewRequest {
+  string id = 1;
+  oneof change {
+    DewAutomatic automatic = 2;
+    DewLevels levels = 3;
+  }
+}
+message DewAutomatic {}
+// A socket left out keeps its level.
+message DewLevels { repeated DewLevel levels = 1; }
+message DewLevel {
+  string socket = 1;
+  double percent = 2;
+}
