@@ -601,6 +601,72 @@ The stand-in's 0 or 1 ms is the timer's step: in real time tokio's timer rounds 
 stand-in's wait up to the millisecond, so the sample does not copy the 0 ms a paused
 clock measures.
 
+## Accessories
+
+An accessory is what is plugged into the node's computer besides its cameras and the
+mount; the first kind is a box that runs dew heaters. Plugging it in is all there is to
+do, and the config has no line for it. The node knows it by its USB name, which is the
+name of its link in `/dev/serial/by-id`, and compares how that name begins with its own
+table of models:
+
+| The name begins with | Kind | Model |
+|---|---|---|
+| `usb-Pegasus_Astro_PPBMicro` | `dew_heaters` | Pegasus Pocket Powerbox Micro |
+
+The node does not run the Powerbox's driver yet: one that is used says that its driver is
+missing.
+
+Two services of the scope link carry accessories (099), both behind the node's token.
+`ScopeNodeAccessories` is the same for every kind:
+
+- `ListAccessories` answers what is plugged in, each with its `id`, kind, model and
+  state: unused, starting, ready, not answering (with the problem in words) or without
+  its driver. Listing opens and starts nothing. The `id` is the node's own; nothing is to
+  be read into it.
+- `UseAccessory` starts the one with that `id`. One that is starting or ready is left as it
+  is; one that does not answer, or had no driver, is let go and started anew.
+
+`ScopeNodeDew` is for the kind `dew_heaters`: `GetDew` reads whether the box is on
+automatic, the air at its sensor, and each socket's level and current; `SetDew` sets it to
+automatic or gives levels to the sockets it names, and answers the reading once the box
+itself shows the change.
+
+The node decides nothing here. It starts an accessory only when told to, tries nothing
+again by itself and keeps no file. When one is due is the console's business. Every call
+first looks at what is plugged in. A name that is gone, or that leads to another device
+than when it was started because the box was out for a moment, ends what ran it, and the
+box is unused when it is listed again.
+
+| Refusal | When |
+|---|---|
+| `NOT_FOUND` | nothing with that `id` is plugged in |
+| `FAILED_PRECONDITION` | the accessory is not in use, has no driver here, or is no dew heater |
+| `UNAVAILABLE` | the box is still being started, or does not answer; the message says which |
+| `INVALID_ARGUMENT` | `SetDew` names no change, no socket, one the box does not have or one twice, or a level outside 0 to 100 % |
+| `INTERNAL` | the box did not take the setting |
+| `UNIMPLEMENTED` | the node was built before 099 |
+
+### Adding an accessory
+
+A model of a kind the node knows is one more line in its table, `models` in
+`src/accessories/mod.rs`: how its serial name begins (plug it in and list
+`/dev/serial/by-id`), its kind, its model's name, and `run`, which starts the one with that
+name. `run` returns at once and gives an `Accessory`:
+
+- `state` says how it is now, from what the task or program behind it last found;
+- `dew` gives its `Dew`, the readings and settings of `src/accessories/dew.rs`, when it is a
+  box of dew heaters;
+- dropping it ends whatever ran it, also in the middle of a setting.
+
+A new kind brings its own word, a file beside `dew.rs` with what it reads and does, a
+method like `dew` on `Accessory`, and a service of its own in the scope link's proto. The
+list and the order stay as they are, and a console that does not know the kind leaves it
+out. A device without a serial port needs a second source of names: `Accessories::new` takes
+any function that gives names, each with a number that is new at every plug-in.
+
+`src/accessories/synthetic.rs` is the simulated box, which can fail in each way a real one
+does, and `tests/accessories.rs` has a node with a second model in its table.
+
 ## The health service
 
 The node answers the scope link's `ScopeNodeHealth` service (071) with its node

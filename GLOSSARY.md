@@ -391,6 +391,14 @@ _Avoid_: health (alone), dashboard
 What the scope node reads of the computer it runs on, through the scope link's health service: its uptime, the firmware's throttled bits now and at boot, the temperature, the free space of its data folder, whether its clock is synchronised, its INDI servers and its UPS board.
 _Avoid_: telemetry, the Pi's status
 
+**Accessory**:
+A device plugged into the scope node's computer besides its cameras and the mount, such as the dew heaters. The scope node knows it by its USB name, lists it with its kind and model, and runs it only when the console says so. A night never waits for one.
+_Avoid_: peripheral, add-on, gadget, plugin
+
+**Dew heaters**:
+The kind of accessory that keeps optics clear of dew: a box with an air sensor and sockets, each with a heater that keeps one surface just above the dew point. On **automatic** the box sets both heaters from its own sensor; **by hand** each keeps the level it was given.
+_Avoid_: dew controller, dew straps (those are the heaters alone), heating
+
 ### Solving
 
 **Centroid**:
