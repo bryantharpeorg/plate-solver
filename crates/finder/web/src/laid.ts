@@ -57,10 +57,11 @@ const long = (path: string) => {
 };
 
 /**
- * What stands for a question that is not answered yet: the answer for the time nearest to its own. Beside it the page
- * asks about two nights of half the time, and the latest answer may be that one.
+ * What stands for a question: its own answer and, until that is there for a question about some time, the answer for
+ * the time nearest to it. Beside it the page asks about two nights of half the time, so the latest may be that one.
  */
-function nearest(answers: Record<string, MosaicAnswer>, grid: Grid, asks: string) {
+function standsFor(answers: Record<string, MosaicAnswer>, grid: Grid, asks: string) {
+  if (answers[asks] != null || !asks.includes("&until=")) return answers[asks];
   const timed = Object.entries(answers).filter(([path, a]) => path.includes("&until=") && sameGrid(a, grid));
   const off = ([path]: [string, MosaicAnswer]) => Math.abs(long(path) - long(asks));
   // Of two that are as near, the later one.
@@ -97,8 +98,7 @@ export function lying(
     (m) => m.name === grid.around && m.columns === grid.columns && m.rows === grid.rows,
   )?.grid;
   if (listed != null) return sized(listed.angle_deg, listed.step_arcmin);
-  const stands = asks?.includes("&until=") ? (answers[asks] ?? nearest(answers, grid, asks)) : undefined;
-  const answered = stands ?? (asks != null ? answers[asks] : undefined) ?? latest(answers, grid);
+  const answered = (asks != null ? standsFor(answers, grid, asks) : undefined) ?? latest(answers, grid);
   if (answered != null)
     return { angle: answered.grid.angle_deg, cell: answered.grid.step_arcmin, covers: answered.covers_arcmin };
   if (grid.laid != null) return { angle: grid.laid.angle, cell: grid.laid.step };

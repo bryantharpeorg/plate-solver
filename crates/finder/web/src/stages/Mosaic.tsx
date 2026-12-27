@@ -191,7 +191,8 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
   return {
     scene: `mosaic ${id}`,
     turn: "you",
-    sheet: "rows",
+    // The nights take a row or two under the sides and the time.
+    sheet: "more",
     view,
     onMain: () => {
       if (turn.start == null && !on && !waits) return visit("choose");
