@@ -107,7 +107,7 @@ impl Relation { pub fn store_turn(&mut self, turn_deg: f64, at: f64); pub fn tur
   54°), turned by what the fitted base adds. The base's part comes from `Model::inverse` for the place and
   `Model::predict` for the axes it answers, their roll less the finder camera's own (`crates/finder/src/model.rs:381`,
   `crates/finder/src/model.rs:394`); it is 0 where `inverse` answers none.
-- `SolveTask::run` stores the turn where it stores the scale (`crates/finder/src/imaging/solving.rs:838`): the solve's
+- `SolveTask::run` stores the turn where it stores the scale (`crates/finder/src/imaging/solving.rs:886`): the solve's
   `up_east_of_north_deg` less `up_deg` at its own `ra_deg` and `dec_deg`, at the frame's start plus half the exposure.
   The runs of an imaging plan centre through it. A stack solves its photos on its own
   (`crates/finder/src/imaging/stack/service.rs:1309`): one function of the imaging part stores the turn for both.
@@ -131,7 +131,7 @@ impl Script { pub fn set_frame(&self, arcmin: [f64; 2]); pub fn set_frame_up(&se
 With L and S the frame's longer and shorter side less twice the tolerance and δ the turn, at most 45°: if S > L · sin
 2δ, the cell is (L cos δ − S sin δ) / cos 2δ by (S cos δ − L sin δ) / cos 2δ, else S / (2 sin δ) by S / (2 cos δ), the
 first of the two along the longer side. The tolerance is `CENTRE_SHARE` and `CENTRE_FLOOR_ARCSEC` of the run, as today
-(`crates/finder/src/imaging/plan/mosaic.rs:10`).
+(`crates/finder/src/imaging/plan/grid.rs:68`).
 
 A panel in column c of `columns` and row r of `rows`, both from 0, with the angle θ: u = ((columns − 1)/2 − c) · across,
 v = ((rows − 1)/2 − r) · down, east = u cos θ + v sin θ, north = v cos θ − u sin θ. With θ = 0 that is today's grid.
@@ -160,7 +160,7 @@ and p |sin φ| + q |cos φ| ≤ H. φ is the frame's up at the panel's place les
 direction is the bearing from the panel's place to the place 0.01′ further along the grid's up on the plane of FR-005:
 plain geometry of the offsets, and no more than 0.05° from θ for M42, but some degrees for a wide mosaic far north.
 
-`rule::spans` (`crates/finder/src/imaging/plan/rule.rs:30`) finds the times: give it 1 where the panel is high enough
+`rule::spans` (`crates/finder/src/imaging/plan/rule.rs:35`) finds the times: give it 1 where the panel is high enough
 and all cells fit, else 0, and the level 0.5. Up to the end of the night the list is in, nothing else counts; for
 `window` the later nights of `nights` count too. The rule does not change here: `next` and `expected` go by `spans`.
 
@@ -187,17 +187,16 @@ pub fn makes_room(items: &[Item], panels: &[Option<Panel>], item: usize, now: f6
 
 - `next_among` compares, for a panel, the earliest end of all runnable panels of its mosaic in place of its own. Whether
   there is time to run goes by its own end.
-- Equal ends go in the order of the items given (`crates/finder/src/imaging/plan/rule.rs:230`). The plan gives a
+- Equal ends go in the order of the items given (`crates/finder/src/imaging/plan/rule.rs:354`). The plan gives a
   mosaic's panels by number, in the places the mosaic has in the list, and takes the answer's `item` back to its place.
-  From US7 on `next_among` puts the panels of a mosaic in the order of FR-020 itself, for in the forecast that order
-  changes from run to run.
+  From US7 on `next_among` puts the panels of a mosaic in the order of FR-020 itself.
 - While `retries` holds, only panels of the same mosaic hold a failed panel back. Landed tests build `Item` with all its
   fields, so this stands beside `Item` and not in it.
 - `makes_room` gives the next begin of an `hours` panel's span at which the order has another item than the one under
   way, with what that one has stacked by then. Only spans of panels of another mosaic count, and an answer that is a
   panel of the run's own mosaic counts as the run itself. The one under way needs no 240 s and 300 s any more to be the
   answer, only to be high enough; and when it is done by then, nobody asks.
-- `expected_among` and `Plan::expected` (`crates/finder/src/imaging/plan.rs:1433`, for the run under way) end a run
+- `expected_among` and `Plan::expected` (`crates/finder/src/imaging/plan.rs:2423`, for the run under way) end a run
   there. Such a run has `until` `set`; one that ends before its `stacking_from` adds nothing, not less than nothing, and
   is given all the same. A panel's run in the forecast sets its mosaic's `retries` again.
 - The tick does the same with the run under way: a begin of hours is asked about when it comes, once (trap 26).
@@ -322,7 +321,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
   zero". No test reads it; it gets the exception of US8-S6.
 - `crates/finder/tests/mcp/imaging_plan_mosaic.rs:159` reads two phrases in the description of `set_imaging_plan`, and
   line 293 the beginnings of the glossary's entries **Mosaic** and **Panel**. They stay.
-- `crates/finder/tests/console/imaging_plan_mosaic.rs:341` gives a typed step and reads `step_arcmin` 19 and
+- `crates/finder/tests/console/imaging_plan_mosaic.rs:354` gives a typed step and reads `step_arcmin` 19 and
   `covers_arcmin` [57, 19] as whole numbers. JSON's 57.0 is not 57: write whole numbers without a decimal part (FR-008).
 - `crates/finder/tests/console/imaging_plan_mosaic.rs:189` expects `unknown key angle`. The new key is `grid`.
 - `crates/finder/tests/console/imaging_plan_stops.rs` and `crates/finder/tests/motion/imaging_plan_stop_first.rs` have
@@ -352,7 +351,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
    target's hours too, and its panels would stay small on every night.
 7. **A stop the plan asked for is not the observer's act.** `read_run(true)` is how the plan says that it asked. A run
    stopped for FR-012 has no stack and must not count as failed (`complete_run`,
-   `crates/finder/src/imaging/plan.rs:824`), and while the plan is paused it must not wait in `after_ending` for the
+   `crates/finder/src/imaging/plan.rs:1574`), and while the plan is paused it must not wait in `after_ending` for the
    next mark (US3-S10). `complete_run` leaves the count of failures alone at every stop that was asked for: one that
    saved a stack ends it (FR-017).
 8. **`rule::done` and the 540 s.** `next` starts no run with less than 240 s and 300 s before the end of its span. A
@@ -371,32 +370,34 @@ The plan document came first. Where the two differ, `spec.md` holds:
 13. **An angle has no end at 360.** Unwrap from one minute to the next by the nearer way before taking least and
     greatest, and compare two grids by the nearer way too. Near overhead the frame can turn by nearly half a turn within
     a minute.
-14. **What `too_low` has closed is a span's end** (`crates/finder/src/imaging/plan.rs:833`). Working the times out anew
+14. **What `too_low` has closed is a span's end** (`crates/finder/src/imaging/plan.rs:1600`). Working the times out anew
     would open it again, and such a run counts neither as failed nor toward the pause: the panel would be begun again
     and again. Keep from when it is closed beside the item, until the night is over (US4-S9).
 15. **A pending mosaic in the file.** `restore_mosaic` reads the request with the free `validate`, which refuses one
-    with neither step nor grid (`crates/finder/src/imaging/plan/store.rs:332`). Read it with the kept grid.
+    with neither step nor grid (`crates/finder/src/imaging/plan/store.rs:426`). Read it with the kept grid.
 16. **`drawField`'s `angle` turns the camera's outline, not the stars** (`crates/finder/web/src/sky/fields.ts:84`). Turn
     the canvas in `Field` of `crates/finder/web/src/parts/Chart.tsx`, clockwise by the grid's angle, before the field is
     drawn, and keep the panels upright.
-17. **The page has three orders for a mosaic's panels.** A fixed one takes them by `nights_had`, what this night brought
-    included, then by number. A laid one that is not fixed goes by number. One with a typed step goes west first, as the
-    console takes it. `crates/finder/web/src/rule.test.ts` plays all three.
+17. **The page has three orders for a mosaic's panels.** A fixed one takes them by the nights each had before this
+    one, then by number, so that a panel that was begun is finished first in the same night (FR-020). `nights_had` has
+    this night's part in it: take off what `left_s` or `left_subs` lacks of a night's time or photos. A laid one that is
+    not fixed goes by number. One with a typed step goes west first, as the console takes it.
+    `crates/finder/web/src/rule.test.ts` plays all three.
 18. **`finished.ts` remembers finished panels by the mosaic's step** (`crates/finder/web/src/finished.ts:16`). That is
     for lists with a typed step alone. For a grid the console keeps count, so the phone remembers nothing.
 19. **Panels a finger finds.** `gridOn` makes a panel at least 56 pixels by its step. With two steps the smaller one
     counts, as far as the window has room.
 20. **The script's targets set 50,000 s after T** unless a test gives them spans of its own
-    (`crates/finder/src/imaging/plan/script.rs:407`). The rig by day and night needs targets that never set, and a night
+    (`crates/finder/src/imaging/plan/script.rs:489`). The rig by day and night needs targets that never set, and a night
     for every time it is asked at.
 21. **A question for every tap.** Tapping through lengths must not ask the route each time: wait until the taps have
     stopped for a quarter of a second, and show the last answer's size only for the grid it was given for.
 22. **`rule::done` is asked two things.** Whether a panel has had its night (`next`, `expected`, the alert) and whether
-    it has had all of them (`done` in the view, `check_carry_on` in `crates/finder/src/imaging/plan.rs:1122`). A share
+    it has had all of them (`done` in the view, `check_carry_on` in `crates/finder/src/imaging/plan.rs:2037`). A share
     of nothing is done, though `rule::done` says no to it: 0 is not less than 0. Never give `next` an item without a
     share.
 23. **`begin` forgets the night before.** It puts the fresh state in place of the old one
-    (`crates/finder/src/imaging/plan.rs:1191`). Count the last night before that. The end of the same night is worked
+    (`crates/finder/src/imaging/plan.rs:2121`). Count the last night before that. The end of the same night is worked
     out anew each time and may differ by a second: more than 12 hours later is another night.
 24. **The list itself is not sorted.** The page and the plan's file find a panel by its place in it. Only what
     `next_among` and `expected_among` are given has the order of FR-015, and the mosaics' own numbers say which of two
@@ -408,7 +409,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
     before anything else: it then goes on to its own end. Any other answer than the target under way ends the run,
     whether it is a panel or not (US5-S7).
 27. **A start only to measure is no try.** It counts neither as failed nor for the pause, and while the plan is paused
-    it is not begun: `paused_tick` (`crates/finder/src/imaging/plan.rs:1837`) counts every mark at which nothing could
+    it is not begun: `paused_tick` (`crates/finder/src/imaging/plan.rs:3020`) counts every mark at which nothing could
     be stacked as one try less. After one that ended without an angle the list waits a quarter of an hour, or until the
     hours by the angle last known, whichever comes first (US4-S4).
 28. **A target in parts is one target on the page.** `spanOf` and `expected` (`crates/finder/web/src/several.ts:385`)
@@ -1004,7 +1005,7 @@ stories:
     - path: crates/finder/tests/motion/imaging_plan_nights.rs
       status: new
       disposition: add
-      assertion: after the first of two nights both panels have 1800 s, nights_had 1, left_s 0 and done false, the plan ended done at T + 4080 s with no alert, and window is the next night's
+      assertion: after the first of two nights both panels have 1800 s, nights_had 1, left_s 0 and done false, the plan ended done at T + 4080 s with no alert but plan_ended, and window is the next night's
       decision: spec.md:US7-S1
     - path: crates/finder/tests/motion/imaging_plan_nights.rs
       status: new

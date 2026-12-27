@@ -14,7 +14,8 @@ use serde_json::{json, Value};
 use super::{
     grid::Grid,
     mosaic::{Given, Mosaic, Panel},
-    Alert, Ended, Item, NextView, NightView, PlanItem, PlanSteps, RestOutcome, Share, State,
+    Alert, Ended, Item, NextView, NightView, Nights, PlanItem, PlanSteps, RestOutcome, Share,
+    State,
 };
 
 const FORMAT: &str = "imaging-plan/1";
@@ -92,6 +93,14 @@ struct SavedItem {
     /// From when on a run that ended `too_low` has closed it for the night.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     closed: Option<f64>,
+    /// A panel's nights and its light before this one, and the night the rest
+    /// belongs to (101 FR-021).
+    #[serde(default, skip_serializing_if = "is_first")]
+    nights: Nights,
+}
+
+fn is_first(nights: &Nights) -> bool {
+    *nights == Nights::default()
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -144,6 +153,7 @@ impl SavedItem {
                 number: panel.number,
             }),
             closed: item.closed,
+            nights: item.nights,
         }
     }
 
@@ -181,6 +191,7 @@ impl SavedItem {
         item.saved_runs = self.saved_runs;
         item.cut_runs = self.cut_runs;
         item.closed = self.closed;
+        item.nights = self.nights;
         Ok(item)
     }
 }
@@ -340,6 +351,15 @@ impl Record {
             end: night.end,
             sunrise: night.sunrise,
         });
+        // An older file names no night for a panel's light: it is of the list's.
+        let night = state.night.map(|night| night.end);
+        for item in state
+            .items
+            .iter_mut()
+            .filter(|item| item.request.panel.is_some())
+        {
+            item.nights.end = item.nights.end.or(night);
+        }
         state.turn = self.turn;
         state.relaid = self.grids.iter().map(|saved| saved.relaid).collect();
         state.failed_in_row = self.grids.iter().map(|saved| saved.failed_in_row).collect();
