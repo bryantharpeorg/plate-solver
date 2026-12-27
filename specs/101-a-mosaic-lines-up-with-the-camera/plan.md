@@ -252,7 +252,7 @@ export const sizeOf: (arcmin: [number, number]) => string;                      
 ```
 
 `Night` gets `laid`, the answers by their question. The mosaic's page asks from one small component, as `Telling` tells
-the console the list (`crates/finder/web/src/stages/Night.tsx:211`). The page's functions stay pure: they read `Night`.
+the console the list (`crates/finder/web/src/stages/Night.tsx:223`). The page's functions stay pure: they read `Night`.
 
 ## What was read, tried and not run
 
@@ -315,7 +315,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
   "the one that sets soonest" in the README and the glossary, and the README's "A target whose run failed waits until
   every other target that can run has had a turn". They stay, each with a sentence after it on what a mosaic's panel
   does.
-- `crates/finder/web/src/several.test.ts:202` reads "Whichever sets first goes first." It stays: a panel sets when its
+- `crates/finder/web/src/several.test.ts:205` reads "Whichever sets first goes first." It stays: a panel sets when its
   hours end.
 - The description of `start_imaging_plan` (`crates/finder/src/mcp/tools.rs:1813`) says "A start begins every target from
   zero". No test reads it; it gets the exception of US8-S6.
@@ -412,7 +412,7 @@ The plan document came first. Where the two differ, `spec.md` holds:
     it is not begun: `paused_tick` (`crates/finder/src/imaging/plan.rs:3020`) counts every mark at which nothing could
     be stacked as one try less. After one that ended without an angle the list waits a quarter of an hour, or until the
     hours by the angle last known, whichever comes first (US4-S4).
-28. **A target in parts is one target on the page.** `spanOf` and `expected` (`crates/finder/web/src/several.ts:385`)
+28. **A target in parts is one target on the page.** `spanOf` and `expected` (`crates/finder/web/src/several.ts:589`)
     take all of an item's coming runs as one, from the first to the last. M81 before and after M42 would be drawn over
     it. `Turn` gets its parts, two or more, and whoever sums time sums the parts (US10-S9).
 
