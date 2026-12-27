@@ -265,6 +265,13 @@ connect sequence in the background, waiting 2 seconds after each failed attempt.
 Switch the mount on when ready; it connects automatically. A failure is logged as
 `mount not connected: <error>`, once per changed error until a successful connect.
 
+From its first open on, the node keeps the serial device to itself, also while the mount
+is off.
+Another program that opens the mount's serial device while the node runs gets "Device or resource busy".
+That includes `scope-node --probe-mount`, so stop the node before a probe. A program run
+as root is not kept out. Others get in again when the node ends, or when it fails to open
+the device itself.
+
 While disconnected, the mount describes no axes, axis reads and moves return
 `mount not connected`, and star frames carry no axis counts. Before the link's first
 connect, Stop answers unconfirmed at once and sends nothing; the watchdog also
@@ -405,7 +412,8 @@ Name that path as `device` in `[mount]`. `off` and `on` on its standard input cu
 power. `unplug` pulls its cable from the computer, `loosen` from the mount, and `plug` puts it back.
 `counts` prints where its axes stand.
 The [regression checks](../../docs/regression.md) run the node and the console on it as two
-programs.
+programs. Unlike a real device it doesn't keep other programs out for long, so that it can outlive a
+node that was killed.
 
 ## The finder camera over INDI
 

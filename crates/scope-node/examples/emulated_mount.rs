@@ -34,8 +34,9 @@ use tokio::{io::AsyncWriteExt, sync::mpsc};
 /// A cable that is in. The path that leads to it is gone with it.
 struct Cable {
     board: OwnedFd,
-    /// Held open, so that the device outlives each scope node that opens it.
-    _device: OwnedFd,
+    /// Held open, so that the device outlives each scope node that opens it. So does the
+    /// lock of one that was killed, which a real device loses with its last stream.
+    device: OwnedFd,
     path: PathBuf,
 }
 impl Drop for Cable {
@@ -61,7 +62,7 @@ impl Cable {
         rustix::fs::symlink(&name, path)?;
         Ok(Self {
             board,
-            _device: device,
+            device,
             path: path.into(),
         })
     }
@@ -126,6 +127,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     None => None,
                 };
                 let (Some(cable), Some(count)) = (&cable, count) else {
+                    // Whoever set the lock may be dead, and the next node has to get in.
+                    if let Some(cable) = &cable {
+                        let _ = termios::ioctl_tiocnxcl(&cable.device);
+                    }
                     tokio::time::sleep(Duration::from_millis(1)).await;
                     continue;
                 };

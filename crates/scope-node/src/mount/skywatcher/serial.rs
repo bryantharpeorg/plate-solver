@@ -5,13 +5,19 @@ use rustix::{
     fs::{Mode, OFlags},
     termios::{self, ControlModes, OptionalActions, QueueSelector},
 };
-use std::{io, path::Path, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
 
 pub struct Serial {
     fd: OwnedFd,
 }
 impl Serial {
-    /// Open without a controlling terminal; all subsequent I/O is nonblocking.
+    /// Open without a controlling terminal, and keep every later open by another
+    /// program out; all subsequent I/O is nonblocking.
     pub fn open(device: &Path) -> io::Result<Self> {
         let fd = rustix::fs::open(
             device,
@@ -20,6 +26,44 @@ impl Serial {
         )?;
         let mut serial = Self { fd };
         serial.set_baud(9600)?;
+        // Last: a lock set before a failure would stay on while an earlier stream
+        // holds the device, with nobody left to give it up.
+        termios::ioctl_tiocexcl(&serial.fd)?;
+        Ok(serial)
+    }
+}
+
+/// The mount's serial device, kept from other programs from its first open on.
+pub struct Port {
+    device: PathBuf,
+    /// A duplicate of the last stream's descriptor. The lock is the device's, not the
+    /// stream's, and `MountLink` keeps a lost board's stream for Stop: through this
+    /// the lock can be given up while that stream is still held.
+    held: Mutex<Option<OwnedFd>>,
+}
+impl Port {
+    pub fn new(device: impl Into<PathBuf>) -> Self {
+        Self {
+            device: device.into(),
+            held: Mutex::new(None),
+        }
+    }
+    /// Open the device, also while an earlier stream of this port is still held.
+    /// After a failure this port keeps nothing of the device, and nobody out.
+    pub fn open(&self) -> io::Result<Serial> {
+        let mut held = self.held.lock().unwrap();
+        if let Some(last) = held.take() {
+            // A device that is gone has no lock to give up.
+            let _ = termios::ioctl_tiocnxcl(&last);
+        }
+        let serial = Serial::open(&self.device)?;
+        match serial.fd.try_clone() {
+            Ok(duplicate) => *held = Some(duplicate),
+            Err(error) => {
+                let _ = termios::ioctl_tiocnxcl(&serial.fd);
+                return Err(error);
+            }
+        }
         Ok(serial)
     }
 }
