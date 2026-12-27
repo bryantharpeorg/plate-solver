@@ -17,7 +17,7 @@ beside it in files of their own.
 
 - **Language**: Rust in `crates/scope-link`, `crates/scope-node`, `crates/simulator` and `crates/finder`; TypeScript in
   `crates/finder/web`.
-- **Gates** (`ergane.yaml` at 68a41ebb): `lint` = `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features
+- **Gates** (`ergane.yaml` at 4eb97a12): `lint` = `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features
   --locked -- -D warnings` and the `cargo doc` runs; `test` = the page's build, `cargo nextest run --workspace --all-targets
   --all-features --locked`, the doc tests, then the page's checks.
 - **Constraints**: no crate and no npm package added; `Cargo.toml` and `Cargo.lock` unchanged. The node has what this needs: tokio's
@@ -413,8 +413,8 @@ services, made in `pair` and sent and cleared beside `HealthClient` (`crates/fin
   list or a reading older than `FRESH` 15 s is none.
 - **At rest** is: `motion_running` is false (`crates/finder/src/api.rs:1304-1315`), which covers a move, a nudge, a GoTo and Track;
   Track is not wanted either; no second sync is watched; no imaging run is under way; the plan is not active
-  (`crates/finder/src/imaging/plan.rs:1211`); the imaging camera has no holder and takes no frame.
-  `crates/finder/src/imaging/plan/console.rs:146-185` asks four of these the same way. It is asked once a second by a task of its
+  (`crates/finder/src/imaging/plan.rs:2246`); the imaging camera has no holder and takes no frame.
+  `crates/finder/src/imaging/plan/console.rs:159-198` asks four of these the same way. It is asked once a second by a task of its
   own, not only at the poll. A move begun since counts too: the 10 s start again whenever the motion record (`AppState::motion`,
   `crates/finder/src/api.rs:1214`) has a new `since`, so that a nudge that is over within the second is seen; and so they do
   whenever the imaging camera's latest frame has a new `id` (`crates/finder/src/imaging/frames.rs:44`), so that a short photograph
@@ -493,7 +493,7 @@ what it was before, and the start stays due. Otherwise `starting` is taken out:
 
 `left_out_at` is the console clock's time of the last `{"tonight": false}`; `{"tonight": true}` takes it out of the file. The
 accessory is left out while `left_out_at` plus six hours is not before `setup::tonight` of the session's site and now
-(`crates/finder/src/setup.rs:842-866`), which is the last solar noon, or without a site twelve hours ago. The six hours are for
+(`crates/finder/src/setup.rs:848-872`), which is the last solar noon, or without a site twelve hours ago. The six hours are for
 somebody who sets up by day and says it before noon. While it is left out, no start goes out, one that was asked for and has not
 gone out is dropped, one that went out runs on, and the poll goes on reading and judging: taken back, the view is at once what it
 would have been. Status has a row for it only while it is `vanished`. Nothing is said to the node, which has no call to let one
@@ -533,8 +533,8 @@ Heaters named `""` are left out of the words, unless all of them are: then all a
 `NOT_FOUND` or `FAILED_PRECONDITION`, the answer is US8-S4's 409 for a box that is not answering, not plugged in, or waiting.
 A box that is left out is refused before anything goes to the node.
 
-MCP: `get_accessories`, `set_accessory` and `set_dew_heaters`, after `get_status` (`crates/finder/src/mcp/tools.rs:1198-1209`),
-modelled on `get_imaging_camera` and `set_imaging_camera` (`crates/finder/src/mcp/tools.rs:1211-1244`), with the descriptions of
+MCP: `get_accessories`, `set_accessory` and `set_dew_heaters`, after `get_status` (`crates/finder/src/mcp/tools.rs:1219-1230`),
+modelled on `get_imaging_camera` and `set_imaging_camera` (`crates/finder/src/mcp/tools.rs:1232-1265`), with the descriptions of
 US8-S6. `id` may be left out while the list has exactly one that the tool can be about: for `set_dew_heaters` one of the kind
 `dew_heaters`.
 
@@ -617,7 +617,8 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
 
 ## What was read, tried and not run
 
-- Read: INDI 1.9.9's driver, serial plugin and default device; the box's manual v1.2; the code cited here, at 68a41ebb. That a
+- Read: INDI 1.9.9's driver, serial plugin and default device; the box's manual v1.2; the code cited here, at 68a41ebb and again at
+  4eb97a12. That a
   serial device has a new inode number at each plug-in follows from how the kernel makes `/dev`; it was not looked at with the box.
 - Tried with the real box: § What the bench showed. Tried with the real driver and a pretend box: that it writes to other ports with
   the search on, that it runs over its own streams without a server, and that nothing it saves holds a heater's setting.
@@ -640,6 +641,10 @@ to ask "What is this?", the answer goes to `use`, and the console keeps it. `Use
 | US9 | 44 |
 | US10 | 25 |
 | US11 | 21 |
+
+The last stories of 101 came out at two to three times their estimates, and one of them at 131,350 bytes. The judge is given at
+most 131,072 bytes, the diff and the gates' results together, and what is larger is not judged at all: the story ends there. So
+tasks.md bounds each story's diff at 100,000 bytes.
 
 ## Shapes that existing tests pin
 
@@ -767,19 +772,22 @@ eleven stories are in: US9's words name what US10 and US11 bring.
 ## Prerequisites before this spec is flipped to `ready`
 
 - Owner decisions 1 to 3 answered, and owner approvals 1 to 6 given: done, 2026-12-25.
-- The owner has weighed the USB failure, with the result of the two-hour check (§ What the bench showed).
-- Every `path:line` and `shared_writes` entry checked against `main` on the day, and no placeholder left in the three files.
+- The owner has weighed the USB failure, with the result of the two-hour check (§ What the bench showed): done, 2026-12-26. It is
+  built now; before anything is installed the box is read for a whole night on the bench, and the owner is asked again.
+- Every `path:line` and `shared_writes` entry checked against `main` on the day, and no placeholder left in the three files: done,
+  2026-12-27, at 4eb97a12.
 
 ## Refinement Record
 
-Drafted on 2026-12-25 against `main` at 68a41ebb; nothing built or run but the page's try-out. Each story that first writes an existing file names the landed story that last wrote it.
+Drafted on 2026-12-25 against `main` at 68a41ebb and brought up to 4eb97a12 on 2026-12-27; nothing built or run but the
+page's try-out. Each story that first writes an existing file names the landed story that last wrote it.
 Files last written by no story have no entry: most of the page and its regression check, `docs/README.md`, `docs/guide/scope-node.md`,
 `docs/parts-list.md` and `crates/scope-node/examples/emulated_mount.rs`.
 An order between two stories that holds only through a third has no entry either: US5 before US7, for example, through US6.
 
 ```yaml
 version: 1
-reviewed_revision: 68a41ebbd64b4ba224968291da34614d9ed5c61a
+reviewed_revision: 4eb97a1299a129c4d3cbce82b2f02a2c1feddb0d
 stories:
   US1:
     tests:
@@ -1001,10 +1009,10 @@ stories:
         disposition: merge_order
         reason: "US1 of 097 last changed it (36dfaff3)"
       - path: GLOSSARY.md
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US3
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
         disposition: merge_order
-        reason: "US3 of 096 last changed it (e6253013)"
+        reason: "US8 of 101 last changed it (ac6c14e8)"
     open_questions: []
   US3:
     tests:
@@ -1260,10 +1268,10 @@ stories:
         disposition: merge_order
         reason: "US1 of 094 last changed it (bb2ac423)"
       - path: crates/finder/src/lib.rs
-        other_spec: 076-small-faults-need-no-hand
-        other_story: US3
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US1
         disposition: merge_order
-        reason: "US3 of 076 last changed it (9a2b6850)"
+        reason: "US1 of 101 last changed it (b680572d)"
       - path: crates/finder/src/main.rs
         other_spec: 077-imaging-plan-runs-the-night
         other_story: US11
@@ -1285,20 +1293,20 @@ stories:
         disposition: merge_order
         reason: "US6 edits it once US5 has merged"
       - path: crates/finder/README.md
-        other_spec: 077-imaging-plan-runs-the-night
-        other_story: US9
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
         disposition: merge_order
-        reason: "US9 of 077 last changed it (47a7e30c)"
+        reason: "US8 of 101 last changed it (ac6c14e8)"
       - path: crates/finder/tests/console/main.rs
         other_spec: 099-dew-heaters
         other_story: US6
         disposition: merge_order
         reason: "US6 edits it once US5 has merged"
       - path: crates/finder/tests/console/main.rs
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US6
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
         disposition: merge_order
-        reason: "US6 of 096 last changed it (e319d339)"
+        reason: "US8 of 101 last changed it (ac6c14e8)"
       - path: crates/finder/tests/cli/main.rs
         other_spec: 062-console-keeps-a-setup-checklist
         other_story: US15
@@ -1613,15 +1621,15 @@ stories:
     no_write_reason: ""
     shared_writes:
       - path: crates/finder/src/mcp/tools.rs
-        other_spec: 098-a-mosaic-panel-for-stars-only
-        other_story: US1
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
         disposition: merge_order
-        reason: "US1 of 098 last changed it (c8b73d0f)"
+        reason: "US8 of 101 last changed it (ac6c14e8)"
       - path: PRODUCT.md
-        other_spec: 095-an-imaging-plan-takes-a-mosaic
-        other_story: US3
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
         disposition: merge_order
-        reason: "US3 of 095 last changed it (d9ae9496)"
+        reason: "US8 of 101 last changed it (ac6c14e8)"
       - path: README.md
         other_spec: 092-imaging-plan-safety-and-endings
         other_story: US5
@@ -1638,15 +1646,15 @@ stories:
         disposition: merge_order
         reason: "US5 of 092 last changed it (c4883e9b)"
       - path: docs/guide/console.md
-        other_spec: 094-a-sky-position-is-a-target
-        other_story: US2
-        disposition: merge_order
-        reason: "US2 of 094 last changed it (d149fd0c)"
-      - path: crates/finder/tests/mcp/main.rs
-        other_spec: 098-a-mosaic-panel-for-stars-only
+        other_spec: 032-imaging-solve-and-aim-point
         other_story: US1
         disposition: merge_order
-        reason: "US1 of 098 last changed it (c8b73d0f)"
+        reason: "US1 of 032 last changed it (e6f49080)"
+      - path: crates/finder/tests/mcp/main.rs
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US8
+        disposition: merge_order
+        reason: "US8 of 101 last changed it (ac6c14e8)"
       - path: crates/finder/tests/mcp/imaging_plan.rs
         other_spec: 092-imaging-plan-safety-and-endings
         other_story: US5
@@ -1738,6 +1746,26 @@ stories:
       - crates/finder/web/e2e/heaters.spec.ts
     no_write_reason: ""
     shared_writes:
+      - path: crates/finder/web/src/actions.ts
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US10
+        disposition: merge_order
+        reason: "US10 of 101 last changed it (4eb97a12)"
+      - path: crates/finder/web/src/guide.ts
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US10
+        disposition: merge_order
+        reason: "US10 of 101 last changed it (4eb97a12)"
+      - path: crates/finder/web/src/console.ts
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US9
+        disposition: merge_order
+        reason: "US9 of 101 last changed it (70069892)"
+      - path: crates/finder/web/src/README.md
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US9
+        disposition: merge_order
+        reason: "US9 of 101 last changed it (70069892)"
       - path: crates/finder/web/src/dew.ts
         other_spec: 099-dew-heaters
         other_story: US10
@@ -1754,10 +1782,10 @@ stories:
         disposition: merge_order
         reason: "US10 edits it once US9 has merged"
       - path: crates/finder/web/src/api.ts
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US6
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US9
         disposition: merge_order
-        reason: "US6 of 096 last changed it (e319d339)"
+        reason: "US9 of 101 last changed it (70069892)"
       - path: crates/finder/web/src/actions.ts
         other_spec: 099-dew-heaters
         other_story: US10
@@ -1774,10 +1802,10 @@ stories:
         disposition: merge_order
         reason: "US10 edits it once US9 has merged"
       - path: docs/console-tour.md
-        other_spec: 096-a-push-and-four-night-faults
-        other_story: US3
+        other_spec: 101-a-mosaic-lines-up-with-the-camera
+        other_story: US10
         disposition: merge_order
-        reason: "US3 of 096 last changed it (e6253013)"
+        reason: "US10 of 101 last changed it (4eb97a12)"
       - path: crates/finder/web/e2e/heaters.spec.ts
         other_spec: 099-dew-heaters
         other_story: US10

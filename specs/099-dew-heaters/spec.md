@@ -1,6 +1,6 @@
 ---
-state: draft
-depends_on_landed: ["030-imaging-camera-link", "039-mount-replies-in-step", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "096-a-push-and-four-night-faults", "097-camera-settings-after-a-restart", "098-a-mosaic-panel-for-stars-only"]
+state: ready
+depends_on_landed: ["030-imaging-camera-link", "032-imaging-solve-and-aim-point", "039-mount-replies-in-step", "062-console-keeps-a-setup-checklist", "071-console-reports-every-component", "076-small-faults-need-no-hand", "077-imaging-plan-runs-the-night", "092-imaging-plan-safety-and-endings", "094-a-sky-position-is-a-target", "095-an-imaging-plan-takes-a-mosaic", "096-a-push-and-four-night-faults", "097-camera-settings-after-a-restart", "098-a-mosaic-panel-for-stars-only", "101-a-mosaic-lines-up-with-the-camera"]
 ---
 <!--
 Second draft, 2026-12-25, by the plate-solver operator session, at the owner's word ("write it"). It takes the place of
@@ -9,7 +9,11 @@ tried and before the new page. Read against `main` at 68a41ebb. The box's behavi
 owner's own Powerbox and both heaters on 2026-12-25 (plan.md § What the bench showed). The page part was built as a
 try-out and looked at in nine screen sizes; the owner saw a picture of its look and said "Yes looks great". On the same
 evening the owner answered decisions 1 to 3 and gave approvals 1 to 6, and asked for a way to leave the heaters out of a
-night, which came in then (US7-S11, US10-S9). No story of this spec is built. No story carries a `persona:` line.
+night, which came in then (US7-S11, US10-S9). No story carries a `persona:` line.
+
+Brought up to `main` at 4eb97a12 on 2026-12-27, after 101 had landed: line references and last writers only, and a word on
+size in tasks.md. No scenario, requirement, decision or approval was changed. The page try-out still fits that page without
+a conflict. The owner gave the word to build it on 2026-12-26: "yes, build the dew heater after the mosaic finishes".
 -->
 # Feature Specification: Dew Heaters
 
@@ -17,7 +21,7 @@ night, which came in then (US7-S11, US10-S9). No story of this spec is built. No
 
 **Created**: 2026-12-22, written anew 2026-12-25
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: "What do we need to do to plate-solver to add support for my dew heaters and the dew controller? ... theres
 one for the finder and one for the secondary." Then, of this second draft: "Remember usability is a primary concern in

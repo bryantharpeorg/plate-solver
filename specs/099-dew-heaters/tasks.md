@@ -17,6 +17,10 @@ description: "Tasks for 099: dew heaters"
   binary's `main.rs`, in order. Add no file to `crates/finder/tests/support`.
 - No code names `QUADOUT`, `ADJOUT`, `POWER_ON_BOOT`, `REBOOT` or `LED`.
 - The words of the page and of Status are the spec's, letter for letter.
+- **Keep the diff under 100,000 bytes.** Above 131,072 bytes, the gates' results included, nobody judges it and the story is lost.
+  Once all is committed run `git diff $(git merge-base HEAD origin/main) HEAD | wc -c`. If it is over, shorten your own
+  new tests and comments first, and commit again: one rig for each new test file, cases of one kind in a table, no literal
+  written twice. Never leave out a scenario, and never reformat or move a line that the story does not need.
 - Commit nothing under `crates/finder/web/dist`. No committed text names a host, a network, a place, an observer, a
   real serial number or a machine timing.
 
