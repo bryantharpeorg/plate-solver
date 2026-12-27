@@ -175,6 +175,37 @@ pub struct Panel {
     pub nights: f64,
 }
 
+/// The panels among the items, as the order takes them (101 FR-020).
+#[derive(Clone, Copy)]
+pub(super) struct Order<'a> {
+    /// Item by item, what the rule knows of a panel.
+    pub panels: &'a [Option<Panel>],
+    /// Item by item, what a whole night of it comes to, in seconds or subs, by
+    /// which this night's part is counted. Where none is given the item's share
+    /// is a whole night, and of an infinite one no part is counted.
+    pub whole: &'a [f64],
+}
+
+impl<'a> Order<'a> {
+    fn of(panels: &'a [Option<Panel>]) -> Self {
+        Self { panels, whole: &[] }
+    }
+
+    /// The nights the panel at `index` has had, this one's part included, in
+    /// hundredths, as the view says them.
+    fn had(&self, items: &[Item], index: usize) -> f64 {
+        let panel = self.panels.get(index).copied().flatten();
+        let item = &items[index];
+        let (brought, share) = match item.share {
+            Share::Time(seconds) => (item.stacked_s, seconds),
+            Share::Subs(subs) => (item.stacked_subs as f64, f64::from(subs)),
+            Share::UntilSet => (0.0, 1.0),
+        };
+        let part = brought / self.whole.get(index).copied().unwrap_or(share);
+        ((panel.map_or(0.0, |panel| panel.nights) + part) * 100.0).round()
+    }
+}
+
 /// The next imaging run's item and request settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {
@@ -263,7 +294,8 @@ pub fn next(items: &[Item], now: f64, night_end: f64) -> Next {
     next_among(items, &[], now, night_end, f64::MAX)
 }
 
-/// Of the items up now, start the one that sets soonest; ties keep typed order.
+/// Of the items up now, start the one that sets soonest; ties keep typed order,
+/// but of a mosaic's panels the one that has had the fewest nights goes first.
 /// A failed item waits behind runnable items not started since that failure.
 /// With none runnable, wait for the earliest usable rise, or end.
 ///
@@ -279,18 +311,30 @@ pub fn next_among(
     night_end: f64,
     exposure_s: f64,
 ) -> Next {
-    choose(items, panels, now, night_end, exposure_s, None)
+    next_in(items, Order::of(panels), now, night_end, exposure_s)
+}
+
+/// `next_among` with what a whole night of each panel comes to.
+pub(super) fn next_in(
+    items: &[Item],
+    order: Order,
+    now: f64,
+    night_end: f64,
+    exposure_s: f64,
+) -> Next {
+    choose(items, order, now, night_end, exposure_s, None)
 }
 
 /// `next_among`, where the item `under_way` needs only to be high enough.
 fn choose(
     items: &[Item],
-    panels: &[Option<Panel>],
+    order: Order,
     now: f64,
     night_end: f64,
     exposure_s: f64,
     under_way: Option<usize>,
 ) -> Next {
+    let panels = order.panels;
     let kept = kept(items, panels, now, night_end, exposure_s);
     // Until when the item at `index` may run from `time`.
     let until = |index: usize, time: f64| match panels.get(index).copied().flatten() {
@@ -329,10 +373,20 @@ fn choose(
                 .fold(set, f64::min)
         })
     };
+    // A mosaic's panels take one place among the others, that of its first.
+    let place = |index: usize| {
+        let mosaic = mosaic_of(panels, index);
+        let first = runnable
+            .iter()
+            .find(|&&(other, _)| mosaic.is_some() && mosaic_of(panels, other) == mosaic);
+        first.map_or(index, |&(first, _)| first)
+    };
     if let Some(&(index, _)) = runnable.iter().min_by(|&&(a, a_set), &&(b, b_set)| {
         held(a)
             .cmp(&held(b))
             .then_with(|| end(a, a_set).total_cmp(&end(b, b_set)))
+            .then_with(|| place(a).cmp(&place(b)))
+            .then_with(|| order.had(items, a).total_cmp(&order.had(items, b)))
             .then_with(|| a.cmp(&b))
     }) {
         let item = &items[index];
@@ -502,7 +556,7 @@ pub(super) fn others_hours<'a>(
 /// its share, and where the answer is `item` or a panel of its own mosaic.
 pub(super) fn takes_over(
     items: &[Item],
-    panels: &[Option<Panel>],
+    order: Order,
     item: usize,
     now: f64,
     night_end: f64,
@@ -513,11 +567,11 @@ pub(super) fn takes_over(
     }
     let mut items = items.to_vec();
     (items[item].last_start, items[item].failed_at) = (None, None);
-    let own = mosaic_of(panels, item);
-    match choose(&items, panels, now, night_end, exposure_s, Some(item)) {
+    let own = mosaic_of(order.panels, item);
+    match choose(&items, order, now, night_end, exposure_s, Some(item)) {
         Next::Start(start) => Some(start.item)
             .filter(|&other| other != item)
-            .filter(|&other| own.is_none() || mosaic_of(panels, other) != own),
+            .filter(|&other| own.is_none() || mosaic_of(order.panels, other) != own),
         _ => None,
     }
 }
@@ -536,6 +590,29 @@ pub fn makes_room(
     night_end: f64,
     exposure_s: f64,
 ) -> Option<f64> {
+    let order = Order::of(panels);
+    makes_room_in(
+        items,
+        order,
+        item,
+        now,
+        stacking_from,
+        night_end,
+        exposure_s,
+    )
+}
+
+/// `makes_room` with what a whole night of each panel comes to.
+pub(super) fn makes_room_in(
+    items: &[Item],
+    order: Order,
+    item: usize,
+    now: f64,
+    stacking_from: f64,
+    night_end: f64,
+    exposure_s: f64,
+) -> Option<f64> {
+    let panels = order.panels;
     let mut begins: Vec<_> = others_hours(items, panels, item)
         .map(|(rise, _)| rise)
         .filter(|&rise| rise > now && rise < night_end)
@@ -546,7 +623,7 @@ pub fn makes_room(
         let seconds = (at - stacking_from).max(0.0);
         items[item].stacked_s += seconds;
         items[item].stacked_subs += (seconds / exposure_s).floor() as u64;
-        takes_over(&items, panels, item, at, night_end, exposure_s).is_some()
+        takes_over(&items, order, item, at, night_end, exposure_s).is_some()
     });
     // What is kept ends such a run even in its last minutes.
     let kept = kept_begin(items, panels, item, now, night_end, exposure_s);
@@ -590,7 +667,7 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
 /// The start that the order among the panels of `mosaic` alone has at `time`.
 fn next_of(
     items: &[Item],
-    panels: &[Option<Panel>],
+    order: Order,
     mosaic: usize,
     time: f64,
     night_end: f64,
@@ -598,11 +675,11 @@ fn next_of(
 ) -> Option<Start> {
     let mut own = items.to_vec();
     for (index, item) in own.iter_mut().enumerate() {
-        if mosaic_of(panels, index) != Some(mosaic) {
+        if mosaic_of(order.panels, index) != Some(mosaic) {
             item.spans.clear();
         }
     }
-    match next_among(&own, panels, time, night_end, exposure_s) {
+    match next_in(&own, order, time, night_end, exposure_s) {
         Next::Start(start) => Some(start),
         _ => None,
     }
@@ -618,7 +695,8 @@ pub fn expected_among(
     night_end: f64,
     exposure_s: f64,
 ) -> Expected {
-    expected_after(items, panels, now, night_end, exposure_s, None)
+    let order = Order::of(panels);
+    expected_after(items, order, now, night_end, exposure_s, None)
 }
 
 /// `expected_among` where `then` is the mosaic, not fixed yet, of a panel's run
@@ -626,14 +704,15 @@ pub fn expected_among(
 /// first photo will fix the grid for just that (101 FR-016).
 pub(super) fn expected_after(
     items: &[Item],
-    panels: &[Option<Panel>],
+    order: Order,
     now: f64,
     night_end: f64,
     exposure_s: f64,
     mut then: Option<usize>,
 ) -> Expected {
     let mut items = items.to_vec();
-    let mut panels = panels.to_vec();
+    let mut panels = order.panels.to_vec();
+    let whole = order.whole;
     let mut runs = Vec::new();
     let mut time = now;
     let mut turn = items
@@ -643,11 +722,15 @@ pub(super) fn expected_after(
         .max()
         .unwrap_or(0);
     while runs.len() < 1000 {
+        let order = Order {
+            panels: &panels,
+            whole,
+        };
         let own = then
             .take()
-            .and_then(|mosaic| next_of(&items, &panels, mosaic, time, night_end, exposure_s));
+            .and_then(|mosaic| next_of(&items, order, mosaic, time, night_end, exposure_s));
         let next = own.map_or_else(
-            || next_among(&items, &panels, time, night_end, exposure_s),
+            || next_in(&items, order, time, night_end, exposure_s),
             Next::Start,
         );
         let start = match next {
@@ -659,9 +742,9 @@ pub(super) fn expected_after(
             Next::End => break,
         };
         let stacking_from = time + ALLOWANCE_S;
-        let room = makes_room(
+        let room = makes_room_in(
             &items,
-            &panels,
+            order,
             start.item,
             time,
             stacking_from,
