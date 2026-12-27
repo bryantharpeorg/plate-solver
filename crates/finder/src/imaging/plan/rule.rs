@@ -142,7 +142,9 @@ pub struct Item {
     pub share: Share,
     /// Whether its runs keep their subs after saving the stack.
     pub keep_subs: bool,
-    /// Its (rise, set) spans at the plan's lowest altitude.
+    /// Its (rise, set) spans: the times at which it is at the plan's lowest
+    /// altitude or above and, for a mosaic's panel held to its hours, the camera's
+    /// frame lies along the panels.
     pub spans: Vec<(f64, f64)>,
     /// Seconds already stacked.
     pub stacked_s: f64,
@@ -197,6 +199,19 @@ fn time_left(item: &Item) -> f64 {
 
 fn has_stretch(item: &Item, time: f64, set: f64, night_end: f64) -> bool {
     !done(item) && set.min(night_end) - time - ALLOWANCE_S >= STRETCH_S.min(time_left(item))
+}
+
+/// Whether a run could be started on `item` within the span `rise..set`.
+pub(super) fn usable(item: &Item, rise: f64, set: f64) -> bool {
+    has_stretch(item, rise, set, f64::INFINITY)
+}
+
+/// Whether a run could be started on `item` between `now` and the night's end.
+pub(super) fn startable(item: &Item, now: f64, night_end: f64) -> bool {
+    item.spans.iter().any(|&(rise, set)| {
+        let time = rise.max(now);
+        time < set && has_stretch(item, time, set, night_end)
+    })
 }
 
 fn runnable_set(item: &Item, time: f64, night_end: f64) -> Option<f64> {
@@ -266,7 +281,9 @@ pub struct ExpectedRun {
     pub stacking_from: f64,
     /// Console time at which the run ends.
     pub end: f64,
-    /// `share`, `set` or `dawn`; in that order of precedence on a tie.
+    /// `share`, `set` or `dawn`; in that order of precedence on a tie. `set` says
+    /// that the target's time is over: it sinks too low, or the camera's frame
+    /// has turned out of a mosaic's grid.
     pub until: &'static str,
 }
 

@@ -56,6 +56,8 @@ struct ActiveRun {
     ended: Option<RunEnd>,
     /// When a focus pause was answered with go anyway.
     resumed: Option<f64>,
+    /// How long after its start the run measures the camera's angle, if it does.
+    measures_after_s: Option<f64>,
 }
 
 impl ActiveRun {
@@ -213,6 +215,11 @@ struct Inner {
     wind: Option<serde_json::Value>,
     frame_arcmin: Option<[f64; 2]>,
     frame_up: Option<Up>,
+    /// `set_turn_measured`'s answer, for every run started from now on.
+    measures_after_s: Option<f64>,
+    /// When the angle was last measured, before the run under way.
+    measured_at: Option<f64>,
+    nights: Vec<(f64, f64)>,
     camera: Option<serde_json::Value>,
     camera_failure: Option<String>,
     camera_delay_s: f64,
@@ -251,6 +258,9 @@ impl Script {
                 wind: None,
                 frame_arcmin: None,
                 frame_up: None,
+                measures_after_s: None,
+                measured_at: None,
+                nights: Vec::new(),
                 camera: None,
                 camera_failure: None,
                 camera_delay_s: 0.0,
@@ -388,6 +398,23 @@ impl Script {
         self.inner.lock().unwrap().frame_up = Some(Arc::new(up));
     }
 
+    /// From now on every run measures the camera's angle this long after its
+    /// start, or with `None` not at all. Parts that measure the angle have
+    /// measured it before, too: a day before these parts began, unless a run has
+    /// since. Until this is called they have measured none, and then no angle
+    /// holds a panel back.
+    pub fn set_turn_measured(&self, after_start_s: Option<f64>) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.measures_after_s = after_start_s;
+        inner.measured_at.get_or_insert(self.start - 86_400.0);
+    }
+
+    /// The nights, each from its sunset to its end; none until set, and then all
+    /// time is one. `night` then answers the end of the present or next one.
+    pub fn set_nights(&self, spans: &[(f64, f64)]) {
+        self.inner.lock().unwrap().nights = spans.into();
+    }
+
     /// The words of every call the plan has made, in order.
     pub fn calls(&self) -> Vec<String> {
         self.inner
@@ -413,9 +440,44 @@ impl Script {
     }
 }
 
+impl Inner {
+    /// When the camera's angle was last measured, by `now`.
+    fn measured(&self, now: f64) -> Option<f64> {
+        let running = self.current.as_ref().and_then(|run| {
+            let at = run.started_at + run.measures_after_s?;
+            let ran = run.report(now).ended.is_none_or(|end| end.at >= at);
+            (at <= now && ran).then_some(at)
+        });
+        running.or(self.measured_at)
+    }
+}
+
 impl PlanSteps for Script {
-    fn night(&self, _now: f64) -> Result<rule::Night, String> {
-        self.inner.lock().unwrap().night.clone()
+    fn night(&self, now: f64) -> Result<rule::Night, String> {
+        let inner = self.inner.lock().unwrap();
+        let night = inner.night.clone()?;
+        let next = inner.nights.iter().find(|&&(_, end)| end > now);
+        Ok(next.map_or(night, |&(_, end)| rule::Night {
+            end,
+            sunrise: end + (night.sunrise - night.end),
+        }))
+    }
+
+    fn turn_measured_at(&self) -> Option<f64> {
+        let now = self.clock.now();
+        self.inner.lock().unwrap().measured(now)
+    }
+
+    fn nights(&self, from: f64, to: f64) -> Vec<(f64, f64)> {
+        let nights = &self.inner.lock().unwrap().nights;
+        if nights.is_empty() {
+            return vec![(from, to)];
+        }
+        nights
+            .iter()
+            .map(|&(a, b)| (a.max(from), b.min(to)))
+            .filter(|(a, b)| a < b)
+            .collect()
     }
 
     fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
@@ -476,12 +538,14 @@ impl PlanSteps for Script {
                 return Err(words);
             }
             let mut inner = self.inner.lock().unwrap();
+            inner.measured_at = inner.measured(self.clock.now());
             inner.current = Some(ActiveRun {
                 id: id.clone(),
                 started_at: self.clock.now(),
                 script,
                 ended: None,
                 resumed: None,
+                measures_after_s: inner.measures_after_s,
             });
             inner.track = true;
             Ok(id)

@@ -7,12 +7,12 @@ use serde_json::Value;
 use super::{rule, Disk, FrameUp, Plan, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::{
     api,
-    goto::{WindRecord, REACH_MARGIN_DEG},
+    goto::{sun_horizontal, WindRecord, REACH_MARGIN_DEG},
     imaging::{
         focus, run, stack, CameraView, Imaging, PlanHold, RoiEdit, RoiView, SettingsEdit,
         SettingsView,
     },
-    session::SessionEdit,
+    session::{SessionEdit, Site},
     targets, tube_up, AppState,
 };
 
@@ -104,6 +104,21 @@ fn back_to(kept: SettingsView, camera: &CameraView, now: &SettingsView) -> Setti
         forward_kib_per_s: Some(kept.forward_kib_per_s.map(f64::from)),
         save_at_node: Some(kept.save_at_node),
     }
+}
+
+/// The nights within `from..to` at `site`: each from its sunset, the Sun 0.83°
+/// below the horizon, to the night's end as `rule::night` has it (101 FR-013).
+fn nights(site: Site, from: f64, to: f64) -> Vec<(f64, f64)> {
+    let below = |time| -sun_horizontal(site.lat_deg, site.lon_deg, time).0;
+    // A night under way at `from` began within the day before it.
+    rule::spans(below, from - 86_400.0, to, 0.83)
+        .into_iter()
+        .filter_map(|(sunset, _)| {
+            let end = rule::night(site.lat_deg, site.lon_deg, sunset).ok()?.end;
+            let (start, end) = (sunset.max(from), end.min(to));
+            (start < end).then_some((start, end))
+        })
+        .collect()
 }
 
 struct ConsoleSteps {
@@ -367,6 +382,16 @@ impl PlanSteps for ConsoleSteps {
         }))
     }
 
+    fn turn_measured_at(&self) -> Option<f64> {
+        self.state.imaging()?.turn_measured_at()
+    }
+
+    fn nights(&self, from: f64, to: f64) -> Vec<(f64, f64)> {
+        let now = self.state.clock.now();
+        let site = self.state.session().snapshot(now).site;
+        site.map_or_else(Vec::new, |site| nights(site, from, to))
+    }
+
     fn wind(&self) -> Option<Value> {
         self.state
             .goto()
@@ -411,5 +436,36 @@ impl PlanSteps for ConsoleSteps {
                 .map(|_| ())
                 .map_err(|refusal| refusal.message)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 101 FR-013: of a later night the time from sunset on counts, to the night's
+    // end. Oracle: the Almanac's low-precision solar position and IAU 1982 sidereal
+    // time, worked out outside this code, as seconds after T.
+    #[test]
+    fn a_night_runs_from_sunset_to_astronomical_dawn() {
+        const T: f64 = 1_768_528_800.0;
+        let site = Site {
+            lat_deg: 40.0,
+            lon_deg: -75.0,
+        };
+        let spans = nights(site, T, T + 172_800.0);
+        // The night under way at T, the next one, and the one `to` cuts.
+        let wanted = [
+            (0.0, 31_446.0),
+            (72_027.0, 117_829.0),
+            (158_494.0, 172_800.0),
+        ];
+        assert_eq!(spans.len(), wanted.len(), "{spans:?}");
+        for ((from, to), (sunset, dawn)) in spans.iter().zip(wanted) {
+            assert!((from - T - sunset).abs() <= 120.0, "{spans:?}");
+            assert!((to - T - dawn).abs() <= 120.0, "{spans:?}");
+        }
+        // By day there is none: 09:00 to 15:00 by the site's clock.
+        assert_eq!(nights(site, T + 43_200.0, T + 64_800.0), []);
     }
 }

@@ -716,6 +716,16 @@ impl Relation {
         }
     }
 
+    /// When the turn that `kept_turn_deg` gives was measured, console Unix
+    /// seconds.
+    pub fn kept_turn_at(&self) -> Option<f64> {
+        match (self.turn, &self.camera) {
+            (Some((_, at)), _) => Some(at),
+            (None, None) => read(&self.path)?.turn_at,
+            (None, Some(_)) => None,
+        }
+    }
+
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
     /// is read.
     pub fn new(path: PathBuf) -> Self {
