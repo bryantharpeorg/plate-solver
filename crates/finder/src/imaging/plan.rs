@@ -506,7 +506,8 @@ pub struct ExpectedRunView {
     pub end: f64,
     /// What ends the run: `share`, `set` or `dawn`. `set` says that the target's
     /// time is over: it sinks too low, the camera's frame has turned out of a
-    /// mosaic's grid, or another mosaic's hours have begun.
+    /// mosaic's grid, another mosaic's hours have begun, or the time kept for a
+    /// mosaic has.
     pub until: &'static str,
 }
 
@@ -619,6 +620,20 @@ impl Item {
             .panel
             .as_ref()
             .is_some_and(|panel| panel.index == mosaic)
+    }
+
+    /// The spans the rule gets for it from the height of `target` alone: for a
+    /// panel of a mosaic still to be laid only the longest, or a target that is
+    /// up twice could be laid for the evening and keep a panel for the morning
+    /// (101 FR-016).
+    fn spans_of(&self, steps: &dyn PlanSteps, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
+        let spans = steps.spans(target, from, to);
+        let panel = self.request.panel.as_ref();
+        if panel.is_some_and(|panel| panel.of.pending()) {
+            longest(spans)
+        } else {
+            spans
+        }
     }
 
     /// It with the spans of its height alone, for one that is held to hours.
@@ -752,18 +767,19 @@ fn both(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
 
 /// The present or the next of these times that has begun within 24 hours of
 /// `now`, those that touch taken together.
-fn window(mut times: Vec<(f64, f64)>, now: f64) -> Option<(f64, f64)> {
-    times.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut joined: Vec<(f64, f64)> = Vec::new();
-    for (from, to) in times {
-        match joined.last_mut() {
-            Some(last) if from <= last.1 => last.1 = last.1.max(to),
-            _ => joined.push((from, to)),
-        }
-    }
-    joined
+fn window(times: Vec<(f64, f64)>, now: f64) -> Option<(f64, f64)> {
+    rule::joined(times)
         .into_iter()
         .find(|&(from, to)| to > now && from <= now + 86_400.0)
+}
+
+/// The longest of these spans, the first of two as long.
+fn longest(spans: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    let length = |span: &(f64, f64)| span.1 - span.0;
+    let longest = spans
+        .into_iter()
+        .min_by(|a, b| length(b).total_cmp(&length(a)));
+    longest.into_iter().collect()
 }
 
 /// What was last worked out of the mosaics' hours (101 FR-019).
@@ -1618,7 +1634,7 @@ impl Plan {
                 let spans = if item.held {
                     item.progress.spans.clone()
                 } else {
-                    steps.spans(target, now, night_end)
+                    item.spans_of(steps, target, now, night_end)
                 };
                 rule::Item {
                     spans,
@@ -1841,7 +1857,8 @@ impl Plan {
         state.refresh(&*self.steps, now);
         Self::lay(&*self.steps, state, now, None);
         for item in state.items.iter_mut().filter(|item| !item.by_hours()) {
-            item.progress.spans = self.steps.spans(&item.request.target, now, night.end);
+            let target = &item.request.target;
+            item.progress.spans = item.spans_of(&*self.steps, target, now, night.end);
         }
         if let (rule::Next::Wait(at), _) = state.next(&*self.steps, now) {
             state.waiting(at, now);
@@ -1993,7 +2010,8 @@ impl Plan {
                 // Those held to hours keep the times worked out for them.
                 let unheld = state.items.iter().zip(&mut progress);
                 for (item, progress) in unheld.filter(|(item, _)| !item.by_hours()) {
-                    progress.spans = self.steps.spans(&item.request.target, now, night.end);
+                    let target = &item.request.target;
+                    progress.spans = item.spans_of(&*self.steps, target, now, night.end);
                 }
             }
         }
@@ -2106,11 +2124,13 @@ impl Plan {
             .filter(|(_, report)| report.ended.is_none());
         let mut first = None;
         let mut from = now;
+        let mut then = None;
         if let Some((current, report)) = running {
             let stacking_from = report
                 .stacking_since
                 .unwrap_or((current.started_at + rule::ALLOWANCE_S).max(now));
-            // It may have to make room, at the latest now.
+            // It may have to make room, at the latest now. What is kept goes by
+            // the run's start, as the tick takes it.
             let room = rule::makes_room(
                 items,
                 panels,
@@ -2120,6 +2140,15 @@ impl Plan {
                 night_end,
                 exposure,
             );
+            let kept = rule::kept_begin(
+                items,
+                panels,
+                current.item,
+                current.started_at,
+                night_end,
+                exposure,
+            );
+            let room = room.into_iter().chain(kept).min_by(f64::total_cmp);
             let item = &mut items[current.item];
             let ending = |time: f64| {
                 item.spans
@@ -2175,8 +2204,12 @@ impl Plan {
             if let Some(panel) = panels[current.item].filter(|_| stacks) {
                 rule::retry(panels, panel.mosaic);
             }
+            let broken_off = current.broken_off || room.is_some_and(|at| end >= at.max(now));
+            then = panels[current.item]
+                .filter(|panel| !panel.hours && !broken_off)
+                .map(|panel| panel.mosaic);
         }
-        let mut expected = rule::expected_among(items, panels, from, night_end, exposure);
+        let mut expected = rule::expected_after(items, panels, from, night_end, exposure, then);
         if let Some(first) = first {
             expected.runs.insert(0, first);
         }
@@ -2536,7 +2569,8 @@ impl PlanTask {
     /// The order is asked once as the hours of a mosaic with a fixed grid begin,
     /// and where the first angle measured since the start shows them under way.
     /// The current run is broken off where the order has another target by then
-    /// (101 FR-015). True when a Stop has finished the plan.
+    /// (101 FR-015), and a run of a target that is no panel where something kept
+    /// begins (FR-016). True when a Stop has finished the plan.
     async fn watch_order(&self, now: f64) -> bool {
         let Some(report) = self.current_report() else {
             return false;
@@ -2561,18 +2595,33 @@ impl PlanTask {
             if current.broken_off || current.track_failed {
                 return false;
             }
-            let begun = rule::others_hours(&items, &panels, current.item)
-                .any(|(rise, set)| (shown || rise > asked_to) && rise <= until && now < set);
-            if !begun {
-                return false;
-            }
-            add_run(&mut items[current.item], &report, now);
-            let taken = rule::takes_over(&items, &panels, current.item, now, night_end);
-            // Nor for a panel of its own mosaic, typed steps and all.
-            let own = state.items[current.item].request.panel.as_ref();
-            let own = own.map(|panel| panel.index);
-            if taken.is_none_or(|other| own.is_some_and(|own| state.items[other].is_of(own))) {
-                return false;
+            // What is kept is taken by the clock, by the hours as they stand for
+            // the run's start: worked out then, and again at the first angle
+            // measured since the list was started.
+            let exposure = exposure_s(&*self.steps);
+            let kept = rule::kept_begin(
+                &items,
+                &panels,
+                current.item,
+                current.started_at,
+                night_end,
+                exposure,
+            );
+            if kept.is_none_or(|at| at > until) {
+                let begun = rule::others_hours(&items, &panels, current.item)
+                    .any(|(rise, set)| (shown || rise > asked_to) && rise <= until && now < set);
+                if !begun {
+                    return false;
+                }
+                add_run(&mut items[current.item], &report, now);
+                let taken =
+                    rule::takes_over(&items, &panels, current.item, now, night_end, exposure);
+                // Nor for a panel of its own mosaic, typed steps and all.
+                let own = state.items[current.item].request.panel.as_ref();
+                let own = own.map(|panel| panel.index);
+                if taken.is_none_or(|other| own.is_some_and(|own| state.items[other].is_of(own))) {
+                    return false;
+                }
             }
             current.broken_off = true;
             self.save(state);
