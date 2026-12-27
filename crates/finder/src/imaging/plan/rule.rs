@@ -339,10 +339,14 @@ fn choose(
         first.map_or(index, |&(first, _)| first)
     };
     // Of a mosaic's panels, the one with the fewest nights before this one goes
-    // first, equal ones by number. What this night brought is left out, against
-    // the words of 101 FR-020, by the owner's ruling of 2026-12-27: a panel that
-    // was begun is finished first when the list goes on in the same night, in a
-    // mosaic of one night or of several. In hundredths, as the view says nights.
+    // first, equal ones by number. In hundredths, as the view says nights.
+    //
+    // What this night brought is left out, against "this one's part included" in
+    // 101 FR-020, by the owner's ruling of 2026-12-27 ("Finish started panel"):
+    // a panel that was begun is finished first when the list goes on in the same
+    // night, in a mosaic of one night or of several. By the FR's words it would
+    // give way to a panel not begun. The ruling is about the order alone: the
+    // nights are counted and shown as FR-020 and FR-021 say.
     let nights = |index: usize| {
         let panel = panels.get(index).copied().flatten();
         panel.map_or(0.0, |panel| (panel.nights * 100.0).round())

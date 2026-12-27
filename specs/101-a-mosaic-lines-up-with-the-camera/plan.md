@@ -379,11 +379,9 @@ The plan document came first. Where the two differ, `spec.md` holds:
 16. **`drawField`'s `angle` turns the camera's outline, not the stars** (`crates/finder/web/src/sky/fields.ts:84`). Turn
     the canvas in `Field` of `crates/finder/web/src/parts/Chart.tsx`, clockwise by the grid's angle, before the field is
     drawn, and keep the panels upright.
-17. **The page has three orders for a mosaic's panels.** A fixed one takes them by the nights each had before this one,
-    then by number. What this night brought is left out, so a panel that was begun is finished first in the same night
-    (the owner's ruling of 2026-12-27, which the console follows since US7). `nights_had` includes this night's part, so
-    the page has to take that off. A laid one that is not fixed goes by number. One with a typed step goes west first, as
-    the console takes it. `crates/finder/web/src/rule.test.ts` plays all three.
+17. **The page has three orders for a mosaic's panels.** A fixed one takes them by `nights_had`, what this night brought
+    included, then by number. A laid one that is not fixed goes by number. One with a typed step goes west first, as the
+    console takes it. `crates/finder/web/src/rule.test.ts` plays all three.
 18. **`finished.ts` remembers finished panels by the mosaic's step** (`crates/finder/web/src/finished.ts:16`). That is
     for lists with a typed step alone. For a grid the console keeps count, so the phone remembers nothing.
 19. **Panels a finger finds.** `gridOn` makes a panel at least 56 pixels by its step. With two steps the smaller one
@@ -1052,14 +1050,6 @@ stories:
     - 'a list without nights is carried on, refused and started from zero as before: console/imaging_plan_carry_on.rs passes unchanged'
     - done in the view still means that a target has had all of its time
     - every landed imaging_plan test passes unchanged
-    - 'owner ruling of 2026-12-27 (Bryan: "Finish started panel"): a panel that was begun is finished first when the list
-      goes on in the same night, in every laid mosaic, of one night or of several. The panels of a laid mosaic go by the
-      nights each had before this night, fewest first, equal ones by number; this night''s part is left out. This replaces
-      the words "this one''s part included" of FR-020 for the order only: nights_had, left_s, left_subs, short and done
-      stay as FR-020 and FR-021 say. Reason: by the literal words a panel begun this night gives way to one not begun,
-      which also fails four landed tests (imaging_plan_laid_anew scenario_07 and scenario_09, imaging_plan_hours
-      scenario_07, imaging_plan_booked scenario_03), and no edit of them is approved. US9''s page (plan trap 17) needs the
-      same rule'
     checks:
       development:
       - cargo nextest run -p finder --test motion imaging_plan_nights
