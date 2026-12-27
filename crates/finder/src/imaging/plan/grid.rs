@@ -62,15 +62,83 @@ impl Grid {
     }
 }
 
+/// The frame's sides, each less twice the run's centring tolerance.
+fn inside(frame_arcmin: [f64; 2]) -> [f64; 2] {
+    let shorter = frame_arcmin[0].min(frame_arcmin[1]);
+    let tolerance = (CENTRE_SHARE * shorter).max(CENTRE_FLOOR_ARCSEC / 60.0);
+    frame_arcmin.map(|side| (side - 2.0 * tolerance).max(0.0))
+}
+
+/// Whether the frame, each side less twice the run's centring tolerance, holds a
+/// cell of these steps that is turned by `turned_deg` against it (FR-013).
+pub fn holds(frame_arcmin: [f64; 2], step_arcmin: [f64; 2], turned_deg: f64) -> bool {
+    let [width, height] = inside(frame_arcmin);
+    let (sin, cos) = turned_deg.to_radians().sin_cos();
+    let (sin, cos) = (sin.abs(), cos.abs());
+    let [across, down] = step_arcmin;
+    across * cos + down * sin <= width + 1e-6 && across * sin + down * cos <= height + 1e-6
+}
+
+/// `holds` with 0.01° to spare beyond what the times allow, so that a run started
+/// on the first second of a time is not stopped by a hair.
+pub(super) fn still_holds(frame_arcmin: [f64; 2], step_arcmin: [f64; 2], turned_deg: f64) -> bool {
+    [0.0, -0.01, 0.01]
+        .iter()
+        .any(|spare| holds(frame_arcmin, step_arcmin, turned_deg + spare))
+}
+
+/// Degrees east of north toward which the grid's upper side lies at the place
+/// `[east, north]` arcminutes from an object at `object_dec_deg`: the bearing from
+/// there to the place 0.01′ further along the grid's up, on the plane that touches
+/// the sky at the object.
+pub(super) fn lines_deg(angle_deg: f64, object_dec_deg: f64, [east, north]: [f64; 2]) -> f64 {
+    let (sin_dec, cos_dec) = object_dec_deg.to_radians().sin_cos();
+    // Where on the sky a place of that plane lies, by 094's projection.
+    let sky = |east: f64, north: f64| {
+        let [x, y] = [east, north].map(|arcmin| (arcmin / 60.0).to_radians().tan());
+        let dec = ((sin_dec + y * cos_dec) / (1.0 + x * x + y * y).sqrt()).asin();
+        (x.atan2(cos_dec - y * sin_dec), dec)
+    };
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let (ra, dec) = sky(east, north);
+    let (ra_on, dec_on) = sky(east + 0.01 * sin, north + 0.01 * cos);
+    let turned = (ra_on - ra).sin().atan2((ra_on - ra).cos());
+    (turned * dec.cos()).atan2(dec_on - dec).to_degrees()
+}
+
+/// A panel's cell as the frame has to hold it.
+pub(super) struct Cell<'a> {
+    /// Which way the frame's up lies at the panel's own place.
+    pub up: FrameUp<'a>,
+    /// Which way the grid's lines lie there.
+    pub lines_deg: f64,
+}
+
+/// The times within `from..to` at which every one of `cells` lies inside the
+/// frame (FR-013).
+pub(super) fn times(
+    frame_arcmin: [f64; 2],
+    step_arcmin: [f64; 2],
+    cells: &[Cell],
+    from: f64,
+    to: f64,
+) -> Vec<(f64, f64)> {
+    let all = |time| {
+        let inside =
+            |cell: &Cell| holds(frame_arcmin, step_arcmin, (cell.up)(time) - cell.lines_deg);
+        f64::from(u8::from(cells.iter().all(inside)))
+    };
+    rule::spans(all, from, to, 0.5)
+}
+
 /// The cell of a frame that turns by up to `turn_deg` either way, at most 45°
 /// (FR-004): the largest rectangle that stays inside it at all those angles, the
 /// frame's sides each less twice the run's centring tolerance. Its sides across
 /// and down, in arcminutes rounded down to 0.1′ and at least 1′.
 pub fn cell(frame_arcmin: [f64; 2], turn_deg: f64) -> [f64; 2] {
     let [across, down] = frame_arcmin;
-    let shorter = across.min(down);
-    let tolerance = (CENTRE_SHARE * shorter).max(CENTRE_FLOOR_ARCSEC / 60.0);
-    let [long, short] = [across.max(down), shorter].map(|side| (side - 2.0 * tolerance).max(0.0));
+    let [width, height] = inside(frame_arcmin);
+    let (long, short) = (width.max(height), width.min(height));
     let turn = turn_deg.abs().min(WIDEST_TURN_DEG).to_radians();
     let (sin, cos) = turn.sin_cos();
     let (sin_twice, cos_twice) = (2.0 * turn).sin_cos();

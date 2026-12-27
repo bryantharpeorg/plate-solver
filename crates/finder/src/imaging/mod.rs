@@ -532,6 +532,12 @@ impl Imaging {
         held.relation.kept_turn_deg()
     }
 
+    /// When that turn was measured, in console Unix seconds.
+    pub(crate) fn turn_measured_at(&self) -> Option<f64> {
+        let held = self.state.lock().expect("imaging state");
+        held.relation.kept_turn_at()
+    }
+
     /// Read the focus record and aim readings as saved, without exposing private
     /// parts or holding an imaging guard while reading the files.
     pub(crate) fn checklist_reads(&self) -> ChecklistReads {

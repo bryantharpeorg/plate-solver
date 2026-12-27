@@ -89,6 +89,9 @@ struct SavedItem {
     /// The panel of one of the record's mosaics that this item is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     panel: Option<SavedPanel>,
+    /// From when on a run that ended `too_low` has closed it for the night.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    closed: Option<f64>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -137,6 +140,7 @@ impl SavedItem {
                 mosaic: panel.index,
                 number: panel.number,
             }),
+            closed: item.closed,
         }
     }
 
@@ -173,6 +177,7 @@ impl SavedItem {
         item.failures = self.failures;
         item.saved_runs = self.saved_runs;
         item.cut_runs = self.cut_runs;
+        item.closed = self.closed;
         Ok(item)
     }
 }
@@ -185,6 +190,9 @@ pub(super) struct Current {
     stacked_subs: u64,
     #[serde(default)]
     run: String,
+    /// It was started only to measure the angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    measuring: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -216,6 +224,15 @@ pub(super) struct Record {
     /// The camera's settings the runs go on with, as the parts gave them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera_settings: Option<Value>,
+    /// When the list was last started or carried on (101 FR-013).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    started_at: Option<f64>,
+    /// The earliest next start only to measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    measure_after: Option<f64>,
+    /// The mosaics whose alert this start has had.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    warned: Vec<usize>,
 }
 
 impl Record {
@@ -236,6 +253,7 @@ impl Record {
                 stacked_s: since.map_or(0.0, |since| (through - since).max(0.0)),
                 stacked_subs: report.map_or(0, |r| r.stacked),
                 run: current.run.clone(),
+                measuring: current.measuring,
             }
         });
         let mut ended = state.ending.clone();
@@ -276,6 +294,9 @@ impl Record {
             current,
             wind: steps.wind(),
             camera_settings: state.camera.clone(),
+            started_at: state.started_at,
+            measure_after: state.measure_after,
+            warned: state.warned.clone(),
         }
     }
 
@@ -323,6 +344,9 @@ impl Record {
         state.fail_streak = self.fail_streak;
         state.retry = self.retry;
         state.camera = self.camera_settings;
+        state.started_at = self.started_at;
+        state.measure_after = self.measure_after;
+        state.warned = self.warned;
         state.by = match self.by.as_deref() {
             Some("page") => Some("page"),
             Some("mcp") => Some("mcp"),
@@ -351,10 +375,13 @@ impl Record {
                 item.progress.stacked_s += current.stacked_s;
                 item.progress.stacked_subs += current.stacked_subs;
                 item.progress.failed_at = None;
-                item.runs += 1;
-                // An older file names no run.
-                if !current.run.is_empty() {
-                    item.cut_runs.push(current.run);
+                // A look that stacked nothing was no run of its panel's.
+                if !current.measuring || current.stacked_subs > 0 {
+                    item.runs += 1;
+                    // An older file names no run.
+                    if !current.run.is_empty() {
+                        item.cut_runs.push(current.run);
+                    }
                 }
             }
         }
