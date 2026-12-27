@@ -54,7 +54,7 @@ import { SIGHTS, type Kind, type Sight } from "../sky/sights";
 import { nearSun, tonight } from "../sky/tonight";
 import { getUi, setUi, type Filter, type Ui } from "../ui";
 import { capital, count } from "../words";
-import { mosaicOf } from "./Mosaic";
+import { mosaicable, mosaicOf } from "./Mosaic";
 import { nightSlots } from "./Night";
 
 // ---------------------------------------------------------------- what is up
@@ -640,12 +640,14 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
   const list = listed(n);
   const listing: Listing = !free(n) ? null : list.some((w) => w.id === t.id) ? "on" : list.length > 0 ? "add" : "first";
   const mosaic = free(n) && !t.out ? mosaicOf(n, ui, t) : null;
+  // It is offered before the console has said how it would lie, and then without a number of panels.
+  const offered = mosaic != null || (free(n) && !t.out && mosaicable(n, t));
   // How far apart its panels are goes by the size of the frame, and only a photo tells that.
   const unmeasured = mosaic == null && free(n) && !t.out && t.kind !== "planet" && frame == null;
   return {
     scene: `frame ${t.id}`,
     turn: "you",
-    sheet: options.length > 0 && (mosaic != null || unmeasured) ? "more" : undefined,
+    sheet: options.length > 0 && (offered || unmeasured) ? "more" : undefined,
     view: targetView(t, picked, frame, listing),
     line: comes(n, ui, picked, plainly(t.id)),
     onMain: () => {
@@ -688,7 +690,7 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
             </>
           )
         : undefined,
-    work: (options.length > 0 || mosaic != null) && (
+    work: (options.length > 0 || offered) && (
       <>
         <ul className="rows">
           {options.length > 0 && (
@@ -696,12 +698,13 @@ function targetSlots(n: Night, ui: Ui, t: Choice): Slots {
               <EachPhoto n={n} />
             </li>
           )}
-          {mosaic != null && (
+          {offered && (
             <li>
               <button onClick={() => visit("mosaic", t.id)}>
                 Mosaic
                 <span>
-                  {list.some((w) => w.id === mosaic.id) ? "On tonight's list" : count(panels(mosaic.grid), "panel")}
+                  {mosaic != null &&
+                    (list.some((w) => w.id === mosaic.id) ? "On tonight's list" : count(panels(mosaic.grid), "panel"))}
                 </span>
                 <Icon name="next" />
               </button>

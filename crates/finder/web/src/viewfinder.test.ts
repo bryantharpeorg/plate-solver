@@ -405,7 +405,7 @@ describe("what the viewfinder says", () => {
         mosaics: [{ name: "M42", panels: [1, 2], request: { target: "M42", mosaic: { columns: 2, rows: 1 } } }],
       } as unknown as Facts["plan"];
     });
-    expect(said(v)[0]).toBe("On M42, panel 1 of 1");
+    expect(said(v)[0]).toBe("On M42, panel 2 of 2");
     expect(said(v)[3]).toEqual(NEW);
   });
 

@@ -10,6 +10,7 @@ import {
   type FinderFocus,
   type ImagingView,
   type LiveReport,
+  type MosaicAnswer,
   type ObservingSession,
   type PlanView,
   type SetupView,
@@ -65,6 +66,8 @@ import { photoByPhoto, UNSEEN } from "./width";
 
 export interface Night extends Facts {
   finder: FinderFocus | null;
+  /** How mosaics would lie, by the question that was asked: the latest comes last. */
+  laid: Record<string, MosaicAnswer>;
   finderTurned: Turned;
   relit: "shorter" | "longer" | null;
   live: LiveReport | null;
@@ -101,6 +104,7 @@ let night: Night = {
   imaging: null,
   plan: null,
   finder: null,
+  laid: {},
   finderTurned: UNTURNED,
   relit: null,
   live: null,
@@ -367,6 +371,38 @@ let changedAt = 0;
 export const lastChange = () => changedAt;
 /** When the console was last heard from. */
 let heardAt = performance.now();
+
+const laying = new Set<string>();
+/**
+ * How a mosaic would lie (101 FR-023). True once the console has said it: without the frame or a list it says why not,
+ * and then there is nothing to keep.
+ */
+export async function askLaid(path: string): Promise<boolean> {
+  if (laying.has(path)) return false;
+  laying.add(path);
+  try {
+    const response = await fetch(path, { signal: AbortSignal.timeout(PATIENCE_MS) });
+    const said = (await response.json()) as Partial<MosaicAnswer> | null;
+    if (!response.ok || !Array.isArray(said?.grid?.step_arcmin)) return false;
+    // Put last, as the latest answer there is.
+    const { [path]: _, ...rest } = night.laid;
+    setNight({ laid: { ...rest, [path]: said as MosaicAnswer } });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    laying.delete(path);
+  }
+}
+
+const sought = new Map<string, number>();
+/** The same for a page that has nothing to show before the answer: asked for once, and again after a moment. */
+export function soughtLaid(path: string) {
+  const now = performance.now();
+  if (night.laid[path] != null || now - (sought.get(path) ?? -Infinity) < 5000) return;
+  sought.set(path, now);
+  void askLaid(path);
+}
 
 async function ask(q: Question) {
   if (asking.has(q)) return;

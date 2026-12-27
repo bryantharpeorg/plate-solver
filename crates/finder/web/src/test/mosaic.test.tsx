@@ -9,6 +9,7 @@ import {
   fresh,
   headline,
   later,
+  more,
   night,
   open,
   passes,
@@ -50,6 +51,32 @@ const placed = (name: string, { columns, rows, step_arcmin: step = 19 }: PlanMos
   return `${name}${off(x, "W", "E")}${off(y, "N", "S")}`;
 };
 
+/** What the page asked for last. A question of how a mosaic would lie (101 FR-023) goes by what follows its path. */
+let url = "";
+const question = () => new URL(url, "http://console").searchParams;
+function listen() {
+  const serve = globalThis.fetch;
+  if ("heard" in serve) return;
+  const heard = (input: RequestInfo | URL, init?: RequestInit) => {
+    url = String(input);
+    return serve(input, init);
+  };
+  vi.stubGlobal("fetch", Object.assign(heard, { heard: true }));
+}
+
+/** What the console answers to it: squares of 19′ at the angle 0, for as long as it knows no angle. */
+function laid(asked = question(), angle_deg = 0, step_arcmin = [19, 19], turn_deg?: number) {
+  const [columns, rows, from] = ["columns", "rows", "from"].map((k) => Number(asked.get(k))) as [
+    number,
+    number,
+    number,
+  ];
+  const covers_arcmin = [columns * step_arcmin[0]!, rows * step_arcmin[1]!].map((v) => Math.round(v * 10) / 10);
+  const grid = { angle_deg, step_arcmin, fixed: false, ...(turn_deg != null && { turn_deg }) };
+  const until = Number(asked.get("until") ?? from + H);
+  return { target: asked.get("target"), columns, rows, from, until, grid, covers_arcmin };
+}
+
 /** A list the way the console keeps it: each panel an item of its own, the west ones first, four minutes to get there. */
 function planOf(asked: PlanRequestItem[], from: number, more: Body = {}): Body {
   const items: Body[] = [];
@@ -77,7 +104,7 @@ function planOf(asked: PlanRequestItem[], from: number, more: Body = {}): Body {
       order.push(add(item.target, item, all));
       continue;
     }
-    const { columns, rows, half, stars_only, leave_out, step_arcmin } = mosaic;
+    const { columns, rows, half, stars_only, leave_out, step_arcmin, grid } = mosaic;
     const panels = Array.from({ length: columns * rows }, (_, k) => {
       const i = k + 1;
       if (leave_out?.includes(i)) return null;
@@ -91,7 +118,18 @@ function planOf(asked: PlanRequestItem[], from: number, more: Body = {}): Body {
         .map(({ at }) => at),
     );
     const request = { ...item, mosaic };
-    mosaics.push({ name: item.target, columns, rows, step_arcmin, covers_arcmin: [57, 57], panels, request });
+    // As the console says it (101 FR-008): a step only where one was typed, and a grid for every mosaic.
+    const step = grid?.step_arcmin ?? [step_arcmin ?? 19, step_arcmin ?? 19];
+    mosaics.push({
+      name: item.target,
+      columns,
+      rows,
+      ...(step_arcmin != null && { step_arcmin }),
+      grid: { angle_deg: grid?.angle_deg ?? 0, step_arcmin: step, fixed: step_arcmin != null || grid != null },
+      covers_arcmin: [columns * step[0]!, rows * step[1]!],
+      panels,
+      request,
+    });
   }
   const expected = order.map((item) => {
     const start = from;
@@ -108,7 +146,11 @@ async function begin(first: Recorded, plan: Body | null = null, more: Record<str
   const kept = { plan, asked: [] as PlanRequestItem[] };
   let at!: Awaited<ReturnType<typeof open>>;
   const answer = {
-    "/api/imaging/plan": () => kept.plan,
+    "/api/imaging/plan": () => {
+      listen();
+      return kept.plan;
+    },
+    "/api/imaging/plan/mosaic": () => laid(),
     "PUT /api/imaging/plan": () => {
       const said = at.told.at(-1)!;
       kept.asked = (JSON.parse(said.slice(said.indexOf("{"))) as { items: PlanRequestItem[] }).items;
@@ -143,6 +185,8 @@ async function chosen(edit?: (n: Recorded) => void) {
   await press(row(/^Orion Nebula/));
   await tap(/^Choose M42/);
   await tap(/^Mosaic/);
+  // The panels are there once the console has said how they would lie.
+  await waitFor(() => expect(screen.getByText(/^Mosaic of \d+ panels,/)).toBeTruthy());
   return { at, kept };
 }
 
@@ -152,7 +196,7 @@ describe("choosing a mosaic's panels", () => {
     expect(headline()).toBe("Orion Nebula M42");
     expect(screen.getAllByRole("button", { name: /^Panel \d,/ })).toHaveLength(9);
     expect(line()).toMatch(/^All 9 are done by \d+:\d\d\s[AP]M\. Tap one to give it less time, or to leave it out\.$/);
-    expect(screen.getByText("Mosaic of 9 panels, 57′ × 57′")).toBeTruthy();
+    expect(screen.getByText("Mosaic of 9 panels, at least 57′ × 57′ clean")).toBeTruthy();
     // Only looked at so far.
     expect(at.told).toEqual([]);
   });
@@ -168,8 +212,8 @@ describe("choosing a mosaic's panels", () => {
     expect(seen).toEqual([expect.stringMatching(/min$/), expect.stringMatching(/min$/), "Out", all]);
     expect(parseInt(seen[0]!)).toBe(parseInt(all) / 2);
     for (let i = 0; i < 3; i += 1) await press(panel(1));
-    expect(line()).toMatch(/^One left out can leave a gap\. The other 8 are done by /);
-    expect(screen.getByText("Mosaic of 8 panels, 57′ × 57′")).toBeTruthy();
+    expect(line()).toMatch(/^One left out leaves a hole\. The other 8 are done by /);
+    expect(screen.getByText("Mosaic of 8 panels, at least 57′ × 57′ clean")).toBeTruthy();
   });
 
   it("takes more or fewer of them, no more than a night's list holds", async () => {
@@ -288,7 +332,7 @@ describe("a mosaic on tonight's list", () => {
     expect(kept.asked).toEqual([
       {
         target: "M42",
-        mosaic: { columns: 3, rows: 3, step_arcmin: 19, half: [3], leave_out: [1] },
+        mosaic: { columns: 3, rows: 3, half: [3], leave_out: [1] },
         keep_subs: true,
         duration_s: expect.any(Number),
       },
@@ -580,7 +624,7 @@ describe("following a mosaic", () => {
     const trunk = { id: "IC 1396A", messier: null, common_names: ["Elephant's Trunk"], family: "nebula" };
     const found = [{ ...trunk, ra_deg: 324.75, dec_deg: 57.5, major_arcmin: 20, minor_arcmin: 10 }];
     await begin(onIt(run), run, { "/api/targets": () => found });
-    await waitFor(() => expect(headline()).toMatch(/^IC 1396A, panel 1 of 4/));
+    await waitFor(() => expect(headline()).toMatch(/^IC 1396A, panel 4 of 4/));
     await waitFor(() => expect(button("Show all panels")).toBeTruthy());
   });
 
@@ -684,7 +728,7 @@ describe("a list that somebody else can change as well", () => {
     while (heard.filter((path) => path === "/api/imaging").length < 1) await pass(50);
     await pass(50);
     expect(heard.slice(heard.indexOf("/api/imaging"))).toContain("/api/imaging/plan");
-    expect(headline()).toMatch(/^M42, panel 4 of 9/);
+    expect(headline()).toMatch(/^M42, panel 8 of 9/);
   });
 
   it("is followed closely between two of its photographs, for the next one is about to begin", async () => {
@@ -1125,6 +1169,223 @@ describe("a mosaic that takes more than a night", () => {
     at.now = onIt(kept.plan, NEXT);
     // Looked at again, the page asks at once.
     document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(headline()).toMatch(/^M42, panel 6 of 9/));
+    await waitFor(() => expect(headline()).toMatch(/^M42, panel 2 of 9/));
+  });
+});
+
+/** What is drawn on each canvas, call by call. */
+function sketched() {
+  const drawn: { on: HTMLCanvasElement; calls: [string, unknown[]][] }[] = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+    const calls: [string, unknown[]][] = [];
+    drawn.push({ on: this, calls });
+    const does =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push([name, args]);
+        return { addColorStop: () => undefined, width: 0 };
+      };
+    return new Proxy({}, { get: (_, name) => does(String(name)), set: () => true }) as never;
+  } as never);
+  return drawn;
+}
+
+describe("how the console says a mosaic would lie", () => {
+  const NEXT = T + 24 * H;
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** The page of a target's mosaic, once its panels are there. */
+  async function mosaicPage(id: string, angle?: number, step?: number[], turn?: number) {
+    history.replaceState(null, "", `/#mosaic/${id}`);
+    const route = () => laid(question(), angle, step, turn);
+    const made = await begin(evening(), null, { "/api/imaging/plan/mosaic": route });
+    await waitFor(() => expect(screen.getByRole("group", { name: "Panels" })).toBeTruthy());
+    return made;
+  }
+  const squares = () => screen.getAllByRole("button", { name: /^Panel \d/ });
+  const north = () => screen.queryByRole("img", { name: "North" });
+
+  it("draws the panels upright in the cell's shape, over stars turned by the grid's angle", async () => {
+    const drawn = sketched();
+    await mosaicPage("M42", 47.3, [40.1, 23.3], 4.7);
+    await tap("One row less");
+    await tap("One row less");
+    await waitFor(() => expect(screen.getByText("Mosaic of 2 panels, at least 80′ × 23′ clean")).toBeTruthy());
+    const panels = screen.getByRole("group", { name: "Panels" });
+    const [width, height] = [panels.style.width, panels.style.height].map(parseFloat) as [number, number];
+    expect(panels.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(Math.abs(width / 2 / height / (40.1 / 23.3) - 1)).toBeLessThan(0.02);
+    expect(north()!.style.transform).toBe("rotate(47.3deg)");
+    // The canvas is turned clockwise before the chart is drawn on it.
+    const stars = drawn.filter((d) => d.on.getAttribute("aria-label") === "The stars around Orion Nebula").at(-1)!;
+    const before = stars.calls.slice(
+      0,
+      stars.calls.findIndex(([name]) => name === "save"),
+    );
+    expect(before.filter(([name]) => name === "rotate").map(([, [by]]) => by)).toEqual([(47.3 * Math.PI) / 180]);
+  });
+
+  it.each([
+    ["M42", 3, 3],
+    ["M1", 3, 3],
+    ["M33", 2, 3],
+    ["M8", 2, 1],
+  ])("proposes for %s what it did before, while the angle is unknown", async (id, across, down) => {
+    await mosaicPage(id);
+    expect(screen.getByText(`${across} across`)).toBeTruthy();
+    expect(screen.getByText(`${down} down`)).toBeTruthy();
+    expect(squares()).toHaveLength(across * down);
+    expect(north()).toBeNull();
+  });
+
+  it.each([
+    ["M42", 2, 3],
+    ["M1", 3, 3],
+  ])("proposes for %s by the cell along the frame's own sides", async (id, across, down) => {
+    await mosaicPage(id, 45, [38.8, 18.7]);
+    expect(screen.getByText(`${across} across`)).toBeTruthy();
+    expect(screen.getByText(`${down} down`)).toBeTruthy();
+  });
+
+  it("shows the star chart and no button to press until the console has answered", async () => {
+    let come!: () => void;
+    const held = new Promise<void>((done) => (come = done));
+    history.replaceState(null, "", "/#mosaic/M42");
+    const route = () => {
+      const asked = question();
+      return held.then(() => laid(asked));
+    };
+    await begin(evening(), null, { "/api/imaging/plan/mosaic": route });
+    await waitFor(() => expect(screen.getByRole("img", { name: "The stars around Orion Nebula" })).toBeTruthy());
+    expect(headline()).toBe("Orion Nebula M42");
+    expect(screen.queryByRole("group", { name: "Panels" })).toBeNull();
+    expect(screen.queryByText(/Mosaic of|′/)).toBeNull();
+    expect(screen.getByText("Star chart")).toBeTruthy();
+    expect(button("Plan it for tonight").hasAttribute("disabled")).toBe(true);
+    come();
+    await waitFor(() => expect(screen.getByRole("group", { name: "Panels" })).toBeTruthy());
+    expect(button("Plan it for tonight").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("is told of a new mosaic with neither a step nor a grid", async () => {
+    const { kept } = await chosen();
+    await tap("Plan it for tonight");
+    await waitFor(() => expect(kept.asked).toHaveLength(1));
+    expect((kept.asked[0] as { mosaic: PlanMosaicRequest }).mosaic).toEqual({ columns: 3, rows: 3 });
+  });
+
+  const GRID = { angle_deg: 40, step_arcmin: [30, 20] };
+  /** A list of another night with M42's mosaic, of which this many panels are finished, and M81 after it. */
+  const another = (mosaic: Body, done: number): Body => {
+    const plan = planOf(
+      [
+        { target: "M42", keep_subs: true, duration_s: 1200, mosaic },
+        { target: "M81", keep_subs: true, duration_s: H },
+      ] as unknown as PlanRequestItem[],
+      T,
+    );
+    for (const item of (plan["items"] as Body[]).slice(0, done)) Object.assign(item, DONE);
+    const ended = { reason: "night_end", at: T + 8 * H, message: "", rested: true };
+    return { ...plan, state: "ended", current: null, expected: [], ended };
+  };
+  const m42 = (asked: PlanRequestItem[]) =>
+    (asked.find((i) => i.target === "M42") as unknown as { mosaic: PlanMosaicRequest }).mosaic;
+
+  it.each([
+    ["a grid", { grid: GRID }, []],
+    ["a typed step", { step_arcmin: 19 }, [1]],
+  ])("asks again by %s for what the console has of another night", async (_, by, leftOut) => {
+    const mosaic = { columns: 3, rows: 3, ...by };
+    const { kept } = await begin(evening(undefined, NEXT), another(mosaic, 1));
+    await toList("M42 mosaic, M81");
+    await tap(/^Add another/);
+    await press(row(/^Pleiades/));
+    await tap("Plan 3 targets");
+    await waitFor(() => expect(kept.asked).toHaveLength(3));
+    // With a grid the console keeps count, and no panel is left out for being finished.
+    expect(m42(kept.asked)).toEqual({ ...mosaic, ...(leftOut.length > 0 && { leave_out: leftOut }) });
+  });
+
+  it("asks by neither once the columns of one that has nothing yet are changed", async () => {
+    history.replaceState(null, "", "/#mosaic/M42");
+    const plan = planOf(
+      [
+        { target: "M42", keep_subs: true, duration_s: 1200, mosaic: { columns: 3, rows: 3, grid: GRID } },
+      ] as unknown as PlanRequestItem[],
+      T,
+    );
+    const { kept } = await begin(evening(), plan);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Panel \d/ })).toHaveLength(9));
+    await tap("One column less");
+    await tap("Tonight's list");
+    await waitFor(() => expect(kept.asked).toHaveLength(1));
+    expect(m42(kept.asked)).toEqual({ columns: 2, rows: 3 });
+  });
+
+  it("asks one night more of a finished mosaic on its grid, where its list is offered again", async () => {
+    const mosaic = { columns: 3, rows: 3, grid: GRID };
+    const { kept } = await begin(evening(undefined, NEXT), another(mosaic, 10));
+    await waitFor(() => expect(row(/^Orion Nebula/)).toBeTruthy());
+    await tap("Pick several");
+    await waitFor(() => expect(row(/^Last night's list/)).toBeTruthy());
+    await press(row(/^Last night's list/));
+    await waitFor(() => expect(kept.asked.length).toBeGreaterThan(0));
+    expect(m42(kept.asked)).toEqual({ ...mosaic, nights: 2 });
+  });
+
+  it("says how it would lie tonight, not how a list that has ended was laid on another night", async () => {
+    history.replaceState(null, "", "/#mosaic/M42");
+    const route = () => laid(question(), 45, [38.8, 18.7]);
+    await begin(evening(undefined, NEXT), another({ columns: 3, rows: 3 }, 0), { "/api/imaging/plan/mosaic": route });
+    await waitFor(() => expect(screen.getByText("Mosaic of 9 panels, at least 116′ × 56′ clean")).toBeTruthy());
+  });
+
+  it("calls a panel by its number in the grid, on the list and on its saved picture alike", async () => {
+    const mosaic = { columns: 3, rows: 3, step_arcmin: 19, leave_out: [1] };
+    const plan = planOf([{ target: "M42", keep_subs: true, duration_s: 1200, mosaic }] as PlanRequestItem[], T - 3000);
+    const items = plan["items"] as Body[];
+    const numbered = (n: number) => items.findIndex((i) => (i["panel"] as Body)["number"] === n);
+    // Panel 9 was finished before it, and panel 6 is on.
+    Object.assign(items[numbered(9)]!, DONE);
+    Object.assign(items[numbered(6)]!, { stacked_s: 360, stacked_subs: 12, runs: 1 });
+    const current = { item: numbered(6), target: items[numbered(6)]!["name"], run: "r" };
+    const expected = (plan["expected"] as { item: number }[]).filter((r) => r.item !== numbered(9));
+    const running = { ...plan, state: "running", current, expected };
+    const { at, kept } = await begin(onIt(running), running);
+    await waitFor(() => expect(headline()).toMatch(/^M42, panel 6 of 9, /));
+
+    // Its photo is in: the list of all photographs and the photo itself call it the same.
+    const name = String(items[numbered(6)]!["name"]);
+    Object.assign(items[numbered(6)]!, DONE, { saved_runs: ["2026-12-23T01-00-00Z-six"] });
+    const shot = {
+      folder: "six",
+      run: "2026-12-23T01-00-00Z-six",
+      target: name,
+      target_id: name,
+      started_at: T - 2000,
+      ended_at: T - 800,
+      reason: "duration_limit",
+      stacked: 40,
+      exposure_s: 1200,
+      keep_subs: true,
+      picture: "/api/imaging/runs/six/picture.jpg",
+      fits: "/api/imaging/runs/six/stack.fits",
+    };
+    at.answer["/api/imaging/runs"] = () => ({ runs: [shot] });
+    kept.plan = { ...running, state: "ended", current: null, expected: [] };
+    at.now = evening();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await more(/^Telescope computer/, "Photographs");
+    await waitFor(() => expect(document.querySelector(".over .row b")?.textContent).toBe("M42, panel 6 of 9"));
+    await press(document.querySelector<HTMLElement>(".over .row")!);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "The photo up close" }).textContent).toMatch(/M42, panel 6 of 9/),
+    );
+  });
+
+  it("says what two panels left out do to the picture", async () => {
+    await chosen();
+    for (const i of [1, 3]) for (let tapped = 0; tapped < 3; tapped += 1) await press(panel(i));
+    expect(line()).toMatch(/^2 left out leave holes\. The other 7 are done by /);
   });
 });

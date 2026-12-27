@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, getFinishedRuns, type FinishedRun } from "../api";
 import type { Night } from "../console";
 import { framed, SPOT } from "../framing";
-import { placeWas } from "../mosaic";
+import { placeOf } from "../mosaic";
 import { isMoon, plainly } from "../position";
 import { SIGHTS } from "../sky/sights";
 import { capital } from "../words";
@@ -76,7 +76,7 @@ export function named(id: string): string {
 export function panelName({ plan }: Pick<Night, "plan">, { run, mosaic }: Finished): string | null {
   const item = plan?.items.find((i) => i.saved_runs?.includes(run));
   const of = item?.panel && plan?.mosaics?.[item.panel.mosaic]?.name;
-  if (of != null) return `${plainly(of)}, ${placeWas(plan!, item!)}`;
+  if (of != null) return `${plainly(of)}, ${placeOf(plan!, item!)}`;
   return mosaic != null ? `One panel of ${plainly(mosaic)}` : null;
 }
 

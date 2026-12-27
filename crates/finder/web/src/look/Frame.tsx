@@ -42,6 +42,8 @@ export interface Slots {
   aside?: ReactNode;
   /** What the main button does when it is more than a plain deed. */
   onMain?: () => void;
+  /** The main button is off: there is nothing to do with it yet. */
+  off?: boolean;
   /** The sheet has come up over most of the picture, for a long list. */
   raised?: boolean;
   /** Only the picture is shown. What lies over the page has the words. */
@@ -284,7 +286,8 @@ export function Frame({
             <footer className="act">
               <button
                 className="go"
-                data-quiet={view.main == null || view.mild || slots.turn === "scope" || undefined}
+                data-quiet={view.main == null || view.mild || slots.off || slots.turn === "scope" || undefined}
+                disabled={slots.off}
                 data-late={late ? (seen === STOP ? "stop" : "") : undefined}
                 aria-busy={busy != null || undefined}
                 onClick={() => {

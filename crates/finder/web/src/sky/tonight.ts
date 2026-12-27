@@ -126,15 +126,18 @@ function whenItMoves(s: Sight, moves: NonNullable<Sight["moves"]>, at: Terms) {
 /** The dark is over, or never comes. What is up shows until sunrise then, for whoever wants to see it all the same. */
 export const pale = (night: Night, now: number) => Math.max(now, night.dark) >= night.light;
 
+type Where = Pick<Sight, "kind" | "ra" | "dec">;
+type Looked = Pick<Terms, "site" | "now" | "night" | "minAlt">;
+
+/** The next such stretch of time, if there is one before the night ends. */
+export const whenUp = (s: Where, at: Looked) => timesUp(s, at)[0] ?? null;
+
 /**
- * The next stretch of time when it is high enough and the sky is dark, if there is one before the
- * night ends. The sky turns evenly, so the times follow from the angles with no searching.
+ * The stretches of time before the night ends when it is high enough and the sky is dark: two for what is up in the
+ * evening and again towards morning. The sky turns evenly, so the times follow from the angles with no searching.
  * `from` can lie in the dusk, when whoever is outside may as well point at it; `seen` is when it is dark enough.
  */
-export function whenUp(
-  s: Pick<Sight, "kind" | "ra" | "dec">,
-  { site, now, night, minAlt }: Pick<Terms, "site" | "now" | "night" | "minAlt">,
-) {
+export function timesUp(s: Where, { site, now, night, minAlt }: Looked) {
   // Nothing is up by day, and most things want the dark.
   const start = Math.max(now, night?.set ?? now);
   let [dark, end] = night == null ? [start, now + 12 * HOUR] : [Math.max(start, night.dark), night.light];
@@ -142,20 +145,19 @@ export function whenUp(
   if (night != null && (early(s) || pale(night, start))) [dark, end] = [start, night.rise];
 
   const reach = (sin(minAlt) - sin(site.lat) * sin(s.dec)) / (cos(site.lat) * cos(s.dec));
-  if (reach >= 1) return null;
+  if (reach >= 1) return [];
   /** From high enough to its highest, in seconds. For ever, if it never sinks that low. */
   const climb = reach <= -1 ? Infinity : (Math.acos(reach) / RAD) * DEGREE;
   // It is at its highest once near the middle of the dark, and a turn of the sky before and after.
   const middle = (dark + end) / 2;
   const past = ((sidereal(middle, site.lon) - s.ra + 540) % 360) - 180;
-  for (const turn of climb === Infinity ? [0] : [-360, 0, 360]) {
+  return (climb === Infinity ? [0] : [-360, 0, 360]).flatMap((turn) => {
     const top = middle + (turn - past) * DEGREE;
     const from = Math.max(start, top - climb);
     const to = Math.min(end, top + climb);
     const first = Math.max(from, dark);
-    if (first < to) return { from, seen: first, to, end, best: between(first, top, to) };
-  }
-  return null;
+    return first < to ? [{ from, seen: first, to, end, best: between(first, top, to) }] : [];
+  });
 }
 
 /** Nearly as good from 35° up as overhead; below that the thick air takes more and more. */

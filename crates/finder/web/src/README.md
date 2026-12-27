@@ -23,6 +23,7 @@ and offers one button for it.
 | `during.ts`, `done.ts`        | What is said of a photograph while it grows, with what is wrong with its photos, and once it is over.                                                                    |
 | `got.ts`                      | What each target of a night's list has got, and what happened on the way.                                                                                                |
 | `mosaic.ts`, `finished.ts`    | A mosaic: its panels, what each one gets, how far it has got, and which of them were finished on another night.                                                          |
+| `laid.ts`                     | What the console says of how a mosaic would lie: what is asked, how it is drawn, and the size of the clean picture.                                                      |
 | `each.ts`                     | How each photo is taken: which lengths suit it, what is said of one that doesn't, and how those of the last photograph were taken.                                       |
 | `bare.ts`, `alone.ts`         | What is no photograph to the console: a few minutes from where it stands, and one that puts the telescope away at its end. The page gives both the shape of one.         |
 | `viewfinder.ts`, `framing.ts` | What the camera sees, before a photograph: which of its photos that is, what is said of it, and which place in the sky a finger on it means.                             |
