@@ -418,10 +418,11 @@ async fn scenario_10_an_older_plan_file_is_a_step_both_ways_north_up_and_fixed()
     assert_eq!(stacked, [600.0, 201.0, 0.0], "{view}");
 }
 
-// FR-006: a fixed mosaic whose panels come between lengthens the time; any other
-// target that comes between does not.
+// FR-006, FR-016: neither another mosaic nor another target that could come
+// between makes the time longer. M81's panels come after the pair, though they set
+// long before it, because a new mosaic's next panel goes next.
 #[tokio::test(start_paused = true)]
-async fn only_a_fixed_mosaic_between_two_panels_makes_the_time_longer() {
+async fn neither_a_mosaic_nor_a_target_that_could_come_between_makes_the_time_longer() {
     // Up only after the pair's first panel has begun, and setting long before it.
     let between = [(T + 600.0, T + 5000.0)];
     let rig = Rig::new();
@@ -430,9 +431,9 @@ async fn only_a_fixed_mosaic_between_two_panels_makes_the_time_longer() {
     }
     let fixed = mosaic_of("M81", json!({"columns":2,"rows":1,"step_arcmin":19}), 600);
     let view = rig.set(json!([pair(600, json!({})), fixed]));
-    // The panels of M81 run from T+840 to T+2520, the pair's second to T+3360.
-    assert_eq!(angle_of(&view), 49.7, "{view}");
-    assert_eq!(grid_of(&view)["turn_deg"], 9.3, "{view}");
+    // The pair's panels run from T to T+1680, those of M81 after them.
+    assert_eq!(angle_of(&view), 47.3, "{view}");
+    assert_eq!(grid_of(&view)["turn_deg"], 4.7, "{view}");
 
     let rig = Rig::new();
     rig.script.set_spans("M81", &between);
