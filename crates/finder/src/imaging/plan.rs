@@ -65,6 +65,9 @@ const LOOK_AGAIN_S: f64 = 900.0;
 const WINDOW_AHEAD_S: f64 = 129_600.0;
 /// Two starts whose nights end no further apart than this are of the same night.
 const SAME_NIGHT_S: f64 = 43_200.0;
+const ALL_DONE: &str = "every target has had its share: plan the list again";
+const ALL_HAD: &str =
+    "every target has had its time for this night: carry the list on another night";
 const PAUSED_MESSAGE: &str = "Two runs in a row saved no stack: Track is off, and the plan tries again every 15 minutes for up to 90 minutes.";
 const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging plan ended.";
 /// How far the angle may come out from a grid's before the grid is laid anew
@@ -361,6 +364,18 @@ pub struct ItemView {
     pub expected_s: f64,
     /// Whether the expected stacking falls short of the target's share.
     pub short: bool,
+    /// The nights a mosaic's panel has had, this one's part included, to 0.01:
+    /// from its first stacked photo on, for a mosaic of more than one night or
+    /// one held to its hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nights_had: Option<f64>,
+    /// Beside `nights_had`, for a time: the seconds the panel still gets in this
+    /// night or, once that is over, in the next.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_s: Option<f64>,
+    /// The same for a count of subs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_subs: Option<u64>,
     /// The mosaic's panel this target is, for one that is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel: Option<PanelView>,
@@ -567,9 +582,28 @@ pub struct PlanView {
     pub rest_at_end: bool,
 }
 
+/// What a mosaic's panel has of the nights before the one it is in, and which
+/// night that is (101 FR-020).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Nights {
+    /// The nights it had before this one; this one too where it is `full`.
+    had: f64,
+    /// Seconds it had stacked before this night.
+    stacked_s: f64,
+    /// Subs it had stacked before this night.
+    stacked_subs: u64,
+    /// The end of the night the rest of its stacking belongs to.
+    end: Option<f64>,
+    /// This night's time is had, whatever a list set since asks of a night.
+    full: bool,
+}
+
 struct Item {
     request: PlanItem,
+    /// All it has stacked, of every night.
     progress: rule::Item,
+    nights: Nights,
     runs: u64,
     failures: u64,
     saved_runs: Vec<String>,
@@ -595,6 +629,7 @@ impl Item {
                 last_start: None,
                 failed_at: None,
             },
+            nights: Nights::default(),
             request,
             runs: 0,
             failures: 0,
@@ -645,8 +680,156 @@ impl Item {
         };
         rule::Item {
             spans: spans.clone(),
-            ..self.progress.clone()
+            ..self.tonight()
         }
+    }
+
+    /// The mosaic of a panel whose light is counted in nights: every one but
+    /// that of a typed step and one night (101 FR-020).
+    fn counted(&self) -> Option<&mosaic::Mosaic> {
+        let of = &*self.request.panel.as_ref()?.of;
+        (of.nights > 1 || !matches!(of.given, mosaic::Given::Step(_))).then_some(of)
+    }
+
+    /// What it gets in a whole night, in seconds or subs.
+    fn a_night(&self) -> f64 {
+        match self.request.share {
+            Share::Time(seconds) => seconds,
+            Share::Subs(subs) => f64::from(subs),
+            Share::UntilSet => f64::INFINITY,
+        }
+    }
+
+    /// The share and the progress of this night alone.
+    fn tonight(&self) -> rule::Item {
+        self.tonight_of(&self.nights, self.progress.clone())
+    }
+
+    /// Of `total`, all it has, the share and the progress of the night that
+    /// `nights` is in. Where less than a night is left of its mosaic's, the
+    /// share is that part of one.
+    fn tonight_of(&self, nights: &Nights, total: rule::Item) -> rule::Item {
+        let Some(of) = self.counted() else {
+            return total;
+        };
+        let left = (f64::from(of.nights) - nights.had).min(1.0);
+        let share = match total.share {
+            // A share of no subs is had; one of no time would not be.
+            _ if nights.full || left <= 0.0 => Share::Subs(0),
+            Share::Time(seconds) => Share::Time(seconds * left),
+            // A rounding error must not cost a sub.
+            Share::Subs(subs) => Share::Subs((f64::from(subs) * left - 1e-9).ceil() as u32),
+            Share::UntilSet => Share::UntilSet,
+        };
+        rule::Item {
+            share,
+            stacked_s: total.stacked_s - nights.stacked_s,
+            stacked_subs: total.stacked_subs - nights.stacked_subs,
+            ..total
+        }
+    }
+
+    /// The nights a panel has had, the part of the one `nights` is in included:
+    /// that one in full where the rule says it is done, else with the part of a
+    /// night it brought, and never more than were asked for.
+    fn had(&self, nights: &Nights, total: &rule::Item) -> f64 {
+        let Some(panel) = &self.request.panel else {
+            return 0.0;
+        };
+        let tonight = self.tonight_of(nights, total.clone());
+        let part = if nights.full {
+            0.0
+        } else if rule::done(&tonight) {
+            1.0
+        } else if matches!(total.share, Share::Subs(_)) {
+            tonight.stacked_subs as f64 / self.a_night()
+        } else {
+            tonight.stacked_s / self.a_night()
+        };
+        let asked = f64::from(panel.of.nights);
+        let had = nights.had + part;
+        // Parts that make up a night may come short of it by a rounding error.
+        if had > asked - 1e-6 {
+            asked
+        } else {
+            had
+        }
+    }
+
+    /// Whether it has had all of its time: a panel counted in nights, all of them.
+    fn done_with(&self, nights: &Nights, total: &rule::Item) -> bool {
+        match self.counted() {
+            Some(of) => self.had(nights, total) >= f64::from(of.nights),
+            None => rule::done(total),
+        }
+    }
+
+    fn done(&self) -> bool {
+        self.done_with(&self.nights, &self.progress)
+    }
+
+    /// Its nights once the one that `nights` is in has passed.
+    fn after(&self, nights: &Nights) -> Nights {
+        Nights {
+            had: self.had(nights, &self.progress),
+            stacked_s: self.progress.stacked_s,
+            stacked_subs: self.progress.stacked_subs,
+            end: None,
+            full: false,
+        }
+    }
+
+    /// Its nights as the night that ends at `night` counts them: one that ends
+    /// more than 12 hours after the one its light is of begins anew. With no
+    /// night to go by, it is a new one once that one has ended.
+    fn nights_at(&self, night: Option<f64>, now: f64) -> Nights {
+        let over = self
+            .nights
+            .end
+            .is_some_and(|last| night.map_or(now >= last, |end| end - last > SAME_NIGHT_S));
+        if over && self.counted().is_some() {
+            Nights {
+                end: night,
+                ..self.after(&self.nights)
+            }
+        } else {
+            self.nights
+        }
+    }
+
+    /// Go on with the night a panel's light is of, or begin the next, as the
+    /// night that ends at `night_end` says (101 FR-020).
+    fn enter(&mut self, night_end: f64) {
+        if self.request.panel.is_some() {
+            self.nights = Nights {
+                end: Some(night_end),
+                ..self.nights_at(Some(night_end), night_end)
+            };
+        }
+    }
+
+    /// Take what `held` has of the same panel: what was stacked, its nights and
+    /// its runs. A night it has had stays a night, whatever this list asks of
+    /// one (101 FR-022).
+    fn keep(&mut self, held: &Item, night: Option<f64>, now: f64) {
+        let mut nights = held.nights_at(night, now);
+        let tonight = held.tonight_of(&nights, held.progress.clone());
+        if tonight.stacked_subs > 0 && rule::done(&tonight) {
+            nights = Nights {
+                had: held.had(&nights, &held.progress),
+                stacked_s: held.progress.stacked_s,
+                stacked_subs: held.progress.stacked_subs,
+                full: true,
+                ..nights
+            };
+        }
+        nights.end = nights.end.or(night);
+        self.nights = nights;
+        self.progress.stacked_s = held.progress.stacked_s;
+        self.progress.stacked_subs = held.progress.stacked_subs;
+        self.runs = held.runs;
+        self.saved_runs.clone_from(&held.saved_runs);
+        self.cut_runs.clone_from(&held.cut_runs);
     }
 
     /// The item as a carried-on plan begins with it: its stacking and its runs
@@ -679,9 +862,12 @@ impl Item {
             failures: self.failures,
             saved_runs: self.saved_runs.clone(),
             cut_runs: self.cut_runs.clone(),
-            done: rule::done(&self.progress),
+            done: self.done(),
             expected_s: 0.0,
             short: false,
+            nights_had: None,
+            left_s: None,
+            left_subs: None,
             panel: self.request.panel.as_ref().map(|panel| PanelView {
                 mosaic: panel.index,
                 number: panel.number,
@@ -806,6 +992,18 @@ fn lay_items(items: &mut [Item], index: usize, of: Arc<mosaic::Mosaic>) {
             request.name.clone_from(target);
         }
     }
+}
+
+/// Whether `set` is the same mosaic as `held`, on the same grid: the target,
+/// columns, rows and grid of one that is fixed (101 FR-022).
+fn same_ground(set: &mosaic::Mosaic, held: &mosaic::Mosaic) -> bool {
+    let grid = |of: &mosaic::Mosaic| {
+        let [across, down] = of.grid.step_arcmin;
+        [of.grid.angle_deg, across, down].map(grid::tenth)
+    };
+    held.grid.fixed
+        && (&set.name, set.columns, set.rows) == (&held.name, held.columns, held.rows)
+        && grid(set) == grid(held)
 }
 
 /// A start from zero lays anew the grids the console has laid (101 FR-011).
@@ -1014,7 +1212,7 @@ impl State {
             let cells: Option<Vec<_>> = self
                 .items
                 .iter()
-                .filter(|item| item.is_of(index) && !rule::done(&item.progress))
+                .filter(|item| item.is_of(index) && !item.done())
                 .map(|item| {
                     let number = item.request.panel.as_ref()?.number - 1;
                     let at = (number % of.columns, number / of.columns);
@@ -1045,7 +1243,14 @@ impl State {
                 item.progress.spans = both(&spans, &[(from, night.end)]);
                 ends.extend(item.progress.spans.last().map(|span| span.1));
                 if item.held {
-                    let runs = |span: &(f64, f64)| rule::usable(&item.progress, span.0, span.1);
+                    // A later night has its own share, by what this one leaves.
+                    let nights = item.nights_at(Some(night.end), now);
+                    let tonight = item.tonight_of(&nights, item.progress.clone());
+                    let later = item.tonight_of(&item.after(&nights), item.progress.clone());
+                    let runs = |span: &(f64, f64)| {
+                        let of = if span.0 < night.end { &tonight } else { &later };
+                        rule::usable(of, span.0, span.1)
+                    };
                     usable.extend(spans.into_iter().filter(runs));
                 }
             }
@@ -1085,7 +1290,7 @@ impl State {
                     && item.is_of(index)
                     && Some(at) != running
                     && rule::startable(&item.by_height(), now, night.end)
-                    && !rule::startable(&item.progress, now, night.end)
+                    && !rule::startable(&item.tonight(), now, night.end)
             });
             if !kept_out || self.warned.contains(&index) {
                 continue;
@@ -1118,19 +1323,68 @@ impl State {
     /// What the rule has to know, item by item, of the panels of mosaics without
     /// a typed step (101 FR-015).
     fn panels(&self) -> Vec<Option<rule::Panel>> {
+        self.panels_by(self.items.iter().map(|item| item.nights))
+    }
+
+    /// `panels` with each item's nights as given.
+    fn panels_by(&self, nights: impl Iterator<Item = Nights>) -> Vec<Option<rule::Panel>> {
         self.items
             .iter()
-            .map(|item| {
+            .zip(nights)
+            .map(|(item, nights)| {
                 let panel = item.request.panel.as_ref()?;
                 let failed = self.failed_in_row.get(panel.index);
                 (!matches!(panel.of.given, mosaic::Given::Step(_))).then(|| rule::Panel {
                     mosaic: panel.index,
                     hours: panel.of.grid.fixed,
                     retries: failed.is_none_or(|&runs| runs < 2),
-                    nights: 0.0,
+                    nights: nights.had,
                 })
             })
             .collect()
+    }
+
+    /// The share and the progress of this night alone, item by item.
+    fn tonight(&self) -> Vec<rule::Item> {
+        self.items.iter().map(Item::tonight).collect()
+    }
+
+    /// A mosaic of the list with the target, columns, rows and grid of a fixed
+    /// one of the list held keeps, panel by panel, what that one has of it
+    /// (101 FR-022).
+    fn keep(&mut self, held: &State, night: Option<f64>, now: f64) {
+        let theirs = mosaics(&held.items);
+        for (index, of) in mosaics(&self.items).into_iter().enumerate() {
+            // A typed step begins with nothing, and a grid yet to be laid is none.
+            if of.given != mosaic::Given::Grid {
+                continue;
+            }
+            let Some(from) = theirs.iter().position(|held| same_ground(&of, held)) else {
+                continue;
+            };
+            let number = |item: &Item| item.request.panel.as_ref().map(|panel| panel.number);
+            for item in self.items.iter_mut().filter(|item| item.is_of(index)) {
+                let same = |other: &&Item| other.is_of(from) && number(other) == number(item);
+                if let Some(other) = held.items.iter().find(same) {
+                    item.keep(other, night, now);
+                }
+            }
+        }
+    }
+
+    /// Why a start at `now` has nothing to do for this list: every item is done,
+    /// or has had its time for the night (101 FR-021).
+    fn spent(&self, steps: &dyn PlanSteps, now: f64) -> Option<&'static str> {
+        if self.items.iter().all(Item::done) {
+            return Some(ALL_DONE);
+        }
+        let night = steps.night(now).ok()?.end;
+        let had = |item: &Item| {
+            let nights = item.nights_at(Some(night), now);
+            item.done_with(&nights, &item.progress)
+                || rule::done(&item.tonight_of(&nights, item.progress.clone()))
+        };
+        self.items.iter().all(had).then_some(ALL_HAD)
     }
 
     /// The first stacked photo of the target at `item` fixes the grid of its
@@ -1226,11 +1480,7 @@ impl State {
     /// among the panels alone. A paused plan takes no such look (101 FR-013).
     fn next(&self, steps: &dyn PlanSteps, now: f64) -> (rule::Next, bool) {
         let night_end = self.night.unwrap().end;
-        let items: Vec<_> = self
-            .items
-            .iter()
-            .map(|item| item.progress.clone())
-            .collect();
+        let items = self.tonight();
         let (order, exposure) = (self.panels(), exposure_s(steps));
         let next = rule::next_among(&items, &order, now, night_end, exposure);
         if matches!(next, rule::Next::Start(_))
@@ -1249,7 +1499,7 @@ impl State {
                 } else {
                     Vec::new()
                 },
-                ..item.progress.clone()
+                ..item.tonight()
             })
             .collect();
         let from = self.measure_after.map_or(now, |at| at.max(now));
@@ -1638,7 +1888,7 @@ impl Plan {
                 };
                 rule::Item {
                     spans,
-                    ..item.progress.clone()
+                    ..item.tonight()
                 }
             })
             .collect();
@@ -1675,8 +1925,10 @@ impl Plan {
                 Share::UntilSet => f64::INFINITY,
             };
             let needed: f64 = (0..items.len())
-                .filter(|&item| own(item) && !rule::done(&items[item].progress))
-                .map(|item| rule::ALLOWANCE_S + left(&items[item].progress))
+                .filter(|&item| own(item))
+                .map(|item| items[item].tonight())
+                .filter(|tonight| !rule::done(tonight))
+                .map(|tonight| rule::ALLOWANCE_S + left(&tonight))
                 .sum();
             start + needed
         };
@@ -1725,11 +1977,19 @@ impl Plan {
             .map(|state| std::mem::take(&mut state.alerts))
             .unwrap_or_default();
         let rest_at_end = Self::rest_at_end_for_set(inner.as_ref());
+        let held = inner.take();
         *inner = (!items.is_empty()).then(|| {
             let mut state = State::new(items);
             state.alerts = alerts;
             state.rest_at_end = rest_at_end;
             let now = self.clock.now();
+            let night = self.steps.night(now).ok().map(|night| night.end);
+            if let Some(held) = &held {
+                state.keep(held, night, now);
+            }
+            if let Some(night) = night {
+                state.items.iter_mut().for_each(|item| item.enter(night));
+            }
             state.refresh(&*self.steps, now);
             Self::lay(&*self.steps, &mut state, now, None);
             state
@@ -1753,6 +2013,12 @@ impl Plan {
                 "an imaging plan is running: stop it first",
             ));
         }
+        // A list that was set again goes on, where that leaves it something.
+        if state.state == "ready" {
+            if let Some(words) = state.spent(&*self.steps, now) {
+                return Err(Refusal::conflict(words));
+            }
+        }
         if let Some(words) = self.steps.busy() {
             return Err(Refusal::conflict(words));
         }
@@ -1766,8 +2032,8 @@ impl Plan {
     }
 
     /// The refusals of carrying on, in 095 FR-005's order: `check_start`'s first
-    /// two, a plan that has not ended, one with every item done, then the rest of
-    /// `check_start`'s. Answers the night.
+    /// two, a plan that has not ended, one with every item done or with its time
+    /// had for the night, then the rest of `check_start`'s. Answers the night.
     fn check_carry_on(&self, state: Option<&State>, now: f64) -> Result<rule::Night, Refusal> {
         if let Some(state) = state.filter(|state| !state.active()) {
             if state.state != "ended" {
@@ -1775,18 +2041,17 @@ impl Plan {
                     "there is no ended imaging plan to carry on",
                 ));
             }
-            if state.items.iter().all(|item| rule::done(&item.progress)) {
-                return Err(Refusal::conflict(
-                    "every target has had its share: plan the list again",
-                ));
+            if let Some(words) = state.spent(&*self.steps, now) {
+                return Err(Refusal::conflict(words));
             }
         }
         self.check_start(state, now)
     }
 
     /// Refuse before changing progress or moving anything, then start the same
-    /// list from zero. The returned view is running or waiting, even if the first
-    /// run will subsequently refuse in the task.
+    /// list from zero, or a list that was set again with what its mosaics kept.
+    /// The returned view is running or waiting, even if the first run will
+    /// subsequently refuse in the task.
     pub async fn start(self: &Arc<Self>, by: By) -> Result<PlanView, Refusal> {
         let mut inner = self.inner.lock().unwrap();
         let now = self.clock.now();
@@ -1794,16 +2059,22 @@ impl Plan {
         let state = inner
             .as_mut()
             .ok_or_else(|| Refusal::conflict("no imaging plan is set"))?;
-        let requests = state
-            .items
-            .iter()
-            .map(|item| item.request.clone())
-            .collect();
         // A ready plan keeps its rest choice; an ended one starts resting again.
         // The last night's alerts are dropped (092 FR-008, FR-023).
-        let mut fresh = State::new(requests);
-        unfix(&mut fresh.items);
-        fresh.rest_at_end = state.rest_at_end_for_start();
+        let rest_at_end = state.rest_at_end_for_start();
+        let mut fresh = State::new(Vec::new());
+        if state.state == "ready" {
+            // What a mosaic set again kept is gone on from (101 FR-022).
+            fresh.items = std::mem::take(&mut state.items)
+                .into_iter()
+                .map(Item::carried)
+                .collect();
+        } else {
+            let requests = state.items.iter().map(|item| item.request.clone());
+            fresh.items = requests.map(Item::new).collect();
+            unfix(&mut fresh.items);
+        }
+        fresh.rest_at_end = rest_at_end;
         Ok(self.begin(state, fresh, by, night, now))
     }
 
@@ -1854,6 +2125,10 @@ impl Plan {
         state.started_at = Some(now);
         state.state = "running";
         state.message = RUNNING_MESSAGE.into();
+        state
+            .items
+            .iter_mut()
+            .for_each(|item| item.enter(night.end));
         state.refresh(&*self.steps, now);
         Self::lay(&*self.steps, state, now, None);
         for item in state.items.iter_mut().filter(|item| !item.by_hours()) {
@@ -2023,11 +2298,40 @@ impl Plan {
             current.stacking_since = report.stacking_since;
             add_run(&mut progress[current.item], report, now);
         }
+        // A list that runs is in its night; another shows what a start now finds.
+        let of_a_start =
+            (!state.active()).then(|| self.steps.night(now).ok().map(|night| night.end));
+        let nights: Vec<_> = state
+            .items
+            .iter()
+            .map(|item| of_a_start.map_or(item.nights, |night| item.nights_at(night, now)))
+            .collect();
         let mut items: Vec<_> = state.items.iter().map(Item::view).collect();
-        for (item, progress) in items.iter_mut().zip(&progress) {
-            item.stacked_s = progress.stacked_s;
-            item.stacked_subs = progress.stacked_subs;
-            item.done = rule::done(progress);
+        let each = state.items.iter().zip(&nights).zip(&mut progress);
+        for (view, ((item, nights), progress)) in items.iter_mut().zip(each) {
+            view.stacked_s = progress.stacked_s;
+            view.stacked_subs = progress.stacked_subs;
+            view.done = item.done_with(nights, progress);
+            let tonight = item.tonight_of(nights, progress.clone());
+            let shown = item.request.panel.as_ref().is_some_and(|panel| {
+                view.stacked_subs > 0 && (panel.of.nights > 1 || has_hours(&panel.of))
+            });
+            if shown {
+                view.nights_had = Some((item.had(nights, progress) * 100.0).round() / 100.0);
+                let had = rule::done(&tonight);
+                match (item.request.share, tonight.share) {
+                    (Share::Time(_), Share::Time(seconds)) if !had => {
+                        view.left_s = Some(seconds - tonight.stacked_s);
+                    }
+                    (Share::Time(_), _) => view.left_s = Some(0.0),
+                    (_, Share::Subs(subs)) if !had => {
+                        view.left_subs = Some(u64::from(subs) - tonight.stacked_subs);
+                    }
+                    _ => view.left_subs = Some(0),
+                }
+            }
+            // The rule, and what follows, goes by the night.
+            *progress = tonight;
         }
         // Without an exposure, a sub-count share cannot be projected as spent:
         // its run reaches set or dawn instead. Time shares remain computable.
@@ -2048,10 +2352,16 @@ impl Plan {
         let forecast = current
             .as_ref()
             .filter(|current| !current.measuring || measured);
+        // What was stacked before this night, which the rule does not get.
+        let before: Vec<_> = items
+            .iter()
+            .zip(&progress)
+            .map(|(item, tonight)| item.stacked_s - tonight.stacked_s)
+            .collect();
         let expected = match night {
             Some(night) => Self::expected(
                 &mut progress,
-                &mut state.panels(),
+                &mut state.panels_by(nights.iter().copied()),
                 forecast,
                 report.as_ref(),
                 (now, state.asked_to),
@@ -2065,7 +2375,7 @@ impl Plan {
             },
         };
         for (index, item) in items.iter_mut().enumerate() {
-            item.expected_s = expected.stacked_s[index];
+            item.expected_s = before[index] + expected.stacked_s[index];
             item.short = expected.short[index];
         }
         let need_bytes =
@@ -2584,11 +2894,7 @@ impl PlanTask {
             let shown = std::mem::take(&mut state.shown);
             let night_end = state.night.unwrap().end;
             let panels = state.panels();
-            let mut items: Vec<_> = state
-                .items
-                .iter()
-                .map(|item| item.progress.clone())
-                .collect();
+            let mut items = state.tonight();
             let Some(current) = &mut state.current else {
                 return false;
             };

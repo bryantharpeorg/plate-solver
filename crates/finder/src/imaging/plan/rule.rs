@@ -263,7 +263,8 @@ pub fn next(items: &[Item], now: f64, night_end: f64) -> Next {
     next_among(items, &[], now, night_end, f64::MAX)
 }
 
-/// Of the items up now, start the one that sets soonest; ties keep typed order.
+/// Of the items up now, start the one that sets soonest; ties keep typed order,
+/// but of a mosaic's panels the one that has had the fewest nights goes first.
 /// A failed item waits behind runnable items not started since that failure.
 /// With none runnable, wait for the earliest usable rise, or end.
 ///
@@ -329,10 +330,30 @@ fn choose(
                 .fold(set, f64::min)
         })
     };
+    // A mosaic's panels take one place among the others, that of its first.
+    let place = |index: usize| {
+        let mosaic = mosaic_of(panels, index);
+        let first = runnable
+            .iter()
+            .find(|&&(other, _)| mosaic.is_some() && mosaic_of(panels, other) == mosaic);
+        first.map_or(index, |&(first, _)| first)
+    };
+    // Of a mosaic's panels, the one with the fewest nights before this one goes
+    // first, equal ones by number. In hundredths, as the view says nights.
+    //
+    // What this night brought is left out (101 FR-020): a panel that was begun is
+    // finished first when the list goes on in the same night, in a mosaic of one
+    // night or of several.
+    let nights = |index: usize| {
+        let panel = panels.get(index).copied().flatten();
+        panel.map_or(0.0, |panel| (panel.nights * 100.0).round())
+    };
     if let Some(&(index, _)) = runnable.iter().min_by(|&&(a, a_set), &&(b, b_set)| {
         held(a)
             .cmp(&held(b))
             .then_with(|| end(a, a_set).total_cmp(&end(b, b_set)))
+            .then_with(|| place(a).cmp(&place(b)))
+            .then_with(|| nights(a).total_cmp(&nights(b)))
             .then_with(|| a.cmp(&b))
     }) {
         let item = &items[index];

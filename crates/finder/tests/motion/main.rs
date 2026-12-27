@@ -22,6 +22,7 @@ mod imaging_plan_guard;
 mod imaging_plan_hours;
 mod imaging_plan_kept;
 mod imaging_plan_laid_anew;
+mod imaging_plan_nights;
 mod imaging_plan_order;
 mod imaging_plan_stop_first;
 mod imaging_run;

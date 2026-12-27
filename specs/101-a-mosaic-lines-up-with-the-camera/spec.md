@@ -8,7 +8,10 @@ docs/plans/2026-12-26-mosaic-lines-up-with-the-camera.md. Changed the same day, 
 more data, for nights that each take every panel, and for a night that is planned around the mosaic's hours, and after
 six reviews by a reader who had no part in it. The owner approved the changes to existing tests the same day. The code
 paths named here are as they stand at fce6c0f1. The numbers in the scenarios come from a calculation of its own, not
-from the code. Nothing of this spec is built. No story carries a `persona:` line. -->
+from the code. Nothing of this spec was built then. No story carries a `persona:` line.
+Amended 2026-12-27, when US1 to US6 had landed: the owner decided that a panel that was begun is finished first
+("Finish started panel"), in the order of FR-020, and US7-S1 names the alert that every ended plan has. US7 landed
+by hand with these words, for a build is judged by the words it was started with. -->
 # Feature Specification: A Mosaic Lines Up With the Camera
 
 **Feature Branch**: `101-a-mosaic-lines-up-with-the-camera`
@@ -528,8 +531,8 @@ kept, also when the list is changed in between.
    runs stack from 240 s after their start; and whose camera's angle is measured 60 s after the start of every run; and
    *the pair for two nights*, `{"target":"M42","mosaic":{"columns":2,"rows":1,"nights":2},"duration_s":1800}`, neither
    of its items `short`, **When** it is started at T, **Then** both panels get 1800 s, and the plan ends `done` at
-   T + 4080 s without an alert; both items have `stacked_s` 1800, `nights_had` 1, `left_s` 0 and `done` false; and
-   `window` is [T + 85,326, T + 91,577], to 15 s.
+   T + 4080 s with no alert but `plan_ended`, which every ended plan has; both items have `stacked_s` 1800,
+   `nights_had` 1, `left_s` 0 and `done` false; and `window` is [T + 85,326, T + 91,577], to 15 s.
 2. **Given** the ended plan of scenario 1, **When** it is carried on at T + 5000 s, **Then** it is refused with `every
    target has had its time for this night: carry the list on another night`; at T + 40,000 s both items' `left_s` is
    1800; and **When** it is carried on at T + 86,400 s, **Then** both panels get 1800 s again, by number and on the same
@@ -871,9 +874,10 @@ brings.
   night in which that is done by the plan's rule (077: less than 300 s of a time, or half of it, is missing) SHALL count
   in full, another with the part it brought. A start, or a carrying on, whose night ends no more than 12 hours after the
   night of the one before SHALL go on with that night, any other SHALL begin the next. Of a laid mosaic's panels those
-  that have had the fewest nights so far, this one's part included, SHALL go first, equal ones by number. The next
-  start, the expected night and `short` SHALL go by the night, `done` by all `nights`. Every item that is no panel of a
-  mosaic, and one of a mosaic with a typed step and one night, SHALL be counted as today.
+  that had the fewest nights before this one SHALL go first, equal ones by number. What this night brought SHALL not
+  count in that order, so that a panel that was begun is finished first when the list goes on in the same night. The
+  next start, the expected night and `short` SHALL go by the night, `done` by all `nights`. Every item that is no panel
+  of a mosaic, and one of a mosaic with a typed step and one night, SHALL be counted as today.
 - **FR-021**: An item of a mosaic with more than one night, or with a grid that FR-013 holds for, SHALL show
   `nights_had`, to 0.01, and `left_s` or `left_subs`, what it still gets in this night or, once that is over, in the
   next, each from its first stacked photo on. The plan's file SHALL keep what they need. Carrying on, and starting a
