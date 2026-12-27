@@ -1591,6 +1591,18 @@ describe("what time and nights do to a mosaic (101 US10)", () => {
     expect(mosaicOf(kept.asked[0]!)).toEqual({ columns: 2, rows: 1, grid: GRID, nights: 2 });
   });
 
+  it("has a night to come for a finished panel too, once the mosaic is given one more (US10-S4)", async () => {
+    history.replaceState(null, "", "/#mosaic/M42");
+    // Panel 1 has had its one night, panel 2 nothing yet.
+    const { kept } = await begin(evening(undefined, NEXT), lit(held(1), 1, 1));
+    await waitFor(() => expect([gets(1), gets(2)]).toEqual(["Done", "1 h"]));
+    await tap("One more night");
+    expect([gets(1), gets(2)]).toEqual(["1 h", "1 h"]);
+    await tap("Tonight's list");
+    await waitFor(() => expect(kept.asked).toHaveLength(1));
+    expect(mosaicOf(kept.asked[0]!)).toEqual({ columns: 2, rows: 1, grid: GRID, nights: 2 });
+  });
+
   it("counts nights after the first of two, and offers no carrying on before dawn (US10-S6)", async () => {
     await ran(firstNight());
     await waitFor(() => expect(headline()).toBe("The night is done"));

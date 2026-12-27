@@ -39,6 +39,8 @@ export interface Grid {
   sofar?: Record<number, number>;
   /** It was taken as two nights of half the time each, and that can be taken back. */
   halved?: boolean;
+  /** `less` as it was asked for, where finished panels are marked done in it: another night brings them back. */
+  marks?: Grid["less"];
 }
 
 /** A grid along the camera's own frame (101): its up, and the arcminutes from one panel to the next, across and down. */
@@ -94,6 +96,17 @@ export function partOf(less: Grid["less"][number] | undefined, each: number): nu
   if (less === "out" || less === "done") return 0;
   if (less === "half") return each / 2;
   return less === "stars" ? Math.max(LEAST_S, each / 4) : each;
+}
+
+/** `less` once the finished panels have a night to come: each gets what it was asked for. */
+export function broughtBack({ less, finished = [], marks = {} }: Grid): Grid["less"] {
+  const back = { ...less };
+  for (const n of finished) {
+    if (back[n] !== "done") continue;
+    if (marks[n] != null) back[n] = marks[n];
+    else delete back[n];
+  }
+  return back;
 }
 
 /** The part of a night's time that a panel gets: all of it, but for what its last night lacks of a whole one. */

@@ -14,6 +14,7 @@ import { Step } from "../parts/Pick";
 import { across, Hours, NowDot } from "../parts/scale";
 import { framed } from "../framing";
 import {
+  broughtBack,
   finished,
   gridFor,
   LEAST_S,
@@ -236,10 +237,12 @@ export function mosaicSlots(n: Night, ui: Ui, place: Place): Slots {
           }}
           onEach={(own) => change({ ...unsubbed, own })}
           onNights={(to) => {
-            // With another night to come, none of them is finished.
             const { nights: _, finished: done, ...rest } = grid;
-            const still = to < nights && done != null ? { finished: done } : {};
-            change({ ...made, grid: { ...rest, ...still, ...(to > 1 && { nights: to }) } });
+            // With a night more, a panel that has had all of the others has one to come.
+            const back = to > nights && grid.counted === true;
+            const still = !back && done != null ? { finished: done } : {};
+            const less = back ? broughtBack(grid) : grid.less;
+            change({ ...made, grid: { ...rest, ...still, less, ...(to > 1 && { nights: to }) } });
           }}
           offer={larger}
           onOffer={() => change(halves!)}
@@ -282,7 +285,7 @@ export function squareOf(of: Pick<Want, "had" | "goesOn"> & { grid: Grid }, i: n
   if (seconds === 0) {
     const { nights = 1, sofar } = grid;
     // One that has had its time of this night, and has more to come, says what it has of all of them (101 US10-S6).
-    const got = night > 0 && nights > 1 ? sofar?.[i] : undefined;
+    const got = night > 0 && nights > 1 && !grid.finished?.includes(i) ? sofar?.[i] : undefined;
     if (got != null) {
       const words = `${span(got)} of ${span(partOf(grid.less[i], each) * nights)}`;
       return { words, short: String(Math.round(got / 60)), as: less };

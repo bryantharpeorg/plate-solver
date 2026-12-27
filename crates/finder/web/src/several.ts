@@ -600,7 +600,9 @@ function toDo(plan: PlanView, now?: number): { want: Wanted; items: number[] }[]
     const done = items.filter((i) => !left.includes(i)).map((i) => plan.items[i]!.panel!.number);
     const less = { ...grid.less, ...Object.fromEntries(done.map((i) => [i, "done" as const])) };
     const all = [...(grid.finished ?? []), ...done];
-    const rest: Wanted = { ...want, grid: { ...grid, less, ...(all.length > 0 && { finished: all }) } };
+    // Where nights are counted, one night more brings a finished panel back.
+    const marks = grid.counted && done.length > 0 ? { marks: grid.less } : {};
+    const rest: Wanted = { ...want, grid: { ...grid, less, ...(all.length > 0 && { finished: all }), ...marks } };
     // Of a mosaic whose nights the console counts that is said already. Else it keeps count of what every panel has on
     // its own grid.
     const begun = items
