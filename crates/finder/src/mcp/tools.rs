@@ -90,17 +90,29 @@ struct PlanItemArguments {
 #[derive(rmcp::schemars::JsonSchema)]
 #[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
 struct PlanMosaicArguments {
-    /// Panels in a row, from east to west: 1 to 20, with at least 2 panels in all.
+    /// Panels in a row, along the grid's upper side from its left: 1 to 20, with
+    /// at least 2 panels in all.
     columns: u32,
-    /// Rows of panels, from north to south: 1 to 20.
+    /// Rows of panels, the upper one first: 1 to 20.
     rows: u32,
-    /// Whole arcminutes from 1 to 60 between neighbouring panels; left out, it is
-    /// worked out from the imaging frame's size.
+    /// Whole arcminutes from 1 to 60 between neighbouring panels, both ways with
+    /// north up, the panels then photographed at any hour. Not with grid; with
+    /// neither, the console lays the mosaic along the camera's frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "u32")]
     step_arcmin: Option<u32>,
+    /// Where the panels lie, fixed as given, as a mosaics entry's request has it
+    /// once it is fixed. Not with step_arcmin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "PlanGridArguments")]
+    grid: Option<PlanGridArguments>,
+    /// On how many nights, 1 to 20, and 1 when left out: every night takes every
+    /// panel, each for its duration_s or subs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u32")]
+    nights: Option<u32>,
     /// Numbers of the panels given half the share, counted from 1 along each row,
-    /// the north row first, from its east end. Half a duration_s must be at least 300.
+    /// the upper row first, from its left. Half a duration_s must be at least 300.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<u32>")]
     half: Option<Vec<u32>>,
@@ -109,11 +121,20 @@ struct PlanMosaicArguments {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<u32>")]
     stars_only: Option<Vec<u32>>,
-    /// Numbers of the panels not imaged, which can leave a gap in the joined
+    /// Numbers of the panels not imaged; each leaves a hole in the joined
     /// picture. A number is in one of half, stars_only and leave_out, once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<u32>")]
     leave_out: Option<Vec<u32>>,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; Plan::validate parses the arguments")]
+struct PlanGridArguments {
+    /// Degrees east of north toward which the upper row lies, 0 to below 360.
+    angle_deg: f64,
+    /// Arcminutes between neighbouring panels, across and down, each 1 to 600.
+    step_arcmin: [f64; 2],
 }
 
 #[derive(rmcp::schemars::JsonSchema)]
@@ -1791,7 +1812,7 @@ impl Console {
         field_result("run", serde_json::to_value(run).expect("imaging run JSON"))
     }
 
-    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id, a planet's name or a sky position with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Optional mosaic makes an item a grid of panels around a catalog object, for a picture larger than one imaging frame, spaced to meet at any frame angle: each panel kept is a target of the plan with its own duration_s or subs, and the limit of 20 counts them. The view's mosaics lists each one; to set a list again send a mosaic once, as its mosaics entry's request, never as its panels. The console does not join the panels: each saves its own stacks, so join them outside it. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
+    #[tool(description = "Set the imaging plan, as PUT /api/imaging/plan does: items is a list of targets, each a catalog id, a planet's name or a sky position with one of duration_s, until_set or subs and optional keep_subs; an empty list clears the plan and answers plan null. Optional mosaic makes an item a grid of panels around a catalog object, for a picture larger than one imaging frame: each panel kept is a target of the plan with its own duration_s or subs, and the limit of 20 counts them. Without step_arcmin or grid the panels are laid along the camera's frame as it will lie while the panels are photographed, numbered along each row from the upper left of the camera's picture. The first stacked photo fixes that grid; on a fixed one a panel is photographed only while its cell lies inside the frame, so what is left may wait for the same hours on another night, and the night is planned around its hours. nights asks for more light, each night taking every panel. step_arcmin instead sets the panels that far apart with north up, at any hour. The view's mosaics lists each one with its grid; to set a list again send a mosaic once, as its mosaics entry's request, never as its panels. The console does not join the panels: each saves its own stacks, so join them outside it. Answers the plan's view, or the route's refusal as a tool error. It is rate-limited and logged.",
         input_schema = rmcp::handler::server::common::schema_for_input::<SetImagingPlanArguments>().expect("imaging plan set schema"),
         output_schema = object_schema())]
     async fn set_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {
@@ -1810,7 +1831,7 @@ impl Console {
         }
     }
 
-    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. A start begins every target from zero, but carry_on true starts an ended plan again with what each target has already stacked, so that only what is left is imaged, as for a mosaic that needs another night, with the camera set as it was for the list but for what was set since the plan ended; it is refused for a plan that has not ended or has every target done. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
+    #[tool(description = "Start the imaging plan, as POST /api/imaging/plan/start does, answering the plan's view. A start begins every target from zero, but a mosaic that is set again on its own grid keeps what it has when that new list is started, and carry_on true starts an ended plan again with what each target has already stacked, so that only what is left is imaged, as for a mosaic that needs another night, with the camera set as it was for the list but for what was set since the plan ended; it is refused for a plan that has not ended, has every target done, or has given every target its time for this night. With a session kind set and a setup step it needs not done, it first answers started false with warnings and starts nothing; call it again with anyway true to go on. It is rate-limited and logged. While a plan runs, stop_imaging_run ends it and rests the telescope if the plan is set to rest at its end (rest_at_end), set_stacking off is refused, and stop ends it with nothing moved.",
         input_schema = rmcp::handler::server::common::schema_for_input::<StartImagingPlanArguments>().expect("imaging plan start schema"),
         output_schema = object_schema())]
     async fn start_imaging_plan(&self, arguments: JsonObject) -> CallToolResult {

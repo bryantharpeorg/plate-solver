@@ -15,6 +15,7 @@ pub use grid::FrameUp;
 pub use rule::Share;
 
 use std::{
+    collections::BTreeMap,
     future::Future,
     path::Path,
     sync::{
@@ -26,7 +27,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::{task::JoinHandle, time};
 
 use super::Refusal;
@@ -74,6 +75,14 @@ const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging 
 /// during a run, and how often that may happen without a stacked photo.
 const APART_DEG: f64 = 2.0;
 const RELAID_TIMES: u32 = 3;
+/// How far the frame may turn, and how long it may last, in the time taken for a
+/// mosaic that is asked about without its end (101 FR-023).
+const ASKED_TURN_DEG: f64 = 20.0;
+const ASKED_S: f64 = 43_200.0;
+/// The latest console time a question may name, some 3,000 years on: far beyond
+/// it a minute no longer adds to the time, and the sky could not be read.
+const LAST_TIME_S: f64 = 1e11;
+const TIMES: &str = "from and until take console Unix seconds, until after from";
 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
@@ -388,6 +397,29 @@ pub struct PanelView {
     pub mosaic: usize,
     /// Counted from 1 along each row, the upper row first, from its left.
     pub number: u32,
+}
+
+/// How a mosaic would lie (101 FR-023): what was asked about, its grid and the
+/// sky it would cover.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MosaicAnswer {
+    /// The object as asked.
+    pub target: String,
+    /// Panels in a row.
+    pub columns: u32,
+    /// Rows of panels.
+    pub rows: u32,
+    /// The console time the grid is laid from: the one asked, or without an
+    /// `until` the first from then at which the object is high enough.
+    pub from: f64,
+    /// The console time it is laid until: the one asked, or the end of the time
+    /// taken, which is `from` when the object is not high enough.
+    pub until: f64,
+    /// Where the panels would lie.
+    pub grid: grid::Grid,
+    /// The sky covered, across and down: columns and rows times the steps.
+    #[serde(serialize_with = "grid::wholes")]
+    pub covers_arcmin: [f64; 2],
 }
 
 /// One mosaic of the plan's list.
@@ -919,10 +951,7 @@ fn mosaic_views(items: &[Item]) -> Vec<MosaicView> {
                 _ => None,
             },
             grid: of.grid,
-            covers_arcmin: [
-                grid::tenth(f64::from(of.columns) * of.grid.step_arcmin[0]),
-                grid::tenth(f64::from(of.rows) * of.grid.step_arcmin[1]),
-            ],
+            covers_arcmin: covers(&of, &of.grid),
             panels: (1..=of.columns * of.rows)
                 .map(|number| {
                     items.iter().position(|item| {
@@ -937,6 +966,12 @@ fn mosaic_views(items: &[Item]) -> Vec<MosaicView> {
             window: None,
         })
         .collect()
+}
+
+/// The sky `of` covers on `grid`, across and down.
+fn covers(of: &mosaic::Mosaic, grid: &grid::Grid) -> [f64; 2] {
+    [(of.columns, 0), (of.rows, 1)]
+        .map(|(panels, side)| grid::tenth(f64::from(panels) * grid.step_arcmin[side]))
 }
 
 fn has_hours(of: &mosaic::Mosaic) -> bool {
@@ -1827,6 +1862,68 @@ impl Plan {
     /// the imaging frame the parts know.
     pub fn validate(&self, body: &Value) -> Result<Vec<PlanItem>, String> {
         validate_with(body, &|| self.steps.frame_arcmin())
+    }
+
+    /// How the mosaic that `question` asks about would lie: `target`, `columns`,
+    /// `rows`, `from` and optional `until`, by the rule that lays a mosaic of the
+    /// list, for the time given (101 FR-023). Without `until` that is the
+    /// longest time in which the frame turns no more than 20° and the object
+    /// stays high enough. It reads the parts and changes nothing.
+    pub fn would_lie(&self, question: &BTreeMap<String, String>) -> Result<MosaicAnswer, String> {
+        let keys = ["target", "columns", "rows", "from", "until"];
+        if let Some(key) = question.keys().find(|key| !keys.contains(&key.as_str())) {
+            return Err(format!("unknown key {key}"));
+        }
+        // It is read as a list's mosaic that gives neither a step nor a grid.
+        let count = |key| question.get(key).and_then(|text| text.parse::<u64>().ok());
+        let frame = self.steps.frame_arcmin();
+        let of = mosaic::Mosaic::read(
+            &json!({"columns": count("columns"), "rows": count("rows")}),
+            question.get("target").map_or("", String::as_str),
+            Share::Time(rule::STRETCH_S),
+            true,
+            &|| frame,
+        )?;
+        let frame = frame.expect("such a mosaic is read only with a frame");
+        let time = |key| {
+            let read = |text: &String| {
+                let time = text.parse::<f64>().ok();
+                time.filter(|time| (0.0..=LAST_TIME_S).contains(time))
+                    .ok_or(TIMES)
+            };
+            question.get(key).map(read).transpose()
+        };
+        let from = time("from")?.ok_or(TIMES)?;
+        let until = time("until")?;
+        if until.is_some_and(|until| until <= from) {
+            return Err(TIMES.into());
+        }
+        // The first time the object is high enough before the night's end, and
+        // before an `until` that was asked.
+        let up_for = self.steps.night(from).ok().and_then(|night| {
+            let end = until.map_or(night.end, |until| until.min(night.end));
+            self.steps.spans(&of.name, from, end).first().copied()
+        });
+        let up = self.steps.frame_up(&of.name);
+        let (from, until, hours) = match (until, up_for) {
+            (Some(until), up_for) => (from, until, up_for),
+            (None, Some((rise, set))) => {
+                let last = set.min(rise + ASKED_S);
+                let until = grid::steady_until(up.as_ref(), rise, last, ASKED_TURN_DEG);
+                (rise, until, Some((rise, until)))
+            }
+            (None, None) => (from, from, None),
+        };
+        let grid = grid::lay(frame, up.as_ref(), hours);
+        Ok(MosaicAnswer {
+            target: of.target.clone(),
+            columns: of.columns,
+            rows: of.rows,
+            from,
+            until,
+            covers_arcmin: covers(&of, &grid),
+            grid,
+        })
     }
 
     /// Lay each mosaic that gave neither a step nor a grid and has nothing

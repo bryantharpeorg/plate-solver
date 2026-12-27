@@ -127,12 +127,10 @@ struct ConsoleSteps {
 
 impl PlanSteps for ConsoleSteps {
     fn night(&self, now: f64) -> Result<rule::Night, String> {
-        let site = self
-            .state
-            .session()
-            .snapshot(now)
-            .site
-            .ok_or("a site is needed")?;
+        // The site as it is now: reading the session at a later time, as the
+        // mosaic route asks about one, would expire tonight's pointing model.
+        let session = self.state.session().snapshot(self.state.clock.now());
+        let site = session.site.ok_or("a site is needed")?;
         rule::night(site.lat_deg, site.lon_deg, now)
     }
 

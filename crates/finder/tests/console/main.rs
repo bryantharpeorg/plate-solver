@@ -56,6 +56,7 @@ mod imaging_plan_endings;
 mod imaging_plan_failing;
 mod imaging_plan_grid;
 mod imaging_plan_mosaic;
+mod imaging_plan_mosaic_route;
 mod imaging_plan_push;
 mod imaging_plan_refused;
 mod imaging_plan_restart;
