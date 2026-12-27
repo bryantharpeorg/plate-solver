@@ -52,7 +52,8 @@ export function Thumb({ sight, size }: { sight: Sight; size: number }) {
 
 /**
  * A target's stars over the window, its middle at `at` and its field `side` across. A wide field drawn large
- * reaches far past the window; the canvas does not, because a phone leaves one that big blank.
+ * reaches far past the window; the canvas does not, because a phone leaves one that big blank. `angle`: what is up,
+ * degrees from north through east, so that the stars lie turned that far clockwise.
  */
 function Field({
   sight,
@@ -61,6 +62,7 @@ function Field({
   at,
   side,
   label,
+  angle = 0,
 }: {
   sight: Sight;
   field: StarField | null;
@@ -68,15 +70,18 @@ function Field({
   at: [number, number];
   side: number;
   label: string;
+  angle?: number | undefined;
 }) {
   const [left, top] = [at[0] - side / 2, at[1] - side / 2];
   return (
     <Canvas
       box={box}
       label={label}
-      stamp={`${sight.id} ${field != null} ${Math.round(side)} ${Math.round(left)} ${Math.round(top)}`}
+      stamp={`${sight.id} ${field != null} ${Math.round(side)} ${Math.round(left)} ${Math.round(top)} ${angle}`}
       draw={(ctx) => {
-        ctx.translate(left, top);
+        ctx.translate(at[0], at[1]);
+        ctx.rotate((angle * Math.PI) / 180);
+        ctx.translate(-side / 2, -side / 2);
         drawField(ctx, side, sight, field, { ...CHART, box: null, angle: 0 });
       }}
     />
@@ -90,17 +95,18 @@ export function StarsAt({
   at,
   scale,
   label,
+  angle,
 }: {
   sight: Sight;
   box: Box;
   at: [number, number];
   scale: number;
   label: string;
+  angle?: number;
 }) {
   const field = useField(sight.id);
-  return (
-    <Field sight={sight} field={field} box={box} at={at} side={halfOf(sight, field) * 120 * scale} label={label} />
-  );
+  const side = halfOf(sight, field) * 120 * scale;
+  return <Field sight={sight} field={field} box={box} at={at} side={side} label={label} angle={angle} />;
 }
 
 /** The same for the whole window. The object sits clear of the steps above and the edge below. */

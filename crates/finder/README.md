@@ -433,8 +433,7 @@ host, and a camera's error text is never repeated.
 **Red light**, behind the dots at the page's top right, turns the whole page, pictures
 included, into dim red, to keep your eyes dark-adapted: nothing on it is brighter than
 `#e00000`. Each phone remembers it for itself. A photograph up close is the one exception:
-while you hold **Hold for colour** there, it shows its own colours for up to 10 seconds, then
-goes red again.
+turn **Color** on there and it shows its own colors until you turn that off or close it.
 
 ## How it works
 
@@ -564,6 +563,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/imaging/run/continue` | JSON `{"anyway":false}` or `{"anyway":true}`. From a focus pause, check focus again, or go on unchecked; 409 with a JSON `error` when no run is paused. Same-origin writes only. |
 | `GET /api/imaging/plan` | The imaging plan's view, or `null` before any plan: its state, `by`, items with their progress, `mosaics` when it holds one (§ A mosaic), the current run, the rest, the next run, the night, the expected runs, `disk` with `need_bytes` and `free_bytes` (free space on the imaging folder) and the alerts; 409 with `this console runs no imaging plan` when the console has no plan. |
 | `PUT /api/imaging/plan` | JSON `{"items":[...]}`: the plan's targets, each a catalog id, a planet's name or a sky position with one of `duration_s`, `until_set` or `subs` and optional `keep_subs` and `mosaic` (§ A mosaic); an empty list clears the plan. Answers 200 with the view, or `null` for an empty list; 400 with the JSON `error` naming the bad field; 409 `an imaging plan is running: stop it first` while a plan runs. Same-origin writes only. |
+| `GET /api/imaging/plan/mosaic?target=&columns=&rows=&from=&until=` | How a mosaic would lie before it is set (§ A mosaic): `target`, `columns`, `rows`, `from`, `until`, `grid` as in the plan's view and `covers_arcmin`; `from` and `until` are console Unix seconds, and `until` is optional. It changes nothing. 400 with a JSON `error` for a wrong question, and 409 with `this console runs no imaging plan` when the console has no plan. |
 | `POST /api/imaging/plan/start` | JSON `{}`, or `{"carry_on":true}` to start an ended plan again with what is stacked (§ Carrying on); any other key answers 400 with `unknown key <key>`. Start the plan on its own targets, not the session's; answers 200 with the view at once, whose `disk` holds the need and free space, or 409 with a JSON `error` naming the refusal, including `an imaging plan is running: stop it first` while a plan runs, `an imaging run is running: stop it first` while an imaging run is in progress, `the mount is moving: stop it first` while the mount moves, or `the imaging camera is held by <holder>` while another taker holds the imaging camera. Same-origin writes only. |
 | `POST /api/imaging/plan/stop` | JSON `{"rest":true}` or `{"rest":false}`, required, else 400 `rest must be true or false`. Stop the plan; with `rest` true it also rests the telescope, and with `rest` false nothing more moves. Answers 200 with the view at once, or `null` when no plan is set. Same-origin writes only. |
 | `PUT /api/imaging/plan/rest_at_end` | JSON `{"rest_at_end":true}` or `{"rest_at_end":false}`, required, else 400 `rest_at_end must be true or false`. Set whether the plan rests the telescope at its end; answers 200 with the view, 409 `no imaging plan is set` with no plan or `the imaging plan is ending or has ended` while the plan ends, and 409 `this console runs no imaging plan` on a console built without a plan. Same-origin writes only. |
@@ -1474,8 +1474,8 @@ once the solve has ended, `took_ms` and `file`, and, solved, `ra_deg`,
 `stars` and `warning`, or, failed, `reason`, `error` and `detail`. It answers
 409 while the camera is not `ready`, when the console has no imaging solver,
 while a solve is running, before any frame has been taken, while the latest
-frame is still arriving, or when the latest frame was not saved. A failed solve
-is never tried again by the console.
+frame is still arriving, or when the latest frame was not saved. A solve that
+has ended as failed is never asked for again by the console.
 
 ASTAP is given a prepared copy of the frame, never the saved file itself: each
 call makes a work folder `solver/` under the imaging folder, writes the copy
@@ -1487,9 +1487,21 @@ under a `.part` name and renamed over any earlier one, with `format`, `frame`,
 the failure's `reason`, `error` and `detail`. The imaging frame's file is never
 touched.
 
+When ASTAP finds no solution and the hint has both a place and a field height,
+the same solve asks ASTAP twice more before it ends, within the same time limit:
+with 0.8 of the field height, first with ASTAP's own 2 × 2 averaging (`-z 2`),
+then without. A short exposure of a dusty field shows only a few dozen stars,
+and ASTAP reads only about as many from its catalogue. Told a smaller height it
+reads fainter ones, which such a photo does show. An answer of these two tries
+counts only when the field height it finds is within 1% of the hint's; if
+neither counts, the solve fails with what the first try said. A frame that
+solves the first time is asked about once.
+
 A failed ASTAP solve keeps the imaging solver's standard output, error output
 and `.ini` beside the imaging frame as `frames/<UTC date>/<id>.solve.log`, a few
-kilobytes each, until a later solve of that frame or until removed by hand.
+kilobytes each, until a later solve of that frame or until removed by hand. It
+holds every try, each later one under a line such as `again with -fov 0.3992 -z
+2:`.
 The log stays even when the console removes the imaging frame. Each solve first
 removes that frame's old log; a solved solve, or a failure before the program
 starts, leaves no new log. A failed solve's view and sidecar carry `log`, its
@@ -1513,7 +1525,7 @@ console started, which stops counting once the session's target changes;
 `target`, the session's target; and `none`, a search of the whole sky with no
 place. A solve takes the first source that exists, and its radius is 3° for
 `pointing`, `last_solve` and `target`, and 180° for `none`. A failed solve is
-not asked again: after three misses in a row — a miss is a solve that ended
+not asked for again: after three misses in a row — a miss is a solve that ended
 `not_solved` or `timed_out` — the next solve takes the next source that
 exists, ending at the search of the whole sky, and a solved solve starts
 again from the first.
@@ -1537,6 +1549,18 @@ camera's model, serial, size and pixel size; a file made for another camera is
 ignored. `--focal-length-mm FOCAL_LENGTH_MM` sets the focal length in
 millimetres, shown as `relation.focal_length_mm`, and must be a number above
 0; it sizes a solve's field until a scale is measured.
+
+Beside the scale the console keeps how the camera is turned against the tube,
+shown as `relation.turn_deg`, from 0° to below 360°: the frame's up less the
+tube's up, degrees east of north. The tube's up is the way the middle of the
+picture moves when the tube is tilted up on its mount: the vertical at the
+place, turned by the lean of the base that the pointing model has fitted. Each
+solved imaging frame that stores the scale, and each photo that a stack has
+solved, whether it is then stacked or not, measures it at the solved place and
+the middle of the exposure, when a site is set; without a site the turn kept
+before stays. A stack's photo never changes the scale. Forgetting the scale
+forgets the turn. It is not `relation.angle_deg`, which is the imaging camera
+against the finder camera.
 
 ### The measured aim point
 
@@ -1593,9 +1617,11 @@ may lie anywhere on the sensor — never under 0.2° or over 3°. The live point
 the hint uses is the finder camera's live solve nearest the exposure's own
 middle.
 
-`relation.json` in the imaging folder keeps the kept scale with the aim
-readings held and those set aside, each with the size of the finder frame it
-was made in; they are read at start, and dropped when the camera differs. The
+`relation.json` in the imaging folder keeps the kept scale with the turn, as
+`turn_deg`, and the time it was measured, as `turn_at`, and the aim readings
+held and those set aside, each with the size of the finder frame it was made
+in; they are read at start, and dropped when the camera differs. A turn alone
+rewrites the file only when it differs by 0.1° or more from the one there. The
 aim point itself is the session's, in `session.json`, marked `aim_measured`
 while it was measured; a session whose aim point is not the measured one drops
 the readings at its first solve.
@@ -1745,17 +1771,27 @@ turn of the focuser, the two frames set aside after each turn while
 the telescope stops shaking, the trend of the last turn, the best of the last
 600 settled readings, and `found` once the reading has been far from the
 best, near it, far and near again. Turn the focuser one way until the reading
-has passed its lowest and risen again, then come back to the lowest. The
-focus check, `POST /api/imaging/focus` with `check`, is the aid that stops by
-itself. If its region holds too few stars, it reads the whole sensor instead,
-keeping the region unchanged; a search with no suitable tile but a measurable
-whole frame also checks the whole sensor. It ends at its first settled reading
-with that reading's verdict, at its first unmeasurable frame with that frame's,
-or after nine imaging frames
-with `unmeasurable`, and notes nothing in the record. A focus check without
-`exposure_ms` takes its frames at the imaging camera's exposure, held between
-1 s and 10 s, so it sees the stars the subs see; the focus aid, following a star
-or not, takes 1 s.
+has passed its lowest and risen again, then come back to the lowest.
+
+The focus check, `POST /api/imaging/focus` with `check`, is the aid that stops by
+itself, and notes nothing in the record. A focus check without `exposure_ms`
+takes its frames at 1 s, as the focus aid does, so wind that widens the stars of
+a long frame does not pass for a slipped focus. If its region holds too few
+stars, it reads the whole sensor instead, keeping the region unchanged; a search
+with no suitable tile but a measurable whole frame also checks the whole sensor.
+The whole sensor's stars may be 10% wider than the region's before they are
+judged, and the reference shown stays the record's. Only when the whole sensor
+shows too few stars at 1 s does it take frames at the imaging camera's exposure,
+at most 10 s, when that is longer than 1 s; a search's whole frame with too few
+stars does the same, while a far-out one ends the check with `no_region`. A
+check whose frames are longer than 1 s, those or ones its `exposure_ms` asks
+for, can warn but never reads `clearly_out`: what would read so reads
+`slightly_soft` against a record and `no_record` without one, and such a check
+changes nothing in the setup checklist. The region, the whole sensor and the
+longer frames each start with no readings. A check ends at its first settled
+reading with that reading's verdict, at its first unmeasurable frame with that
+frame's, or after nine imaging frames with the verdict of the middle one of
+their sizes, shown as its median.
 
 All of this is in the imaging view's `focus` object, and is kept in `focus.json`
 in the imaging folder: the camera, the focus region and the focus record,
@@ -2691,8 +2727,10 @@ before stacking is counted. A time share is spent when what is left of it is
 less than 5 minutes and less than half of it, so a target with one is not done
 until at least half of its time has been spent.
 When several can run, it starts the one that sets soonest, ties taken in
-the order typed.
+the order typed. A panel of a mosaic without a typed step may have to end before it sets,
+and such panels count as ending together (§ A mosaic).
 A target whose run failed waits until every other target that can run has had a turn.
+Such a panel waits for the other panels of its mosaic only (§ A mosaic).
 When none can run, the plan waits for the next rise at which one can, or
 ends when none comes before the night's end. A `too_low` ending closes
 the span that run was in at the ending's time, so the target runs again
@@ -2815,60 +2853,171 @@ larger than one imaging frame. The item takes `mosaic`, over the route or MCP's
 `set_imaging_plan` alike:
 
 ```json
-{"items":[{"target":"M42","mosaic":{"columns":3,"rows":3,"half":[3],"stars_only":[7],
-  "leave_out":[9]},"duration_s":1200,"keep_subs":false}]}
+{"items":[{"target":"M42","mosaic":{"columns":2,"rows":2,"nights":2,"half":[2],
+  "stars_only":[3],"leave_out":[4]},"duration_s":1200,"keep_subs":false}]}
 ```
 
 - `columns` and `rows` are whole numbers from 1 to 20, with at least 2 panels between them.
-- The panels are numbered from the north-east corner: along each row from east to west, the
-  north row first, as the sky is drawn with north up and east to the left.
-- The item's `duration_s` or `subs` is each panel's share; `until_set` is refused. `half` lists
-  the panels that take half of it (a count of subs rounded up, a time still at least 300 s),
-  `stars_only` those for stars only, which take a quarter of the share, at least 5 minutes
-  (of subs, a quarter rounded up, with no least), and `leave_out` the panels not imaged.
-  A number is in one of the three lists, once.
+- The item's `duration_s` or `subs` is each panel's share in a night; `until_set` is refused.
+  `half` lists the panels that take half of it (a count of subs rounded up, a time still at
+  least 300 s), `stars_only` those for stars only, which take a quarter of the share, at least
+  5 minutes (of subs, a quarter rounded up, with no least), and `leave_out` the panels not
+  imaged. A number is in one of the three lists, once.
+- `nights`, a whole number from 1 to 20 and 1 when left out, is on how many nights every
+  panel gets its share.
+- `grid` or `step_arcmin`, not both, say where the panels lie. With neither, the console
+  lays them.
 - The target is a catalog object, not a planet or a sky position.
 
-Each panel kept becomes one target of the plan, a sky position such as `M42 19' W 19' N`
+Each panel kept becomes one target of the plan, a sky position such as `M42 13.6' E 14.7' S`
 (§ Sky positions), the middle panel of an odd grid being the object itself. The limit of 20
-counts the panels kept, and every other rule of the plan applies to a panel as to any
-target, so the panels that set first are imaged first, and each panel's run has its own
-focus check and saves its own stack.
+counts the panels kept, every other rule of the plan applies to a panel as to any target but
+for what is said below, and each panel's run has its own focus check and saves its own stack.
 
-`step_arcmin`, a whole number from 1 to 60, sets how far apart the panels are. Left out, it
-is worked out from the imaging frame's size (the sensor times the measured scale). The frame
-turns on the sky through the night, so the panels are
-spaced so that they meet whatever angle the frame is at: the frame's shorter side, less
-twice the run's centring tolerance (1/20 of that side, at least 90″), divided by √2, rounded
-down, and from 1′ to 60′. A 45.1′ × 30.1′ frame gives 19′. Until an imaging frame has been
-solved the size is not known, and the request is refused with `the imaging frame's size is
-not known yet: solve one imaging frame, or give step_arcmin`. The step is kept with the
-mosaic, so the grid stays where it was if the camera or telescope changes.
+**The grid** is an angle and two steps. The angle is the way, in degrees east of north, in
+which the upper row lies; the steps are the arcminutes between neighbouring panels, across
+and down. The panels' centres are those steps apart on the plane that touches the sky at the
+object, centred on it, and each panel's own piece of the grid, as wide and high as the steps,
+is its cell. The panels are numbered along each row from the upper left of the camera's
+picture, the upper row first.
 
-With the step worked out so, no gap is left between panels centred within the run's tolerance.
-A panel that could not be centred can leave a gap: a run that cannot do better still stacks
-up to a quarter of the shorter side away, with a warning. Neighbouring panels overlap, but
-the outer half step of the field is mostly on one, so choose the share by the depth wanted at
-the edges, or add a ring of panels and crop. A panel left out can leave a gap in the joined
-picture, mostly at a corner, where fewest neighbours reach; a panel for stars only puts
-something there for less time.
+**Laid by the console.** The panels lie along the camera's frame as it will lie while they are
+photographed. Every solved imaging photo tells how the camera is turned against the tube
+(§ Solving imaging frames), and the mount's part adds how the tube lies at a place and time,
+so nothing is typed. The time the panels take begins with the first start the plan expects
+for them and lasts as long as they need one after another, each 240 s and what it gets in a
+night, not past the night's end or the time the object sinks too low. The angle is midway
+between the least and the greatest that the frame's up has in that time. A cell is the largest
+rectangle that stays inside the frame, its sides less twice the run's centring tolerance
+(1/20 of the shorter side, at least 90″), while the frame turns by half that difference and
+3° more either way, 45° at most; its sides are rounded down to 0.1′ and are at least 1′. The
+longer the panels take, the more the frame turns, the smaller the cells and the more the
+panels overlap. While the angle is not known, or when no panel is expected before the night's
+end, the angle is 0 and the cells are those of 45°: squares, spaced so that they meet
+whatever angle the frame is at, 19.1′ a side for a 45.3′ × 30.1′ frame. Until an imaging
+frame has been solved the frame's size (the sensor times the measured scale) is not known,
+and such a mosaic is refused with `the imaging frame's size is not known yet: solve one
+imaging frame, or give step_arcmin`.
+
+**The first photo.** A grid the console lays may move until the first stacked photo of one of
+its panels. Until then it is laid anew at every start and carrying on, and whenever one of
+its panels is about to be started. While a run has stacked nothing, the plan compares the
+grid's angle with what comes out now for the time it was laid for; where they are more than
+2° apart, as when a solve shows that the camera has been turned, or the angle was unknown and
+is known now, it stops the run, lays the grid anew and starts the next panel at once, at most
+three times without a photo. With the first stacked photo the grid is fixed: carrying on keeps it, and a
+start from zero lays it anew.
+
+**A typed `grid`**, as `{"angle_deg":30,"step_arcmin":[40,24]}`, is fixed from the start:
+`angle_deg` from 0 to below 360, and `step_arcmin` two numbers from 1 to 600, across and
+down.
+
+**A typed `step_arcmin`**, a whole number from 1 to 60, sets the panels that far apart both
+ways with north up, as before a grid followed the frame. The panels are numbered from the
+north-east corner: along each row from east to west, the north row first, as the sky is drawn
+with north up and east to the left. They are photographed at any hour, nothing is kept for
+them, each sets when it sinks too low, and the step is kept with the mosaic.
+
+**Its hours.** On a grid that is fixed and was not typed as a step, a panel is photographed
+only while its cell lies inside the frame with twice the centring tolerance to spare. It is
+started only when it is high enough itself and the cells of all the mosaic's panels still to
+be had lie so, each read at its own place, by the angle last measured. So the panels left
+for another night go on at about the same hours, when the frame lies along them again. In
+the night the list is in, all of the time until its end counts; of a later night the time
+from sunset. While no angle is known, height alone counts. A run whose own cell no longer
+lies inside the frame, by an angle measured since the list was started or carried on, is
+stopped, and its stack saved. While the list waits for this, its message says `Waiting for
+the camera's frame to lie along the panels of M42.`
+
+Where nothing on the list can be started, and the angle has not been measured since the list
+was last started or carried on, a panel that is high enough is started all the same, so that
+its first solve measures the angle. Such a run that ends without one counts neither as a run
+nor as failed nor toward the pause, and the next one begins a quarter of an hour after its
+end at the earliest.
+
+**The order** is the list's: the target whose time ends first goes first. The time of a
+panel held to its mosaic's hours ends with them, and the panels of a mosaic without a typed
+step count as ending together, when the first of those that can be started does; among them they go by
+number. When the hours of a mosaic with a fixed grid begin while another target is being
+photographed, the plan asks the order again, and when that now starts another target, the
+one under way is stopped, its stack saved, and goes on later; one that has had its share
+goes on to its own end. A panel of such a mosaic whose run failed waits for the other panels
+of its mosaic only, until two of the mosaic's runs in a row have failed.
+
+What the panels of a mosaic without a typed step still need, 300 s and what each still gets
+that night, is kept for them at the end of their hours, and the night is planned around its
+hours: no other target is started in what is kept, or goes on into it. A target that sinks
+early goes first and ends in time for the panels, and one that is up all night is
+photographed before and after them. Before the first photo a mosaic's hours are the longest
+unbroken time in which its panels are high enough. After two failed runs of a mosaic in a
+row nothing is kept for it. The view's `expected` shows all of this before the start.
+
+**Nights.** With `nights`, every night takes every panel, each for its share, so the hours of
+one night set how large the picture gets and each further night adds light, and a night that
+never comes leaves no hole. A night in which a panel's share is done by the rule above counts
+in full, another with the part it brought, and where less than a night is left of its
+`nights` a panel gets that part. A start, or a carrying on, whose night ends no more than 12
+hours after the end of the last one goes on with that night, any other begins the next. Of a
+mosaic without a typed step the panels that had the fewest nights before this one go first,
+so that a panel that was begun is finished first in the same night. A panel's item has `nights_had` and `left_s` or
+`left_subs`, what it still gets in this night or, once that is over, in the next, from its
+first stacked photo on, and it is `done` when it has had all its nights.
+
+**Two alerts** say, once in a start for each mosaic, that a panel is high enough tonight but
+the frame no longer lies along it. Its kind is `mosaic_waits`, with `The sky has turned the
+camera's frame out of the grid of M42. Carry the list on another night at about the same
+hours.`, when the mosaic has a `window`, else `camera_turned`, with `The camera's frame lies
+along the panels of M42 at no hour of the next night: the camera has been turned since they
+were laid, or their season is over. Turn it back, or lay the mosaic anew.`
+
+With a grid the console lays, no gap is left between panels centred within the run's
+tolerance. A panel that could not be centred can leave a gap: a run that cannot do better
+still stacks up to a quarter of the shorter side away, with a warning. Neighbouring panels
+overlap, but the outer rim of the picture is mostly on one, so choose the share by the depth
+wanted at the edges, or add a ring of panels and crop. A panel left out leaves a hole in the
+joined picture; a panel for stars only puts something there for less time.
+
+A mosaic is refused with `nights must be a whole number from 1 to 20`; with `grid takes
+angle_deg from 0 to below 360, and step_arcmin, two numbers from 1 to 600`; with `give grid
+or step_arcmin, not both`; or, when a panel kept could lie more than 600′ from the object,
+with `a mosaic's panels must lie within 600′ of its object`.
+
+**How it would lie.** `GET /api/imaging/plan/mosaic?target=M42&columns=2&rows=1&from=<t>`
+answers, before anything is set, what was asked, the `grid` the console would lay for it and
+`covers_arcmin`, and changes nothing. With `until=<t>` the grid is laid for the time from
+`from` to `until`, as far as the object is high enough and before the night's end. Without
+it the console takes the longest whole number of minutes, from the first time at or after
+`from` that the object is high enough, in which the frame turns no more than 20°, up to the
+night's end and at most 12 hours, and answers that time's `from` and `until`. For an object
+that is not high enough before the night's end the angle is 0, there is no `turn_deg`, and
+`until` is `from`; so it is, too, when there is no night to go by, as without a site or
+between astronomical dawn and sunrise. It refuses with 400 `a mosaic takes columns and rows from 1 to 20, and at
+least 2 panels`, `a mosaic's target must be a catalog object`, `from and until take console
+Unix seconds, until after from`, `the imaging frame's size is not known yet: solve one
+imaging frame, or give step_arcmin`, or `unknown key <key>`, and with 409 `this console runs
+no imaging plan`.
 
 The view of a plan with a mosaic gives each of its panels' items `panel` (`mosaic`, the
 entry's index, and `number`) and lists `mosaics`, each with `name`, `columns`, `rows`,
-`step_arcmin`, `covers_arcmin` (columns and rows times the step, east to west and north to
-south), `panels` (each number's index in `items`, null for one left out) and `request`. To
-set a list again, send a mosaic once, as its `request`, never as its panels.
+`grid` (`angle_deg`, `step_arcmin`, `fixed`, and `turn_deg`, how far the frame was forecast
+to turn while the panels are photographed, where known), `step_arcmin` where it was typed,
+`covers_arcmin` (columns and rows times the steps, across and down), `window` (the present or
+next time, begun within 24 hours, at which one of its panels that are not done could be
+photographed, for a mosaic held to its hours), `panels` (each number's index in `items`, null
+for one left out) and `request`, which carries the grid once it is fixed. To set a list
+again, send a mosaic once, as its `request`, never as its panels.
 
 The console does not join the panels. An item's `saved_runs` are the ids of its runs that
 ended with a saved stack; that stack is in the folder under `runs/` whose `run.json` has
 the `id`. Its `cut_runs` are runs counted with no ending seen, such as one a console restart
 interrupted: the subs are kept but there may be no stack, so a panel can be done with a stack
-missing. Join the stacks outside the console, for example in Siril, which has not been tried
-with them yet.
+missing. Over several nights a panel has a stack of each. Join the stacks outside the
+console, for example in Siril, which has not been tried with them yet.
 
 ### Carrying on
 
-A start begins every target from zero. `POST /api/imaging/plan/start` with
+A start begins every target from zero, but for what a mosaic set again on its own grid keeps.
+`POST /api/imaging/plan/start` with
 `{"carry_on":true}`, or MCP's `start_imaging_plan` with `carry_on` true, instead starts an
 ended plan again with what each target has already stacked, so only what is left is imaged:
 a mosaic too large for one night is finished on another. Each target keeps its stacked time,
@@ -2877,7 +3026,12 @@ anew, and `rest_at_end` is true again, as for any start of an ended plan.
 The camera is set as it was for the list, cooler included, as after a console restart, but for
 what somebody has set since the plan ended.
 Changing the list starts the count again, though every saved stack stays on disk, so put
-every target of a campaign on one list before the first start.
+every target of a campaign on one list before the first start. A mosaic that is set again on
+its own grid keeps what it has: set as its `request`, or with the same target, `columns`,
+`rows` and `grid`, each panel keeps its stacked time and subs, its nights and its runs, and
+the start of that list goes on from there. With another `duration_s` or `subs` a night had
+stays a night. A start from zero of a list that has ended drops them, and a mosaic with a
+typed step begins with nothing.
 
 Carrying on is refused with 409, changing nothing, with the first of these that applies:
 
@@ -2885,6 +3039,10 @@ Carrying on is refused with 409, changing nothing, with the first of these that 
 - `an imaging plan is running: stop it first`;
 - `there is no ended imaging plan to carry on`, for a plan that has not ended;
 - `every target has had its share: plan the list again`;
+- `every target has had its time for this night: carry the list on another night`;
 - the refusals of any start.
+
+A start of a list that was set again, and keeps what its mosaics had, is refused with the
+same two words when that leaves it nothing to do.
 
 A `carry_on` that is not true or false is refused with `carry_on must be true or false`.

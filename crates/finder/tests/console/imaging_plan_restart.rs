@@ -482,3 +482,50 @@ async fn waiting_recovery_keeps_saved_spans_and_sunrise_is_an_inclusive_limit() 
     rig.until(T + 34600.0).await;
     assert!(rig.script.calls().is_empty());
 }
+
+// FR-034 reads the wind every poll. The rest move at the end turns the cable
+// furthest, and lasts long enough for a console restart to fall within it.
+#[tokio::test(start_paused = true)]
+async fn a_restart_during_the_rest_move_keeps_the_wind_it_had_reached() {
+    let file = Scratch::new();
+    let mut saved = resting("night_end", true, true);
+    saved["wind"] = json!({"travel_deg":120.0});
+    file.write(&saved);
+    let rig = Rig::load(&file.0, T + 1320.0);
+    rig.script.set_rest_delay(120.0);
+    rig.until(T + 1322.0).await;
+    assert_eq!(rig.script.calls(), ["restore_wind", "rest 16 0"]);
+    rig.script.set_wind(json!({"travel_deg":290.0}));
+    rig.until(T + 1324.0).await;
+    assert_eq!(file.read()["wind"], json!({"travel_deg":290.0}));
+    assert_eq!(file.read()["ended"]["rest_done"], false);
+    // Under 45° from that write: not written.
+    rig.script.set_wind(json!({"travel_deg":300.0}));
+    rig.until(T + 1326.0).await;
+    assert_eq!(file.read()["wind"], json!({"travel_deg":290.0}));
+    drop(rig);
+    // The new console's parts have no wind of their own until they are handed one.
+    let rig = Rig::load(&file.0, T + 1326.0);
+    assert_eq!(file.read()["wind"], json!({"travel_deg":290.0}));
+    rig.until(T + 1328.0).await;
+    assert_eq!(
+        rig.script.calls(),
+        ["restore_wind", "rest 16 0", "cooler_off"]
+    );
+    assert_eq!(rig.view()["ended"]["rested"], true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_wind_is_written_while_the_end_waits_for_its_run_to_save() {
+    let file = Scratch::new();
+    let rig = Rig::new(&file.0);
+    rig.start().await;
+    rig.until(T + 122.0).await;
+    rig.script.set_save_delay(20.0);
+    rig.plan.stop(true);
+    rig.until(T + 124.0).await;
+    rig.script.set_wind(json!({"travel_deg":170.0}));
+    rig.until(T + 126.0).await;
+    assert_eq!(rig.script.calls().last().unwrap(), "stop_run");
+    assert_eq!(file.read()["wind"], json!({"travel_deg":170.0}));
+}

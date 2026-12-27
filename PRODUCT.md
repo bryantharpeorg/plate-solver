@@ -104,10 +104,13 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
   shows its own colours while a finger rests on **Hold for colour**, the one exception.
 - Imaging plan (077, 079, 092): a list of imaging targets for one night, which starts one
   imaging run at a time. The page calls it tonight's list.
-- Mosaics (095): one item of the imaging plan becomes a grid of panels around a catalog
-  object, spaced to meet whatever angle the frame is at. An ended plan can carry on another
-  night with what is stacked (`carry_on`, over MCP and the route). The console does not join
-  the panels: their saved stacks are joined outside it.
+- Mosaics (095, 101): one item of the imaging plan becomes a grid of panels around a catalog
+  object. Asked for without a step, the grid is laid along the camera's frame as it will lie
+  while the panels are photographed. The first stacked photo fixes it; a panel is then
+  photographed only while its cell lies inside the frame, and the night is planned around
+  those hours. It can be asked for over several nights, each taking every panel. An ended plan
+  can carry on another night with what is stacked (`carry_on`, over MCP and the route). The
+  console does not join the panels: their saved stacks are joined outside it.
 - Planets (060): Mercury to Neptune are targets by name, and GoTo and Track follow them. The
   page finds the Moon by its name, too, and sends the telescope to where it stands.
 - Sky positions (094): J2000 coordinates, or an offset from a catalog object, are a target that

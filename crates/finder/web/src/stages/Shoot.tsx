@@ -41,7 +41,7 @@ import { Timeline } from "../parts/scale";
 import { asked, lasting } from "../parts/Lengths";
 import { finishedRun, named, useRuns } from "../parts/runs";
 import { getShots, stackUrl, takenBy, useShots } from "../parts/shots";
-import { followed, gridOf, itemsOf, placeWas, type Panel } from "../mosaic";
+import { followed, gridOf, itemsOf, placeOf, type Panel } from "../mosaic";
 import { spoken, type Choice } from "../plan";
 import { justFinished } from "../done";
 import { allRows, happened } from "../got";
@@ -51,6 +51,7 @@ import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { capital, clock, count, span } from "../words";
 import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
+import { lying } from "../laid";
 import { coverOf } from "./Mosaic";
 import { moveSlots } from "./Move";
 
@@ -244,6 +245,9 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
   const sight = mosaic != null ? sightOf(mosaic.name, n.now) : null;
   if (mosaic != null && sight == null) meet(mosaic.name);
   if (plan == null || which == null || mosaic == null || sight == null) return slots;
+  const grid = gridOf(mosaic);
+  const lies = lying(n.laid, grid, plan);
+  if (lies == null) return slots;
   const all = followed(plan, which);
   const panels = itemsOf(plan, which).map((i) => plan.items[i]!);
   /** A tap on a panel brings its last picture up close. */
@@ -251,10 +255,9 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
     const item = panels.find((i) => i.panel!.number === number);
     const run = item?.saved_runs?.filter(canOpen).at(-1);
     if (run == null) return {};
-    return { name: capital(placeWas(plan, item!)), open: () => lookCloser(item!.name, run) };
+    return { name: capital(placeOf(plan, item!)), open: () => lookCloser(item!.name, run) };
   };
   const exposure = (asTaken(n.imaging!).settings?.exposure_ms ?? Infinity) / 1000;
-  const grid = gridOf(mosaic);
   const edge = slots.edge ?? flat;
   const photo = stackUrl(n) ?? justFinished(n)?.url ?? lastPhoto(n)?.preview;
   const alone = which === at?.mosaic && slots.scene.startsWith("frame ");
@@ -281,6 +284,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
           {large ? (
             <Panels
               grid={grid}
+              lies={lies}
               sight={sight}
               box={box}
               floor={highest(edge, box)}
@@ -318,7 +322,7 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
     marks: large && slots.scene === "sky" ? undefined : slots.marks,
     caption: large ? (
       <span>
-        {mosaicId(mosaic.name)}, {coverOf(grid)}
+        {mosaicId(mosaic.name)}, {coverOf(lies)}
         {panels.some((i) => door(i.panel!.number).open != null) && (
           <span className="tap">. Tap a panel to look closer.</span>
         )}
@@ -333,13 +337,15 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
  * What one panel has got so far. Its time goes by under cloud too: where its photos, of `exposure` seconds each, are far
  * too few for that, it has what they add up to.
  */
-function squareFor({ state, seconds, photos }: Panel, exposure: number) {
+function squareFor({ state, seconds, photos, of }: Panel, exposure: number) {
   if (state === "out") return { words: "Out", as: "out" };
   if (photos === 0) return { words: state === "done" ? "Done" : "", as: state };
   const light = photos * exposure;
   const got = light < seconds / 2 ? light : seconds;
+  const words = got >= 60 ? span(got) : count(photos, "photo");
   return {
-    words: got >= 60 ? span(got) : count(photos, "photo"),
+    // Of more nights than one, what it has of all of them, for as long as it is not done.
+    words: of != null && state !== "done" ? `${words} of ${span(of)}` : words,
     short: String(Math.round(got / 60)),
     as: state,
   };

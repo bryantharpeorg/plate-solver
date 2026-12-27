@@ -12,8 +12,8 @@ use crate::{
     mcp::guard::{self, Progress},
     model::Model,
     session::{PointingSource, PushView, SessionView, Site},
-    sky::{self, Observer},
     tracking::Tracker,
+    tube_up::parallactic,
 };
 use axum::{
     extract::{rejection::JsonRejection, State},
@@ -211,20 +211,6 @@ fn frame_axes(solve: &SolveView, site: Site, time: f64) -> Option<[[f64; 2]; 2]>
     // Degenerate when the frame's axes fold onto a line: no press has a direction.
     let determinant = across[0] * up[1] - across[1] * up[0];
     (determinant.is_finite() && determinant != 0.0).then_some([across, up])
-}
-
-/// The parallactic angle of J2000 north at a place and time, in radians: the same turn
-/// as `tracking.rs`'s `axis_frame` makes.
-fn parallactic(ra_deg: f64, dec_deg: f64, site: Site, time: f64) -> f64 {
-    let observer = Observer {
-        lat: site.lat_deg,
-        lon: site.lon_deg,
-        time,
-    };
-    let (alt, az) = sky::alt_az(ra_deg, dec_deg, &observer);
-    let (north_alt, north_az) = sky::alt_az(ra_deg, dec_deg + 1e-5, &observer);
-    let cross = ((north_az - az + 180.0).rem_euclid(360.0) - 180.0) * alt.to_radians().cos();
-    cross.atan2(north_alt - alt)
 }
 
 /// `POST /api/mount/nudge`: a same-origin write, answered by `nudge` for the page.

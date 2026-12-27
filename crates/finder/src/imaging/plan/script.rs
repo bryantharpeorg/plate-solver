@@ -7,8 +7,11 @@ use std::{
     time::Duration,
 };
 
-use super::{rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
+use super::{grid::FrameUp, rule, Disk, PlanSteps, RunEnd, RunReport, RunRequest, StepFuture};
 use crate::session::Clock;
+
+/// The frame's up, degrees east of north, at a console time, where it is known.
+type Up = Arc<dyn Fn(f64) -> Option<f64> + Send + Sync>;
 
 /// One imaging run the scripted parts will answer a start with.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +56,8 @@ struct ActiveRun {
     ended: Option<RunEnd>,
     /// When a focus pause was answered with go anyway.
     resumed: Option<f64>,
+    /// How long after its start the run measures the camera's angle, if it does.
+    measures_after_s: Option<f64>,
 }
 
 impl ActiveRun {
@@ -208,11 +213,19 @@ struct Inner {
     go_anyway_failure: Option<String>,
     rest_az_deg: f64,
     wind: Option<serde_json::Value>,
+    frame_arcmin: Option<[f64; 2]>,
+    frame_up: Option<Up>,
+    /// `set_turn_measured`'s answer, for every run started from now on.
+    measures_after_s: Option<f64>,
+    /// When the angle was last measured, before the run under way.
+    measured_at: Option<f64>,
+    nights: Vec<(f64, f64)>,
     camera: Option<serde_json::Value>,
     camera_failure: Option<String>,
     camera_delay_s: f64,
     save_delay_s: f64,
     start_delay_s: f64,
+    rest_delay_s: f64,
     calls: Vec<(f64, String)>,
 }
 
@@ -243,11 +256,17 @@ impl Script {
                 go_anyway_failure: None,
                 rest_az_deg: 0.0,
                 wind: None,
+                frame_arcmin: None,
+                frame_up: None,
+                measures_after_s: None,
+                measured_at: None,
+                nights: Vec::new(),
                 camera: None,
                 camera_failure: None,
                 camera_delay_s: 0.0,
                 save_delay_s: 0.0,
                 start_delay_s: 0.0,
+                rest_delay_s: 0.0,
                 calls: Vec::new(),
             }),
         })
@@ -339,6 +358,12 @@ impl Script {
         self.inner.lock().unwrap().start_delay_s = seconds;
     }
 
+    /// Delay the next rest's answer, as a long move would.
+    pub fn set_rest_delay(&self, seconds: f64) {
+        assert!(seconds.is_finite() && seconds >= 0.0);
+        self.inner.lock().unwrap().rest_delay_s = seconds;
+    }
+
     /// The cable wind is opaque to the plan, just as the console parts give it.
     pub fn set_wind(&self, wind: serde_json::Value) {
         self.inner.lock().unwrap().wind = Some(wind);
@@ -358,6 +383,36 @@ impl Script {
     pub fn set_camera_delay(&self, seconds: f64) {
         assert!(seconds.is_finite() && seconds >= 0.0);
         self.inner.lock().unwrap().camera_delay_s = seconds;
+    }
+
+    /// The imaging frame's width and height on the sky in arcminutes, which a
+    /// mosaic is laid by; none until set.
+    pub fn set_frame(&self, arcmin: [f64; 2]) {
+        self.inner.lock().unwrap().frame_arcmin = Some(arcmin);
+    }
+
+    /// Which way the frame's up lies at a console time, degrees east of north,
+    /// for every target. While it answers none for the time it is asked, the
+    /// parts do not know the angle.
+    pub fn set_frame_up(&self, up: impl Fn(f64) -> Option<f64> + Send + Sync + 'static) {
+        self.inner.lock().unwrap().frame_up = Some(Arc::new(up));
+    }
+
+    /// From now on every run measures the camera's angle this long after its
+    /// start, or with `None` not at all. Parts that measure the angle have
+    /// measured it before, too: a day before these parts began, unless a run has
+    /// since. Until this is called they have measured none, and then no angle
+    /// holds a panel back.
+    pub fn set_turn_measured(&self, after_start_s: Option<f64>) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.measures_after_s = after_start_s;
+        inner.measured_at.get_or_insert(self.start - 86_400.0);
+    }
+
+    /// The nights, each from its sunset to its end; none until set, and then all
+    /// time is one. `night` then answers the end of the present or next one.
+    pub fn set_nights(&self, spans: &[(f64, f64)]) {
+        self.inner.lock().unwrap().nights = spans.into();
     }
 
     /// The words of every call the plan has made, in order.
@@ -385,9 +440,44 @@ impl Script {
     }
 }
 
+impl Inner {
+    /// When the camera's angle was last measured, by `now`.
+    fn measured(&self, now: f64) -> Option<f64> {
+        let running = self.current.as_ref().and_then(|run| {
+            let at = run.started_at + run.measures_after_s?;
+            let ran = run.report(now).ended.is_none_or(|end| end.at >= at);
+            (at <= now && ran).then_some(at)
+        });
+        running.or(self.measured_at)
+    }
+}
+
 impl PlanSteps for Script {
-    fn night(&self, _now: f64) -> Result<rule::Night, String> {
-        self.inner.lock().unwrap().night.clone()
+    fn night(&self, now: f64) -> Result<rule::Night, String> {
+        let inner = self.inner.lock().unwrap();
+        let night = inner.night.clone()?;
+        let next = inner.nights.iter().find(|&&(_, end)| end > now);
+        Ok(next.map_or(night, |&(_, end)| rule::Night {
+            end,
+            sunrise: end + (night.sunrise - night.end),
+        }))
+    }
+
+    fn turn_measured_at(&self) -> Option<f64> {
+        let now = self.clock.now();
+        self.inner.lock().unwrap().measured(now)
+    }
+
+    fn nights(&self, from: f64, to: f64) -> Vec<(f64, f64)> {
+        let nights = &self.inner.lock().unwrap().nights;
+        if nights.is_empty() {
+            return vec![(from, to)];
+        }
+        nights
+            .iter()
+            .map(|&(a, b)| (a.max(from), b.min(to)))
+            .filter(|(a, b)| a < b)
+            .collect()
     }
 
     fn spans(&self, target: &str, from: f64, to: f64) -> Vec<(f64, f64)> {
@@ -448,12 +538,14 @@ impl PlanSteps for Script {
                 return Err(words);
             }
             let mut inner = self.inner.lock().unwrap();
+            inner.measured_at = inner.measured(self.clock.now());
             inner.current = Some(ActiveRun {
                 id: id.clone(),
                 started_at: self.clock.now(),
                 script,
                 ended: None,
                 resumed: None,
+                measures_after_s: inner.measures_after_s,
             });
             inner.track = true;
             Ok(id)
@@ -511,6 +603,10 @@ impl PlanSteps for Script {
     fn rest(&self, _since: u64, alt_deg: f64, az_deg: f64) -> StepFuture<'_, Result<(), String>> {
         Box::pin(async move {
             self.called(format!("rest {alt_deg} {az_deg}"));
+            let delay = std::mem::take(&mut self.inner.lock().unwrap().rest_delay_s);
+            if delay > 0.0 {
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
             match self.inner.lock().unwrap().rest_failure.clone() {
                 Some(words) => Err(words),
                 None => Ok(()),
@@ -542,6 +638,16 @@ impl PlanSteps for Script {
             }
             self.cooler_off(known).await.map(|()| true)
         })
+    }
+
+    fn frame_arcmin(&self) -> Option<[f64; 2]> {
+        self.inner.lock().unwrap().frame_arcmin
+    }
+
+    fn frame_up(&self, _target: &str) -> Option<FrameUp<'_>> {
+        let up = self.inner.lock().unwrap().frame_up.clone()?;
+        let now = up(self.clock.now())?;
+        Some(Box::new(move |time| up(time).unwrap_or(now)))
     }
 
     fn wind(&self) -> Option<serde_json::Value> {

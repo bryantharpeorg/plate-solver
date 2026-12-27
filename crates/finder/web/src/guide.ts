@@ -38,13 +38,13 @@ import {
   unheard,
 } from "./gear";
 import { besideWhich } from "./glow";
-import { leftAt, type Row } from "./got";
+import { goesOnFrom, leftAt, type Row } from "./got";
 import { lastLook, lastLookView, type Look } from "./lastlook";
-import { pictured, placeOf, tally } from "./mosaic";
+import { nightsOf, pictured, placeOf, tally } from "./mosaic";
 import { asks, inItsGlow, waits, whyItGoesOn, type GoesOn } from "./pause";
 import { begunAt as startOf, photographed } from "./photographed";
 import { isMoon, plainly, underfoot } from "./position";
-import { goesFurther, nameOf, unfinished } from "./several";
+import { goesFurther, nameOf, somethingLeft, unfinished } from "./several";
 import { separation } from "./sky/astro";
 import { MOON } from "./sky/moon";
 import { glows } from "./sky/sights";
@@ -832,6 +832,7 @@ export const resuming = ({ resume, plan, imaging, now }: Facts) =>
   plan?.state === "ended" &&
   plan.ended?.at === resume &&
   unfinished(plan, now) &&
+  somethingLeft(plan, now) &&
   Math.max(imaging?.run?.started_at ?? 0, imaging?.stack?.started_at ?? 0) <= resume;
 export const CARRY_ON = "Carry on with the night";
 
@@ -1825,13 +1826,18 @@ function betweenView(f: Facts, plan: PlanView): View {
         tone: "warn",
         more: paused,
       };
-    case "waiting":
+    case "waiting": {
+      // What it waits for the console says: a mosaic's hours are those in which the camera's frame lies along it.
+      const once = plan.message?.startsWith("Waiting for the camera's frame to lie along")
+        ? "the camera's frame lies along its panels"
+        : "it's high enough";
       return {
         title: next != null ? `${capital(next)} is next` : "Waiting for the next target",
-        line: at != null ? `It starts at ${at}, once it's high enough.` : undefined,
+        line: at != null ? `It starts at ${at}, once ${once}.` : undefined,
         tone: "busy",
         more,
       };
+    }
     default: {
       const run = f.imaging?.run;
       // The photograph it was at is over, and the plan has not come to that yet. One that was ended ends the night.
@@ -1943,15 +1949,20 @@ function overView(f: Facts, plan: PlanView): View {
     tone: "warn" as const,
   };
   // Each panel is a picture of its own, and what makes one of them is for a computer.
-  const mosaics = (plan.mosaics ?? []).map((_, i) => tally(plan, i));
+  const mosaics = (plan.mosaics ?? []).map((_, i) => ({ ...tally(plan, i), ...nightsOf(plan, i) }));
   const panels = mosaics.reduce((sum, m) => sum + m.all, 0);
   const rest = mosaics.reduce((sum, m) => sum + m.all - m.done, 0);
+  // Over more nights than one a panel that has had this one is not missing, though it is not done (101 US10-S6).
+  const missing = mosaics.reduce((sum, m) => sum + m.missing, 0);
   const mosaic =
     panels === 0
       ? undefined
       : rest === 0
         ? `${every(panels, "panel")} are done. Join them on a computer.`
-        : `${count(rest, "panel")} ${rest > 1 ? "are" : "is"} left${on ? "" : " for another night"}.`;
+        : missing === 0
+          ? undefined
+          : `${count(missing, "panel")} ${missing > 1 ? "are" : "is"} left${on ? "" : " for another night"}.`;
+  const later = goesOnFrom(plan, f.now);
   // What was photographed up to a power cut is in no picture, and the console goes on from there with another one. Where
   // that is all there is, its row says so.
   const cut = items.filter((i) => (i.cut_runs?.length ?? 0) > 0 && (i.panel != null || pictured(i)));
@@ -1964,7 +1975,8 @@ function overView(f: Facts, plan: PlanView): View {
   const { line: where, failed } = leftAt(f, plan);
   return {
     ...known,
-    line: PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, loose, where),
+    line:
+      PLAN_ENDED[reason] == null && why == null ? sentence(message) : join(known.line, mosaic, ...later, loose, where),
     tone: failed ? "warn" : known.tone,
     main: on && !byHand ? again : other,
     more: [...(on ? [byHand ? again : other] : []), ...lacking(f, night != null && f.now > night.end)],

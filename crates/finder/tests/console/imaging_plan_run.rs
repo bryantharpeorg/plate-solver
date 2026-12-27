@@ -445,3 +445,61 @@ async fn scenario_12_empty_items_clear_a_ready_plan_but_leave_an_active_plan_run
     rig.until(3722.0).await;
     ended(&rig, "done");
 }
+
+/// FR-021 takes priority over FR-019's retry wait. Literal dawn and the script's
+/// delayed refusal are the oracle; the 1 s poll has the same 2 s tolerance as S2.
+#[tokio::test(start_paused = true)]
+async fn dawn_ends_the_plan_before_a_refused_starts_next_try() {
+    let clock: Arc<dyn Clock> = Arc::new(ConsoleClock(VirtualClock::new(T)));
+    let script = Script::new(clock.clone(), T + 600.0, T + 4000.0);
+    let plan = Plan::new(script.steps(), clock.clone());
+    plan.set(
+        plan::validate(&json!({
+            "items": [{"target": "M42", "until_set": true}]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let rig = Rig {
+        clock,
+        script,
+        plan,
+    };
+    // A start is possible with 600 s of night left (540 s are required), but
+    // its refusal arrives only 50 s before dawn. Its next try is after dawn.
+    rig.script.set_start_delay(550.0);
+    rig.script
+        .push(Scripted::Refused("the imaging camera is not ready".into()));
+    rig.script.push(Scripted::Stacks { lead_s: 120.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(552.0).await;
+    let retrying = rig.view();
+    assert!(rig.plan.active());
+    assert!(retrying["ended"].is_null());
+    near(&retrying["next"]["at"], T + 610.0);
+    assert!(retrying["message"]
+        .as_str()
+        .unwrap()
+        .contains("the imaging camera is not ready"));
+    rig.until(599.0).await;
+    assert!(rig.plan.active());
+    assert_eq!(
+        rig.script.calls(),
+        ["start M42 duration_s=43200 keep_subs=true"]
+    );
+
+    rig.until(602.0).await;
+    let view = ended(&rig, "night_end");
+    near(&view["ended"]["at"], T + 600.0);
+    assert_eq!(&rig.script.calls()[1..], END_STEPS);
+    assert_eq!(view["ended"]["rested"], true);
+    for key in ["stacked_s", "stacked_subs", "runs", "failures"] {
+        assert_eq!(view["items"][0][key].as_f64().unwrap(), 0.0);
+    }
+    for (at, _) in &rig.script.timed_calls()[1..] {
+        assert!((at - (T + 600.0)).abs() <= 2.0);
+    }
+    // The pending retry must never start another run after the end steps.
+    rig.until(620.0).await;
+    assert_eq!(rig.script.calls().len(), 4);
+}

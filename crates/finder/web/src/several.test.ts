@@ -9,6 +9,7 @@ import {
   comesTo,
   expected,
   few,
+  hoursOf,
   lastList,
   listOf,
   nameOf,
@@ -19,7 +20,9 @@ import {
   targetOf,
   tooLate,
   type Want,
+  wholes,
 } from "./several";
+import { inOrder } from "./mosaic";
 
 const H = 3600;
 /** A night of ten hours from `T`; each target is up from and until so many hours into it. */
@@ -349,9 +352,42 @@ describe("the night as the console expects it", () => {
       ...more,
     });
 
+  /** IC 1805 on its own grid, ended, with what each of the two panels has had. */
+  const onItsGrid = (first: object, second: object) => {
+    const grid = { angle_deg: 40, step_arcmin: [30, 20], fixed: true };
+    const share = { duration_s: 1800 };
+    return tiled({
+      state: "ended",
+      ended: { at: T, reason: "done" },
+      items: [
+        item("02h 34m +61°", { panel: { mosaic: 0, number: 1 }, ...share, ...first }),
+        item("02h 31m +61°", { panel: { mosaic: 0, number: 2 }, ...share, ...second }),
+      ] as unknown as PlanView["items"],
+      mosaics: [
+        { name: "IC 1805", columns: 2, rows: 1, grid, panels: [0, 1], request: { ...request, ...share } },
+      ] as PlanView["mosaics"],
+    } as Partial<PlanView>);
+  };
+
+  // The console gives no window of one that is done (FR-018), so that is no sign the camera has been turned.
+  it("offers a finished mosaic on its grid again as one that can be photographed", () => {
+    const done = { stacked_s: 1800, done: true, nights_had: 1, left_s: 0, saved_runs: ["runs/2026-12-23-IC-1805"] };
+    const [again] = lastList(onItsGrid(done, done), T + 24 * H)!.list;
+    expect(again!.grid!.nights).toBe(2);
+    expect(hoursOf(again!.grid, [[T + 24 * H, T + 30 * H]], true)).toEqual([T + 24 * H, T + 30 * H]);
+  });
+
+  // The console says the nights to a hundredth, this one's part included (FR-020, FR-021).
+  it("takes panels that had as many nights before this one by number, however this one is rounded", () => {
+    const [{ want }] = wholes(onItsGrid({ nights_had: 1.67, left_s: 600 }, { nights_had: 1, left_s: 1800 })) as [
+      ReturnType<typeof wholes>[number],
+    ];
+    expect(inOrder(want.grid!)).toEqual([1, 2]);
+  });
+
   it("calls a piece of a mosaic by the mosaic's name", () => {
     const running = tiled({ state: "running", current: { item: 2 } } as Partial<PlanView>);
-    expect(nameOf(running, 2)).toBe("IC 1805, panel 1 of 2");
+    expect(nameOf(running, 2)).toBe("IC 1805, panel 2 of 2");
     expect(nameOf(running, 3)).toBe("M81");
   });
 

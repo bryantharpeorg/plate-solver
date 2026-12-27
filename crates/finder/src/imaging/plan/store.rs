@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{
-    mosaic::{Mosaic, Panel},
-    Alert, Ended, Item, NextView, NightView, PlanItem, PlanSteps, RestOutcome, Share, State,
+    grid::Grid,
+    mosaic::{Given, Mosaic, Panel},
+    Alert, Ended, Item, NextView, NightView, Nights, PlanItem, PlanSteps, RestOutcome, Share,
+    State,
 };
 
 const FORMAT: &str = "imaging-plan/1";
@@ -88,12 +90,43 @@ struct SavedItem {
     /// The panel of one of the record's mosaics that this item is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     panel: Option<SavedPanel>,
+    /// From when on a run that ended `too_low` has closed it for the night.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    closed: Option<f64>,
+    /// A panel's nights and its light before this one, and the night the rest
+    /// belongs to (101 FR-021).
+    #[serde(default, skip_serializing_if = "is_first")]
+    nights: Nights,
+}
+
+fn is_first(nights: &Nights) -> bool {
+    *nights == Nights::default()
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 struct SavedPanel {
     mosaic: usize,
     number: u32,
+}
+
+/// Where a mosaic's panels lie, what its request said of that, and the times
+/// its grid was laid for (101 FR-009).
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SavedGrid {
+    grid: Grid,
+    given: Given,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    laid_for: Option<(f64, f64)>,
+    /// How often it was laid anew during a run, without a stacked photo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    relaid: u32,
+    /// How many of its runs in a row have failed (101 FR-015).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    failed_in_row: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl SavedItem {
@@ -119,6 +152,8 @@ impl SavedItem {
                 mosaic: panel.index,
                 number: panel.number,
             }),
+            closed: item.closed,
+            nights: item.nights,
         }
     }
 
@@ -155,6 +190,8 @@ impl SavedItem {
         item.failures = self.failures;
         item.saved_runs = self.saved_runs;
         item.cut_runs = self.cut_runs;
+        item.closed = self.closed;
+        item.nights = self.nights;
         Ok(item)
     }
 }
@@ -167,6 +204,9 @@ pub(super) struct Current {
     stacked_subs: u64,
     #[serde(default)]
     run: String,
+    /// It was started only to measure the angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    measuring: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -177,6 +217,9 @@ pub(super) struct Record {
     /// The request of each mosaic among the items, as the view gives it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mosaics: Vec<Value>,
+    /// The grid of each of them, in turn; absent from an older file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grids: Vec<SavedGrid>,
     rest_at_end: bool,
     stop_marked: bool,
     stop_rest: Option<bool>,
@@ -195,6 +238,15 @@ pub(super) struct Record {
     /// The camera's settings the runs go on with, as the parts gave them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera_settings: Option<Value>,
+    /// When the list was last started or carried on (101 FR-013).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    started_at: Option<f64>,
+    /// The earliest next start only to measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    measure_after: Option<f64>,
+    /// The mosaics whose alert this start has had.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    warned: Vec<usize>,
 }
 
 impl Record {
@@ -215,6 +267,7 @@ impl Record {
                 stacked_s: since.map_or(0.0, |since| (through - since).max(0.0)),
                 stacked_subs: report.map_or(0, |r| r.stacked),
                 run: current.run.clone(),
+                measuring: current.measuring,
             }
         });
         let mut ended = state.ending.clone();
@@ -223,13 +276,22 @@ impl Record {
             saved.message = end.message.clone();
             saved.rested = end.rested;
         }
+        let mosaics = super::mosaics(&state.items);
         Self {
             format: FORMAT.into(),
             state: state.state.into(),
             items: state.items.iter().map(SavedItem::capture).collect(),
-            mosaics: super::mosaics(&state.items)
+            mosaics: mosaics.iter().map(|mosaic| mosaic.request()).collect(),
+            grids: mosaics
                 .iter()
-                .map(|mosaic| mosaic.request())
+                .enumerate()
+                .map(|(index, mosaic)| SavedGrid {
+                    grid: mosaic.grid,
+                    given: mosaic.given,
+                    laid_for: mosaic.laid_for,
+                    relaid: state.relaid.get(index).copied().unwrap_or(0),
+                    failed_in_row: state.failed_in_row.get(index).copied().unwrap_or(0),
+                })
                 .collect(),
             rest_at_end: state.rest_at_end,
             stop_marked: state.stop_marked,
@@ -247,6 +309,9 @@ impl Record {
             current,
             wind: steps.wind(),
             camera_settings: state.camera.clone(),
+            started_at: state.started_at,
+            measure_after: state.measure_after,
+            warned: state.warned.clone(),
         }
     }
 
@@ -263,10 +328,14 @@ impl Record {
             "ended" => "ended",
             _ => return Err(invalid("unknown imaging plan state")),
         };
+        if !self.grids.is_empty() && self.grids.len() != self.mosaics.len() {
+            return Err(invalid("invalid imaging plan mosaic"));
+        }
         let mosaics = self
             .mosaics
             .iter()
-            .map(restore_mosaic)
+            .enumerate()
+            .map(|(index, request)| restore_mosaic(request, self.grids.get(index)))
             .collect::<io::Result<Vec<_>>>()?;
         let mut state = State::new(Vec::new());
         state.state = status;
@@ -282,13 +351,27 @@ impl Record {
             end: night.end,
             sunrise: night.sunrise,
         });
+        // An older file names no night for a panel's light: it is of the list's.
+        let night = state.night.map(|night| night.end);
+        for item in state
+            .items
+            .iter_mut()
+            .filter(|item| item.request.panel.is_some())
+        {
+            item.nights.end = item.nights.end.or(night);
+        }
         state.turn = self.turn;
+        state.relaid = self.grids.iter().map(|saved| saved.relaid).collect();
+        state.failed_in_row = self.grids.iter().map(|saved| saved.failed_in_row).collect();
         state.alerts = self.alerts;
         state.ending = self.ended;
         state.paused_at = self.paused_at;
         state.fail_streak = self.fail_streak;
         state.retry = self.retry;
         state.camera = self.camera_settings;
+        state.started_at = self.started_at;
+        state.measure_after = self.measure_after;
+        state.warned = self.warned;
         state.by = match self.by.as_deref() {
             Some("page") => Some("page"),
             Some("mcp") => Some("mcp"),
@@ -317,24 +400,55 @@ impl Record {
                 item.progress.stacked_s += current.stacked_s;
                 item.progress.stacked_subs += current.stacked_subs;
                 item.progress.failed_at = None;
-                item.runs += 1;
-                // An older file names no run.
-                if !current.run.is_empty() {
-                    item.cut_runs.push(current.run);
+                // A look that stacked nothing was no run of its panel's.
+                if !current.measuring || current.stacked_subs > 0 {
+                    item.runs += 1;
+                    // An older file names no run.
+                    if !current.run.is_empty() {
+                        item.cut_runs.push(current.run);
+                    }
                 }
+            }
+        }
+        // A photo stacked before the restart fixes its mosaic's grid (101 FR-011).
+        for item in 0..state.items.len() {
+            if state.items[item].progress.stacked_subs > 0 {
+                state.fix_grid(item);
             }
         }
         Ok(state)
     }
 }
 
-/// A mosaic's saved request, read as the plan reads any request.
-fn restore_mosaic(request: &Value) -> io::Result<Arc<Mosaic>> {
-    super::validate(&json!({ "items": [request] }))
+/// A mosaic's saved request, read as the plan reads any request, with the grid
+/// kept beside it. An older file keeps none, and its request says all of it: a
+/// step both ways, north up, fixed.
+fn restore_mosaic(request: &Value, saved: Option<&SavedGrid>) -> io::Result<Arc<Mosaic>> {
+    let bad = || invalid("invalid imaging plan mosaic");
+    let mut request = request.clone();
+    // A grid that is not fixed stands in no request, and the plan reads none
+    // without it: any grid serves, as the kept one takes its place.
+    if saved.is_some_and(|saved| saved.given == Given::Neither) {
+        request
+            .get_mut("mosaic")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(bad)?
+            .insert("grid".into(), json!({"angle_deg":0,"step_arcmin":[1,1]}));
+    }
+    let of = super::validate(&json!({ "items": [request] }))
         .ok()
         .and_then(|items| items.into_iter().next()?.panel)
         .map(|panel| panel.of)
-        .ok_or_else(|| invalid("invalid imaging plan mosaic"))
+        .ok_or_else(bad)?;
+    Ok(match saved {
+        Some(saved) => Arc::new(Mosaic {
+            given: saved.given,
+            grid: saved.grid,
+            laid_for: saved.laid_for,
+            ..Arc::unwrap_or_clone(of)
+        }),
+        None => of,
+    })
 }
 
 struct Checkpoint {

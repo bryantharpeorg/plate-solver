@@ -8,9 +8,9 @@ import {
   doneIn,
   eachIn,
   finished,
-  fitting,
   GOING_S,
   gridOf,
+  inOrder,
   itemsOf,
   lasts,
   LEAST_S,
@@ -20,14 +20,17 @@ import {
   MOST_S,
   numbers,
   panels,
+  partOf,
+  partOfNight,
   parts,
   pictured,
   placeOf,
   type Grid,
   type Had,
 } from "./mosaic";
+import { begunAt } from "./photographed";
 import { plainly } from "./position";
-import { capital, clock, count, sentence, span, whenKept } from "./words";
+import { capital, clock, count, join, sentence, span, whenKept } from "./words";
 
 /** What one press adds to a target's time, and the least a target gets. */
 export const STEP_S = 1800;
@@ -65,6 +68,12 @@ export interface Want extends Wanted {
   goesOn?: boolean;
 }
 
+/** A stretch of a night. */
+export interface Span {
+  start: number;
+  end: number;
+}
+
 /** One target's part of the night. */
 export interface Turn extends Omit<Want, "own" | "from" | "until"> {
   /** Null when there is no time for it. A mosaic can have others between its panels. */
@@ -77,6 +86,12 @@ export interface Turn extends Omit<Want, "own" | "from" | "until"> {
   /** Of a mosaic: what each panel gets, and how many of them there is time for. */
   each?: number;
   fit?: number;
+  /** A run of it makes room for another mosaic's hours, or for the time kept for one. */
+  broken?: true;
+  /** Its times, two or more, where another target is photographed between them: `start` and `end` are the outer two. */
+  parts?: Span[];
+  /** A mosaic whose nights the console counts: every panel has had what it gets of this one. */
+  nightDone?: true;
 }
 
 /** It was asked for longer than it is up, so it goes on for as long as it is. */
@@ -86,9 +101,26 @@ export const cut = (t: Turn) => t.start != null && t.asked != null && t.seconds 
 const eachOf = (w: Want & { grid: Grid }, given: number) => w.own ?? eachIn(w.grid, given);
 const many = <T extends Pick<Wanted, "grid">>(w: T): w is T & { grid: Grid } => w.grid != null;
 
-/** A mosaic's panels as the console will have them, and what they have already where it goes on from there. */
+/**
+ * When one of the list can be photographed, of the times its object is high enough in the dark that is left. A mosaic
+ * still to be laid is laid for the longest of them (101 FR-016), and one with hours is held to its window (FR-013). With
+ * none for it, and the camera's turn known, its cells lie in the frame at no time.
+ */
+export function hoursOf(grid: Grid | undefined, ups: [number, number][], turned = false): [number, number] | undefined {
+  if (grid == null || grid.step) return ups[0];
+  const laid = grid.laid;
+  if (!laid?.fixed) return [...ups].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+  if (laid.window == null) return turned ? undefined : ups[0];
+  const [opens, shuts] = laid.window;
+  return ups.map(([a, b]): [number, number] => [Math.max(a, opens), Math.min(b, shuts)]).find(([a, b]) => a < b);
+}
+
+/**
+ * A mosaic's panels as the console will have them, and what they have already where it goes on from there, or keeps
+ * count on their grid.
+ */
 export function panelled({ grid, had, goesOn }: Pick<Want, "had" | "goesOn"> & { grid: Grid }, each: number) {
-  if (had == null || goesOn) return { grid, had };
+  if (had == null || goesOn || !grid.step || grid.counted) return { grid, had };
   const less = numbers(grid).map((i) => [i, lessFor(grid.less[i], each, had[i])] as const);
   return { grid: { ...grid, less: Object.fromEntries(less.filter(([, l]) => l != null)) as Grid["less"] } };
 }
@@ -101,51 +133,227 @@ function pieces(w: Want, given: number): number[] {
   return parts(grid, each, had);
 }
 /** How long all of that takes, with getting from each to the next. */
-const takes = (w: Want, given: number) => pieces(w, given).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S;
+const takes = (w: Want, given: number) =>
+  Math.max(0, pieces(w, given).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S);
 
 /**
- * The night by the console's own rule: of the targets that are up, the one that sinks first, for as long as it takes.
- * After every panel of a mosaic it chooses again, so another one can come in between.
+ * One photograph of the console's list: whose it is, when that can be had, and how far it has got. A panel of a mosaic
+ * with no typed step says which mosaic's (its place among the targets), and whether that one's grid is fixed.
  */
-function play(wants: Want[], given: number[], now: number): Turn[] {
-  const all = [...wants.keys()];
-  const left = all.map((i) => pieces(wants[i]!, given[i]!));
-  const turns = new Map<number, { start: number; end: number; seconds: number }>();
-  /** How long it can still be photographed for, once the telescope has got there. */
-  const room = (i: number, at: number) => wants[i]!.until - at - GOING_S;
-  /** The next panel there is time for: a later one can need less than the next in line. */
-  const next = (i: number, at: number) => left[i]!.findIndex((s) => room(i, at) >= Math.min(LEAST_S, s));
-  const fits = (i: number, at: number) => next(i, at) >= 0;
-  for (let t = now; ;) {
-    const up = all.filter((i) => wants[i]!.from <= t && fits(i, t));
-    if (up.length === 0) {
-      const rises = all.filter((i) => wants[i]!.from > t && fits(i, wants[i]!.from));
-      if (rises.length === 0) break;
-      t = Math.min(...rises.map((i) => wants[i]!.from));
+interface Photo {
+  of: number;
+  from: number;
+  until: number;
+  share: number;
+  got: number;
+  panel?: { mosaic: number; fixed: boolean } | undefined;
+}
+
+/** What the console has on its list for one that is given this long: a mosaic's panels one by one, in its order. */
+function photos(w: Want, given: number, of: number): Photo[] {
+  const when = { of, from: w.from, until: w.until };
+  if (!many(w)) return [{ ...when, share: given, got: 0 }];
+  const each = eachOf(w, given);
+  const { grid, had } = panelled(w, each);
+  const panel = grid.step ? undefined : { mosaic: of, fixed: grid.laid?.fixed ?? false };
+  return inOrder(grid).flatMap((n) => {
+    const all = partOf(grid.less[n], each);
+    if (all <= 0) return [];
+    // One that has had all of its nights counts as one that has its time.
+    const night = partOfNight(grid, n);
+    let [share, got] = night > 0 ? [all * night, had?.[n] ?? 0] : [all, all];
+    // What the console says a panel still lacks of a night, it does not count as done: of the last part of a night the
+    // share is smaller than the page can tell, and with it what is near enough.
+    const rest = share - got;
+    if (grid.counted && rest > 0 && rest < Math.min(LEAST_S, share / 2)) [share, got] = [2 * rest, rest];
+    return [{ ...when, share, got, panel }];
+  });
+}
+
+// What follows is the console's own rule (rule.rs), for what a night of its list will come to.
+
+const left = (p: Photo) => p.share - p.got;
+const over = (p: Photo) => left(p) < Math.min(LEAST_S, p.share / 2);
+/** There is time for it before `until`, once the telescope has got there. */
+const fits = (p: Photo, at: number, until: number) => !over(p) && until - at - GOING_S >= Math.min(LEAST_S, left(p));
+
+/**
+ * What is kept from `at` on for each mosaic with no typed step: the last part of its time, in pieces where need be, for
+ * what its panels still get. The one that sinks first takes first (101 FR-016).
+ */
+function kept(list: Photo[], at: number): [mosaic: number, from: number, to: number][] {
+  const mosaics = new Map<number, { from: number; to: number; need: number; least: number; some: boolean }>();
+  for (const p of list) {
+    if (p.panel == null || over(p)) continue;
+    const from = Math.max(p.from, at);
+    const m = mosaics.get(p.panel.mosaic) ?? { from, to: p.until, need: 0, least: Infinity, some: false };
+    mosaics.set(p.panel.mosaic, m);
+    // A minute beside the way there, for what a stop and a start take.
+    m.need += GOING_S + 60 + left(p);
+    m.least = Math.min(m.least, GOING_S + Math.min(LEAST_S, left(p)));
+    m.some ||= fits(p, from, p.until);
+  }
+  const found: [number, number, number][] = [];
+  const order = [...mosaics].filter(([, m]) => m.some).sort(([, x], [, y]) => x.to - y.to);
+  for (const [mosaic, m] of order) {
+    let need = m.need;
+    let free: [number, number][] = [[m.from, m.to]];
+    for (const [, a, b] of found)
+      free = free
+        .flatMap(([from, to]): [number, number][] => [
+          [from, Math.min(to, a)],
+          [Math.max(from, b), to],
+        ])
+        .filter(([from, to]) => from < to);
+    for (const [from, to] of free.reverse()) {
+      if (need < 1) break;
+      const start = Math.max(from, to - Math.max(need, m.least));
+      need -= to - start;
+      found.push([mosaic, start, to]);
+    }
+  }
+  return found;
+}
+
+/**
+ * What the order has at `at`: of those that are up the one that sinks first, and of two that sink together the one
+ * ranked first. `under`: the one under way, which only has to be up. Without one, when there will be something.
+ */
+function chosen(
+  list: Photo[],
+  at: number,
+  rank: (p: Photo) => number,
+  under?: number,
+): { start: number } | { wait: number } | undefined {
+  const held = kept(list, at);
+  // What is no panel has to stay out of what is kept.
+  const until = (p: Photo, t: number) =>
+    p.panel != null
+      ? p.until
+      : Math.min(p.until, ...held.filter(([, , to]) => t < to).map(([, from]) => Math.max(from, t)));
+  const up = [...list.keys()].filter((i) => {
+    const p = list[i]!;
+    return p.from <= at && at < p.until && (i === under || fits(p, at, until(p, at)));
+  });
+  const [first] = up.sort((a, b) => list[a]!.until - list[b]!.until || rank(list[a]!) - rank(list[b]!) || a - b);
+  if (first != null) return { start: first };
+  const ends = held.map(([, , to]) => to);
+  const whens = list.flatMap((p) =>
+    [p.from, ...ends.filter((end) => p.from < end)].filter((t) => t > at && fits(p, t, until(p, t))),
+  );
+  return whens.length > 0 ? { wait: Math.min(...whens) } : undefined;
+}
+
+/** When the run of `list[i]` that begins at `at` has to make room: for another mosaic's hours, or for what is kept. */
+function room(list: Photo[], i: number, at: number, rank: (p: Photo) => number): number {
+  const own = list[i]!.panel?.mosaic;
+  // Asked when another mosaic's hours begin, the one under way taking part as long as it is up (101 FR-015).
+  const takes = (t: number) => {
+    const then = list.map((p, j) => (j === i ? { ...p, got: p.got + Math.max(0, t - at - GOING_S) } : p));
+    if (over(then[i]!)) return false;
+    const next = chosen(then, t, rank, i);
+    if (next == null || !("start" in next) || next.start === i) return false;
+    return own == null || then[next.start]!.panel?.mosaic !== own;
+  };
+  const hours = list
+    .filter((p) => p.panel?.fixed && p.panel.mosaic !== own && fits(p, p.from, p.until))
+    .map((p) => p.from)
+    .filter((t) => t > at)
+    .sort((a, b) => a - b)
+    .find(takes);
+  const mine = list[i]!.panel == null ? kept(list, at).map(([, from]) => from) : [];
+  return Math.min(hours ?? Infinity, ...mine);
+}
+
+/**
+ * The runs of a night with this list from `now` on, how far each of its photographs has got by the end, and its targets
+ * in the order they begin. Of two that sink together the console takes the first on its list, and `order` says how that
+ * stands for those that have not begun.
+ */
+function simulate(list: Photo[], now: number, order: number[]) {
+  const begun: number[] = [];
+  const rank = (p: Photo) => {
+    const at = begun.indexOf(p.of);
+    return at >= 0 ? at : order.length + order.indexOf(p.of);
+  };
+  const runs: { i: number; start: number; end: number; broken: boolean }[] = [];
+  let then: number | undefined;
+  for (let t = now; runs.length < 1000;) {
+    // After a panel of a mosaic that is not fixed yet its next one goes next: that photo will fix the grid for it.
+    const only = then;
+    then = undefined;
+    const own =
+      only == null
+        ? undefined
+        : chosen(
+            list.map((p) => (p.panel?.mosaic === only ? p : { ...p, from: Infinity })),
+            t,
+            rank,
+          );
+    const next = own != null && "start" in own ? own : chosen(list, t, rank);
+    if (next == null) break;
+    if ("wait" in next) {
+      t = next.wait;
       continue;
     }
-    // Of two that sink together it takes the first on its list, and that has them in the order they begin.
-    const i = [...turns.keys(), ...all]
-      .filter((i) => up.includes(i))
-      .reduce((a, b) => (wants[b]!.until < wants[a]!.until ? b : a));
-    const seconds = Math.min(left[i]!.splice(next(i, t), 1)[0]!, room(i, t));
-    const before = turns.get(i);
-    const end = t + GOING_S + seconds;
-    turns.set(i, { start: before?.start ?? t, end, seconds: (before ? before.seconds + GOING_S : 0) + seconds });
+    const i = next.start;
+    const p = list[i]!;
+    const cut = room(list, i, t, rank);
+    const end = Math.min(t + GOING_S + left(p), cut, p.until);
+    list[i] = { ...p, got: p.got + Math.max(0, end - t - GOING_S) };
+    runs.push({ i, start: t, end, broken: cut === end });
+    if (!begun.includes(p.of)) begun.push(p.of);
+    if (cut !== end && p.panel?.fixed === false) then = p.panel.mosaic;
     t = end;
   }
-  const none = { start: null, end: null, seconds: 0 };
-  return [...turns.keys(), ...all.filter((i) => !turns.has(i))].map((i): Turn => {
-    const w = wants[i]!;
+  return { runs, list, begun };
+}
+
+/** What each of them comes to in such a night, in the order of the list. */
+function told(wants: Want[], given: number[], order: number[], { runs, list }: ReturnType<typeof simulate>): Turn[] {
+  return order.map((of): Turn => {
+    const w = wants[of]!;
     const { from: _, until: __, own: ___, ...rest } = w;
-    const got = turns.get(i) ?? none;
-    const asked = takes(w, given[i]!);
-    const turn = { ...rest, ...got, asked: asked === Infinity ? null : asked };
+    const mine = runs.filter((r) => list[r.i]!.of === of);
+    const apart = stretches(runs, (r) => list[r.i]!.of === of);
+    const stacked = mine.reduce((sum, r) => sum + Math.max(0, r.end - r.start - GOING_S), 0);
+    const asked = takes(w, given[of]!);
+    const turn = {
+      ...rest,
+      start: mine[0]?.start ?? null,
+      end: mine.at(-1)?.end ?? null,
+      // With getting from each of a mosaic's panels to the next.
+      seconds: stacked + Math.max(0, new Set(mine.map((r) => r.i)).size - 1) * GOING_S,
+      asked: asked === Infinity ? null : asked,
+      ...(mine.some((r) => r.broken) && { broken: true as const }),
+      ...(apart.length > 1 && { parts: apart }),
+    };
     if (!many(w)) return turn;
-    const each = eachOf(w, given[i]!);
-    const { grid, had } = panelled(w, each);
-    return { ...turn, each, fit: fitting(grid, each, got.seconds, had) };
+    return {
+      ...turn,
+      each: eachOf(w, given[of]!),
+      fit: list.filter((p) => p.of === of && over(p)).length,
+      ...(w.grid.counted && pieces(w, given[of]!).length === 0 && { nightDone: true as const }),
+    };
   });
+}
+
+/**
+ * The night by the console's own rule. After every panel of a mosaic it chooses again, so another one can come in
+ * between, and a mosaic with no typed step has the last of its time kept for it.
+ */
+function play(wants: Want[], given: number[], now: number): Turn[] {
+  const laid = wants.some((w) => w.grid != null && !w.grid.step);
+  let order = [...wants.keys()];
+  for (let tries = 1; ; tries += 1) {
+    const list = order.flatMap((of) => photos(wants[of]!, given[of]!, of));
+    const night = simulate(list, now, order);
+    // The list has them in the order they begin.
+    const next = [...night.begun, ...order.filter((of) => !night.begun.includes(of))];
+    // What is kept for a mosaic goes by that order too, so the night is worked out again where it came out another one.
+    if (!laid || tries === 4 || next.every((of, at) => of === order[at])) return told(wants, given, next, night);
+    order = next;
+  }
 }
 
 /**
@@ -261,8 +469,52 @@ function idOf(plan: PlanView, name: string): string {
   return same.length > 1 ? name : itself(name);
 }
 
+/** What is said to be had of a panel that gets nothing more tonight: more seconds than any panel is given. */
+const SPENT = MOST_S;
+
+/** A night's runs begin no earlier than this before its end: it is from one evening to the next morning. */
+const NIGHT_S = 72_000;
+
+/**
+ * What the console says of the panels of a mosaic whose nights it counts (101 FR-020): by number the nights each had
+ * before the one the list is looked at in, what it has of that one, and what it has of all of them. `own`: the time each
+ * panel was asked for, where the console gives a count of photos.
+ */
+function counted(plan: PlanView, items: number[], nights: number, own?: number | null, now?: number) {
+  if (items.every((i) => plan.items[i]!.nights_had == null)) return undefined;
+  const night = plan.night?.end;
+  const before: Record<number, number> = {};
+  const had: Had = {};
+  const sofar: Had = {};
+  for (const i of items) {
+    const item = plan.items[i]!;
+    const { panel, nights_had, left_s, left_subs, duration_s, subs, saved_runs = [], cut_runs = [] } = item;
+    if (nights_had == null) continue;
+    const number = panel!.number;
+    if (item.stacked_s > 0) sofar[number] = item.stacked_s;
+    const [still, whole] = left_s != null ? [left_s, duration_s] : [left_subs, subs];
+    /** The share of a whole night that it still gets. */
+    const rest = still != null && whole ? still / whole : undefined;
+    // Looked at after the list's own night, or with no photo from it: then the console counts from the next one.
+    const runs = [...saved_runs, ...cut_runs];
+    const later =
+      night != null &&
+      ((now != null && now >= night) || (runs.length > 0 && runs.every((run) => begunAt(run) < night - NIGHT_S)));
+    // `nights_had` has this night's part in it: a whole night less what is still to come.
+    const past = rest == null ? nights_had : !later ? nights_had + rest - 1 : rest < 1 ? nights - rest : nights_had;
+    // To a hundredth, as the console orders by it.
+    const near = Math.round(past);
+    before[number] = Math.max(0, Math.abs(past - near) < 0.011 ? near : Math.round(past * 100) / 100);
+    if (rest == null || later) continue;
+    const seconds = duration_s ?? own ?? 0;
+    const got = rest === 0 ? SPENT : Math.round(seconds * (Math.min(1, nights - before[number]) - rest));
+    if (got > 0) had[number] = got;
+  }
+  return { grid: { counted: true, before, sofar }, had };
+}
+
 /** What is on the console's list, the way people count it: a mosaic is one, however many panels it has. */
-export function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
+export function wholes(plan: PlanView, now?: number): { want: Wanted; items: number[] }[] {
   // Of what was asked for by its number of photos the console says how long it will take, but not once the night is
   // over. How long they took so far is as good, and with none so far it gets its share like the others.
   const photos = sum(plan.items, "stacked_subs");
@@ -280,13 +532,16 @@ export function wholes(plan: PlanView): { want: Wanted; items: number[] }[] {
     const { duration_s = null } = share as { duration_s?: number | null };
     const own = item.until_set ? null : (duration_s ?? takes(subs, items));
     const id = mosaic == null ? idOf(plan, item.name) : mosaicId(mosaic.name);
+    const grid = mosaic == null ? undefined : gridOf(mosaic);
+    const nights = grid && counted(plan, items, grid.nights ?? 1, own, now);
     const want: Wanted = {
       id,
       ...(mosaic == null && item.name !== id && { as: item.name }),
       ...(own !== undefined && { own }),
       ...(subs != null && { subs }),
       keep: item.keep_subs,
-      ...(mosaic != null && { grid: gridOf(mosaic) }),
+      ...(grid != null && { grid: { ...grid, ...nights?.grid } }),
+      ...(nights != null && Object.keys(nights.had).length > 0 && { had: nights.had }),
     };
     return [{ want, items }];
   });
@@ -315,15 +570,19 @@ export const unfinished = (plan: PlanView | null | undefined, now: number): plan
  * what has had its time and no picture, but that goes on a list of its own.
  */
 export const goesFurther = (plan: PlanView) =>
-  plan.expected.length > 0 || plan.items.some((i) => i.done && !pictured(i));
+  (plan.expected.length > 0 || plan.items.some((i) => i.done && !pictured(i))) && !plan.items.every(spent);
+/** It gets nothing more in the night the console looks at it in: it has all of its time, or all of this night's. */
+const spent = (item: PlanItem) => finished(item) || item.left_s === 0 || item.left_subs === 0;
+/** Whether carrying on a list would photograph anything: of this night something is left, or the next one has begun. */
+export const somethingLeft = (plan: PlanView, now: number) => !tonights(plan, now) || !plan.items.every(spent);
 
 /**
  * What is still to do on the console's list: all of it before it has begun, and later what a night did not get to. What
  * there is a picture of counts. Under cloud the time goes by as well, and the console takes that for done.
  */
-function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
-  if (plan.state !== "ended") return wholes(plan);
-  return wholes(plan).flatMap(({ want, items }) => {
+function toDo(plan: PlanView, now?: number): { want: Wanted; items: number[] }[] {
+  if (plan.state !== "ended") return wholes(plan, now);
+  return wholes(plan, now).flatMap(({ want, items }) => {
     const { grid, own, subs } = want;
     if (grid == null) {
       const item = plan.items[items[0]!]!;
@@ -341,18 +600,21 @@ function toDo(plan: PlanView): { want: Wanted; items: number[] }[] {
     const done = items.filter((i) => !left.includes(i)).map((i) => plan.items[i]!.panel!.number);
     const less = { ...grid.less, ...Object.fromEntries(done.map((i) => [i, "done" as const])) };
     const all = [...(grid.finished ?? []), ...done];
-    const begun = left.map((i) => plan.items[i]!).filter((i) => !i.done && pictured(i));
-    const rest: Wanted = {
-      ...want,
-      grid: { ...grid, less, ...(all.length > 0 && { finished: all }) },
-      ...(begun.length > 0 && { had: Object.fromEntries(begun.map((i) => [i.panel!.number, i.stacked_s])) }),
-    };
+    // Where nights are counted, one night more brings a finished panel back.
+    const marks = grid.counted && done.length > 0 ? { marks: grid.less } : {};
+    const rest: Wanted = { ...want, grid: { ...grid, less, ...(all.length > 0 && { finished: all }), ...marks } };
+    // Of a mosaic whose nights the console counts that is said already. Else it keeps count of what every panel has on
+    // its own grid.
+    const begun = items
+      .map((i) => plan.items[i]!)
+      .filter((i) => !grid.counted && (grid.step ? !i.done && pictured(i) : i.stacked_s > 0));
+    if (begun.length > 0) rest.had = Object.fromEntries(begun.map((i) => [i.panel!.number, i.stacked_s]));
     return [{ want: rest, items: left }];
   });
 }
 
 /** A list the console has, as one that can be changed here. */
-export const listOf = (plan: PlanView): Wanted[] => toDo(plan).map(({ want }) => want);
+export const listOf = (plan: PlanView, now?: number): Wanted[] => toDo(plan, now).map(({ want }) => want);
 
 /** Names in a row, and how many more there are: "M42, M81 and IC 1805", "M42, M81 and 3 more". */
 function named(names: string[], most = 3): string {
@@ -374,19 +636,44 @@ function nameFor(at: number, now: number): string {
 export function lastList(plan: PlanView | null | undefined, now: number) {
   if (plan?.state !== "ended" || plan.ended == null || plan.items.length === 0) return null;
   if (tonights(plan, now) || offered(plan, now)) return null;
-  const left = new Map(toDo(plan).map(({ want }) => [want.id, want]));
-  const list = wholes(plan).map(({ want }) => left.get(want.id) ?? want);
+  const left = new Map(toDo(plan, now).map(({ want }) => [want.id, want]));
+  // A mosaic on its grid that is finished gets a night more: the console has count of the others (101 FR-027). Of one
+  // that is finished it gives no window, so until it has the list again that one is taken to be open.
+  const again = (w: Wanted) => {
+    if (w.grid == null || w.grid.step) return w;
+    const laid = w.grid.laid && { ...w.grid.laid, window: [0, Number.MAX_SAFE_INTEGER] as [number, number] };
+    return { ...w, grid: { ...w.grid, ...(laid && { laid }), nights: (w.grid.nights ?? 1) + 1 } };
+  };
+  const list = wholes(plan, now).map(({ want }) => left.get(want.id) ?? again(want));
   // The same target twice, framed in two ways, is still one name.
   const names = [...new Set(list.map((w) => plainly(w.id)))];
   return { name: nameFor(plan.ended.at, now), of: capital(named(names)), list };
 }
 
-/** The runs of these items that are still to come, as one: from the first to the last. */
-export function spanOf(plan: PlanView, items: number[]): { start: number; end: number } | undefined {
-  const runs = plan.expected.filter((r) => items.includes(r.item));
-  if (runs.length === 0) return undefined;
-  return { start: Math.min(...runs.map((r) => r.start)), end: Math.max(...runs.map((r) => r.end)) };
+/**
+ * The times of one target among the runs of a night, which `mine` tells it by: one, unless another target's run lies
+ * between two of them (101 US10-S9).
+ */
+function stretches<T extends Span>(runs: T[], mine: (run: T) => boolean): Span[] {
+  const all: Span[] = [];
+  let on = false;
+  for (const run of [...runs].sort((a, b) => a.start - b.start)) {
+    if (mine(run) && on) all.at(-1)!.end = Math.max(all.at(-1)!.end, run.end);
+    else if (mine(run)) all.push({ start: run.start, end: run.end });
+    on = mine(run);
+  }
+  return all;
 }
+
+/** From the first of its times to the last, and each of them where there are two or more. */
+function spread(all: Span[]): (Span & { parts?: Span[] }) | undefined {
+  if (all.length === 0) return undefined;
+  return { start: all[0]!.start, end: all.at(-1)!.end, ...(all.length > 1 && { parts: all }) };
+}
+
+/** The runs of these items that are still to come. */
+export const spanOf = (plan: PlanView, items: number[]) =>
+  spread(stretches(plan.expected, (r) => items.includes(r.item)));
 
 /** The night as the console expects it, in the order it will happen. */
 export function expected(plan: PlanView): Turn[] {
@@ -394,10 +681,16 @@ export function expected(plan: PlanView): Turn[] {
     const at = spanOf(plan, items);
     const all = items.map((i) => plan.items[i]!);
     const seconds = all.reduce((sum, i) => sum + i.expected_s - i.stacked_s, 0);
-    const turn = { ...want, start: at?.start ?? null, end: at?.end ?? null, seconds, asked: own };
+    const turn = { ...want, ...(at ?? { start: null, end: null }), seconds, asked: own };
     if (want.grid == null) return turn;
     const each = own ?? Math.max(...all.map((i) => i.expected_s));
-    return { ...turn, asked: lasts(want.grid, each), each, fit: all.filter((i) => !i.short).length };
+    return {
+      ...turn,
+      asked: lasts(want.grid, each),
+      each,
+      fit: all.filter((i) => !i.short).length,
+      ...(want.grid.counted && parts(want.grid, each, want.had).length === 0 && { nightDone: true as const }),
+    };
   });
   return turns.sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
 }
@@ -446,7 +739,9 @@ export function loss(gone: Pick<Wanted, "id" | "grid" | "had">[]): string | unde
   const begun = gone.flatMap(({ id, grid, had }) => {
     const done = grid != null ? doneIn(grid) : 0;
     if (done > 0) return [`${done} of the ${id}'s ${done + panels(grid!)} panels ${done > 1 ? "are" : "is"} done`];
-    return had != null ? [`the ${id} has ${span(Object.values(had).reduce((a, b) => a + b, 0))} so far`] : [];
+    // Where nights are counted, what each panel has of all of them.
+    const got = grid?.counted ? Object.values(grid.sofar ?? {}) : Object.values(had ?? {});
+    return got.length > 0 ? [`the ${id} has ${span(got.reduce((a, b) => a + b, 0))} so far`] : [];
   });
   if (begun.length === 0) return undefined;
   return `${sentence(begun.join(" and "))} ${begun.length > 1 ? "They" : "It"} would have to start over.`;
@@ -519,6 +814,7 @@ export function nightView(
     low = [],
     sunrise = null,
     begin = BEGIN,
+    waits = [],
   }: {
     /** The telescope puts itself away at the end. */
     away: boolean;
@@ -536,6 +832,8 @@ export function nightView(
     sunrise?: number | null;
     /** What the button says: of a night that was under way already, that it goes on. */
     begin?: string;
+    /** When the mosaics on it can go on, where that is to be said. */
+    waits?: string[];
   },
 ): View {
   const several = turns.length > 1;
@@ -592,7 +890,15 @@ export function nightView(
     ...(ready && { main: start }),
     more: [],
   });
-  const out = turns.filter((t) => t.start == null);
+  // A mosaic that has had this night's part has nothing missing.
+  const out = turns.filter((t) => t.start == null && !t.nightDone);
+  // Where a mosaic's hours are yet to come, that says more than anything about tonight.
+  if (waits.length > 0 && out.every((t) => t.grid != null)) return say(join(...waits));
+  const had = turns.filter((t) => t.nightDone);
+  if (out.length === 0 && had.length > 0 && end === 0) {
+    const names = few(had.map((t) => t.grid!.around));
+    return say(`${names} ${had.length > 1 ? "have had their" : "has had its"} time for tonight.`);
+  }
   const gone = out.filter((t) => low.includes(t.id));
   // A mosaic is for as many nights as it takes, so that stays on the list.
   const single = gone.filter((t) => t.grid == null);

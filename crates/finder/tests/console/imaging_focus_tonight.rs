@@ -1,7 +1,7 @@
-//! 075 US2: a focus check takes its frames at the imaging camera's exposure,
-//! held between 1 s and 10 s, and judges against tonight's part of the focus
+//! 075 US2 and 102 US1: a focus check takes its frames at 1 s whatever the
+//! imaging camera's exposure, and judges against tonight's part of the focus
 //! record whenever tonight has one. Oracles: the settings the test sets and
-//! the stated bounds, the simulator's own focus size for the run's verdict, a
+//! the stated 1000 ms, the simulator's own focus size for the run's verdict, a
 //! hand-written focus.json read back through `Kept`, and the README's and
 //! GLOSSARY's words.
 
@@ -248,16 +248,16 @@ async fn wait_ready(app: &Router) -> Value {
     wait_until(app, |view| view["state"] == "ready").await
 }
 
-/// US2-S1: a check takes the camera's exposure in force, held between 1 s and
-/// 10 s; one with `exposure_ms` takes that; the focus aid keeps its own 1000 ms
-/// (oracle: the settings the test sets and the spec's bounds, compared exactly).
+/// 102 US1-S1: a check takes 1000 ms whatever the camera's exposure; one with
+/// `exposure_ms` takes that; the focus aid keeps its own 1000 ms (oracle: the
+/// settings the test sets and the spec's 1000 ms, compared exactly).
 #[tokio::test(start_paused = true)]
-async fn a_check_reads_at_the_camera_s_exposure() {
+async fn a_check_reads_at_one_second() {
     let scratch = Scratch::new("imaging-focus-check-exposure");
     let rig = focus_rig(&scratch.0.join("imaging"));
     wait_ready(&rig.app).await;
 
-    for (set, expected) in [(5000.0, 5000.0), (30000.0, 10000.0), (200.0, 1000.0)] {
+    for (set, expected) in [(5000.0, 1000.0), (30000.0, 1000.0), (200.0, 1000.0)] {
         set_exposure(&rig.app, set).await;
         let (status, view) = post_focus(&rig.app, json!({"check": true})).await;
         assert_eq!(status, StatusCode::OK, "{view}");
@@ -303,12 +303,13 @@ async fn a_check_reads_at_the_camera_s_exposure() {
     );
 }
 
-/// US2-S2: the run's check is a check with no `exposure_ms`, so it takes the
-/// imaging camera's 5000 ms, and tonight's part judges it good (oracle: the
+/// 102 US1-S1: the run's check is a check with no `exposure_ms`, so with the
+/// imaging camera at 5000 ms it takes 1000 ms, and tonight's part judges it
+/// good (oracle: the
 /// simulator's own H(0) = 2 sqrt(2 ln 2) × 1.2 sensor pixels; the 2% seeded
 /// noise stays well inside `good`'s 10%; the settings are exact).
 #[tokio::test(start_paused = true)]
-async fn an_imaging_run_checks_at_the_camera_s_exposure() {
+async fn an_imaging_run_checks_at_one_second() {
     let scratch = Scratch::new("imaging-focus-tonight-run");
     let root = scratch.0.clone();
     let px = 2.0 * (2.0 * 2.0_f64.ln()).sqrt() * 1.2;
@@ -327,7 +328,7 @@ async fn an_imaging_run_checks_at_the_camera_s_exposure() {
     assert_eq!(status, StatusCode::OK, "{view}");
     let view = wait_until(&rig.app, |view| view["run"]["state"] == "stacking").await;
     assert_eq!(view["focus"]["aid"]["check"], json!(true), "{view}");
-    assert_eq!(view["focus"]["aid"]["exposure_ms"], json!(5000.0), "{view}");
+    assert_eq!(view["focus"]["aid"]["exposure_ms"], json!(1000.0), "{view}");
     assert_eq!(view["run"]["focus"]["verdict"], json!("good"), "{view}");
 
     let (status, _) = support::request(&rig.app, "DELETE", "/api/imaging/run", json!(null)).await;
@@ -390,27 +391,46 @@ fn section(text: &str, heading: &str, next: &str) -> String {
     words(body)
 }
 
-/// US2-S4: the README's `## Focus` and the glossary's **Focus record** say
-/// FR-008 and FR-009 in the story's words (oracle: those words, exact once
-/// line breaks are read as spaces).
+/// 075 US2-S4 and 102 US1-S10: the README's `## Focus` says the check's
+/// exposures and tonight's reference, and the glossary's **Focus check** and
+/// **Focus record** theirs, in the stories' words (oracle: those words, exact
+/// once line breaks are read as spaces).
 #[test]
 fn the_readme_and_glossary_say_the_checks_exposure_and_tonights_reference() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let readme = fs::read_to_string(root.join("README.md")).unwrap();
     let focus = section(&readme, "\n## Focus\n", "\n## ");
     for words in [
-        "A focus check without `exposure_ms` takes its frames at the imaging camera's exposure, \
-         held between 1 s and 10 s",
+        "A focus check without `exposure_ms` takes its frames at 1 s, as the focus aid does",
+        "Only when the whole sensor shows too few stars at 1 s does it take frames at the imaging \
+         camera's exposure, at most 10 s",
+        "can warn but never reads `clearly_out`",
+        "The whole sensor's stars may be 10% wider than the region's before they are judged",
+        "after nine imaging frames with the verdict of the middle one of their sizes",
         "Tonight's part judges every reading whenever tonight has one",
     ] {
         assert!(focus.contains(words), "## Focus lacks {words:?}");
     }
+    for words in [
+        "held between 1 s and 10 s",
+        "so it sees the stars the subs see",
+    ] {
+        assert!(!focus.contains(words), "## Focus still says {words:?}");
+    }
 
     let glossary = fs::read_to_string(root.join("../../GLOSSARY.md")).unwrap();
-    let (_, after) = glossary
-        .split_once("**Focus record**:")
-        .expect("the Focus record entry");
-    let entry = words(after.split("\n\n**").next().unwrap());
+    let entry = |name: &str| {
+        let (_, after) = glossary
+            .split_once(&format!("**{name}**:"))
+            .unwrap_or_else(|| panic!("the {name} entry"));
+        words(after.split("\n\n**").next().unwrap())
+    };
+    assert!(
+        entry("Focus check").contains("1 s each, as the focus aid's are"),
+        "{}",
+        entry("Focus check")
+    );
+    let entry = entry("Focus record");
     for words in [
         "judged against tonight's part whenever tonight has one",
         "a pass through focus on the focus aid or the focus star",

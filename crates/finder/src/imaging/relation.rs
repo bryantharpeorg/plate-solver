@@ -1,10 +1,10 @@
 //! What the console keeps between the finder camera and the imaging camera
-//! (032): the scale a solved imaging frame measured, the focal length that
-//! sizes a solve's field until one is kept, the misses that turn the hint's
-//! place and its field height from one source to the next, the history of the
-//! finder camera's live solves, and the aim readings an imaging solve takes
-//! from it — the last five held, smoothed into medians, with the outliers set
-//! aside.
+//! (032): the scale a solved imaging frame measured, the camera's turn against
+//! the tube (101), the focal length that sizes a solve's field until a scale is
+//! kept, the misses that turn the hint's place and its field height from one
+//! source to the next, the history of the finder camera's live solves, and the
+//! aim readings an imaging solve takes from it — the last five held, smoothed
+//! into medians, with the outliers set aside.
 
 use std::{
     collections::VecDeque,
@@ -23,6 +23,10 @@ pub const FORMAT: &str = "imaging-relation/1";
 /// solved solve between them, the field height's next source is used, and the
 /// hint's place moves one source down (FR-014, FR-016).
 pub const SCALE_MISSES: u32 = 3;
+
+/// The file is written for a measured turn only when it differs by this many
+/// degrees or more from the turn the file holds (101 FR-002).
+pub const TURN_STEP_DEG: f64 = 0.1;
 
 /// The history of live solves keeps at least this many seconds (FR-019).
 pub const HISTORY_MIN_S: f64 = 120.0;
@@ -113,18 +117,43 @@ pub struct Stored {
     pub set_aside: Vec<AimReading>,
 }
 
+/// `relation.json` whole: what `Stored` names, and the camera's turn against
+/// the tube in degrees with the console Unix seconds it was measured at (101
+/// FR-003). Older files have neither.
+#[derive(Serialize, Deserialize)]
+struct Whole {
+    #[serde(flatten)]
+    stored: Stored,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turn_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turn_at: Option<f64>,
+}
+
+/// The file as it stands, whatever camera it names; `None` when it is missing,
+/// unreadable or of another format.
+fn read(path: &Path) -> Option<Whole> {
+    let bytes = std::fs::read(path).ok()?;
+    let whole: Whole = serde_json::from_slice(&bytes).ok()?;
+    (whole.stored.format == FORMAT).then_some(whole)
+}
+
 /// `None` when the file is missing, unreadable, of another format or of
 /// another camera (FR-017).
 pub fn load(path: &Path, camera: &CameraId) -> Option<Stored> {
-    let bytes = std::fs::read(path).ok()?;
-    let stored: Stored = serde_json::from_slice(&bytes).ok()?;
-    (stored.format == FORMAT && stored.camera == *camera).then_some(stored)
+    read(path)
+        .map(|whole| whole.stored)
+        .filter(|stored| stored.camera == *camera)
 }
 
 /// Write the file whole under a `.part` name and rename it over any earlier
 /// one (FR-017).
 pub fn save(path: &Path, stored: &Stored) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec(stored).expect("the relation's numbers are finite");
+    write(path, stored)
+}
+
+fn write(path: &Path, file: &impl Serialize) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec(file).expect("the relation's numbers are finite");
     let part = path.with_extension("json.part");
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
@@ -176,6 +205,10 @@ pub struct Field {
 pub struct RelationView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale: Option<Scale>,
+    /// The camera's turn against the tube: the frame's up less the tube's up,
+    /// degrees, 0 to below 360 (101 FR-003).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_deg: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focal_length_mm: Option<f64>,
     /// The aim point measured, in finder pixels (FR-023).
@@ -596,6 +629,11 @@ pub struct Relation {
     camera: Option<CameraId>,
     focal_length_mm: Option<f64>,
     scale: Option<Scale>,
+    /// The camera's turn against the tube in degrees, and when it was
+    /// measured (101 FR-003).
+    turn: Option<(f64, f64)>,
+    /// The turn the file holds, as far as this run has read or written it.
+    filed_turn: Option<f64>,
     /// Solves ended `not_solved` or `timed_out` since the last solved one.
     misses: u32,
     /// The finder camera's live solves (FR-019).
@@ -613,22 +651,29 @@ impl Relation {
     pub fn forget_readings(&mut self) {
         self.window.clear();
         if self.camera.is_none() {
-            self.in_the_file(|stored| {
-                stored.readings.clear();
-                stored.set_aside.clear();
+            self.in_the_file(|file| {
+                file.stored.readings.clear();
+                file.stored.set_aside.clear();
             });
             return;
         }
         self.save();
     }
 
-    /// Forget the kept imaging scale, retaining the focal length and the aim
-    /// readings (075 FR-018). With no camera described the same change is made
-    /// to `relation.json` itself (091 FR-004).
+    /// Forget the kept imaging scale and the turn with it (101 FR-003),
+    /// retaining the focal length and the aim readings (075 FR-018). With no
+    /// camera described the same change is made to `relation.json` itself
+    /// (091 FR-004).
     pub fn forget_scale(&mut self) {
         self.scale = None;
+        self.turn = None;
+        self.filed_turn = None;
         if self.camera.is_none() {
-            self.in_the_file(|stored| stored.scale = None);
+            self.in_the_file(|file| {
+                file.stored.scale = None;
+                file.turn_deg = None;
+                file.turn_at = None;
+            });
             return;
         }
         self.save();
@@ -639,36 +684,46 @@ impl Relation {
     /// `camera` and other parts as they were. A file that is missing,
     /// unreadable or of another format is left as it is, and none is made. A
     /// failed write is printed to standard error as `save` prints it.
-    fn in_the_file(&self, change: impl FnOnce(&mut Stored)) {
-        let Some(mut stored) = self.read_file() else {
+    fn in_the_file(&self, change: impl FnOnce(&mut Whole)) {
+        let Some(mut whole) = read(&self.path) else {
             return;
         };
-        change(&mut stored);
-        if let Err(error) = save(&self.path, &stored) {
+        change(&mut whole);
+        if let Err(error) = write(&self.path, &whole) {
             eprintln!("could not save the imaging relation: {error}");
         }
     }
 
-    /// The file as it stands, whatever camera it names; `None` when it is
-    /// missing, unreadable or of another format.
-    fn read_file(&self) -> Option<Stored> {
-        std::fs::read(&self.path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
-            .filter(|stored| stored.format == FORMAT)
-    }
-
-    /// The sensor's shorter side on the sky in arcseconds, its pixels times the
-    /// kept scale (095 FR-003); `None` with no scale kept. With no camera
+    /// The sensor's width and height on the sky in arcseconds, its pixels times
+    /// the kept scale (095 FR-003); `None` with no scale kept. With no camera
     /// described, the sensor and scale are those last kept in the file.
-    pub fn shorter_side_arcsec(&self) -> Option<f64> {
+    pub fn sides_arcsec(&self) -> Option<[f64; 2]> {
         let (camera, scale) = match &self.camera {
             Some(camera) => (camera.clone(), self.scale),
-            None => self
-                .read_file()
-                .map(|stored| (stored.camera, stored.scale))?,
+            None => read(&self.path).map(|whole| (whole.stored.camera, whole.stored.scale))?,
         };
-        Some(f64::from(camera.width.min(camera.height)) * scale?.arcsec_per_px)
+        let scale = scale?.arcsec_per_px;
+        Some([camera.width, camera.height].map(|pixels| f64::from(pixels) * scale))
+    }
+
+    /// The camera's turn against the tube in degrees. With no camera described,
+    /// the one last kept in the file, as the sensor's size is.
+    pub fn kept_turn_deg(&self) -> Option<f64> {
+        match (self.turn, &self.camera) {
+            (Some((turn_deg, _)), _) => Some(turn_deg),
+            (None, None) => read(&self.path)?.turn_deg,
+            (None, Some(_)) => None,
+        }
+    }
+
+    /// When the turn that `kept_turn_deg` gives was measured, console Unix
+    /// seconds.
+    pub fn kept_turn_at(&self) -> Option<f64> {
+        match (self.turn, &self.camera) {
+            (Some((_, at)), _) => Some(at),
+            (None, None) => read(&self.path)?.turn_at,
+            (None, Some(_)) => None,
+        }
     }
 
     /// Nothing known yet. `path` is `<imaging folder>/relation.json`; nothing
@@ -679,6 +734,8 @@ impl Relation {
             camera: None,
             focal_length_mm: None,
             scale: None,
+            turn: None,
+            filed_turn: None,
             misses: 0,
             history: FinderHistory::default(),
             window: Window::new(),
@@ -703,7 +760,12 @@ impl Relation {
         if self.camera.as_ref() == Some(&camera) {
             return;
         }
-        let stored = load(&self.path, &camera);
+        let whole = read(&self.path).filter(|whole| whole.stored.camera == camera);
+        self.turn = whole
+            .as_ref()
+            .and_then(|whole| whole.turn_deg.zip(whole.turn_at));
+        self.filed_turn = self.turn.map(|(turn_deg, _)| turn_deg);
+        let stored = whole.map(|whole| whole.stored);
         self.scale = stored.as_ref().and_then(|stored| stored.scale);
         self.window = stored
             .map(|stored| Window::from_parts(stored.readings, stored.set_aside))
@@ -755,6 +817,26 @@ impl Relation {
         });
         self.misses = 0;
         self.save();
+    }
+
+    /// The camera's turn against the tube was measured (101 FR-002): the
+    /// frame's up less the tube's up in degrees, 0 to below 360, at `at`,
+    /// console Unix seconds. It replaces the last in memory; the file is
+    /// written only when it differs by `TURN_STEP_DEG` or more, the nearer way
+    /// around, from the one the file holds.
+    pub fn store_turn(&mut self, turn_deg: f64, at: f64) {
+        self.turn = Some((turn_deg, at));
+        let filed = self.filed_turn.is_some_and(|filed| {
+            ((turn_deg - filed + 180.0).rem_euclid(360.0) - 180.0).abs() < TURN_STEP_DEG
+        });
+        if !filed {
+            self.save();
+        }
+    }
+
+    /// The camera's turn against the tube in degrees, and when it was measured.
+    pub fn turn(&self) -> Option<(f64, f64)> {
+        self.turn
     }
 
     /// A solve ended `not_solved` or `timed_out`: one more miss (FR-014,
@@ -875,6 +957,7 @@ impl Relation {
         let set_aside = self.window.set_aside();
         let field = self.field();
         let empty = self.scale.is_none()
+            && self.turn.is_none()
             && self.focal_length_mm.is_none()
             && aim.is_none()
             && self.last.is_none()
@@ -884,6 +967,7 @@ impl Relation {
             && !held;
         (!empty).then_some(RelationView {
             scale: self.scale,
+            turn_deg: self.turn.map(|(turn_deg, _)| turn_deg),
             focal_length_mm: self.focal_length_mm,
             aim,
             angle_deg,
@@ -899,19 +983,24 @@ impl Relation {
     /// Write the file; a failed save is printed to standard error and the
     /// values kept in memory (FR-017, FR-027). Nothing is written before a
     /// camera is described: the file names its camera.
-    fn save(&self) {
+    fn save(&mut self) {
         let Some(camera) = self.camera.clone() else {
             return;
         };
-        let stored = Stored {
-            format: FORMAT.to_string(),
-            camera,
-            scale: self.scale,
-            readings: self.window.readings().to_vec(),
-            set_aside: self.window.aside().to_vec(),
+        let whole = Whole {
+            stored: Stored {
+                format: FORMAT.to_string(),
+                camera,
+                scale: self.scale,
+                readings: self.window.readings().to_vec(),
+                set_aside: self.window.aside().to_vec(),
+            },
+            turn_deg: self.turn.map(|(turn_deg, _)| turn_deg),
+            turn_at: self.turn.map(|(_, at)| at),
         };
-        if let Err(error) = save(&self.path, &stored) {
-            eprintln!("could not save the imaging relation: {error}");
+        match write(&self.path, &whole) {
+            Ok(()) => self.filed_turn = whole.turn_deg,
+            Err(error) => eprintln!("could not save the imaging relation: {error}"),
         }
     }
 }

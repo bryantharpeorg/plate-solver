@@ -1325,6 +1325,8 @@ impl Worker {
             Err(_) => return Err("solver_failed"),
         };
         self.last_solve = Some(solve.clone());
+        // Every solved photo tells how the camera is turned, stacked or not (101).
+        self.stacker.imaging.note_turn(&frame, &solve);
         let options = self.stacker.view().expect("a working stack").options;
         let focus_arcsec = if options.focus_gate {
             let region = self

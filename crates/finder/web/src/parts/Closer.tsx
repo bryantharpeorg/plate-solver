@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent,
   type MouseEvent,
   type RefObject,
 } from "react";
@@ -225,40 +224,6 @@ function trouble(n: Night, shot: Ui["shot"]): string[] {
   return [`${whose}: ${title[0]!.toLowerCase()}${title.slice(1)}.`];
 }
 
-/** Nothing shows its colours in red light. This does while a finger rests on it, and for ten seconds at most. */
-const COLOUR_MS = 10_000;
-function Colour({ onHold }: { onHold: (on: boolean) => void }) {
-  const late = useRef<number | undefined>(undefined);
-  const off = () => {
-    clearTimeout(late.current);
-    onHold(false);
-  };
-  const on = () => {
-    clearTimeout(late.current);
-    onHold(true);
-    late.current = window.setTimeout(off, COLOUR_MS);
-  };
-  // The telescope may move on while it is held, and then Stop takes its place.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => off, []);
-  const key = (then: () => void) => (e: KeyboardEvent) => !e.repeat && [" ", "Enter"].includes(e.key) && then();
-  return (
-    <button
-      className="quiet hold"
-      onPointerDown={on}
-      onPointerUp={off}
-      onPointerLeave={off}
-      onPointerCancel={off}
-      onKeyDown={key(on)}
-      onKeyUp={key(off)}
-      onBlur={off}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      Hold for colour
-    </button>
-  );
-}
-
 /** So long after the last touch of a slider it is drawn as finely as it can be, and noted down. */
 const REST_MS = 250;
 /** How it is to look: as it was left the last time, and as a finger on a slider asks for just now. */
@@ -315,6 +280,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
   const { shot } = useUi();
   const shown = useShown(n);
   const red = useGround() === "red";
+  /** Nothing shows its colours in red light. This picture does from one press of the button to the next, or until it closes. */
   const [colour, setColour] = useState(false);
   const { look, moving, ...to } = useSet(shot!.target);
   const it = useRef<Redraw | null>(null);
@@ -465,8 +431,13 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
                   Save FITS
                 </a>
               )}
-              {red && <Colour onHold={setColour} />}
             </>
+          )}
+          {red && (
+            // Beside Stop as well: whoever has left it on can always turn it off.
+            <button className="quiet" aria-pressed={colour} onClick={() => setColour(!colour)}>
+              Color
+            </button>
           )}
           <button className="quiet" onClick={onClose}>
             Close

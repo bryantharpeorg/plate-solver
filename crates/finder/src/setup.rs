@@ -272,7 +272,13 @@ pub async fn checklist(state: &AppState) -> SetupView {
                 .focus
                 .as_ref()
                 .and_then(|focus| focus.aid.as_ref())
-                .filter(|aid| aid.since >= focus_after && aid.tile.is_none())
+                // A check of longer frames changes nothing here (102 FR-006).
+                .filter(|aid| {
+                    aid.since >= focus_after
+                        && aid.tile.is_none()
+                        && !(aid.check
+                            && aid.exposure_ms > crate::imaging::focus::run::FOCUS_EXPOSURE_MS)
+                })
             {
                 match aid.verdict {
                     Some("good" | "slightly_soft") => {

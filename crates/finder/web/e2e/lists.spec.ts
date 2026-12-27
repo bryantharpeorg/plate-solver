@@ -31,7 +31,7 @@ test("a list with a mosaic: both panels are photographed, and the telescope stay
   // As few panels as a mosaic can have.
   for (const less of ["One row less", "One column less"])
     while (await button(page, less).isEnabled()) await tap(page, less);
-  await expect(page.locator(".plate")).toContainText("Mosaic of 2 panels");
+  await expect(page.locator(".plate")).toContainText("Mosaic of 2 panels, at least");
   await press(page, "Plan it for tonight");
   await expect(title(page)).toHaveText(/^M42 mosaic, until /);
   await screen(page, "a list with a mosaic");

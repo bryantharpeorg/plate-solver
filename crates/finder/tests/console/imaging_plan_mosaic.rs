@@ -9,7 +9,7 @@ use axum::Router;
 use finder::{
     imaging::{
         plan::{
-            self, mosaic,
+            self, grid,
             script::{Script, Scripted},
             Plan, PlanItem, Share,
         },
@@ -190,14 +190,25 @@ fn scenario_03_a_wrong_mosaic_is_refused_in_words() {
 }
 
 #[test]
-fn scenario_04_the_step_meets_at_any_frame_angle() {
-    // (side − 2 × the larger of side / 20 and 1.5′) / √2, down to a whole arcminute.
-    for (shorter_arcmin, step) in [(30.1, 19), (40.1, 25), (64.0, 40), (180.0, 60), (2.0, 1)] {
-        assert_eq!(
-            mosaic::step_arcmin(shorter_arcmin),
-            step,
-            "{shorter_arcmin}"
-        );
+fn scenario_04_the_cell_stays_in_the_frame_as_it_turns() {
+    // The frame less twice the tolerance, turned by up to that either way.
+    for (frame, turn, cell) in [
+        ([45.1, 30.0], 0.0, [42.1, 27.0]),
+        ([45.1, 30.0], 2.0, [41.2, 25.5]),
+        ([45.1, 30.0], 5.0, [40.1, 23.5]),
+        ([45.1, 30.0], 10.0, [39.1, 20.5]),
+        ([45.1, 30.0], 15.0, [38.8, 17.5]),
+        ([45.1, 30.0], 20.0, [39.4, 14.3]),
+        ([45.1, 30.0], 30.0, [27.0, 15.5]),
+        ([45.1, 30.0], 45.0, [19.0, 19.0]),
+        ([45.1, 30.0], 80.0, [19.0, 19.0]),
+        ([30.0, 45.1], 10.0, [20.5, 39.1]),
+        ([180.0, 120.0], 0.0, [168.0, 108.0]),
+        ([3.0, 2.0], 45.0, [1.0, 1.0]),
+    ] {
+        for turn in [turn, -turn] {
+            assert_eq!(grid::cell(frame, turn), cell, "{frame:?} turned {turn}");
+        }
     }
 }
 
@@ -276,16 +287,18 @@ async fn scenario_05_without_a_step_the_measured_frame_spaces_the_panels() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("relation.json"), relation.to_string()).unwrap();
 
+    // With no turn kept the frame may lie at any angle: its squares are 19.1′ a side.
+    let squares = json!({"angle_deg":0,"step_arcmin":[19.1,19.1],"fixed":false});
     let app = console(&scratch.0).await;
     let (status, view) = put(&app, &body).await;
     assert_eq!(status, 200, "{view}");
-    assert_eq!(view["mosaics"][0]["step_arcmin"], 19, "{view}");
+    assert_eq!(view["mosaics"][0]["grid"], squares, "{view}");
     drop(app);
 
     let app = console_without_a_camera(&scratch.0).await;
     let (status, view) = put(&app, &body).await;
     assert_eq!(status, 200, "{view}");
-    assert_eq!(view["mosaics"][0]["step_arcmin"], 19, "{view}");
+    assert_eq!(view["mosaics"][0]["grid"], squares, "{view}");
     drop(app);
 
     // With no camera and nothing kept, the size is not known.

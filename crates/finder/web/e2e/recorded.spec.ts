@@ -190,14 +190,13 @@ test("a photograph stays on the phone, whole, when the console has it no more", 
   await expect(closer).toContainText("412 photos, 1 h 43 min of light.");
   const picture = closer.locator("img");
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(900);
-  // In red light it is red, but for as long as a finger rests on the button.
+  // In red light it is red, but from one press of the button to the next.
   const colours = () => picture.evaluate((img) => getComputedStyle(img).filter);
   expect(await colours()).toContain("#red-light");
-  const hold = closer.getByRole("button", { name: "Hold for colour" });
-  await hold.hover();
-  await page.mouse.down();
+  const color = closer.getByRole("button", { name: "Color" });
+  await color.tap();
   expect(await colours()).toBe("none");
-  await page.mouse.up();
+  await color.tap();
   expect(await colours()).toContain("#red-light");
 });
 

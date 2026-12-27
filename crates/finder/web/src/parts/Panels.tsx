@@ -1,5 +1,7 @@
-// A mosaic on the star chart: its panels as squares round the target. Large, each says what it gets, and a tap
+// A mosaic on the star chart: its panels round the target, upright and in the shape of the console's cell, over stars
+// turned as the camera will see them. Large, each says what it gets, and a tap
 // changes that. Small, in the corner of a photograph, it says how far the mosaic has got.
+import type { Lying } from "../laid";
 import type { Box } from "../look/edge";
 import { tidy } from "../look/edge";
 import { numbers, type Grid, type Panel } from "../mosaic";
@@ -17,12 +19,20 @@ const FINGER = 56;
 export function gridOn(
   box: Box,
   floor: number,
-  { columns, rows, step }: Grid,
+  { columns, rows }: Grid,
+  [across, down]: Lying["cell"],
   sight: Sight,
   beside?: [x: number, y: number],
 ) {
+  // Both sides of a panel are a finger wide, as far as the window has room.
   const put = (w: number, floor: number) =>
-    placed({ ...box, w }, floor, [columns * step, rows * step], widthOf(sight), () => FINGER / step);
+    placed(
+      { ...box, w },
+      floor,
+      [columns * across, rows * down],
+      widthOf(sight),
+      () => FINGER / Math.min(across, down),
+    );
   const at = put(box.w, floor);
   if (beside == null || at.x + at.w <= beside[0] || at.y + at.h <= beside[1]) return at;
   const [left, above] = [put(beside[0], floor), put(box.w, box.h - beside[1])];
@@ -41,9 +51,33 @@ export interface Square {
   name?: string | undefined;
 }
 
+/** Which way north is, where the frame's up is another: the chart lies turned by the grid's angle. */
+function North({ angle, at }: { angle: number; at: { x: number; y: number; w: number } }) {
+  // Beside the grid where there is room, and else above its right end. A grid with no room beside it is wide, and ends
+  // far to the right of the words above the picture.
+  const beside = at.x >= 32;
+  const [left, top] = [tidy(at.x + at.w + (beside ? 2 : -28)), tidy(at.y - (beside ? 0 : 30))];
+  return (
+    <svg
+      role="img"
+      aria-label="North"
+      viewBox="-14 -14 28 28"
+      width={28}
+      height={28}
+      style={{ position: "absolute", left, top, transform: `rotate(${angle}deg)`, pointerEvents: "none" }}
+    >
+      <path d="M0 12V-2M-4 2L0 -3L4 2" fill="none" stroke="#fff" strokeWidth="1.5" />
+      <text y="-5" fill="#fff" fontSize="9" textAnchor="middle">
+        N
+      </text>
+    </svg>
+  );
+}
+
 /** The stars, and the panels over them. Without `onTap` they are only looked at, but for those that open something. */
 export function Panels({
   grid,
+  lies,
   sight,
   box,
   floor,
@@ -52,6 +86,7 @@ export function Panels({
   onTap,
 }: {
   grid: Grid;
+  lies: Lying;
   sight: Sight;
   box: Box;
   floor: number;
@@ -59,8 +94,8 @@ export function Panels({
   square: (number: number) => Square;
   onTap?: (number: number) => void;
 }) {
-  const at = gridOn(box, floor, grid, sight, beside);
-  const side = grid.step * at.scale;
+  const at = gridOn(box, floor, grid, lies.cell, sight, beside);
+  const side = lies.cell[0] * at.scale;
   const squares = numbers(grid).map((i) => ({ i, ...square(i) }));
   // All of them in one manner: "20 min" beside "90" would be two units.
   const roomy = squares.every(({ words }) => side >= words.length * 8 + 4);
@@ -72,7 +107,9 @@ export function Panels({
         at={[at.x + at.w / 2, at.y + at.h / 2]}
         scale={at.scale}
         label={`The stars around ${sight.name || plainly(sight.id)}`}
+        angle={lies.angle}
       />
+      {lies.angle !== 0 && <North angle={lies.angle} at={at} />}
       <div
         className="panels"
         role="group"

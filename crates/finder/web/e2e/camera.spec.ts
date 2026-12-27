@@ -185,16 +185,15 @@ test("a photograph: there, framed with a finger, looked at up close, and over by
   await expect(page.locator(".say")).toContainText(/^.* left\d+ photo/);
   await screen(page, "a photograph under way");
 
-  // A photograph alone shows its colours in red light, and only while a finger rests on the button.
+  // A photograph alone shows its colours in red light, and only from one press of the button to the next.
   await tap(page, "Look closer");
   const close = sheet(page, "The photo up close");
   await shown(close.locator("img"));
   await screen(page, "the photo up close");
-  await button(page, "Hold for colour").hover();
-  await page.mouse.down();
+  await tap(page, "Color");
   expect(await offRed(page)).toBeGreaterThan(100);
   expect(await offRed(page, ".closer .photo")).toBe(0);
-  await page.mouse.up();
+  await tap(page, "Color");
   expect(await offRed(page)).toBe(0);
   await tap(page, "Close");
 

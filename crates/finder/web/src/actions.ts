@@ -1068,12 +1068,12 @@ try {
 }
 
 /** Changed somewhere else since this phone last had a hand in it, the console's list is the one that counts. */
-const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
+export const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
 
 /** Tonight's list. */
 export function listed(n: Night): Wanted[] {
   if (mine(n)) return getUi().several!;
-  return n.plan?.state === "ready" || unfinished(n.plan, n.now) ? listOf(n.plan!) : [];
+  return n.plan?.state === "ready" || unfinished(n.plan, n.now) ? listOf(n.plan!, n.now) : [];
 }
 
 /**

@@ -136,7 +136,7 @@ export const pixels = (page: Page, png: Buffer, places: number[][]): Promise<num
 
 /**
  * How many pixels have any green or blue in them, or are brighter than the page's own red, which rounding may lift by
- * two. `without` a photograph that somebody is holding for its colours, if need be.
+ * two. `without` a photograph that is showing its colours, if need be.
  */
 export async function offRed(page: Page, without?: string): Promise<number> {
   const png = await page.screenshot({

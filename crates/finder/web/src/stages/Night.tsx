@@ -11,6 +11,7 @@ import {
   guarded,
   leftOver,
   listed,
+  mine,
   putAway,
   relist,
   startNight,
@@ -19,7 +20,9 @@ import {
 } from "../actions";
 import { getNight, type Night } from "../console";
 import { asFramed } from "../framing";
+import { goesOnFrom } from "../got";
 import { CARRY_ON, focused, unbegun } from "../guide";
+import { lying } from "../laid";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -40,6 +43,7 @@ import {
   between,
   comesTo,
   expected,
+  hoursOf,
   loss,
   needOf,
   nightView,
@@ -55,7 +59,7 @@ import {
   type Want,
   type Wanted,
 } from "../several";
-import { tonight } from "../sky/tonight";
+import { timesUp, tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { capital, count, every, minutes, span } from "../words";
 import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
@@ -71,9 +75,17 @@ export function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typ
     const sight = sightOf(targetOf(w), n.now);
     // Not known here, it is taken to be up: the console knows better, and says so.
     if (sight == null) return { ...w, from, until: end };
-    const it = tonight([sight], { ...at, minAlt: at.minAlt + MARGIN })[0];
+    const looked = { ...at, minAlt: at.minAlt + MARGIN };
+    const it = tonight([sight], looked)[0];
     if (it == null) return { ...w, from: end, until: end };
-    return { ...w, from: Math.max(from, it.from ?? from), until: Math.min(end, it.until ?? end) };
+    // A mosaic the console plans around goes by every stretch it is up in, and may have a window of its own.
+    const whole =
+      w.grid == null || w.grid.step ? [{ from: it.from ?? from, to: it.until ?? end }] : timesUp(sight, looked);
+    const ups = whole
+      .map((u): [number, number] => [Math.max(from, u.from), Math.min(end, u.to)])
+      .filter(([a, b]) => a < b);
+    const [first, last] = hoursOf(w.grid, ups, n.imaging?.relation?.turn_deg != null) ?? [end, end];
+    return { ...w, from: first, until: last };
   });
 }
 
@@ -103,10 +115,21 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const sight = sightOf(targetOf(picked), n.now);
   // The console doesn't know what a panel has from a list before this one. This phone may.
   const { grid, had, goesOn } = wants.find((w) => w.id === picked.id) ?? picked;
+  const lies = grid != null ? lying(n.laid, grid, n.plan) : undefined;
   const hours = stretch(at.night, n.now);
+  // One piece for each of its times: another target's can lie between two of them.
   const pieces = shown
-    .filter((t) => t.start != null)
-    .map((t): Piece => ({ id: t.id, from: t.start!, to: t.end!, at: sightOf(targetOf(t), n.now) }));
+    .flatMap((t): Piece[] =>
+      t.start == null
+        ? []
+        : (t.parts ?? [{ start: t.start, end: t.end! }]).map((part) => ({
+            id: t.id,
+            from: part.start,
+            to: part.end,
+            at: sightOf(targetOf(t), n.now),
+          })),
+    )
+    .sort((a, b) => a.from - b.from);
   const edge = pieces.length > 0 ? skyline(pieces, at.site, hours) : flat;
   // Of one that is all done nothing is left, and what was said of that is not said of this one.
   const away = putAway({ plan });
@@ -121,7 +144,9 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const on = (n.plan?.state === "ended" && tonights(n.plan, n.now) && !unbegun(n.plan)) || n.now < (ui.held ?? 0);
   const begin = on ? CARRY_ON : BEGIN;
   const sunrise = at.night.rise;
-  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low, sunrise, begin });
+  // Of a list that has ended: when a mosaic on it can go on, as long as nothing on it has been changed here.
+  const waits = mine(n) ? [] : goesOnFrom(n.plan, n.now);
+  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low, sunrise, begin, waits });
   const start = () => guarded(begin, () => void startNight(items));
   const photo = picked.grid == null ? yours(picked.id, n.now) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
@@ -143,9 +168,10 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     // What comes before that is a plain deed.
     onMain: view.main?.deed === "go.choose" ? start : undefined,
     picture: (box) =>
-      sight == null ? null : grid != null ? (
+      sight == null ? null : grid != null && lies != null ? (
         <Panels
           grid={grid}
+          lies={lies}
           sight={sight}
           box={box}
           floor={highest(edge, box)}
@@ -264,10 +290,12 @@ function Slot({
         <i>{named ? name : ""}</i>
         <span className="when">
           {t.start != null
-            ? `${between(t.start, t.end!)}, ${comesTo(t)}`
-            : low
-              ? "Too low tonight"
-              : "No time left for it"}
+            ? `${(t.parts ?? [{ start: t.start, end: t.end! }]).map((p) => between(p.start, p.end)).join(", then ")}, ${comesTo(t)}`
+            : t.nightDone
+              ? "Had its time for tonight"
+              : low
+                ? "Too low tonight"
+                : "No time left for it"}
         </span>
       </button>
       {here && (

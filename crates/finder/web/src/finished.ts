@@ -18,7 +18,8 @@ const named = (around: string, columns: number, rows: number, step: number) => `
 /** What the page's own list says of its mosaics, whenever that changes. */
 export function rememberDone(grids: Grid[]) {
   const all = read();
-  for (const grid of grids) {
+  // Of a grid it has laid the console keeps count itself, so this is for typed steps alone.
+  for (const grid of grids.filter((grid) => grid.step)) {
     const name = named(grid.around, grid.columns, grid.rows, grid.step);
     const done = numbers(grid).filter((i) => grid.less[i] === "done");
     if (done.length > 0) all[name] = done;
@@ -38,7 +39,7 @@ export function recalled(plan: PlanView): PlanView {
   return {
     ...plan,
     mosaics: plan.mosaics.map((m) => {
-      const earlier = all[named(m.name, m.columns, m.rows, m.step_arcmin)];
+      const earlier = m.step_arcmin == null ? undefined : all[named(m.name, m.columns, m.rows, m.step_arcmin)];
       // One that asks for any of them again has been begun anew, on another phone.
       const same = earlier?.every((i) => m.request.mosaic?.leave_out?.includes(i));
       return same ? { ...m, earlier } : m;

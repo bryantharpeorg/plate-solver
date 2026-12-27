@@ -516,13 +516,26 @@ impl Imaging {
         held.cooler.not_holding(time::Instant::now())
     }
 
-    /// The imaging frame's shorter side on the sky in arcminutes, from the
+    /// The imaging frame's width and height on the sky in arcminutes, from the
     /// measured scale: never the typed focal length (095 FR-003).
-    pub(crate) fn frame_shorter_arcmin(&self) -> Option<f64> {
+    pub(crate) fn frame_arcmin(&self) -> Option<[f64; 2]> {
         let held = self.state.lock().expect("imaging state");
         held.relation
-            .shorter_side_arcsec()
-            .map(|arcsec| arcsec / 60.0)
+            .sides_arcsec()
+            .map(|sides| sides.map(|arcsec| arcsec / 60.0))
+    }
+
+    /// The camera's turn against the tube in degrees, as last measured (101
+    /// FR-003).
+    pub(crate) fn turn_deg(&self) -> Option<f64> {
+        let held = self.state.lock().expect("imaging state");
+        held.relation.kept_turn_deg()
+    }
+
+    /// When that turn was measured, in console Unix seconds.
+    pub(crate) fn turn_measured_at(&self) -> Option<f64> {
+        let held = self.state.lock().expect("imaging state");
+        held.relation.kept_turn_at()
     }
 
     /// Read the focus record and aim readings as saved, without exposing private

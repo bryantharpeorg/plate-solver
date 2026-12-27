@@ -6,7 +6,7 @@ import { cap } from "./done";
 import { plainly } from "./position";
 import { chilliness, warm } from "./gear";
 import { NIGHT_S, type Facts, type Part } from "./guide";
-import { finished, pictured, tally } from "./mosaic";
+import { finished, itemsOf, nightsOf, pictured, tally } from "./mosaic";
 import { begunAt } from "./photographed";
 import { between, ranOut, spanOf, sum, targetOf, wholes } from "./several";
 import { capital, clock, count, join, reason, span } from "./words";
@@ -44,7 +44,17 @@ function photograph(plan: PlanView, item: PlanItem): Had | null {
 function panels(plan: PlanView, at: number, items: PlanItem[], grown: boolean): Had | null {
   const { done, all } = tally(plan, at);
   if (done === 0 && !items.some(pictured)) return nothing(items);
-  if (done < all) return { state: "ahead", words: `${done} of ${count(all, "panel")}` };
+  if (done < all) {
+    const { nights = 1 } = plan.mosaics![at]!.request.mosaic!;
+    if (nights === 1) return { state: "ahead", words: `${done} of ${count(all, "panel")}` };
+    // Over more nights than one, after the first of them none is finished, and yet none is missing (101 US10-S6).
+    const { night, missing } = nightsOf(plan, at);
+    const words =
+      missing === 0
+        ? `${night} of ${count(nights, "night")}`
+        : `Night ${night}, ${all - missing} of ${count(all, "panel")}`;
+    return { state: "ahead", words };
+  }
   // What the panels got that an earlier list had is not in this one, and their time alone would say too little.
   const s = sum(items, "stacked_s");
   return { state: "done", words: both(count(all, "panel"), grown || s < 60 ? null : span(s)) };
@@ -80,15 +90,20 @@ export function tonightsRows(plan: PlanView): Row[] {
       ...(runs.length > 0 && { runs }),
       ...(since < Infinity && { since }),
     };
-    if (on)
-      return {
-        row: { ...it, state: "now" as const, words: run ? `Until ${clock(run.end)}` : "" },
-        at: run?.start ?? 0,
-      };
+    if (on) {
+      // With another target between two of its times, the one it is on ends first.
+      const [first, next] = run?.parts ?? [];
+      const until = run && `Until ${clock((first ?? run).end)}${next ? `, then from ${clock(next.start)}` : ""}`;
+      return { row: { ...it, state: "now" as const, words: until ?? "" }, at: run?.start ?? 0 };
+    }
     if (run != null) {
       // While it waits for the clouds the console counts from this minute, and it won't begin before it tries again.
       const start = Math.max(run.start, plan.next?.at ?? 0);
-      return { row: { ...it, state: "ahead" as const, words: between(start, Math.max(start, run.end)) }, at: start };
+      const [first, ...rest] = run.parts ?? [run];
+      const words = [{ start, end: Math.max(start, first!.end) }, ...rest]
+        .map((part) => between(part.start, part.end))
+        .join(", then ");
+      return { row: { ...it, state: "ahead" as const, words }, at: start };
     }
     const had = at == null ? photograph(plan, all[0]!) : panels(plan, at, all, want.grid?.finished != null);
     const none: Had = { state: "ahead", words: over ? "Nothing" : "No time left" };
@@ -96,6 +111,25 @@ export function tonightsRows(plan: PlanView): Row[] {
   });
   // What is behind comes first, then what is on, then the others as they come.
   return (over ? rows : rows.sort((a, b) => a.at - b.at)).map(({ row }) => row);
+}
+
+/**
+ * Of a list that has ended, what is said of each mosaic held to its hours that is not done: when it can go on, or that
+ * the camera has been turned too far for that (101 US10-S8).
+ */
+export function goesOnFrom(plan: PlanView | null | undefined, now: number): string[] {
+  if (plan?.state !== "ended") return [];
+  return (plan.mosaics ?? []).flatMap(({ name, grid, step_arcmin, window }, at) => {
+    if (!grid?.fixed || step_arcmin != null || itemsOf(plan, at).every((i) => finished(plan.items[i]!))) return [];
+    const turned = plan.alerts?.some(
+      (a) => a.kind === "camera_turned" && a.message.includes(`panels of ${name} at no`),
+    );
+    if (turned)
+      return [
+        `The camera's frame lies along the panels of ${name} at no hour of the next night. Turn the camera back, or lay the mosaic anew.`,
+      ];
+    return window != null && window[0] > now ? [`${name} can go on from about ${clock(window[0])}.`] : [];
+  });
 }
 
 // ---------------------------------------------------------------- what an earlier list has got

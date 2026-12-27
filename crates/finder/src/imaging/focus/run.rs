@@ -33,14 +33,13 @@ pub const PURPOSE: &str = "focus";
 pub const HOLDER: &str = "the focus aid";
 /// The focus exposure when the request names none (FR-021).
 pub const FOCUS_EXPOSURE_MS: f64 = 1000.0;
-/// The shortest exposure a focus check's frames take at when its request
-/// names none (FR-008): the imaging camera's exposure in force, held between
-/// this and [`CHECK_EXPOSURE_MAX_MS`].
-pub const CHECK_EXPOSURE_MIN_MS: f64 = 1000.0;
-/// The longest exposure a focus check's frames take at when its request names
-/// none (FR-008). The focus aid and the focus star keep
-/// [`FOCUS_EXPOSURE_MS`] unless the request names one.
+/// The longest a focus check's longer frames take (102 FR-003): those of the
+/// whole sensor at the imaging camera's exposure, when [`FOCUS_EXPOSURE_MS`]
+/// shows too few stars there.
 pub const CHECK_EXPOSURE_MAX_MS: f64 = 10_000.0;
+/// A check judges a whole-sensor reading against the reference times this
+/// (102 FR-002): stars toward the corners are wider than the region's.
+pub const WHOLE_SENSOR_WIDER: f64 = 1.10;
 /// Whole-sensor Rough frames use this binning when the camera offers it (066).
 pub const ROUGH_BINNING: u32 = 2;
 /// Consecutive lost window frames before returning to Rough (066 FR-012).
@@ -187,7 +186,8 @@ pub struct AidView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whole: Option<WholeView>,
     /// A check reads the whole sensor after finding too few stars in a tile
-    /// (066 FR-019). The kept region is unchanged.
+    /// (066 FR-019), in longer frames when they are still too few there (102
+    /// FR-003). The kept region is unchanged.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub whole_sensor: bool,
     /// Console Unix seconds at the start.
@@ -433,8 +433,9 @@ struct Run {
     carried: Option<(f64, f64, f64)>,
     /// What the last settled reading showed.
     shown: Option<Shown>,
-    /// The median shown in place of the readings held, once a field read has
-    /// run out of frames (096 FR-018).
+    /// The median shown in place of the readings held: the last settled one,
+    /// once a field read has run out of frames (096 FR-018), or the middle
+    /// size a check's nine unsettled frames were judged by (102 FR-005).
     median: Option<Median>,
     ended_reason: Option<&'static str>,
     error: Option<String>,
@@ -559,6 +560,7 @@ impl Imaging {
         // themselves and are not called while it is held.
         let tile;
         let exposure_ms;
+        let longer_ms;
         let (solver, camera) = {
             let held = self.state.lock().expect("imaging state");
             // 1. The camera's state, with 031's words (FR-020).
@@ -619,30 +621,17 @@ impl Imaging {
                     )));
                 }
             }
-            // A check's exposure (FR-008): with none asked for, the imaging
-            // camera's in force, held to the check's bounds and then to the
-            // camera's own range. Every other start keeps FR-021's exposure.
-            exposure_ms = match ask.exposure_ms {
-                Some(exposure_ms) => exposure_ms,
-                None if ask.check => held
-                    .settings
-                    .as_ref()
-                    .map_or(FOCUS_EXPOSURE_MS, |settings| settings.exposure_ms)
-                    .clamp(CHECK_EXPOSURE_MIN_MS, CHECK_EXPOSURE_MAX_MS)
-                    .clamp(
-                        held.camera
-                            .as_ref()
-                            .expect("a ready camera")
-                            .exposure_ms
-                            .min,
-                        held.camera
-                            .as_ref()
-                            .expect("a ready camera")
-                            .exposure_ms
-                            .max,
-                    ),
-                None => FOCUS_EXPOSURE_MS,
-            };
+            // A check takes the focus exposure too, unless its request names
+            // one (102 FR-001). Without one it may go on to longer frames: the
+            // imaging camera's exposure in force, held to the check's bound,
+            // when that is longer (102 FR-003).
+            exposure_ms = ask.exposure_ms.unwrap_or(FOCUS_EXPOSURE_MS);
+            longer_ms = held
+                .settings
+                .as_ref()
+                .filter(|_| ask.check && ask.exposure_ms.is_none())
+                .map(|settings| settings.exposure_ms.min(CHECK_EXPOSURE_MAX_MS))
+                .filter(|&longer| longer > FOCUS_EXPOSURE_MS);
             (solver, held.camera.clone().expect("a described camera"))
         };
         // 8. The lease, asked for last so a refused start never held the
@@ -657,6 +646,7 @@ impl Imaging {
             find: ask.find,
             tile,
             exposure_ms,
+            longer_ms,
         };
         {
             let mut held = self.state.lock().expect("imaging state");
@@ -749,6 +739,8 @@ struct Config {
     find: bool,
     tile: Option<Tile>,
     exposure_ms: f64,
+    /// The exposure a check's longer frames take, when it has any (102 FR-003).
+    longer_ms: Option<f64>,
 }
 
 /// The settings the aid remembered and puts back (FR-021, FR-027). `roi: None`
@@ -875,17 +867,23 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
                 }
                 Ok(Found::FarOut(far_out)) => (far_out, true),
                 Ok(Found::Whole(reading)) if config.check => {
-                    return with(
-                        whole_sensor_check(imaging, lease, config, root, Some(reading)).await,
-                        remembered,
-                    );
+                    let (ms, first) = (config.exposure_ms, Some(reading));
+                    let end = whole_sensor_check(imaging, lease, config, root, ms, first).await;
+                    return with(end, remembered);
                 }
-                Ok(Found::None | Found::Whole(_)) => {
+                Ok(found @ (Found::None | Found::Sparse | Found::Whole(_))) => {
+                    // A check whose search frame held too few stars goes on in
+                    // longer frames, when it has any (102 FR-003).
+                    if let (Found::Sparse, Some(longer)) = (found, config.longer_ms) {
+                        let end =
+                            whole_sensor_check(imaging, lease, config, root, longer, None).await;
+                        return with(end, remembered);
+                    }
                     return Ended {
                         reason: "no_region",
                         error: Some(NO_REGION.to_string()),
                         restore: Some(remembered),
-                    }
+                    };
                 }
                 Err(end) => return with(end, remembered),
             },
@@ -918,10 +916,9 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         if config.check && matches!(read, Err(Unmeasurable::TooFewStars { .. })) {
             // The sparse tile contributes no sample. Continue on whole frames,
             // keeping the region and judging against the same record (066 FR-019).
-            return with(
-                whole_sensor_check(imaging, lease, config, root, None).await,
-                remembered,
-            );
+            let ms = config.exposure_ms;
+            let end = whole_sensor_check(imaging, lease, config, root, ms, None).await;
+            return with(end, remembered);
         }
         // f to h: one critical section, no await inside it. `at` is the middle
         // of the exposure, and `alt` the altitude Track's target had then (054).
@@ -930,7 +927,8 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
         // i. A check ends by itself (FR-026): at its first settled reading,
         //    with that reading's verdict; at its first unmeasurable frame,
         //    with that frame's verdict; or after `CHECK_FRAMES` imaging frames
-        //    with neither, with `unmeasurable`. It never reaches step j.
+        //    with neither, with the verdict on their middle size (102 FR-005).
+        //    It never reaches step j.
         if config.check && check_ends(imaging, settled.is_some(), read.is_err()) {
             return with(Ended::done(), remembered);
         }
@@ -964,49 +962,63 @@ async fn steps(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root: &Pa
     }
 }
 
-/// A check's whole-sensor fallback (066 FR-019), with the search frame's
-/// reading as its first sample when no tile was found. The check's ordinary
-/// settlement, unmeasurable and frame-count limits apply; nothing is noted.
+/// A check's whole-sensor fallback (066 FR-019) in frames of `exposure_ms`,
+/// with the search frame's reading as its first sample when no tile was found.
+/// Each exposure is a step that starts with no readings: a frame with too few
+/// stars while the check has longer ones to take is not counted, and the step
+/// starts again in those (102 FR-003). The check's ordinary settlement,
+/// unmeasurable and frame-count limits apply; nothing is noted.
 async fn whole_sensor_check(
     imaging: &Arc<Imaging>,
     lease: &Lease,
     config: &Config,
     root: &Path,
+    mut exposure_ms: f64,
     mut first: Option<FocusReading>,
 ) -> Ended {
     let b0 = *config.camera.binnings.iter().min().unwrap_or(&1);
-    if let Err(refusal) = lease.set(edit(config.exposure_ms, b0, None, false)).await {
-        return Ended::failed(refusal.message);
-    }
-    {
-        let mut held = imaging.state.lock().expect("imaging state");
-        let run = held.focus.run.as_mut().expect("the run");
-        run.whole_sensor = true;
-        run.provisional = None;
-        run.lifecycle = "running";
-    }
-    loop {
-        if stop_asked(imaging) {
-            return Ended::stopped();
+    'step: loop {
+        if let Err(refusal) = lease.set(edit(exposure_ms, b0, None, false)).await {
+            return Ended::failed(refusal.message);
         }
-        let (read, id, at) = match first.take() {
-            Some(reading) => (Ok(reading), reading.frame_id, reading.at),
-            None => {
-                let frame = match one_frame(imaging, lease, root).await {
-                    Ok(frame) => frame,
-                    Err(end) => return end,
-                };
-                let read = match read_frame(imaging, config, root, &frame).await {
-                    Ok(read) => read,
-                    Err(end) => return end,
-                };
-                let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
-                (read, frame.id, at)
+        {
+            let mut held = imaging.state.lock().expect("imaging state");
+            let run = held.focus.run.as_mut().expect("the run");
+            run.whole_sensor = true;
+            run.provisional = None;
+            run.lifecycle = "running";
+            run.exposure_ms = exposure_ms;
+            run.aid = Aid::new();
+        }
+        loop {
+            if stop_asked(imaging) {
+                return Ended::stopped();
             }
-        };
-        let settled = note(imaging, &read, id, at, altitude(imaging, at)).settled;
-        if check_ends(imaging, settled.is_some(), read.is_err()) {
-            return Ended::done();
+            let (read, id, at) = match first.take() {
+                Some(reading) => (Ok(reading), reading.frame_id, reading.at),
+                None => {
+                    let frame = match one_frame(imaging, lease, root).await {
+                        Ok(frame) => frame,
+                        Err(end) => return end,
+                    };
+                    let read = match read_frame(imaging, config, root, &frame).await {
+                        Ok(read) => read,
+                        Err(end) => return end,
+                    };
+                    let at = frame.start.expect("a saved frame") + frame.exposure_ms / 2000.0;
+                    (read, frame.id, at)
+                }
+            };
+            if matches!(read, Err(Unmeasurable::TooFewStars { .. })) {
+                if let Some(longer) = config.longer_ms.filter(|&longer| longer > exposure_ms) {
+                    exposure_ms = longer;
+                    continue 'step;
+                }
+            }
+            let settled = note(imaging, &read, id, at, altitude(imaging, at)).settled;
+            if check_ends(imaging, settled.is_some(), read.is_err()) {
+                return Ended::done();
+            }
         }
     }
 }
@@ -1082,7 +1094,7 @@ async fn field_read(imaging: &Arc<Imaging>, lease: &Lease, config: &Config, root
             });
             return Ended::done();
         }
-        Found::FarOut(_) | Found::None => return Ended::done(),
+        Found::FarOut(_) | Found::Sparse | Found::None => return Ended::done(),
     };
     if let Err(refusal) = set_region(lease, config.exposure_ms, sensor, b0, tile).await {
         return Ended::failed(refusal.message);
@@ -1434,6 +1446,8 @@ enum Found {
     Best(Tile, FocusReading),
     FarOut(Tile),
     Whole(FocusReading),
+    /// No tile to read, and too few stars on the whole frame (102 FR-003).
+    Sparse,
     None,
 }
 
@@ -1507,7 +1521,8 @@ async fn search(
                 .await
                 {
                     Ok(Ok(reading)) => Found::Whole(reading),
-                    Ok(Err(_)) => Found::None,
+                    Ok(Err(Unmeasurable::TooFewStars { .. })) => Found::Sparse,
+                    Ok(Err(Unmeasurable::FarOut { .. })) => Found::None,
                     Err(error) => return Err(Ended::failed(error.message())),
                 },
             },
@@ -1666,7 +1681,10 @@ fn altitude(imaging: &Arc<Imaging>, at: f64) -> Option<f64> {
 /// kept with it, and a record reading noted (096 FR-017). One critical
 /// section; no await falls inside it. Answers what the sample did. `alt`
 /// is the altitude the frame was read at, when known (054): the reference is
-/// the record carried to it when the record's own altitude is known too.
+/// the record carried to it when the record's own altitude is known too. A
+/// check's verdict has 102's rules: the middle size of nine unsettled frames
+/// (FR-005), the whole sensor's allowance (FR-002) and, in longer frames, no
+/// `clearly_out` (FR-004).
 fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>) -> Step {
     let mut guard = imaging.state.lock().expect("imaging state");
     let held: &mut Held = &mut guard;
@@ -1711,11 +1729,30 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
         ),
         (found, _) => (found.map(|(px, of, _)| (px, of)), None),
     };
-    match (step.settled, read) {
+    // A check that settled nothing in `CHECK_FRAMES` frames is judged by the
+    // middle one of their sizes, shown as its median (102 FR-005).
+    let judged = step.settled.or_else(|| {
+        let middle = run
+            .aid
+            .middle()
+            .filter(|_| run.check && read.is_ok() && run.aid.readings() >= CHECK_FRAMES)?;
+        run.median = Some(middle);
+        Some(middle.px)
+    });
+    // The whole sensor's stars may be wider than the region's (102 FR-002);
+    // the reference shown stays the record's.
+    let wider = if run.check && run.whole_sensor {
+        WHOLE_SENSOR_WIDER
+    } else {
+        1.0
+    };
+    let against = reference.map(|(px, _)| px * wider);
+    let warns = run.check && run.exposure_ms > FOCUS_EXPOSURE_MS;
+    match (judged, read) {
         (Some(m), _) => {
             let found =
                 run.aid.found() || run.star.as_ref().is_some_and(|star| star.running.found());
-            let verdict = judge(Ok(m), reference.map(|(px, _)| px));
+            let verdict = verdict_of(Ok(m), against, warns);
             run.verdict = Some(verdict);
             run.reference = reference;
             run.carried = carried;
@@ -1736,7 +1773,7 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
             }
         }
         (None, Err(unmeasurable)) => {
-            run.verdict = Some(judge(Err(*unmeasurable), reference.map(|(px, _)| px)));
+            run.verdict = Some(verdict_of(Err(*unmeasurable), against, warns));
             run.reference = reference;
             run.carried = carried;
         }
@@ -1751,22 +1788,24 @@ fn note(imaging: &Arc<Imaging>, read: &Read, id: u64, at: f64, alt: Option<f64>)
     step
 }
 
+/// [`judge`], but where `warns`, in a check whose frames are longer than the
+/// focus exposure, what would read `clearly_out` reads `slightly_soft` against
+/// a record and `no_record` without one (102 FR-004).
+fn verdict_of(px: Result<f64, Unmeasurable>, reference: Option<f64>, warns: bool) -> Verdict {
+    match judge(px, reference) {
+        Verdict::ClearlyOut if warns && reference.is_some() => Verdict::SlightlySoft,
+        Verdict::ClearlyOut if warns => Verdict::NoRecord,
+        verdict => verdict,
+    }
+}
+
 /// Step 4i (FR-026): whether a check ends at this frame — at once at its
-/// first settled reading or unmeasurable frame, whose verdict the sample
-/// already set, and at the count of imaging frames reaching `CHECK_FRAMES`,
-/// where nothing settled and nothing was unmeasurable, so the verdict becomes
-/// `unmeasurable`.
+/// first settled reading or unmeasurable frame, and at the count of its step's
+/// frames reaching `CHECK_FRAMES`. `note` has set the verdict each time.
 fn check_ends(imaging: &Arc<Imaging>, settled: bool, unmeasurable: bool) -> bool {
-    let mut held = imaging.state.lock().expect("imaging state");
-    let run = held.focus.run.as_mut().expect("the run");
-    if settled || unmeasurable {
-        return true;
-    }
-    if run.aid.readings() < CHECK_FRAMES {
-        return false;
-    }
-    run.verdict = Some(Verdict::Unmeasurable);
-    true
+    let held = imaging.state.lock().expect("imaging state");
+    let run = held.focus.run.as_ref().expect("the run");
+    settled || unmeasurable || run.aid.readings() >= CHECK_FRAMES
 }
 
 /// Whether the field read ends at this frame (096 FR-018): at once at its
