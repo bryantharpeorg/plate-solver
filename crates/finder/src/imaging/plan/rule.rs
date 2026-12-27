@@ -156,6 +156,20 @@ pub struct Item {
     pub failed_at: Option<u64>,
 }
 
+/// What the rule has to know of an item that is a panel of a mosaic without a
+/// typed step (101 FR-015).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Panel {
+    /// The mosaic's place among the list's mosaics.
+    pub mosaic: usize,
+    /// Its grid is fixed, so that the mosaic has hours.
+    pub hours: bool,
+    /// Fewer than two of the mosaic's runs in a row have failed.
+    pub retries: bool,
+    /// The nights it had before this one.
+    pub nights: f64,
+}
+
 /// The next imaging run's item and request settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {
@@ -214,35 +228,95 @@ pub(super) fn startable(item: &Item, now: f64, night_end: f64) -> bool {
     })
 }
 
-fn runnable_set(item: &Item, time: f64, night_end: f64) -> Option<f64> {
+/// The ends of the spans that `time` lies in: while the item is high enough.
+fn sets(item: &Item, time: f64) -> impl Iterator<Item = f64> + '_ {
     item.spans
         .iter()
-        .filter(|&&(rise, set)| rise <= time && time < set)
+        .filter(move |&&(rise, set)| rise <= time && time < set)
         .map(|&(_, set)| set)
+}
+
+fn runnable_set(item: &Item, time: f64, night_end: f64) -> Option<f64> {
+    sets(item, time)
         .filter(|&set| has_stretch(item, time, set, night_end))
         .min_by(f64::total_cmp)
+}
+
+/// The mosaic of the item at `index`, for one the rule knows as a panel.
+fn mosaic_of(panels: &[Option<Panel>], index: usize) -> Option<usize> {
+    panels
+        .get(index)
+        .copied()
+        .flatten()
+        .map(|panel| panel.mosaic)
+}
+
+/// `next_among` for a list without a mosaic's panels.
+pub fn next(items: &[Item], now: f64, night_end: f64) -> Next {
+    next_among(items, &[], now, night_end, f64::MAX)
 }
 
 /// Of the items up now, start the one that sets soonest; ties keep typed order.
 /// A failed item waits behind runnable items not started since that failure.
 /// With none runnable, wait for the earliest usable rise, or end.
-pub fn next(items: &[Item], now: f64, night_end: f64) -> Next {
+///
+/// `panels` says, item by item, which are panels of a mosaic. A mosaic's panels
+/// end together, when the first of those that can be started does, and a failed
+/// one waits for the others of its mosaic only, while the mosaic `retries`.
+pub fn next_among(
+    items: &[Item],
+    panels: &[Option<Panel>],
+    now: f64,
+    night_end: f64,
+    _exposure_s: f64,
+) -> Next {
+    choose(items, panels, now, night_end, None)
+}
+
+/// `next_among`, where the item `under_way` needs only to be high enough.
+fn choose(
+    items: &[Item],
+    panels: &[Option<Panel>],
+    now: f64,
+    night_end: f64,
+    under_way: Option<usize>,
+) -> Next {
     let runnable: Vec<_> = items
         .iter()
         .enumerate()
-        .filter_map(|(index, item)| runnable_set(item, now, night_end).map(|set| (index, set)))
+        .filter_map(|(index, item)| {
+            let set = if under_way == Some(index) {
+                sets(item, now).min_by(f64::total_cmp)
+            } else {
+                runnable_set(item, now, night_end)
+            };
+            set.map(|set| (index, set.min(night_end)))
+        })
         .collect();
     let held = |index: usize| {
         items[index].failed_at.is_some_and(|failed| {
+            let own = panels.get(index).copied().flatten();
+            let alone = own.filter(|panel| panel.retries).map(|panel| panel.mosaic);
             runnable.iter().any(|&(other, _)| {
-                other != index && items[other].last_start.is_none_or(|turn| turn <= failed)
+                other != index
+                    && alone.is_none_or(|mosaic| mosaic_of(panels, other) == Some(mosaic))
+                    && items[other].last_start.is_none_or(|turn| turn <= failed)
             })
+        })
+    };
+    let end = |index: usize, set: f64| {
+        mosaic_of(panels, index).map_or(set, |mosaic| {
+            runnable
+                .iter()
+                .filter(|&&(other, _)| mosaic_of(panels, other) == Some(mosaic))
+                .map(|&(_, set)| set)
+                .fold(set, f64::min)
         })
     };
     if let Some(&(index, _)) = runnable.iter().min_by(|&&(a, a_set), &&(b, b_set)| {
         held(a)
             .cmp(&held(b))
-            .then_with(|| a_set.min(night_end).total_cmp(&b_set.min(night_end)))
+            .then_with(|| end(a, a_set).total_cmp(&end(b, b_set)))
             .then_with(|| a.cmp(&b))
     }) {
         let item = &items[index];
@@ -270,6 +344,78 @@ pub fn next(items: &[Item], now: f64, night_end: f64) -> Next {
         .map_or(Next::End, Next::Wait)
 }
 
+/// The spans in which a panel that is not done, of a mosaic with hours that
+/// `item` is no panel of, could be started.
+pub(super) fn others_hours<'a>(
+    items: &'a [Item],
+    panels: &'a [Option<Panel>],
+    item: usize,
+) -> impl Iterator<Item = (f64, f64)> + 'a {
+    let own = mosaic_of(panels, item);
+    items
+        .iter()
+        .zip(panels)
+        .filter(move |(_, panel)| {
+            panel.is_some_and(|panel| panel.hours && Some(panel.mosaic) != own)
+        })
+        .flat_map(|(other, _)| {
+            let spans = other.spans.iter().copied();
+            spans.filter(|&(rise, set)| usable(other, rise, set))
+        })
+}
+
+/// The item the order has in place of `item`, which is under way, when it is
+/// asked at `now`. `item` takes part as long as it is high enough, and is still
+/// having its turn, so what has failed waits behind it. `None` once it has had
+/// its share, and where the answer is `item` or a panel of its own mosaic.
+pub(super) fn takes_over(
+    items: &[Item],
+    panels: &[Option<Panel>],
+    item: usize,
+    now: f64,
+    night_end: f64,
+) -> Option<usize> {
+    if done(&items[item]) {
+        return None;
+    }
+    let mut items = items.to_vec();
+    (items[item].last_start, items[item].failed_at) = (None, None);
+    let own = mosaic_of(panels, item);
+    match choose(&items, panels, now, night_end, Some(item)) {
+        Next::Start(start) => Some(start.item)
+            .filter(|&other| other != item)
+            .filter(|&other| own.is_none() || mosaic_of(panels, other) != own),
+        _ => None,
+    }
+}
+
+/// When a run of `item` that stacks from `stacking_from` has to make room: the
+/// next time after `now` at which the hours of another mosaic begin and the
+/// order, asked then, has another item (101 FR-015). `None` when there is none
+/// before the night's end.
+pub fn makes_room(
+    items: &[Item],
+    panels: &[Option<Panel>],
+    item: usize,
+    now: f64,
+    stacking_from: f64,
+    night_end: f64,
+    exposure_s: f64,
+) -> Option<f64> {
+    let mut begins: Vec<_> = others_hours(items, panels, item)
+        .map(|(rise, _)| rise)
+        .filter(|&rise| rise > now && rise < night_end)
+        .collect();
+    begins.sort_by(f64::total_cmp);
+    begins.into_iter().find(|&at| {
+        let mut items = items.to_vec();
+        let seconds = (at - stacking_from).max(0.0);
+        items[item].stacked_s += seconds;
+        items[item].stacked_subs += (seconds / exposure_s).floor() as u64;
+        takes_over(&items, panels, item, at, night_end).is_some()
+    })
+}
+
 /// One expected run, with its allowance and stacking interval.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExpectedRun {
@@ -282,8 +428,8 @@ pub struct ExpectedRun {
     /// Console time at which the run ends.
     pub end: f64,
     /// `share`, `set` or `dawn`; in that order of precedence on a tie. `set` says
-    /// that the target's time is over: it sinks too low, or the camera's frame
-    /// has turned out of a mosaic's grid.
+    /// that the target's time is over: it sinks too low, the camera's frame has
+    /// turned out of a mosaic's grid, or another mosaic's hours have begun.
     pub until: &'static str,
 }
 
@@ -298,10 +444,23 @@ pub struct Expected {
     pub short: Vec<bool>,
 }
 
-/// Project the rule from `now`, allowing 240 s before each run's stacking.
-/// `exposure_s` is the imaging camera's finite, positive exposure setting.
+/// `expected_among` for a list without a mosaic's panels.
 pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Expected {
+    expected_among(items, &[], now, night_end, exposure_s)
+}
+
+/// Project the rule from `now`, allowing 240 s before each run's stacking. A
+/// run ends where it has to make room, which may be before its stacking.
+/// `exposure_s` is the imaging camera's finite, positive exposure setting.
+pub fn expected_among(
+    items: &[Item],
+    panels: &[Option<Panel>],
+    now: f64,
+    night_end: f64,
+    exposure_s: f64,
+) -> Expected {
     let mut items = items.to_vec();
+    let mut panels = panels.to_vec();
     let mut runs = Vec::new();
     let mut time = now;
     let mut turn = items
@@ -311,7 +470,7 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
         .max()
         .unwrap_or(0);
     while runs.len() < 1000 {
-        let start = match next(&items, time, night_end) {
+        let start = match next_among(&items, &panels, time, night_end, exposure_s) {
             Next::Start(start) => start,
             Next::Wait(rise) => {
                 time = rise;
@@ -319,9 +478,19 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
             }
             Next::End => break,
         };
+        let stacking_from = time + ALLOWANCE_S;
+        let room = makes_room(
+            &items,
+            &panels,
+            start.item,
+            time,
+            stacking_from,
+            night_end,
+            exposure_s,
+        );
         let item = &mut items[start.item];
         let set = runnable_set(item, time, night_end).expect("a start has a runnable span");
-        let stacking_from = time + ALLOWANCE_S;
+        let set = room.map_or(set, |at| at.min(set));
         let share_end = stacking_from
             + match item.share {
                 Share::Time(_) => start.duration_s,
@@ -336,7 +505,10 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
         } else {
             "dawn"
         };
-        let seconds = end - stacking_from;
+        // A run broken off before its stacking adds nothing.
+        let seconds = (end - stacking_from).max(0.0);
+        // One broken off with no photo is no turn of its item's (101 FR-017).
+        let void = room == Some(end) && seconds < exposure_s;
         item.stacked_s += seconds;
         item.stacked_subs = match (item.share, until) {
             // Spending the share completes every requested sub. Subtracting
@@ -344,9 +516,15 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
             (Share::Subs(subs), "share") => u64::from(subs),
             _ => item.stacked_subs + (seconds / exposure_s).floor() as u64,
         };
-        turn += 1;
-        item.last_start = Some(turn);
-        item.failed_at = None;
+        if !void {
+            turn += 1;
+            item.last_start = Some(turn);
+            item.failed_at = None;
+            // A run of a panel's that does not fail ends its mosaic's failures.
+            if let Some(mosaic) = mosaic_of(&panels, start.item) {
+                retry(&mut panels, mosaic);
+            }
+        }
         runs.push(ExpectedRun {
             item: start.item,
             start: time,
@@ -366,6 +544,13 @@ pub fn expected(items: &[Item], now: f64, night_end: f64, exposure_s: f64) -> Ex
                 _ => !done(item),
             })
             .collect(),
+    }
+}
+
+/// The mosaic `mosaic` has no two failed runs in a row any more.
+pub(super) fn retry(panels: &mut [Option<Panel>], mosaic: usize) {
+    for panel in panels.iter_mut().flatten() {
+        panel.retries |= panel.mosaic == mosaic;
     }
 }
 

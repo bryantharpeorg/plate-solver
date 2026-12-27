@@ -505,8 +505,8 @@ pub struct ExpectedRunView {
     /// Console time at which the run ends.
     pub end: f64,
     /// What ends the run: `share`, `set` or `dawn`. `set` says that the target's
-    /// time is over: it sinks too low, or the camera's frame has turned out of a
-    /// mosaic's grid.
+    /// time is over: it sinks too low, the camera's frame has turned out of a
+    /// mosaic's grid, or another mosaic's hours have begun.
     pub until: &'static str,
 }
 
@@ -673,6 +673,24 @@ impl Item {
             }),
         }
     }
+}
+
+/// The imaging camera's exposure in seconds; unknown, one so long that a count
+/// of subs cannot be spent before the object sets.
+fn exposure_s(steps: &dyn PlanSteps) -> f64 {
+    let exposure = steps.disk().exposure_s;
+    exposure
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(f64::MAX)
+}
+
+/// Add to `item` what the run under way has stacked by `now`.
+fn add_run(item: &mut rule::Item, report: &RunReport, now: f64) {
+    if let Some(since) = report.stacking_since {
+        let through = report.ended.as_ref().map_or(now, |end| end.at);
+        item.stacked_s += (through - since).max(0.0);
+    }
+    item.stacked_subs += report.stacked;
 }
 
 /// The mosaics whose panels are among `items`, in the list's order.
@@ -853,6 +871,14 @@ struct State {
     begun: bool,
     /// Consecutive failed runs, for the breaker.
     fail_streak: u64,
+    /// How many of each mosaic's runs, by its place, have failed in a row.
+    failed_in_row: Vec<u32>,
+    /// The order has been asked about the hours that began up to here, since
+    /// the run under way was started (101 FR-015).
+    asked_to: f64,
+    /// The angle was first measured since the start, and the order is still to
+    /// be asked about the hours it shows under way.
+    shown: bool,
     /// When the paused state began.
     paused_at: Option<f64>,
     /// The last retry mark of the pause that has been processed.
@@ -900,6 +926,9 @@ impl State {
             stop_rest: None,
             begun: false,
             fail_streak: 0,
+            failed_in_row: Vec::new(),
+            asked_to: 0.0,
+            shown: false,
             paused_at: None,
             retry: 0,
             focus: None,
@@ -927,6 +956,7 @@ impl State {
     fn refresh(&mut self, steps: &dyn PlanSteps, now: f64) {
         if !self.seen && self.measured(steps) {
             self.seen = true;
+            self.shown = true;
             self.worked = None;
         }
         let night = match self.state {
@@ -1069,6 +1099,24 @@ impl State {
         }
     }
 
+    /// What the rule has to know, item by item, of the panels of mosaics without
+    /// a typed step (101 FR-015).
+    fn panels(&self) -> Vec<Option<rule::Panel>> {
+        self.items
+            .iter()
+            .map(|item| {
+                let panel = item.request.panel.as_ref()?;
+                let failed = self.failed_in_row.get(panel.index);
+                (!matches!(panel.of.given, mosaic::Given::Step(_))).then(|| rule::Panel {
+                    mosaic: panel.index,
+                    hours: panel.of.grid.fixed,
+                    retries: failed.is_none_or(|&runs| runs < 2),
+                    nights: 0.0,
+                })
+            })
+            .collect()
+    }
+
     /// The first stacked photo of the target at `item` fixes the grid of its
     /// mosaic where it is (101 FR-011). True when that fixed it.
     fn fix_grid(&mut self, item: usize) -> bool {
@@ -1167,7 +1215,8 @@ impl State {
             .iter()
             .map(|item| item.progress.clone())
             .collect();
-        let next = rule::next(&items, now, night_end);
+        let (order, exposure) = (self.panels(), exposure_s(steps));
+        let next = rule::next_among(&items, &order, now, night_end, exposure);
         if matches!(next, rule::Next::Start(_))
             || self.state == "paused"
             || !self.items.iter().any(|item| item.held)
@@ -1188,7 +1237,7 @@ impl State {
             })
             .collect();
         let from = self.measure_after.map_or(now, |at| at.max(now));
-        let look = match rule::next(&panels, from, night_end) {
+        let look = match rule::next_among(&panels, &order, from, night_end, exposure) {
             start @ rule::Next::Start(_) if from <= now => return (start, true),
             rule::Next::Start(_) => rule::Next::Wait(from),
             other => other,
@@ -1311,6 +1360,17 @@ impl State {
             item.progress.failed_at = item.progress.last_start;
         } else {
             item.progress.failed_at = None;
+        }
+        // A saved stack ends a mosaic's row of failures, also of a run that the
+        // plan stopped (101 FR-017).
+        if let Some(index) = item.request.panel.as_ref().map(|panel| panel.index) {
+            let length = self.failed_in_row.len().max(index + 1);
+            self.failed_in_row.resize(length, 0);
+            if failed {
+                self.failed_in_row[index] += 1;
+            } else if saved_stack {
+                self.failed_in_row[index] = 0;
+            }
         }
         if void {
             (item.progress.last_start, item.progress.failed_at) = current.before;
@@ -1518,13 +1578,10 @@ impl Plan {
             return;
         };
         let night = state.night.or_else(|| steps.night(now).ok());
-        let exposure = steps.disk().exposure_s;
-        // Unknown, a count of subs cannot be spent before the object sets.
-        let exposure = exposure
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .unwrap_or(f64::MAX);
+        let exposure = exposure_s(steps);
+        let panels = state.panels();
         let runs = night.map_or_else(Vec::new, |night| {
-            Self::forecast(steps, &state.items, now, night.end, exposure)
+            Self::forecast(steps, &state.items, &panels, now, night.end, exposure)
         });
         for (index, of) in pending {
             let hours = night.and_then(|night| {
@@ -1545,6 +1602,7 @@ impl Plan {
     fn forecast(
         steps: &dyn PlanSteps,
         items: &[Item],
+        panels: &[Option<rule::Panel>],
         now: f64,
         night_end: f64,
         exposure: f64,
@@ -1568,7 +1626,7 @@ impl Plan {
                 }
             })
             .collect();
-        rule::expected(&items, now, night_end, exposure).runs
+        rule::expected_among(&items, panels, now, night_end, exposure).runs
     }
 
     /// When the kept panels of the mosaic `index` that are not done will be
@@ -1945,12 +2003,7 @@ impl Plan {
             .and_then(|current| self.steps.run().filter(|report| report.id == current.run));
         if let (Some(current), Some(report)) = (&mut current, &report) {
             current.stacking_since = report.stacking_since;
-            let item = &mut progress[current.item];
-            if let Some(since) = report.stacking_since {
-                let through = report.ended.as_ref().map_or(now, |end| end.at);
-                item.stacked_s += (through - since).max(0.0);
-            }
-            item.stacked_subs += report.stacked;
+            add_run(&mut progress[current.item], report, now);
         }
         let mut items: Vec<_> = state.items.iter().map(Item::view).collect();
         for (item, progress) in items.iter_mut().zip(&progress) {
@@ -1980,9 +2033,10 @@ impl Plan {
         let expected = match night {
             Some(night) => Self::expected(
                 &mut progress,
+                &mut state.panels(),
                 forecast,
                 report.as_ref(),
-                now,
+                (now, state.asked_to),
                 night.end,
                 exposure,
             ),
@@ -2036,11 +2090,14 @@ impl Plan {
 
     /// Project the current run without adding another allowance, then ask the
     /// same rule for the rest of the night. Only these copies gain progress.
+    /// The order is still to be asked about the hours that begin after
+    /// `asked_to`.
     fn expected(
         items: &mut [rule::Item],
+        panels: &mut [Option<rule::Panel>],
         current: Option<&CurrentView>,
         report: Option<&RunReport>,
-        now: f64,
+        (now, asked_to): (f64, f64),
         night_end: f64,
         exposure: f64,
     ) -> rule::Expected {
@@ -2050,6 +2107,19 @@ impl Plan {
         let mut first = None;
         let mut from = now;
         if let Some((current, report)) = running {
+            let stacking_from = report
+                .stacking_since
+                .unwrap_or((current.started_at + rule::ALLOWANCE_S).max(now));
+            // It may have to make room, at the latest now.
+            let room = rule::makes_room(
+                items,
+                panels,
+                current.item,
+                asked_to,
+                stacking_from.max(now),
+                night_end,
+                exposure,
+            );
             let item = &mut items[current.item];
             let ending = |time: f64| {
                 item.spans
@@ -2062,9 +2132,7 @@ impl Plan {
             let set = ending(current.started_at)
                 .or_else(|| ending(now))
                 .unwrap_or(now);
-            let stacking_from = report
-                .stacking_since
-                .unwrap_or((current.started_at + rule::ALLOWANCE_S).max(now));
+            let set = room.map_or(set, |at| set.min(at.max(now)));
             let remaining = match item.share {
                 Share::Time(seconds) => (seconds - item.stacked_s).max(0.0),
                 Share::Subs(subs) => {
@@ -2101,8 +2169,14 @@ impl Plan {
                 until,
             });
             from = end.max(now);
+            // As for any run of a panel's that does not fail; one that adds
+            // nothing ends no failures.
+            let stacks = seconds > 0.0 || report.stacked > 0;
+            if let Some(panel) = panels[current.item].filter(|_| stacks) {
+                rule::retry(panels, panel.mosaic);
+            }
         }
-        let mut expected = rule::expected(items, from, night_end, exposure);
+        let mut expected = rule::expected_among(items, panels, from, night_end, exposure);
         if let Some(first) = first {
             expected.runs.insert(0, first);
         }
@@ -2459,6 +2533,54 @@ impl PlanTask {
         self.finish_requested(false).await
     }
 
+    /// The order is asked once as the hours of a mosaic with a fixed grid begin,
+    /// and where the first angle measured since the start shows them under way.
+    /// The current run is broken off where the order has another target by then
+    /// (101 FR-015). True when a Stop has finished the plan.
+    async fn watch_order(&self, now: f64) -> bool {
+        let Some(report) = self.current_report() else {
+            return false;
+        };
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            // A second on, so that hours worked out anew still hold this time.
+            let (asked_to, until) = (state.asked_to, now - 1.0);
+            state.asked_to = asked_to.max(until);
+            let shown = std::mem::take(&mut state.shown);
+            let night_end = state.night.unwrap().end;
+            let panels = state.panels();
+            let mut items: Vec<_> = state
+                .items
+                .iter()
+                .map(|item| item.progress.clone())
+                .collect();
+            let Some(current) = &mut state.current else {
+                return false;
+            };
+            if current.broken_off || current.track_failed {
+                return false;
+            }
+            let begun = rule::others_hours(&items, &panels, current.item)
+                .any(|(rise, set)| (shown || rise > asked_to) && rise <= until && now < set);
+            if !begun {
+                return false;
+            }
+            add_run(&mut items[current.item], &report, now);
+            let taken = rule::takes_over(&items, &panels, current.item, now, night_end);
+            // Nor for a panel of its own mosaic, typed steps and all.
+            let own = state.items[current.item].request.panel.as_ref();
+            let own = own.map(|panel| panel.index);
+            if taken.is_none_or(|other| own.is_some_and(|own| state.items[other].is_of(own))) {
+                return false;
+            }
+            current.broken_off = true;
+            self.save(state);
+        }
+        self.steps.stop_run().await;
+        self.finish_requested(false).await
+    }
+
     /// The breaker: two failed runs in a row pause the plan with Track off;
     /// its retries come every 15 minutes for up to 90 minutes. Returns true
     /// when the plan has finished.
@@ -2592,6 +2714,7 @@ impl PlanTask {
     /// Start the run the rule picked. Returns true when the plan has finished:
     /// a Stop during the start ends it `stopped`, a refusal that lasts `refused`.
     async fn start_run(&self, start: rule::Start, measuring: bool) -> bool {
+        let decided = self.clock.now();
         let (target, mosaic) = {
             let mut inner = self.inner.lock().unwrap();
             let state = inner.as_mut().unwrap();
@@ -2640,6 +2763,7 @@ impl PlanTask {
                     state.going_on();
                     // A refused start was no turn of its target's.
                     state.turn += 1;
+                    (state.asked_to, state.shown) = (decided, false);
                     let progress = &mut state.items[start.item].progress;
                     let before = (progress.last_start, progress.failed_at);
                     progress.last_start = Some(state.turn);
@@ -2734,6 +2858,9 @@ impl PlanTask {
             }
             self.look(now);
             if self.has_current() && self.watch_hours(now).await {
+                return;
+            }
+            if self.has_current() && self.watch_order(now).await {
                 return;
             }
             let finished = self.read_run(false);
