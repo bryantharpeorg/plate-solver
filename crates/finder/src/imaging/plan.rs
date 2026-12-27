@@ -59,6 +59,10 @@ const PAUSE_RETRIES: u32 = 6;
 const PAUSE_TOTAL_S: f64 = 5_400.0;
 const PAUSED_MESSAGE: &str = "Two runs in a row saved no stack: Track is off, and the plan tries again every 15 minutes for up to 90 minutes.";
 const FAILING_MESSAGE: &str = "No run saved a stack for 90 minutes: the imaging plan ended.";
+/// How far the angle may come out from a grid's before the grid is laid anew
+/// during a run, and how often that may happen without a stacked photo.
+const APART_DEG: f64 = 2.0;
+const RELAID_TIMES: u32 = 3;
 
 /// One validated imaging target, named as an imaging run names it.
 #[derive(Clone, Debug, PartialEq)]
@@ -391,6 +395,12 @@ pub struct CurrentView {
     /// The plan stopped this run for waiting on Track (FR-026).
     #[serde(skip)]
     track_failed: bool,
+    /// The plan stopped this run to go on otherwise (101 FR-017).
+    #[serde(skip)]
+    broken_off: bool,
+    /// The target's `last_start` and `failed_at` from before this run.
+    #[serde(skip)]
+    before: (Option<u64>, Option<u64>),
 }
 
 /// Where the imaging plan leaves the telescope at its end.
@@ -656,6 +666,33 @@ fn lay_items(items: &mut [Item], index: usize, of: Arc<mosaic::Mosaic>) {
     }
 }
 
+/// A start from zero lays anew the grids the console has laid (101 FR-011).
+fn unfix(items: &mut [Item]) {
+    for (index, of) in mosaics(items).into_iter().enumerate() {
+        if of.given == mosaic::Given::Neither && of.grid.fixed {
+            let mut of = mosaic::Mosaic::clone(&of);
+            of.grid.fixed = false;
+            lay_items(items, index, Arc::new(of));
+        }
+    }
+}
+
+/// Whether what is known now says that a mosaic's frame does not lie as its grid
+/// was laid: for the very time it was laid for, the angle comes out more than 2°
+/// off, or is known where it was not (101 FR-012).
+fn lies_otherwise(steps: &dyn PlanSteps, of: &mosaic::Mosaic) -> bool {
+    let Some(((frame, up), hours)) = steps
+        .frame_arcmin()
+        .zip(steps.frame_up(&of.name))
+        .zip(of.laid_for)
+    else {
+        return false;
+    };
+    let angle = grid::lay(frame, Some(&up), Some(hours)).angle_deg;
+    let apart = ((angle - of.grid.angle_deg + 180.0).rem_euclid(360.0) - 180.0).abs();
+    of.grid.turn_deg.is_none() || grid::tenth(apart) > APART_DEG
+}
+
 /// A focus pause seen on the current run.
 struct FocusWait {
     began: f64,
@@ -667,6 +704,8 @@ struct Finished {
     observer: bool,
     failed: bool,
     saved_stack: bool,
+    /// The plan stopped the run to go on otherwise.
+    broken_off: bool,
     /// The run's own ending reason, named in an observer ending's words.
     reason: String,
 }
@@ -712,6 +751,9 @@ struct State {
     focus: Option<FocusWait>,
     /// When the current run became waiting for Track, while it waits.
     track_wait: Option<f64>,
+    /// How often each mosaic, by its place, has had its grid laid anew during a
+    /// run since this start or carrying on.
+    relaid: Vec<u32>,
 }
 
 impl State {
@@ -742,7 +784,23 @@ impl State {
             retry: 0,
             focus: None,
             track_wait: None,
+            relaid: Vec::new(),
         }
+    }
+
+    /// The first stacked photo of the target at `item` fixes the grid of its
+    /// mosaic where it is (101 FR-011). True when that fixed it.
+    fn fix_grid(&mut self, item: usize) -> bool {
+        let panel = self.items[item].request.panel.as_ref();
+        let Some(panel) = panel.filter(|panel| panel.of.pending()) else {
+            return false;
+        };
+        let index = panel.index;
+        let mut of = mosaic::Mosaic::clone(&panel.of);
+        of.grid.fixed = true;
+        of.laid_for = None;
+        lay_items(&mut self.items, index, Arc::new(of));
+        true
     }
 
     fn active(&self) -> bool {
@@ -864,10 +922,20 @@ impl State {
     fn complete_run(&mut self, report: RunReport, asked: bool) -> Finished {
         let current = self.current.take().unwrap();
         let end = report.ended.unwrap();
+        // A stop of the plan's own, to go on otherwise (101 FR-017). With
+        // nothing stacked it was no run, and no turn, of its target's.
+        let broken_off = current.broken_off && end.reason == "stopped";
+        let asked = asked || broken_off;
+        let void = broken_off && report.stacked == 0;
+        if report.stacked > 0 {
+            self.fix_grid(current.item);
+        }
         let item = &mut self.items[current.item];
-        item.runs += 1;
-        if let Some(since) = report.stacking_since {
-            item.progress.stacked_s += (end.at - since).max(0.0);
+        if !void {
+            item.runs += 1;
+            if let Some(since) = report.stacking_since {
+                item.progress.stacked_s += (end.at - since).max(0.0);
+            }
         }
         item.progress.stacked_subs += report.stacked;
         if end.reason == "too_low" {
@@ -898,12 +966,17 @@ impl State {
         } else {
             item.progress.failed_at = None;
         }
+        if void {
+            (item.progress.last_start, item.progress.failed_at) = current.before;
+        }
         if !asked || track_stopped {
             if failed {
                 self.fail_streak += 1;
             } else if !neutral && saved_stack {
                 self.fail_streak = 0;
             }
+        } else if broken_off && saved_stack {
+            self.fail_streak = 0;
         }
         self.focus = None;
         self.track_wait = None;
@@ -914,6 +987,7 @@ impl State {
             observer,
             failed,
             saved_stack,
+            broken_off,
             reason: end.reason,
         }
     }
@@ -1080,34 +1154,35 @@ impl Plan {
         validate_with(body, &|| self.steps.frame_arcmin())
     }
 
-    /// Lay each mosaic that gave neither a step nor a grid, by the frame as the
-    /// parts know it, for the time its panels are expected to take from `now`
-    /// on (101 FR-006). That changes its panels' targets.
-    fn lay(&self, state: &mut State, now: f64) {
+    /// Lay each mosaic that gave neither a step nor a grid and has nothing
+    /// stacked, or only the one at `only`, by the frame as the parts know it, for
+    /// the time its panels are expected to take from `now` on (101 FR-006,
+    /// FR-010). That changes its panels' targets.
+    fn lay(steps: &dyn PlanSteps, state: &mut State, now: f64, only: Option<usize>) {
         let pending: Vec<_> = mosaics(&state.items)
             .into_iter()
             .enumerate()
-            .filter(|(_, of)| of.pending())
+            .filter(|(index, of)| of.pending() && only.is_none_or(|only| only == *index))
             .collect();
-        let frame = self.steps.frame_arcmin().filter(|_| !pending.is_empty());
+        let frame = steps.frame_arcmin().filter(|_| !pending.is_empty());
         let Some(frame) = frame else {
             return;
         };
-        let night = self.steps.night(now).ok();
-        let exposure = self.steps.disk().exposure_s;
+        let night = state.night.or_else(|| steps.night(now).ok());
+        let exposure = steps.disk().exposure_s;
         // Unknown, a count of subs cannot be spent before the object sets.
         let exposure = exposure
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(f64::MAX);
         let runs = night.map_or_else(Vec::new, |night| {
-            self.forecast(&state.items, now, night.end, exposure)
+            Self::forecast(steps, &state.items, now, night.end, exposure)
         });
         for (index, of) in pending {
             let hours = night.and_then(|night| {
-                let sets = self.steps.spans(&of.name, now, night.end);
+                let sets = steps.spans(&of.name, now, night.end);
                 Self::hours(&state.items, &runs, index, &sets, exposure)
             });
-            let up = self.steps.frame_up(&of.name);
+            let up = steps.frame_up(&of.name);
             let mut of = mosaic::Mosaic::clone(&of);
             of.grid = grid::lay(frame, up.as_ref(), hours);
             of.laid_for = hours;
@@ -1119,7 +1194,7 @@ impl Plan {
     /// still to be laid count by their object's height alone, as their places
     /// follow from the grid.
     fn forecast(
-        &self,
+        steps: &dyn PlanSteps,
         items: &[Item],
         now: f64,
         night_end: f64,
@@ -1133,7 +1208,7 @@ impl Plan {
                     _ => &item.request.target,
                 };
                 rule::Item {
-                    spans: self.steps.spans(target, now, night_end),
+                    spans: steps.spans(target, now, night_end),
                     ..item.progress.clone()
                 }
             })
@@ -1225,7 +1300,7 @@ impl Plan {
             let mut state = State::new(items);
             state.alerts = alerts;
             state.rest_at_end = rest_at_end;
-            self.lay(&mut state, self.clock.now());
+            Self::lay(&*self.steps, &mut state, self.clock.now(), None);
             state
         });
         self.save(inner.as_ref());
@@ -1296,6 +1371,7 @@ impl Plan {
         // A ready plan keeps its rest choice; an ended one starts resting again.
         // The last night's alerts are dropped (092 FR-008, FR-023).
         let mut fresh = State::new(requests);
+        unfix(&mut fresh.items);
         fresh.rest_at_end = state.rest_at_end_for_start();
         Ok(self.begin(state, fresh, by, night, now))
     }
@@ -1335,6 +1411,7 @@ impl Plan {
         self.stop_flag.store(false, Ordering::SeqCst);
         state.night = Some(night);
         state.by = Some(by.as_str());
+        Self::lay(&*self.steps, state, now, None);
         for item in &mut state.items {
             item.progress.spans = self.steps.spans(&item.request.target, now, night.end);
         }
@@ -1896,6 +1973,51 @@ impl PlanTask {
         false
     }
 
+    /// The current run of a mosaic that is not fixed. Its first stacked photo
+    /// fixes the grid (101 FR-011). While it has stacked nothing, it is broken
+    /// off where the frame no longer lies as the grid was laid, at most three
+    /// times without a photo (FR-012). True when a Stop has finished the plan.
+    async fn watch_grid(&self) -> bool {
+        let Some(report) = self.current_report() else {
+            return false;
+        };
+        let (index, of) = {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            let Some(current) = &state.current else {
+                return false;
+            };
+            let (item, stopping) = (current.item, current.broken_off || current.track_failed);
+            if report.stacked > 0 {
+                if state.fix_grid(item) {
+                    self.save(state);
+                }
+                return false;
+            }
+            let panel = state.items[item].request.panel.as_ref();
+            let Some(panel) = panel.filter(|panel| !stopping && panel.of.pending()) else {
+                return false;
+            };
+            if state.relaid.get(panel.index) >= Some(&RELAID_TIMES) {
+                return false;
+            }
+            (panel.index, panel.of.clone())
+        };
+        if !lies_otherwise(&*self.steps, &of) {
+            return false;
+        }
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let state = inner.as_mut().unwrap();
+            state.relaid.resize(state.relaid.len().max(index + 1), 0);
+            state.relaid[index] += 1;
+            state.current.as_mut().unwrap().broken_off = true;
+            self.save(state);
+        }
+        self.steps.stop_run().await;
+        self.finish_requested(false).await
+    }
+
     /// The breaker: two failed runs in a row pause the plan with Track off;
     /// its retries come every 15 minutes for up to 90 minutes. Returns true
     /// when the plan has finished.
@@ -2041,6 +2163,12 @@ impl PlanTask {
             }
             state.focus = None;
             state.track_wait = None;
+            // A mosaic that is not fixed is laid anew before each of its panels
+            // (101 FR-010).
+            let panel = state.items[start.item].request.panel.as_ref();
+            if let Some(index) = panel.map(|panel| panel.index) {
+                Plan::lay(&*self.steps, state, self.clock.now(), Some(index));
+            }
             let item = &state.items[start.item].request;
             let mosaic = item.panel.as_ref().map(|panel| panel.of.name.clone());
             (item.target.clone(), mosaic)
@@ -2071,7 +2199,9 @@ impl PlanTask {
                     state.going_on();
                     // A refused start was no turn of its target's.
                     state.turn += 1;
-                    state.items[start.item].progress.last_start = Some(state.turn);
+                    let progress = &mut state.items[start.item].progress;
+                    let before = (progress.last_start, progress.failed_at);
+                    progress.last_start = Some(state.turn);
                     state.current = Some(CurrentView {
                         item: start.item,
                         target,
@@ -2079,6 +2209,8 @@ impl PlanTask {
                         stacking_since: None,
                         started_at: now,
                         track_failed: false,
+                        broken_off: false,
+                        before,
                     });
                     self.save(state);
                 }
@@ -2155,6 +2287,9 @@ impl PlanTask {
                     .await;
                 return;
             }
+            if self.has_current() && self.watch_grid().await {
+                return;
+            }
             let finished = self.read_run(false);
             if self.finish_requested(false).await {
                 return;
@@ -2178,14 +2313,25 @@ impl PlanTask {
             if self.has_current() && self.run_timers(now).await {
                 return;
             }
-            if let Some(done) = finished {
+            // A run broken off with no stack is not judged (101 FR-017), and the
+            // next one starts at once, also while the plan is paused (FR-012).
+            let broken_off = finished.as_ref().is_some_and(|done| done.broken_off);
+            if let Some(done) = finished.filter(|done| done.saved_stack || !done.broken_off) {
                 if self.after_ending(done).await {
                     return;
                 }
             }
             if !self.has_current() {
                 let next = self.inner.lock().unwrap().as_ref().unwrap().next(now);
-                if self.paused() && !(retrying && matches!(next, rule::Next::Start(_))) {
+                let at_once = retrying || broken_off;
+                if self.paused() && !(at_once && matches!(next, rule::Next::Start(_))) {
+                    if broken_off {
+                        // Nothing takes the run's place: the pause has Track off.
+                        self.steps.track_off().await;
+                        if self.finish_requested(false).await {
+                            return;
+                        }
+                    }
                     if retrying {
                         // Nothing is left to try before the pause's next mark.
                         self.inner.lock().unwrap().as_mut().unwrap().going_on();
@@ -2366,10 +2512,14 @@ impl PlanTask {
             .as_ref()
             .and_then(|report| report.ended.as_ref())
             .map_or(now, |end| end.at);
+        let stacked = report.map_or(0, |report| report.stacked);
+        if stacked > 0 {
+            state.fix_grid(current.item);
+        }
         let item = &mut state.items[current.item];
         item.runs += 1;
         item.progress.stacked_s += since.map_or(0.0, |since| (through - since).max(0.0));
-        item.progress.stacked_subs += report.map_or(0, |report| report.stacked);
+        item.progress.stacked_subs += stacked;
         item.progress.failed_at = None;
         item.cut_runs.push(current.run);
         let name = item.request.name.clone();

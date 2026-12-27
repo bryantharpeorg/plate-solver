@@ -105,6 +105,13 @@ struct SavedGrid {
     given: Given,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     laid_for: Option<(f64, f64)>,
+    /// How often it was laid anew during a run, without a stacked photo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    relaid: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl SavedItem {
@@ -245,10 +252,12 @@ impl Record {
             mosaics: mosaics.iter().map(|mosaic| mosaic.request()).collect(),
             grids: mosaics
                 .iter()
-                .map(|mosaic| SavedGrid {
+                .enumerate()
+                .map(|(index, mosaic)| SavedGrid {
                     grid: mosaic.grid,
                     given: mosaic.given,
                     laid_for: mosaic.laid_for,
+                    relaid: state.relaid.get(index).copied().unwrap_or(0),
                 })
                 .collect(),
             rest_at_end: state.rest_at_end,
@@ -307,6 +316,7 @@ impl Record {
             sunrise: night.sunrise,
         });
         state.turn = self.turn;
+        state.relaid = self.grids.iter().map(|saved| saved.relaid).collect();
         state.alerts = self.alerts;
         state.ending = self.ended;
         state.paused_at = self.paused_at;
@@ -346,6 +356,12 @@ impl Record {
                 if !current.run.is_empty() {
                     item.cut_runs.push(current.run);
                 }
+            }
+        }
+        // A photo stacked before the restart fixes its mosaic's grid (101 FR-011).
+        for item in 0..state.items.len() {
+            if state.items[item].progress.stacked_subs > 0 {
+                state.fix_grid(item);
             }
         }
         Ok(state)
