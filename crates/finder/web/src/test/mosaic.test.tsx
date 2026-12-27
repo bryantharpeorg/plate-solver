@@ -1451,17 +1451,17 @@ describe("what time and nights do to a mosaic (101 US10)", () => {
     await tap("Less time for each");
     expect(gets(1)).toBe("50 min");
     await caption("79′ × 17′");
-    expect(asked.length).toBeGreaterThan(times);
+    await waitFor(() => expect(asked.length).toBeGreaterThan(times));
     times = asked.length;
     await tap("More time for each");
     expect(gets(1)).toBe("1 h");
     await caption("79′ × 15′");
-    expect(asked.length).toBeGreaterThan(times);
+    await waitFor(() => expect(asked.length).toBeGreaterThan(times));
     times = asked.length;
     await tap("More time for each");
     expect(gets(1)).toBe("1 h 15 min");
     await caption("76′ × 13′");
-    expect(asked.length).toBeGreaterThan(times);
+    await waitFor(() => expect(asked.length).toBeGreaterThan(times));
   });
 
   it("offers two nights of half the time where the picture is a quarter larger, and takes that back (US10-S3)", async () => {
@@ -1570,6 +1570,8 @@ describe("what time and nights do to a mosaic (101 US10)", () => {
       night("runEnded", (n) => {
         tonight(n);
         Object.assign(n.imaging["run"] as Body, { by: "plan", started_at: T - 3000 });
+        // Half a minute a photo: the panels' 120 make up their hour.
+        (n.imaging["settings"] as Body)["exposure_ms"] = 30_000;
         n.session["target"] = null;
         n.session["track"] = { wanted: false, state: "off" };
       }),
@@ -1597,11 +1599,8 @@ describe("what time and nights do to a mosaic (101 US10)", () => {
     expect(document.body.textContent).not.toMatch(/of 2 panels|panels? (is|are )?left/);
     expect(carryOn()).toBeNull();
     await press(screen.getByText("1 of 2 nights").closest("button")!);
-    await waitFor(() => expect(screen.getByRole("group", { name: "Panels" })).toBeTruthy());
-    expect([button(/^Panel 1 of 2,/), button(/^Panel 2 of 2,/)].map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Panel 1 of 2, 1 h of 2 h",
-      "Panel 2 of 2, 1 h of 2 h",
-    ]);
+    const map = () => within(screen.getByRole("group", { name: "Panels" })).getAllByText(/./);
+    await waitFor(() => expect(map().map((p) => p.textContent)).toEqual(["1 h of 2 h", "1 h of 2 h"]));
   });
 
   it("says each panel's time of both nights on the mosaic's own page (US10-S6)", async () => {

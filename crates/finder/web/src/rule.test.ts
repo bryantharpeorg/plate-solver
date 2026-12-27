@@ -664,7 +664,8 @@ function heldLists(seed: number) {
             ...(stacked_s > 0 && { nights_had: hundredth(had), left_s: s > 0 && done ? 0 : tonight - s }),
           }),
         );
-        if (tonight === 0) continue;
+        // One that has had all of its nights is finished, and not among those that are still to get their time.
+        if (had >= nights) continue;
         if (before > 0) seen.begun = true;
         if (s > 0) seen.tonight = true;
         if (nights - before < 1) seen.last = true;
