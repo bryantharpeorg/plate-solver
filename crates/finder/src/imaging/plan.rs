@@ -1344,20 +1344,6 @@ impl State {
             .collect()
     }
 
-    /// What a whole night of each item comes to, by which the order counts this
-    /// night's part. Of a mosaic of one night no part is counted: what was
-    /// broken off goes on before a panel that has had nothing yet.
-    fn whole(&self) -> Vec<f64> {
-        self.items
-            .iter()
-            .map(|item| {
-                item.counted()
-                    .filter(|of| of.nights > 1)
-                    .map_or(f64::INFINITY, |_| item.a_night())
-            })
-            .collect()
-    }
-
     /// The share and the progress of this night alone, item by item.
     fn tonight(&self) -> Vec<rule::Item> {
         self.items.iter().map(Item::tonight).collect()
@@ -1495,12 +1481,8 @@ impl State {
     fn next(&self, steps: &dyn PlanSteps, now: f64) -> (rule::Next, bool) {
         let night_end = self.night.unwrap().end;
         let items = self.tonight();
-        let (panels, whole, exposure) = (self.panels(), self.whole(), exposure_s(steps));
-        let order = rule::Order {
-            panels: &panels,
-            whole: &whole,
-        };
-        let next = rule::next_in(&items, order, now, night_end, exposure);
+        let (order, exposure) = (self.panels(), exposure_s(steps));
+        let next = rule::next_among(&items, &order, now, night_end, exposure);
         if matches!(next, rule::Next::Start(_))
             || self.state == "paused"
             || !self.items.iter().any(|item| item.held)
@@ -1508,7 +1490,7 @@ impl State {
         {
             return (next, false);
         }
-        let held: Vec<_> = self
+        let panels: Vec<_> = self
             .items
             .iter()
             .map(|item| rule::Item {
@@ -1521,7 +1503,7 @@ impl State {
             })
             .collect();
         let from = self.measure_after.map_or(now, |at| at.max(now));
-        let look = match rule::next_in(&held, order, from, night_end, exposure) {
+        let look = match rule::next_among(&panels, &order, from, night_end, exposure) {
             start @ rule::Next::Start(_) if from <= now => return (start, true),
             rule::Next::Start(_) => rule::Next::Wait(from),
             other => other,
@@ -1863,13 +1845,9 @@ impl Plan {
         };
         let night = state.night.or_else(|| steps.night(now).ok());
         let exposure = exposure_s(steps);
-        let (panels, whole) = (state.panels(), state.whole());
-        let order = rule::Order {
-            panels: &panels,
-            whole: &whole,
-        };
+        let panels = state.panels();
         let runs = night.map_or_else(Vec::new, |night| {
-            Self::forecast(steps, &state.items, order, now, night.end, exposure)
+            Self::forecast(steps, &state.items, &panels, now, night.end, exposure)
         });
         for (index, of) in pending {
             let hours = night.and_then(|night| {
@@ -1890,7 +1868,7 @@ impl Plan {
     fn forecast(
         steps: &dyn PlanSteps,
         items: &[Item],
-        order: rule::Order,
+        panels: &[Option<rule::Panel>],
         now: f64,
         night_end: f64,
         exposure: f64,
@@ -1914,7 +1892,7 @@ impl Plan {
                 }
             })
             .collect();
-        rule::expected_after(&items, order, now, night_end, exposure, None).runs
+        rule::expected_among(&items, panels, now, night_end, exposure).runs
     }
 
     /// When the kept panels of the mosaic `index` that are not done will be
@@ -2380,11 +2358,10 @@ impl Plan {
             .zip(&progress)
             .map(|(item, tonight)| item.stacked_s - tonight.stacked_s)
             .collect();
-        let whole = state.whole();
         let expected = match night {
             Some(night) => Self::expected(
                 &mut progress,
-                (&mut state.panels_by(nights.iter().copied()), &whole),
+                &mut state.panels_by(nights.iter().copied()),
                 forecast,
                 report.as_ref(),
                 (now, state.asked_to),
@@ -2445,7 +2422,7 @@ impl Plan {
     /// `asked_to`.
     fn expected(
         items: &mut [rule::Item],
-        (panels, whole): (&mut [Option<rule::Panel>], &[f64]),
+        panels: &mut [Option<rule::Panel>],
         current: Option<&CurrentView>,
         report: Option<&RunReport>,
         (now, asked_to): (f64, f64),
@@ -2464,10 +2441,9 @@ impl Plan {
                 .unwrap_or((current.started_at + rule::ALLOWANCE_S).max(now));
             // It may have to make room, at the latest now. What is kept goes by
             // the run's start, as the tick takes it.
-            let order = rule::Order { panels, whole };
-            let room = rule::makes_room_in(
+            let room = rule::makes_room(
                 items,
-                order,
+                panels,
                 current.item,
                 asked_to,
                 stacking_from.max(now),
@@ -2543,8 +2519,7 @@ impl Plan {
                 .filter(|panel| !panel.hours && !broken_off)
                 .map(|panel| panel.mosaic);
         }
-        let order = rule::Order { panels, whole };
-        let mut expected = rule::expected_after(items, order, from, night_end, exposure, then);
+        let mut expected = rule::expected_after(items, panels, from, night_end, exposure, then);
         if let Some(first) = first {
             expected.runs.insert(0, first);
         }
@@ -2918,7 +2893,7 @@ impl PlanTask {
             state.asked_to = asked_to.max(until);
             let shown = std::mem::take(&mut state.shown);
             let night_end = state.night.unwrap().end;
-            let (panels, whole) = (state.panels(), state.whole());
+            let panels = state.panels();
             let mut items = state.tonight();
             let Some(current) = &mut state.current else {
                 return false;
@@ -2945,11 +2920,8 @@ impl PlanTask {
                     return false;
                 }
                 add_run(&mut items[current.item], &report, now);
-                let order = rule::Order {
-                    panels: &panels,
-                    whole: &whole,
-                };
-                let taken = rule::takes_over(&items, order, current.item, now, night_end, exposure);
+                let taken =
+                    rule::takes_over(&items, &panels, current.item, now, night_end, exposure);
                 // Nor for a panel of its own mosaic, typed steps and all.
                 let own = state.items[current.item].request.panel.as_ref();
                 let own = own.map(|panel| panel.index);

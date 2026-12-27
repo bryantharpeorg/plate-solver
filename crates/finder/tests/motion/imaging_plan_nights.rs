@@ -687,10 +687,53 @@ async fn a_typed_step_counts_its_nights_and_is_not_kept() {
     has_nothing(&view, 1);
 }
 
-// FR-020, by numbers worked out by hand: of a mosaic's panels the one with the
-// fewest nights so far goes first, also as the expected night goes on.
+// The owner's ruling on FR-020 (2026-12-27): carried on in the same night, a
+// begun panel is finished first, in a mosaic of several nights too. On a later
+// night the parts of the nights before count, and that night's still do not.
+#[tokio::test(start_paused = true)]
+async fn a_begun_panel_is_finished_first_in_the_same_night() {
+    let rig = Rig::new();
+    let names = two_nights(&rig);
+    rig.script.push(stacks());
+    rig.start().await;
+    // Panel 1 has 600 s of its 1800, panel 2 nothing.
+    rig.stop_at(840.0).await;
+    rig.until(960.0).await;
+    rig.script.push(stacks());
+    rig.carry_on().await;
+    // And 900 s, half a night, when it is stopped again.
+    rig.stop_at(1500.0).await;
+    rig.started(960.0, &[(960.0, &names[0], 1200.0)]);
+    is(&rig.view(), 0, 900.0, 0.5, 900.0, false);
+
+    // The next night panel 2, which has had none, goes first. With 1200 s it
+    // has more than panel 1, and still goes on before it in that night.
+    rig.until(DAY).await;
+    rig.script.push(stacks());
+    rig.carry_on().await;
+    rig.stop_at(DAY + 1_440.0).await;
+    rig.started(DAY, &[(DAY, &names[1], 1800.0)]);
+    rig.until(DAY + 1_560.0).await;
+    rig.script.push(ends(600.0));
+    rig.script.push(ends(1800.0));
+    rig.carry_on().await;
+    rig.until(DAY + 4_600.0).await;
+    let order = [
+        (DAY + 1_560.0, names[1].as_str(), 600.0),
+        (DAY + 2_400.0, &names[0], 1800.0),
+    ];
+    rig.started(DAY + 1_560.0, &order);
+    let view = rig.view();
+    done(&view);
+    is(&view, 0, 2700.0, 1.5, 0.0, false);
+    is(&view, 1, 1800.0, 1.0, 0.0, false);
+}
+
+// The owner's ruling on FR-020, by numbers worked out by hand: of a mosaic's
+// panels the one with the fewest nights before this one goes first, equal ones
+// by number, also as the expected night goes on.
 #[test]
-fn the_order_goes_by_the_nights_had_so_far() {
+fn the_order_goes_by_the_nights_had_before_this_one() {
     let item = |stacked_s: f64, spans: &[(f64, f64)]| Item {
         share: Share::Time(1000.0),
         keep_subs: true,
@@ -718,17 +761,16 @@ fn the_order_goes_by_the_nights_had_so_far() {
     let items = [item(0.0, &night), item(0.0, &night), item(0.0, &night)];
     assert_eq!(first(&items, &[panel(1.0), panel(0.0), panel(0.0)]), 1);
     assert_eq!(first(&items, &[panel(1.0), panel(1.0), panel(1.0)]), 0);
-    // 0.3 nights before this one and 0.2 of it are fewer than 0.6 of this one,
-    // and 0.5 and 0.2 are more.
-    let items = [item(200.0, &night), item(600.0, &night)];
-    assert_eq!(first(&items, &[panel(0.3), panel(0.0)]), 0);
-    assert_eq!(first(&items, &[panel(0.5), panel(0.0)]), 1);
-    // This night's part alone puts panel 2 first.
+    // What this night brought does not count: the begun panel 1 goes on, and
+    // panel 2, with fewer nights before this one, keeps its place with 0.6 of
+    // this night.
     let items = [item(600.0, &night), item(200.0, &night)];
-    assert_eq!(first(&items, &[panel(0.0), panel(0.0)]), 1);
+    assert_eq!(first(&items, &[panel(0.0), panel(0.0)]), 0);
+    let items = [item(0.0, &night), item(600.0, &night)];
+    assert_eq!(first(&items, &[panel(0.3), panel(0.0)]), 1);
 
-    // Panel 1's time ends at 700 s. It is up again later, and by then panel 2,
-    // which has had less, goes before it.
+    // Panel 1's time ends at 700 s. It is up again later, and goes on before
+    // panel 2, which has had nothing.
     let items = [
         item(0.0, &[(0.0, 700.0), (5000.0, 20_000.0)]),
         item(0.0, &[(0.0, 500.0), (5000.0, 20_000.0)]),
@@ -739,5 +781,5 @@ fn the_order_goes_by_the_nights_had_so_far() {
             .iter()
             .map(|run| (run.item, run.start))
             .collect();
-    assert_eq!(order, [(0, 0.0), (1, 5000.0), (0, 6240.0)]);
+    assert_eq!(order, [(0, 0.0), (0, 5000.0), (1, 5780.0)]);
 }
