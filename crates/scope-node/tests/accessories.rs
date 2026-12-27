@@ -25,7 +25,10 @@ use std::{
     fs,
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc, Mutex,
+    },
     time::Duration,
 };
 use tokio::{
@@ -349,6 +352,36 @@ async fn s6_a_silent_box_says_so_and_comes_back_by_itself() {
     assert_eq!((dew.starts(), dew.running()), (2, 1));
 }
 
+#[test]
+fn s6_the_earlier_start_is_let_go_before_the_next() {
+    /// One start that never answers, counted while it is held.
+    struct Start(Arc<AtomicUsize>);
+    impl Accessory for Start {
+        fn state(&self) -> State {
+            State::NotAnswering("nothing".into())
+        }
+    }
+    impl Drop for Start {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    let held = Arc::new(AtomicUsize::new(0));
+    let line = Model {
+        prefix: "usb-port",
+        kind: "port",
+        name: "Port",
+        run: Box::new(move |_| {
+            assert_eq!(held.fetch_add(1, Ordering::SeqCst), 0, "one start a port");
+            Arc::new(Start(held.clone()))
+        }),
+    };
+    let accessories = Accessories::new(|| vec![("usb-port".to_owned(), 1)], vec![line]);
+    for _ in 0..3 {
+        accessories.use_accessory("usb-port").unwrap();
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn s7_pulled_out_it_is_gone() {
     let (link, dew) = node_with_the_box_in_use().await;
@@ -384,6 +417,46 @@ async fn s7_a_box_let_go_in_the_middle_of_a_setting_ends_it() {
     assert!(started.elapsed() < Duration::from_secs(2));
     sleep(Duration::from_secs(10)).await;
     assert!(dew.reading().automatic, "the setting was never made");
+}
+
+#[test]
+fn s7_what_takes_its_time_to_end_holds_up_no_other_call() {
+    /// It says when its end begins, and ends once it is told to.
+    struct Slow(mpsc::Sender<()>, Arc<Mutex<mpsc::Receiver<()>>>);
+    impl Accessory for Slow {
+        fn state(&self) -> State {
+            State::Ready
+        }
+    }
+    impl Drop for Slow {
+        fn drop(&mut self) {
+            self.0.send(()).unwrap();
+            let told = self.1.lock().unwrap();
+            told.recv_timeout(Duration::from_secs(10))
+                .expect("the other call waited for the end");
+        }
+    }
+    let (ending, begun) = mpsc::channel();
+    let (tell, told) = mpsc::channel();
+    let told = Arc::new(Mutex::new(told));
+    let line = Model {
+        prefix: "usb-slow",
+        kind: "slow",
+        name: "Slow",
+        run: Box::new(move |_| Arc::new(Slow(ending.clone(), told.clone()))),
+    };
+    let names = Arc::new(Mutex::new(vec![("usb-slow".to_owned(), 1)]));
+    let plugged_in = names.clone();
+    let accessories = Accessories::new(move || names.lock().unwrap().clone(), vec![line]);
+    accessories.use_accessory("usb-slow").unwrap();
+    plugged_in.lock().unwrap().clear();
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| accessories.list());
+        begun.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(accessories.list(), []);
+        tell.send(()).unwrap();
+        assert_eq!(first.join().unwrap(), []);
+    });
 }
 
 #[tokio::test(start_paused = true)]
