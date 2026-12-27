@@ -111,6 +111,9 @@ struct SavedGrid {
     /// How often it was laid anew during a run, without a stacked photo.
     #[serde(default, skip_serializing_if = "is_zero")]
     relaid: u32,
+    /// How many of its runs in a row have failed (101 FR-015).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    failed_in_row: u32,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -276,6 +279,7 @@ impl Record {
                     given: mosaic.given,
                     laid_for: mosaic.laid_for,
                     relaid: state.relaid.get(index).copied().unwrap_or(0),
+                    failed_in_row: state.failed_in_row.get(index).copied().unwrap_or(0),
                 })
                 .collect(),
             rest_at_end: state.rest_at_end,
@@ -338,6 +342,7 @@ impl Record {
         });
         state.turn = self.turn;
         state.relaid = self.grids.iter().map(|saved| saved.relaid).collect();
+        state.failed_in_row = self.grids.iter().map(|saved| saved.failed_in_row).collect();
         state.alerts = self.alerts;
         state.ending = self.ended;
         state.paused_at = self.paused_at;
