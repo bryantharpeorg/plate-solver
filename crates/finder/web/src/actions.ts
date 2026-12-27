@@ -1068,7 +1068,7 @@ try {
 }
 
 /** Changed somewhere else since this phone last had a hand in it, the console's list is the one that counts. */
-const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
+export const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === base;
 
 /** Tonight's list. */
 export function listed(n: Night): Wanted[] {

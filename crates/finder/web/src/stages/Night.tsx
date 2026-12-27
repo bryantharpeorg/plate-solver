@@ -20,6 +20,7 @@ import {
 import { getNight, type Night } from "../console";
 import { asFramed } from "../framing";
 import { CARRY_ON, focused, unbegun } from "../guide";
+import { lying } from "../laid";
 import type { Slots } from "../look/Frame";
 import { flat } from "../look/edge";
 import { Icon } from "../look/icons";
@@ -40,6 +41,7 @@ import {
   between,
   comesTo,
   expected,
+  hoursOf,
   loss,
   needOf,
   nightView,
@@ -55,7 +57,7 @@ import {
   type Want,
   type Wanted,
 } from "../several";
-import { tonight } from "../sky/tonight";
+import { timesUp, tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { capital, count, every, minutes, span } from "../words";
 import { chooseSlots, highest, meet, sightOf, terms } from "./Choose";
@@ -71,9 +73,17 @@ export function windows(list: Wanted[], n: Night, at: NonNullable<ReturnType<typ
     const sight = sightOf(targetOf(w), n.now);
     // Not known here, it is taken to be up: the console knows better, and says so.
     if (sight == null) return { ...w, from, until: end };
-    const it = tonight([sight], { ...at, minAlt: at.minAlt + MARGIN })[0];
+    const looked = { ...at, minAlt: at.minAlt + MARGIN };
+    const it = tonight([sight], looked)[0];
     if (it == null) return { ...w, from: end, until: end };
-    return { ...w, from: Math.max(from, it.from ?? from), until: Math.min(end, it.until ?? end) };
+    // A mosaic the console plans around goes by every stretch it is up in, and may have a window of its own.
+    const whole =
+      w.grid == null || w.grid.step ? [{ from: it.from ?? from, to: it.until ?? end }] : timesUp(sight, looked);
+    const ups = whole
+      .map((u): [number, number] => [Math.max(from, u.from), Math.min(end, u.to)])
+      .filter(([a, b]) => a < b);
+    const [first, last] = hoursOf(w.grid, ups, n.imaging?.relation?.turn_deg != null) ?? [end, end];
+    return { ...w, from: first, until: last };
   });
 }
 
@@ -103,6 +113,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const sight = sightOf(targetOf(picked), n.now);
   // The console doesn't know what a panel has from a list before this one. This phone may.
   const { grid, had, goesOn } = wants.find((w) => w.id === picked.id) ?? picked;
+  const lies = grid != null ? lying(n.laid, grid, n.plan) : undefined;
   const hours = stretch(at.night, n.now);
   const pieces = shown
     .filter((t) => t.start != null)
@@ -143,9 +154,10 @@ export function nightSlots(n: Night, ui: Ui): Slots {
     // What comes before that is a plain deed.
     onMain: view.main?.deed === "go.choose" ? start : undefined,
     picture: (box) =>
-      sight == null ? null : grid != null ? (
+      sight == null ? null : grid != null && lies != null ? (
         <Panels
           grid={grid}
+          lies={lies}
           sight={sight}
           box={box}
           floor={highest(edge, box)}

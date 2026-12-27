@@ -539,7 +539,7 @@ describe("cleaning up a photograph", () => {
       await tap("Show the picture");
       at.answer["/api/imaging/plan"] = () => plan(1);
       await next(on(1, 3, on(0, 100)));
-      await waitFor(() => expect(screen.getByRole("img", { name: "M42, panel 1 of 2, just finished" })).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole("img", { name: "M42, panel 2 of 3, just finished" })).toBeTruthy());
       await later(150);
       expect(window_()).toEqual(look);
       await tap("Look closer");

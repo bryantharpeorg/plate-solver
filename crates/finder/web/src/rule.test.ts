@@ -2,7 +2,7 @@
 // so after every panel: what the page says of a list has to be what the telescope then does with it.
 import { describe, expect, it } from "vitest";
 import { GOING_S, LEAST_S, numbers, partOf, type Grid } from "./mosaic";
-import { asking, share, type Turn, type Want } from "./several";
+import { asking, hoursOf, share, type Turn, type Want } from "./several";
 
 const [MIN, H] = [60, 3600];
 const T = 1_797_990_000;
@@ -224,5 +224,343 @@ describe("a night worked out by the page", () => {
     const turns = share([begun], at);
     expect(turns).toMatchObject([{ fit: 1, start: at, seconds: 3 * MIN }]);
     expect(said(turns)).toEqual(truly(turns, [begun], at));
+  });
+});
+
+// 101: a mosaic with no typed step the console plans its night around (rule.rs: FR-015 and FR-016).
+
+type Span = [from: number, to: number];
+
+/** One item of such a list, and what the console knows of it where it is a panel of such a mosaic. */
+interface Photo {
+  of: number;
+  share: number;
+  got: number;
+  spans: Span[];
+  panel?: { mosaic: number; fixed: boolean; nights: number };
+}
+
+const rest = (i: Photo) => i.share - i.got;
+const over = (i: Photo) => rest(i) < Math.min(LEAST_S, i.share / 2);
+const stretch = (i: Photo, at: number, set: number) =>
+  !over(i) && Math.min(set, DAWN) - at - GOING_S >= Math.min(LEAST_S, rest(i));
+
+/** What is kept for the mosaics from `at` on: the last part of the times of each that sinks first. */
+function kept(items: Photo[], at: number) {
+  const mosaics = new Map<number, { need: number; least: number; times: Span[] }>();
+  for (const i of items) {
+    if (i.panel == null || over(i)) continue;
+    const m = mosaics.get(i.panel.mosaic) ?? { need: 0, least: Infinity, times: [] };
+    mosaics.set(i.panel.mosaic, m);
+    m.need += GOING_S + 60 + rest(i);
+    m.least = Math.min(m.least, GOING_S + Math.min(LEAST_S, rest(i)));
+    for (const [rise, set] of i.spans) {
+      const [from, to] = [Math.max(rise, at), Math.min(set, DAWN)];
+      if (stretch(i, from, to)) m.times.push([from, to]);
+    }
+  }
+  const joined = (times: Span[]) =>
+    [...times]
+      .sort((a, b) => a[0] - b[0])
+      .reduce<Span[]>((all, [from, to]) => {
+        const last = all.at(-1);
+        if (last != null && from <= last[1]) last[1] = Math.max(last[1], to);
+        else all.push([from, to]);
+        return all;
+      }, []);
+  const end = (times: Span[]) => times.at(-1)?.[1] ?? DAWN + 1;
+  const found: [mosaic: number, from: number, to: number][] = [];
+  const all = [...mosaics].sort(([a], [b]) => a - b).map(([at, m]) => ({ ...m, at, times: joined(m.times) }));
+  for (const { at: mosaic, need: all_, least, times } of all.sort((a, b) => end(a.times) - end(b.times))) {
+    let need = all_;
+    const free = found.reduce<Span[]>(
+      (free, [, a, b]) =>
+        free
+          .flatMap(([from, to]): Span[] => [
+            [from, Math.min(to, a)],
+            [Math.max(from, b), to],
+          ])
+          .filter(([from, to]) => from < to),
+      times,
+    );
+    for (const [from, to] of free.reverse()) {
+      if (need < 1) break;
+      const start = Math.max(from, to - Math.max(need, least));
+      need -= to - start;
+      found.push([mosaic, start, to]);
+    }
+  }
+  return found;
+}
+
+/** What the order has at `at`: an item to start, a time to wait for, or nothing. */
+function ordered(items: Photo[], at: number, underWay?: number): { start: number } | { wait: number } | undefined {
+  const held = kept(items, at);
+  const until = (i: number, t: number) =>
+    items[i]!.panel != null
+      ? Infinity
+      : Math.min(...held.filter(([, , to]) => t < to).map(([, from]) => Math.max(from, t)));
+  const up = items.flatMap((item, i): [i: number, set: number][] => {
+    const sets = item.spans.filter(([rise, set]) => rise <= at && at < set).map(([, set]) => set);
+    const able = i === underWay ? sets : sets.filter((set) => stretch(item, at, Math.min(set, until(i, at))));
+    return able.length > 0 ? [[i, Math.min(DAWN, ...able)]] : [];
+  });
+  const key = ([i, set]: [number, number]) => {
+    const mosaic = items[i]!.panel?.mosaic;
+    const mine = up.filter(([j]) => mosaic != null && items[j]!.panel?.mosaic === mosaic);
+    const nights = Math.round((items[i]!.panel?.nights ?? 0) * 100);
+    return [mine.length > 0 ? Math.min(...mine.map(([, s]) => s)) : set, mine[0]?.[0] ?? i, nights, i];
+  };
+  const first = (a: number[], b: number[]) => a.map((v, i) => v - b[i]!).find((d) => d !== 0) ?? 0;
+  const best = [...up].sort((a, b) => first(key(a), key(b)))[0];
+  if (best != null) return { start: best[0] };
+  const ends = held.map(([, , to]) => to);
+  const whens = items.flatMap((item, i) =>
+    item.spans.flatMap(([rise, set]) =>
+      [rise, ...ends.filter((end) => rise < end)].filter((t) => t > at && stretch(item, t, Math.min(set, until(i, t)))),
+    ),
+  );
+  return whens.length > 0 ? { wait: Math.min(...whens) } : undefined;
+}
+
+/** When the run of `i` that starts at `at` has to make room: for another mosaic's hours, or for what is kept. */
+function room(items: Photo[], i: number, at: number): number {
+  const mosaic = items[i]!.panel?.mosaic;
+  const takes = (t: number) => {
+    const then = items.map((o, j) => (j === i ? { ...o, got: o.got + Math.max(0, t - at - GOING_S) } : o));
+    if (over(then[i]!)) return false;
+    const next = ordered(then, t, i);
+    if (next == null || !("start" in next) || next.start === i) return false;
+    return mosaic == null || then[next.start]!.panel?.mosaic !== mosaic;
+  };
+  const hours = items
+    .filter((o) => o.panel?.fixed && o.panel.mosaic !== mosaic)
+    .flatMap((o) => o.spans.filter(([rise, set]) => stretch(o, rise, set)).map(([rise]) => rise))
+    .filter((rise) => rise > at && rise < DAWN)
+    .sort((a, b) => a - b)
+    .find(takes);
+  const mine = items[i]!.panel == null ? kept(items, at).map(([, from]) => from) : [];
+  return Math.min(hours ?? Infinity, ...mine);
+}
+
+/** The night the console expects of such a list, and what each of its items has at the end of it. */
+function forecast(list: Photo[], now: number) {
+  const items = list.map((i) => ({ ...i }));
+  const runs: { of: number; start: number; end: number; broken: boolean }[] = [];
+  let then: number | undefined;
+  for (let t = now; runs.length < 1000;) {
+    // After a panel of a mosaic that is not fixed its next one goes next.
+    const only = then;
+    then = undefined;
+    const own =
+      only != null
+        ? ordered(
+            items.map((o) => (o.panel?.mosaic === only ? o : { ...o, spans: [] })),
+            t,
+          )
+        : undefined;
+    const next = own != null && "start" in own ? own : ordered(items, t);
+    if (next == null) break;
+    if ("wait" in next) {
+      t = next.wait;
+      continue;
+    }
+    const item = items[next.start]!;
+    const cut = room(items, next.start, t);
+    const sets = item.spans.filter(([rise, set]) => rise <= t && t < set && stretch(item, t, set));
+    const set = Math.min(cut, ...sets.map(([, set]) => set));
+    const end = Math.min(t + GOING_S + rest(item), set, DAWN);
+    item.got += Math.max(0, end - t - GOING_S);
+    runs.push({ of: item.of, start: t, end, broken: cut === end });
+    if (cut !== end) then = item.panel != null && !item.panel.fixed ? item.panel.mosaic : undefined;
+    t = end;
+  }
+  return { runs, items };
+}
+
+/** The longest of the times a target is high enough, which is the one a mosaic still to be laid is laid for. */
+const longestOf = (ups: Span[]) => [...ups].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]!;
+
+/** What the telescope does with such a list, for each of its targets in the page's order. */
+function planned(turns: Turn[], wants: Want[], ups: Record<string, Span[]>, now: number) {
+  const asked = asking(turns, true);
+  let mosaics = 0;
+  const list = turns.flatMap((turn, of): Photo[] => {
+    const { grid, goesOn } = wants.find((w) => w.id === turn.id)!;
+    const { duration_s: all = Infinity, mosaic } = asked[of] as { duration_s?: number; mosaic?: Partial<Grid> };
+    if (mosaic == null) return [{ of, share: all, got: 0, spans: ups[turn.id]! }];
+    const { columns, rows, half, stars_only, leave_out } = mosaic as { columns: number; rows: number } & Record<
+      "half" | "stars_only" | "leave_out",
+      number[] | undefined
+    >;
+    const laid = grid!.laid;
+    const window = laid?.window ?? [0, DAWN];
+    const up = laid != null && !laid.fixed ? longestOf(ups[turn.id]!) : ups[turn.id]![0]!;
+    const spans: Span[] = [[Math.max(up[0], window[0]), Math.min(up[1], window[1])]];
+    const at = mosaics;
+    mosaics += 1;
+    const order = numbers({ columns, rows });
+    // With a typed step the west sets first.
+    if (grid!.step) order.sort((a, b) => ((b - 1) % columns) - ((a - 1) % columns) || b - a);
+    const panel = (i: number): Photo => {
+      const given = half?.includes(i) ? all / 2 : stars_only?.includes(i) ? Math.max(LEAST_S, all / 4) : all;
+      // What another night left the console keeps: of a grid in every list, of a step in one it goes on with.
+      const whole = goesOn || !grid!.step ? partOf(turn.grid!.less[i], turn.each!) : given;
+      return {
+        of,
+        share: whole,
+        got: goesOn || !grid!.step ? (turn.had?.[i] ?? 0) : 0,
+        spans,
+        ...(laid != null && { panel: { mosaic: at, fixed: laid.fixed, nights: grid!.before?.[i] ?? 0 } }),
+      };
+    };
+    // A finished panel is on the console's list only where a step is typed and the list is made anew, and left out
+    // of that one by the request. On a grid it has count of it, and never starts it again.
+    const gone = (i: number) => (goesOn || !grid!.step) && turn.grid!.less[i] === "done";
+    return order.filter((i) => !leave_out?.includes(i) && !gone(i)).map(panel);
+  });
+  const { runs, items } = forecast(list, now);
+  return turns.map(({ id, grid }, of) => {
+    const mine = runs.filter((r) => r.of === of);
+    return {
+      id,
+      start: mine[0]?.start ?? null,
+      end: mine.at(-1)?.end ?? null,
+      broken: mine.some((r) => r.broken),
+      ...(grid != null && { fit: items.filter((i) => i.of === of && over(i)).length }),
+    };
+  });
+}
+
+/** What the page says of the same. */
+const told = (turns: Turn[]) =>
+  turns.map(({ id, start, end, broken = false, grid, fit }) => ({
+    id,
+    start,
+    end,
+    broken,
+    ...(grid != null && { fit }),
+  }));
+const inMinutes = (all: ReturnType<typeof told>) =>
+  all.map((t) => ({
+    ...t,
+    start: t.start && Math.round((t.start - T) / MIN),
+    end: t.end && Math.round((t.end - T) / MIN),
+  }));
+
+/** A want whose times are the ones the page takes from those its object is up. */
+function wanted(want: Omit<Want, "from" | "until">, ups: Span[]): Want {
+  const [from, until] = hoursOf(want.grid, ups) ?? [DAWN, DAWN];
+  return { ...want, from, until };
+}
+
+/** Lists with mosaics of every kind beside other targets, and the same ones every time. */
+function laidLists(seed: number, goesOn: boolean) {
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = <X>(of: X[]) => of[Math.floor(chance() * of.length)]!;
+  return (k: number) => {
+    let places = 20;
+    const now = T + (chance() < 0.5 ? 0 : Math.round(chance() * 6 * H));
+    const ups: Record<string, Span[]> = {};
+    const wants = Array.from({ length: 2 + Math.floor(chance() * 3) }, (_, i): Want => {
+      const id = `${k}-${i}`;
+      const from = T + (chance() < 0.5 ? 0 : Math.round(chance() * 8 * H));
+      const until = chance() < 0.4 ? DAWN : Math.min(DAWN, from + Math.round((0.2 + chance() * 9) * H));
+      const [columns, rows] = [1 + Math.floor(chance() * 3), 1 + Math.floor(chance() * 3)];
+      const kind = pick(["single", "pending", "pending", "fixed", "fixed", "typed"] as const);
+      ups[id] = [[from, until]];
+      if (kind === "single" || columns * rows < 2 || columns * rows > places - 3) {
+        const own = goesOn || chance() < 0.25 ? pick([null, 30 * MIN, H, 2.5 * H, 6 * H]) : undefined;
+        return wanted({ id, ...(own !== undefined && { own }), ...(goesOn && { goesOn }) }, ups[id]);
+      }
+      places -= columns * rows;
+      const less: Grid["less"] = {};
+      for (const n of numbers({ columns, rows }).slice(1))
+        if (chance() < 0.1) less[n] = pick(["half", "stars", "out", "done"] as const);
+      const grid: Grid = { around: id, columns, rows, less, step: kind === "typed" ? 19 : 0 };
+      if (kind !== "typed") grid.laid = { angle: 40, step: [20, 20], fixed: kind === "fixed" };
+      if (kind === "fixed") {
+        const opens = now + Math.round((chance() - 0.5) * 6 * H);
+        grid.laid!.window = [opens, opens + Math.round((0.5 + chance() * 7) * H)];
+        grid.before = Object.fromEntries(numbers(grid).map((n) => [n, pick([0, 0, 0.5, 1, 1.25])]));
+      }
+      // Up twice: in the evening and again towards morning.
+      if (kind === "pending" && until - from > 3 * H && chance() < 0.5) {
+        const sets = from + Math.round((until - from) * (0.1 + 0.6 * chance()));
+        ups[id] = [
+          [from, sets],
+          [sets + Math.round((0.2 + chance()) * H), until],
+        ];
+      }
+      const own = goesOn || chance() < 0.4 ? pick([10, 15, 20, 25, 30, 40, 60, 90]) * MIN : undefined;
+      const had: Record<number, number> = {};
+      // Nothing of a mosaic that is not fixed yet has been photographed.
+      if (own != null && kind !== "pending")
+        for (const n of numbers(grid)) {
+          const all = partOf(less[n], own);
+          const some = Math.round(chance() * (all - Math.min(LEAST_S, all / 2)));
+          if (some > MIN && chance() < 0.3) had[n] = some;
+        }
+      const more = {
+        ...(own != null && { own }),
+        ...(Object.keys(had).length > 0 && { had }),
+        ...(goesOn && { goesOn }),
+      };
+      return wanted({ id, grid, ...more }, ups[id]);
+    });
+    return { now, wants, ups };
+  };
+}
+
+describe("a night with mosaics that the console plans around", () => {
+  it.each([
+    ["made anew", 11, false],
+    ["gone on with from another night", 11, true],
+    // Among these, two mosaics end together: the console keeps the time of the first on its list first.
+    ["gone on with, two of its mosaics ending together", 15_838, true],
+  ])("is what the console then does with a list that is %s", (_, seed, goesOn) => {
+    const list = laidLists(seed, goesOn);
+    const seen = { broken: 0, twice: 0, fixed: 0 };
+    for (let k = 0; k < 400; k += 1) {
+      const { now, wants, ups } = list(k);
+      const turns = share(wants, now);
+      const said_ = inMinutes(told(turns));
+      expect(said_, JSON.stringify({ now, wants, ups })).toEqual(inMinutes(planned(turns, wants, ups, now)));
+      if (said_.some((t) => t.broken)) seen.broken += 1;
+      if (Object.values(ups).some((u) => u.length > 1)) seen.twice += 1;
+      if (wants.some((w) => w.grid?.laid?.fixed)) seen.fixed += 1;
+    }
+    // The lists are no use unless these things happen in them.
+    expect(Math.min(seen.broken, seen.twice, seen.fixed)).toBeGreaterThan(20);
+  });
+
+  const laid = (id: string, columns: number, rows: number): Grid => ({
+    around: id,
+    columns,
+    rows,
+    less: {},
+    step: 0,
+    laid: { angle: 40, step: [20, 20], fixed: false },
+  });
+
+  it("keeps the last of a mosaic's time for it, and a single target goes on afterwards", () => {
+    const wants = [
+      wanted({ id: "M51", own: null }, [[T, DAWN]]),
+      wanted({ id: "M42 mosaic", grid: laid("M42", 2, 1), own: 30 * MIN }, [[T + 2 * H, T + 4 * H]]),
+    ];
+    const [m51, m42] = [share(wants, T).find((t) => t.id === "M51")!, share(wants, T)[1]!];
+    // Two panels of half an hour, and five minutes more for each, at the end of M42's time.
+    expect(m42).toMatchObject({ id: "M42 mosaic", start: T + 4 * H - 2 * (30 * MIN + 5 * MIN), fit: 2 });
+    expect(m51).toMatchObject({ start: T, end: DAWN, broken: true });
+  });
+
+  it("lays one whose object is up twice for the longest of its times", () => {
+    const grid = laid("M81", 2, 1);
+    const ups: Span[] = [
+      [T, T + 2 * H],
+      [T + 5 * H, DAWN],
+    ];
+    const [turn] = share([wanted({ id: "M81 mosaic", grid, own: H }, ups)], T);
+    expect(turn).toMatchObject({ start: T + 5 * H, fit: 2 });
   });
 });

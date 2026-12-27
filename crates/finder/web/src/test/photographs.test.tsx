@@ -251,10 +251,10 @@ describe("a mosaic's panels", () => {
     await press(await screen.findByRole("button", { name: /^M42 mosaic/ }));
     await waitFor(() => expect(panels().getAllByRole("button")).toHaveLength(2));
     expect(caption()).toMatch(/Tap a panel to look closer\.$/);
-    await press(panels().getByRole("button", { name: /^Panel 1 of 3, / }));
+    await press(panels().getByRole("button", { name: /^Panel 3 of 3, / }));
     await waitFor(() => expect(picture()).toBe("blob:60"));
-    expect(words()).toBe("M42, panel 1 of 3, from earlier tonight. 60 photos, 15 min of light.");
-    expect(link("Save picture")!.getAttribute("download")).toBe("M42-panel-1-of-3.jpg");
+    expect(words()).toBe("M42, panel 3 of 3, from earlier tonight. 60 photos, 15 min of light.");
+    expect(link("Save picture")!.getAttribute("download")).toBe("M42-panel-3-of-3.jpg");
     await close();
     await press(panels().getByRole("button", { name: /^Panel 2 of 3, / }));
     await waitFor(() => expect(words()).toMatch(/^M42, panel 2 of 3, /));
@@ -263,7 +263,7 @@ describe("a mosaic's panels", () => {
   it("are kept whole, and never take the place of the target's own picture", async () => {
     const { shots, printOf } = await open(runs, { plan: mosaic() });
     await waitFor(() => expect([...shots.getShots()].sort()).toEqual(runs.map(({ run }) => run)), { timeout: 8000 });
-    expect(await shots.shotOf(runs[0]!.run)).toMatchObject({ target: "M42", name: "M42, panel 1 of 3", photos: 60 });
+    expect(await shots.shotOf(runs[0]!.run)).toMatchObject({ target: "M42", name: "M42, panel 3 of 3", photos: 60 });
     expect(printOf("M42")).toBeNull();
   });
 
@@ -301,7 +301,7 @@ describe("a mosaic's panels", () => {
     const before = finished("2026-01-15T03-00-00Z-M42-19--E", names[0]!, 70, T - 28 * H, { mosaic: "M42" });
     await open([...runs, before], { plan });
     await more(/^Telescope computer/, "Photographs");
-    expect(called()).toEqual(["M42, panel 2 of 3", "M42, panel 3 of 3", "One panel of M42"]);
+    expect(called()).toEqual(["M42, panel 3 of 3", "M42, panel 2 of 3", "One panel of M42"]);
   });
 });
 

@@ -1428,11 +1428,11 @@ describe("a night plan", () => {
   const called = (f: Facts) => runName(f, f.imaging!.run!);
 
   it("knows the middle panel of a mosaic from its target, which has the same name", () => {
-    expect(called(both(1)("on", "M42"))).toBe("M42, panel 1 of 2");
+    expect(called(both(1)("on", "M42"))).toBe("M42, panel 2 of 3");
     expect(called(both(2)("on", "M42"))).toBe("M42");
     // Of one that is over the plan has noted down whose it was, and it may be at another one by now.
     const saved = (at: number) => (f: Facts) => void Object.assign(f.plan!.items[at]!, { saved_runs: ["r"] });
-    expect(called(both(2, saved(1))("ended", "M42"))).toBe("M42, panel 1 of 2");
+    expect(called(both(2, saved(1))("ended", "M42"))).toBe("M42, panel 2 of 3");
     expect(called(both(1, saved(2))("ended", "M42"))).toBe("M42");
   });
 
@@ -1445,7 +1445,7 @@ describe("a night plan", () => {
       Object.assign(f.plan!.items[1]!, { done: true, runs: 1, saved_runs: ["r"] });
       f.plan!.current!.run = "r2";
     };
-    expect(title(0, "M42", counted)).toBe("Going on to M42, panel 2 of 2");
+    expect(title(0, "M42", counted)).toBe("Going on to M42, panel 1 of 3");
     // After the last of them comes another target.
     const last = (f: Facts) => void (f.plan!.expected = f.plan!.expected.slice(1));
     expect(title(0, "M42 19' E", last)).toBe("Going on to the next target");

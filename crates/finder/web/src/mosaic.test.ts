@@ -15,7 +15,6 @@ import {
   partOf,
   placeOf,
   sized,
-  stepOf,
   tally,
   tapped,
   type Grid,
@@ -43,6 +42,9 @@ const T = Date.UTC(2026, 11, 23, 2, 0) / 1000;
 const NEXT = T + 24 * H;
 const M42: Grid = { around: "M42", columns: 3, rows: 3, less: {}, step: 19 };
 const sight = (id: string) => SIGHTS.find((s) => s.id === id)!;
+/** The console's cell while it knows no angle, for the camera of its tests. */
+const CELL = { angle: 0, step: [19, 19] as [number, number], fixed: false };
+const FRAME: [number, number] = [45.1, 30.1];
 
 /**
  * A plan the way the console answers, with one mosaic of `grid` at `each` seconds, and M81 after it for an hour.
@@ -115,30 +117,27 @@ function plan(grid: Grid, each: number, got: Record<number, number> = {}, more: 
 }
 
 describe("how a mosaic begins", () => {
-  it("puts its panels as far apart as the console would", () => {
-    expect(stepOf([45.1, 30.1])).toBe(19);
-    expect(stepOf([30.1, 45.1])).toBe(19);
-    // A tiny frame, and one as wide as a finder's.
-    expect(stepOf([3, 2])).toBe(1);
-    expect(stepOf([400, 300])).toBe(60);
+  it("puts its panels as far apart as the console says", () => {
+    expect(gridFor(sight("M42"), CELL, FRAME).laid).toEqual(CELL);
+    expect(gridFor(sight("M42"), { ...CELL, step: [38.8, 18.7] }, FRAME).laid!.step).toEqual([38.8, 18.7]);
   });
 
   it("covers what is larger than the frame, and surrounds what is not", () => {
-    const of = (id: string) => (({ columns, rows }) => [columns, rows])(gridFor(sight(id), 19));
+    const of = (id: string) => (({ columns, rows }) => [columns, rows])(gridFor(sight(id), CELL, FRAME));
     expect(of("M42")).toEqual([3, 3]);
     expect(of("M1")).toEqual([3, 3]);
     // Long ones, one of them lying down.
     expect(of("M33")).toEqual([2, 3]);
     expect(of("M8")).toEqual([2, 1]);
     for (const s of SIGHTS) {
-      const { columns, rows } = gridFor(s, 19);
+      const { columns, rows } = gridFor(s, CELL, FRAME);
       expect(columns * rows, s.id).toBeGreaterThan(1);
       expect(columns * rows, s.id).toBeLessThanOrEqual(16);
     }
   });
 
   it("is no larger than there is room for on the list", () => {
-    const { columns, rows } = gridFor(sight("M42"), 19, 5);
+    const { columns, rows } = gridFor(sight("M42"), CELL, FRAME, 5);
     expect(columns * rows).toBeLessThanOrEqual(5);
     expect(columns * rows).toBeGreaterThan(1);
   });
@@ -245,12 +244,12 @@ describe("a mosaic and the console", () => {
     expect(states).toEqual(["out", "ahead", "ahead", "ahead", "ahead", "now", "ahead", "ahead", "done"]);
     expect(followed(now, 0)[5]).toMatchObject({ seconds: 7 * MIN, photos: 14 });
     expect(tally(now, 0)).toEqual({ done: 1, all: 8 });
-    expect(placeOf(now, now.items[on]!)).toBe("panel 2 of 8");
-    expect(nameOf(now, on)).toBe("M42, panel 2 of 8");
+    expect(placeOf(now, now.items[on]!)).toBe("panel 6 of 9");
+    expect(nameOf(now, on)).toBe("M42, panel 6 of 9");
     // Its time is up and the next has not begun: it is still that one.
     const last = structuredClone(now);
     last.items[on]!.done = true;
-    expect(nameOf(last, on)).toBe("M42, panel 2 of 8");
+    expect(nameOf(last, on)).toBe("M42, panel 6 of 9");
   });
 
   it("counts a panel only when there is a picture of it: under cloud its time goes by as well", () => {
@@ -431,7 +430,7 @@ describe("a mosaic on a second night", () => {
       rememberDone([mosaic!.grid!]);
       expect(tally(recalled(anew), 0)).toEqual({ done: 4, all: 9 });
       expect(gridOf(recalled(anew).mosaics![0]!)).toEqual(mosaic!.grid!);
-      expect(nameOf(recalled(anew), 0)).toBe("M42, panel 5 of 9");
+      expect(nameOf(recalled(anew), 0)).toBe("M42, panel 1 of 9");
     });
 
     it("says nothing of how long all of it took: some of those hours are in a list that is gone", () => {

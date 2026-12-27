@@ -628,12 +628,25 @@ export async function postImagingRunContinue(anyway: boolean): Promise<ImagingVi
 export type PlanState = "ready" | "waiting" | "running" | "paused" | "resting" | "ended";
 export type PlanShare = { duration_s: number } | { until_set: true } | { subs: number };
 export type PlanRequestItem = { target: string; mosaic?: PlanMosaicRequest; keep_subs: boolean } & PlanShare;
+/** How a mosaic's panels lie: the frame's up, and arcminutes from one to the next across the frame and down it. */
+export interface PlanGrid {
+  angle_deg: number;
+  step_arcmin: [number, number];
+}
+/** A grid as the console has laid it (101). `turn_deg` is how far the angle goes, where that is known. */
+export interface LaidGrid extends PlanGrid {
+  fixed: boolean;
+  turn_deg?: number;
+}
 /** A request item that is a grid of panels around its target (095); the share is each panel's. */
 export interface PlanMosaicRequest {
   columns: number;
   rows: number;
-  /** Arcminutes between panels; the page leaves it to the console, which measures the frame. */
+  /** Arcminutes between panels where someone typed it: a grid with north up. */
   step_arcmin?: number;
+  grid?: PlanGrid;
+  /** On how many nights each panel gets its share; 1 when left out. */
+  nights?: number;
   half?: number[];
   /** Panels given a quarter of the share, mainly for their stars. */
   stars_only?: number[];
@@ -644,13 +657,28 @@ export interface PlanMosaic {
   name: string;
   columns: number;
   rows: number;
-  step_arcmin: number;
-  /** East to west and north to south. */
+  /** Only where it was typed. */
+  step_arcmin?: number;
+  grid?: LaidGrid;
+  /** The next time within a day in which a panel could be photographed, for one that is held to its hours. */
+  window?: [number, number];
+  /** Across the frame and down it. */
   covers_arcmin: [number, number];
   /** Each panel number's place in `items`, in turn; null for one left out. */
   panels: (number | null)[];
   /** The item that makes the same mosaic, to send back as it is. */
   request: PlanRequestItem;
+}
+
+/** How the console says a mosaic would lie, photographed between these times (101 FR-023). */
+export interface MosaicAnswer {
+  target: string;
+  columns: number;
+  rows: number;
+  from: number;
+  until: number;
+  grid: LaidGrid;
+  covers_arcmin: [number, number];
 }
 
 export interface PlanItem {
@@ -671,6 +699,11 @@ export interface PlanItem {
   /** Stacked by the night's end, its stacking so far included. */
   expected_s: number;
   short: boolean;
+  /** For a panel counted in nights: how many it has had, this one's part included. */
+  nights_had?: number;
+  /** Beside that: the seconds, or the photos, it still gets in this night. */
+  left_s?: number;
+  left_subs?: number;
   /** Runs that ended with a saved stack; absent with none. */
   saved_runs?: string[];
   /** Runs counted with no ending seen, so maybe with no saved stack; absent with none. */
@@ -955,6 +988,8 @@ export interface ImagingRelation {
   focal_length_mm?: number;
   aim?: { x: number; y: number };
   angle_deg?: number;
+  /** The camera's turn against the tube, once it is known (101). */
+  turn_deg?: number;
   mirrored?: boolean;
   readings?: number;
   set_aside?: number;
