@@ -1073,7 +1073,7 @@ export const mine = (n: Night) => getUi().several != null && keyOf(n.plan) === b
 /** Tonight's list. */
 export function listed(n: Night): Wanted[] {
   if (mine(n)) return getUi().several!;
-  return n.plan?.state === "ready" || unfinished(n.plan, n.now) ? listOf(n.plan!) : [];
+  return n.plan?.state === "ready" || unfinished(n.plan, n.now) ? listOf(n.plan!, n.now) : [];
 }
 
 /**

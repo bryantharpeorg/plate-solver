@@ -337,13 +337,15 @@ function withPanels(n: Night, ui: Ui, slots: Slots): Slots {
  * What one panel has got so far. Its time goes by under cloud too: where its photos, of `exposure` seconds each, are far
  * too few for that, it has what they add up to.
  */
-function squareFor({ state, seconds, photos }: Panel, exposure: number) {
+function squareFor({ state, seconds, photos, of }: Panel, exposure: number) {
   if (state === "out") return { words: "Out", as: "out" };
   if (photos === 0) return { words: state === "done" ? "Done" : "", as: state };
   const light = photos * exposure;
   const got = light < seconds / 2 ? light : seconds;
+  const words = got >= 60 ? span(got) : count(photos, "photo");
   return {
-    words: got >= 60 ? span(got) : count(photos, "photo"),
+    // Of more nights than one, what it has of all of them, for as long as it is not done.
+    words: of != null && state !== "done" ? `${words} of ${span(of)}` : words,
     short: String(Math.round(got / 60)),
     as: state,
   };

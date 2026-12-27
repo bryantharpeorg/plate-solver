@@ -23,6 +23,13 @@ export function question(
 export const sizeOf = ([w, h]: [number, number]) =>
   Math.max(w, h) >= 120 ? `${degrees(w / 60)} × ${degrees(h / 60)}` : `${Math.round(w)}′ × ${Math.round(h)}′`;
 
+/** For the time a mosaic's panels take, from the first to the last; where they get none, about `from`. */
+export const questionFor = (
+  grid: Pick<Grid, "around" | "columns" | "rows">,
+  { start, end }: { start: number | null; end: number | null },
+  from: number,
+) => question(grid, start ?? from, start == null ? undefined : end!);
+
 /** Kept in the order they came: the last one that fits is the latest. */
 const last = (answers: Record<string, MosaicAnswer>, fits: (path: string, a: MosaicAnswer) => boolean) =>
   Object.entries(answers)
@@ -33,9 +40,33 @@ const last = (answers: Record<string, MosaicAnswer>, fits: (path: string, a: Mos
 export const proposal = (answers: Record<string, MosaicAnswer>, around: string) =>
   last(answers, (path, a) => a.target === around && !path.includes("&until="));
 
-/** The latest answer that was given for a mosaic of this target with these columns and rows. */
-export const latest = (answers: Record<string, MosaicAnswer>, { around, columns, rows }: Grid) =>
-  last(answers, (_, a) => a.target === around && a.columns === columns && a.rows === rows);
+/**
+ * The latest answer for a mosaic of this target with these columns and rows: of those for a time its panels took, if
+ * there is one. The one the panels are counted from is asked again and again, and is no size for any time.
+ */
+export const latest = (answers: Record<string, MosaicAnswer>, grid: Grid) =>
+  last(answers, (path, a) => path.includes("&until=") && sameGrid(a, grid)) ??
+  last(answers, (_, a) => sameGrid(a, grid));
+const sameGrid = (a: MosaicAnswer, { around, columns, rows }: Grid) =>
+  a.target === around && a.columns === columns && a.rows === rows;
+
+/** For how long the panels were asked for. */
+const long = (path: string) => {
+  const asked = new URLSearchParams(path.slice(path.indexOf("?")));
+  return Number(asked.get("until")) - Number(asked.get("from"));
+};
+
+/**
+ * What stands for a question: its own answer and, until that is there for a question about some time, the answer for
+ * the time nearest to it. Beside it the page asks about two nights of half the time, so the latest may be that one.
+ */
+function standsFor(answers: Record<string, MosaicAnswer>, grid: Grid, asks: string) {
+  if (answers[asks] != null || !asks.includes("&until=")) return answers[asks];
+  const timed = Object.entries(answers).filter(([path, a]) => path.includes("&until=") && sameGrid(a, grid));
+  const off = ([path]: [string, MosaicAnswer]) => Math.abs(long(path) - long(asks));
+  // Of two that are as near, the later one.
+  return timed.sort((a, b) => off(b) - off(a)).at(-1)?.[1];
+}
 
 /** How a mosaic is drawn: the frame's up, the cell, and the clean picture where that is known for its size. */
 export interface Lying {
@@ -46,10 +77,16 @@ export interface Lying {
 
 /**
  * By its typed step or its fixed grid; else as the console's list says of a mosaic of this size, else as it answered
- * last for that size. Without either it is drawn in the cell it has, or its target's, and no size is said of it: that
- * is only said for the grid it was given for.
+ * `asks`, the question for the time it takes now, and until it has, as it answered for the nearest time. Without either
+ * it is drawn in the cell it has, or its target's, and no size is said of it: that is only said for the grid it was
+ * given for.
  */
-export function lying(answers: Record<string, MosaicAnswer>, grid: Grid, plan?: PlanView | null): Lying | undefined {
+export function lying(
+  answers: Record<string, MosaicAnswer>,
+  grid: Grid,
+  plan?: PlanView | null,
+  asks?: string | null,
+): Lying | undefined {
   const sized = (angle: number, cell: [number, number]): Lying => ({
     angle,
     cell,
@@ -61,7 +98,7 @@ export function lying(answers: Record<string, MosaicAnswer>, grid: Grid, plan?: 
     (m) => m.name === grid.around && m.columns === grid.columns && m.rows === grid.rows,
   )?.grid;
   if (listed != null) return sized(listed.angle_deg, listed.step_arcmin);
-  const answered = latest(answers, grid);
+  const answered = (asks != null ? standsFor(answers, grid, asks) : undefined) ?? latest(answers, grid);
   if (answered != null)
     return { angle: answered.grid.angle_deg, cell: answered.grid.step_arcmin, covers: answered.covers_arcmin };
   if (grid.laid != null) return { angle: grid.laid.angle, cell: grid.laid.step };

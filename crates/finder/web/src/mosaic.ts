@@ -33,6 +33,14 @@ export interface Grid {
   nights?: number;
   /** The nights each panel had before this one, by number. */
   before?: Record<number, number>;
+  /** The console counts its nights (101 FR-020): a panel gets what is left of them, one night's time at the most. */
+  counted?: boolean;
+  /** Then the seconds each panel has stacked on all of its nights, by number. */
+  sofar?: Record<number, number>;
+  /** It was taken as two nights of half the time each, and that can be taken back. */
+  halved?: boolean;
+  /** `less` as it was asked for, where finished panels are marked done in it: another night brings them back. */
+  marks?: Grid["less"];
 }
 
 /** A grid along the camera's own frame (101): its up, and the arcminutes from one panel to the next, across and down. */
@@ -90,9 +98,27 @@ export function partOf(less: Grid["less"][number] | undefined, each: number): nu
   return less === "stars" ? Math.max(LEAST_S, each / 4) : each;
 }
 
-/** What is still to come of a panel that has this many seconds from another night, where the console goes on with it. */
-export const restOf = (less: Grid["less"][number] | undefined, each: number, had = 0) =>
-  Math.max(0, partOf(less, each) - had);
+/** `less` once the finished panels have a night to come: each gets what it was asked for. */
+export function broughtBack({ less, finished = [], marks = {} }: Grid): Grid["less"] {
+  const back = { ...less };
+  for (const n of finished) {
+    if (back[n] !== "done") continue;
+    if (marks[n] != null) back[n] = marks[n];
+    else delete back[n];
+  }
+  return back;
+}
+
+/** The part of a night's time that a panel gets: all of it, but for what its last night lacks of a whole one. */
+export const partOfNight = ({ counted, nights = 1, before }: Grid, number: number) =>
+  counted ? between(0, 1, nights - (before?.[number] ?? 0)) : 1;
+
+/**
+ * What is still to come of a panel that has this many seconds already, where the console goes on with it. `night`: the
+ * part of a night's time it gets.
+ */
+export const restOf = (less: Grid["less"][number] | undefined, each: number, had = 0, night = 1) =>
+  Math.max(0, partOf(less, each) * night - had);
 
 /**
  * What a new list asks for such a panel. The console begins that from nothing, and can only be told that a panel gets
@@ -118,22 +144,22 @@ export const inOrder = (grid: Grid) =>
 /** The seconds each panel that is photographed gets, in that order. */
 export const parts = (grid: Grid, each: number, had: Had = {}) =>
   inOrder(grid)
-    .map((i) => restOf(grid.less[i], each, had[i]))
+    .map((i) => restOf(grid.less[i], each, had[i], partOfNight(grid, i)))
     .filter((s) => s > 0);
 
 /** How many of its panels are photographed. */
-export const panels = (grid: Grid) => parts(grid, LEAST_S).length;
+export const panels = (grid: Grid) => numbers(grid).filter((i) => partOf(grid.less[i], LEAST_S) > 0).length;
 
 /** How long they all take, with getting from each to the next. */
 export const lasts = (grid: Grid, each: number, had?: Had) =>
-  parts(grid, each, had).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S;
+  Math.max(0, parts(grid, each, had).reduce((sum, s) => sum + s + GOING_S, 0) - GOING_S);
 
 /** How many of its panels get their time when all of them together have this long. */
 export function fitting(grid: Grid, each: number, seconds: number, had: Had = {}): number {
   let left = seconds + GOING_S;
   let fit = 0;
   for (const i of inOrder(grid)) {
-    const [rest, there] = [restOf(grid.less[i], each, had[i]), left - GOING_S];
+    const [rest, there] = [restOf(grid.less[i], each, had[i], partOfNight(grid, i)), left - GOING_S];
     // The console begins none that it cannot give five minutes, or all that it lacks. A later one can lack less.
     if (rest === 0 || there < Math.min(LEAST_S, rest)) continue;
     // It calls one done with less than that to go.
@@ -265,6 +291,8 @@ export interface Panel {
   /** Seconds and photos it has so far. */
   seconds: number;
   photos: number;
+  /** The seconds it gets on all of its nights, where there are more than one. */
+  of?: number;
 }
 
 /** The items of a plan that are this mosaic's panels, by their places in it. */
@@ -283,7 +311,14 @@ export function followed(plan: PlanView, mosaic: number): Panel[] {
     const state = i === on ? "now" : finished(item) ? "done" : "ahead";
     // What came to nothing is not there.
     const nothing = state === "ahead" && item.done;
-    return { number, state, seconds: nothing ? 0 : item.stacked_s, photos: nothing ? 0 : item.stacked_subs };
+    const { nights = 1 } = grid;
+    return {
+      number,
+      state,
+      seconds: nothing ? 0 : item.stacked_s,
+      photos: nothing ? 0 : item.stacked_subs,
+      ...(nights > 1 && item.duration_s != null && { of: item.duration_s * nights }),
+    };
   });
 }
 
@@ -291,6 +326,19 @@ export function followed(plan: PlanView, mosaic: number): Panel[] {
 export function tally(plan: PlanView, mosaic: number): { done: number; all: number } {
   const all = followed(plan, mosaic).filter((p) => p.state !== "out");
   return { done: all.filter((p) => p.state === "done").length, all: all.length };
+}
+
+/**
+ * Which night a mosaic is in, and how many of its panels have not had that one (101 US10-S6). A panel that is finished,
+ * or left out, lacks nothing.
+ */
+export function nightsOf(plan: PlanView, mosaic: number): { night: number; missing: number } {
+  const all = itemsOf(plan, mosaic).map((i) => plan.items[i]!);
+  // Where the console says nothing of nights, a finished panel has had its one.
+  const had = (item: PlanItem) => item.nights_had ?? (finished(item) ? 1 : 0);
+  // By the panel that has had the most. A hundredth is what the console rounds to.
+  const night = Math.max(1, Math.ceil(Math.max(0, ...all.map(had)) - 0.001));
+  return { night, missing: all.filter((item) => !finished(item) && had(item) < night - 0.001).length };
 }
 
 /** What one of its mosaic's panels is called, by its number in the grid and the grid's places: "panel 6 of 9". */

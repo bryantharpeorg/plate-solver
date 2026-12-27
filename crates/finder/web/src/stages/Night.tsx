@@ -11,6 +11,7 @@ import {
   guarded,
   leftOver,
   listed,
+  mine,
   putAway,
   relist,
   startNight,
@@ -19,6 +20,7 @@ import {
 } from "../actions";
 import { getNight, type Night } from "../console";
 import { asFramed } from "../framing";
+import { goesOnFrom } from "../got";
 import { CARRY_ON, focused, unbegun } from "../guide";
 import { lying } from "../laid";
 import type { Slots } from "../look/Frame";
@@ -115,9 +117,19 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const { grid, had, goesOn } = wants.find((w) => w.id === picked.id) ?? picked;
   const lies = grid != null ? lying(n.laid, grid, n.plan) : undefined;
   const hours = stretch(at.night, n.now);
+  // One piece for each of its times: another target's can lie between two of them.
   const pieces = shown
-    .filter((t) => t.start != null)
-    .map((t): Piece => ({ id: t.id, from: t.start!, to: t.end!, at: sightOf(targetOf(t), n.now) }));
+    .flatMap((t): Piece[] =>
+      t.start == null
+        ? []
+        : (t.parts ?? [{ start: t.start, end: t.end! }]).map((part) => ({
+            id: t.id,
+            from: part.start,
+            to: part.end,
+            at: sightOf(targetOf(t), n.now),
+          })),
+    )
+    .sort((a, b) => a.from - b.from);
   const edge = pieces.length > 0 ? skyline(pieces, at.site, hours) : flat;
   // Of one that is all done nothing is left, and what was said of that is not said of this one.
   const away = putAway({ plan });
@@ -132,7 +144,9 @@ export function nightSlots(n: Night, ui: Ui): Slots {
   const on = (n.plan?.state === "ended" && tonights(n.plan, n.now) && !unbegun(n.plan)) || n.now < (ui.held ?? 0);
   const begin = on ? CARRY_ON : BEGIN;
   const sunrise = at.night.rise;
-  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low, sunrise, begin });
+  // Of a list that has ended: when a mosaic on it can go on, as long as nothing on it has been changed here.
+  const waits = mine(n) ? [] : goesOnFrom(n.plan, n.now);
+  const view = nightView(shown, { away, sunset, disk, keeps, sharp: focused(n), late, low, sunrise, begin, waits });
   const start = () => guarded(begin, () => void startNight(items));
   const photo = picked.grid == null ? yours(picked.id, n.now) : null;
   // To start all the same is this page's own, like its main button. Anything else is a plain deed.
@@ -276,10 +290,12 @@ function Slot({
         <i>{named ? name : ""}</i>
         <span className="when">
           {t.start != null
-            ? `${between(t.start, t.end!)}, ${comesTo(t)}`
-            : low
-              ? "Too low tonight"
-              : "No time left for it"}
+            ? `${(t.parts ?? [{ start: t.start, end: t.end! }]).map((p) => between(p.start, p.end)).join(", then ")}, ${comesTo(t)}`
+            : t.nightDone
+              ? "Had its time for tonight"
+              : low
+                ? "Too low tonight"
+                : "No time left for it"}
         </span>
       </button>
       {here && (

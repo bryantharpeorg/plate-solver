@@ -73,7 +73,7 @@ export function SkylineMarks({
         const next = all[i + 1];
         const meets = next != null && next.from === p.to ? Math.min(edge(b - 2, box), edge(b + 2, box)) : 0;
         return (
-          <g key={p.id}>
+          <g key={`${p.id} ${i}`}>
             {meets > 4 && <line className="tick" x1={tidy(b)} x2={tidy(b)} y1={box.h} y2={tidy(box.h - meets)} />}
             {p.id === picked && ridge !== "" && <path className="plan" d={ridge} />}
             {spot != null && (

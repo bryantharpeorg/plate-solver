@@ -164,21 +164,35 @@ imaging plan.
   first photo has measured the camera's frame. They stand upright, as the camera takes them, with
   the stars turned behind them and a mark for north, and the page says how large the clean picture
   will be: "at least 57′ × 57′ clean", in degrees from 2° on. Choose how many across and down, and
-  the minutes for each. Tap a panel to give it less time, or to leave it out, which leaves a hole.
+  the minutes for each. The frame turns while they are photographed, so the size goes by the time
+  too, and the page says the one for the minutes and the panels you have chosen. Tap a panel to
+  give it less time, or to leave it out, which leaves a hole.
   A panel is called by its number in the grid, "panel 6 of 9". A list takes up to twenty
   photographs, and each panel is one. What doesn't fit waits for another night:
   **Carry on with the night** then photographs only what is missing, as `carry_on` does in the chat
   and the API. Tap the mosaic on the list to see how far each panel has got, and a panel to see its
   picture. The console does not join the panels. Each is saved as a picture of its own; join them
   on a computer, for example in Siril.
+- **More nights.** **One more night** gives every panel the same minutes on another night, up to
+  twenty of them: the picture stays the size it is and gets more light. The page says both: "30 min
+  a night for each panel, 1 h in 2 nights. Every night at about the same hours." Where half the
+  time on each of two nights makes the picture at least a quarter larger in area, and is still ten
+  minutes for each panel, the page offers **The same light over two nights**, with that size.
+  **All in one night** takes it back. A finished mosaic that was laid along the camera's frame can
+  be given one more night on the same grid. After a night the list says how far it is, "1 of 2
+  nights" or "Night 1, 1 of 2 panels", and each panel what it has, "1 h of 2 h".
 - **How a mosaic lies.** The console lays the panels of the page, and those asked for in the chat
   without a spacing, along the camera's frame as it will lie while they are photographed, so that
   little has to be cropped. Until it knows how the camera is turned they are squares with north
   up, and there is no mark. The first photo settles where they lie. From then a panel is
   photographed only while the frame lies along it, the night is planned around those hours, and
   what is left waits for about the same hours on another night. A list with such a mosaic keeps
-  its grid and counts what each panel has had, over several nights too. The chat can ask for
-  several nights, and every night takes every panel.
+  its grid and counts what each panel has had, over several nights too. Every night takes every
+  panel. While a list waits for those hours the page says so, "It starts at 9:10 PM, once the
+  camera's frame lies along its panels.", and after one that has ended, "M42 can go on from about
+  9:10 PM." Where the camera has been turned so far that the frame lies along the panels at no
+  hour, it says to turn it back, or to lay the mosaic anew. Another target can be photographed
+  before and after a mosaic's hours, and the list and the chart show both of its times.
 
 ### Darks and flats
 
