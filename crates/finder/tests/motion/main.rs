@@ -17,6 +17,7 @@ mod goto;
 mod imaging_align_track;
 mod imaging_focus_altitude;
 mod imaging_plan;
+mod imaging_plan_booked;
 mod imaging_plan_guard;
 mod imaging_plan_hours;
 mod imaging_plan_kept;
