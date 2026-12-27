@@ -21,8 +21,10 @@ pub struct Model {
     pub kind: &'static str,
     pub name: &'static str,
     /// Starts the one with this serial name and returns at once.
-    pub run: Box<dyn Fn(&str) -> Arc<dyn Accessory> + Send + Sync>,
+    pub run: Run,
 }
+/// How one of a model is run, given its serial name.
+pub type Run = Box<dyn Fn(&str) -> Arc<dyn Accessory> + Send + Sync>;
 
 /// One that is in use. Dropping it ends whatever ran it.
 pub trait Accessory: Send + Sync {
@@ -90,8 +92,10 @@ pub struct Listed {
     pub state: Option<State>,
 }
 
-/// Those in use by their names, each with the device it was started on.
-type Used = HashMap<String, (u64, Arc<dyn Accessory>)>;
+/// One in use, and the device it was started on.
+type InUse = (u64, Arc<dyn Accessory>);
+/// Those in use by their names.
+type Used = HashMap<String, InUse>;
 
 /// The accessories of one computer.
 pub struct Accessories {
@@ -185,7 +189,7 @@ impl Accessories {
     /// What is plugged in, in the order of the names, and what was let go for being
     /// gone or another device now. The caller drops the latter without the lock. The
     /// names are read under it, so that no call judges by older ones than another did.
-    fn look(&self, used: &mut Used) -> (Vec<Plugged<'_>>, Vec<(u64, Arc<dyn Accessory>)>) {
+    fn look(&self, used: &mut Used) -> (Vec<Plugged<'_>>, Vec<InUse>) {
         let mut names = (self.names)();
         names.sort();
         let gone = used

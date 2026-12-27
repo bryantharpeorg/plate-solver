@@ -206,14 +206,14 @@ impl SyntheticDew {
     pub fn reading(&self) -> Reading {
         self.now().reading()
     }
-    fn start(&self) -> Run {
+    fn start(&self) -> Start {
         let mut now = self.now();
         now.starts += 1;
         now.running += 1;
         let (settings, asked) = mpsc::unbounded_channel();
         let mut task = JoinSet::new();
         task.spawn(take_settings(self.condition.clone(), now.device, asked));
-        Run {
+        Start {
             condition: self.condition.clone(),
             device: now.device,
             since: Instant::now(),
@@ -252,7 +252,7 @@ type Answer = Result<Reading, DewError>;
 type Asked = (Change, oneshot::Sender<Answer>);
 
 /// One start of the box, until the node lets it go.
-struct Run {
+struct Start {
     condition: Arc<Mutex<Condition>>,
     /// The device it was started on.
     device: Option<u64>,
@@ -263,7 +263,7 @@ struct Run {
     /// Aborted when this is dropped, also in the middle of a setting.
     _task: JoinSet<()>,
 }
-impl Drop for Run {
+impl Drop for Start {
     fn drop(&mut self) {
         self.condition.lock().unwrap().running -= 1;
     }
@@ -291,7 +291,7 @@ async fn take_settings(
     }
 }
 
-impl Accessory for Run {
+impl Accessory for Start {
     fn state(&self) -> State {
         if self.without_driver {
             State::NoDriver
@@ -310,7 +310,7 @@ impl Accessory for Run {
     }
 }
 
-impl Dew for Run {
+impl Dew for Start {
     fn reading(&self) -> Answer {
         match self.state() {
             State::Ready => Ok(self.condition.lock().unwrap().reading()),
