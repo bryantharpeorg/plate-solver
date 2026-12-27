@@ -182,23 +182,23 @@ committed changes its meaning.
    while the size is unknown, and that the size is known without a camera.
 3. **US8**, `crates/finder/tests/mcp/imaging_plan_stars_only.rs:66`: the README words "A panel left out can leave a gap
    in the joined picture" become "A panel left out leaves a hole in the joined picture".
-4. **US9**, `crates/finder/web/src/mosaic.test.ts:118`, `crates/finder/web/src/mosaic.test.ts:126` and
-   `crates/finder/web/src/mosaic.test.ts:140`: the page's own copy of the step goes, and how many panels a target takes
+4. **US9**, `crates/finder/web/src/mosaic.test.ts:120`, `crates/finder/web/src/mosaic.test.ts:125` and
+   `crates/finder/web/src/mosaic.test.ts:139`: the page's own copy of the step goes, and how many panels a target takes
    is counted from the console's cell. For the squares of an unknown angle the counts stay: 3 × 3 for M42 and M1, 2 × 3
    for M33, 2 × 1 for M8.
 5. **US9**, the page says a panel's number in the grid, not which one in turn it is. The new numbers:
-   `crates/finder/web/src/mosaic.test.ts:248` and lines 249 and 253, "panel 6 of 9"; line 434, "M42, panel 1 of 9";
+   `crates/finder/web/src/mosaic.test.ts:247` and lines 248 and 252, "panel 6 of 9"; line 433, "M42, panel 1 of 9";
    `crates/finder/web/src/guide.test.ts:1431` and line 1435, "M42, panel 2 of 3"; line 1448, "M42, panel 1 of 3";
-   `crates/finder/web/src/several.test.ts:354`, "IC 1805, panel 2 of 2";
+   `crates/finder/web/src/several.test.ts:390`, "IC 1805, panel 2 of 2";
    `crates/finder/web/src/viewfinder.test.ts:408`, "On M42, panel 2 of 2";
    `crates/finder/web/src/test/cleanup.test.tsx:542`, "M42, panel 2 of 3, just finished";
    `crates/finder/web/src/test/photographs.test.tsx:254` and lines 256, 257 and 266, panel 3 of 3; line 304, panel 3
-   of 3 and then panel 2 of 3; `crates/finder/web/src/test/mosaic.test.tsx:583`, "panel 4 of 4"; line 687, "panel 8 of
-   9"; line 1128, "panel 2 of 9".
+   of 3 and then panel 2 of 3; `crates/finder/web/src/test/mosaic.test.tsx:627`, "panel 4 of 4"; line 731, "panel 8 of
+   9"; line 1172, "panel 2 of 9".
 6. **US9**, `crates/finder/web/src/test/mosaic.test.tsx`: its pretend console answers the new question of US8 and says
-   `grid` in its view, and what opens a mosaic waits for that answer (lines 46 to 147). The captions of lines 155 and
-   172 say "at least 57′ × 57′ clean", line 171 says "One left out leaves a hole.", and what the page asks for (line
-   291) has no `step_arcmin` any more. In `crates/finder/web/e2e/lists.spec.ts:34` the caption goes on with ", at
+   `grid` in its view, and what opens a mosaic waits for that answer (lines 46 to 191). The captions of lines 199 and
+   216 say "at least 57′ × 57′ clean", line 215 says "One left out leaves a hole.", and what the page asks for (line
+   335) has no `step_arcmin` any more. In `crates/finder/web/e2e/lists.spec.ts:34` the caption goes on with ", at
    least".
 
 That is 2 tests of the console, 1 of the chat's words and, on the page, 20 tests and one pretend console. The rest of
