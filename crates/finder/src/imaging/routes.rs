@@ -1,8 +1,10 @@
 //! The imaging routes (031): the view, a settings change, one frame, its
 //! abort and its preview.
 
+use std::{collections::BTreeMap, sync::Arc};
+
 use axum::{
-    extract::{rejection::JsonRejection, Path, State},
+    extract::{rejection::JsonRejection, Path, Query, State},
     http::{header, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
@@ -53,6 +55,23 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/plan/start", post(start_plan))
         .route("/api/imaging/plan/stop", post(stop_plan))
         .route("/api/imaging/plan/rest_at_end", put(put_rest_at_end))
+        .merge(mosaic_route(AppState::imaging_plan))
+}
+
+/// `GET /api/imaging/plan/mosaic` (101 FR-023): how a mosaic would lie, asked of
+/// the imaging plan that `plan` finds in the router's state. The console serves
+/// it from its own state; a plan over scripted parts can be served alone.
+pub fn mosaic_route<S: Clone + Send + Sync + 'static>(
+    plan: fn(&S) -> Option<Arc<Plan>>,
+) -> Router<S> {
+    let answer = move |State(state): State<S>, Query(question): Query<BTreeMap<String, String>>| async move {
+        plan(&state)
+            .ok_or_else(no_plan)?
+            .would_lie(&question)
+            .map(Json)
+            .map_err(|words| ApiError::new(StatusCode::BAD_REQUEST, words))
+    };
+    Router::new().route("/api/imaging/plan/mosaic", get(answer))
 }
 
 /// A partial edit of the run-only steering settings. Present nulls are refused.
@@ -497,10 +516,12 @@ fn imaging_runner(state: &AppState) -> Result<std::sync::Arc<Runner>, ApiError> 
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "this console runs no imaging runs"))
 }
 
+fn no_plan() -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "this console runs no imaging plan")
+}
+
 fn imaging_plan(state: &AppState) -> Result<std::sync::Arc<Plan>, ApiError> {
-    state
-        .imaging_plan()
-        .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "this console runs no imaging plan"))
+    state.imaging_plan().ok_or_else(no_plan)
 }
 
 async fn get_plan(State(state): State<AppState>) -> Result<Json<Option<PlanView>>, ApiError> {

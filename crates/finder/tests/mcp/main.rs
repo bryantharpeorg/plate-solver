@@ -18,6 +18,7 @@ mod imaging_align;
 mod imaging_focus;
 mod imaging_focus_star;
 mod imaging_plan;
+mod imaging_plan_grid_words;
 mod imaging_plan_mosaic;
 mod imaging_plan_stars_only;
 mod imaging_preview_frames;

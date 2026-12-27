@@ -63,7 +63,7 @@ async fn scenario_09_the_tool_and_the_readme_describe_stars_only() {
     for words in [
         "stars_only",
         "a quarter of the share, at least 5 minutes",
-        "A panel left out can leave a gap in the joined picture",
+        "A panel left out leaves a hole in the joined picture",
         "not done until at least half of its time has been spent",
         "or all that is left of its time share when that is less",
     ] {

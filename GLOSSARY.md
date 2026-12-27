@@ -133,7 +133,7 @@ The console's whole procedure from a chosen target to a saved stack: GoTo, track
 _Avoid_: session (that is the observing session), sequence, capture, job
 
 **Imaging plan**:
-An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest. On the page it is tonight's list.
+An imaging plan is a list of imaging targets for one night. It starts one imaging run at a time: of the targets up now, the one that sets soonest. A mosaic's panel may have to end before it sets, when the camera's frame no longer lies along its cell, and the plan keeps the time the panels need. On the page it is tonight's list.
 _Avoid_: night plan, schedule, sequence, queue
 
 **Mosaic**:
@@ -141,8 +141,12 @@ A picture larger than one imaging frame, made of panels. In the imaging plan it 
 _Avoid_: panorama, mosaic (for the sensor's colour pattern: that is the Bayer mosaic)
 
 **Panel**:
-One imaging frame's place in a mosaic, numbered from the north-east corner; in the imaging plan it is one target, a sky position offset from the mosaic's object.
+One imaging frame's place in a mosaic, numbered from the upper left of the camera's picture, along each row, the upper row first; a mosaic with a typed step lies with north up and is numbered from its north-east corner. In the imaging plan it is one target, a sky position offset from the mosaic's object.
 _Avoid_: tile, pane
+
+**Cell**:
+A panel's own piece of the mosaic's grid, as wide and high as the grid's two steps. On a grid that is fixed and was not typed as a step, a panel is photographed only while its cell lies inside the camera's frame.
+_Avoid_: square (a cell need not be one), tile
 
 **Rest**:
 The direction where an imaging plan leaves the telescope at its end, toward the visible pole, with Track off, before sunrise.

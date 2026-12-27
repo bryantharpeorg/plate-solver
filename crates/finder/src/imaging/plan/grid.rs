@@ -173,23 +173,71 @@ pub fn lay(frame_arcmin: [f64; 2], up: Option<&FrameUp>, hours: Option<(f64, f64
             fixed: false,
         };
     };
-    let (mut time, mut last) = (from, up(from));
-    let (mut angle, mut least, mut greatest) = (last, last, last);
+    let (mut time, mut turned) = (from, Turned::new(up(from)));
     while time < to {
         time = (time + rule::SAMPLE_S).min(to);
-        let next = up(time);
-        // An angle has no end at 360°: go on by the nearer way around.
-        angle += (next - last + 180.0).rem_euclid(360.0) - 180.0;
-        last = next;
-        least = least.min(angle);
-        greatest = greatest.max(angle);
+        turned.follow(up(time));
     }
-    let turn = greatest - least;
+    let turn = turned.by();
     Grid {
-        angle_deg: tube_up::in_circle(tenth((least + greatest) / 2.0)),
+        angle_deg: tube_up::in_circle(tenth((turned.least + turned.greatest) / 2.0)),
         step_arcmin: cell(frame_arcmin, turn / 2.0 + SPARE_DEG),
         turn_deg: Some(tenth(turn)),
         fixed: false,
+    }
+}
+
+/// Where the longest whole number of minutes from `from` ends, none of them past
+/// `to`, in which the frame turns by no more than `most_deg`. A frame whose up is
+/// unknown is not known to turn.
+pub(super) fn steady_until(up: Option<&FrameUp>, from: f64, to: f64, most_deg: f64) -> f64 {
+    let mut turned = up.map(|up| Turned::new(up(from)));
+    let mut until = from;
+    // These are the minutes `lay` reads, so the turn it finds is the one held to
+    // here. A span's end may come out a hair short of its minute.
+    while until + rule::SAMPLE_S <= to + 1e-3 {
+        let next = until + rule::SAMPLE_S;
+        if let Some((up, turned)) = up.zip(turned.as_mut()) {
+            turned.follow(up(next));
+            if turned.by() > most_deg + 1e-6 {
+                break;
+            }
+        }
+        until = next;
+    }
+    until
+}
+
+/// The frame's up as it is followed from one reading to the next, and the least
+/// and the greatest it has been.
+struct Turned {
+    last: f64,
+    angle: f64,
+    least: f64,
+    greatest: f64,
+}
+
+impl Turned {
+    fn new(up: f64) -> Self {
+        Self {
+            last: up,
+            angle: up,
+            least: up,
+            greatest: up,
+        }
+    }
+
+    fn follow(&mut self, up: f64) {
+        // An angle has no end at 360°: go on by the nearer way around.
+        self.angle += (up - self.last + 180.0).rem_euclid(360.0) - 180.0;
+        self.last = up;
+        self.least = self.least.min(self.angle);
+        self.greatest = self.greatest.max(self.angle);
+    }
+
+    /// Degrees it has turned in all.
+    fn by(&self) -> f64 {
+        self.greatest - self.least
     }
 }
 
