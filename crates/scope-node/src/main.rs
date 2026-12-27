@@ -8,7 +8,11 @@ use scope_node::{
     },
     indi_finder::IndiFinder,
     mount::{
-        skywatcher::{probe, serial::Serial, MountLink},
+        skywatcher::{
+            probe,
+            serial::{Port, Serial},
+            MountLink,
+        },
         Mount,
     },
     rpicam::RpicamCamera,
@@ -173,9 +177,9 @@ async fn serve(
     let mut interrupt = signal(SignalKind::interrupt())?;
     let clock = Arc::new(SystemClock);
     let mount: Option<Arc<dyn Mount>> = if let Some(mount) = &config.mount {
-        let device = mount.device.clone();
+        let port = Port::new(&mount.device);
         Some(MountLink::start(
-            Box::new(move || Serial::open(&device)),
+            Box::new(move || port.open()),
             clock.clone(),
         ))
     } else {
