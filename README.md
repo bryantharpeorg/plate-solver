@@ -289,7 +289,7 @@ Here is a session with the simulated telescope. The tool calls and replies are r
   [Safety and security](docs/safety-and-security.md) also lists what isn't covered yet.
 - **Red light.** The whole page in dim red on black, photographs included, with no white
   flashes.
-- **MCP.** 54 tools let an AI assistant observe and steer through the same guards as the page.
+- **MCP.** 57 tools let an AI assistant observe and steer through the same guards as the page.
 
 ## Build one
 

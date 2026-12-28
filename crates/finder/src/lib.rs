@@ -38,6 +38,7 @@
 //! * GET /api/accessories: what is plugged into the scope node's computer besides its cameras and the mount, each with its state and, while it is ready, its readings (099).
 //! * PUT /api/accessories/{id}: {"names":{"A":"..."}}, {"seen":true} or {"tonight":true|false}, or several of these; what each socket warms, that somebody has looked, and whether it is left out for the night (099).
 //! * POST /api/accessories/{id}/use: {} or no body; have it started once more, once the telescope rests (099).
+//! * PUT /api/accessories/{id}/dew: {"auto":true} or {"percent":{"A":50}}; set the dew heaters to automatic, or by hand at whole percents, whatever the telescope is at (099).
 //! * DELETE /api/accessories/{id}: no body; forget one that is not plugged in (099).
 //! * GET /api/imaging: the imaging camera's state, description, status, settings and latest imaging frame.
 //! * PUT /api/imaging/settings: a partial edit of exposure_ms, gain, offset, binning, roi, cooler_on, set_temp_c, forward_kib_per_s and save_at_node.

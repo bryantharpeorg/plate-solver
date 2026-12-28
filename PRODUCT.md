@@ -115,6 +115,9 @@ closed-loop GoTo, tracking, imaging and AI-steered observing.
   page finds the Moon by its name, too, and sends the telescope to where it stands.
 - Sky positions (094): J2000 coordinates, or an offset from a catalog object, are a target that
   GoTo, Track and the imaging plan take.
+- Dew heaters (099): a Pegasus Pocket Powerbox Micro on the scope node's computer runs two
+  heaters by itself from its own air sensor. The console finds it, says what is wrong with it,
+  and sets the heat by hand or back to automatic over the API and MCP.
 - A simulated scope node (`finder --simulate`) stands in for the telescope at the desk and in
   CI.
 - Still out: named stars as targets, and the Moon by name over the API and MCP; a horizon that

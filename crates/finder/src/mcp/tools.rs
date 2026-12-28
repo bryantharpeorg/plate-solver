@@ -1,5 +1,5 @@
 //! Thin tools over the same functions the page's routes call.
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use axum::Json;
 use base64::prelude::{Engine as _, BASE64_STANDARD};
@@ -11,6 +11,7 @@ use rmcp::model::{
 use rmcp::{schemars, tool, tool_handler, tool_router, ServerHandler};
 use serde_json::{json, Value};
 
+use crate::accessories::{heat::HeatEdit, routes as accessories, Kind};
 use crate::api;
 use crate::imaging::calibration::service::{CalibrationView, DarksRequest, FlatsRequest};
 use crate::imaging::plan;
@@ -457,6 +458,55 @@ struct AimPointArguments {
     y: f64,
 }
 
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(
+    dead_code,
+    reason = "schema only; HeatEdit parses the arguments but id"
+)]
+struct DewHeatersArguments {
+    /// Only needed with more than one box, as get_accessories has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    id: Option<String>,
+    /// Only true: the box runs the heaters by itself. Not with percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    auto: Option<bool>,
+    /// The levels set by hand, by socket, such as {"A": 50}. Not with auto.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, PercentArgument>")]
+    percent: Option<BTreeMap<String, PercentArgument>>,
+}
+
+#[derive(rmcp::schemars::JsonSchema)]
+#[expect(dead_code, reason = "schema only; HeatEdit parses the arguments")]
+struct PercentArgument(#[schemars(range(min = 0, max = 100))] u8);
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AccessoryArguments {
+    /// Only needed with more than one accessory, as get_accessories has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    id: Option<String>,
+    /// What each socket warms, by its letter, in up to 24 letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, String>")]
+    names: Option<BTreeMap<String, String>>,
+    /// Only true: have it started once more.
+    #[serde(default, rename = "use", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    use_again: Option<bool>,
+    /// Only true: forget one that is not plugged in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    forget: Option<bool>,
+    /// False leaves it out for the night, and true takes that back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    tonight: Option<bool>,
+}
+
 fn object_schema() -> Arc<JsonObject> {
     Arc::new(json!({"type":"object"}).as_object().unwrap().clone())
 }
@@ -487,6 +537,27 @@ fn flag(arguments: &JsonObject, key: &str) -> Result<bool, String> {
 
 fn anyway(arguments: &JsonObject) -> Result<bool, String> {
     flag(arguments, "anyway")
+}
+
+/// The accessory a tool is about: `id`, or the only one of those `known` that it can be
+/// about. `none` says that there is none.
+fn accessory_id(
+    id: Option<String>,
+    known: impl Iterator<Item = String>,
+    none: &str,
+) -> Result<String, String> {
+    if let Some(id) = id {
+        return Ok(id);
+    }
+    let mut known: Vec<_> = known.collect();
+    match known.len() {
+        0 => Err(none.to_owned()),
+        1 => Ok(known.remove(0)),
+        _ => {
+            let ids: Vec<_> = known.iter().map(|id| format!("{id:?}")).collect();
+            Err(format!("give the id of one: {}", ids.join(" or ")))
+        }
+    }
 }
 
 /// The console's imaging plan, or the routes' words when it runs none: the plan
@@ -1227,6 +1298,88 @@ impl Console {
         CallToolResult::structured(json!({
             "status": crate::status::read(&self.state, Default::default()).await
         }))
+    }
+
+    #[tool(description = "Read the accessories, what is plugged into the scope node's computer besides its cameras and the mount, as GET /api/accessories does: the dew heaters, each box with its state, its problem and, while it is ready, the air, whether dew is likely and each heater's level. For dew heaters the box runs the heaters by itself, also while its state is waiting, so nothing is to be stopped for it. get_status has the words for each problem.",
+        output_schema = object_schema(), annotations(read_only_hint = true))]
+    async fn get_accessories(&self, arguments: JsonObject) -> CallToolResult {
+        if !arguments.is_empty() {
+            return CallToolResult::error(vec![ContentBlock::text(
+                "get_accessories takes no arguments",
+            )]);
+        }
+        tool_result(Ok(json!(accessories::list(&self.state))))
+    }
+
+    #[tool(description = "Set the dew heaters' heat, as PUT /api/accessories/{id}/dew does. Only when the observer asks, for the box runs the heaters by itself. Give auto true, or percent with whole numbers from 0 to 100 by socket, such as {\"A\": 50}; a socket left out keeps its level. A level set by hand stays until auto is set again. It moves nothing and may be set while the telescope works. id may be left out with one box. It waits until the box holds what was asked, for up to about half a minute, and answers the accessories as get_accessories does, or says what stands instead.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<DewHeatersArguments>().expect("dew heaters schema"),
+        output_schema = object_schema())]
+    async fn set_dew_heaters(&self, mut arguments: JsonObject) -> CallToolResult {
+        let result = async {
+            let id = match arguments.remove("id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(id)) => Some(id),
+                Some(_) => return Err("id must be a string".to_owned()),
+            };
+            let bytes = Value::Object(arguments).to_string();
+            let edit = api::sim_json(Json::<HeatEdit>::from_bytes(bytes.as_bytes()))
+                .map_err(|error| error.message)?;
+            let heat = edit.heat()?;
+            let known = accessories::list(&self.state).accessories.into_iter();
+            let heaters = known.filter(|one| one.kind == Kind::DewHeaters);
+            let none = "no dew heaters are known here";
+            let id = accessory_id(id, heaters.map(|one| one.id), none)?;
+            let them = accessories::those(&self.state, &id).map_err(|error| error.message)?;
+            them.set_heat(&id, heat)
+                .await
+                .map_err(|error| error.message)?;
+            Ok(json!(accessories::list(&self.state)))
+        }
+        .await;
+        tool_result(result)
+    }
+
+    #[tool(description = "Say something of an accessory, as the routes under /api/accessories/{id} do: give exactly one of names, use, forget and tonight. names says what each socket warms, by its letter, in up to 24 letters: `Secondary mirror` and `Finder camera` are the page's own names, and an empty name is for a socket with nothing on it. use true is what `try it again` on Status means: the box is started once the telescope rests, and an imaging plan that waits or is paused counts as no rest, so the answer may still say waiting. forget true is for one that is not plugged in. tonight false leaves it out until the next day, so that nothing is said about it and it is not connected, while the box itself goes on; tonight true takes that back. id may be left out with one accessory. Answers the accessories as get_accessories does.",
+        input_schema = rmcp::handler::server::common::schema_for_input::<AccessoryArguments>().expect("accessory schema"),
+        output_schema = object_schema())]
+    async fn set_accessory(&self, arguments: JsonObject) -> CallToolResult {
+        let result = (|| {
+            let bytes = Value::Object(arguments).to_string();
+            let ask = api::sim_json(Json::<AccessoryArguments>::from_bytes(bytes.as_bytes()))
+                .map_err(|error| error.message)?;
+            if ask.use_again == Some(false) || ask.forget == Some(false) {
+                return Err("use and forget can only be true".to_owned());
+            }
+            let (use_again, forget) = (ask.use_again.is_some(), ask.forget.is_some());
+            let given = [
+                ask.names.is_some(),
+                use_again,
+                forget,
+                ask.tonight.is_some(),
+            ];
+            if given.into_iter().filter(|given| *given).count() != 1 {
+                return Err("give exactly one of names, use, forget and tonight".to_owned());
+            }
+            let known = accessories::list(&self.state).accessories.into_iter();
+            let none = "no accessory is known here";
+            let id = accessory_id(ask.id, known.map(|one| one.id), none)?;
+            let them = accessories::those(&self.state, &id).map_err(|error| error.message)?;
+            let done = if use_again {
+                them.use_again(&id)
+            } else if forget {
+                them.forget(&id)
+            } else {
+                let edit = accessories::Edit {
+                    names: ask.names,
+                    tonight: ask.tonight,
+                    ..Default::default()
+                };
+                them.say(&id, edit.said()?)
+            };
+            done.map_err(|error| error.message)?;
+            Ok(json!(accessories::list(&self.state)))
+        })();
+        tool_result(result)
     }
 
     #[tool(description = "Read the imaging camera's state, description, status, settings and latest imaging frame.",

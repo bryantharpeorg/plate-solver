@@ -265,6 +265,21 @@ The status has one tool:
   `GET /api/status` does without a query: every part of the rig, each row's
   state and words (§ Status).
 
+The accessories have three tools (§ Accessories). Each answers the list as
+`GET /api/accessories` does, or the route's refusal as a tool error. The two that write
+take an `id`, which may be left out while there is only one that they can be about:
+
+- `get_accessories` takes no arguments and reads the list. The box runs the heaters by
+  itself, also while its `state` is `waiting`, and `get_status` has the words for each
+  `problem`.
+- `set_dew_heaters` takes `auto` true, or `percent` with whole numbers from 0 to 100 by
+  socket, as `PUT /api/accessories/{id}/dew` does. It is for when the observer asks: a
+  level set by hand stays until `auto` is set again. It is not rate-limited, for it moves
+  nothing.
+- `set_accessory` takes exactly one of `names`, `use` true, `forget` true and `tonight`:
+  what each socket warms, another try, forgetting one that is not plugged in, and leaving
+  one out for the night, as the routes under `/api/accessories/{id}` do.
+
 A planet is a target by its name: `set_target` and `set_session` take `Saturn`
 as they take `M42`, `search_targets` lists the planets whose name the query
 begins first, and `get_guidance`, `goto_target` and `set_tracking` treat a planet
@@ -496,6 +511,14 @@ remembers nothing.
 or an empty name for a socket on which nothing hangs. Status then says `Heater A (Secondary
 mirror)`, and a heater with an empty name never has a problem.
 
+**Setting the heat.** `PUT /api/accessories/{id}/dew` sets a level for one heater or for
+both, or has the box run them by itself again, whatever the telescope is at. A level set by
+hand stays until somebody sets the heat to automatic. The console sets one accessory once
+at a time, gives the node 35 s for it, and answers once the box itself shows what was asked.
+When the node says that the box did not take it, or does not answer in time, the console
+reads the box once more: what was asked may stand after all, and otherwise the answer says
+what stands instead.
+
 **What is wrong.** The console judges that once, for the page, Status and the chat. An
 accessory has at most one `problem`, the first of these that holds, and none while it is
 `waiting` or `starting` or the scope node is not connected. One that is left out has none
@@ -626,6 +649,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state`, `seen`, whether somebody has looked at it, and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds, and `problem`, absent when all is well: its `kind` and, for `no_current` and `off`, the `sockets` it is about. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; `likely`, whether dew is likely; and `heaters`, each with its `socket`, `percent`, `amps` and, once it was given one, `name`. Empty without an accessory, without a scope node and with one built before 099. |
 | `PUT /api/accessories/{id}` | JSON with `names`, `seen` or `tonight`, or several of these; other fields are refused. `{"names":{"A":"Secondary mirror"}}` says what a socket warms, in up to 24 letters, and an empty name that nothing hangs there; a socket left out keeps its name. `{"seen":true}` says that somebody has looked at it. `{"tonight":false}` leaves it out for the night, and `{"tonight":true}` takes that back. Answers 200 with the list, 400 with a JSON `error` and nothing changed, 404 for an unknown id, 409 `it has not been read yet` for `names` before its first reading since the console started, or 500 when it could not be written down. Same-origin writes only. |
 | `POST /api/accessories/{id}/use` | JSON `{}` or no body. Have it started once more, once the telescope has rested for 10 s; one that is ready or starting is left as it is. Answers 200 with the list, 404 for an unknown id, or 409 with `it is not plugged in`, `it is left out for tonight` or `the scope node is not connected`. Same-origin writes only. |
+| `PUT /api/accessories/{id}/dew` | JSON `{"auto":true}`, or `{"percent":{"A":50}}` with whole numbers from 0 to 100 by socket; other fields are refused. Set the dew heaters to automatic, or by hand; a socket left out keeps the level it has, also when it was automatic until then. Answers 200 with the list once the box shows it, which may take half a minute; 400 with a JSON `error`; 404 for an unknown id; 409 with `the dew heaters are read once the telescope rests`, `the dew heaters are just starting, try again in half a minute`, `the dew heaters don't answer`, `the dew heaters are not plugged in`, `the dew heaters are left out for tonight` or `the scope node is not connected`; or 502 with what stands instead, such as `It didn't take that. It is still at 60% and 100%`. Same-origin writes only. |
 | `DELETE /api/accessories/{id}` | No body. Forget one that is not plugged in, with its names; plugged in again, it is new. Answers 200 with the list, 404 for an unknown id, 409 with `unplug it first` or `the scope node is not connected`, or 500 when it could not be written down. Same-origin writes only. |
 | `GET /api/imaging` | The imaging camera the paired scope node relays: `state`, one of `off` (this console takes no imaging frames), `no_link`, `no_service` (the node was built before 030), `no_camera`, `error` and `ready`; with `error`, the node's words as `error`; with `ready`, the camera's `camera` description, its `status`, and the `settings` in force. |
 | `PUT /api/imaging/settings` | JSON partial edit of `exposure_ms`, `gain`, `offset`, `binning`, `roi` (a region or null for the whole sensor), `cooler_on`, `set_temp_c`, `forward_kib_per_s` (a whole number from 64 to 1048576 KiB/s, or null for no limit) and `save_at_node`. Answers 200 with the imaging view; 400 with a JSON `error` for a value the console or the camera refuses, 403 for a foreign origin, 415 for another content type, 409 while the state is not `ready` or an exposure is in progress, and 502 with `the scope node did not apply the settings: <message>` when the node's call fails otherwise. Same-origin writes only. |
