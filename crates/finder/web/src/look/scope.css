@@ -2541,8 +2541,10 @@ input.exact {
   .tune {
     padding-left: 8px;
   }
+  /* A heater's name may take three lines beside its levels, and there can be two of them. */
   .settings > div {
     gap: 8px;
+    line-height: 20px;
   }
   :is(.tune, .settings) .step button {
     width: 44px;
@@ -2789,8 +2791,9 @@ input.exact {
   .settings > button {
     min-height: 46px;
   }
-  /* One line each, and so many of them that they are only as high as a finger needs. */
-  .settings > .door {
+  /* One line each, and so many of them that they are only as high as a finger needs. So are the dew heaters' rows. */
+  .settings > .door,
+  .settings:has(> .beside) > * {
     min-height: 44px;
   }
   .near button {

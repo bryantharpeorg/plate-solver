@@ -249,6 +249,11 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 
 The page of the **Dew heaters** offers only what helps just then:
 
+- **Heat** is there whenever the box can be read. **By hand** shows the levels **Off**, **Low**,
+  **Half** and **Full** for each heater, and sets nothing yet: they stay automatic until you pick
+  one. One tap on a level sets it, and it stays until you go back to **Automatic**, which is one tap
+  too. A level from the chat stands in place of the nearest of these, "60%" in place of **Half**. A
+  level set by hand may be gone after the box has lost its 12 V, so look at it again then.
 - **What does each one warm?** is asked once, on a box that is on automatic with nothing the matter.
   One press answers for both: with **Secondary** on socket A, B is the **Finder**, and pressing
   another answer changes it. From then on every line says "secondary" and not "heater A". **Other**

@@ -1,9 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
 // End to end: the real `finder` binary serving the built page (dist/), driven in Chromium. Release builds are started here
-// (the first run compiles them): a console that knows no telescope, and two with a simulated one each. Set FINDER_URL to
-// test a server that is already running, and name the project it is for: `--project page` for one without --simulate,
-// `--project telescope-1` or `--project telescope-2` for one with it.
+// (the first run compiles them): a console that knows no telescope, and three with a simulated one each, the last of them
+// with dew heaters. Set FINDER_URL to test a server that is already running, and name the project it is for: `--project
+// page` for one without --simulate, `--project telescope-1` or `--project telescope-2` for one with it, and `--project
+// heaters` for one with `--with dew-heaters` as well.
 const externalURL = process.env.FINDER_URL;
 
 function server(port: number, name: string, extraArgs = "") {
@@ -34,7 +35,7 @@ const telescope = (name: string, port: number, testMatch: string[]) => ({
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
-  // The slowest machine this runs on has two cores. They do for all three projects at once: a telescope takes its time.
+  // The slowest machine this runs on has two cores. They do for three projects at once: a telescope takes its time.
   expect: { timeout: 15_000 },
   workers: 3,
   forbidOnly: !!process.env.CI,
@@ -52,6 +53,9 @@ export default defineConfig({
     // nobody has used before.
     telescope("telescope-1", 8098, ["camera.spec.ts"]),
     telescope("telescope-2", 8099, ["eyepiece.spec.ts", "lists.spec.ts"]),
+    // The box has a console of its own: news of it would lie over the pages of the other two. Its port isn't 8096, next to
+    // theirs, because that is a common media server's own and may be taken.
+    telescope("heaters", 8100, ["heat.spec.ts"]),
     {
       name: "page",
       testMatch: ["console.spec.ts", "recorded.spec.ts", "heaters.spec.ts"],
@@ -60,5 +64,10 @@ export default defineConfig({
   ],
   webServer: externalURL
     ? undefined
-    : [server(8097, "console"), server(8098, "telescope-1", NIGHT), server(8099, "telescope-2", NIGHT)],
+    : [
+        server(8100, "heaters", `${NIGHT} --with dew-heaters`),
+        server(8097, "console"),
+        server(8098, "telescope-1", NIGHT),
+        server(8099, "telescope-2", NIGHT),
+      ],
 });

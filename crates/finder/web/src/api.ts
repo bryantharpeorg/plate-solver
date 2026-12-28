@@ -1339,6 +1339,19 @@ export async function putAccessory(
   );
 }
 
+/** What the heaters are to do: what the air needs, or these levels in percent. A socket that isn't named keeps its own. */
+export type Heat = { auto: true } | { percent: Record<string, number> };
+/** Answered once the box itself shows it, which can take half a minute. */
+export async function putAccessoryHeat(id: string, heat: Heat): Promise<Accessories> {
+  return json(
+    await fetch(`${accessory(id)}/dew`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(heat),
+    }),
+  );
+}
+
 /** Have it started once more, as soon as the telescope rests. */
 export async function postAccessoryUse(id: string): Promise<Accessories> {
   return json(

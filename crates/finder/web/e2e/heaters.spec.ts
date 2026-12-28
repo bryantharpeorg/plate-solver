@@ -1,6 +1,6 @@
-// The dew heaters on every screen (099 US9-S8, US10-S8): their row behind the dots, their panel with all it offers, and
-// Start with one row more, on phones upright and on their side and on a laptop, by day and in red light. On recorded
-// answers, so that the box can be in any state.
+// The dew heaters on every screen (099 US9-S8, US10-S8, US11-S8): their row behind the dots, their panel with all it
+// offers, and Start with one row more, on phones upright and on their side and on a laptop, by day and in red light. On
+// recorded answers, so that the box can be in any state.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, misfits, offRed, sheet, test } from "./screen";
@@ -315,5 +315,81 @@ test.describe("what the panel offers", () => {
             if (b != null) soft(a!.top === b.top && a!.right < b.left, `${what}: beside each other`).toBe(share);
           }
         }
+      });
+});
+
+/** The heat as it can be on show: what is changed about the box, what is pressed there first, and what is said then. */
+const HEATS: [change: Change, press: string | null, says: string, picked: string[]][] = [
+  [{}, null, "They come on by themselves", ["Automatic"]],
+  [{ levels: [40, 100] }, null, "They are on", ["Automatic"]],
+  [{}, "By hand", "Pick a level", ["By hand", "Off", "Off"]],
+  [{ auto: false, levels: [100, 0] }, null, "By hand", ["By hand", "Full", "Off"]],
+  [{ auto: false, levels: [60, 45] }, null, "By hand", ["By hand", "60%", "45%"]],
+  [{ auto: false, levels: [12, 88] }, null, "By hand", ["By hand", "12%", "88%"]],
+];
+/** In a few words, in as many letters as a name can have, and with all of them in one word. */
+const NAMES = [
+  ["Secondary mirror", "Finder camera"],
+  ["Main mirror, warm Newton", "Guide camera, new mounts"],
+  ["Hauptspiegelheizungsband", "Hauptspiegelheizungsband"],
+];
+
+/** Of each row with something to pick from: whether its words and its buttons lie in it, apart, and on how many lines. */
+const picksOf = (page: Page) =>
+  page.locator(".over .settings > *:has(> .choice)").evaluateAll((them) =>
+    them.map((it) => {
+      const [row, choice] = [it.getBoundingClientRect(), it.querySelector(".choice")!.getBoundingClientRect()];
+      const name = document.createRange();
+      name.selectNodeContents(it);
+      name.setEndBefore(it.querySelector(".choice")!);
+      const words = name.getBoundingClientRect();
+      const lines = [...it.querySelectorAll("button")].map((button) => {
+        const on = document.createRange();
+        on.selectNodeContents(button);
+        return new Set([...on.getClientRects()].map((r) => Math.round(r.top))).size;
+      });
+      return {
+        apart: words.right <= choice.left && Math.abs(choice.right - row.right) < 1,
+        inside:
+          words.top >= row.top && words.bottom <= row.bottom && choice.top >= row.top && choice.bottom <= row.bottom,
+        lines: Math.max(...lines),
+      };
+    }),
+  );
+
+test.describe("the heat", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  for (const light of LIGHTS)
+    for (const [width, height] of SIZES)
+      test(`fits by itself and by hand at ${width} by ${height} in ${light[0]}, whatever the heaters are called`, async ({
+        page,
+      }) => {
+        test.setTimeout(120_000);
+        const soft = expect.configure({ soft: true });
+        await page.setViewportSize({ width, height });
+        let now = box("ready");
+        await start(page, light, nights["focused"], () => [now]);
+        await page.locator(".dots").tap();
+        await sheet(page, "More")
+          .getByRole("button", { name: /^Dew heaters/ })
+          .tap();
+        for (const names of NAMES)
+          for (const [change, first, says, picked] of HEATS) {
+            const what = `${first ?? says}, ${picked.join(" and ")}, ${names[0]}`;
+            // Each is another box, for which the panel begins afresh as if it had just been opened.
+            now = { ...box("ready", undefined, undefined, { ...change, names }), id: what };
+            await asks(page);
+            const heat = page.getByRole("group", { name: "Heat" });
+            await expect(heat.getByRole("button", { name: "Automatic" })).toHaveAttribute(
+              "aria-pressed",
+              `${change.auto !== false}`,
+            );
+            if (first != null) await heat.getByRole("button", { name: first }).tap();
+            await expect(page.locator(".over h2 + p")).toContainText(says);
+            await expect(page.locator('.over .choice [aria-pressed="true"]'), what).toHaveText(picked);
+            await whole(page, light[0], what, "Done");
+            for (const row of await picksOf(page)) soft(row, what).toEqual({ apart: true, inside: true, lines: 1 });
+          }
       });
 });
