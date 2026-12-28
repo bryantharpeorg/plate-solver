@@ -9,6 +9,7 @@ import { NIGHT_S, type Facts, type Part } from "./guide";
 import { finished, itemsOf, nightsOf, pictured, tally } from "./mosaic";
 import { begunAt } from "./photographed";
 import { between, ranOut, spanOf, sum, targetOf, wholes } from "./several";
+import { listed } from "./sky/nearby";
 import { capital, clock, count, join, reason, span } from "./words";
 
 /** The second length in a line, which says what it counts in: "25 min of 1 h 30". */
@@ -170,7 +171,7 @@ function whose(plan: PlanView, { message }: PlanAlert): string {
   const name = /^(?:Focus needs you|Track ended) on (.+?): /.exec(message)?.[1];
   const item = plan.items.find((i) => i.name === name);
   const { name: around } = (item?.panel && plan.mosaics?.[item.panel.mosaic]) ?? {};
-  return around ?? (name != null ? plainly(name) : "it");
+  return around ?? (name != null ? listed(name) : "it");
 }
 
 /** What somebody who slept through it would ask about, with the hour, and only if it happened. */
