@@ -58,6 +58,10 @@ fn lasted(since: Option<Instant>, now: Instant, wait: Duration) -> bool {
 fn within(at: Option<Instant>, now: Instant, limit: Duration) -> bool {
     at.is_some_and(|at| now.duration_since(at) < limit)
 }
+/// Whether a reading at `now` goes on from the one at `last`.
+fn goes_on(last: Option<Instant>, now: Instant) -> bool {
+    last.is_some_and(|last| now.duration_since(last) <= READ_GAP)
+}
 
 /// What one accessory's lists and readings have shown so far. Time is handed in.
 #[derive(Default)]
@@ -136,7 +140,7 @@ impl Judge {
     }
 
     pub(super) fn take_reading(&mut self, now: Instant, reading: &DewReply) {
-        if !within(self.read, now, READ_GAP) {
+        if !goes_on(self.read, now) {
             self.airless = None;
             self.heaters.clear();
         }
@@ -150,7 +154,7 @@ impl Judge {
             return;
         };
         self.airless = None;
-        let as_before = self.likely && within(self.air, now, READ_GAP);
+        let as_before = self.likely && goes_on(self.air, now);
         self.air = Some(now);
         // As the decimals have it: 8.3 - 3.3 is a little more than 5 in binary.
         let above = ((air_c - dew_point_c) * 1000.0).round() / 1000.0;

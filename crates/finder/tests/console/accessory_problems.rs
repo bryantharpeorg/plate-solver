@@ -142,6 +142,13 @@ impl Rig {
             sleep(Duration::from_millis(100)).await;
         }
     }
+    /// Come back right after a reading.
+    async fn just_read(&self) {
+        let last = self.entry().await["read_at"].clone();
+        while self.entry().await["read_at"] == last {
+            sleep(Duration::from_millis(100)).await;
+        }
+    }
     /// Come back when the box is started, with the console's time of that.
     async fn started(&self) -> f64 {
         let (before, limit) = (self.dew.starts(), Instant::now() + Duration::from_secs(30));
@@ -276,9 +283,11 @@ async fn us6_s1_dew_is_likely_within_five_degrees_of_the_dew_point() {
         assert_eq!(dew["likely"], likely, "step {step}: {dew}");
     }
 
-    // Between the two it is as it was, unless nobody has read the air for over 30 s.
+    // Between the two it is as it was, unless nobody has read the air for over 30 s. The
+    // box is read every 5 s, so these are 30 s and 35 s from one reading to the next.
     rig.dew.set_air(8.9, 88.0, 3.0);
-    for (without, likely) in [(15, true), (45, false)] {
+    for (without, likely) in [(28, true), (32, false)] {
+        rig.just_read().await;
         rig.dew.pull_air_sensor();
         seconds(without).await;
         rig.dew.put_back_air_sensor();
