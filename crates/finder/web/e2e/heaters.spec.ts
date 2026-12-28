@@ -1,6 +1,6 @@
-// The dew heaters on every screen (099 US9-S8): their row behind the dots, their panel and Start with one row more, on
-// phones upright and on their side and on a laptop, by day and in red light. On recorded answers, so that the box can be
-// in any state.
+// The dew heaters on every screen (099 US9-S8, US10-S8): their row behind the dots, their panel with all it offers, and
+// Start with one row more, on phones upright and on their side and on a laptop, by day and in red light. On recorded
+// answers, so that the box can be in any state.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, misfits, offRed, sheet, test } from "./screen";
@@ -220,4 +220,100 @@ test("held sideways, five parts stand beside the light and Stop, and four under 
     await expect(page.locator(".over .door")).toHaveCount(4);
     for (const { from, to } of await rows("*")) expect([from < 0.1, to > 0.9], here).toEqual([true, true]);
   }
+});
+
+/** What its panel offers in each state: how its paragraph begins, what is pressed there first, and what is on show then. */
+const OFFERS: [says: string, box: object, press: string | null, shows: string[]][] = [
+  ["They come on by themselves", box("ready", undefined, undefined, { names: [] }), null, ["Socket A", "Socket B"]],
+  ["Dew is near, but", box("ready", undefined, undefined, { names: [], likely: true }), null, ["Socket A", "Socket B"]],
+  ["They come on by themselves", box("ready"), null, ["What they warm", "Not tonight"]],
+  ["By hand", box("ready", undefined, undefined, { auto: false }), null, ["What they warm", "Not tonight"]],
+  [
+    "The heater on the secondary mirror",
+    box("ready", "no_current", "A", { levels: [25, 100] }),
+    null,
+    ["What they warm", "Not tonight"],
+  ],
+  ["They come on by themselves", box("ready"), "What they warm", ["Socket A", "Socket B"]],
+  [
+    "The heater on the secondary mirror",
+    box("ready", "no_current", "A", { levels: [25, 100] }),
+    "What they warm",
+    ["Socket A", "Socket B"],
+  ],
+  [
+    "Dew is likely, and the finder camera",
+    box("ready", "off", "B", { auto: false, likely: true, levels: [50, 0] }),
+    "What they warm",
+    ["Socket A", "Socket B"],
+  ],
+  ["The box has power. Its heaters", box("waiting"), null, ["Not tonight"]],
+  ["The box has power, but it doesn't", box("not_answering", "gone"), null, ["Try again", "Not tonight"]],
+  ["The box has power, but it isn't", box("not_answering", "held"), null, ["Try again", "Not tonight"]],
+  ["The program for it is missing", box("not_answering", "no_driver"), null, ["Try again", "Not tonight"]],
+  ["The box is not plugged in", box("not_plugged_in"), null, ["Forget it"]],
+  ["The box doesn't answer. Is its lamp", box("not_plugged_in", "gone"), null, ["Not tonight", "Forget it"]],
+  ["You left them out for tonight", box("left_out"), null, ["Use them tonight"]],
+  ["The box went away", box("left_out", "vanished"), null, ["Use them tonight"]],
+];
+
+/** Where the panel's rows are, by their names, and in those of the sockets where the answers are. */
+const rowsOf = (page: Page) =>
+  page.locator(".over .settings > *").evaluateAll((them) =>
+    them.map((it) => {
+      const { left, right, top } = it.getBoundingClientRect();
+      const answers = it.querySelector(".choice");
+      // The name of a socket is all that stands before them, and each line of it is at a height of its own.
+      const name = document.createRange();
+      name.selectNodeContents(it);
+      if (answers != null) name.setEndBefore(answers);
+      return {
+        name: it.textContent!.trim(),
+        ...{ left, right, top },
+        lines: new Set([...name.getClientRects()].map((r) => Math.round(r.top))).size,
+        answers: answers?.getBoundingClientRect().right,
+        small: it.querySelector("small")?.checkVisibility(),
+      };
+    }),
+  );
+
+test.describe("what the panel offers", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  for (const light of LIGHTS)
+    for (const [width, height] of SIZES)
+      test(`fits at ${width} by ${height} in ${light[0]}`, async ({ page }) => {
+        const soft = expect.configure({ soft: true });
+        const sideways = height < 560 && width > height;
+        await page.setViewportSize({ width, height });
+        let now = OFFERS[0]![1];
+        await start(page, light, nights["focused"], () => [now]);
+        await page.locator(".dots").tap();
+        const row = sheet(page, "More").getByRole("button", { name: /^Dew heaters/ });
+        await row.tap();
+        for (const [i, [says, it, first, shows]] of OFFERS.entries()) {
+          const what = `${says}${first != null ? `, ${first}` : ""}, ${shows.join(" and ")}`;
+          // Each is another box, for which the panel begins afresh as if it had just been opened.
+          now = { ...it, id: `box ${i}` };
+          await asks(page);
+          await expect(page.locator(".over h2 + p")).toContainText(says);
+          if (first != null) await page.locator(".over .settings").getByRole("button", { name: first }).tap();
+          for (const name of shows)
+            await expect(page.locator(".over .settings > *").filter({ hasText: name }), what).toHaveCount(1);
+          await whole(page, light[0], what, "Done");
+          const rows = await rowsOf(page);
+          const [a, b] = shows.map((name) => rows.find((row) => row.name.startsWith(name))!);
+          if (shows[0] === "Socket A")
+            for (const { lines, right, answers } of [a!, b!]) {
+              soft(lines, `${what}: lines of its name`).toBe(1);
+              soft(Math.abs(answers! - right), `${what}: from its answers to the end of the row`).toBeLessThan(1);
+            }
+          else {
+            // Two of them share a line on a phone held sideways, by their names alone.
+            const share = shows[0] === "What they warm" && sideways;
+            for (const row of [a, b]) if (row != null) soft(row.small, `${what}: in small`).toBe(!share);
+            if (b != null) soft(a!.top === b.top && a!.right < b.left, `${what}: beside each other`).toBe(share);
+          }
+        }
+      });
 });
