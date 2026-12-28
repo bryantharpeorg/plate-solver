@@ -1,5 +1,5 @@
 //! The accessories' routes (099). Every write answers the whole list.
-use super::{Accessories, AccessoryView, Names, Said};
+use super::{heat::HeatEdit, Accessories, AccessoryView, Names, Said};
 use crate::{
     api::{sim_json, ApiError, SessionWrite},
     AppState,
@@ -17,8 +17,8 @@ use std::sync::Arc;
 const NAME_LETTERS: usize = 24;
 
 #[derive(Serialize)]
-struct List {
-    accessories: Vec<AccessoryView>,
+pub(crate) struct List {
+    pub(crate) accessories: Vec<AccessoryView>,
 }
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -26,31 +26,35 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/accessories", get(read))
         .route("/api/accessories/{id}", put(say).delete(forget))
         .route("/api/accessories/{id}/use", post(use_again))
+        .route("/api/accessories/{id}/dew", put(set_heat))
 }
 
 /// Empty for a console that reads none.
-async fn read(State(state): State<AppState>) -> Json<List> {
+pub(crate) fn list(state: &AppState) -> List {
     let accessories = state.accessories().map(|them| them.view());
-    Json(List {
+    List {
         accessories: accessories.unwrap_or_default(),
-    })
+    }
+}
+async fn read(State(state): State<AppState>) -> Json<List> {
+    Json(list(&state))
 }
 
 /// The accessories that `id` may be one of.
-fn those<'a>(state: &'a AppState, id: &str) -> Result<&'a Arc<Accessories>, ApiError> {
+pub(crate) fn those<'a>(state: &'a AppState, id: &str) -> Result<&'a Arc<Accessories>, ApiError> {
     state.accessories().ok_or_else(|| super::unknown(id))
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Edit {
-    names: Option<Names>,
-    seen: Option<bool>,
-    tonight: Option<bool>,
+pub(crate) struct Edit {
+    pub(crate) names: Option<Names>,
+    pub(crate) seen: Option<bool>,
+    pub(crate) tonight: Option<bool>,
 }
 impl Edit {
     /// What it says, unless it says nothing or what nobody can mean.
-    fn said(self) -> Result<Said, String> {
+    pub(crate) fn said(self) -> Result<Said, String> {
         if self.names.is_none() && self.seen.is_none() && self.tonight.is_none() {
             return Err("give names, seen or tonight".into());
         }
@@ -114,5 +118,17 @@ async fn forget(
     Path(id): Path<String>,
 ) -> Result<Json<List>, ApiError> {
     those(&state, &id)?.forget(&id)?;
+    Ok(read(state).await)
+}
+
+async fn set_heat(
+    state: State<AppState>,
+    _write: SessionWrite,
+    Path(id): Path<String>,
+    edit: Result<Json<HeatEdit>, JsonRejection>,
+) -> Result<Json<List>, ApiError> {
+    let heat = sim_json(edit)?.heat();
+    let heat = heat.map_err(|words| ApiError::new(StatusCode::BAD_REQUEST, words))?;
+    those(&state, &id)?.set_heat(&id, heat).await?;
     Ok(read(state).await)
 }

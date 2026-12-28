@@ -150,8 +150,8 @@ fn scenario_02_the_readme_and_docs_say_what_a_running_plan_does() {
 
     let architecture = page("../../docs/architecture.md");
     assert!(
-        architecture.contains("54 tools"),
-        "docs/architecture.md lacks 54 tools"
+        architecture.contains("57 tools"),
+        "docs/architecture.md lacks 57 tools"
     );
     assert!(
         !architecture.contains("50 tools"),

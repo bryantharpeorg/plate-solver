@@ -565,10 +565,10 @@ fn tool_counts(page: &str) -> Vec<u64> {
     counts
 }
 
-/// 092 US5-S9: the router lists 54 tools, and every page that states a count
-/// states 54; the guide groups the four plan tools on their own.
+/// 092 US5-S9: the router lists 57 tools, and every page that states a count
+/// states 57; the guide groups the four plan tools on their own.
 #[tokio::test(start_paused = true)]
-async fn the_router_lists_54_tools_and_every_page_that_counts_them_says_54() {
+async fn the_router_lists_57_tools_and_every_page_that_counts_them_says_57() {
     let rig = ConsoleRig::new().await;
     let response = send(
         &rig.app,
@@ -577,7 +577,7 @@ async fn the_router_lists_54_tools_and_every_page_that_counts_them_says_54() {
     .await;
     assert_eq!(response.status(), StatusCode::OK);
     let rpc = body(response).await;
-    assert_eq!(rpc["result"]["tools"].as_array().unwrap().len(), 54);
+    assert_eq!(rpc["result"]["tools"].as_array().unwrap().len(), 57);
 
     for path in [
         "../../README.md",
@@ -588,15 +588,15 @@ async fn the_router_lists_54_tools_and_every_page_that_counts_them_says_54() {
         let counts = tool_counts(&page(path));
         assert!(!counts.is_empty(), "{path} states no number of tools");
         assert!(
-            counts.iter().all(|count| *count == 54),
-            "{path} states {counts:?} tools, not 54"
+            counts.iter().all(|count| *count == 57),
+            "{path} states {counts:?} tools, not 57"
         );
     }
 
     let console = page("../../docs/guide/console.md");
     assert!(
-        console.contains("The 54 tools fall into six groups:"),
-        "console.md's lead sentence does not name six groups"
+        console.contains("The 57 tools fall into seven groups:"),
+        "console.md's lead sentence does not name seven groups"
     );
     let row = console
         .lines()

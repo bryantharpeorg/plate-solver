@@ -71,6 +71,9 @@ flowchart LR
   comes through `indiserver` instead, as on the [Pi 5 rig](#the-raspberry-pi-5-rig).
 - `indiserver` with the imaging camera's INDI driver (for a ZWO camera, `indi_asi_ccd`), on
   port 7624.
+- an accessory's INDI driver (for the dew heaters' Pegasus Powerbox, `indi_pegasus_ppba`),
+  which `scope-node` starts as its own child when the console has the accessory used. The two
+  speak INDI's XML over the program's own streams, with no network port and no `indiserver`.
 
 **On a laptop, `finder` runs.** It listens on `127.0.0.1:8080` by default, or on
 `0.0.0.0:8080` so a phone on the same network can open the page. It serves:
@@ -78,7 +81,7 @@ flowchart LR
 - the page;
 - a JSON API;
 - live reports as server-sent events (`/api/live`);
-- an MCP endpoint (`/mcp`) with 54 tools.
+- an MCP endpoint (`/mcp`) with 57 tools.
 
 For imaging solves it calls ASTAP's `astap_cli` as a separate program.
 
@@ -294,7 +297,7 @@ shown to do and the limits.
 
 - The same two binaries and the same scope-link protocol.
 - INDI for the cameras and ASTAP for imaging solves.
-- The page, the API and all 54 MCP tools.
+- The page, the API and all 57 MCP tools.
 - ADR-0001's ownership split: the console owns pointing, the node drives the axes. Only where
   they run changes.
 

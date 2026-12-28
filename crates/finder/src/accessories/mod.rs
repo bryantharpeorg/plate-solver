@@ -4,6 +4,7 @@
 //! telescope rests, and not over and over, because connecting a box can cost the
 //! node's computer its USB. What somebody said of one, and whether a start of it is
 //! under way, it keeps in a file.
+pub mod heat;
 mod kept;
 pub mod problem;
 pub(crate) mod routes;
@@ -201,6 +202,8 @@ struct Known {
     /// The sockets of the latest reading there was; None before the first.
     sockets: Option<Vec<String>>,
     judge: Judge,
+    /// Held while its heat is being set: one setting at a time.
+    turn: Arc<tokio::sync::Mutex<()>>,
 }
 impl Known {
     fn new(kept: One, kind: Kind) -> Self {
@@ -215,6 +218,7 @@ impl Known {
             read_at: None,
             sockets: None,
             judge: Judge::default(),
+            turn: Arc::default(),
         }
     }
 
@@ -631,11 +635,16 @@ impl Accessories {
         ready
     }
 
-    fn take_reading(&self, id: &str, reading: DewReply) {
+    /// Take a reading that was asked for at `asked`, unless there is one that came after
+    /// that: the heat may have been set in the meantime.
+    fn take_reading(&self, id: &str, asked: Instant, reading: DewReply) {
         let (at, now) = (self.clock.now(), Instant::now());
         let mut held = self.held.lock().unwrap();
         held.note_lapses(now, true);
         if let Some(known) = held.of(id) {
+            if known.reading.as_ref().is_some_and(|(at, _)| asked < *at) {
+                return;
+            }
             known.judge.take_reading(now, &reading);
             known.judge.take_names(&known.kept.names);
             let sockets = reading.heaters.iter().map(|heater| heater.socket.clone());
@@ -752,8 +761,9 @@ async fn poll(this: &Weak<Accessories>) -> Option<()> {
     for (id, kind) in ready {
         match kind {
             Kind::DewHeaters => {
+                let asked = Instant::now();
                 if let Ok(Ok(reading)) = time::timeout(EVERY, client.dew(&id)).await {
-                    this.upgrade()?.take_reading(&id, reading);
+                    this.upgrade()?.take_reading(&id, asked, reading);
                 }
             }
         }

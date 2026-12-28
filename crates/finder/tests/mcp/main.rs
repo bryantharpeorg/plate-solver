@@ -4,6 +4,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod accessories;
 mod activity;
 mod advisory;
 mod axis_moves;
