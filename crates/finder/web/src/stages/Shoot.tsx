@@ -47,6 +47,7 @@ import { justFinished } from "../done";
 import { allRows, happened } from "../got";
 import { mosaicId } from "../several";
 import { MOON, theMoon } from "../sky/moon";
+import { nearby } from "../sky/nearby";
 import { SIGHTS } from "../sky/sights";
 import { setUi, type Ui } from "../ui";
 import { capital, clock, count, span } from "../words";
@@ -391,6 +392,11 @@ function Row({ part, onTap }: { part: Part; onTap?: (() => void) | undefined }) 
 
 /** What people call a target, where the page knows. */
 const known = (id: string) => SIGHTS.find((s) => s.id === id)?.name || undefined;
+/** Its name on the list, and beside it what else it goes by. A place that was typed in has its numbers there. */
+function titled({ name, of = name }: Part): Pick<Part, "name" | "also"> {
+  const near = nearby(of);
+  return near != null ? { name: near, also: name } : { name, also: known(of) };
+}
 
 /**
  * A night's list while it goes on, and what came of it. However long it is, the one that is on stays in sight. A tap on a
@@ -418,7 +424,7 @@ function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
   return (
     <ul className="gear night" ref={ref}>
       {rows.map((part, i) => (
-        <Row key={i} part={{ ...part, also: known(part.of ?? part.name) }} onTap={door(part)} />
+        <Row key={i} part={{ ...part, ...titled(part) }} onTap={door(part)} />
       ))}
       {happened(plan, n.now).map(({ words, when }) => (
         <li key={words} className="was">
