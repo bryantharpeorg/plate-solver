@@ -49,15 +49,35 @@ function heats(box: Accessory): boolean {
 }
 
 /** Each of them as it is now, for the panel. */
-export function dewHeaters(f: Facts): { socket: string; name: string; words: string }[] {
+export function dewHeaters(f: Facts): { socket: string; name: string; percent: number; words: string }[] {
   const box = silent(f) ? null : dewBox(f);
   if (box == null) return [];
   const off = box.dew?.auto ? "Off for now" : "Off";
   return heaters(box).map((h) => ({
     socket: h.socket,
     name: twice(box, h) ? `${called(h)}, ${h.socket}` : called(h),
+    percent: Math.round(h.percent),
     words: h.percent > 0 ? `${Math.round(h.percent)}%` : off,
   }));
+}
+
+/** What can be picked for a heater by hand, in percent. */
+const LEVELS: [percent: number, words: string][] = [
+  [0, "Off"],
+  [25, "Low"],
+  [50, "Half"],
+  [100, "Full"],
+];
+/**
+ * The same for one that is at `percent` now. Another level was set elsewhere, or is the box's own, and stands in place of
+ * the nearest. That is never "Off", because the heater is on.
+ */
+export function levels(percent: number): [percent: string, words: string][] {
+  const [, ...on] = LEVELS;
+  const off = ([level]: [number, string]) => Math.abs(level - percent);
+  const near = on.reduce((best, it) => (off(it) < off(best) ? it : best));
+  const own = LEVELS.some((it) => off(it) === 0);
+  return LEVELS.map((it) => (it === near && !own ? [`${percent}`, `${percent}%`] : [`${it[0]}`, it[1]]));
 }
 
 // ---------------------------------------------------------------- what is the matter with it
@@ -258,16 +278,21 @@ function says(box: Accessory): string {
     : "They come on by themselves when dew is near.";
 }
 
+function air(box: Accessory): string | false {
+  const { air_c: air, dew_point_c: dew } = box.dew ?? {};
+  return air != null && dew != null && `Air ${celsius(air)}, dew forms at ${celsius(dew)}.`;
+}
+
 /** How they are, and what to do about it with one's hands. */
 export function dewLine(f: Facts): string {
   const box = dewBox(f);
-  if (box == null) return "";
-  const { air_c: air, dew_point_c: dew } = box.dew ?? {};
-  return join(says(box), air != null && dew != null && `Air ${celsius(air)}, dew forms at ${celsius(dew)}.`);
+  return box == null ? "" : join(says(box), air(box));
 }
 
 /** The same, and what there is to answer. */
 export const dewAsks = (f: Facts) => join(dewLine(f), "What does each one warm?");
+/** While somebody only looks at the levels. */
+export const dewPick = (box: Accessory) => join("Pick a level. Until then they stay automatic.", air(box));
 
 // ---------------------------------------------------------------- what speaks up by itself
 

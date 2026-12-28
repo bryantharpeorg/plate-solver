@@ -32,6 +32,7 @@ import {
   postStop,
   postTrack,
   putAccessory,
+  putAccessoryHeat,
   putImagingPlan,
   putImagingPlanRestAtEnd,
   putImagingSettings,
@@ -40,6 +41,7 @@ import {
   resetModel,
   setAim,
   type CalibrationSet,
+  type Heat,
   type ImagingCalibration,
   type ImagingRun,
   type ImagingSettingsEdit,
@@ -2144,6 +2146,8 @@ async function toHeaters(write: () => Told): Promise<void> {
 export const nameSockets = (id: string, names: Record<string, string>) => toHeaters(() => putAccessory(id, { names }));
 /** Nothing is said about them until tomorrow, or it is again after all. */
 export const heatersTonight = (id: string, tonight: boolean) => toHeaters(() => putAccessory(id, { tonight }));
+/** By hand or by itself. Until it is answered nobody can tell what the box does. */
+export const setHeat = (id: string, heat: Heat) => toHeaters(() => putAccessoryHeat(id, heat));
 export const tryHeaters = (id: string) => toHeaters(() => postAccessoryUse(id));
 export const forgetHeaters = (id: string) => toHeaters(() => deleteAccessory(id));
 
