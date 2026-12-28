@@ -294,6 +294,8 @@ impl Held<'_> {
             failed = self.step(levels, "the box did not take the levels").await?;
         }
         if failed.is_some() && was_automatic {
+            // Whatever comes of this, the words stay those of what failed. How the box
+            // stands then is in its next reading.
             let on = Request::Automatic(true);
             self.step(on, "the box stayed by hand").await?;
         }

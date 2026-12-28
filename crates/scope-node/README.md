@@ -696,10 +696,10 @@ Each request has 10 s for that from when it was sent. After that the setting fai
 | `the driver has ended` | the driver ended, or the box was let go, before the setting was done |
 
 When levels fail on a box that was on automatic, the node turns automatic on again, once, and
-answers when the box shows that, or after 10 s more. So a setting is over within 30 s, and one that
-fails does not leave the heaters without automatic. Only when the driver ends in the middle can the
-box stay by hand: nothing is sent again when it is next used. An answer that comes too late still
-belongs to its own request and counts for no later one.
+answers when the box shows that, or after 10 s more. So a setting is over within 30 s. The box can
+stay by hand only when it does not take that request either, or when the driver ends in the middle:
+nothing is sent again when it is next used. An answer that comes too late still belongs to its own
+request and counts for no later one.
 
 ### Adding an accessory
 
