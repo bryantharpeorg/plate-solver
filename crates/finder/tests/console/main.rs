@@ -6,6 +6,7 @@
 mod support;
 
 mod accessories;
+mod accessory_problems;
 mod aim;
 mod api;
 mod calibration;
@@ -135,6 +136,7 @@ mod stack_save;
 mod stack_unmeasured;
 mod star_detected;
 mod status;
+mod status_accessories;
 mod status_cooler;
 mod status_counts;
 mod status_docs;
