@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import {
   ApiError,
+  deleteAccessory,
   deleteCalibration,
   deleteImagingAlign,
   deleteImagingRun,
@@ -12,6 +13,7 @@ import {
   getImaging,
   getImagingPlan,
   planActive,
+  postAccessoryUse,
   postCalibrationDarks,
   postCalibrationFlatDarks,
   postCalibrationFlats,
@@ -2117,12 +2119,33 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
 
 export const act = (deed: Deed) => run(deed, async () => void (await DEEDS[deed]()));
 
+// ---------------------------------------------------------------- what is plugged in besides the cameras and the mount
+
+type Told = ReturnType<typeof deleteAccessory>;
+const written = (write: () => Told) => change(write, (list) => ({ accessories: accessoriesOf(list) }));
+
 /** Somebody has looked at a new accessory. Nobody gave that as an order: no button waits for it, and no refusal is said. */
-export const noteSeen = (id: string) =>
-  change(
-    () => putAccessory(id, { seen: true }),
-    (list) => ({ accessories: accessoriesOf(list) }),
-  ).catch(() => {});
+export const noteSeen = (id: string) => written(() => putAccessory(id, { seen: true })).catch(() => {});
+
+/**
+ * An order to the dew heaters. It has nothing to do with what the telescope is at, so no other button of the page waits
+ * for it, and it may take its time. Whoever has gone on meanwhile is told whose refusal it is.
+ */
+async function toHeaters(write: () => Told): Promise<void> {
+  set({ refusal: null });
+  try {
+    await written(write);
+  } catch (error) {
+    const words = sentence(why(error));
+    refuse(getUi().over.at(-1) === "dew" ? words : `Dew heaters: ${words}`);
+  }
+}
+/** What each of these sockets warms. An empty name is for one that nothing hangs on. */
+export const nameSockets = (id: string, names: Record<string, string>) => toHeaters(() => putAccessory(id, { names }));
+/** Nothing is said about them until tomorrow, or it is again after all. */
+export const heatersTonight = (id: string, tonight: boolean) => toHeaters(() => putAccessory(id, { tonight }));
+export const tryHeaters = (id: string) => toHeaters(() => postAccessoryUse(id));
+export const forgetHeaters = (id: string) => toHeaters(() => deleteAccessory(id));
 
 /** Answer the open question with yes. */
 export function yes() {
