@@ -481,7 +481,9 @@ describe("a night's list that waits for the clouds", () => {
 describe("the telescope at the end of a night's list", () => {
   it("is left where it is, asked for on the way", async () => {
     const { at } = await under();
-    const last = listed().at(-1)!;
+    // In the row of Change, where a long list never cuts it off.
+    const last = button("Change").parentElement!.querySelector<HTMLElement>(".setting")!;
+    expect(listed()).toHaveLength(2);
     expect(last.textContent).toBe("At the endPut it awayLeave it");
     await press(within(last).getByRole("button", { name: "Leave it" }));
     expect(at.told).toEqual(['PUT /api/imaging/plan/rest_at_end {"rest_at_end":false}']);

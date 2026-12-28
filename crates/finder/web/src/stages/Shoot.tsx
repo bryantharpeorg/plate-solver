@@ -100,6 +100,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
       sheet: roomFor(n, plan),
       turn: "scope",
       work: plan.state === "resting" ? undefined : <Tonight n={n} ui={ui} plan={plan} />,
+      setting: atTheEnd(plan),
     });
 
   const site = siteOf(n.session?.site);
@@ -155,6 +156,7 @@ export function shootSlots(n: Night, ui: Ui): Slots {
         ? () => guarded(`Photograph ${calledHere(n, target)}`, () => void photograph(null, asked(length, ui)))
         : undefined,
     work: over != null ? <Tonight n={n} ui={ui} plan={over} /> : ready ? <Lead n={n} /> : undefined,
+    setting: over != null ? atTheEnd(over) : undefined,
     picture: (box) => waiting.picture(box, floor(box)),
     caption: waiting.caption,
     edge: hill?.edge ?? flat,
@@ -214,11 +216,12 @@ const roomFor = ({ kept, now }: Night, plan: PlanView) => {
   const rows = plan.items.length > 1 ? 40 * allRows(kept, plan).length : 0;
   // What a power cut left behind takes a line or two more to say.
   const cut = plan.state === "ended" && plan.items.some((i) => (i.cut_runs?.length ?? 0) > 0);
-  const need = rows + 26 * happened(plan, now).length + 44 * Number(ends(plan)) + 48 * Number(cut);
+  const need = rows + 26 * happened(plan, now).length + 48 * Number(cut);
   return SHEETS.find(([, room]) => need <= room)![0];
 };
 /** Until it begins to end, what is to be done with the telescope then can still be changed. */
-const ends = (plan: PlanView) => plan.state !== "ended" && plan.state !== "resting";
+const atTheEnd = (plan: PlanView) =>
+  plan.state !== "ended" && plan.state !== "resting" ? <Rest away={plan.rest_at_end} to={plan.rest} /> : undefined;
 
 /**
  * The mosaic whose panels somebody has asked to see, by its place among them: the one that is photographed through all
@@ -432,11 +435,6 @@ function Tonight({ n, ui, plan }: { n: Night; ui: Ui; plan: PlanView }) {
           <span>{when}</span>
         </li>
       ))}
-      {ends(plan) && (
-        <li className="end">
-          <Rest away={plan.rest_at_end} to={plan.rest} />
-        </li>
-      )}
     </ul>
   );
 }
@@ -520,5 +518,6 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
       />
     ),
     work: several ? <Tonight n={n} ui={ui} plan={plan} /> : undefined,
+    setting: several ? atTheEnd(plan) : undefined,
   };
 }

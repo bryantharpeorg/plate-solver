@@ -40,6 +40,8 @@ export interface Slots {
   work?: ReactNode;
   /** A small action of the step's own, first in the row of them. */
   aside?: ReactNode;
+  /** A setting at the far end of that row. It stays while the telescope moves, when the actions go. */
+  setting?: ReactNode;
   /** What the main button does when it is more than a plain deed. */
   onMain?: () => void;
   /** The main button is off: there is nothing to do with it yet. */
@@ -256,14 +258,16 @@ export function Frame({
         </header>
         <div className="work">
           {slots.work}
-          {!loud && (slots.aside != null || more.length > 0) && (
+          {((!loud && (slots.aside != null || more.length > 0)) || slots.setting != null) && (
             <div className="others">
-              {slots.aside}
-              {more.map((a) => (
-                <button key={a.deed} className="quiet" disabled={busy != null} onClick={() => void act(a.deed)}>
-                  {a.label}
-                </button>
-              ))}
+              {!loud && slots.aside}
+              {!loud &&
+                more.map((a) => (
+                  <button key={a.deed} className="quiet" disabled={busy != null} onClick={() => void act(a.deed)}>
+                    {a.label}
+                  </button>
+                ))}
+              {slots.setting}
             </div>
           )}
         </div>
