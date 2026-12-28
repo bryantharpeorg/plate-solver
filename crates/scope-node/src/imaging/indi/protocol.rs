@@ -1,4 +1,4 @@
-//! INDI's XML stream: elements in, four writers out (plan.md § The INDI
+//! INDI's XML stream: elements in, five writers out (plan.md § The INDI
 //! adapter). The reader takes a [`tokio::io::BufReader`] over any stream and
 //! answers one whole top-level element at a time, so a half-read element is
 //! never dropped (plan.md § Plan traps 9).
@@ -200,6 +200,25 @@ pub fn new_number(device: &str, property: &str, values: &[(&str, f64)]) -> Strin
     out
 }
 
+/// `<newTextVector device="D" name="P">` with one `oneText` a value, in the
+/// order given.
+pub fn new_text(device: &str, property: &str, values: &[(&str, &str)]) -> String {
+    let mut out = format!(
+        "<newTextVector device=\"{device}\" name=\"{property}\">",
+        device = escape(device),
+        property = escape(property),
+    );
+    for (element, value) in values {
+        out.push_str(&format!(
+            "<oneText name=\"{element}\">{value}</oneText>",
+            element = escape(element),
+            value = escape(value),
+        ));
+    }
+    out.push_str("</newTextVector>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +242,15 @@ mod tests {
                 &[("X", 0.0), ("Y", 0.0), ("WIDTH", 1930.0), ("HEIGHT", 1200.0)]
             ),
             "<newNumberVector device=\"CCD Simulator\" name=\"CCD_FRAME\"><oneNumber name=\"X\">0</oneNumber><oneNumber name=\"Y\">0</oneNumber><oneNumber name=\"WIDTH\">1930</oneNumber><oneNumber name=\"HEIGHT\">1200</oneNumber></newNumberVector>\n"
+        );
+    }
+
+    /// A text's value is escaped as its names are.
+    #[test]
+    fn a_text_is_written_as_a_number_is() {
+        assert_eq!(
+            new_text("D", "P", &[("PORT", "/dev/a&b"), ("E", "")]),
+            "<newTextVector device=\"D\" name=\"P\"><oneText name=\"PORT\">/dev/a&amp;b</oneText><oneText name=\"E\"></oneText></newTextVector>\n"
         );
     }
 

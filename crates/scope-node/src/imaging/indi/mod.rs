@@ -55,7 +55,7 @@ pub type NeutralControls = Vec<(String, String, f64)>;
 
 /// A property's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     Idle,
     Ok,
     Busy,
@@ -111,17 +111,17 @@ enum Kind {
 /// One property: its kind, its state and its own `message` attribute if the
 /// latest answer carried one.
 #[derive(Clone, Debug)]
-struct Prop {
+pub(crate) struct Prop {
     kind: Kind,
-    state: State,
+    pub(crate) state: State,
     message: Option<String>,
 }
 
 /// One device's world: the latest value, range and state of every property it
 /// has defined.
 #[derive(Clone, Debug, Default)]
-struct Device {
-    props: HashMap<String, Prop>,
+pub(crate) struct Device {
+    pub(crate) props: HashMap<String, Prop>,
     /// The device's latest `message` element's words: its `message` attribute, or
     /// its text when that attribute is absent or blank; `None` when it has neither.
     message: Option<String>,
@@ -130,7 +130,7 @@ struct Device {
 impl Device {
     /// The latest value of a number element, or `None` when the property or
     /// the element is not defined.
-    fn number_value(&self, property: &str, element: &str) -> Option<f64> {
+    pub(crate) fn number_value(&self, property: &str, element: &str) -> Option<f64> {
         match &self.props.get(property)?.kind {
             Kind::Number(elements) => elements.iter().find(|e| e.name == element).map(|e| e.value),
             _ => None,
@@ -148,14 +148,14 @@ impl Device {
         }
     }
 
-    fn switch_on(&self, property: &str, element: &str) -> Option<bool> {
+    pub(crate) fn switch_on(&self, property: &str, element: &str) -> Option<bool> {
         match &self.props.get(property)?.kind {
             Kind::Switch(elements) => elements.iter().find(|e| e.name == element).map(|e| e.on),
             _ => None,
         }
     }
 
-    fn text_value(&self, property: &str, element: &str) -> Option<String> {
+    pub(crate) fn text_value(&self, property: &str, element: &str) -> Option<String> {
         match &self.props.get(property)?.kind {
             Kind::Text(elements) => elements
                 .iter()
@@ -169,9 +169,9 @@ impl Device {
 /// Every device the server has defined, in arrival order, and their
 /// properties. The adapter reads its answers from the one device it chose.
 #[derive(Clone, Debug, Default)]
-struct Devices {
+pub(crate) struct Devices {
     order: Vec<String>,
-    map: HashMap<String, Device>,
+    pub(crate) map: HashMap<String, Device>,
 }
 
 /// A number's text parsed as an `f64` after trimming; anything else keeps the
@@ -190,7 +190,7 @@ fn words(text: Option<&str>) -> Option<String> {
 }
 
 impl Devices {
-    fn record(&mut self, element: &protocol::Element) {
+    pub(crate) fn record(&mut self, element: &protocol::Element) {
         let tag = element.tag.as_str();
         if tag == "message" {
             if let Some(device) = element.attr("device") {
@@ -382,7 +382,7 @@ impl Devices {
     }
 
     /// Whether the device has defined this property.
-    fn defined(&self, device: &str, property: &str) -> bool {
+    pub(crate) fn defined(&self, device: &str, property: &str) -> bool {
         self.map
             .get(device)
             .is_some_and(|device| device.props.contains_key(property))

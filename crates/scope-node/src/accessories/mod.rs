@@ -2,6 +2,8 @@
 //! (099). A device is known by the name of its serial link. The node lists it, and
 //! runs it when told to; when that is due is the console's business.
 pub mod dew;
+pub mod powerbox;
+pub mod program;
 mod service;
 pub mod synthetic;
 
@@ -13,6 +15,9 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+
+/// Where the serial devices are listed by their USB names.
+const BY_ID: &str = "/dev/serial/by-id";
 
 /// One model the node knows: how its serial name begins, what it is, and how one is run.
 pub struct Model {
@@ -64,23 +69,17 @@ pub fn names_in(folder: &Path) -> Vec<Name> {
         .collect()
 }
 
-/// The node's own table. `_path` is where the drivers are looked for in place of
-/// `PATH`; no line runs one yet.
-pub fn models(_path: Option<OsString>) -> Vec<Model> {
+/// The node's own table. `path` is where the drivers are looked for in place of `PATH`.
+pub fn models(path: Option<OsString>) -> Vec<Model> {
     vec![Model {
         prefix: "usb-Pegasus_Astro_PPBMicro",
         kind: dew::KIND,
         name: "Pegasus Pocket Powerbox Micro",
-        run: Box::new(|_| Arc::new(Undriven)),
+        run: Box::new(move |id| {
+            let driver = program::driver(powerbox::DRIVER, path.clone());
+            Arc::new(powerbox::Powerbox::new(driver, format!("{BY_ID}/{id}")))
+        }),
     }]
-}
-
-/// A model whose driver the node cannot run yet.
-struct Undriven;
-impl Accessory for Undriven {
-    fn state(&self) -> State {
-        State::NoDriver
-    }
 }
 
 /// One that is plugged in. No `state` is one that nobody has used.
@@ -132,7 +131,7 @@ impl Accessories {
 
     /// Those with a serial port on the computer the node runs on.
     pub fn of_this_computer() -> Self {
-        Self::new(|| names_in(Path::new("/dev/serial/by-id")), models(None))
+        Self::new(|| names_in(Path::new(BY_ID)), models(None))
     }
 
     /// What is plugged in, in the order of the names. It starts nothing, and lets go

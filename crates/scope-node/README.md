@@ -613,8 +613,37 @@ table of models:
 |---|---|---|
 | `usb-Pegasus_Astro_PPBMicro` | `dew_heaters` | Pegasus Pocket Powerbox Micro |
 
-The node does not run the Powerbox's driver yet: one that is used says that its driver is
-missing.
+The node runs INDI's driver for the box, `indi_pegasus_ppba` of the package `indi-bin`
+(INDI, LGPL-2.1-or-later), as its own child program and speaks with it over the program's
+own input and output. There is no INDI server in between, no network port and nothing to
+set up. The driver opens the box's serial port as the node's user, so that user needs the
+group `dialout`, as it does for a `[mount]`. Its `HOME` is `/nonexistent`: it finds no
+settings of an earlier run and keeps none. It ends with the box, when the box is let go or
+the node ends.
+
+By itself the driver tries every other serial port when the box does not answer, the
+mount's too. So the node first has it turn that search off, then gives it the box's own
+port, `/dev/serial/by-id/` and the USB name, and lets it connect only when it has taken
+both.
+
+The box is ready once the driver has read its sensors and the box has answered a whole
+poll; the driver polls about once a second. Without the air sensor the reading has no
+air. When something is wrong the box is not answering, with one of these problems:
+
+| Problem | When | The driver |
+|---|---|---|
+| `the driver could not be started` | the program is there, but does not run | |
+| `the driver said nothing` | it did not say within 5 s what it is | let go |
+| `the driver did not turn its port search off` | it refused, or did not do it within 5 s | let go |
+| `the driver did not take the port` | it refused, or did not do it within 5 s | let go |
+| `the box did not answer` | the driver could not connect to it, or not within 15 s | let go |
+| `the box has not answered yet` | connected for 25 s, and not read yet | kept: the first reading makes it ready |
+| `the box has said nothing for 30 s` | no poll was answered for so long | kept: the next one makes it ready |
+| `the driver let the box go` | it disconnected by itself | let go |
+| `the driver has ended` | the program ended | |
+
+A driver that is not on this computer is a state of its own, not a problem in words. The
+heat cannot be set yet: `SetDew` is refused as `INTERNAL`.
 
 Two services of the scope link carry accessories (099), both behind the node's token.
 `ScopeNodeAccessories` is the same for every kind:
@@ -657,6 +686,10 @@ name. `run` returns at once and gives an `Accessory`:
 - `dew` gives its `Dew`, the readings and settings of `src/accessories/dew.rs`, when it is a
   box of dew heaters;
 - dropping it ends whatever ran it, also in the middle of a setting.
+
+A serial device that INDI has a driver for is run with `driver` and `connect` of
+`src/accessories/program.rs`, as `src/accessories/powerbox.rs` does: they start the driver
+as the node's child and keep it off every other port.
 
 A new kind brings its own word, a file beside `dew.rs` with what it reads and does, a
 method like `dew` on `Accessory`, and a service of its own in the scope link's proto. The
