@@ -16,7 +16,8 @@ use tokio::{
 };
 
 use crate::{
-    api::ApiError, imaging::solver::SolverCheck, link::LinkManager, session::FieldView, AppState,
+    accessories::problem, api::ApiError, imaging::solver::SolverCheck, link::LinkManager,
+    session::FieldView, AppState,
 };
 
 // The console's live freshness line, crates/finder/src/pushto.rs:200.
@@ -142,6 +143,10 @@ pub struct MountFacts {
     pub sync_needed: bool,
 }
 
+/// An accessory's row, ready made where its problem is judged,
+/// crates/finder/src/accessories/problem.rs (099).
+pub type AccessoryFacts = Row;
+
 /// Measures only the viewer can supply, from its previous read and its own clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Viewer {
@@ -165,6 +170,8 @@ pub struct Facts {
     pub mount_missing: bool,
     /// No imaging, imaging without a solver, or the configured solver.
     pub solver: Option<Option<SolverFacts>>,
+    /// Empty while the scope node is not connected, whose own row says that.
+    pub accessories: Vec<AccessoryFacts>,
     pub viewer: Viewer,
     pub console_time: f64,
 }
@@ -389,6 +396,9 @@ pub fn judge(facts: &Facts) -> StatusView {
             rows.push(imaging_solver(solver.as_ref()));
         }
         groups.push(group("Imaging camera", rows));
+    }
+    if !facts.accessories.is_empty() {
+        groups.push(group("Accessories", facts.accessories.clone()));
     }
     groups.push(group("MCP", vec![mcp]));
     let mut console_rows = Vec::new();
@@ -863,6 +873,11 @@ pub async fn read(state: &AppState, viewer: Viewer) -> StatusView {
                 .map(|settings| settings.exposure_ms / 1000.0),
         }
     });
+    let accessories = state
+        .accessories()
+        .filter(|_| status.connected)
+        .map(|them| problem::rows(&them.view()))
+        .unwrap_or_default();
     let history = board.mcp.lock().unwrap();
     let at = Instant::now();
     let health = board
@@ -906,6 +921,7 @@ pub async fn read(state: &AppState, viewer: Viewer) -> StatusView {
         field: session.field,
         imaging,
         solver,
+        accessories,
         viewer,
         console_time: now,
         mount_missing: status.connected

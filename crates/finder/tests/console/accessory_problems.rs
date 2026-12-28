@@ -56,7 +56,7 @@ impl Rig {
         sim.connect_mount(SimMount::new(sim.clock().clone()));
         let node = SimNode::new(sim.clone(), "test-token", Default::default())
             .unwrap()
-            .with_frame_interval(Duration::from_millis(500));
+            .with_frame_interval(Duration::from_secs(2));
         let dew = node.dew_heaters();
         let way = Arc::new(AtomicBool::new(true));
         let (open, service) = (way.clone(), node.service());
@@ -95,7 +95,7 @@ impl Rig {
         rig
     }
     /// One without star frames, which cost time over minutes and are nobody's oracle here.
-    async fn without_frames() -> Self {
+    pub(crate) async fn without_frames() -> Self {
         let rig = Self::new().await;
         rig.sim.stop_frames();
         rig
@@ -169,10 +169,13 @@ impl Rig {
         self.way.store(true, Ordering::Relaxed);
         self.connected().await;
     }
-    /// The link is given up after a second of silence.
+    /// The link is given up after a second of silence. The jump begins between two
+    /// heartbeats: one sent at its very moment would be answered.
     async fn lose_the_link(&self) {
+        let between = Duration::from_millis(100);
+        sleep(between).await;
         advance(Duration::from_secs(2)).await;
-        sleep(Duration::from_millis(100)).await;
+        sleep(between).await;
         assert_eq!(self.linked().await, false);
     }
     async fn linked(&self) -> Value {

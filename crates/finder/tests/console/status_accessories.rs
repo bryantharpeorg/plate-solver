@@ -36,7 +36,7 @@ async fn look(rig: &Rig, words: &str, short: &str) {
 
 #[tokio::test(start_paused = true)]
 async fn us6_s9_the_row_of_a_box_without_a_problem() {
-    let rig = Rig::new().await;
+    let rig = Rig::without_frames().await;
     assert_eq!(group(&rig).await, None);
     let busy = rig.imaging.lease("the test").unwrap();
     rig.dew.plug_in();
@@ -56,14 +56,14 @@ async fn us6_s9_the_row_of_a_box_without_a_problem() {
     rig.within(0, "no_link", Value::Null).await;
     assert_eq!(group(&rig).await, None);
 
-    let rig = Rig::new().await;
+    let rig = Rig::without_frames().await;
     rig.read().await;
     rig.dew.pull_air_sensor();
     seconds(10).await;
     up(&rig, "Automatic").await;
 
     // Not plugged in, and never read.
-    let rig = Rig::new().await;
+    let rig = Rig::without_frames().await;
     rig.dew.never_answer(true);
     rig.dew.plug_in();
     rig.within(20, "starting", Value::Null).await;
@@ -116,7 +116,7 @@ async fn us6_s9_each_problem_in_its_words() {
     ];
     assert_eq!(table.len(), PROBLEMS.len());
     for (kind, words, short) in table {
-        let rig = Rig::new().await;
+        let rig = Rig::without_frames().await;
         rig.bring(kind).await;
         look(&rig, words, short).await;
     }
