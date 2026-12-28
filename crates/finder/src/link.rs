@@ -5,7 +5,9 @@ use std::{future::Future, io, pin::Pin, sync::Arc, time::Duration};
 use hyper_util::rt::TokioIo;
 use scope_link::{
     proto::{
-        self, scope_node_client::ScopeNodeClient, scope_node_health_client::ScopeNodeHealthClient,
+        self, scope_node_accessories_client::ScopeNodeAccessoriesClient,
+        scope_node_client::ScopeNodeClient, scope_node_dew_client::ScopeNodeDewClient,
+        scope_node_health_client::ScopeNodeHealthClient,
         scope_node_imaging_client::ScopeNodeImagingClient,
         scope_node_mount_client::ScopeNodeMountClient, scope_node_raw_client::ScopeNodeRawClient,
         scope_node_stop_client::ScopeNodeStopClient,
@@ -69,6 +71,60 @@ impl HealthClient {
             .health(proto::HealthRequest {})
             .await?
             .into_inner())
+    }
+}
+
+/// Calls about the node's accessories on the console's paired channel (099): the list
+/// and the order, which every kind shares, and the dew heaters' own.
+#[derive(Clone)]
+pub struct AccessoriesClient {
+    accessories: ScopeNodeAccessoriesClient<InterceptedService<Channel, BearerToken>>,
+    dew: ScopeNodeDewClient<InterceptedService<Channel, BearerToken>>,
+}
+impl AccessoriesClient {
+    /// Reuse a scope link channel and the session's bearer token.
+    pub fn new(channel: Channel, token: &str) -> Result<Self, Status> {
+        let bearer = BearerToken::new(token)
+            .map_err(|_| Status::invalid_argument("invalid scope node token"))?;
+        Ok(Self {
+            accessories: ScopeNodeAccessoriesClient::with_interceptor(
+                channel.clone(),
+                bearer.clone(),
+            ),
+            dew: ScopeNodeDewClient::with_interceptor(channel, bearer),
+        })
+    }
+    /// What is plugged in. A node built before 099 answers `Unimplemented`.
+    pub async fn list(&mut self) -> Result<Vec<proto::Accessory>, Status> {
+        Ok(self
+            .accessories
+            .list_accessories(proto::ListAccessoriesRequest {})
+            .await?
+            .into_inner()
+            .accessories)
+    }
+    /// Start one that is not in use, or that does not answer; how it is then.
+    pub async fn use_accessory(&mut self, id: &str) -> Result<proto::Accessory, Status> {
+        Ok(self
+            .accessories
+            .use_accessory(proto::UseAccessoryRequest { id: id.into() })
+            .await?
+            .into_inner())
+    }
+    /// What dew heaters that are ready read now.
+    pub async fn dew(&mut self, id: &str) -> Result<proto::DewReply, Status> {
+        Ok(self
+            .dew
+            .get_dew(proto::GetDewRequest { id: id.into() })
+            .await?
+            .into_inner())
+    }
+    /// Change the heat; the reading once the box itself shows it.
+    pub async fn set_dew(
+        &mut self,
+        request: proto::SetDewRequest,
+    ) -> Result<proto::DewReply, Status> {
+        Ok(self.dew.set_dew(request).await?.into_inner())
     }
 }
 
@@ -317,6 +373,7 @@ pub struct LinkManager {
     mount: watch::Receiver<Option<MountClient>>,
     raw: watch::Receiver<Option<RawClient>>,
     health: watch::Receiver<Option<HealthClient>>,
+    accessories: watch::Receiver<Option<AccessoriesClient>>,
     /// The session this manager was started with, whose pairing the imaging
     /// connection is opened from (031): under `--simulate` that is the private
     /// pairing session, not the console's own.
@@ -347,6 +404,7 @@ impl LinkManager {
         let (mount_tx, mount) = watch::channel(None);
         let (raw_tx, raw) = watch::channel(None);
         let (health_tx, health) = watch::channel(None);
+        let (accessories_tx, accessories) = watch::channel(None);
         let task = tokio::spawn(run(
             session.clone(),
             clock,
@@ -356,6 +414,7 @@ impl LinkManager {
             mount_tx,
             raw_tx,
             health_tx,
+            accessories_tx,
             filter,
         ));
         Self {
@@ -365,6 +424,7 @@ impl LinkManager {
             mount,
             raw,
             health,
+            accessories,
             session,
             transport,
         }
@@ -390,6 +450,12 @@ impl LinkManager {
     /// Node health calls on the current connection; absent while unpaired or disconnected.
     pub fn health(&self) -> Option<HealthClient> {
         self.health.borrow().clone()
+    }
+
+    /// Calls about the node's accessories on the current connection; absent while
+    /// unpaired or disconnected.
+    pub fn accessories(&self) -> Option<AccessoriesClient> {
+        self.accessories.borrow().clone()
     }
 
     /// A new connection to the paired node, for the imaging service only. It
@@ -502,6 +568,7 @@ struct Paired {
     mount: MountClient,
     raw: RawClient,
     health: HealthClient,
+    accessories: AccessoriesClient,
 }
 
 async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Status> {
@@ -514,6 +581,8 @@ async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Stat
     let mount = MountClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
     let raw = RawClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
     let health = HealthClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
+    let accessories =
+        AccessoriesClient::new(channel.clone(), node.token.as_deref().expect("node token"))?;
     let mut client = ScopeNodeClient::with_interceptor(channel, bearer);
     let camera = client
         .describe(proto::DescribeRequest {})
@@ -529,6 +598,7 @@ async fn pair(transport: &Transport, config: &LinkConfig) -> Result<Paired, Stat
         mount,
         raw,
         health,
+        accessories,
     })
 }
 
@@ -542,6 +612,7 @@ async fn run(
     mount_tx: watch::Sender<Option<MountClient>>,
     raw_tx: watch::Sender<Option<RawClient>>,
     health_tx: watch::Sender<Option<HealthClient>>,
+    accessories_tx: watch::Sender<Option<AccessoriesClient>>,
     filter: Option<Arc<dyn FrameFilter>>,
 ) {
     let mut changes = session.link_changes();
@@ -575,11 +646,13 @@ async fn run(
             mount,
             raw,
             health,
+            accessories,
         })) = paired
         {
             mount_tx.send_replace(Some(mount));
             raw_tx.send_replace(Some(raw));
             health_tx.send_replace(Some(health));
+            accessories_tx.send_replace(Some(accessories));
             status.out_of_range = camera_settings(&config.settings, &camera).1;
             status.camera = Some(camera);
             publish(&session, &status_tx, &status);
@@ -600,6 +673,7 @@ async fn run(
             mount_tx.send_replace(None);
             raw_tx.send_replace(None);
             health_tx.send_replace(None);
+            accessories_tx.send_replace(None);
             status.connected = false;
             publish(&session, &status_tx, &status);
             if reconfigured {

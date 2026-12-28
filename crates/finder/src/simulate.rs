@@ -22,6 +22,13 @@ pub enum SimulationTransport {
     Memory,
 }
 
+/// What `--with` plugs into the simulated node (099).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum With {
+    /// The simulated dew heaters: a box with an air sensor and two heaters.
+    DewHeaters,
+}
+
 /// The console and simulated node share the same real-rate virtual UTC clock.
 pub struct ConsoleClock(pub VirtualClock);
 impl Clock for ConsoleClock {
@@ -95,7 +102,7 @@ pub(crate) struct Simulation {
     pub(crate) simulator: Simulator,
     pub(crate) link: Arc<LinkManager>,
     pub(crate) clock: Arc<ConsoleClock>,
-    _node: Arc<SimNode>,
+    node: Arc<SimNode>,
     /// None for the in-memory transport, which cannot drop out.
     network: Option<Network>,
     bridge: JoinHandle<()>,
@@ -111,6 +118,12 @@ impl Simulation {
             link: self.network.as_ref().is_none_or(|it| *it.up.borrow()),
             mount: self.simulator.mount().is_some_and(|it| it.answering()),
             camera: self.simulator.imaging_answers(),
+        }
+    }
+
+    pub(crate) fn plug_in(&self, with: With) {
+        match with {
+            With::DewHeaters => self.node.dew_heaters().plug_in(),
         }
     }
 
@@ -224,7 +237,7 @@ impl Simulation {
             simulator,
             link,
             clock,
-            _node: node,
+            node,
             network,
             bridge,
         })

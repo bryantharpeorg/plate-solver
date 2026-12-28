@@ -11,7 +11,7 @@ use finder::mcp::McpConfig;
 use finder::samples::Samples;
 use finder::session::Session;
 use finder::session::{Clock, SystemClock};
-use finder::simulate::{night_start, parse_start, SimulationTransport};
+use finder::simulate::{night_start, parse_start, SimulationTransport, With};
 use finder::{router, AppState};
 
 /// Serve the finder console: the telescope's web page, its JSON API and its MCP server.
@@ -64,6 +64,9 @@ struct Args {
     /// Start at astronomical night at the saved site, at real rate.
     #[arg(long, requires = "simulate", conflicts_with = "sim_start")]
     sim_night: bool,
+    /// Plug an accessory into the simulated scope node (repeatable).
+    #[arg(long, requires = "simulate")]
+    with: Vec<With>,
     /// Draw each frame's stars from the real mount's encoders instead of the camera.
     #[arg(long, requires = "tube_alt", conflicts_with = "simulate")]
     mount_sky: bool,
@@ -226,7 +229,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             args.sim_start.unwrap_or(now)
         };
-        if args.sim_visual {
+        let state = if args.sim_visual {
             state
                 .with_visual_simulation(start, SimulationTransport::Loopback)
                 .await?
@@ -234,7 +237,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             state
                 .with_simulation(start, SimulationTransport::Loopback)
                 .await?
-        }
+        };
+        let plugged = args.with.iter().copied();
+        plugged.fold(state, AppState::with_simulated_accessory)
     } else if args.mount_sky {
         let state = match &args.mount_sky_night {
             Some(night) => state.with_night_clock(night.unix_s, night.utc.clone()),
@@ -285,11 +290,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = tokio::net::TcpListener::bind(args.listen).await?;
     let bound_addr = listener.local_addr()?;
-    let state = state.with_mcp(McpConfig {
-        enabled: !args.no_mcp,
-        bound_addr,
-        ..Default::default()
-    });
+    let state = state
+        .with_mcp(McpConfig {
+            enabled: !args.no_mcp,
+            bound_addr,
+            ..Default::default()
+        })
+        .with_accessories();
     if !finder::api::page_built() {
         eprintln!(
             "finder console: this build has no page; run `npm ci && npm run build` in crates/finder/web, then build finder again"

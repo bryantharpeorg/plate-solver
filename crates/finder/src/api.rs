@@ -135,6 +135,7 @@ pub struct AppState {
     pub(crate) second_sync: Arc<Mutex<crate::setup::SecondSync>>,
     pub(crate) activity: Arc<Mutex<crate::activity::Log>>,
     status: Arc<crate::status::Board>,
+    accessories: Option<Arc<crate::accessories::Accessories>>,
     /// The imaging camera's frame for the nudge arrows, kept from the latest imaging
     /// solve that solved (055 FR-005).
     pub(crate) nudge_kept: Arc<Mutex<Option<crate::nudge::Kept>>>,
@@ -184,6 +185,7 @@ impl AppState {
             second_sync: Arc::default(),
             activity: Arc::default(),
             status: Arc::default(),
+            accessories: None,
             nudge_kept: Arc::default(),
             imaging: None,
             imaging_runner: None,
@@ -351,6 +353,40 @@ impl AppState {
             .start_health(self.link.as_ref().unwrap().clone());
         self.mount_sky = Some(sky);
         self
+    }
+
+    /// Plug one of the simulated node's accessories in (099). Call after `with_simulation`.
+    pub fn with_simulated_accessory(self, with: crate::simulate::With) -> Self {
+        self.simulation
+            .as_ref()
+            .expect("with_simulated_accessory requires with_simulation first")
+            .plug_in(with);
+        self
+    }
+
+    /// Read the node's accessories and have them used at the right moment (099). Call
+    /// last: what the telescope is at is asked of the parts this state has by now.
+    /// Without a link it changes nothing.
+    pub fn with_accessories(mut self) -> Self {
+        if let Some(link) = &self.link {
+            // Taken before the field is set, so that no accessories own themselves.
+            let console = self.clone();
+            let rest: crate::accessories::AtRest = Box::new(move || {
+                let console = console.clone();
+                Box::pin(async move { crate::accessories::at_rest(&console).await })
+            });
+            self.accessories = Some(crate::accessories::Accessories::start(
+                link.clone(),
+                self.clock.clone(),
+                rest,
+            ));
+        }
+        self
+    }
+
+    /// The node's accessories, when the console reads them.
+    pub(crate) fn accessories(&self) -> Option<&Arc<crate::accessories::Accessories>> {
+        self.accessories.as_ref()
     }
 
     /// The running link, including its newest-frame and health subscriptions.
@@ -785,6 +821,7 @@ fn console_routes(state: AppState) -> Router {
     routes = routes.merge(crate::overrides::routes());
     routes = routes.merge(crate::setup::routes());
     routes = routes.merge(crate::activity::routes());
+    routes = routes.merge(crate::accessories::routes::routes());
     routes.with_state(state)
 }
 
@@ -1118,7 +1155,7 @@ pub(crate) fn sim_json<T>(result: Result<Json<T>, JsonRejection>) -> Result<T, A
 pub(crate) struct Motion {
     by: &'static str,
     tool: &'static str,
-    since: f64,
+    pub(crate) since: f64,
 }
 
 /// The page's answer to a second sync while Track is on (067).
@@ -1301,7 +1338,7 @@ pub(crate) async fn session_response(state: &AppState) -> SessionResponse {
         mount_sky: state.mount_sky.as_ref().map(|sky| sky.view()),
     }
 }
-fn motion_running(
+pub(crate) fn motion_running(
     axis_move: Option<&crate::mcp::guard::Progress>,
     goto: Option<&crate::goto::Progress>,
     session: &SessionView,

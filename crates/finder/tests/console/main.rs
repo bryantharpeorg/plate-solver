@@ -5,6 +5,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod accessories;
 mod aim;
 mod api;
 mod calibration;

@@ -1041,6 +1041,14 @@ impl Imaging {
             .map(|(_, holder)| holder)
     }
 
+    /// The latest frame's id, and whether it is still being taken, also while the
+    /// camera's state is not `ready` and the view has no frame (099).
+    pub(crate) fn latest_frame(&self) -> Option<(u64, bool)> {
+        let held = self.state.lock().expect("imaging state");
+        let frame = held.frame.as_ref()?;
+        Some((frame.id, matches!(frame.state, "exposing" | "receiving")))
+    }
+
     /// A client's abort (092 FR-003): the plan's hold first, asked as for a
     /// frame under no lease, so a call from a client cannot end the plan's run
     /// behind its back; then `abort`. With no plan active it is `abort`, 043's
