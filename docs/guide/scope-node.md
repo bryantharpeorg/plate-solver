@@ -1,13 +1,14 @@
 # Scope node manual: a Raspberry Pi at the telescope
 
 The scope node is the `scope-node` program on a small Linux computer that rides on the
-telescope. It does three jobs:
+telescope. It does four jobs:
 
 - **Finder camera:** captures frames from the finder camera and finds the stars in them.
 - **Mount:** drives the mount's two axes over a USB serial cable, and stops them if the
   console goes quiet.
 - **Imaging camera:** runs the imaging camera through a local INDI server and relays its frames
   to the console.
+- **Accessories:** runs what else is plugged in. So far that is the box of the dew heaters.
 
 This manual takes a Raspberry Pi from a blank card to a running, paired node. The full
 reference for every setting and log line is
@@ -31,6 +32,8 @@ reference for every setting and log line is
   GoTo Dobsonian this is the 6-pin RJ-12 jack, not the RJ-45 "Az Motor" jack.
 - **For the imaging camera:** INDI and the camera's driver, and the camera's own 12 V supply if
   it is cooled.
+- **For the dew heaters:** a Pegasus Astro Pocket Powerbox Micro, with 12 V for it and a free USB
+  port.
 - **On a separate build computer:** Rust 1.96 or later and `protoc`.
 
 You can start with none of the hardware: the node has a simulated finder camera and a
@@ -69,6 +72,17 @@ simulated imaging camera.
      camera is in.
    - Tested: INDI 1.9.9 and indi-asi 2.2 on the Raspberry Pi, and libasi 1.27 on a bench.
 
+5. **For an accessory**, such as the dew heaters' box, install INDI's drivers. If you have just
+   installed them for an INDI camera, they are there:
+
+   ```sh
+   sudo apt install indi-bin
+   ```
+
+   An accessory needs the package `indi-bin`, and the node's user the group `dialout`, which the
+   unit in step 4 already gives it. It needs nothing else: no service, no port and no line in the
+   config. The node knows it by its USB name and runs its driver itself.
+
 ## 2. Build the binary
 
 Build on another computer and copy the result over. The binary is fully static, so it runs on
@@ -106,7 +120,7 @@ sudo install -d -o scope-node -g scope-node -m 0750 /var/lib/scope-node/frames
 The groups grant access as follows:
 
 - `video`: the CSI camera.
-- `dialout`: the mount's serial adapter.
+- `dialout`: the mount's serial adapter, and an accessory such as the dew heaters' box.
 
 The node reaches the imaging camera only through `indiserver`. The INDI unit below adds
 `plugdev`, and `libasi`'s udev rule already opens ZWO cameras to all users.
@@ -294,6 +308,36 @@ INDI has no authentication, so keep port 7624 off untrusted networks. See
 5. **Stop.** On the first night, after the first sync, start a slow move and press **Stop**. The
    mount must halt. Use a short GoTo, or MCP's `move_axis`. See
    [first night](first-night.md#the-mount), step 7.
+
+### The dew heaters' box
+
+Give the box its 12 V and plug it into one of the Raspberry Pi's own USB ports. The node's
+computer may lose the other port on the same USB controller with it
+([limits](../hardware.md#limits-of-the-pi-5-rig)), so keep a Wi-Fi adapter you need off that one:
+`lsusb -t` shows which ports go together.
+
+**If it is not found**, look at these in turn:
+
+1. **The lamp on the box.** Steady red means that it has power. Dark means that it has none, or
+   that the lamp was switched off by software. Flashing twice a second means too high a voltage,
+   and the box has shut its outputs down. Without 12 V the box is not on the USB at all.
+2. **Its USB name.**
+
+   ```sh
+   ls -l /dev/serial/by-id/
+   ```
+
+   One name must begin with `usb-Pegasus_Astro_PPBMicro`. If none does, it is the 12 V, the cable
+   or the port. If other USB devices are missing too, restart the Raspberry Pi.
+3. **Its driver.** `command -v indi_pegasus_ppba` must print a path. If it prints nothing, install
+   `indi-bin`.
+4. **The group.** `systemctl show scope-node -p SupplementaryGroups` must print
+   `SupplementaryGroups=video dialout`.
+5. **Another program on its port.** The driver opens the port for itself alone, so take
+   `indi_pegasus_ppba` out of an `indiserver` that runs it.
+
+What the node says of a box it found but cannot read is in the crate reference, under
+[accessories](../../crates/scope-node/README.md#accessories).
 
 ## 6. Pair the console
 

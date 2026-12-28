@@ -1,16 +1,23 @@
-//! US3 of 099: the Powerbox read through INDI's driver. Oracles are the scripts,
+//! US3 and US4 of 099: the Powerbox read and set through INDI's driver. Oracles are the scripts,
 //! written by hand from what the driver does (plan.md § The driver), the spec's
 //! literals and words, and times added up from the waits it names. Readings are
 //! compared exactly: each is the number the script holds. Time is paused.
 mod support;
 
+use scope_link::proto::{
+    scope_node_dew_server::ScopeNodeDew, set_dew_request, DewAutomatic, SetDewRequest,
+};
 use scope_node::{
     accessories::{
-        dew::{Air, Dew, Heater, Reading},
+        dew::{Air, Change, Dew, DewError, Heater, Reading},
         powerbox::Powerbox,
         Accessories, Accessory, Model, State,
     },
+    clock::SystemClock,
     imaging::indi::{IndiConnect, IndiStream},
+    service::NodeService,
+    synthetic::SyntheticCamera,
+    Settings,
 };
 use std::{
     io,
@@ -483,4 +490,481 @@ async fn a_driver_that_cannot_be_started_or_says_too_little_is_named() {
     let words = "the driver could not be started";
     assert_eq!(powerbox.state(), not_answering(words));
     driver.scripts.finish().await;
+}
+
+// US4: the heat is set.
+
+const STAYED_BY_HAND: &str = "the box stayed by hand";
+const STAYED_AUTOMATIC: &str = "the box stayed on automatic";
+const NOT_TAKEN: &str = "the box did not take the levels";
+
+fn auto_dew(state: &str, on: bool) -> String {
+    let [enabled, disabled] = on_off(on);
+    let elements = [("INDI_ENABLED", enabled), ("INDI_DISABLED", disabled)];
+    set_switch(DEVICE, "AUTO_DEW", state, None, &elements)
+}
+fn dew_pwm(state: &str, [a, b]: [f64; 2]) -> String {
+    set_number(
+        DEVICE,
+        "DEW_PWM",
+        state,
+        None,
+        &[("DEW_A", a), ("DEW_B", b)],
+    )
+}
+/// The box is ready, on automatic or by hand, at these levels.
+fn ready_at(automatic: bool, levels: [f64; 2]) -> String {
+    let mut first = first_reading();
+    first[2] = auto_dew("Ok", automatic);
+    first[3] = dew_pwm("Ok", levels);
+    connects() + &sends(1000, &first)
+}
+/// The node sends this one, so long after what came before it in the script.
+fn asks(after: u64, request: &str) -> String {
+    format!("@ expect after {after} {request}\n")
+}
+/// The first request of a setting, whenever it is asked for.
+fn begins_with(request: &str) -> String {
+    format!("@ expect {request}\n")
+}
+const AUTOMATIC_OFF: &str = "newSwitchVector AUTO_DEW INDI_DISABLED=On";
+const AUTOMATIC_ON: &str = "newSwitchVector AUTO_DEW INDI_ENABLED=On";
+const BOTH_AT_50: &str = "newNumberVector DEW_PWM DEW_A=50 DEW_B=50";
+
+/// One poll that brings this before its uptime.
+fn polled(line: String) -> String {
+    sends(1000, &[line, good_poll()])
+}
+fn answered(after: u64, line: String) -> String {
+    sends(after, &[line])
+}
+
+fn percent(levels: &[(&str, f64)]) -> Change {
+    let level = |&(socket, percent): &(&str, f64)| (socket.to_string(), percent);
+    Change::Percent(levels.iter().map(level).collect())
+}
+fn both_at_50() -> Change {
+    percent(&[("A", 50.0), ("B", 50.0)])
+}
+/// [`read`], but for the heat.
+fn at(automatic: bool, levels: [f64; 2]) -> Reading {
+    let mut reading = read();
+    reading.automatic = automatic;
+    for (heater, level) in reading.heaters.iter_mut().zip(levels) {
+        heater.percent = level;
+    }
+    reading
+}
+fn failed(words: &str) -> Result<Reading, DewError> {
+    Err(DewError::Failed(words.into()))
+}
+
+/// Ask for this once the box is ready: the answer, and how many milliseconds it took.
+/// Then nothing more is sent, or the script fails.
+async fn setting(script: String, change: Change) -> (Result<Reading, DewError>, u128) {
+    let (driver, powerbox) = used(script);
+    driver.at(READY + 500).await;
+    let asked = Instant::now();
+    let answer = powerbox.change(change).await;
+    let took = asked.elapsed().as_millis();
+    if let Ok(reading) = &answer {
+        assert_reads(&powerbox, reading);
+    }
+    sleep(Duration::from_secs(60)).await;
+    driver.scripts.finish().await;
+    (answer, took)
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s1_levels_go_to_both_sockets_and_the_next_word_of_the_box_counts() {
+    let forty = [40.0, 40.0];
+    let off = auto_dew("Idle", false);
+    // What the first poll with automatic off brings, and the driver's levels then.
+    for (automatic, brings, old) in [
+        (true, vec![off.clone()], forty),
+        (true, vec![off, dew_pwm("Ok", [0.0, 0.0])], [0.0, 0.0]),
+        (false, vec![], forty),
+    ] {
+        let mut script = ready_at(automatic, forty)
+            + &begins_with(AUTOMATIC_OFF)
+            // A poll that overtakes the answer shows nothing.
+            + &good_polls(1)
+            + &answered(100, auto_dew("Ok", false));
+        if automatic {
+            script += &good_polls(1);
+        }
+        script += &sends(1000, &[brings, vec![good_poll()]].concat());
+        script += &asks(0, "newNumberVector DEW_PWM DEW_A=50 DEW_B=40");
+        script += &answered(200, dew_pwm("Alert", old));
+        script += &good_polls(1);
+        script += &polled(dew_pwm("Alert", [49.80, 40.0]));
+        let (answer, took) = setting(script, percent(&[("A", 50.0)])).await;
+        assert_eq!(answer, Ok(at(false, [49.80, 40.0])));
+        assert_eq!(took, if automatic { 5300 } else { 4300 });
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s1_a_level_that_is_kept_is_not_cut_down() {
+    let script = ready_at(false, [20.0, 49.8039])
+        + &begins_with(AUTOMATIC_OFF)
+        + &answered(100, auto_dew("Ok", false))
+        + &good_polls(1)
+        + &asks(0, "newNumberVector DEW_PWM DEW_A=100 DEW_B=49.81")
+        + &answered(200, dew_pwm("Ok", [100.0, 49.81]))
+        + &polled(dew_pwm("Ok", [100.0, 49.8039]));
+    let (answer, _) = setting(script, percent(&[("A", 100.0)])).await;
+    assert_eq!(answer, Ok(at(false, [100.0, 49.8039])));
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s2_automatic_is_one_switch() {
+    let asked = ready_at(false, [60.0, 30.0]) + &begins_with(AUTOMATIC_ON);
+    let answer = answered(100, auto_dew("Ok", true));
+    let script = asked.clone() + &answer + &good_polls(1) + &polled(auto_dew("Ok", true));
+    let expected = Ok(at(true, [60.0, 30.0]));
+    assert_eq!(
+        setting(script, Change::Automatic).await,
+        (expected, 100 + 2000)
+    );
+
+    let script = asked + &answer + &good_polls(12);
+    assert_eq!(
+        setting(script, Change::Automatic).await,
+        (failed(STAYED_BY_HAND), 10_000)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s3_a_setting_that_fails_puts_automatic_back() {
+    let off_asked = ready_at(true, [40.0, 40.0]) + &begins_with(AUTOMATIC_OFF);
+    let off = || auto_dew("Ok", false);
+    // Automatic is off 1.1 s after it was asked, and the levels go out then.
+    let levels_asked = off_asked.clone()
+        + &answered(100, off())
+        + &polled(auto_dew("Idle", false))
+        + &asks(0, BOTH_AT_50);
+    let taken = || dew_pwm("Ok", [50.0, 50.0]);
+    // Each script, how long after its last line 10 s are over since the element that
+    // failed was sent, whether the box is by hand by then, and the words.
+    for (script, rest, by_hand, words) in [
+        (
+            levels_asked.clone() + &answered(100, taken()) + &good_polls(9),
+            900,
+            true,
+            NOT_TAKEN,
+        ),
+        (
+            off_asked.clone() + &answered(100, off()) + &good_polls(9),
+            900,
+            false,
+            STAYED_AUTOMATIC,
+        ),
+        (off_asked.clone() + &good_polls(9), 1000, false, NO_ANSWER),
+        (
+            off_asked.clone() + &answered(6000, off()),
+            4000,
+            false,
+            NO_ANSWER,
+        ),
+        (levels_asked.clone() + &good_polls(9), 1000, true, NO_ANSWER),
+        (
+            levels_asked + &answered(6000, taken()),
+            4000,
+            true,
+            NO_ANSWER,
+        ),
+    ] {
+        let put_back = script + &asks(rest, AUTOMATIC_ON);
+        let sent_after = if by_hand { 11_100 } else { 10_000 };
+        let on = || auto_dew("Ok", true);
+        // It is over at the first good poll after the answer that has automatic on. A
+        // box that never said that it was off has nothing to say then.
+        let shown = put_back.clone()
+            + &good_polls(1)
+            + &answered(100, on())
+            + &good_polls(1)
+            + &polled(on());
+        let until = 2100 + if by_hand { 1000 } else { 0 };
+        assert_eq!(
+            setting(shown, both_at_50()).await,
+            (failed(words), sent_after + until),
+            "{put_back}"
+        );
+        // Or after 10 s, answered or not.
+        for unshown in [good_polls(12), String::new()] {
+            assert_eq!(
+                setting(put_back.clone() + &unshown, both_at_50()).await,
+                (failed(words), sent_after + 10_000),
+                "{put_back}"
+            );
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s3_a_late_answer_counts_for_what_it_answers() {
+    let answers = [auto_dew("Ok", false), auto_dew("Ok", true)];
+    let script = ready_at(true, [40.0, 40.0])
+        + &begins_with(AUTOMATIC_OFF)
+        + &asks(10_000, AUTOMATIC_ON)
+        + &sends(2000, &answers)
+        + &good_polls(3);
+    let (driver, powerbox) = used(script);
+    driver.at(READY + 500).await;
+    let asked = Instant::now();
+    assert_eq!(powerbox.change(both_at_50()).await, failed(NO_ANSWER));
+    assert_eq!(asked.elapsed().as_millis(), 13_000);
+    for _ in 0..2 {
+        assert_reads(&powerbox, &at(true, [40.0, 40.0]));
+        sleep(Duration::from_millis(2500)).await;
+    }
+    driver.scripts.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s3_a_late_answer_counts_for_no_later_setting() {
+    let on = || auto_dew("Ok", true);
+    let script = ready_at(false, [60.0, 30.0])
+        + &begins_with(AUTOMATIC_ON)
+        + &asks(10_000, AUTOMATIC_ON)
+        // The first one's answer, and the box takes it. The second has none yet.
+        + &answered(1000, on())
+        + &polled(on())
+        + &good_polls(2)
+        + &answered(100, on())
+        + &good_polls(1);
+    let (driver, powerbox) = used(script);
+    driver.at(READY + 500).await;
+    let first = powerbox.change(Change::Automatic).await;
+    assert_eq!(first, failed(NO_ANSWER));
+    let asked = Instant::now();
+    let second = powerbox.change(Change::Automatic).await;
+    assert_eq!(second, Ok(at(true, [60.0, 30.0])));
+    assert_eq!(asked.elapsed().as_millis(), 5100);
+    driver.scripts.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s4_by_hand_there_is_nothing_to_put_back() {
+    let by_hand = [60.0, 30.0];
+    let off_asked = ready_at(false, by_hand) + &begins_with(AUTOMATIC_OFF);
+    let not_taken = off_asked.clone()
+        + &answered(100, auto_dew("Ok", false))
+        + &good_polls(1)
+        + &asks(0, BOTH_AT_50)
+        + &answered(100, dew_pwm("Alert", by_hand))
+        + &good_polls(12);
+    for (script, words, took) in [
+        (not_taken, NOT_TAKEN, 11_100),
+        (off_asked, NO_ANSWER, 10_000),
+    ] {
+        let answer = setting(script, both_at_50()).await;
+        assert_eq!(answer, (failed(words), took));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s5_nothing_is_sent_to_a_box_that_is_not_ready() {
+    // Starting, and then not answering, as the console hears it over the link.
+    let driver = Driver::new(vec![connects() + &good_polls(30)]);
+    let connect = driver.connect();
+    let model = Model {
+        prefix: "usb-dew",
+        kind: "dew_heaters",
+        name: "a box",
+        run: Box::new(move |_| Arc::new(Powerbox::new(connect.clone(), PORT.into()))),
+    };
+    let accessories = Accessories::new(|| vec![("usb-dew".into(), 1)], vec![model]);
+    accessories.use_accessory("usb-dew").unwrap();
+    let clock = Arc::new(SystemClock);
+    let camera = SyntheticCamera::new(clock.clone());
+    let node = NodeService::new(camera, clock, "test-token", Settings::default()).unwrap();
+    node.controls().stop_frames();
+    let node = node.with_accessories(accessories);
+    for (ms, words) in [
+        (CONNECTED + 1000, "the box is still being started"),
+        (CONNECTED + 26_000, UNREAD),
+    ] {
+        driver.at(ms).await;
+        let automatic = set_dew_request::Change::Automatic(DewAutomatic {});
+        let request = SetDewRequest {
+            id: "usb-dew".into(),
+            change: Some(automatic),
+        };
+        let refused = node.set_dew(tonic::Request::new(request)).await;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code(), tonic::Code::Unavailable);
+        assert_eq!(refused.message(), words);
+    }
+    driver.at(CONNECTED + 40_000).await;
+    driver.scripts.finish().await;
+
+    // Nor when its turn comes only after the box fell silent.
+    let asked = ready_at(false, [60.0, 30.0]) + &begins_with(AUTOMATIC_ON);
+    let (driver, powerbox) = used(asked + &asks(10_000, AUTOMATIC_ON).repeat(2));
+    driver.at(READY + 500).await;
+    let four = [(); 4].map(|()| powerbox.change(Change::Automatic));
+    let mut answers = Vec::new();
+    for change in four {
+        answers.push(change.await);
+    }
+    let not_ready = Err(DewError::NotAnswering(SILENT.into()));
+    assert_eq!(answers.pop(), Some(not_ready.clone()));
+    assert_eq!(answers, vec![failed(NO_ANSWER); 3]);
+    assert_eq!(powerbox.change(both_at_50()).await, not_ready);
+    sleep(Duration::from_secs(20)).await;
+    driver.scripts.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s5_a_setting_ends_with_its_driver_and_is_not_sent_again() {
+    let in_flight = ready_at(true, [40.0, 40.0]) + &begins_with(AUTOMATIC_OFF);
+    let ends = in_flight.clone() + "@ send after 3000\n@ close\n";
+    let driver = Driver::new(vec![ends, is_ready() + &good_polls(40), in_flight]);
+    let powerbox = driver.powerbox();
+    driver.at(READY + 500).await;
+    let asked = Instant::now();
+    // One that waits for its turn ends with it.
+    let (first, second) = (powerbox.change(both_at_50()), powerbox.change(both_at_50()));
+    assert_eq!(first.await, failed(ENDED));
+    assert_eq!(second.await, failed(ENDED));
+    assert_eq!(asked.elapsed().as_millis(), 3000);
+    assert_eq!(powerbox.state(), not_answering(ENDED));
+    drop(powerbox);
+
+    // Used again, it is read and nothing else.
+    let powerbox = driver.powerbox();
+    sleep(Duration::from_millis(READY + 40_500)).await;
+    assert_reads(&powerbox, &read());
+    drop(powerbox);
+
+    // Let go in the middle of a setting.
+    let powerbox = driver.powerbox();
+    sleep(Duration::from_millis(READY + 500)).await;
+    let change = powerbox.change(both_at_50());
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(driver.streams(), (3, 2));
+    let let_go = Instant::now();
+    drop(powerbox);
+    assert_eq!(change.await, failed(ENDED));
+    assert_eq!(let_go.elapsed(), Duration::ZERO);
+    assert_eq!(driver.streams(), (3, 3));
+    driver.scripts.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s5_letting_go_sends_nothing() {
+    let (driver, powerbox) = used(ready_at(false, [60.0, 30.0]) + &good_polls(2));
+    driver.at(READY + 2500).await;
+    assert_reads(&powerbox, &at(false, [60.0, 30.0]));
+    drop(powerbox);
+    sleep(Duration::from_millis(50)).await;
+    assert_eq!(driver.streams(), (1, 1));
+    driver.scripts.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn us4_s5_two_settings_go_one_after_the_other() {
+    // `after 0` holds only for one that was not sent before the poll that ended the first.
+    let script = ready_at(true, [40.0, 40.0])
+        + &begins_with(AUTOMATIC_OFF)
+        + &answered(100, auto_dew("Ok", false))
+        + &polled(auto_dew("Idle", false))
+        + &asks(0, BOTH_AT_50)
+        + &answered(100, dew_pwm("Ok", [50.0, 50.0]))
+        + &polled(dew_pwm("Ok", [49.80, 49.80]))
+        + &asks(0, AUTOMATIC_ON)
+        + &answered(100, auto_dew("Ok", true))
+        + &polled(auto_dew("Ok", true));
+    let (driver, powerbox) = used(script);
+    driver.at(READY + 500).await;
+    let first = powerbox.change(both_at_50());
+    let second = powerbox.change(Change::Automatic);
+    assert_eq!(first.await, Ok(at(false, [49.80, 49.80])));
+    assert_eq!(second.await, Ok(at(true, [49.80, 49.80])));
+    driver.scripts.finish().await;
+}
+
+/// A document's words, however its lines are broken.
+fn joined(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn us4_s6_the_guides_name_it() {
+    let guide = joined(include_str!("../../../docs/guide/scope-node.md"));
+    let hardware = joined(include_str!("../../../docs/hardware.md"));
+    let parts = include_str!("../../../docs/parts-list.md");
+    let safety = joined(include_str!("../../../docs/safety-and-security.md"));
+    let adr = joined(include_str!(
+        "../../../docs/adr/0004-accessory-drivers-run-as-the-nodes-children.md"
+    ));
+    let index = joined(include_str!("../../../docs/README.md"));
+
+    let box_and_heaters = [
+        "Pegasus Astro Pocket Powerbox Micro",
+        "Kendrick 2029-L",
+        "AstroZap AZ-701",
+        "one of the Raspberry Pi's own USB ports, without a hub",
+        "on a bench on 25 December 2026, and not yet at the telescope",
+    ];
+    for (name, text, expected) in [
+        (
+            "the guide",
+            &guide,
+            &[
+                "An accessory needs the package `indi-bin`, and the node's user the group `dialout`, which the unit in step 4 already gives it. It needs nothing else",
+                "SupplementaryGroups=video dialout",
+                "**If it is not found**",
+                "ls -l /dev/serial/by-id/",
+                "usb-Pegasus_Astro_PPBMicro",
+            ][..],
+        ),
+        ("the hardware", &hardware, &box_and_heaters),
+        (
+            "the hardware",
+            &hardware,
+            &["Connecting the dew heaters' box once cost the Raspberry Pi 5 two of its USB ports until it was restarted"],
+        ),
+        ("the parts list", &joined(parts), &box_and_heaters),
+        (
+            "the safety page",
+            &safety,
+            &[
+                "An accessory's driver has no network port",
+                "No call of the console switches the box's 12 V outputs",
+            ],
+        ),
+        (
+            "the ADR",
+            &adr,
+            &[
+                "the scope node runs INDI's driver for it as its own child program",
+                "Cameras stay on INDI's server",
+                "The mount never goes over INDI",
+            ],
+        ),
+        ("the list of ADRs", &index, &["0004: accessories"]),
+    ] {
+        for words in expected {
+            assert!(text.contains(words), "{name} misses {words}");
+        }
+    }
+
+    // No price was looked up, so the totals of the two builds are what they were.
+    for part in ["Pegasus Astro", "Kendrick 2029-L"] {
+        let mut rows = parts
+            .lines()
+            .filter(|l| l.starts_with("| ") && l.contains(part));
+        let row = rows.next().unwrap_or_else(|| panic!("no row for {part}"));
+        assert_eq!(row.split('|').nth(3), Some(" — "), "{row}");
+        assert_eq!(rows.next(), None);
+    }
+    for total in [
+        "| $255–320 |",
+        "| $1,770–2,060, about half of it the imaging camera |",
+    ] {
+        assert!(parts.contains(total), "missing {total}");
+    }
 }
