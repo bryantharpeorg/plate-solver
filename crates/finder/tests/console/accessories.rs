@@ -8,8 +8,13 @@ use crate::support::{
     mcp, Scratch,
 };
 use axum::Router;
-use finder::{imaging::run::script::Script, link::Transport, samples::Samples, session::Session};
-use finder::{imaging::simulated::SimulatedSolver, AppState};
+use finder::{
+    imaging::{run::script::Script, simulated::SimulatedSolver, Imaging, Lease},
+    link::Transport,
+    samples::Samples,
+    session::Session,
+    AppState,
+};
 use scope_link::memory;
 use scope_node::{
     accessories::{
@@ -84,6 +89,8 @@ struct Rig {
     sim: Simulator,
     way: Way,
     dew: SyntheticDew,
+    imaging: Arc<Imaging>,
+    lease: Mutex<Option<Lease>>,
     _root: Scratch,
 }
 impl Rig {
@@ -110,13 +117,17 @@ impl Rig {
             .with_imaging_plan()
             .with_accessories();
         let rig = Self {
+            imaging: state.imaging().unwrap(),
+            lease: Mutex::default(),
             app: mcp::app(state, "127.0.0.1"),
             sim,
             way,
             dew,
             _root: root,
         };
-        sleep(Duration::from_secs(15)).await;
+        // The console looks at the telescope at whole seconds: what is short and begins
+        // from now on lies between two looks.
+        sleep(Duration::from_millis(15_200)).await;
         let view = rig.get("/api/session").await;
         assert!(view["model"]["syncs"].as_u64().unwrap() > 0, "{view}");
         assert_eq!(view["imaging"]["state"], "ready", "{view}");
@@ -217,12 +228,14 @@ async fn us5_s1_it_is_there_by_itself() {
     assert_eq!(read, ["auto", "heaters"]);
 }
 
-/// What the telescope can be at, and one thing more: a night's list that waits.
+/// What the telescope can be at: the scenario's nine, moves of 0.3 s every 4 s, a
+/// night's list that waits, and an imaging camera that is held and takes no frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Work {
     GoTo,
     Track,
     Move,
+    ShortMoves,
     Nudges,
     Photographs,
     Run,
@@ -230,6 +243,7 @@ enum Work {
     WaitingPlan,
     Darks,
     LongExposure,
+    Held,
 }
 impl Work {
     async fn begin(self, rig: &Rig) {
@@ -242,8 +256,9 @@ impl Work {
                 assert!(to_go.is_some_and(|degrees| degrees > 90.0), "{view}");
             }
             Self::Track => drop(post("/api/track", json!({"on": true, "here": true})).await),
-            Self::Move => {
-                let arguments = json!({"axis": "azimuth", "deg_per_s": 0.5, "duration_s": 30});
+            Self::Move | Self::ShortMoves => {
+                let seconds = if self == Self::Move { 30.0 } else { 0.3 };
+                let arguments = json!({"axis": "azimuth", "deg_per_s": 0.5, "duration_s": seconds});
                 let answer = mcp::send(&rig.app, mcp::call("move_axis", arguments)).await;
                 let answer = mcp::body(answer).await;
                 let started = &answer["result"]["structuredContent"]["started"];
@@ -277,6 +292,10 @@ impl Work {
                 let set = json!({"count": 5, "anyway": true});
                 post("/api/imaging/calibration/darks", set).await;
             }
+            Self::Held => {
+                let lease = rig.imaging.lease("the test").unwrap();
+                *rig.lease.lock().unwrap() = Some(lease);
+            }
         }
     }
     /// Whether the console's own views still have it going on.
@@ -286,7 +305,7 @@ impl Work {
         match self {
             Self::GoTo => view["goto"]["state"] == "slewing",
             Self::Track => view["track"]["state"] == "tracking",
-            Self::Move | Self::Nudges => view["axis_move"]["state"] == "moving",
+            Self::Move | Self::ShortMoves | Self::Nudges => view["axis_move"]["state"] == "moving",
             Self::Photographs | Self::LongExposure => {
                 matches!(
                     imaging["frame"]["state"].as_str(),
@@ -301,6 +320,7 @@ impl Work {
                 let set = &imaging["calibration"]["set"]["state"];
                 matches!(set.as_str(), Some("offset" | "frames"))
             }
+            Self::Held => rig.imaging.holder().is_some(),
         }
     }
     /// Ends it, and comes back once the telescope is at rest.
@@ -308,7 +328,9 @@ impl Work {
         let (method, path, body) = match self {
             Self::GoTo | Self::Track | Self::Move => ("POST", "/api/stop", Value::Null),
             // The last one ends by itself.
-            Self::Nudges | Self::Photographs => ("GET", "/api/session", Value::Null),
+            Self::ShortMoves | Self::Nudges | Self::Photographs => {
+                ("GET", "/api/session", Value::Null)
+            }
             Self::LongExposure => ("POST", "/api/imaging/abort", Value::Null),
             Self::Run => ("DELETE", "/api/imaging/run", Value::Null),
             Self::Plan | Self::WaitingPlan => {
@@ -319,6 +341,10 @@ impl Work {
                 let set = view["set"]["id"].as_str().unwrap().to_owned();
                 let path = format!("/api/imaging/calibration/{set}");
                 rig.ask("DELETE", &path, Value::Null).await;
+                ("GET", "/api/session", Value::Null)
+            }
+            Self::Held => {
+                *rig.lease.lock().unwrap() = None;
                 ("GET", "/api/session", Value::Null)
             }
         };
@@ -337,8 +363,8 @@ impl Work {
 async fn waits_for_the_end_of(works: &[Work]) {
     for work in works.iter().copied() {
         let rig = Rig::new().await;
-        // One that is short is done again every 4 s, and lies between two reads.
-        let again = matches!(work, Work::Nudges | Work::Photographs);
+        // What is short is done again every 4 s, and is not going on at each read.
+        let again = matches!(work, Work::ShortMoves | Work::Nudges | Work::Photographs);
         work.begin(&rig).await;
         rig.dew.plug_in();
         for second in 1..=20 {
@@ -362,12 +388,25 @@ async fn waits_for_the_end_of(works: &[Work]) {
 
 #[tokio::test(start_paused = true)]
 async fn us5_s2_never_while_the_mount_is_at_something() {
-    waits_for_the_end_of(&[Work::GoTo, Work::Track, Work::Move, Work::Nudges]).await;
+    let works = [
+        Work::GoTo,
+        Work::Track,
+        Work::Move,
+        Work::ShortMoves,
+        Work::Nudges,
+    ];
+    waits_for_the_end_of(&works).await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn us5_s2_never_while_the_imaging_camera_is_at_something() {
-    waits_for_the_end_of(&[Work::Photographs, Work::Darks, Work::LongExposure]).await;
+    let works = [
+        Work::Photographs,
+        Work::Darks,
+        Work::LongExposure,
+        Work::Held,
+    ];
+    waits_for_the_end_of(&works).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -453,6 +492,13 @@ async fn us5_s5_out_and_in_again() {
     rig.within(30, "ready").await;
     assert_eq!(rig.dew.starts(), 3);
     assert_eq!(rig.dew.running(), 1);
+
+    // The accessories ask the console whether it rests, and do not keep it alive.
+    let Rig { app, imaging, .. } = rig;
+    let left = Arc::downgrade(&imaging);
+    drop((app, imaging));
+    sleep(Duration::from_secs(10)).await;
+    assert!(left.upgrade().is_none());
 }
 
 #[tokio::test(start_paused = true)]
