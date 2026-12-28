@@ -380,7 +380,7 @@ describes the firewall rules.
 
 `GET /api/status`, and the MCP tool `get_status`, read every part of the rig at
 once, in groups: the scope node, the mount, the finder camera, the imaging
-camera, MCP, and the console. Each row has a `state`, `up` (working), `look`
+camera, the accessories, MCP, and the console. Each row has a `state`, `up` (working), `look`
 (working, but worth a look) or `down` (not working), `words`: what it is doing,
 or what to try, and, when it is not up, a `short` word for where there is little
 room. A camera's row also has its `model`, as the camera describes itself. Each
@@ -417,11 +417,14 @@ and compares the clock with nothing.
 | Star database | no solve for 30 s, or a field outside 5 % of the database in use's range | never |
 | Imaging camera | its cooler on, and its reading no nearer for 3 minutes while more than 3 °C above the set point, or that far below it with the cooler drawing power | not answering |
 | Imaging solver | none set up | its program or its database not found |
+| Accessory | not answering, without its driver or its air sensor, a dew heater without current, or one that is off when dew is likely | never |
 | MCP | its latest request refused | never |
 | This device | a round trip of 500 ms or more | never |
 | Site | not set | never |
 
-The scope node is down while it is not connected. The temperature and the console
+The scope node is down while it is not connected. An accessory has no row while the
+scope node is not connected, and is never `down`. It has none either while it is not
+plugged in, unless it has a problem (§ Accessories). The temperature and the console
 are up whenever they are read; MCP turned off with `--no-mcp` reads `Off`.
 Throttled bits already set when the node first read them within a minute of the
 computer's boot are said and leave the power row up.
@@ -440,8 +443,9 @@ and for every later kind:
    a port, a driver, an address or a line of a settings file.
 2. **Ask once, and only what nobody can know but the owner.** Everything works before it
    is answered.
-3. **An accessory that is missing or silent never holds up a night.** Nothing waits for it
-   to come back.
+3. **An accessory that is missing or silent never holds up a night.** It is no part of the
+   equipment step, on Status it is at worst a `look`, and nothing waits for it to come
+   back.
 
 The console asks the node for its list every 5 s, and each accessory that is ready for its
 readings. `GET /api/accessories` lists every one of a kind the console knows that it has
@@ -469,6 +473,30 @@ same.
 counts from the moment it asks the node, whatever comes of it. The count begins anew with
 the console. One that falls silent is not started again: it is read again as soon as it
 answers.
+
+**What is wrong.** The console judges that once, for the page, Status and the chat. An
+accessory has at most one `problem`, the first of these that holds, and none while it is
+`waiting` or `starting` or the scope node is not connected:
+
+| Problem | When |
+|---------|------|
+| `vanished` | it went away within 30 s of a start and before it was ready; until it is plugged in again, or for 8 hours after that start |
+| `no_driver` | its driver is not on the node's computer |
+| `held` | it is plugged in, and the console does not connect it by itself any more |
+| `gone` | it is not plugged in or does not answer, and was read less than 8 hours ago |
+| `no_answer` | it is plugged in and does not answer |
+| `no_air` | dew heaters: every reading of the last minute was without the air sensor |
+| `no_current` | a heater at 45 % or more had no current for a minute, by the level as the box reports it, not rounded |
+| `off` | a heater is at 0 % by hand, and dew is likely |
+
+The last two name the heaters in `sockets`. Under 45 % the box may read no current from a
+heater that warms, so one that was found without current stays `no_current` until it draws
+some, until it has been under 45 % for ten minutes, or until the box is not `ready` any
+more. More than 30 s between two readings start the minute again.
+
+**When dew is likely.** From the first reading with the air 5 °C or less above the dew point
+until one with it more than 6 °C above it: `likely` in `dew`. Without a reading of the air
+nobody can tell, and it is false. After more than 30 s without one it starts anew.
 
 ## Red light
 
@@ -572,7 +600,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
 | `GET /api/status` | `{"status": ...}`: every part of the rig at once, each row's `state` (`up`, `look` or `down`) and `words`, in groups, with the counts (§ Status). The query may hold `round_trip_ms`, a whole number of milliseconds, and `device_time`, Unix seconds, and nothing else; else 400 with a JSON `error`. |
-| `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state` and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; and `heaters`, each with its `socket`, `percent` and `amps`. Empty without an accessory, without a scope node and with one built before 099. |
+| `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state` and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds, and `problem`, absent when all is well: its `kind` and, for `no_current` and `off`, the `sockets` it is about. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; `likely`, whether dew is likely; and `heaters`, each with its `socket`, `percent` and `amps`. Empty without an accessory, without a scope node and with one built before 099. |
 | `GET /api/imaging` | The imaging camera the paired scope node relays: `state`, one of `off` (this console takes no imaging frames), `no_link`, `no_service` (the node was built before 030), `no_camera`, `error` and `ready`; with `error`, the node's words as `error`; with `ready`, the camera's `camera` description, its `status`, and the `settings` in force. |
 | `PUT /api/imaging/settings` | JSON partial edit of `exposure_ms`, `gain`, `offset`, `binning`, `roi` (a region or null for the whole sensor), `cooler_on`, `set_temp_c`, `forward_kib_per_s` (a whole number from 64 to 1048576 KiB/s, or null for no limit) and `save_at_node`. Answers 200 with the imaging view; 400 with a JSON `error` for a value the console or the camera refuses, 403 for a foreign origin, 415 for another content type, 409 while the state is not `ready` or an exposure is in progress, and 502 with `the scope node did not apply the settings: <message>` when the node's call fails otherwise. Same-origin writes only. |
 | `POST /api/imaging/frame` | No body. Take one imaging frame with the settings' `exposure_ms` and the purpose `frame`, receiving the samples on the imaging connection while the mount keeps tracking, and save them untouched as a FITS file. Answers 200 at once with the imaging view, whose `frame` is the exposure just asked for, `exposing`; the frame moves on through `receiving` to `saved`, `failed` or `aborted`, each state read from `GET /api/imaging`. 409 with the state's words while the state is not `ready`, and 409 `an exposure is already in progress` while a frame is `exposing` or `receiving`. Same-origin writes only. |

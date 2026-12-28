@@ -225,7 +225,7 @@ async fn us5_s1_it_is_there_by_itself() {
     let dew = &rig.only().await["dew"];
     close(&dew["heaters"][0]["percent"], 50.0);
     let read: Vec<_> = dew.as_object().unwrap().keys().collect();
-    assert_eq!(read, ["auto", "heaters"]);
+    assert_eq!(read, ["auto", "heaters", "likely"]);
 }
 
 /// What the telescope can be at: the scenario's nine, moves of 0.3 s every 4 s, a

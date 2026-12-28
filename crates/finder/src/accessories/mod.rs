@@ -3,9 +3,11 @@
 //! what is ready every 5 s, and decides when one is used: by itself, but only while the
 //! telescope rests, and not over and over, because connecting a box can cost the
 //! node's computer its USB.
+pub mod problem;
 pub(crate) mod routes;
 
 use crate::{api, link::LinkManager, session::Clock, AppState};
+use problem::{Judge, Problem};
 use scope_link::proto::{self, AccessoryState, DewReply};
 use serde::Serialize;
 use std::{
@@ -59,6 +61,9 @@ pub struct AccessoryView {
     /// Console Unix seconds of the last good reading, also once the box is gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at: Option<f64>,
+    /// The one thing that is the matter with it; none when all is well.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
     /// Only while it is `ready`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dew: Option<DewView>,
@@ -75,6 +80,8 @@ pub struct DewView {
     pub humidity: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dew_point_c: Option<f64>,
+    /// Whether dew is likely; never without the air.
+    pub likely: bool,
     pub heaters: Vec<HeaterView>,
 }
 
@@ -87,8 +94,8 @@ pub struct HeaterView {
     pub amps: f64,
 }
 
-impl From<&DewReply> for DewView {
-    fn from(reading: &DewReply) -> Self {
+impl DewView {
+    fn new(reading: &DewReply, likely: bool) -> Self {
         let heaters = reading.heaters.iter().map(|heater| HeaterView {
             socket: heater.socket.clone(),
             percent: heater.percent.round(),
@@ -99,6 +106,7 @@ impl From<&DewReply> for DewView {
             air_c: reading.air_c,
             humidity: reading.humidity,
             dew_point_c: reading.dew_point_c,
+            likely,
             heaters: heaters.collect(),
         }
     }
@@ -160,6 +168,7 @@ struct Known {
     /// The latest reading since it was last started.
     reading: Option<(Instant, DewReply)>,
     read_at: Option<f64>,
+    judge: Judge,
 }
 impl Known {
     /// Whether the console may start it by itself.
@@ -214,6 +223,24 @@ impl Held {
     fn of(&mut self, id: &str) -> Option<&mut Known> {
         self.known.iter_mut().find(|known| known.id == id)
     }
+
+    /// When the latest list was asked for; None when there is no link, or that list is
+    /// not one of now.
+    fn asked(&self, now: Instant, connected: bool) -> Option<Instant> {
+        let fresh = |asked: &Instant| now.duration_since(*asked) <= FRESH;
+        self.asked.filter(fresh).filter(|_| connected)
+    }
+
+    /// Tell the judge of each that is not ready now. It is done before anything new is
+    /// taken, so that no lapse between two polls is missed.
+    fn note_lapses(&mut self, now: Instant, connected: bool) {
+        let asked = self.asked(now, connected);
+        for known in &mut self.known {
+            if known.state(now, asked).0 != "ready" {
+                known.judge.not_ready();
+            }
+        }
+    }
 }
 
 /// The paired node's accessories as the console knows them. Dropping it ends its tasks.
@@ -242,6 +269,7 @@ impl Accessories {
         });
         let mut tasks = this.tasks.lock().unwrap();
         let (looking, polling) = (Arc::downgrade(&this), Arc::downgrade(&this));
+        let (linked, mut status) = (Arc::downgrade(&this), this.link.status());
         tasks.spawn(async move {
             let mut every = every(LOOK);
             loop {
@@ -260,6 +288,20 @@ impl Accessories {
                 }
             }
         });
+        tasks.spawn(async move {
+            // A link that is lost and back between two polls was lost all the same.
+            while status.wait_for(|link| !link.connected).await.is_ok() {
+                let Some(this) = linked.upgrade() else {
+                    return;
+                };
+                let now = Instant::now();
+                this.held.lock().unwrap().note_lapses(now, false);
+                drop(this);
+                if status.wait_for(|link| link.connected).await.is_err() {
+                    return;
+                }
+            }
+        });
         drop(tasks);
         this
     }
@@ -269,8 +311,7 @@ impl Accessories {
         let now = Instant::now();
         let connected = self.link.status().borrow().connected;
         let held = self.held.lock().unwrap();
-        let fresh = |asked: &Instant| now.duration_since(*asked) <= FRESH;
-        let asked = held.asked.filter(fresh).filter(|_| connected);
+        let asked = held.asked(now, connected);
         let views = held.known.iter().map(|known| {
             let (state, reading) = known.state(now, asked);
             AccessoryView {
@@ -279,7 +320,8 @@ impl Accessories {
                 model: known.model.clone(),
                 state,
                 read_at: known.read_at,
-                dew: reading.map(DewView::from),
+                problem: known.judge.problem(now, state, known.listed, reading),
+                dew: reading.map(|read| DewView::new(read, known.judge.likely(read))),
             }
         });
         views.collect()
@@ -288,6 +330,7 @@ impl Accessories {
     /// Take the node's list, asked for at `asked`, and answer what is ready there.
     fn take_list(&self, asked: Instant, list: Vec<proto::Accessory>) -> Vec<(String, Kind)> {
         let mut held = self.held.lock().unwrap();
+        held.note_lapses(Instant::now(), true);
         held.asked = Some(asked);
         for known in &mut held.known {
             known.listed = None;
@@ -308,11 +351,13 @@ impl Accessories {
                     starts: Vec::new(),
                     reading: None,
                     read_at: None,
+                    judge: Judge::default(),
                 });
             }
         }
         let mut ready = Vec::new();
         for known in &mut held.known {
+            known.judge.take_listed(asked, known.listed);
             if known.listed == Some(AccessoryState::Ready) {
                 ready.push((known.id.clone(), known.kind));
             } else {
@@ -324,9 +369,12 @@ impl Accessories {
     }
 
     fn take_reading(&self, id: &str, reading: DewReply) {
-        let at = self.clock.now();
-        if let Some(known) = self.held.lock().unwrap().of(id) {
-            known.reading = Some((Instant::now(), reading));
+        let (at, now) = (self.clock.now(), Instant::now());
+        let mut held = self.held.lock().unwrap();
+        held.note_lapses(now, true);
+        if let Some(known) = held.of(id) {
+            known.judge.take_reading(now, &reading);
+            known.reading = Some((now, reading));
             known.read_at = Some(at);
         }
     }
@@ -348,6 +396,7 @@ impl Accessories {
             let counts = |start: &Instant| now.duration_since(*start) < STARTS_WITHIN;
             known.starts.retain(counts);
             known.starts.push(now);
+            known.judge.take_start(now);
         }
     }
 
@@ -355,6 +404,7 @@ impl Accessories {
     fn take_started(&self, id: &str, started: &proto::Accessory) {
         if let Some(known) = self.held.lock().unwrap().of(id) {
             known.listed = Some(started.state());
+            known.judge.take_started(started.state());
         }
     }
 

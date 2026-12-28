@@ -52,7 +52,7 @@ fn readmes_and_glossary_say_what_the_status_reads() {
     );
     assert_eq!(
         status.lines().filter(|line| line.starts_with("| ")).count(),
-        14
+        15
     );
 
     let api = section(&finder, "## API");
