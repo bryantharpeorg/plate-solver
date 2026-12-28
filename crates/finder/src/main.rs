@@ -296,7 +296,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             bound_addr,
             ..Default::default()
         })
-        .with_accessories();
+        .with_accessories_file(state_dir.join("accessories.json"));
     if !finder::api::page_built() {
         eprintln!(
             "finder console: this build has no page; run `npm ci && npm run build` in crates/finder/web, then build finder again"

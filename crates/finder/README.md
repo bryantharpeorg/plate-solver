@@ -436,7 +436,7 @@ host, and a camera's error text is never repeated.
 An accessory is what is plugged into the scope node's computer besides its cameras and
 the mount. The dew heaters are the first kind: a Pegasus Pocket Powerbox Micro, with an
 air sensor and two heaters that it runs by itself
-([scope node README](../scope-node/README.md), Accessories). Three rules hold for them
+([scope node README](../scope-node/README.md), Accessories). Four rules hold for them
 and for every later kind:
 
 1. **Plug it in, and that is all.** The node knows a device by its USB name. Nobody types
@@ -446,17 +446,23 @@ and for every later kind:
 3. **An accessory that is missing or silent never holds up a night.** It is no part of the
    equipment step, on Status it is at worst a `look`, and nothing waits for it to come
    back.
+4. **One press leaves it out for the night.** The console then neither connects it nor
+   speaks of it until the next day. What the thing does by itself goes on. The night is
+   over at the first solar noon that comes six hours or more after that was said, so that
+   said in the morning it holds for the coming night, or after eighteen hours without a
+   site.
 
 The console asks the node for its list every 5 s, and each accessory that is ready for its
 readings. `GET /api/accessories` lists every one of a kind the console knows that it has
-seen since it started, in the order in which it first saw them. One of another kind is
-left out and never connected. Each has a `state`:
+ever seen, until somebody has it forgotten, in the order in which it first saw them. One
+of another kind is not listed and never connected. Each has a `state`:
 
 | State | When |
 |-------|------|
+| `left_out` | somebody does not want it tonight (rule 4), whatever else holds |
 | `no_link` | the scope node is not connected, or has not answered for 15 s |
 | `not_plugged_in` | the node does not list it |
-| `waiting` | it is plugged in and not in use yet: the console connects it by itself once the telescope rests |
+| `waiting` | it is plugged in and not in use yet, or somebody had it tried again: the console connects it once the telescope rests |
 | `starting` | it is being connected, or has not been read yet |
 | `ready` | it is read; the only state with readings, never older than 15 s |
 | `not_answering` | it does not answer, its driver is not on the node's computer, or the console does not connect it by itself any more |
@@ -472,17 +478,34 @@ same.
 **How often.** The console starts one accessory at most three times in any six hours, and
 counts from the moment it asks the node, whatever comes of it. The count begins anew with
 the console. One that falls silent is not started again: it is read again as soon as it
-answers.
+answers. One whose start was under way when the computer or the link went down is not
+started by itself again until it has been unplugged and plugged in once more, because that
+start may be what took the computer down.
+
+**Try it again.** `POST /api/accessories/{id}/use` has it started once more, however often
+that was. It too waits until the telescope has rested for 10 s.
+
+**What is kept.** The console keeps each accessory in `accessories.json` in the state folder,
+beside `session.json` and never in it: its kind and model, its names, whether somebody has
+seen it, when it was left out, and whether a start is under way. That last one is written
+before each start, and without it no start is sent. A file that cannot be read stops
+nothing: the console says so on stderr, puts it aside as `accessories.json.bad` and
+remembers nothing.
+
+**What each socket warms.** Somebody says it once, with `names` by socket: up to 24 letters,
+or an empty name for a socket on which nothing hangs. Status then says `Heater A (Secondary
+mirror)`, and a heater with an empty name never has a problem.
 
 **What is wrong.** The console judges that once, for the page, Status and the chat. An
 accessory has at most one `problem`, the first of these that holds, and none while it is
-`waiting` or `starting` or the scope node is not connected:
+`waiting` or `starting` or the scope node is not connected. One that is left out has none
+but `vanished`, which is about the computer it was plugged into:
 
 | Problem | When |
 |---------|------|
 | `vanished` | it went away within 30 s of a start and before it was ready; until it is plugged in again, or for 8 hours after that start |
 | `no_driver` | its driver is not on the node's computer |
-| `held` | it is plugged in, and the console does not connect it by itself any more |
+| `held` | it is plugged in, and the console does not connect it by itself any more: it has had its three starts, or its last one may have taken the computer down |
 | `gone` | it is not plugged in or does not answer, and was read less than 8 hours ago |
 | `no_answer` | it is plugged in and does not answer |
 | `no_air` | dew heaters: every reading of the last minute was without the air sensor |
@@ -600,7 +623,10 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
 | `GET /api/status` | `{"status": ...}`: every part of the rig at once, each row's `state` (`up`, `look` or `down`) and `words`, in groups, with the counts (§ Status). The query may hold `round_trip_ms`, a whole number of milliseconds, and `device_time`, Unix seconds, and nothing else; else 400 with a JSON `error`. |
-| `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state` and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds, and `problem`, absent when all is well: its `kind` and, for `no_current` and `off`, the `sockets` it is about. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; `likely`, whether dew is likely; and `heaters`, each with its `socket`, `percent` and `amps`. Empty without an accessory, without a scope node and with one built before 099. |
+| `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state`, `seen`, whether somebody has looked at it, and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds, and `problem`, absent when all is well: its `kind` and, for `no_current` and `off`, the `sockets` it is about. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; `likely`, whether dew is likely; and `heaters`, each with its `socket`, `percent`, `amps` and, once it was given one, `name`. Empty without an accessory, without a scope node and with one built before 099. |
+| `PUT /api/accessories/{id}` | JSON with `names`, `seen` or `tonight`, or several of these; other fields are refused. `{"names":{"A":"Secondary mirror"}}` says what a socket warms, in up to 24 letters, and an empty name that nothing hangs there; a socket left out keeps its name. `{"seen":true}` says that somebody has looked at it. `{"tonight":false}` leaves it out for the night, and `{"tonight":true}` takes that back. Answers 200 with the list, 400 with a JSON `error` and nothing changed, 404 for an unknown id, 409 `it has not been read yet` for `names` before its first reading since the console started, or 500 when it could not be written down. Same-origin writes only. |
+| `POST /api/accessories/{id}/use` | JSON `{}` or no body. Have it started once more, once the telescope has rested for 10 s; one that is ready or starting is left as it is. Answers 200 with the list, 404 for an unknown id, or 409 with `it is not plugged in`, `it is left out for tonight` or `the scope node is not connected`. Same-origin writes only. |
+| `DELETE /api/accessories/{id}` | No body. Forget one that is not plugged in, with its names; plugged in again, it is new. Answers 200 with the list, 404 for an unknown id, 409 with `unplug it first` or `the scope node is not connected`, or 500 when it could not be written down. Same-origin writes only. |
 | `GET /api/imaging` | The imaging camera the paired scope node relays: `state`, one of `off` (this console takes no imaging frames), `no_link`, `no_service` (the node was built before 030), `no_camera`, `error` and `ready`; with `error`, the node's words as `error`; with `ready`, the camera's `camera` description, its `status`, and the `settings` in force. |
 | `PUT /api/imaging/settings` | JSON partial edit of `exposure_ms`, `gain`, `offset`, `binning`, `roi` (a region or null for the whole sensor), `cooler_on`, `set_temp_c`, `forward_kib_per_s` (a whole number from 64 to 1048576 KiB/s, or null for no limit) and `save_at_node`. Answers 200 with the imaging view; 400 with a JSON `error` for a value the console or the camera refuses, 403 for a foreign origin, 415 for another content type, 409 while the state is not `ready` or an exposure is in progress, and 502 with `the scope node did not apply the settings: <message>` when the node's call fails otherwise. Same-origin writes only. |
 | `POST /api/imaging/frame` | No body. Take one imaging frame with the settings' `exposure_ms` and the purpose `frame`, receiving the samples on the imaging connection while the mount keeps tracking, and save them untouched as a FITS file. Answers 200 at once with the imaging view, whose `frame` is the exposure just asked for, `exposing`; the frame moves on through `receiving` to `saved`, `failed` or `aborted`, each state read from `GET /api/imaging`. 409 with the state's words while the state is not `ready`, and 409 `an exposure is already in progress` while a frame is `exposing` or `receiving`. Same-origin writes only. |

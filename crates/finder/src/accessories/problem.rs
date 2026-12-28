@@ -1,7 +1,7 @@
 //! What is the matter with an accessory, judged in one place (099), so that the list,
 //! Status, the page and the chat say the same. Every word of its row on Status is here
 //! too.
-use super::{AccessoryView, DewView, Kind};
+use super::{AccessoryView, DewView, Kind, Names};
 use crate::status::{AccessoryFacts, State};
 use scope_link::proto::{AccessoryState, DewHeater, DewReply};
 use serde::Serialize;
@@ -22,8 +22,9 @@ const HELD_FOR: Duration = Duration::from_secs(60);
 const READ_GAP: Duration = Duration::from_secs(30);
 /// How long under `HEATS` a heater that was found without current is still spoken of.
 const LOW_FOR: Duration = Duration::from_secs(10 * 60);
-/// One that goes away this soon after its start vanished while it was being connected.
-const AT_START: Duration = Duration::from_secs(30);
+/// One that goes away this soon after its start vanished while it was being connected,
+/// and one that is still there by then did not take the computer down.
+pub(super) const AT_START: Duration = Duration::from_secs(30);
 /// How long what happened tonight counts.
 const TONIGHT: Duration = Duration::from_secs(8 * 60 * 60);
 
@@ -61,6 +62,11 @@ fn within(at: Option<Instant>, now: Instant, limit: Duration) -> bool {
 /// Whether a reading at `now` goes on from the one at `last`.
 fn goes_on(last: Option<Instant>, now: Instant) -> bool {
     last.is_some_and(|last| now.duration_since(last) <= READ_GAP)
+}
+
+/// Whether nothing hangs on `socket`, by what somebody said.
+fn is_empty(names: &Names, socket: &str) -> bool {
+    names.get(socket).is_some_and(String::is_empty)
 }
 
 /// What one accessory's lists and readings have shown so far. Time is handed in.
@@ -139,6 +145,13 @@ impl Judge {
         }
     }
 
+    /// Its sockets have these names: where nothing hangs, nothing is found any more.
+    pub(super) fn take_names(&mut self, names: &Names) {
+        for (socket, heater) in &mut self.heaters {
+            heater.found &= !is_empty(names, socket);
+        }
+    }
+
     pub(super) fn take_reading(&mut self, now: Instant, reading: &DewReply) {
         if !goes_on(self.read, now) {
             self.airless = None;
@@ -166,14 +179,15 @@ impl Judge {
         self.likely && reading.air_c.is_some()
     }
 
-    /// What is the matter with it in this `state` of the view, listed as the node last
-    /// said, with the `reading` that `ready` has.
+    /// What is the matter with it in this `state`, listed as the node last said, with the
+    /// `reading` that `ready` has and its sockets' `names`.
     pub(super) fn problem(
         &self,
         now: Instant,
         state: &str,
         listed: Option<AccessoryState>,
         reading: Option<&DewReply>,
+        names: &Names,
     ) -> Option<Problem> {
         let read_tonight = within(self.read, now, TONIGHT);
         match (state, listed) {
@@ -184,16 +198,21 @@ impl Judge {
             ("not_answering", Some(AccessoryState::Unused)) => Some(Problem::Held),
             ("not_answering", _) if read_tonight => Some(Problem::Gone),
             ("not_answering", _) => Some(Problem::NoAnswer),
-            ("ready", _) => self.dew_problem(now, reading?),
+            ("ready", _) => self.dew_problem(now, reading?, names),
             _ => None,
         }
     }
 
-    fn dew_problem(&self, now: Instant, reading: &DewReply) -> Option<Problem> {
+    fn dew_problem(&self, now: Instant, reading: &DewReply, names: &Names) -> Option<Problem> {
+        // Nothing is the matter with a socket on which nothing hangs.
         let sockets = |of: &dyn Fn(&DewHeater) -> bool| -> Vec<String> {
-            let those = reading.heaters.iter().filter(|heater| of(heater));
+            let heaters = reading.heaters.iter();
+            let those = heaters.filter(|heater| !is_empty(names, &heater.socket) && of(heater));
             those.map(|heater| heater.socket.clone()).collect()
         };
+        if sockets(&|_| true).is_empty() {
+            return None;
+        }
         if lasted(self.airless, now, HELD_FOR) {
             return Some(Problem::NoAir);
         }
@@ -218,7 +237,7 @@ pub(crate) fn rows(accessories: &[AccessoryView]) -> Vec<AccessoryFacts> {
 fn row(accessory: &AccessoryView) -> Option<AccessoryFacts> {
     let (words, short) = match (&accessory.problem, accessory.state) {
         (Some(problem), state) => {
-            let (words, short) = said(problem, state != "not_plugged_in");
+            let (words, short) = said(problem, state != "not_plugged_in", accessory.dew.as_ref());
             (words, Some(short))
         }
         (None, "waiting") => (
@@ -253,8 +272,8 @@ fn heat(dew: &DewView) -> String {
     }
 }
 
-/// A problem's words, with what to try, and its short word.
-fn said(problem: &Problem, plugged_in: bool) -> (String, &'static str) {
+/// A problem's words, with what to try, and its short word. `dew` has the heaters' names.
+fn said(problem: &Problem, plugged_in: bool, dew: Option<&DewView>) -> (String, &'static str) {
     let (words, short) = match problem {
         Problem::Gone if !plugged_in => (
             "Not answering · check its 12 V and its USB cable",
@@ -282,7 +301,7 @@ fn said(problem: &Problem, plugged_in: bool) -> (String, &'static str) {
                 1 => "gets no current · check its plug",
                 _ => "get no current · check their plugs",
             };
-            return (format!("{} {what}", heaters(sockets)), "no current");
+            return (format!("{} {what}", heaters(sockets, dew)), "no current");
         }
         Problem::Off { sockets } => {
             let what = match sockets.len() {
@@ -290,7 +309,7 @@ fn said(problem: &Problem, plugged_in: bool) -> (String, &'static str) {
                 _ => "are off, and dew is likely · set the heat to automatic",
             };
             return (
-                format!("{} {what}", heaters(sockets)),
+                format!("{} {what}", heaters(sockets, dew)),
                 "heater off, dew likely",
             );
         }
@@ -298,7 +317,16 @@ fn said(problem: &Problem, plugged_in: bool) -> (String, &'static str) {
     (words.into(), short)
 }
 
-/// `Heater A`, or `Heater A and heater B`.
-fn heaters(sockets: &[String]) -> String {
-    format!("Heater {}", sockets.join(" and heater "))
+/// `Heater A`, or `Heater A (Secondary mirror) and heater B`: each with its name, once it
+/// has one that says more than its socket.
+fn heaters(sockets: &[String], dew: Option<&DewView>) -> String {
+    let named = sockets.iter().map(|socket| {
+        let mut heaters = dew.iter().flat_map(|dew| &dew.heaters);
+        let heater = heaters.find(|heater| heater.socket == *socket);
+        match heater.and_then(|heater| heater.name.as_ref()) {
+            Some(name) if *name != format!("Heater {socket}") => format!("{socket} ({name})"),
+            _ => socket.clone(),
+        }
+    });
+    format!("Heater {}", named.collect::<Vec<_>>().join(" and heater "))
 }

@@ -2,16 +2,28 @@
 //! (099). The node lists it and runs it when told to. The console reads the list and
 //! what is ready every 5 s, and decides when one is used: by itself, but only while the
 //! telescope rests, and not over and over, because connecting a box can cost the
-//! node's computer its USB.
+//! node's computer its USB. What somebody said of one, and whether a start of it is
+//! under way, it keeps in a file.
+mod kept;
 pub mod problem;
 pub(crate) mod routes;
 
-use crate::{api, link::LinkManager, session::Clock, AppState};
-use problem::{Judge, Problem};
+use crate::{
+    api::{self, ApiError},
+    link::LinkManager,
+    session::{Clock, Session},
+    setup, AppState,
+};
+use axum::http::StatusCode;
+use kept::{Kept, One};
+use problem::{Judge, Problem, AT_START};
 use scope_link::proto::{self, AccessoryState, DewReply};
 use serde::Serialize;
 use std::{
+    collections::{BTreeMap, HashMap},
     future::Future,
+    io,
+    path::Path,
     pin::Pin,
     sync::{Arc, Mutex, Weak},
     time::Duration,
@@ -33,6 +45,11 @@ const LOOK: Duration = Duration::from_secs(1);
 /// How many starts of one accessory the console makes by itself within `STARTS_WITHIN`.
 const STARTS: usize = 3;
 const STARTS_WITHIN: Duration = Duration::from_secs(6 * 60 * 60);
+/// The first solar noon this long after it was left out ends the night, in seconds: who
+/// sets up by day says it before noon and means the coming night.
+const LEFT_OUT_S: f64 = 6.0 * 3600.0;
+
+const NO_NODE: &str = "the scope node is not connected";
 
 /// The kinds this console knows. One of any other kind is left out and never used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -56,8 +73,11 @@ pub struct AccessoryView {
     pub id: String,
     pub kind: Kind,
     pub model: String,
-    /// `no_link`, `not_plugged_in`, `waiting`, `starting`, `ready` or `not_answering`.
+    /// `left_out`, `no_link`, `not_plugged_in`, `waiting`, `starting`, `ready` or
+    /// `not_answering`.
     pub state: &'static str,
+    /// Whether somebody has looked at it since it was first listed.
+    pub seen: bool,
     /// Console Unix seconds of the last good reading, also once the box is gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at: Option<f64>,
@@ -68,6 +88,9 @@ pub struct AccessoryView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dew: Option<DewView>,
 }
+
+/// What each socket warms, by its letter; empty for one with nothing on it.
+type Names = BTreeMap<String, String>;
 
 /// What dew heaters read. Without an air sensor there is nothing of the air.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -88,6 +111,9 @@ pub struct DewView {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct HeaterView {
     pub socket: String,
+    /// What it warms, once somebody has said so; empty when nothing hangs there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// To a whole number: the box keeps half heat as 49.8 %.
     pub percent: f64,
     /// To a tenth, as the box measures.
@@ -95,9 +121,10 @@ pub struct HeaterView {
 }
 
 impl DewView {
-    fn new(reading: &DewReply, likely: bool) -> Self {
+    fn new(reading: &DewReply, likely: bool, names: &Names) -> Self {
         let heaters = reading.heaters.iter().map(|heater| HeaterView {
             socket: heater.socket.clone(),
+            name: names.get(&heater.socket).cloned(),
             percent: heater.percent.round(),
             amps: (heater.amps * 10.0).round() / 10.0,
         });
@@ -156,30 +183,69 @@ pub(crate) async fn at_rest(console: &AppState) -> Option<LastWork> {
     })
 }
 
-/// One accessory the console has seen since it started.
+/// One accessory the console knows: it has listed it, or its file remembers it.
 struct Known {
-    id: String,
+    kept: One,
     kind: Kind,
-    model: String,
     /// As the node last said; None when its latest list does not have it.
     listed: Option<AccessoryState>,
+    /// When the latest list without it was asked for.
+    missed: Option<Instant>,
     /// When the console sent its starts, whatever came of them; the latest is last.
     starts: Vec<Instant>,
+    /// Somebody asked for a start, and it has not gone out yet.
+    asked_for: bool,
     /// The latest reading since it was last started.
     reading: Option<(Instant, DewReply)>,
     read_at: Option<f64>,
+    /// The sockets of the latest reading there was; None before the first.
+    sockets: Option<Vec<String>>,
     judge: Judge,
 }
 impl Known {
-    /// Whether the console may start it by itself.
-    fn has_starts_left(&self, now: Instant) -> bool {
-        let counts = |start: &&Instant| now.duration_since(**start) < STARTS_WITHIN;
-        self.starts.iter().filter(counts).count() < STARTS
+    fn new(kept: One, kind: Kind) -> Self {
+        Self {
+            kept,
+            kind,
+            listed: None,
+            missed: None,
+            starts: Vec::new(),
+            asked_for: false,
+            reading: None,
+            read_at: None,
+            sockets: None,
+            judge: Judge::default(),
+        }
     }
 
-    /// Its state, with the reading of now that `ready` has. `asked` is when the latest
-    /// list was asked for, None when there is no link or no fresh list.
-    fn state(&self, now: Instant, asked: Option<Instant>) -> (&'static str, Option<&DewReply>) {
+    /// Whether the console may start it by itself, with the link last seen `down` then:
+    /// it has a start left, and its last one did not take the computer down. That one
+    /// did, as far as anybody can tell, when it was under way as the link or this
+    /// console went down.
+    fn starts_by_itself(&self, now: Instant, down: Option<Instant>) -> bool {
+        let counts = |start: &&Instant| now.duration_since(**start) < STARTS_WITHIN;
+        let unharmed = self.starts.last().is_some_and(|start| Some(*start) > down);
+        (!self.kept.starting || unharmed) && self.starts.iter().filter(counts).count() < STARTS
+    }
+
+    /// Whether it is to be started once the telescope rests.
+    fn is_due(&self, now: Instant, down: Option<Instant>) -> bool {
+        match self.listed {
+            None | Some(AccessoryState::Starting | AccessoryState::Ready) => false,
+            Some(AccessoryState::Unused) if self.starts_by_itself(now, down) => true,
+            Some(_) => self.asked_for,
+        }
+    }
+
+    /// Its state, whether or not it is left out, with the reading of now that `ready`
+    /// has. `asked` is when the latest list was asked for, None when there is no link or
+    /// no fresh list.
+    fn state(
+        &self,
+        now: Instant,
+        asked: Option<Instant>,
+        down: Option<Instant>,
+    ) -> (&'static str, Option<&DewReply>) {
         let Some(asked) = asked else {
             return ("no_link", None);
         };
@@ -187,25 +253,57 @@ impl Known {
             // That list was from before the start.
             return ("starting", None);
         }
-        let Some(listed) = self.listed else {
-            return ("not_plugged_in", None);
-        };
-        let state = match listed {
-            AccessoryState::Unused if self.has_starts_left(now) => "waiting",
-            AccessoryState::Starting => "starting",
-            AccessoryState::Ready => {
+        let state = match self.listed {
+            None => "not_plugged_in",
+            Some(AccessoryState::Starting) => "starting",
+            Some(AccessoryState::Ready) => {
                 let fresh = |(at, _): &&(Instant, DewReply)| now.duration_since(*at) <= FRESH;
                 return match self.reading.as_ref().filter(fresh) {
                     Some((_, reading)) => ("ready", Some(reading)),
                     None => ("starting", None),
                 };
             }
-            AccessoryState::Unused
-            | AccessoryState::NotAnswering
-            | AccessoryState::NoDriver
-            | AccessoryState::Unspecified => "not_answering",
+            Some(_) if self.is_due(now, down) => "waiting",
+            Some(
+                AccessoryState::Unused
+                | AccessoryState::NotAnswering
+                | AccessoryState::NoDriver
+                | AccessoryState::Unspecified,
+            ) => "not_answering",
         };
         (state, None)
+    }
+
+    /// Take the state in which a list that was asked for at `asked` has it, or that it
+    /// does not have it.
+    fn take_listed(
+        &mut self,
+        asked: Instant,
+        listed: Option<AccessoryState>,
+        down: Option<Instant>,
+    ) {
+        self.listed = listed;
+        self.judge.take_listed(asked, listed);
+        let Some(state) = listed else {
+            self.missed = Some(asked);
+            self.asked_for = false;
+            return;
+        };
+        let start = self.starts.last().copied();
+        let stayed = start.is_some_and(|start| asked >= start + AT_START && Some(start) > down);
+        let back = self.missed > start.max(down);
+        if stayed || back {
+            self.kept.starting = false;
+        }
+        self.take_state(state);
+    }
+
+    /// Once it is ready, its start did no harm, and nobody has to start it any more.
+    fn take_state(&mut self, state: AccessoryState) {
+        if state == AccessoryState::Ready {
+            self.kept.starting = false;
+            self.asked_for = false;
+        }
     }
 }
 
@@ -213,15 +311,20 @@ impl Known {
 struct Held {
     /// When the latest list that was answered was asked for.
     asked: Option<Instant>,
+    /// When the link was last seen down.
+    down: Option<Instant>,
     /// In the order in which the console first saw them.
     known: Vec<Known>,
+    /// The starts of those that were forgotten, which count all the same.
+    forgotten: HashMap<String, Vec<Instant>>,
     /// Since when the telescope rests, and what it did last; None while it is at
     /// something.
     rest: Option<(Instant, LastWork)>,
+    kept: Kept,
 }
 impl Held {
     fn of(&mut self, id: &str) -> Option<&mut Known> {
-        self.known.iter_mut().find(|known| known.id == id)
+        self.known.iter_mut().find(|known| known.kept.id == id)
     }
 
     /// When the latest list was asked for; None when there is no link, or that list is
@@ -236,16 +339,69 @@ impl Held {
     fn note_lapses(&mut self, now: Instant, connected: bool) {
         let asked = self.asked(now, connected);
         for known in &mut self.known {
-            if known.state(now, asked).0 != "ready" {
+            if known.state(now, asked, self.down).0 != "ready" {
                 known.judge.not_ready();
             }
         }
     }
+
+    fn lose_link(&mut self, now: Instant) {
+        self.down = Some(now);
+        self.note_lapses(now, false);
+    }
+
+    /// What is kept of all of them.
+    fn all(&self) -> Vec<One> {
+        self.known.iter().map(|known| known.kept.clone()).collect()
+    }
+
+    /// Write down what has changed, if anything has. What could not be written is tried
+    /// again at the next poll.
+    fn save(&mut self) -> io::Result<()> {
+        self.kept.write(self.all())
+    }
+
+    /// Write `next` down, and only then have it stand for what was kept of that one.
+    fn keep(&mut self, next: One) -> io::Result<()> {
+        let mut all = self.all();
+        for one in all.iter_mut().filter(|one| one.id == next.id) {
+            *one = next.clone();
+        }
+        self.kept.write(all)?;
+        for known in self.known.iter_mut().filter(|one| one.kept.id == next.id) {
+            known.kept = next.clone();
+        }
+        Ok(())
+    }
+}
+
+/// What somebody says of an accessory; checked, but for the sockets.
+#[derive(Default)]
+pub(crate) struct Said {
+    pub(crate) names: Option<Names>,
+    pub(crate) seen: bool,
+    /// False leaves it out for the night, and true takes that back.
+    pub(crate) tonight: Option<bool>,
+}
+
+fn conflict(words: &str) -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, words)
+}
+fn unknown(id: &str) -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        format!("no accessory {id:?} is known here"),
+    )
+}
+fn unkept(error: io::Error) -> ApiError {
+    let words = format!("it could not be written down: {error}");
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, words)
 }
 
 /// The paired node's accessories as the console knows them. Dropping it ends its tasks.
 pub struct Accessories {
     link: Arc<LinkManager>,
+    session: Arc<Session>,
     clock: Arc<dyn Clock>,
     at_rest: AtRest,
     held: Mutex<Held>,
@@ -254,17 +410,32 @@ pub struct Accessories {
 }
 
 impl Accessories {
-    /// Follow the node's accessories from now on.
+    /// Follow the node's accessories from now on, and keep what is said of them in
+    /// `file`, or in memory only.
     pub(crate) fn start(
         link: Arc<LinkManager>,
+        session: Arc<Session>,
         clock: Arc<dyn Clock>,
         at_rest: AtRest,
+        file: Option<&Path>,
     ) -> Arc<Self> {
+        let kept = file.map(Kept::open).unwrap_or_default();
+        // One of a kind that this console does not know is left out here too.
+        let known = kept.written().iter().filter_map(|one| {
+            let kind = Kind::from_wire(&one.kind)?;
+            Some(Known::new(one.clone(), kind))
+        });
+        let held = Held {
+            known: known.collect(),
+            kept,
+            ..Held::default()
+        };
         let this = Arc::new(Self {
             link,
+            session,
             clock,
             at_rest,
-            held: Mutex::default(),
+            held: Mutex::new(held),
             tasks: Mutex::default(),
         });
         let mut tasks = this.tasks.lock().unwrap();
@@ -294,8 +465,7 @@ impl Accessories {
                 let Some(this) = linked.upgrade() else {
                     return;
                 };
-                let now = Instant::now();
-                this.held.lock().unwrap().note_lapses(now, false);
+                this.held.lock().unwrap().lose_link(Instant::now());
                 drop(this);
                 if status.wait_for(|link| link.connected).await.is_err() {
                     return;
@@ -306,25 +476,116 @@ impl Accessories {
         this
     }
 
+    /// Whether somebody does not want it tonight (FR-020): until the first solar noon
+    /// that comes six hours or more after that was said.
+    fn left_out(&self, one: &One) -> bool {
+        one.left_out_at.is_some_and(|at| {
+            let now = self.clock.now();
+            let site = self.session.snapshot(now).site;
+            at + LEFT_OUT_S >= setup::tonight(site, now)
+        })
+    }
+
+    fn connected(&self) -> bool {
+        self.link.status().borrow().connected
+    }
+
     /// Every accessory the console knows, in the order in which it first saw them.
     pub fn view(&self) -> Vec<AccessoryView> {
         let now = Instant::now();
-        let connected = self.link.status().borrow().connected;
+        let connected = self.connected();
         let held = self.held.lock().unwrap();
         let asked = held.asked(now, connected);
         let views = held.known.iter().map(|known| {
-            let (state, reading) = known.state(now, asked);
-            AccessoryView {
-                id: known.id.clone(),
+            let (kept, judge) = (&known.kept, &known.judge);
+            let (state, reading) = known.state(now, asked, held.down);
+            let problem = judge.problem(now, state, known.listed, reading, &kept.names);
+            let view = AccessoryView {
+                id: kept.id.clone(),
                 kind: known.kind,
-                model: known.model.clone(),
+                model: kept.model.clone(),
                 state,
+                seen: kept.seen,
                 read_at: known.read_at,
-                problem: known.judge.problem(now, state, known.listed, reading),
-                dew: reading.map(|read| DewView::new(read, known.judge.likely(read))),
+                problem,
+                dew: reading.map(|read| DewView::new(read, judge.likely(read), &kept.names)),
+            };
+            if !self.left_out(kept) {
+                return view;
+            }
+            // Nothing is said of it, but for what is about the computer it was in.
+            AccessoryView {
+                state: "left_out",
+                problem: view.problem.filter(|what| *what == Problem::Vanished),
+                dew: None,
+                ..view
             }
         });
         views.collect()
+    }
+
+    /// Take what somebody says of `id`: all of it, or nothing when any of it is refused.
+    pub(crate) fn say(&self, id: &str, said: Said) -> Result<(), ApiError> {
+        let mut held = self.held.lock().unwrap();
+        let known = held.of(id).ok_or_else(|| unknown(id))?;
+        let mut next = known.kept.clone();
+        if let Some(names) = said.names {
+            let sockets = known.sockets.as_ref();
+            let sockets = sockets.ok_or_else(|| conflict("it has not been read yet"))?;
+            if let Some(socket) = names.keys().find(|socket| !sockets.contains(socket)) {
+                let words = format!("it has no socket {socket:?}");
+                return Err(ApiError::new(StatusCode::BAD_REQUEST, words));
+            }
+            next.names.extend(names);
+        }
+        next.seen |= said.seen;
+        if let Some(tonight) = said.tonight {
+            next.left_out_at = (!tonight).then(|| self.clock.now());
+        }
+        held.keep(next).map_err(unkept)?;
+        let known = held.of(id).expect("it was there");
+        known.judge.take_names(&known.kept.names);
+        known.asked_for &= said.tonight != Some(false);
+        Ok(())
+    }
+
+    /// Have `id` started once more, once the telescope rests. One that is ready or being
+    /// started needs none.
+    pub(crate) fn use_again(&self, id: &str) -> Result<(), ApiError> {
+        let (now, connected) = (Instant::now(), self.connected());
+        let mut held = self.held.lock().unwrap();
+        let (asked, down) = (held.asked(now, connected), held.down);
+        let known = held.of(id).ok_or_else(|| unknown(id))?;
+        if self.left_out(&known.kept) {
+            return Err(conflict("it is left out for tonight"));
+        }
+        match known.state(now, asked, down).0 {
+            "no_link" => return Err(conflict(NO_NODE)),
+            "not_plugged_in" => return Err(conflict("it is not plugged in")),
+            "ready" | "starting" => {}
+            _ => known.asked_for = true,
+        }
+        Ok(())
+    }
+
+    /// Forget `id`, which is not plugged in: it is new when it is listed again.
+    pub(crate) fn forget(&self, id: &str) -> Result<(), ApiError> {
+        let (now, connected) = (Instant::now(), self.connected());
+        let mut held = self.held.lock().unwrap();
+        let (asked, down) = (held.asked(now, connected), held.down);
+        let known = held.of(id).ok_or_else(|| unknown(id))?;
+        match known.state(now, asked, down).0 {
+            "no_link" => return Err(conflict(NO_NODE)),
+            "not_plugged_in" => {}
+            _ => return Err(conflict("unplug it first")),
+        }
+        let mut all = held.all();
+        all.retain(|one| one.id != id);
+        held.kept.write(all).map_err(unkept)?;
+        let known = held.known.extract_if(.., |known| known.kept.id == id);
+        let starts: Vec<_> = known.map(|known| (known.kept.id, known.starts)).collect();
+        held.forgotten.extend(starts);
+        Ok(())
     }
 
     /// Take the node's list, asked for at `asked`, and answer what is ready there.
@@ -332,39 +593,41 @@ impl Accessories {
         let mut held = self.held.lock().unwrap();
         held.note_lapses(Instant::now(), true);
         held.asked = Some(asked);
-        for known in &mut held.known {
-            known.listed = None;
-        }
+        let mut listed = HashMap::new();
         for one in list {
             let Some(kind) = Kind::from_wire(&one.kind) else {
                 continue;
             };
-            let listed = Some(one.state());
-            if let Some(known) = held.of(&one.id) {
-                known.listed = listed;
-            } else {
-                held.known.push(Known {
+            listed.insert(one.id.clone(), one.state());
+            if held.of(&one.id).is_none() {
+                let starts = held.forgotten.remove(&one.id);
+                let kept = One {
                     id: one.id,
-                    kind,
+                    kind: one.kind,
                     model: one.model,
-                    listed,
-                    starts: Vec::new(),
-                    reading: None,
-                    read_at: None,
-                    judge: Judge::default(),
+                    seen: false,
+                    starting: false,
+                    left_out_at: None,
+                    names: Names::new(),
+                };
+                held.known.push(Known {
+                    starts: starts.unwrap_or_default(),
+                    ..Known::new(kept, kind)
                 });
             }
         }
+        let down = held.down;
         let mut ready = Vec::new();
         for known in &mut held.known {
-            known.judge.take_listed(asked, known.listed);
+            known.take_listed(asked, listed.get(&known.kept.id).copied(), down);
             if known.listed == Some(AccessoryState::Ready) {
-                ready.push((known.id.clone(), known.kind));
+                ready.push((known.kept.id.clone(), known.kind));
             } else {
                 // It counts for no later start.
                 known.reading = None;
             }
         }
+        let _ = held.save();
         ready
     }
 
@@ -374,38 +637,74 @@ impl Accessories {
         held.note_lapses(now, true);
         if let Some(known) = held.of(id) {
             known.judge.take_reading(now, &reading);
+            known.judge.take_names(&known.kept.names);
+            let sockets = reading.heaters.iter().map(|heater| heater.socket.clone());
+            known.sockets = Some(sockets.collect());
             known.reading = Some((now, reading));
             known.read_at = Some(at);
         }
     }
 
-    /// Those the console would start by itself now, were the telescope at rest.
-    fn unused(&self) -> Vec<String> {
+    /// Those to start now, were the telescope at rest.
+    fn due(&self) -> Vec<String> {
         let now = Instant::now();
         let held = self.held.lock().unwrap();
-        let due = held.known.iter().filter(|known| {
-            known.listed == Some(AccessoryState::Unused) && known.has_starts_left(now)
-        });
-        due.map(|known| known.id.clone()).collect()
+        let due = held
+            .known
+            .iter()
+            .filter(|known| known.is_due(now, held.down) && !self.left_out(&known.kept));
+        due.map(|known| known.kept.id.clone()).collect()
     }
 
-    /// Note a start in the moment in which it is sent.
-    fn note_start(&self, id: &str) {
-        let now = Instant::now();
-        if let Some(known) = self.held.lock().unwrap().of(id) {
-            let counts = |start: &Instant| now.duration_since(*start) < STARTS_WITHIN;
-            known.starts.retain(counts);
-            known.starts.push(now);
-            known.judge.take_start(now);
+    /// Write down that a start of `id` is under way, and answer whether that went well:
+    /// the computer may be down before anybody can write it afterwards.
+    fn announce_start(&self, id: &str) -> bool {
+        let mut held = self.held.lock().unwrap();
+        let mut all = held.all();
+        for one in all.iter_mut().filter(|one| one.id == id) {
+            one.starting = true;
         }
+        held.kept.write(all).is_ok()
+    }
+
+    /// Note a start in the moment in which it is sent, and answer whether it may be: the
+    /// telescope still `rests`, there is a node, and nobody has said otherwise since. If
+    /// not, what was announced is taken back, and the start stays due.
+    fn note_start(&self, id: &str, rests: bool) -> bool {
+        let (now, connected) = (Instant::now(), self.connected());
+        let mut held = self.held.lock().unwrap();
+        let down = held.down;
+        let Some(known) = held.of(id) else {
+            return false;
+        };
+        let due = known.is_due(now, down) && !self.left_out(&known.kept);
+        let before = known.kept.starting;
+        let sent = rests && connected && due;
+        known.kept.starting = before || sent;
+        // It is written down already, unless something else was since.
+        let written = held.save().is_ok();
+        let known = held.of(id).expect("it was there");
+        if !(sent && written) {
+            known.kept.starting = before;
+            return false;
+        }
+        known.asked_for = false;
+        let counts = |start: &Instant| now.duration_since(*start) < STARTS_WITHIN;
+        known.starts.retain(counts);
+        known.starts.push(now);
+        known.judge.take_start(now);
+        true
     }
 
     /// Take what the node answered to a start in the place of what it had listed.
     fn take_started(&self, id: &str, started: &proto::Accessory) {
-        if let Some(known) = self.held.lock().unwrap().of(id) {
+        let mut held = self.held.lock().unwrap();
+        if let Some(known) = held.of(id) {
             known.listed = Some(started.state());
             known.judge.take_started(started.state());
+            known.take_state(started.state());
         }
+        let _ = held.save();
     }
 
     /// Note what a look at the telescope found, and answer whether it has rested enough.
@@ -459,13 +758,20 @@ async fn poll(this: &Weak<Accessories>) -> Option<()> {
             }
         }
     }
-    let unused = this.upgrade()?.unused();
-    for id in unused {
-        // In the moment before each call, for something may just have begun.
+    let due = this.upgrade()?.due();
+    for id in due {
+        // Nothing is written down while the telescope is at something.
         if !look(this).await? {
             break;
         }
-        this.upgrade()?.note_start(&id);
+        if !this.upgrade()?.announce_start(&id) {
+            continue;
+        }
+        // In the moment before each call, for something may just have begun.
+        let rests = look(this).await?;
+        if !this.upgrade()?.note_start(&id, rests) {
+            continue;
+        }
         if let Ok(Ok(started)) = time::timeout(EVERY, client.use_accessory(&id)).await {
             this.upgrade()?.take_started(&id, &started);
         }

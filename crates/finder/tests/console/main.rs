@@ -6,6 +6,7 @@
 mod support;
 
 mod accessories;
+mod accessory_names;
 mod accessory_problems;
 mod aim;
 mod api;
