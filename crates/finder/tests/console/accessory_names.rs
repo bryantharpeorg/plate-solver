@@ -226,10 +226,8 @@ impl Rig {
 
 fn names(entry: &Value) -> Vec<Option<&str>> {
     let heaters = entry["dew"]["heaters"].as_array().unwrap();
-    let names = heaters.iter().map(|heater| match heater.get("name") {
-        Some(name) => Some(name.as_str().unwrap()),
-        None => None,
-    });
+    let names = heaters.iter().map(|heater| heater.get("name"));
+    let names = names.map(|name| name.map(|name| name.as_str().unwrap()));
     names.collect()
 }
 fn both() -> Value {
@@ -570,12 +568,19 @@ fn us7_s9_the_readme_says_so() {
 }
 
 /// The node ends while the box is being connected, and the console with it or not. Then
-/// the box is started when somebody asks, or once it has been out.
+/// the box is started when somebody asks, or once it has been out. That it was out
+/// before that start, as one that was read earlier was, does not count.
 async fn is_not_repeated(console_too: bool, asked: bool) {
     let mut rig = Rig::new().await;
+    if !asked {
+        rig.read().await;
+        rig.dew.unplug();
+        rig.state(10, "not_plugged_in").await;
+    }
+    let starts = rig.dew.starts() + 1;
     rig.dew.never_answer(true);
     rig.dew.plug_in();
-    rig.started(1, 30).await;
+    rig.started(starts, 30).await;
     seconds(10).await;
     if console_too {
         rig.dew.unplug();
@@ -591,7 +596,7 @@ async fn is_not_repeated(console_too: bool, asked: bool) {
         rig.within(0, "not_answering", only("held")).await;
         seconds(1).await;
     }
-    assert_eq!(rig.dew.starts(), 1);
+    assert_eq!(rig.dew.starts(), starts);
 
     rig.dew.never_answer(false);
     if asked {
@@ -602,13 +607,13 @@ async fn is_not_repeated(console_too: bool, asked: bool) {
         rig.dew.plug_in();
     }
     rig.within(30, "ready", Value::Null).await;
-    assert_eq!(rig.dew.starts(), 2);
+    assert_eq!(rig.dew.starts(), starts + 1);
 
     // It was `ready` when both ended.
     rig.start_the_node();
     rig.start_the_console();
     rig.within(30, "ready", Value::Null).await;
-    assert_eq!(rig.dew.starts(), 3);
+    assert_eq!(rig.dew.starts(), starts + 2);
 }
 
 #[tokio::test(start_paused = true)]
