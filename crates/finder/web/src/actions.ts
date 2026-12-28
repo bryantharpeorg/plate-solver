@@ -29,6 +29,7 @@ import {
   postSetupStep,
   postStop,
   postTrack,
+  putAccessory,
   putImagingPlan,
   putImagingPlanRestAtEnd,
   putImagingSettings,
@@ -67,6 +68,7 @@ import {
   type Why,
 } from "./bare";
 import {
+  accessoriesOf,
   asSet,
   beginFinder,
   change,
@@ -2114,6 +2116,13 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
 };
 
 export const act = (deed: Deed) => run(deed, async () => void (await DEEDS[deed]()));
+
+/** Somebody has looked at a new accessory. Nobody gave that as an order: no button waits for it, and no refusal is said. */
+export const noteSeen = (id: string) =>
+  change(
+    () => putAccessory(id, { seen: true }),
+    (list) => ({ accessories: accessoriesOf(list) }),
+  ).catch(() => {});
 
 /** Answer the open question with yes. */
 export function yes() {

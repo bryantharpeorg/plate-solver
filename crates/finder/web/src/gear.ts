@@ -2,6 +2,7 @@
 // well. What the console says of them is for a log, so none of it is passed on: every row of its status has the page's
 // own words here, and of what has none here nothing is said. Pure, like the guide.
 import { planActive, type ImagingView, type PlanView, type StatusRow } from "./api";
+import { dewDoor, dewLine, dewVanished } from "./dew";
 import { SPOT } from "./framing";
 import {
   called,
@@ -28,7 +29,7 @@ import { recording } from "./recording";
 import { celsius, clock, count, degrees, join, onNight, sameNight, sentence, span, whole } from "./words";
 
 /** The parts that have a page of their own behind the dots. Whatever else there is to say of the telescope is inside one of them. */
-export type Part = "computer" | "mount" | "finder" | "camera";
+export type Part = "computer" | "mount" | "finder" | "camera" | "dew";
 
 export interface Gear {
   /** The console's name for it. */
@@ -263,6 +264,8 @@ const HANDS = {
   // Whether a cable came off, or it was switched on after the computer and is not looked for any more, nobody can tell.
   camera: "Check its cable. If it stays away, start the telescope's computer again.",
   newCamera: "Give it its power first, then start the telescope's computer again.",
+  // The heaters' box has taken the computer's USB with it.
+  vanished: "Restart the telescope's computer.",
 };
 
 type Said = Omit<Gear, "key" | "part">;
@@ -441,6 +444,8 @@ export function gear(f: Facts): Gear[] {
       if (DOORS.has(key)) out.push({ key, part, name: said.name, state: "ahead", words: "" });
     } else if (said.state === "down" && !homeless(f) && !since(f, key, WAKE_S))
       out.push({ key, part, name: said.name, state: "waiting", words: "Waiting for it" });
+    else if (said.state === "down" && part !== "computer" && DOORS.has(key) && dewVanished(f))
+      out.push({ key, part, ...said, help: HANDS.vanished });
     else out.push({ key, part, ...said });
   }
   return out;
@@ -452,13 +457,15 @@ export const inside = (f: Facts) => gear(f).filter((g) => g.part === "computer" 
 const WORSE: Gear["state"][] = ["up", "ahead", "waiting", "look", "down"];
 /** The parts that have a page, and each speaks for what is inside it. */
 export function doors(f: Facts): Gear[] {
-  return gear(f)
+  const own = gear(f)
     .filter((g) => DOORS.has(g.key))
     .map((door) => {
       const within = door.part === "computer" ? inside(f) : [];
       const worst = within.reduce((a, b) => (WORSE.indexOf(b.state) > WORSE.indexOf(a.state) ? b : a), door);
       return worst === door ? door : { ...door, state: worst.state, words: worst.brief ?? worst.words };
     });
+  const dew = dewDoor(f);
+  return dew != null ? [...own, dew] : own;
 }
 
 /** What to do with one's hands about a part that does not answer, wherever that is in the way of something. */
@@ -545,7 +552,8 @@ const LINES: Record<Part, (f: Facts) => string> = {
   },
   finder(f) {
     const it = row(f, "finder_camera");
-    if (it?.state === "down") return `No pictures. ${HANDS.finder}`;
+    const help = gear(f).find((g) => g.key === "finder_camera")?.help ?? HANDS.finder;
+    if (it?.state === "down") return `No pictures. ${help}`;
     if (it?.words.includes("outside its range")) return "It is set by hand to what this camera can't do.";
     if (/outside the range/.test(row(f, "star_database")?.words ?? ""))
       return "Its list of stars is for another lens, so few of them match.";
@@ -573,6 +581,7 @@ const LINES: Record<Part, (f: Facts) => string> = {
     const out = tonight != null ? "Not in focus." : "Not focused tonight.";
     return join(it != null && `${it.words}.`, focused(f) ? since : out);
   },
+  dew: dewLine,
 };
 /** How a part is, in one line, and what to do about it. */
 export function lineOf(f: Facts, part: Part): string {

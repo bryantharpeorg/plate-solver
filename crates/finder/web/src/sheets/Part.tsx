@@ -11,6 +11,7 @@ const NAMES: Record<Which, string> = {
   mount: "Mount",
   finder: "Finder camera",
   camera: "Camera",
+  dew: "Dew heaters",
 };
 
 /** `now`: what it is being asked to do this moment, in place of how it is. */
@@ -30,10 +31,14 @@ export function Part(p: { part: Which; now?: string | null; children?: ReactNode
   );
 }
 
-/** One thing that can be done, with what to know before under it. */
-export function Row({ name, small, off, onTap }: { name: string; small?: string; off?: boolean; onTap: () => void }) {
+/**
+ * One thing that can be done, with what to know before under it. `beside`: on a phone held sideways it shares its line
+ * with the other one that is so, by its name alone.
+ */
+export function Row(p: { name: string; small?: string; off?: boolean; beside?: boolean; onTap: () => void }) {
+  const { name, small, off, beside = false, onTap } = p;
   return (
-    <button disabled={off} onClick={onTap}>
+    <button className={beside ? "beside" : undefined} disabled={off} onClick={onTap}>
       {name} {small != null && <small>{small}</small>}
     </button>
   );

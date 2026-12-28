@@ -54,7 +54,7 @@ export default defineConfig({
     telescope("telescope-2", 8099, ["eyepiece.spec.ts", "lists.spec.ts"]),
     {
       name: "page",
-      testMatch: ["console.spec.ts", "recorded.spec.ts"],
+      testMatch: ["console.spec.ts", "recorded.spec.ts", "heaters.spec.ts"],
       use: { baseURL: externalURL ?? "http://127.0.0.1:8097" },
     },
   ],

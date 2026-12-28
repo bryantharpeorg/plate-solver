@@ -4,6 +4,7 @@
 // here talks to the network or draws.
 import {
   planActive,
+  type Accessory,
   type CalibrationSet,
   type GoToProgress,
   type ImagingFrame,
@@ -64,6 +65,8 @@ export interface Facts {
   imaging: ImagingView | null;
   /** Tonight's list of targets to photograph in turn, when somebody has made one. */
   plan?: PlanView | null;
+  /** What else is plugged into the telescope's computer, or null until the console has said so. */
+  accessories?: Accessory[] | null;
   /** What tonight's lists have each photographed, as far as this phone has seen. */
   kept?: Row[];
   /** The photograph on show is a list of one to the console, and this is what that says of it. */

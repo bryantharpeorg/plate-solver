@@ -2,6 +2,7 @@
 // night itself will go, with the Moon's path as the edge.
 import { act, chooseKind, useDoing } from "../actions";
 import type { Night } from "../console";
+import { dewAtStart } from "../dew";
 import { gear, homeless, placedAs } from "../gear";
 import { camera, drawn, startView } from "../guide";
 import type { Slots } from "../look/Frame";
@@ -25,7 +26,7 @@ export function startSlots(n: Night, ui: Ui): Slots {
   const asksHome = n.online && !asksKind && n.setup != null && homeless(n);
   const asksSite = n.online && !asksKind && !asksHome && n.setup != null && n.session != null && site == null;
   const lists = n.online && !asksKind && !asksHome && !asksSite && n.setup != null && n.session != null;
-  const rows = lists ? gear(n).length + (placedAs(n) != null ? 1 : 0) : 0;
+  const rows = lists ? partsOf(n).length + (placedAs(n) != null ? 1 : 0) : 0;
   const dark = site != null ? nightOf({ lat: site.lat_deg, lon: site.lon_deg }, n.now) : null;
   const seen = startView(n, n.online);
   // By day there is nothing to focus on, and a list that waits for the evening can be looked through.
@@ -173,6 +174,12 @@ function NightMarks({
   );
 }
 
+/** The parts it lists. The heaters are among them only while there is something to know of them. */
+function partsOf(n: Night) {
+  const dew = dewAtStart(n);
+  return dew != null ? [...gear(n), dew] : gear(n);
+}
+
 function Parts({ n }: { n: Night }) {
   const { busy } = useDoing();
   const kind = camera(n) ? "imaging" : "visual";
@@ -180,7 +187,7 @@ function Parts({ n }: { n: Night }) {
   return (
     <>
       <ul className="gear">
-        {gear(n).map((part) => (
+        {partsOf(n).map((part) => (
           <li key={part.key}>
             <Door of={part} beside={part.act != null} onTap={() => open(part.part)} />
             {part.act != null && (

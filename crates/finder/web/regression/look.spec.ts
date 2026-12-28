@@ -99,8 +99,10 @@ test.describe("the page", () => {
             await whole(page, part!);
           });
         measure(info, "parts behind the dots", parts, { atLeast: on(4, 3), unit: "parts" });
-        // To show how a target lies in it, the page may want a photo by itself. That moves nothing and sets nothing.
-        const wanted = orders.filter((it) => it !== "POST /api/imaging/frame");
+        // To show how a target lies in it, the page may want a photo by itself. That moves nothing and sets nothing. Nor
+        // does the note that somebody has seen a new accessory.
+        const own = /^(POST \/api\/imaging\/frame|PUT \/api\/accessories\/[^/]+)$/;
+        const wanted = orders.filter((it) => !own.test(it));
         expect.soft(wanted, "asked of the telescope by itself").toEqual([]);
         expect.soft(elsewhere, "asked of another computer").toEqual([]);
         expect.soft(faults, "faults in the page").toEqual([]);
@@ -121,6 +123,7 @@ test("the console answers all that the page asks, and quickly", async ({ request
     "imaging/runs",
     "imaging/calibration",
     "finder-camera/focus",
+    "accessories",
     "overrides",
     "activity",
     "mcp",

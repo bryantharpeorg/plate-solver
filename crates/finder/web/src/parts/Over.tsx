@@ -2,6 +2,7 @@
 import { useEffect, type ReactNode } from "react";
 import { dismiss, leftLining, useDoing } from "../actions";
 import { useNight, type Night } from "../console";
+import { dewBox } from "../dew";
 import { silent } from "../gear";
 import { camera } from "../guide";
 import { lay } from "../place";
@@ -9,6 +10,7 @@ import { Address } from "../sheets/Address";
 import { Ask } from "../sheets/Ask";
 import { Camera } from "../sheets/Camera";
 import { Computer } from "../sheets/Computer";
+import { Dew } from "../sheets/Dew";
 import { Each } from "../sheets/Each";
 import { Finder } from "../sheets/Finder";
 import { FinderLine } from "../sheets/FinderLine";
@@ -37,6 +39,7 @@ const SHEETS: Record<Exclude<Lying, "picture">, Kind> = {
   mount: { label: "Mount", Body: Mount },
   finder: { label: "Finder camera", Body: Finder, clear: true },
   camera: { label: "Camera", Body: Camera },
+  dew: { label: "Dew heaters", Body: Dew },
   address: { label: "The telescope's computer", Body: Address },
   photo: { label: "Each photo", Body: Each, clear: true },
   place: { label: "Place", Body: Place },
@@ -53,6 +56,7 @@ function Picture() {
 /** What can go while it is open: the camera's settings, the photograph, a reason to ask for something. */
 const GONE: Partial<Record<Lying, (n: Night) => boolean>> = {
   camera: (n) => !camera(n),
+  dew: (n) => dewBox(n) == null,
   photo: (n) => n.imaging?.settings == null,
   // It has answered after all, so it is where it was.
   address: (n) => !silent(n),
