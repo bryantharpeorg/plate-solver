@@ -1,7 +1,15 @@
 //! The production scope-node service over the catalog-rendered camera.
 use crate::{SimCamera, SimImagingCamera, Simulator, VirtualClock};
 use scope_link::memory;
-use scope_node::{clock::NodeClock, service::NodeService, RangeError, Settings};
+use scope_node::{
+    accessories::{
+        synthetic::{self, SyntheticDew},
+        Accessories,
+    },
+    clock::NodeClock,
+    service::NodeService,
+    RangeError, Settings,
+};
 use std::{
     net::SocketAddr,
     sync::{Arc, Mutex},
@@ -21,6 +29,8 @@ impl NodeClock for Clock {
 pub struct SimNode {
     service: NodeService,
     servers: Mutex<Vec<JoinHandle<()>>>,
+    /// The simulated boxes that its accessories read.
+    boxes: Arc<Mutex<Vec<SyntheticDew>>>,
 }
 impl SimNode {
     pub fn new(
@@ -86,10 +96,27 @@ impl SimNode {
             Some(imaging) => service.with_imaging(imaging),
             None => service,
         };
+        let boxes = Arc::new(Mutex::new(vec![SyntheticDew::new("simulated-dew-heaters")]));
+        let names = {
+            let boxes = boxes.clone();
+            move || synthetic::names(&boxes.lock().unwrap())
+        };
+        let accessories = Accessories::new(names, vec![synthetic::model(boxes.clone())]);
         Ok(Self {
-            service,
+            service: service.with_accessories(accessories),
             servers: Mutex::new(Vec::new()),
+            boxes,
         })
+    }
+    /// The simulated dew heaters (099), which start unplugged: the first of its boxes.
+    pub fn dew_heaters(&self) -> SyntheticDew {
+        let boxes = self.boxes.lock().unwrap();
+        boxes.first().expect("the node has a box").clone()
+    }
+    /// These boxes in place of its own: those of a node that starts anew, or two.
+    pub fn with_dew_heaters(self, boxes: Vec<SyntheticDew>) -> Self {
+        *self.boxes.lock().unwrap() = boxes;
+        self
     }
     pub fn with_frame_interval(self, interval: Duration) -> Self {
         self.service.controls().set_frame_interval(interval);

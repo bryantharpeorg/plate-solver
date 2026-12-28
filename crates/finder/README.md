@@ -428,6 +428,48 @@ computer's boot are said and leave the power row up.
 No row names a network, an address or a
 host, and a camera's error text is never repeated.
 
+## Accessories
+
+An accessory is what is plugged into the scope node's computer besides its cameras and
+the mount. The dew heaters are the first kind: a Pegasus Pocket Powerbox Micro, with an
+air sensor and two heaters that it runs by itself
+([scope node README](../scope-node/README.md), Accessories). Three rules hold for them
+and for every later kind:
+
+1. **Plug it in, and that is all.** The node knows a device by its USB name. Nobody types
+   a port, a driver, an address or a line of a settings file.
+2. **Ask once, and only what nobody can know but the owner.** Everything works before it
+   is answered.
+3. **An accessory that is missing or silent never holds up a night.** Nothing waits for it
+   to come back.
+
+The console asks the node for its list every 5 s, and each accessory that is ready for its
+readings. `GET /api/accessories` lists every one of a kind the console knows that it has
+seen since it started, in the order in which it first saw them. One of another kind is
+left out and never connected. Each has a `state`:
+
+| State | When |
+|-------|------|
+| `no_link` | the scope node is not connected, or has not answered for 15 s |
+| `not_plugged_in` | the node does not list it |
+| `waiting` | it is plugged in and not in use yet: the console connects it by itself once the telescope rests |
+| `starting` | it is being connected, or has not been read yet |
+| `ready` | it is read; the only state with readings, never older than 15 s |
+| `not_answering` | it does not answer, its driver is not on the node's computer, or the console does not connect it by itself any more |
+
+**When the console connects one.** By itself, once each time it is plugged in, and only
+once the telescope has rested for 10 s, because connecting a box can cost the node's
+computer its USB, and a photograph with it. At rest means: no GoTo, no Track, no move or
+nudge, no second sync, no imaging run, and an imaging camera that nobody holds and that
+takes no frame. A night's list, the imaging plan, counts as work from its start to its
+end, also while it waits for its hour or is paused. Until then the box warms just the
+same.
+
+**How often.** The console starts one accessory at most three times in any six hours, and
+counts from the moment it asks the node, whatever comes of it. The count begins anew with
+the console. One that falls silent is not started again: it is read again as soon as it
+answers.
+
 ## Red light
 
 **Red light**, behind the dots at the page's top right, turns the whole page, pictures
@@ -530,6 +572,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/record` | JSON `{"on":true}` or `{"on":false}`. Start or stop a recording; answers 200 with the session, 409 or 500 with a JSON `error`. Same-origin writes only. |
 | `POST /api/record/raw` | JSON `{"frames":N}`, N from 1 to 10. While recording, save the next N star frames' 8-bit pixels as `raw-<id>.png`; progress is `recording.raw` in the session. Needs a scope node built with 025. Refused while the mount moves. Same-origin writes only. |
 | `GET /api/status` | `{"status": ...}`: every part of the rig at once, each row's `state` (`up`, `look` or `down`) and `words`, in groups, with the counts (§ Status). The query may hold `round_trip_ms`, a whole number of milliseconds, and `device_time`, Unix seconds, and nothing else; else 400 with a JSON `error`. |
+| `GET /api/accessories` | `{"accessories": [...]}`: what is plugged into the scope node's computer besides its cameras and the mount (§ Accessories). Each has its `id`, `kind` (`dew_heaters`), `model`, `state` and, once it was read, `read_at`, the console's time of the last good reading in Unix seconds. One that is `ready` has its readings, for dew heaters `dew`: `auto`, whether the box runs them by itself; `air_c`, `humidity` (percent) and `dew_point_c`, absent without an air sensor; and `heaters`, each with its `socket`, `percent` and `amps`. Empty without an accessory, without a scope node and with one built before 099. |
 | `GET /api/imaging` | The imaging camera the paired scope node relays: `state`, one of `off` (this console takes no imaging frames), `no_link`, `no_service` (the node was built before 030), `no_camera`, `error` and `ready`; with `error`, the node's words as `error`; with `ready`, the camera's `camera` description, its `status`, and the `settings` in force. |
 | `PUT /api/imaging/settings` | JSON partial edit of `exposure_ms`, `gain`, `offset`, `binning`, `roi` (a region or null for the whole sensor), `cooler_on`, `set_temp_c`, `forward_kib_per_s` (a whole number from 64 to 1048576 KiB/s, or null for no limit) and `save_at_node`. Answers 200 with the imaging view; 400 with a JSON `error` for a value the console or the camera refuses, 403 for a foreign origin, 415 for another content type, 409 while the state is not `ready` or an exposure is in progress, and 502 with `the scope node did not apply the settings: <message>` when the node's call fails otherwise. Same-origin writes only. |
 | `POST /api/imaging/frame` | No body. Take one imaging frame with the settings' `exposure_ms` and the purpose `frame`, receiving the samples on the imaging connection while the mount keeps tracking, and save them untouched as a FITS file. Answers 200 at once with the imaging view, whose `frame` is the exposure just asked for, `exposing`; the frame moves on through `receiving` to `saved`, `failed` or `aborted`, each state read from `GET /api/imaging`. 409 with the state's words while the state is not `ready`, and 409 `an exposure is already in progress` while a frame is `exposing` or `receiving`. Same-origin writes only. |
@@ -1153,6 +1196,10 @@ already at least 18° down, otherwise at its next setting through −18° at the
 saved site, or (40°, −75°) without one. If the Sun stays above −18° for 24 h,
 it starts at the next solar lower transit. Both flags require `--simulate`;
 `--sim-night` conflicts with `--sim-start` and can be combined with `--sim-visual`.
+
+`--simulate --with dew-heaters` plugs simulated dew heaters into the scope node
+(§ Accessories): on automatic at 40 %, in air at 4.0 °C that forms dew at 2.2 °C.
+`--with` requires `--simulate`, and without it nothing is plugged in.
 
 ## Drawn sky on the real mount
 
