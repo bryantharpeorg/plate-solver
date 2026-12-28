@@ -245,7 +245,24 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 | **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
 | **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
 | **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer: the focus is done again, and photos go without the flats from before. |
-| **Dew heaters** | Only with a box for them plugged into the telescope's computer. The box runs them by itself, and its page says how they are: how near dew is, how much each of them heats, and, when the box is silent, where to put your hand. A new box is called **New** until you have opened its page while it could be read. On Start they have a row only while there is something to know, or while they are set by hand. |
+| **Dew heaters** | Only with a box for them plugged into the telescope's computer. The box runs them by itself, and its page says how they are: how near dew is, how much each of them heats, and, when the box is silent, where to put your hand. A new box is called **New** until you have opened its page while it could be read. On Start they have a row only while there is something to know, or while they are set by hand. What can be done about them is below. |
+
+The page of the **Dew heaters** offers only what helps just then:
+
+- **What does each one warm?** is asked once, on a box that is on automatic with nothing the matter.
+  One press answers for both: with **Secondary** on socket A, B is the **Finder**, and pressing
+  another answer changes it. From then on every line says "secondary" and not "heater A". **Other**
+  keeps the socket's letter, so its heater stays "heater A", and **Nothing** ends every warning about
+  that socket. Any other name can be given in the chat.
+- **What they warm**, under the levels, has the answers so far and lets you change them.
+- **Try again** is there when the box has power and doesn't answer. The box is then connected anew,
+  as soon as nothing is followed or photographed. Where its program is missing, install that first.
+- **Forget it** is there when the box is not plugged in, for one that you have sold, say. It loses
+  its names, and a box once forgotten asks again when it is plugged in.
+- **Not tonight** says nothing more about them until tomorrow, and the box isn't connected
+  meanwhile. **Not tonight** leaves the heat as it is: a box that has its 12 V goes on as it was.
+  **Use them tonight** takes that back. If the box went away while it was being connected, you are
+  told all the same, because the mount or a camera may have gone with it.
 
 A part that was set by hand elsewhere says so, with a button that puts it back.
 

@@ -89,6 +89,63 @@ export function dewSeen(f: Facts): string | null {
   return box != null && !box.seen && box.state === "ready" && matter(box) == null ? box.id : null;
 }
 
+// ---------------------------------------------------------------- what each socket warms
+
+/** Those that nobody has said anything about yet. Beside a fault, or while somebody heats by hand, it isn't asked. */
+export function unnamed(box: Accessory): string[] {
+  if (box.dew?.auto !== true || matter(box) != null) return [];
+  return box.dew.heaters.filter(({ name }) => name == null).map(({ socket }) => socket);
+}
+/** It is asked by itself only once: after the first answer, what is still open stands under the levels in small. */
+export const asks = (box: Accessory) => unnamed(box).length > 0 && unnamed(box).length === box.dew!.heaters.length;
+
+/** What can be said of a socket: the name its heater gets by that, and what the answer is called. */
+export const answers = (h: DewHeater): [name: string, words: string][] => [
+  ...[...OWN].map(([name, words]): [string, string] => [name, capital(words)]),
+  [letter(h), "Other"],
+  ["", "Nothing"],
+];
+
+/**
+ * The names that change once this socket was said to warm that. With one of the page's own two the other socket has the
+ * other one, unless somebody has said something else of it: `pressed` are the sockets answered since the panel was opened.
+ */
+export function renamed(box: Accessory, socket: string, name: string, pressed: ReadonlySet<string>) {
+  const all = box.dew?.heaters ?? [];
+  const others = all.filter((h) => h.socket !== socket);
+  const free = (h: DewHeater) => h.name == null || (h.name === name && !pressed.has(h.socket));
+  const rest = [...OWN.keys()].find((own) => own !== name);
+  const names: Record<string, string> = {};
+  for (const h of all) {
+    const now = h.socket === socket ? name : OWN.has(name) && others.length === 1 && free(h) ? rest : h.name;
+    if (now != null && now !== h.name) names[h.socket] = now;
+  }
+  return names;
+}
+
+function warms(h: DewHeater): string {
+  if (h.name == null) return "not named yet";
+  if (h.name === "") return "nothing";
+  if (h.name === letter(h)) return "something else";
+  return OWN.has(h.name) ? small(h.name) : h.name;
+}
+/** All of that in small. */
+export const warmed = (box: Accessory) => (box.dew?.heaters ?? []).map((h) => `${h.socket}: ${warms(h)}`).join(", ");
+
+// ---------------------------------------------------------------- what helps with a box that is silent
+
+/** When another try is made, or null where none would help. */
+export function retried(box: Accessory): string | null {
+  if (box.state !== "not_answering") return null;
+  return box.problem?.kind === "no_driver" ? "Once it is there" : "Once nothing is followed or photographed";
+}
+/** One that isn't here may have been sold. One that went away under the console's hands will be back. */
+export const canForget = (box: Accessory) => box.state === "not_plugged_in" && box.problem?.kind !== "vanished";
+/** There may be something to say about them tonight that somebody doesn't want to hear. */
+export const canLeave = (box: Accessory) =>
+  ["waiting", "ready", "not_answering"].includes(box.state) ||
+  (box.state === "not_plugged_in" && box.problem?.kind === "gone");
+
 // ---------------------------------------------------------------- its row
 
 type How = Pick<Gear, "state" | "words">;
@@ -117,6 +174,7 @@ function troubled(box: Accessory, { kind, one }: Matter): How {
 function how(box: Accessory): How {
   const it = matter(box);
   if (it != null) return troubled(box, it);
+  if (box.state === "left_out") return ahead("Not tonight");
   if (box.state === "not_plugged_in") return ahead("Not plugged in");
   if (isNew(box)) return up("New");
   if (box.state === "waiting" || box.state === "starting") return up("Plugged in");
@@ -184,6 +242,8 @@ function wrong(box: Accessory, { kind, about, one }: Matter): string {
 function says(box: Accessory): string {
   const it = matter(box);
   if (it != null) return wrong(box, it);
+  if (box.state === "left_out")
+    return "You left them out for tonight, so nothing is said about them. That turns nothing off: with its 12 V the box goes on as it was.";
   if (box.state === "waiting")
     return "The box has power. Its heaters can be read and set once nothing is followed or photographed and no list is on.";
   if (box.state === "starting") return "It is being connected. One moment.";
@@ -205,6 +265,9 @@ export function dewLine(f: Facts): string {
   const { air_c: air, dew_point_c: dew } = box.dew ?? {};
   return join(says(box), air != null && dew != null && `Air ${celsius(air)}, dew forms at ${celsius(dew)}.`);
 }
+
+/** The same, and what there is to answer. */
+export const dewAsks = (f: Facts) => join(dewLine(f), "What does each one warm?");
 
 // ---------------------------------------------------------------- what speaks up by itself
 

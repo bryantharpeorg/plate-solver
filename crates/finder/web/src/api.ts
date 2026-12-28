@@ -1320,14 +1320,38 @@ export interface Accessory {
 }
 
 /** Each write about an accessory answers the whole list. */
-export async function putAccessory(id: string, edit: { seen: true }): Promise<{ accessories: Accessory[] }> {
+interface Accessories {
+  accessories: Accessory[];
+}
+const accessory = (id: string) => `/api/accessories/${encodeURIComponent(id)}`;
+
+/** `names`: what each socket warms, for those that are named. `tonight`: whether it is used, or left out until tomorrow. */
+export async function putAccessory(
+  id: string,
+  edit: { seen: true } | { names: Record<string, string> } | { tonight: boolean },
+): Promise<Accessories> {
   return json(
-    await fetch(`/api/accessories/${encodeURIComponent(id)}`, {
+    await fetch(accessory(id), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(edit),
     }),
   );
+}
+
+/** Have it started once more, as soon as the telescope rests. */
+export async function postAccessoryUse(id: string): Promise<Accessories> {
+  return json(
+    await fetch(`${accessory(id)}/use`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }),
+  );
+}
+
+export async function deleteAccessory(id: string): Promise<Accessories> {
+  return json(await fetch(accessory(id), { method: "DELETE" }));
 }
 
 /** A finished picture on the telescope's computer. */
