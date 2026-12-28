@@ -1026,6 +1026,15 @@ figure {
 .gear:has(~ .foot) .quiet {
   margin: 2px 0;
 }
+/* With seven of them every pixel counts. */
+.gear:has(> :nth-child(7)):has(~ .foot) .door {
+  min-height: 23px;
+  line-height: 18px;
+}
+.gear:has(> :nth-child(7)):has(~ .foot) .quiet {
+  min-height: 27px;
+  margin: 0;
+}
 /* One of the telescope's parts: how it is, and the way to its page. */
 .door {
   display: grid;
@@ -1892,6 +1901,14 @@ figure {
 .settings > :first-child {
   border-top: 0;
 }
+/* A name in one long word goes on in the next line, or it would push what stands beside it off the screen. */
+.settings > * {
+  overflow-wrap: anywhere;
+}
+.settings > .warms,
+.settings .choice {
+  overflow-wrap: normal;
+}
 .settings > button {
   flex-direction: column;
   align-items: flex-start;
@@ -1993,7 +2010,12 @@ figure {
 }
 /* Said in words, because nothing can be changed about it just now. */
 .settings > div > b {
+  flex: none;
   font-weight: var(--bold);
+}
+/* Two that share a line on a phone held sideways are rows like any other everywhere else. */
+.settings > .beside {
+  margin: 0;
 }
 /* There is room for what is to be said of them before it is: nothing moves away from under a finger. */
 .over .note {
@@ -2500,8 +2522,22 @@ input.exact {
     --window: clamp(196px, calc(100dvh - 360px), 66dvh);
   }
 }
+/* Where the sheet is too narrow for both, the answers for a socket stand under its name. */
+@media (max-width: 429px), (min-width: 900px) and (min-height: 560px) {
+  .settings > .warms {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 0;
+  }
+  .settings > .warms .choice {
+    width: 100%;
+  }
+}
 /* A phone set to show everything larger is a narrow phone: here too the picture gives way first. */
 @media (max-width: 339px) and (orientation: portrait) {
+  .choice button {
+    padding: 0 4px;
+  }
   .tune {
     padding-left: 8px;
   }
@@ -2706,6 +2742,41 @@ input.exact {
   .settings small {
     line-height: 18px;
   }
+  /* A fifth part is one row too many. So the light and Stop stand on the left, and the parts on the right. */
+  .over:has(.halt):has(.door:nth-of-type(5)) {
+    width: min(100%, 640px);
+  }
+  .over:has(.halt):has(.door:nth-of-type(5)) > .settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: dense;
+    column-gap: 28px;
+  }
+  .over:has(.halt):has(.door:nth-of-type(5)) .settings > * {
+    grid-column: 1;
+  }
+  .over:has(.halt):has(.door:nth-of-type(5)) .settings > .door {
+    grid-column: 2;
+  }
+  .over:has(.halt):has(.door:nth-of-type(5)) .settings > div + .door {
+    border-top: 0;
+  }
+  .over:has(.halt):has(.door:nth-of-type(5)) .settings > .halt {
+    grid-row: 3 / span 3;
+    align-self: end;
+  }
+  /* These two have one line between them, by their names alone, or Done would be too low. */
+  .settings:has(> .beside) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+  .settings:has(> .beside) > :not(.beside) {
+    grid-column: 1 / -1;
+  }
+  .settings > .beside small {
+    display: none;
+  }
 }
 /* With the browser's own bars over and under the page there is less of it still. */
 @media (orientation: landscape) and (max-height: 379px) {
@@ -2713,6 +2784,10 @@ input.exact {
   .over {
     padding-top: 8px;
     padding-bottom: 8px;
+  }
+  .settings > *,
+  .settings > button {
+    min-height: 46px;
   }
   /* One line each, and so many of them that they are only as high as a finger needs. */
   .settings > .door {

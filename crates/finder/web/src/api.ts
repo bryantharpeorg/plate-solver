@@ -1281,6 +1281,55 @@ export interface McpStatus {
   allowed_hosts: string[];
 }
 
+/** One heater of the box, by the letter of its socket (099). */
+export interface DewHeater {
+  socket: string;
+  /** What it warms, once somebody has said so. Empty where nothing hangs on that socket. */
+  name?: string;
+  percent: number;
+  amps: number;
+}
+/** What the box reads. Without its air sensor there is nothing of the air. */
+export interface DewView {
+  /** The box runs its heaters by itself. */
+  auto: boolean;
+  air_c?: number;
+  humidity?: number;
+  dew_point_c?: number;
+  likely: boolean;
+  heaters: DewHeater[];
+}
+/** The one thing that is the matter with an accessory, as the console judges it, and the sockets it is about. */
+export interface Problem {
+  kind: "vanished" | "no_driver" | "held" | "gone" | "no_answer" | "no_air" | "no_current" | "off";
+  sockets?: string[];
+}
+/** What is plugged into the telescope's computer besides its cameras and the mount. */
+export interface Accessory {
+  id: string;
+  kind: "dew_heaters";
+  model: string;
+  state: "left_out" | "no_link" | "not_plugged_in" | "waiting" | "starting" | "ready" | "not_answering";
+  /** Somebody has looked at it. */
+  seen: boolean;
+  /** The console's time of the last good reading. */
+  read_at?: number;
+  problem?: Problem;
+  /** Only while it is `ready`. */
+  dew?: DewView;
+}
+
+/** Each write about an accessory answers the whole list. */
+export async function putAccessory(id: string, edit: { seen: true }): Promise<{ accessories: Accessory[] }> {
+  return json(
+    await fetch(`/api/accessories/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(edit),
+    }),
+  );
+}
+
 /** A finished picture on the telescope's computer. */
 export interface FinishedRun {
   /** Its folder, under `runs/`. */

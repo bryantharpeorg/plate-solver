@@ -18,6 +18,7 @@ and offers one button for it.
 | `console.ts`                  | The one copy of the console's answers. It asks for each in turn, more often while something happens, and not at all while nobody is looking.                             |
 | `actions.ts`                  | What each button does, one thing at a time. Stop never waits for anything.                                                                                               |
 | `gear.ts`                     | The telescope's parts: how each of them is, what to do about it with your hands, and what was set by hand elsewhere.                                                     |
+| `dew.ts`                      | The dew heaters: every word about them, from the row behind the dots to what to do with your hands when the box is silent.                                               |
 | `trouble.ts`                  | The one line that comes up by itself when something goes wrong, and that somebody has heard it.                                                                          |
 | `several.ts`, `plan.ts`       | A night of several targets, and what each one gets of it.                                                                                                                |
 | `during.ts`, `done.ts`        | What is said of a photograph while it grows, with what is wrong with its photos, and once it is over.                                                                    |

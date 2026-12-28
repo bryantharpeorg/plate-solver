@@ -7,6 +7,7 @@ import {
   deleteFinderFocus,
   planActive,
   postFinderFocus,
+  type Accessory,
   type FinderFocus,
   type ImagingView,
   type LiveReport,
@@ -103,6 +104,7 @@ let night: Night = {
   session: null,
   imaging: null,
   plan: null,
+  accessories: null,
   finder: null,
   laid: {},
   finderTurned: UNTURNED,
@@ -209,6 +211,12 @@ export function headFor(id: string | null) {
 export const planOf = (body: unknown): PlanView | null =>
   Array.isArray((body as PlanView | null)?.items) ? recalled(body as PlanView) : null;
 
+/** What it says of the accessories. A console from before them has none. */
+export const accessoriesOf = (body: unknown): Accessory[] => {
+  const { accessories } = (body ?? {}) as { accessories?: Accessory[] };
+  return Array.isArray(accessories) ? accessories : [];
+};
+
 /** The console answers this phone. Without that, what is known is only how things were. */
 export const known = (n: Night) => n.online && n.paired && !n.locked;
 
@@ -220,6 +228,8 @@ interface Question {
   /** Milliseconds until it is asked again, or null while it need not be asked. */
   every: (n: Night) => number | null;
   take: (body: unknown) => Partial<Night>;
+  /** What it means where the console has no answer to that. */
+  none?: Partial<Night>;
 }
 
 const active = (n: Night) => {
@@ -347,6 +357,12 @@ const QUESTIONS: Question[] = [
     every: (n) => (finderAid(n) ? 700 : 4000),
     take: (body) => finderSays((body as { focus: FinderFocus | null }).focus),
   },
+  {
+    path: "/api/accessories",
+    every: () => 5000,
+    take: (body) => ({ accessories: accessoriesOf(body) }),
+    none: { accessories: [] },
+  },
 ];
 
 /** Which of a night plan's photographs is on, if any. Of a list of one that is the console's own. */
@@ -435,7 +451,10 @@ async function ask(q: Question) {
       if (photo !== onPlan(night)) void ask(PLAN);
     }
     // It has nothing to say to that one, and that is an answer too.
-    else heard.add(q);
+    else {
+      heard.add(q);
+      if (q.none != null) setNight(q.none);
+    }
   } catch {
     if (performance.now() - heardAt > SILENCE_MS && night.online) setNight({ online: false });
   } finally {

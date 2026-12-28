@@ -2,6 +2,7 @@
 // first. A tap leads to where it is told what to do about it, and then the line has been heard: it leaves a mark beside
 // the dots, and is only said again once it has been over for a while. Pure, like the guide.
 import { planActive } from "./api";
+import { dewTroubles } from "./dew";
 import {
   blind,
   chilliness,
@@ -57,7 +58,17 @@ const look = (words: string) => ({ state: "look" as const, words });
 export function troubles(f: Facts, { mains }: Heard): Trouble[] {
   // Whoever has put the telescope away switches things off.
   const morning = (sunlight(f)?.rising && sunlight(f)!.alt > DARK_DEG) || planOver(f) != null;
-  return [...(morning ? [] : gear(f)), ...cold(f), ...computer(f, mains), ...(morning ? [] : stars(f))];
+  const dew = dewTroubles(f, morning);
+  // Its page says what helps the mount and the cameras then, too.
+  const first = dew[0]?.id === "dew.vanished";
+  return [
+    ...(first ? dew : []),
+    ...(morning ? [] : gear(f)),
+    ...cold(f),
+    ...computer(f, mains),
+    ...(first ? [] : dew),
+    ...(morning ? [] : stars(f)),
+  ];
 }
 
 /** Parts that had answered and are gone. Without the telescope's computer nobody can tell of the others. */
@@ -153,11 +164,13 @@ export function listened(before: Heard, f: Facts): Heard {
   const on = new Set(troubles(f, before).map((t) => t.id));
   // On a page that has just been opened again nothing counts as gone for a while. What was heard before stays heard.
   const early = unsure(f);
+  // Nor does what the accessories were, until they have been answered as well.
+  const open = (id: string) => early || (f.accessories == null && id.startsWith("dew."));
   const fresh = (then: number) => (Math.abs(f.now - then) < NOTED_S ? then : f.now);
   const off = Object.fromEntries(
     Object.entries(before.off)
       .map(([id, last]) => [id, on.has(id) ? fresh(last) : last] as const)
-      .filter(([, last]) => Math.abs(f.now - last) < (early ? NIGHT_S : OVER_S + NOTED_S)),
+      .filter(([id, last]) => Math.abs(f.now - last) < (open(id) ? NIGHT_S : OVER_S + NOTED_S)),
   );
   const next = { mains: runsOn(f)?.mains ? fresh(before.mains) : before.mains, off };
   return JSON.stringify(next) === JSON.stringify(before) ? before : next;

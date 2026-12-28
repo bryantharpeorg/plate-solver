@@ -245,6 +245,7 @@ with the telescope. Close to the target the finder camera's view takes over, unt
 | **Mount** | Whether it follows, moves or stands still. **Place**: where you observe from, and how low the telescope may go (**Goes no lower than**, 15° at first). **Sharpen GoTo** swings a quarter turn across the sky and learns how the base leans, so that long moves land closer. **I moved the base** makes it find out afresh where it points; it is there while the telescope stands still. |
 | **Finder camera** | How many stars it matches. **Focus it** works like the camera's focus. **Line up the finder**, on a camera night, shows how to turn its screws until its middle lies in the camera's frame. **Line up the eyepiece** takes its place on the other nights. **Record** keeps what the finder sees, for testing at home. |
 | **Camera** | Its temperature, and when it was focused. **Each photo**, **Keep every photo** (or only the stacked picture), **Darks and flats**, and **I changed the optics**, for after a new filter or spacer: the focus is done again, and photos go without the flats from before. |
+| **Dew heaters** | Only with a box for them plugged into the telescope's computer. The box runs them by itself, and its page says how they are: how near dew is, how much each of them heats, and, when the box is silent, where to put your hand. A new box is called **New** until you have opened its page while it could be read. On Start they have a row only while there is something to know, or while they are set by hand. |
 
 A part that was set by hand elsewhere says so, with a button that puts it back.
 
@@ -266,6 +267,15 @@ and dark after dusk.
   is silent", "Is the 12 V off?", "The camera isn't cold: 12 °C", "Room for 20 min of photos",
   "The computer's battery: 18%", "No stars for 5 min". Tap it for that part's page. A mark stays
   beside the dots for as long as it is so.
+- **About dew** that line speaks up only when it matters. "Dew likely: secondary is cold" comes when
+  the air is close to its dew point and a heater is off, or gets no current. A heater whose plug is
+  out is only noticed at half heat or more, because at less the box can't measure what a small one
+  draws. "The dew heaters don't answer" and "The dew sensor is missing" come in any air, because
+  then nobody can tell. Once the Sun is coming up, or a night's list has ended, only the lines about
+  likely dew are left: they matter for the flats.
+- **When the dew heaters don't answer**, look at the lamp on their box. Steady red means that it has
+  its 12 V, so check its USB cable. Restart the telescope's computer when that cable is in, its lamp
+  is steady red and it still does not come back, or when the mount or a camera went with it.
 - **"It may still be moving"**: the mount hasn't confirmed a Stop. If it keeps moving, use the
   switch on the mount.
 - **"Can't reach the telescope"** is about this phone's connection. A photograph that was on goes

@@ -22,6 +22,7 @@ export type Lying =
   | "finder"
   | "finderline"
   | "camera"
+  | "dew"
   | "address"
   | "place"
   | "photo"
