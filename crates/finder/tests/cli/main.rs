@@ -4,6 +4,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod accessory_names;
 mod aim;
 mod backlash;
 mod databases;

@@ -367,7 +367,17 @@ impl AppState {
     /// Read the node's accessories and have them used at the right moment (099). Call
     /// last: what the telescope is at is asked of the parts this state has by now.
     /// Without a link it changes nothing.
-    pub fn with_accessories(mut self) -> Self {
+    pub fn with_accessories(self) -> Self {
+        self.with_accessories_at(None)
+    }
+
+    /// As `with_accessories`, keeping what is said of them in `accessories.json` at
+    /// `path`, so that a console started again on the same state folder knows it.
+    pub fn with_accessories_file(self, path: impl AsRef<std::path::Path>) -> Self {
+        self.with_accessories_at(Some(path.as_ref()))
+    }
+
+    fn with_accessories_at(mut self, path: Option<&std::path::Path>) -> Self {
         if let Some(link) = &self.link {
             // Taken before the field is set, so that no accessories own themselves.
             let console = self.clone();
@@ -377,8 +387,10 @@ impl AppState {
             });
             self.accessories = Some(crate::accessories::Accessories::start(
                 link.clone(),
+                self.session.clone(),
                 self.clock.clone(),
                 rest,
+                path,
             ));
         }
         self
