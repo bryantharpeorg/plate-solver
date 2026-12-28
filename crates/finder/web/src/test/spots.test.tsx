@@ -1,7 +1,7 @@
 // A night's list of places that were typed in by their numbers: what its rows, its title and its picture call them.
 import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fresh, headline, night, open, press, tap, type Body } from "./page";
+import { fresh, headline, night, open, press, tap, type Body, type Recorded } from "./page";
 
 fresh();
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
@@ -24,7 +24,7 @@ const item = (name: string, more: Body = {}): Body => ({
 });
 
 /** The Horsehead has been photographed for half an hour, and the other three come after it. */
-async function under(state: "running" | "ready") {
+async function under(state: "running" | "ready", edit: (n: Recorded) => void = () => {}) {
   const on = state === "running";
   const list = [HORSEHEAD, BETWEEN, FLAME, NOWHERE];
   const plan: Body = {
@@ -53,8 +53,19 @@ async function under(state: "running" | "ready") {
       subs: { stacked: 90, dropped: {} },
     });
     Object.assign(n.imaging["stack"] as Body, { stacked: 90, taken: 90, exposure_s: 1800 });
+    edit(n);
   });
-  await open(first, { answer: { "/api/imaging/plan": () => plan } });
+  // Where such a place is the page asks the console, as of anything that is not on its own list.
+  const place = { id: HORSEHEAD, messier: null, common_names: [], kind: "Sky position", family: "position" };
+  const found = {
+    ...place,
+    ra_deg: 85.354167,
+    dec_deg: -2.483333,
+    constellation: "Ori",
+    mag: null,
+    class: "pointable",
+  };
+  await open(first, { answer: { "/api/imaging/plan": () => plan, "/api/targets": () => [found] } });
   const { getNight } = await import("../console");
   await waitFor(() => expect(getNight().plan).not.toBeNull());
 }
@@ -80,11 +91,26 @@ describe("a night's list of places that were typed in", () => {
     expect(document.body.textContent).not.toMatch(/this spot/i);
   });
 
+  it("names it on the sky as well, on the way there", async () => {
+    await under("running", (n) => {
+      Object.assign(n.imaging["run"] as Body, { state: "slewing", stacking_since: null, limit_at: null });
+      n.imaging["stack"] = null;
+      const goto = { target_id: HORSEHEAD, state: "slewing", correction: 0, destination: { alt_deg: 45, az_deg: 150 } };
+      n.session["goto"] = { ...(n.session["goto"] as Body), ...goto };
+      Object.assign(n.session["mount"] as Body, { moving: true });
+    });
+    await waitFor(() => expect(headline()).toBe("Moving to Horsehead Nebula"));
+    const sky = [...document.querySelectorAll("svg text")].map((t) => t.textContent);
+    expect(sky).toContain("Horsehead Nebula");
+    expect(document.body.textContent).not.toContain("05h");
+  });
+
   it("has the same names on the page where the list is made", async () => {
     await under("ready");
     await tap("Choose");
     await tap("Tonight's list");
     await waitFor(() => expect(headline()).toMatch(/^4 targets, until \d/));
+    await waitFor(() => expect(document.querySelector(".plate")!.textContent).toBe("Horsehead Nebula. Star chart"));
     const row = screen.getByRole("button", { name: /^Flame Nebula/ });
     expect(row.textContent).toContain(`Flame Nebula${numbers("05h 42m", "1° 50′")}`);
     await press(row);

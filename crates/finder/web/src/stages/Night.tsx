@@ -59,7 +59,7 @@ import {
   type Want,
   type Wanted,
 } from "../several";
-import { nearby } from "../sky/nearby";
+import { listName, nearby } from "../sky/nearby";
 import { timesUp, tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { capital, count, every, minutes, span } from "../words";
@@ -182,7 +182,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
         <Portrait sight={sight} box={box} floor={highest(edge, box)} />
       ),
     onPicture: photo?.open,
-    caption: <span>{sight == null ? "" : `${capital(plainly(picked.id))}. ${photo?.words ?? "Star chart"}`}</span>,
+    caption: <span>{sight == null ? "" : `${capital(listName(picked.id))}. ${photo?.words ?? "Star chart"}`}</span>,
     edge,
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (

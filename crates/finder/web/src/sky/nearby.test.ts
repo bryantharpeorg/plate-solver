@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listed, nearby } from "./nearby";
+import { listName, nearby } from "./nearby";
 
 describe("what a typed place on a night's list is called", () => {
   it("goes by the known thing nearest to it that is in its picture", () => {
@@ -11,7 +11,7 @@ describe("what a typed place on a night's list is called", () => {
       ["07h18m33.0s -13d15m00s", "Thor's Helmet"],
       ["07h29m03.0s +13d15m00s", "Medusa Nebula"],
     ] as const;
-    for (const [place, name] of five) expect([nearby(place), listed(place)]).toEqual([name, name]);
+    for (const [place, name] of five) expect([nearby(place), listName(place)]).toEqual([name, name]);
   });
 
   it("goes by its number where that is all that people call it", () => {
@@ -20,7 +20,7 @@ describe("what a typed place on a night's list is called", () => {
 
   it("keeps its numbers where nothing known is in the picture", () => {
     expect(nearby("05h33m00.0s -05d03m00s")).toBeNull();
-    expect(listed("05h33m00.0s -05d03m00s")).toBe("05h\u00a033m, −5°\u00a003′");
+    expect(listName("05h33m00.0s -05d03m00s")).toBe("05h\u00a033m, −5°\u00a003′");
     // A quarter of a degree from its middle it can be out of the picture, and just inside of that it can't.
     expect(nearby("05h40m59.0s -02d43m00s")).toBeNull();
     expect(nearby("05h40m59.0s -02d42m00s")).toBe("Horsehead Nebula");
@@ -28,6 +28,6 @@ describe("what a typed place on a night's list is called", () => {
 
   it("leaves whatever has a name alone", () => {
     for (const name of ["M42", "NGC 281 19' W", "Moon", "here"]) expect(nearby(name)).toBeNull();
-    expect(listed("M42 6.2' W 2.1' N")).toBe("M42");
+    expect(listName("M42 6.2' W 2.1' N")).toBe("M42");
   });
 });

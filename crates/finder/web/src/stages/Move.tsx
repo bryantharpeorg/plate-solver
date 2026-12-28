@@ -1,13 +1,26 @@
 // On the way. The real sky with the tube's path across it, how far is left, and Stop.
 import type { Night } from "../console";
 import { besideWhich } from "../glow";
-import { goingTo, IN_CHAT, inTheChat, knownAs, moveView, moving, stirring, toGo, tube, wholeOf } from "../guide";
+import {
+  goingTo,
+  IN_CHAT,
+  inTheChat,
+  knownAs,
+  moveView,
+  moving,
+  planning,
+  stirring,
+  toGo,
+  tube,
+  wholeOf,
+} from "../guide";
 import type { Slots } from "../look/Frame";
 import { tidy, type Box } from "../look/edge";
 import { lookAt, SkyView } from "../parts/Sky";
 import { labelY } from "../parts/scale";
 import { plainly } from "../position";
 import { project, type Area, type Look } from "../sky/map";
+import { listName } from "../sky/nearby";
 import { turn } from "../swing";
 import { capital, degrees, join, span } from "../words";
 
@@ -104,7 +117,9 @@ export function moveSlots(n: Night): Slots {
   const target = n.session?.goto?.target_id != null ? goingTo(n) : null;
   const beside = besideWhich(target);
   const whole = target != null ? wholeOf(n, knownAs(n, target)) : "";
-  const name = beside != null ? `Beside ${beside}` : capital(plainly(whole));
+  // On the way to one of a list it has the name that the list has it under.
+  const said = planning(n) != null ? listName(whole) : plainly(whole);
+  const name = beside != null ? `Beside ${beside}` : capital(said);
   return {
     scene: "sky",
     turn: going ? "scope" : "you",
