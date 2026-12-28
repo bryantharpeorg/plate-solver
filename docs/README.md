@@ -47,6 +47,8 @@ These are the detailed references the manuals link into:
 - [`docs/adr/`](adr/): decision records. 0001: the console owns pointing and the node drives
   the axes. 0002: imaging cameras through INDI, with frames relayed and stacked on the console.
   0003: the MIT OR Apache-2.0 license, with the vendored references kept as test oracles.
+  0004: accessories, such as the dew heaters' box, through INDI's drivers as the scope node's
+  own child programs ([the decision](adr/0004-accessory-drivers-run-as-the-nodes-children.md)).
 - [`reference-solutions/README.md`](../reference-solutions/README.md): what each vendored
   reference copy is for, and the upstream commit it matches.
 

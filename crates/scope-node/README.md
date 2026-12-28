@@ -642,8 +642,7 @@ air. When something is wrong the box is not answering, with one of these problem
 | `the driver let the box go` | it disconnected by itself | let go |
 | `the driver has ended` | the program ended | |
 
-A driver that is not on this computer is a state of its own, not a problem in words. The
-heat cannot be set yet: `SetDew` is refused as `INTERNAL`.
+A driver that is not on this computer is a state of its own, not a problem in words.
 
 Two services of the scope link carry accessories (099), both behind the node's token.
 `ScopeNodeAccessories` is the same for every kind:
@@ -674,6 +673,33 @@ box is unused when it is listed again.
 | `INVALID_ARGUMENT` | `SetDew` names no change, no socket, one the box does not have or one twice, or a level outside 0 to 100 % |
 | `INTERNAL` | the box did not take the setting |
 | `UNIMPLEMENTED` | the node was built before 099 |
+
+### Setting the Powerbox's heat
+
+Settings are made one at a time, in the order asked. Automatic is one request, `AUTO_DEW` on.
+Levels are two: `AUTO_DEW` off, and then one `DEW_PWM` with both sockets, because the driver
+refuses one socket alone although it sets it. A socket that was not named keeps the level the box
+last reported. It is sent rounded up to a hundredth of a percent, because the box keeps 256 steps
+and the driver cuts down to them: 50 % reads back as 49.80 %.
+
+What the driver answers is not believed. It says `Ok` with the numbers it was sent, whatever the
+box does, and has said `Alert` to levels that the box had taken. So a request is done at the first
+poll after its answer at which the box itself reports what was asked, a level within 0.5 of it.
+Each request has 10 s for that from when it was sent. After that the setting fails as `INTERNAL`:
+
+| Message | When |
+|---|---|
+| `the box did not answer` | the driver did not answer, or the box answered no poll after that |
+| `the box stayed by hand` | the polls did not show automatic on |
+| `the box stayed on automatic` | the polls did not show it off; no level was sent |
+| `the box did not take the levels` | the polls did not show the levels |
+| `the driver has ended` | the driver ended, or the box was let go, before the setting was done |
+
+When levels fail on a box that was on automatic, the node turns automatic on again, once, and
+answers when the box shows that, or after 10 s more. So a setting is over within 30 s. The box can
+stay by hand only when it does not take that request either, or when the driver ends in the middle:
+nothing is sent again when it is next used. An answer that comes too late still belongs to its own
+request and counts for no later one.
 
 ### Adding an accessory
 

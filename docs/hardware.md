@@ -85,7 +85,8 @@ runs work, but each sub waits on USB 2 and then on the Wi-Fi relay.
 ## Raspberry Pi 5 rig
 
 This rig replaces the Pi 3B+ and puts the console on the telescope as well. It went to the
-telescope for the first time on 26 November 2026, and this page records it up to 19 December.
+telescope for the first time on 26 November 2026, and this page records its nights up to
+19 December.
 The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pieces fit.
 
 | Part | What was used | How it connects | Configured by | Status |
@@ -102,6 +103,7 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
 | Wi-Fi | The Raspberry Pi's own, and a TP-Link Archer T3U Plus USB adapter | USB adapter in a USB 2 port | — | The Raspberry Pi's own held through the six hours logged on 26 November, before the metal case. Linux's own driver (`rtw88`) runs the adapter, which has carried the traffic since 29 November with the Raspberry Pi's own Wi-Fi as the backup. |
 | Case | Geekworm X1207-C1 metal case | — | — | Fitted on 29 November. Its effect on the Raspberry Pi's own Wi-Fi at the telescope is not measured yet. |
 | 12 V power | A 538 Wh portable power station on the telescope's base | 12 V to the mount and the imaging camera's cooler | — | Used on 19 December: 94% as the first run began, 46% the next morning. Its 12 V output switched itself off once that morning. |
+| Dew heaters | Pegasus Astro Pocket Powerbox Micro, a box with an air sensor. On its socket A a Kendrick 2029-L ring for the secondary mirror, on B an AstroZap AZ-701 strap for the finder camera. | The box by USB, and to 12 V | Nothing to set. The node knows the box by its USB name and runs INDI's `indi_pegasus_ppba` for it. | Bench-proven: tried on one of the Raspberry Pi's own USB ports, without a hub, on a bench on 25 December 2026, and not yet at the telescope |
 
 ### What it has been shown to do
 
@@ -163,6 +165,13 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
     restarted it in 1.1 s, and its watchdog stopped both axes 2.6 s after the kill.
   - The imaging camera, cooled to −10 °C behind a dual-band narrowband filter, stacked 12.5 s
     subs on five targets, among them 223 of 229 on the Pacman nebula and 412 of 441 on M42.
+- **25 December, on a bench.** The dew heaters' box, read and set through INDI's driver.
+  - The driver was started by a script, the way the scope node starts it. The node itself has run
+    against a scripted driver only.
+  - Both heaters got warm. At full heat the ring drew 0.7 A and the strap 0.2 A, at 13.1 V. The box
+    measures in steps of 0.1 A, so the strap reads 0.0 A at 30% and less.
+  - The room was dry and automatic kept both at 0%. That it heats when dew is near has not been
+    seen yet.
 
 ### Limits of the Pi 5 rig
 
@@ -175,6 +184,7 @@ The [architecture page](architecture.md#the-raspberry-pi-5-rig) shows how the pi
 | **A narrowband filter starves the focus check** | On 19 December the focus check paused for too few stars on four runs, and subs of 1 s did not plate-solve at all. | Use longer subs. **Photograph anyway** when the finder camera shows plenty of stars. |
 | **Short subs fall behind** | At 0.5 s, 175 of 382 subs were dropped as `behind`. | Use subs of a few seconds, or accept the drops. |
 | **The finder camera's field is narrow** | At 1.62° × 1.21° without the reducer, the imaging camera's centre leaves the finder camera's frame once the two cameras point about 0.6–0.8° apart. | Line the finder camera up with the imaging camera: on the page, the dots, **Finder camera**, **Line up the finder**. The reducer widens the field to 2.61°. |
+| **The dew heaters' box can take USB ports down** | Connecting the dew heaters' box once cost the Raspberry Pi 5 two of its USB ports until it was restarted: its USB controller stopped, with everything on it. That was one of 66 connections on the bench, and why is not known. | Restart the Raspberry Pi. Keep the Wi-Fi adapter off the box's USB controller: `lsusb -t` shows which ports share one. |
 | **The X1208 keeps power on after a shutdown** | Its cell keeps the halted Pi and the M.2 slot powered. | Before you touch the ribbon or the drive, unplug the charger **and** take out the cell ([parts lists](parts-list.md#imaging)). |
 
 **Not built yet:**

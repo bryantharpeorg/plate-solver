@@ -12,7 +12,7 @@ what to buy and what has been proven, and shows how the parts go together.
 **Prices** are rough US retail prices checked on 2026-11-21 (the guide scope's on 2026-11-29),
 rounded. Several came from search listings rather than a store page, and Raspberry Pi and SSD
 prices were moving, so check before you buy. The totals leave out the telescope, a laptop or
-phone, and anything marked "not counted".
+phone, and anything marked "not counted" or "not priced".
 
 ## What either build needs
 
@@ -81,7 +81,7 @@ imaging frames off the Wi-Fi, and a UPS board rides out a bumped power cable.
   Wi-Fi adapter, and, since 7 December, whole imaging runs. The longest so far stacked for
   2 h 20 min.
 - **Not yet at the telescope:** the imaging plan, which works through several targets in one
-  night.
+  night, and the dew heaters, which were tried on a bench.
 - **Not built yet:**
   - the power-loss service;
   - the install tooling.
@@ -114,6 +114,8 @@ sub back before adding it, and the page says so when a photo would be too long t
 | Imaging camera | ZWO ASI071MC Pro, or any INDI camera that sends FITS | $900–1,000 | Cooled colour camera. Use a USB 3 cable: the first one used linked at USB 2. |
 | 12 V power | A 12 V lithium pack for the mount and the camera's cooler | $220–260 | A Celestron PowerTank Lithium Pro was used. On 19 December a 538 Wh portable power station ran them instead. |
 | Pi power in the field | A 12 V to 5 V 5 A USB-C PD converter | $10–25 | Not chosen yet. It must offer 5 A over USB-C PD, or the Raspberry Pi limits its USB ports. |
+| Dew heaters' box | Pegasus Astro Pocket Powerbox Micro | — | Optional, not priced. It runs two heaters by itself, from its own air sensor, and needs 12 V. Tried on one of the Raspberry Pi's own USB ports, without a hub, on a bench on 25 December 2026, and not yet at the telescope. |
+| Dew heaters | A Kendrick 2029-L ring for the secondary mirror, and an AstroZap AZ-701 strap for the finder camera | — | Optional, not priced. Tried with the box. Take the sizes that fit your own mirror and guide scope. |
 
 **How it goes together:**
 

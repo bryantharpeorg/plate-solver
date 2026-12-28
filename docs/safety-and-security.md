@@ -75,6 +75,14 @@ A plan set not to rest leaves the tube where it points at dawn: Track and the co
 and nothing moves, and the ending says `The plan was set not to rest the telescope: Track and
 the cooler are off, and the telescope was not moved. Cap the tube before sunrise.`
 
+## The dew heaters
+
+- **The box runs the heaters by itself**, from its own air sensor. Stopping the console or the scope
+  node sends nothing to either heater. To be sure that they are cold, take the box's 12 V away.
+- **No call of the console switches the box's 12 V outputs.** They switch all together, so one wrong
+  tap could cut the power of whatever is plugged in. The scope node changes only two things on the
+  box: automatic, and the levels of the two heaters.
+
 ## Network exposure
 
 **The console asks every other device for a token, over plain HTTP.**
@@ -120,6 +128,14 @@ the cooler are off, and the telescope was not moved. Cap the tube before sunrise
   drive the imaging camera.
 - The scope node only needs it on localhost. Firewall port 7624, or keep the Raspberry Pi on a trusted
   network.
+
+**An accessory's driver has no network port.**
+
+- The scope node runs the driver of an accessory, such as the dew heaters' box, as its own child
+  program and speaks with it over the program's own input and output. The driver ends with the node.
+- Its readings and settings cross the scope link, behind the node's token.
+- The node lets the driver connect only once it will open the accessory's own serial port and no
+  other, so it stays off the mount's.
 
 ## Data and the internet
 
