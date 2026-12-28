@@ -879,8 +879,13 @@ figure {
 .quiet:disabled {
   opacity: 0.5;
 }
+.others:has(> .setting) {
+  gap: 6px;
+}
 /* A setting at the far end of their row, or across all of it where there is nothing else. */
 .others .setting {
+  /* Beside one of them there is just room for it on the narrowest phone. */
+  gap: 8px;
   min-height: 44px;
   margin-left: auto;
 }
@@ -888,7 +893,7 @@ figure {
   flex: 1;
 }
 .others .setting .choice button {
-  padding: 0 10px;
+  padding: 0 8px;
 }
 /* Only one thing in a column may push the rest down to the foot, and a long list comes down to it. */
 :is(.foot, .figure, .beside, .lengths, .list) ~ .others {
