@@ -140,29 +140,36 @@ async function whole(page: Page, light: string, what: string, button: string) {
   if (light === "red light") soft(await offRed(page), `${what}: pixels that aren't red`).toBe(0);
 }
 
-for (const light of LIGHTS)
-  for (const [width, height] of SIZES)
-    test(`the dots and the panel fit at ${width} by ${height} in ${light[0]}, in every state`, async ({ page }) => {
-      test.setTimeout(120_000);
-      await page.setViewportSize({ width, height });
-      let now = STATES[0]![1];
-      await start(page, light, nights["focused"], () => [now]);
-      for (const [lies, on, off] of [
-        ["More", "More", "Stop the telescope"],
-        ["Dew heaters", /^Dew heaters/, "Done"],
-      ] as const) {
-        const inside = lies === "More" ? page.locator(".dots") : sheet(page, "More").getByRole("button", { name: on });
-        await inside.tap();
-        for (const [says, it] of STATES) {
-          now = it;
-          await asks(page);
-          const row = page.locator(".over .door").last();
-          if (lies === "More") await expect(row).toContainText("Dew heaters");
-          else await expect(page.locator(".over h2 + p")).toContainText(says);
-          await whole(page, light[0], `${lies}, ${says}`, off);
+test.describe("at rest", () => {
+  // What stands behind a sheet glides on with every other state. It comes to rest at the same place without that, and
+  // there are fifty of them to wait for on each screen.
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  for (const light of LIGHTS)
+    for (const [width, height] of SIZES)
+      test(`the dots and the panel fit at ${width} by ${height} in ${light[0]}, in every state`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width, height });
+        let now = STATES[0]![1];
+        await start(page, light, nights["focused"], () => [now]);
+        for (const [lies, on, off] of [
+          ["More", "More", "Stop the telescope"],
+          ["Dew heaters", /^Dew heaters/, "Done"],
+        ] as const) {
+          const inside =
+            lies === "More" ? page.locator(".dots") : sheet(page, "More").getByRole("button", { name: on });
+          await inside.tap();
+          for (const [says, it] of STATES) {
+            now = it;
+            await asks(page);
+            const row = page.locator(".over .door").last();
+            if (lies === "More") await expect(row).toContainText("Dew heaters");
+            else await expect(page.locator(".over h2 + p")).toContainText(says);
+            await whole(page, light[0], `${lies}, ${says}`, off);
+          }
         }
-      }
-    });
+      });
+});
 
 /** The first screen at its fullest, as in recorded.spec.ts: no match yet, and place and focus are from the night before. */
 function fullest() {
