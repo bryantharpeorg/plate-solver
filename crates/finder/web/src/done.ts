@@ -25,7 +25,7 @@ import {
   type View,
 } from "./guide";
 import { nightOf } from "./sky/astro";
-import { listed } from "./sky/nearby";
+import { listName } from "./sky/nearby";
 import { apart, capital, clock, count, degrees, join, sentence } from "./words";
 
 // ---------------------------------------------------------------- where the telescope is left
@@ -287,7 +287,7 @@ export function whosePicture(before: Whose | null | undefined, f: Facts): Whose 
   if (before?.of === stack.id) return before;
   // The page was opened since. Its folder's name ends in the target's.
   const item = f.plan?.items.find(({ name }) => stack.id.endsWith(`Z-${label(name)}`));
-  return item != null ? { of: stack.id, run: null, name: listed(item.name) } : null;
+  return item != null ? { of: stack.id, run: null, name: listName(item.name) } : null;
 }
 /** Longer ago than this, in seconds, a picture was finished before the list that is on now had anything to do with it. */
 const LATELY_S = 30 * 60;

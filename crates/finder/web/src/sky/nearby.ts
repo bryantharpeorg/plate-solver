@@ -28,4 +28,4 @@ export function nearby(name: string): string | null {
 }
 
 /** What one of a list is called within a line: "M42", "Horsehead Nebula", or its numbers where nothing known is near. */
-export const listed = (name: string) => nearby(name) ?? plainly(name);
+export const listName = (name: string) => nearby(name) ?? plainly(name);
