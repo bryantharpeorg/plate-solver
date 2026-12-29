@@ -216,12 +216,13 @@ const roomFor = ({ kept, now }: Night, plan: PlanView) => {
   const rows = plan.items.length > 1 ? 40 * allRows(kept, plan).length : 0;
   // What a power cut left behind takes a line or two more to say.
   const cut = plan.state === "ended" && plan.items.some((i) => (i.cut_runs?.length ?? 0) > 0);
-  const need = rows + 26 * happened(plan, now).length + 48 * Number(cut);
+  // While it goes on, what is said over it runs to a second line.
+  const need = rows + 26 * happened(plan, now).length + 44 * Number(goesOn(plan)) + 48 * Number(cut);
   return SHEETS.find(([, room]) => need <= room)![0];
 };
+const goesOn = (plan: PlanView) => plan.state !== "ended" && plan.state !== "resting";
 /** Until it begins to end, what is to be done with the telescope then can still be changed. */
-const atTheEnd = (plan: PlanView) =>
-  plan.state !== "ended" && plan.state !== "resting" ? <Rest away={plan.rest_at_end} to={plan.rest} /> : undefined;
+const atTheEnd = (plan: PlanView) => (goesOn(plan) ? <Rest away={plan.rest_at_end} to={plan.rest} /> : undefined);
 
 /**
  * The mosaic whose panels somebody has asked to see, by its place among them: the one that is photographed through all
