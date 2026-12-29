@@ -48,6 +48,7 @@ import { isMoon, plainly, underfoot } from "./position";
 import { goesFurther, nameOf, somethingLeft, unfinished } from "./several";
 import { separation } from "./sky/astro";
 import { MOON } from "./sky/moon";
+import { nearby } from "./sky/nearby";
 import { glows } from "./sky/sights";
 import { bestOf, between, matches, settling, SMALL, softest, UNTURNED, widthNow, type Turned } from "./soft";
 import { leftOf, turn, type Swing } from "./swing";
@@ -1614,11 +1615,14 @@ const strayPanel = (f: Facts, run: ImagingRun): boolean => {
 /** Whether it is one panel of a mosaic. That it lies beside its target doesn't say so: somebody may have framed it like that. */
 export const isPanel = (f: Facts, run: ImagingRun) => panelOf(f, run) != null || strayPanel(f, run);
 
+/** What one of a list's photographs is of has to be told from the others, and "this spot" could be any of them. */
+const standsOn = (run: ImagingRun, name: string) => (run.by === "plan" ? nearby(name) : null) ?? underfoot(name);
+
 /** What is being photographed, in the words people know it by. A mosaic's panels are places in the sky to the console. */
 export const runName = (f: Facts, run: ImagingRun): string => {
   const at = panelOf(f, run);
   if (at != null) return nameOf(at.plan, at.item);
-  const name = underfoot(run.target.name);
+  const name = standsOn(run, run.target.name);
   return strayPanel(f, run) ? `One panel of ${name}` : name;
 };
 
@@ -1670,7 +1674,7 @@ export interface Part {
 }
 
 /** What a photograph is of, also where that is one panel of a mosaic, was framed, or has no name. */
-const subject = (f: Facts, run: ImagingRun) => capital(underfoot(wholeOf(f, run.target.name)));
+const subject = (f: Facts, run: ImagingRun) => capital(standsOn(run, wholeOf(f, run.target.name)));
 /** The stars looked wide to a photograph's own check, and that was the glow of what it is of. */
 const misled = (f: Facts, run?: ImagingRun | null) => run != null && inItsGlow(run, subject(f, run));
 /** What that check has found, as far as it can be believed. */

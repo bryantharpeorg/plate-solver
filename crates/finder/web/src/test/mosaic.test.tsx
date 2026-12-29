@@ -516,9 +516,9 @@ describe("following a mosaic", () => {
     expect(rows.map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^M42 mosaic Orion NebulaUntil \d/),
       expect.stringMatching(/^M81 Bode's Galaxy\d/),
-      // And where all of it leaves the telescope.
-      expect.stringMatching(/^At the end/),
     ]);
+    // And where all of it leaves the telescope, beside what changes the list.
+    expect(button("Change").parentElement!.textContent).toMatch(/At the end/);
   });
 
   it("says until when it can go on where the horizon comes before its time is up", async () => {

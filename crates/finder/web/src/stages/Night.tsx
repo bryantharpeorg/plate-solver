@@ -59,6 +59,7 @@ import {
   type Want,
   type Wanted,
 } from "../several";
+import { listName, nearby } from "../sky/nearby";
 import { timesUp, tonight } from "../sky/tonight";
 import { setUi, type Ui } from "../ui";
 import { capital, count, every, minutes, span } from "../words";
@@ -181,7 +182,7 @@ export function nightSlots(n: Night, ui: Ui): Slots {
         <Portrait sight={sight} box={box} floor={highest(edge, box)} />
       ),
     onPicture: photo?.open,
-    caption: <span>{sight == null ? "" : `${capital(plainly(picked.id))}. ${photo?.words ?? "Star chart"}`}</span>,
+    caption: <span>{sight == null ? "" : `${capital(listName(picked.id))}. ${photo?.words ?? "Star chart"}`}</span>,
     edge,
     marks: (box) => <SkylineMarks box={box} span={hours} pieces={pieces} edge={edge} picked={picked.id} now={n.now} />,
     work: (
@@ -268,7 +269,7 @@ function Slot({
   useEffect(() => {
     if (sight == null) meet(target);
   }, [sight == null, target]);
-  const named = sight != null && sight.name !== "" && sight.name !== target;
+  const known = sight != null && sight.name !== "" && sight.name !== target ? sight.name : nearby(target);
   const name = capital(plainly(t.id));
   const until = want?.until ?? 0;
   const [less, more] = [stepped(t, false, until), stepped(t, true, until)];
@@ -286,8 +287,8 @@ function Slot({
     <div className="turn" data-on={here || undefined}>
       <button className="row" aria-current={here || undefined} onClick={() => setUi({ picked: t.id })}>
         {sight != null ? <Thumb sight={sight} size={52} /> : <span className="thumb" />}
-        <b>{named ? sight.name : name}</b>
-        <i>{named ? name : ""}</i>
+        <b>{known ?? name}</b>
+        <i>{known != null ? name : ""}</i>
         <span className="when">
           {t.start != null
             ? `${(t.parts ?? [{ start: t.start, end: t.end! }]).map((p) => between(p.start, p.end)).join(", then ")}, ${comesTo(t)}`

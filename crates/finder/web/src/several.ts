@@ -30,6 +30,7 @@ import {
 } from "./mosaic";
 import { begunAt } from "./photographed";
 import { plainly } from "./position";
+import { listName } from "./sky/nearby";
 import { capital, clock, count, join, sentence, span, whenKept } from "./words";
 
 /** What one press adds to a target's time, and the least a target gets. */
@@ -460,7 +461,7 @@ export const asking = (
 export function nameOf(plan: PlanView, i: number): string {
   const item = plan.items[i]!;
   const mosaic = item.panel && plan.mosaics?.[item.panel.mosaic];
-  return mosaic == null ? plainly(item.name) : `${mosaic.name}, ${placeOf(plan, item)}`;
+  return mosaic == null ? listName(item.name) : `${mosaic.name}, ${placeOf(plan, item)}`;
 }
 
 /** One target can be on the list twice, framed in two ways. Then each goes by the name the console has for it. */
@@ -646,7 +647,7 @@ export function lastList(plan: PlanView | null | undefined, now: number) {
   };
   const list = wholes(plan, now).map(({ want }) => left.get(want.id) ?? again(want));
   // The same target twice, framed in two ways, is still one name.
-  const names = [...new Set(list.map((w) => plainly(w.id)))];
+  const names = [...new Set(list.map((w) => listName(w.id)))];
   return { name: nameFor(plan.ended.at, now), of: capital(named(names)), list };
 }
 
@@ -753,7 +754,7 @@ export const places = (list: Pick<Wanted, "grid">[]) =>
 
 /** A few names, and how many more there are. */
 export const few = (names: string[], most = 2) =>
-  `${names.slice(0, most).map(plainly).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
+  `${names.slice(0, most).map(listName).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
 
 /**
  * What a list takes of the disk: every stacked picture, the photos that are to be kept, and for a while those of one

@@ -879,6 +879,22 @@ figure {
 .quiet:disabled {
   opacity: 0.5;
 }
+.others:has(> .setting) {
+  gap: 6px;
+}
+/* A setting at the far end of their row, or across all of it where there is nothing else. */
+.others .setting {
+  /* Beside one of them there is just room for it on the narrowest phone. */
+  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+}
+.others .setting:only-child {
+  flex: 1;
+}
+.others .setting .choice button {
+  padding: 0 8px;
+}
 /* Only one thing in a column may push the rest down to the foot, and a long list comes down to it. */
 :is(.foot, .figure, .beside, .lengths, .list) ~ .others {
   margin-top: 10px;
@@ -1117,26 +1133,6 @@ figure {
 .was > :last-child {
   margin-left: auto;
   white-space: nowrap;
-}
-.night .setting {
-  flex: 1;
-  min-height: 44px;
-}
-/* What is set under them has no line over it, and stands a little apart where there is room. */
-.night:has(> .end) {
-  display: flex;
-  flex-direction: column;
-}
-.night > li {
-  flex: none;
-}
-.night li:has(+ .end) {
-  border-bottom: 0;
-}
-.night .end {
-  flex: 0 1 50px;
-  align-items: flex-end;
-  min-height: 44px;
 }
 /* A setting: what it is, what it is set to, and a tap to change it. */
 .rows button {
