@@ -1043,6 +1043,9 @@ export interface ImagingFocusAid {
   trend?: "better" | "worse" | "same";
   found: boolean;
   verdict?: "good" | "slightly_soft" | "clearly_out" | "unmeasurable" | "no_record";
+  // Whether the telescope follows the sky for a focus star aid (103), with what
+  // keeps it `waiting`; `off` after a Stop. Absent for any other aid.
+  follow?: { state: "following" | "waiting" | "off"; reason?: string };
   // The record the verdict is compared with; `carried` when it was carried to the
   // reading's altitude (054).
   reference?: {
