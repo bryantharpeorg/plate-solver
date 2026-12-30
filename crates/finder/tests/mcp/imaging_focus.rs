@@ -243,7 +243,7 @@ async fn the_two_focus_tools_are_listed_as_specified() {
     );
     assert_eq!(
         aid["description"],
-        "Start or stop the focus aid, as POST and DELETE /api/imaging/focus do. With star true it follows one focus star in a window and reads the field once when stopped. With check true it takes a focus check, waits until it ends and returns its verdict against the focus record."
+        "Start or stop the focus aid, as POST and DELETE /api/imaging/focus do. With star true it follows one focus star in a window and reads the field once when stopped. With check true it takes a focus check, waits until it ends and returns its verdict against the focus record. With star true it also moves the mount at the sky's rate, turning Track on where the telescope points unless Track is on already."
     );
     let mut keys: Vec<&str> = aid["inputSchema"]["properties"]
         .as_object()

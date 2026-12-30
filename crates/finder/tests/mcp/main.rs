@@ -13,6 +13,7 @@ mod centre;
 mod databases;
 mod endpoint;
 mod finder_focus;
+mod focus_follow;
 mod frames;
 mod imaging;
 mod imaging_align;

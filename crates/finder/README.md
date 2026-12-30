@@ -189,10 +189,12 @@ tools below):
 - `set_focus_aid` takes `on`, and with `on` true the same keys as
   `POST /api/imaging/focus`; it starts the aid as the route does and answers
   the focus view at once, or, with `check` true, waits until the check has
-  ended and answers its verdict. With `star` true it can turn Track on: the
-  console keeps the telescope following the sky where it points, as after the
-  route (§ Focus). With `on` false it stops the aid as
-  `DELETE /api/imaging/focus` does. A refusal answers a tool error with the
+  ended and answers its verdict. With `star` true it also moves the mount at the
+  sky's rate, and it can turn Track on: the console keeps the telescope
+  following the sky where it points, as after the route (§ Focus), and leaves a
+  Track that is on already as it is. A check, and the aid without `star`, turn no
+  Track on. With `on` false it stops the aid as `DELETE /api/imaging/focus`
+  does, and Track stays as it is. A refusal answers a tool error with the
   route's words.
 - `list_calibration` reads the calibration library's master darks and master flats, the set being taken and what matches the latest imaging frame, as `GET /api/imaging/calibration` does.
 - `take_darks` takes the body of `POST /api/imaging/calibration/darks`, including `anyway`, and answers once the set has started; read its progress with `list_calibration`.
