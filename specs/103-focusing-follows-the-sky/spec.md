@@ -225,8 +225,9 @@ US1:
   consumes: {}
   implements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-011]
 US2:
-  depends_on: [US1]
-  consumes: {US1: ["the part that asks for following and keeps asking"]}
+  depends_on: []
+  depends_on_merged: [US1]
+  consumes: {US1: ["crates/finder/src/focus_follow.rs::follow_while_focusing"]}
   implements: [FR-001, FR-009, FR-011]
 US3:
   depends_on: []
