@@ -520,6 +520,37 @@ async fn the_asking_ends_with_the_aid_and_leaves_track_on() {
     }
 }
 
+/// FR-006: an ask that waits behind the motion lock when the aid ends starts
+/// nothing once it has the lock. The lock is held as in US1-S7.
+#[tokio::test(start_paused = true)]
+async fn an_ask_under_way_when_the_aid_ends_starts_nothing() {
+    let rig = Rig::new("focus-follow-ended-ask").await;
+    let rest = rig.axes().await;
+    rig.sim
+        .mount()
+        .unwrap()
+        .stall_for(Duration::from_millis(500));
+    let app = rig.app.clone();
+    let read = tokio::spawn(async move {
+        support::request(&app, "GET", SESSION, Value::Null).await;
+    });
+    tokio::time::sleep(Duration::from_millis(10)).await;
+
+    rig.start_focusing().await;
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert_eq!(rig.follow().await, json!({"state": "waiting"}));
+
+    rig.end_focusing().await;
+    assert!(!read.is_finished(), "the aid ended while the ask waited");
+    read.await.unwrap();
+    for _ in 0..50 {
+        let view = rig.get(SESSION).await;
+        assert!(view.get("track").is_none(), "{view}");
+        tokio::time::sleep(TICK).await;
+    }
+    assert_eq!(rig.axes().await, rest);
+}
+
 /// US1-S11: the journal says once why it did not follow and once that it does.
 #[tokio::test(start_paused = true)]
 async fn the_journal_says_each_reason_once_and_following_once() {

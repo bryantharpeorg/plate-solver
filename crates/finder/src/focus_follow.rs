@@ -6,8 +6,10 @@
 
 use std::{sync::Arc, time::Duration};
 
+use axum::http::StatusCode;
+
 use crate::{
-    api::{start_motion, start_tracking_here_decided, AppState},
+    api::{start_motion, start_tracking_here_decided, ApiError, AppState},
     imaging::{focus::run::Follow, Imaging},
     session::track_words,
 };
@@ -77,9 +79,14 @@ impl Asker {
         if let Some(follow) = self.stands() {
             return follow;
         }
-        let state = &self.state;
-        let answer = start_motion(state, self.by, "track", || {
-            start_tracking_here_decided(state, Some(decided))
+        let (state, imaging, since) = (&self.state, &self.imaging, self.since);
+        let answer = start_motion(state, self.by, "track", || async move {
+            // The aid may have ended while this waited for the motion lock:
+            // the asking ends with it (FR-006).
+            if !imaging.focus_runs_since(since) {
+                return Err(ApiError::new(StatusCode::CONFLICT, "the focus aid ended"));
+            }
+            start_tracking_here_decided(state, Some(decided)).await
         })
         .await;
         // A Stop or another start may have come while it was asked: that goes
