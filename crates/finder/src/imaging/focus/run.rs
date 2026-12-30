@@ -158,6 +158,22 @@ pub struct SizeAt {
     pub set_aside: bool,
 }
 
+/// `follow` in the aid's view (103 FR-007): how the console stands with keeping
+/// the telescope following the sky while a focus star aid runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Follow {
+    /// Track is wanted and no longer waits for a GoTo.
+    Following,
+    /// Not following yet. `reason` is why, absent until the first answer.
+    Waiting {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// The observer has stopped; the console asks no more.
+    Off,
+}
+
 /// The aid's part of the focus view (FR-029): the latest run, running or ended,
 /// absent before the first start of this console's run. Non-exhaustive: US8
 /// adds `check`.
@@ -168,6 +184,10 @@ pub struct AidView {
     pub state: &'static str,
     /// Whether this run is a focus check (FR-026).
     pub check: bool,
+    /// Present only while a focus star aid runs and the console keeps the sky
+    /// followed for it (103).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow: Option<Follow>,
     /// The tile asked for, present while running and after ending (075 FR-002).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile: Option<TileView>,
@@ -403,6 +423,8 @@ struct Run {
     /// Console Unix seconds at the start.
     since: f64,
     exposure_ms: f64,
+    /// What the console says of following the sky, when it does that for this run.
+    follow: Option<Follow>,
     aid: Aid,
     stage: Option<&'static str>,
     rough_frame: Option<u64>,
@@ -457,6 +479,7 @@ impl Run {
             tile: None,
             since,
             exposure_ms,
+            follow: None,
             aid: Aid::new(),
             stage: star.then_some("rough"),
             rough_frame: None,
@@ -702,6 +725,38 @@ impl Imaging {
             }
         }
         self.view()
+    }
+
+    /// Say how following the sky stands for the aid that began at `since`
+    /// (103 FR-007). Answers false, changing nothing, once that aid no longer
+    /// runs, so a late answer never lands on the next one.
+    pub(crate) fn set_focus_follow(&self, since: f64, follow: Follow) -> bool {
+        let mut held = self.state.lock().expect("imaging state");
+        match held.focus.run.as_mut() {
+            Some(run) if run.running() && run.since == since => {
+                run.follow = Some(follow);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the aid that began at `since` still runs.
+    pub(crate) fn focus_runs_since(&self, since: f64) -> bool {
+        let held = self.state.lock().expect("imaging state");
+        held.focus
+            .run
+            .as_ref()
+            .is_some_and(|run| run.running() && run.since == since)
+    }
+
+    /// The observer has stopped: an aid that was following the sky says `off`
+    /// at once (103 FR-007).
+    pub(crate) fn stop_focus_follow(&self) {
+        let mut held = self.state.lock().expect("imaging state");
+        if let Some(follow) = held.focus.run.as_mut().and_then(|run| run.follow.as_mut()) {
+            *follow = Follow::Off;
+        }
     }
 
     /// Whether an aid or a check is running, whatever the camera's state
@@ -2026,6 +2081,7 @@ pub(in crate::imaging) fn view(held: &Held, now: f64) -> FocusView {
         aid: held.focus.run.as_ref().map(|run| AidView {
             state: run.lifecycle,
             check: run.check,
+            follow: run.follow.clone().filter(|_| run.running()),
             tile: run.tile.map(|tile| TileView {
                 col: tile.col,
                 row: tile.row,

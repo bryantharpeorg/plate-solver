@@ -1232,6 +1232,11 @@ impl Session {
         *self.journal.lock().unwrap() = journal;
     }
 
+    /// The console's journal, for the lines of the console's own parts.
+    pub(crate) fn journal(&self) -> Journal {
+        self.journal.lock().unwrap().clone()
+    }
+
     pub(crate) fn tracking_owner(self: &Arc<Self>) -> TrackingOwner {
         TrackingOwner(Arc::downgrade(self))
     }
@@ -1388,6 +1393,22 @@ impl Session {
         goto: Arc<crate::goto::GoTo>,
         here: bool,
     ) -> Result<(), String> {
+        self.start_tracking_decided(clock, link, goto, here, None)
+            .await
+    }
+
+    /// [`Session::start_tracking`] for a start that was decided earlier, when
+    /// [`Session::track_generation`] read `decided`: if a Stop or another Track
+    /// request has come since, it answers `stopped` and changes nothing
+    /// (103 FR-005). With `None` it is decided now.
+    pub async fn start_tracking_decided(
+        self: &Arc<Self>,
+        clock: Arc<dyn Clock>,
+        link: Arc<link::LinkManager>,
+        goto: Arc<crate::goto::GoTo>,
+        here: bool,
+        decided: Option<u64>,
+    ) -> Result<(), String> {
         let _gate = self.track_gate.lock().await;
         if here
             && goto
@@ -1396,11 +1417,10 @@ impl Session {
         {
             return Err("the mount is already moving".into());
         }
-        let generation = self
-            .values
-            .lock()
-            .expect("observing session")
-            .track_generation;
+        let generation = self.track_generation();
+        if decided.is_some_and(|decided| decided != generation) {
+            return Err("stopped".into());
+        }
         let target = self.track_target(
             clock.now(),
             &link,
@@ -1840,14 +1860,19 @@ impl Session {
         }
     }
 
-    /// Whether the Track run in force when this request began has since been
-    /// replaced or ended, by an observer's Stop or a dropped console.
-    fn track_replaced(&self, generation: u64) -> bool {
+    /// The number of the Track run in force: every accepted Track request and
+    /// every Stop changes it.
+    pub fn track_generation(&self) -> u64 {
         self.values
             .lock()
             .expect("observing session")
             .track_generation
-            != generation
+    }
+
+    /// Whether the Track run in force when this request began has since been
+    /// replaced or ended, by an observer's Stop or a dropped console.
+    fn track_replaced(&self, generation: u64) -> bool {
+        self.track_generation() != generation
     }
 
     /// Mark the model's next sync as a slip, persisting as `reset_model` does.
