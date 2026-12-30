@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["058-preview-frames-save-nothing", "099-dew-heaters"]
 ---
 <!--
@@ -12,7 +12,7 @@ simulator with today's code. There is nothing for the owner to decide.
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: Number 15 of the owner's bug list of 2026-12-27: stopping the list while a photo was being received left the camera
 "busy" for good. The owner on 2026-12-28: "yes, restart it. Note this as a bug".

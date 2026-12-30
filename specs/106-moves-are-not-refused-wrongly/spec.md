@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["093-reversal-and-doubted-aim", "096-a-push-and-four-night-faults", "099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "103-focusing-follows-the-sky"]
 ---
 <!--
@@ -12,7 +12,7 @@ the simulator with today's code. The owner answered decision 1 the same day.
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: Numbers 1 and 2 of the owner's bug list of 2026-12-27 ("That would twist its cable or pass too near the Sun", then "How to
 override"), and number 9 of the list of 2026-12-25, a "slipping clutch" that was none.

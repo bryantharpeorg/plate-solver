@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "103-focusing-follows-the-sky"]
 ---
 <!--
@@ -12,7 +12,7 @@ the night's records. What is a guess is marked **Guess**. The owner answered dec
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: Number 16 of the owner's bug list, from the night of 2026-12-28 to 29, and number 11 of the list of 2026-12-25 (a target is marked done up to five minutes early).
 

@@ -48,7 +48,7 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- The owner marks it ready. Decision 1 was answered and approval 1 given on 2026-12-30.
+- The owner marked it ready on 2026-12-30. Decision 1 was answered and approval 1 given on 2026-12-30.
 
 ## Refinement Record
 

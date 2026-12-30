@@ -65,7 +65,7 @@ The count of turns follows the mount's own positions during every move. A path t
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- The owner marks it ready. Decision 1 was answered on 2026-12-30.
+- The owner marked it ready on 2026-12-30. Decision 1 was answered on 2026-12-30.
 
 ## Refinement Record
 

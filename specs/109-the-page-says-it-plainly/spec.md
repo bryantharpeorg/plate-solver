@@ -1,5 +1,5 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "103-focusing-follows-the-sky"]
 ---
 <!--
@@ -11,7 +11,7 @@ Drafted 2026-12-30 at the owner's ask. Read against `main` at 388e6534. Nothing 
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: Numbers 3 and 9 of the owner's bug list of 2026-12-27, and numbers 5 and 12 of the list of 2026-12-25. The owner on the mount: "It can't see the mount. Does that require a restart".
 

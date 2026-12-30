@@ -50,7 +50,7 @@ Where it fails they return without a write and without raising the change count.
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- The owner marks it ready. There is nothing to decide.
+- The owner marked it ready on 2026-12-30. There is nothing to decide.
 
 ## Refinement Record
 
