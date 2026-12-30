@@ -7,6 +7,7 @@ import {
   type Accessory,
   type CalibrationSet,
   type GoToProgress,
+  type ImagingFocusAid,
   type ImagingFrame,
   type ImagingRun,
   type ImagingView,
@@ -1078,6 +1079,28 @@ function standing(f: Facts): View {
 /** A name for the star that is being focused on: each one picked is another. */
 export const starOf = (aid: { since: number; star: { picks: number } }) => `${aid.since} ${aid.star.picks}`;
 
+/** What each of the console's reasons for not following the sky yet is called here, by what is in it (103). */
+const WAITS: [RegExp, string][] = [
+  [/live solve|no sync/, "the finder can't see the stars."],
+  [/already moving/, "the mount is still moving."],
+  [/below the/, "it points too low."],
+  [/Sun/, "the Sun is up, or too close."],
+  [/power-cycled/, "the mount lost power and has to find its place."],
+];
+
+/**
+ * Why the star drifts off, or null where Track holds it or the console says that it follows. `today` is said where the
+ * console says nothing of following, and of a telescope that is only pushed.
+ */
+function drifts(f: Facts, { follow }: ImagingFocusAid, today: string): string | null {
+  if (holding(f)) return null;
+  if (follow == null || pushOnly(f)) return today;
+  if (follow.state === "following") return null;
+  if (follow.state === "off") return "The star will drift off: the telescope was stopped.";
+  const why = WAITS.find(([has]) => has.test(follow.reason ?? ""))?.[1] ?? "the mount isn't ready.";
+  return `Not following the sky yet: ${why}`;
+}
+
 function turning(f: Facts, rings: number[]): View {
   const focus = f.imaging?.focus;
   const aid = focus?.aid;
@@ -1117,29 +1140,32 @@ function turning(f: Facts, rings: number[]): View {
   const star = aid.star;
   const [widths, shown] = [widthsOf(star, f.widths), shownOf(star, f.widths)];
   const best = narrowest(star, shown);
-  const another: Act = { deed: "focus.another", label: "Another star" };
+  const more: Act[] = [{ deed: "focus.another", label: "Another star" }];
+  // After a Stop only whoever asks for it has the telescope move again (103).
+  if (aid.follow?.state === "off" && !holding(f) && !pushOnly(f))
+    more.push({ deed: "track.here", label: "Follow the sky" });
   const done: Act = { deed: "focus.finish", label: "Done" };
   // What is worth knowing until the star itself says which way to turn.
-  const aside = holding(f) ? slow(f, aid) : "The star will drift off: the mount isn't following.";
+  const aside = drifts(f, aid, "The star will drift off: the mount isn't following.") ?? slow(f, aid);
   // Whatever a reading brings, the buttons stay where they are: someone's eyes are on the focuser.
   // One photo without it says nothing yet: a gust or a passing cloud does that.
   if (star.lost > 1)
     return {
       title: "Star lost",
-      line: holding(f) ? "Hold still, or pick another." : "It drifted off: the mount isn't following.",
+      line: drifts(f, aid, "It drifted off: the mount isn't following.") ?? "Hold still, or pick another.",
       tone: "warn",
       main: done,
-      more: [another],
+      more,
     };
   if (star.px == null || star.held < 3)
-    return { title: "Hold still", line: aside ?? "Measuring the star.", tone: "busy", main: done, more: [another] };
+    return { title: "Hold still", line: aside ?? "Measuring the star.", tone: "busy", main: done, more };
   if (f.two === starOf({ since: aid.since, star }))
     return {
       title: "More than one star",
       line: "They're measured as one. Pick another star.",
       tone: "warn",
       main: done,
-      more: [another],
+      more,
     };
   // A star grows brighter as it comes into focus, and too bright it looks wider than it is. It is still smallest
   // where the focus is best, so whoever is turning is led on all the same.
@@ -1148,7 +1174,7 @@ function turning(f: Facts, rings: number[]): View {
     line: star.saturated ? "Too bright to measure well. Pick another star." : line,
     tone: "plain",
     main: done,
-    more: [another],
+    more,
   });
   const { came, past, home, again } = course(shown, widths, best ?? star.px);
   const { way: going, ago } = heading(widths);
