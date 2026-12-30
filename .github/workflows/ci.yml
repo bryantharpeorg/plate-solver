@@ -4,7 +4,8 @@
 # checks for a root Cargo.toml; every cargo job skips cleanly until the first
 # crate lands (GitHub treats skipped required checks as satisfied), so branch
 # protection can require all jobs TODAY and the gates arm themselves the moment
-# code exists. The secret scan always runs — specs can leak secrets too.
+# code exists. They skip the same way when only specs/ changed
+# (scripts/ci/specs-only.sh). The secret scan always runs — specs can leak secrets too.
 #
 # Supply-chain hardening: actions pinned by commit SHA, least-privilege token,
 # pinned tool versions, --locked everywhere.
@@ -60,8 +61,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has_code: ${{ steps.check.outputs.has_code }}
+      specs_only: ${{ steps.scope.outputs.specs_only }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { fetch-depth: 2 } # scripts/ci/specs-only.sh compares HEAD with its parent
       - id: check
         run: |
           if [ -f Cargo.toml ]; then
@@ -71,17 +74,23 @@ jobs:
             echo "has_code=false" >> "$GITHUB_OUTPUT"
             echo "::notice::No root Cargo.toml yet (spec-only branch) — cargo gates skip until the first crate lands"
           fi
+      # A change to specs/ alone skips the jobs below that build or test the product. The
+      # end-to-end gates, the secret scan and the hold still run.
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: bash scripts/ci/specs-only.sh
       - uses: ./.github/actions/attest
         continue-on-error: true
         with:
           gate: detect
-          proves: "whether a root Cargo.toml exists, which is what arms every cargo gate below"
-          measured: "has_code=${{ steps.check.outputs.has_code }}"
+          proves: "whether a root Cargo.toml exists and whether anything outside specs/ changed, which is what arms every cargo gate below"
+          measured: "has_code=${{ steps.check.outputs.has_code }}, specs_only=${{ steps.scope.outputs.specs_only }}"
 
   fmt:
     name: rustfmt
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -98,7 +107,7 @@ jobs:
   clippy:
     name: clippy
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -300,7 +309,7 @@ jobs:
   finder-page:
     name: finder-page
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -368,7 +377,7 @@ jobs:
   docs:
     name: docs
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -386,7 +395,7 @@ jobs:
   msrv:
     name: msrv
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -406,7 +415,7 @@ jobs:
   unused-deps:
     name: cargo-machete
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -423,7 +432,7 @@ jobs:
   deny:
     name: cargo-deny
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -448,7 +457,7 @@ jobs:
   sbom:
     name: sbom
     needs: detect
-    if: needs.detect.outputs.has_code == 'true'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -503,7 +512,7 @@ jobs:
   quality:
     name: quality-report
     needs: detect
-    if: needs.detect.outputs.has_code == 'true' && github.event_name != 'merge_group'
+    if: needs.detect.outputs.has_code == 'true' && needs.detect.outputs.specs_only != 'true' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1

@@ -51,19 +51,32 @@ env:
   CARGO_NEXTEST_VERSION: "0.9.152"
   CARGO_NEXTEST_SHA256: "d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
 
+# When a pull request or a queue entry changes only specs/, `lint` and the test shards
+# answer `scope` and skip every later step, so they pass within a minute. The condition is
+# on the steps, not on the jobs: `test` needs shards that succeeded, not skipped ones.
+# Runs on main always do the full work.
 jobs:
   lint:
     name: "lint"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { fetch-depth: 2 } # scripts/ci/specs-only.sh compares HEAD with its parent
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: bash scripts/ci/specs-only.sh
       - name: Install protoc
+        if: steps.scope.outputs.specs_only != 'true'
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        if: steps.scope.outputs.specs_only != 'true'
         with: { components: "clippy, rustfmt" }
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        if: steps.scope.outputs.specs_only != 'true'
         with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - name: "lint"
+        if: steps.scope.outputs.specs_only != 'true'
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -86,13 +99,22 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { fetch-depth: 2 } # scripts/ci/specs-only.sh compares HEAD with its parent
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: bash scripts/ci/specs-only.sh
       - name: Install protoc
+        if: steps.scope.outputs.specs_only != 'true'
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        if: steps.scope.outputs.specs_only != 'true'
       # The shards build the same thing, so one of them saves the cache on main.
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        if: steps.scope.outputs.specs_only != 'true'
         with: { save-if: "${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}" }
       - name: Install cargo-nextest
+        if: steps.scope.outputs.specs_only != 'true'
         run: |
           archive="cargo-nextest-${CARGO_NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
           curl -LsSf -o "$RUNNER_TEMP/$archive" \
@@ -103,22 +125,25 @@ jobs:
       # ergane.yaml's `test` gate builds the finder page before the Rust tests, which
       # serve it: its build (dist/) is not committed.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.specs_only != 'true'
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: crates/finder/web/package-lock.json
       - name: "build the finder page"
+        if: steps.scope.outputs.specs_only != 'true'
         working-directory: crates/finder/web
         run: npm ci --no-audit --no-fund && npm run build
       # The cargo half of ergane.yaml's `test` gate, command for command, but for the
       # partition that picks this shard's slice. Its finder-page half is ci.yml's
       # `finder-page` job (see the top of this file).
       - name: "test"
+        if: steps.scope.outputs.specs_only != 'true'
         run: |
           cargo nextest run --workspace --all-targets --all-features --locked --partition "slice:${{ matrix.shard }}/3"
       # nextest does not run doc tests; one shard runs them, as the gate does after nextest.
       - name: "doc tests"
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && steps.scope.outputs.specs_only != 'true'
         run: cargo test --workspace --locked --doc
 
   test:

@@ -348,6 +348,9 @@ Here is what backs it up, and where the gaps are.
 - the page's checks: types, formatting, unit tests, and browser tests against the release
   binary, including pixel checks that red light is nothing but red.
 
+A change to `specs/` alone skips the checks that build or test the product; the secret scan, the
+parity gate and its canary still run.
+
 The merge queue requires two more, lint and the full Rust test suite, which run on the pull
 request and again on the queued commit.
 
