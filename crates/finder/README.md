@@ -189,7 +189,9 @@ tools below):
 - `set_focus_aid` takes `on`, and with `on` true the same keys as
   `POST /api/imaging/focus`; it starts the aid as the route does and answers
   the focus view at once, or, with `check` true, waits until the check has
-  ended and answers its verdict. With `on` false it stops the aid as
+  ended and answers its verdict. With `star` true it can turn Track on: the
+  console keeps the telescope following the sky where it points, as after the
+  route (§ Focus). With `on` false it stops the aid as
   `DELETE /api/imaging/focus` does. A refusal answers a tool error with the
   route's words.
 - `list_calibration` reads the calibration library's master darks and master flats, the set being taken and what matches the latest imaging frame, as `GET /api/imaging/calibration` does.
@@ -1767,20 +1769,21 @@ until a star can be picked. Rough keeps looking rather than ending.
 
 While it follows a focus star, the console keeps the telescope following the sky
 where it points, so that the star stays in the picture. Once `POST
-/api/imaging/focus` has started an aid with `star`, and until that aid ends, the
-console asks for Track at the place the finder camera's latest live solve gives,
-at once and then once a second until Track is wanted, through the same guards as
-`POST /api/track` with `here` true. It sends no GoTo, the start does not wait
-for it, and the focus aid runs whether or not Track starts. It does not ask
-while a GoTo runs or the mount is moving, nor in the first 10 s after a Track it
-saw running has ended by itself. A Track already on is left as it is, and Track
-stays on when the aid ends. A Stop while focusing keeps Track off: the console
-asks no more until somebody turns Track on, or focusing is started again. The
-aid's `focus.aid.follow` says how this stands: `following`; `waiting`, with the
-`reason` once one is known; or `off` after a Stop. An aid without `star` and a
-focus check turn no Track on and have no `follow`. The journal has `focus: not
-following the sky: <reason>` once for each different reason of one aid, and
-`focus: following the sky` the first time it is followed.
+/api/imaging/focus` or `set_focus_aid` has started an aid with `star`, and until
+that aid ends, the console asks for Track at the place the finder camera's
+latest live solve gives, at once and then once a second until Track is wanted,
+through the same guards as `POST /api/track` with `here` true. It sends no GoTo,
+the start does not wait for it, and the focus aid runs whether or not Track
+starts. It does not ask while a GoTo runs or the mount is moving, nor in the
+first 10 s after a Track it saw running has ended by itself. A Track already on
+is left as it is, and Track stays on when the aid ends. A Stop while focusing
+keeps Track off: the console asks no more until somebody turns Track on, or
+focusing is started again. The aid's `focus.aid.follow` says how this stands:
+`following`; `waiting`, with the `reason` once one is known; or `off` after a
+Stop. An aid without `star` and a focus check turn no Track on and have no
+`follow`. The journal has `focus: not following the sky: <reason>` once for each
+different reason of one aid, and `focus: following the sky` the first time it is
+followed.
 
 With a star picked, the second stage, Fine (`fine`), follows it in a window 256
 sensor pixels across, at the camera's smallest binning. The star's size is the

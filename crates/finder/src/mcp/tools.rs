@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use crate::accessories::{heat::HeatEdit, routes as accessories, Kind};
 use crate::api;
+use crate::focus_follow::follow_while_focusing;
 use crate::imaging::calibration::service::{CalibrationView, DarksRequest, FlatsRequest};
 use crate::imaging::plan;
 use crate::imaging::routes::SteeringEdit;
@@ -1615,13 +1616,20 @@ impl Console {
                 .state
                 .imaging()
                 .ok_or_else(|| "this console takes no imaging frames".to_owned())?;
-            let check = ask.check;
+            let (check, star) = (ask.check, ask.star);
             let view = imaging
                 .focus_start(ask)
                 .await
                 .map_err(|refusal| refusal.message)?;
             if !check {
-                return focus_answer(view);
+                // With `star` the sky is followed while the aid runs (103).
+                let aid = view.focus.as_ref().and_then(|focus| focus.aid.as_ref());
+                let Some(since) = aid.map(|aid| aid.since).filter(|_| star) else {
+                    return focus_answer(view);
+                };
+                follow_while_focusing(&self.state, since, "mcp");
+                // Read again, so that the answer has `follow`.
+                return focus_answer(imaging.view());
             }
             // A focus check: the answer is its verdict, once it has ended.
             match imaging.focus_ended().await {

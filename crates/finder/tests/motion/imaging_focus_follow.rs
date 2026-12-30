@@ -20,7 +20,7 @@ use scope_node::mount::{Axis, Mount};
 use serde_json::{json, Value};
 use simulator::{mount::SimMount, SimNode, Simulator, Site, VirtualClock};
 
-use crate::support::{goto::Stars, live as support, stop::Log, tracker, Scratch};
+use crate::support::{goto::Stars, live as support, mcp, stop::Log, tracker, Scratch};
 
 const TICK: Duration = Duration::from_millis(100);
 const FOCUS: &str = "/api/imaging/focus";
@@ -256,6 +256,44 @@ async fn focusing_with_track_off_follows_the_sky_where_it_points() {
         ) * 3600.0;
         assert!(off <= 60.0, "{off}″ from the place followed: {view}");
     }
+}
+
+/// A tool call that must succeed, and its structured answer.
+async fn chat(app: &Router, name: &str, arguments: Value) -> Value {
+    let response = mcp::send(app, mcp::call(name, arguments)).await;
+    assert_eq!(response.status(), StatusCode::OK, "{name}");
+    let rpc = mcp::body(response).await;
+    assert_ne!(rpc["result"]["isError"], true, "{name}: {rpc}");
+    rpc["result"]["structuredContent"].clone()
+}
+
+/// FR-001, FR-002 and FR-004 for the chat: `set_focus_aid` with `star` answers
+/// with `follow` without waiting, and within 5 s Track is tracking the place
+/// here, asked for as `mcp`, until the chat stops it. Without `star` it starts
+/// no Track.
+#[tokio::test(start_paused = true)]
+async fn focusing_started_from_the_chat_follows_the_sky_too() {
+    let rig = Rig::new("focus-follow-chat").await;
+    let app = mcp::app(rig.state.clone(), "127.0.0.1");
+    let plain = chat(&app, "set_focus_aid", json!({"on": true})).await;
+    assert!(plain["aid"].get("follow").is_none(), "{plain}");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(rig.get(SESSION).await.get("track").is_none());
+    chat(&app, "set_focus_aid", json!({"on": false})).await;
+
+    let start = chat(&app, "set_focus_aid", json!({"on": true, "star": true})).await;
+    assert_eq!(
+        start["aid"]["follow"],
+        json!({"state": "waiting"}),
+        "{start}"
+    );
+    let view = rig.follows_within(5.0).await;
+    assert_eq!(view["motion"]["by"], "mcp", "{view}");
+
+    chat(&app, "set_tracking", json!({"on": false})).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(rig.follow().await, json!({"state": "off"}));
+    assert_eq!(rig.get(SESSION).await["track"]["wanted"], false);
 }
 
 /// S2's run: the finder's frames stopped for 6 s, focusing started, and after
