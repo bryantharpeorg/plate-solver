@@ -1,11 +1,11 @@
 ---
-state: draft
+state: ready
 depends_on_landed: ["038-track-follows-a-push", "066-one-focus-button-follows-a-star", "072-console-tracks-here-and-serves-the-stack", "073-faults-stop-safely-and-say-so", "075-focus-knows-tonights-optics", "094-a-sky-position-is-a-target", "099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "102-a-focus-check-takes-one-second-photos"]
 ---
 <!--
 Drafted 2026-12-30 at the owner's ask. Read against `main` at e64d8f71. Nothing was built, and the
 owner's fault was not reproduced at the telescope. The refusals and times below were tried on the simulator with today's code. What is a guess is marked **Guess**. The owner answered both decisions and gave
-approval 1 the same day. It stays a draft until the owner says to build it.
+approval 1 the same day. The owner marked it ready the same day.
 -->
 # Feature Specification: Focusing Follows the Sky
 
@@ -13,7 +13,7 @@ approval 1 the same day. It stays a draft until the owner says to build it.
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Ready
 
 **Input**: The owner on 2026-12-28, number 14 of that night's bug list: "why cant we enable tracking where ever the
 telescope is pointing, assuming the finder can solve there. focusing is much more effective when tracking is enabled"
