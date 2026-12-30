@@ -16,6 +16,7 @@ mod dead_zone;
 mod goto;
 mod imaging_align_track;
 mod imaging_focus_altitude;
+mod imaging_focus_follow;
 mod imaging_plan;
 mod imaging_plan_booked;
 mod imaging_plan_guard;

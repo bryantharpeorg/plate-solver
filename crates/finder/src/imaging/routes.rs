@@ -14,6 +14,7 @@ use serde::Deserialize;
 
 use crate::{
     api::{sim_json, ApiError, AppState, SessionWrite},
+    focus_follow::follow_while_focusing,
     imaging::{
         align::AlignAsk,
         calibration::service::{CalibrationView, DarksRequest, FlatsRequest},
@@ -324,7 +325,9 @@ async fn post_solve(
 /// `check`, `find`, `tile` and `exposure_ms`; start the focus aid on the focus
 /// region, or with `check` a focus check. The body is read before anything
 /// else is looked at: a content type that is not JSON answers 415, a body with
-/// an unknown key or a value of the wrong kind 400.
+/// an unknown key or a value of the wrong kind 400. With `star`, the console
+/// also keeps the telescope following the sky while the aid runs (103), and the
+/// answer does not wait for that.
 async fn post_focus(
     State(state): State<AppState>,
     _write: SessionWrite,
@@ -334,11 +337,18 @@ async fn post_focus(
     let imaging = state.imaging().ok_or_else(|| {
         ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
     })?;
+    let star = ask.star;
     let view = imaging
         .focus_start(ask)
         .await
         .map_err(|refusal| ApiError::new(refusal.status, refusal.message))?;
-    Ok(Json(view))
+    let aid = view.focus.as_ref().and_then(|focus| focus.aid.as_ref());
+    let Some(since) = aid.map(|aid| aid.since).filter(|_| star) else {
+        return Ok(Json(view));
+    };
+    follow_while_focusing(&state, since, "page");
+    // Read again, so that the answer has `follow`.
+    Ok(Json(imaging.view()))
 }
 
 /// Pick another focus star (066 FR-015), with the focus route's JSON and origin rules.

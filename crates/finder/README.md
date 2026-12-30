@@ -189,7 +189,9 @@ tools below):
 - `set_focus_aid` takes `on`, and with `on` true the same keys as
   `POST /api/imaging/focus`; it starts the aid as the route does and answers
   the focus view at once, or, with `check` true, waits until the check has
-  ended and answers its verdict. With `on` false it stops the aid as
+  ended and answers its verdict. With `star` true it can turn Track on: the
+  console keeps the telescope following the sky where it points, as after the
+  route (§ Focus). With `on` false it stops the aid as
   `DELETE /api/imaging/focus` does. A refusal answers a tool error with the
   route's words.
 - `list_calibration` reads the calibration library's master darks and master flats, the set being taken and what matches the latest imaging frame, as `GET /api/imaging/calibration` does.
@@ -659,7 +661,7 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `GET /api/imaging/frames/{id}/crop.jpg` | The crop of the preview frame with this id, or a Rough focus frame's close-up, 200 × 200 cells around its brightest part, one pixel a cell, `image/jpeg`, while it is among the last eight crops; 404 with `the console no longer holds that crop` otherwise, and 400 for an id that is not a number. |
 | `GET /api/imaging/frames/{id}/preview.jpg` | The colour JPEG preview of the saved or shown imaging frame with this id, `image/jpeg`, while it is among the last eight given one; 404 with `the console no longer holds that preview` otherwise, and 400 for an id that is not a number. A saved frame's view carries the route as `preview`; a frame whose preview cannot be made, such as a mosaic with no whole 2 × 2 cell, is saved with no `preview`. |
 | `POST /api/imaging/solve` | No body. Solve the latest saved imaging frame with the imaging solver; answers 200 with the imaging view, whose `solve` goes from `solving` to `solved` or `failed`, or 409 with a JSON `error`. Same-origin writes only. |
-| `POST /api/imaging/focus` | JSON `{}` or any of `star`, `check`, `find`, `tile` (`{col, row}`, each 0 to 2) and `exposure_ms`. With `star: true`, follow one focus star in a window; `star` cannot go with `check`, `find` or `tile`. Otherwise start the focus aid on the focus region, or with `check` a focus check that stops by itself with a verdict; answers 200 with the imaging view, whose `focus.aid` reports it, or 400 or 409 with a JSON `error`. Same-origin writes only. |
+| `POST /api/imaging/focus` | JSON `{}` or any of `star`, `check`, `find`, `tile` (`{col, row}`, each 0 to 2) and `exposure_ms`. With `star: true`, follow one focus star in a window, and keep the telescope following the sky where it points until the aid ends (§ Focus), which `focus.aid.follow` reports and the answer does not wait for; `star` cannot go with `check`, `find` or `tile`. Otherwise start the focus aid on the focus region, or with `check` a focus check that stops by itself with a verdict; answers 200 with the imaging view, whose `focus.aid` reports it, or 400 or 409 with a JSON `error`. Same-origin writes only. |
 | `POST /api/imaging/focus/pick` | JSON `{}`. Pick another star while Fine; answers 200 with the imaging view, or 409 `no focus star is being followed`. Unknown keys answer 400. Same-origin writes only. |
 | `DELETE /api/imaging/focus` | No body. Stop the focus aid; an observer's stop while Fine waits for the field read. Put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
 | `POST /api/imaging/align` | JSON `{}` or `{"exposure_ms": N}`. Start the finder alignment; answers 200 with the imaging view, whose `align` reports it, or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
@@ -1764,6 +1766,24 @@ compact, unsaturated star near the middle that fits comfortably in the window;
 with none there it looks farther out. Rings too far out of focus are not
 measured: shrink them by eye, with a longer exposure or more gain if needed,
 until a star can be picked. Rough keeps looking rather than ending.
+
+While it follows a focus star, the console keeps the telescope following the sky
+where it points, so that the star stays in the picture. Once `POST
+/api/imaging/focus` or `set_focus_aid` has started an aid with `star`, and until
+that aid ends, the console asks for Track at the place the finder camera's
+latest live solve gives, at once and then once a second until Track is wanted,
+through the same guards as `POST /api/track` with `here` true. It sends no GoTo,
+the start does not wait for it, and the focus aid runs whether or not Track
+starts. It does not ask while a GoTo runs or the mount is moving, nor in the
+first 10 s after a Track it saw running has ended by itself. A Track already on
+is left as it is, and Track stays on when the aid ends. A Stop while focusing
+keeps Track off: the console asks no more until somebody turns Track on, or
+focusing is started again. The aid's `focus.aid.follow` says how this stands:
+`following`; `waiting`, with the `reason` once one is known; or `off` after a
+Stop. An aid without `star` and a focus check turn no Track on and have no
+`follow`. The journal has `focus: not following the sky: <reason>` once for each
+different reason of one aid, and `focus: following the sky` the first time it is
+followed.
 
 With a star picked, the second stage, Fine (`fine`), follows it in a window 256
 sensor pixels across, at the camera's smallest binning. The star's size is the

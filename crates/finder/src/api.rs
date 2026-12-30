@@ -68,6 +68,7 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -151,6 +152,8 @@ pub struct AppState {
     simulation: Option<Arc<Simulation>>,
     goto: Option<Arc<crate::goto::GoTo>>,
     tracking_owner: Option<Arc<crate::session::TrackingOwner>>,
+    /// Raised twice by each of the observer's Stops, in [`stop`] (103 FR-004).
+    observer_stops: Arc<AtomicU64>,
     /// The run's motion, which a nudge with Track on holds for its step (055 FR-010).
     pub(crate) motion: Arc<tokio::sync::Mutex<Option<Motion>>>,
     call_log: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -198,6 +201,7 @@ impl AppState {
             simulation: None,
             goto: None,
             tracking_owner: None,
+            observer_stops: Arc::default(),
             motion: Arc::new(tokio::sync::Mutex::new(None)),
             call_log: Arc::new(Mutex::new(Box::new(std::io::stderr()))),
             axis_move: Arc::new(Mutex::new(None)),
@@ -626,6 +630,11 @@ impl AppState {
     /// Live reports and preview history for stream and calibration consumers.
     pub fn live(&self) -> Option<Arc<Live>> {
         self.live.clone()
+    }
+
+    /// A count that every Stop of the observer has raised.
+    pub(crate) fn observer_stops(&self) -> u64 {
+        self.observer_stops.load(Ordering::SeqCst)
     }
 
     pub(crate) fn limit_move(&self) -> Result<(), String> {
@@ -1493,11 +1502,20 @@ pub(crate) async fn goto_target(state: &AppState) -> Result<(), ApiError> {
 }
 
 pub(crate) async fn start_tracking(state: &AppState) -> Result<(), ApiError> {
-    track(state, false).await
+    track(state, false, None).await
 }
 
 /// Hold the latest live pointing, refusing an active imaging run before Track's guards.
 pub(crate) async fn start_tracking_here(state: &AppState) -> Result<(), ApiError> {
+    start_tracking_here_decided(state, None).await
+}
+
+/// [`start_tracking_here`] for a start decided at an earlier Track generation
+/// ([`Session::start_tracking_decided`]).
+pub(crate) async fn start_tracking_here_decided(
+    state: &AppState,
+    decided: Option<u64>,
+) -> Result<(), ApiError> {
     if state
         .imaging_runner()
         .and_then(|runner| runner.view())
@@ -1508,11 +1526,11 @@ pub(crate) async fn start_tracking_here(state: &AppState) -> Result<(), ApiError
             "an imaging run is already running",
         ));
     }
-    track(state, true).await
+    track(state, true, decided).await
 }
 
 /// The shared Track entry point for a selected target or a live pointing's place.
-async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
+async fn track(state: &AppState, here: bool, decided: Option<u64>) -> Result<(), ApiError> {
     let link = state
         .link
         .clone()
@@ -1523,7 +1541,7 @@ async fn track(state: &AppState, here: bool) -> Result<(), ApiError> {
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
     state
         .session
-        .start_tracking(state.clock.clone(), link, goto, here)
+        .start_tracking_decided(state.clock.clone(), link, goto, here, decided)
         .await
         .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))
 }
@@ -1623,12 +1641,22 @@ async fn stop_mount(State(state): State<AppState>) -> Json<serde_json::Value> {
 }
 
 /// The console's Stop: the plan, when there is one, marks it after the halt's
-/// first poll (092 FR-002); the answer is the halt's.
+/// first poll (092 FR-002); the answer is the halt's. Focusing asks for Track no
+/// more after it (103 FR-004).
 pub(crate) async fn stop(state: &AppState) -> serde_json::Value {
-    match state.imaging_plan() {
+    // Counted before anything halts, so that an ask decided earlier is seen to
+    // be, and again once Track is off, so that a look at Track made in between
+    // does not take it for one wanted after this Stop.
+    state.observer_stops.fetch_add(1, Ordering::SeqCst);
+    let answer = match state.imaging_plan() {
         Some(plan) => plan.observer_stop(halt(state)).await,
         None => halt(state).await,
+    };
+    state.observer_stops.fetch_add(1, Ordering::SeqCst);
+    if let Some(imaging) = state.imaging() {
+        imaging.stop_focus_follow();
     }
+    answer
 }
 
 /// Halt motion for a run or plan without marking an observer's Stop.
