@@ -68,11 +68,16 @@ class T(unittest.TestCase):
         for answers in (["looks good"] * 2, [{"findings": []}] * 2, [unmet] * 2, [found(FAULT), "no", "no"]):
             self.assertIn("**not reviewed**", self.go(*answers))
 
-    def test_a_locked_file_alone_costs_nothing(self):
+    def test_what_the_agent_says_on_the_side_is_no_answer(self):
+        noisy = self.d / "noisy.py"
+        noisy.write_text(f"import sys\nprint('[note] {{\"model\": 1}}', file=sys.stderr, flush=True)\nprint({json.dumps(FINE)!r})\n")
+        self.assertIn("No likely faults found.", self.go(REVIEW_AGENT=shlex.join([sys.executable, str(noisy)])))
+
+    def test_a_lock_file_alone_is_not_called_reviewed(self):
         (self.repo / "Cargo.lock").write_text("x")
         self.git("add", ".")
         self.git("commit", "-qm", "c")
-        self.assertIn("No likely faults", self.go(base="t1"))
+        self.assertIn("**not reviewed**: it changes only files", self.go(base="t1"))
 
 
 if __name__ == "__main__":

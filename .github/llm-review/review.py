@@ -14,7 +14,7 @@ FINDER_MODEL = os.environ.get("FINDER_MODEL", "deepseek-v4.1-flash")
 SKEPTIC_MODEL = os.environ.get("SKEPTIC_MODEL", "kimi-k3.1-pro")
 # --restricted: no shell, no web, none of the checkout's own settings or hooks, and no file outside it.
 AGENT = os.environ.get("REVIEW_AGENT", "claude -p --restricted --strict-mcp-config --no-session-persistence --tools Read,Grep,Glob --model")
-MINUTES = float(os.environ.get("REVIEW_MINUTES", 20))
+MINUTES = float(os.environ.get("REVIEW_MINUTES", 15))  # for one answer; the workflow leaves room for four
 MAX_DIFF = 400_000  # characters
 LEFT_OUT = ["Cargo.lock", "*package-lock.json", "fixtures", "reference-solutions", "crates/*/tests/data"]
 POINTS = ["The change does what its title and description say, and what the named stories of its spec ask, completely.",
@@ -64,7 +64,7 @@ def ask(model, prompt, usable):
     for _ in range(2):
         env = {**os.environ, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                **{f"ANTHROPIC_DEFAULT_{size}_MODEL": model for size in ("HAIKU", "SONNET", "OPUS")}}
-        p = subprocess.Popen([*shlex.split(AGENT), model], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen([*shlex.split(AGENT), model], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              encoding="utf-8", errors="replace", start_new_session=True)
         try:
             text = p.communicate(prompt + why, timeout=MINUTES * 60)[0]
@@ -74,6 +74,7 @@ def ask(model, prompt, usable):
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)  # with everything it started
             p.communicate()
+            print(f"{model}: stopped after {MINUTES:g} minutes", file=sys.stderr)
             why = f"\n\nYour last answer took longer than {MINUTES:g} minutes."
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             print(f"{model}, exit {p.returncode}: {type(e).__name__}: {e}\n{text[-1500:]}", file=sys.stderr)
@@ -96,7 +97,7 @@ def review(base):
     title, body, branch = (os.environ.get(f"PR_{k}", "") for k in ("TITLE", "BODY", "BRANCH"))
     diff = git("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-renames", f"{base}...HEAD", "--", ".", *(f":(exclude,glob){p}{s}" for p in LEFT_OUT for s in ("", "/**")))
     if not diff.strip():
-        return [], 0
+        raise Unusable("it changes only files that are left out, such as lock files and test data")
     if len(diff) > MAX_DIFF:
         raise Unusable(f"the change is too large to review in one go ({len(diff):,} characters, the limit is {MAX_DIFF:,})")
     work = {"title": title, "description": body[:20_000], "branch": branch, "specs": specs(f"{branch} {title} {body}")}
