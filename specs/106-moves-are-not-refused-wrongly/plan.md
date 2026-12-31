@@ -352,6 +352,7 @@ stories:
       - 'release owner: the repository owner, through the merge queue''s ci.yml jobs'
     writes:
     - crates/finder/src/goto.rs
+    - crates/finder/README.md
     - crates/finder/tests/motion/goto/lean.rs
     - crates/finder/tests/motion/goto/mod.rs
     no_write_reason: ''
@@ -361,6 +362,11 @@ stories:
       other_story: US5
       disposition: merge_order
       reason: 106 depends_on_landed 096, whose US5 changed it
+    - path: crates/finder/README.md
+      other_spec: 103-focusing-follows-the-sky
+      other_story: US2
+      disposition: merge_order
+      reason: 106 depends_on_landed 103, whose US2 changed it
     - path: crates/finder/tests/motion/goto/mod.rs
       other_spec: 096-a-push-and-four-night-faults
       other_story: US5

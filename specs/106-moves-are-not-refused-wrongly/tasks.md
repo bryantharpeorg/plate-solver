@@ -39,7 +39,7 @@ description: "Task list for 106-moves-are-not-refused-wrongly: Moves Are Not Ref
 ## Phase 4: User Story 4 - A leaning base is not a slipping clutch (Priority: P2)
 
 - [ ] T013 [US4] Create `crates/finder/tests/motion/goto/lean.rs` with one test for each of US4-S1, US4-S2 and US4-S3, and its `mod` line in `crates/finder/tests/motion/goto/mod.rs`.
-- [ ] T014 [US4] Allow for the lean by the azimuth's turn in `unfollowed` in `crates/finder/src/goto.rs` (FR-009).
+- [ ] T014 [US4] Allow for the lean by the azimuth's turn in `unfollowed` in `crates/finder/src/goto.rs`, and say so in `crates/finder/README.md`, § API, where each move is checked against the telescope (FR-009).
 
 ## Dependencies
 
