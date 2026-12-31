@@ -77,6 +77,14 @@ fn unfollowed(model: &Model, before: &model::Sync, after: &model::Sync) -> Optio
             FOLLOW_FLOOR_ARCSEC
         };
     let turned = [wrap(to.az_deg - from.az_deg), to.alt_deg - from.alt_deg];
+    // An unfitted lean changes the height with the whole turn in azimuth,
+    // which near the top is far more than the move's chord on the sky.
+    let least_alt = if model.base_tilt.is_none() {
+        let swing = 2.0 * (turned[0].abs().to_radians() / 2.0).sin();
+        least.max(2.0 * MOST_BASE_TILT_DEG * 3600.0 * swing)
+    } else {
+        least
+    };
     // Read the solved azimuth on the counts' side of the half turn: a solve
     // just beyond 180° may have followed a turn just below it.
     let moved = [
@@ -84,10 +92,10 @@ fn unfollowed(model: &Model, before: &model::Sync, after: &model::Sync) -> Optio
         after.alt_deg - before.alt_deg,
     ];
     for (i, axis) in ["azimuth", "altitude"].into_iter().enumerate() {
-        let scale = if i == 0 {
-            after.alt_deg.to_radians().cos()
+        let (scale, least) = if i == 0 {
+            (after.alt_deg.to_radians().cos(), least)
         } else {
-            1.0
+            (1.0, least_alt)
         };
         let turn = turned[i].abs() * 3600.0;
         let moved = moved[i] * turned[i].signum() * 3600.0;
