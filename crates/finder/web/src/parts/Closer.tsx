@@ -17,7 +17,7 @@ import type { Look } from "../look/clean";
 import { Cleaned } from "../look/Cleaned";
 import { useGround } from "../look/ground";
 import { came, larger, onPull, type Pair, type Pull } from "../look/hand";
-import { across } from "../look/Photo";
+import { across, Round } from "../look/Photo";
 import { buttonAt, BUTTONS } from "../look/press";
 import { drawnWith, type Picture, type Redraw } from "../look/redraw";
 import { getUi, open, setUi, useUi, type Ui } from "../ui";
@@ -277,7 +277,7 @@ const turning = (then: () => void) => {
 /** `hold`: where it has the keyboard. */
 export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | null>; onClose: () => void }) {
   const n = useNight();
-  const { shot } = useUi();
+  const { shot, upright } = useUi();
   const shown = useShown(n);
   const red = useGround() === "red";
   /** Nothing shows its colours in red light. This picture does from one press of the button to the next, or until it closes. */
@@ -309,7 +309,10 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
   };
   const at = inside(view);
   /** From the middle of the screen, along the picture and down it. */
-  const along = ([x, y]: Pair): Pair => (turned ? [y - high / 2, wide / 2 - x] : [x - wide / 2, y - high / 2]);
+  const along = ([x, y]: Pair): Pair => {
+    if (!turned) return [x - wide / 2, y - high / 2];
+    return upright ? [high / 2 - y, x - wide / 2] : [y - high / 2, wide / 2 - x];
+  };
   const pull: Pull = (was, now, by = 1) =>
     // Two fingers are heard of one after the other, before anything is drawn.
     setView((last) => {
@@ -387,8 +390,8 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
             const { turned, fit } = filling([w, h], [wide, high]);
             const s = fit * at.z;
             const [x, y] = [-(0.5 + at.spot[0]) * w * s, -(0.5 + at.spot[1]) * h * s];
-            const [left, top] = turned ? [-y, x] : [x, y];
-            return { x: wide / 2 + left, y: high / 2 + top, s, turn: turned ? 90 : 0 };
+            const [left, top] = !turned ? [x, y] : upright ? [y, -x] : [-y, x];
+            return { x: wide / 2 + left, y: high / 2 + top, s, turn: !turned ? 0 : upright ? 270 : 90 };
           }}
         />
       )}
@@ -433,6 +436,7 @@ export function Closer({ hold, onClose }: { hold: RefObject<HTMLDivElement | nul
               )}
             </>
           )}
+          {turned && shown != null && <Round />}
           {red && (
             // Beside Stop as well: whoever has left it on can always turn it off.
             <button className="quiet" aria-pressed={colour} onClick={() => setColour(!colour)}>

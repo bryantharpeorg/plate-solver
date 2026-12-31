@@ -11,6 +11,7 @@ import { labelY, NowDot } from "../parts/scale";
 import { lastRough, reach, RoughView, spanFor, starAt, StarView } from "../parts/Star";
 import { toggleSound, useSound } from "../parts/sound";
 import { bestOf, settling, softest, widthNow } from "../soft";
+import { getUi } from "../ui";
 import { course, narrowest, shownOf, widthsOf, type Widths } from "../width";
 import { span as length } from "../words";
 
@@ -54,7 +55,13 @@ export function focusSlots(n: Night): Slots {
       : {
           ...base,
           scene: "whole",
-          picture: (box) => <Photo src={photo} alt="The camera's last photo" place={cover(box, { turn: true })} />,
+          picture: (box) => (
+            <Photo
+              src={photo}
+              alt="The camera's last photo"
+              place={cover(box, { turn: true, over: getUi().upright })}
+            />
+          ),
           caption: <span>The camera's last photo</span>,
         };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, onto, transform, under } from "./Photo";
+import { cover, onto, transform, under, whole, type At } from "./Photo";
 
 const PHONE = { w: 390, h: 452, wide: false };
 const LAPTOP = { w: 1000, h: 900, wide: true };
@@ -59,5 +59,45 @@ describe("a picture that is turned the right way up", () => {
     const at = cover(PHONE, { zoom: 1.35, point: [0.3, 0.6] })(W, H);
     expect(transform(at)).not.toContain("rotate");
     expect(onto(at, 100, 200)).toEqual([expect.closeTo(at.x + 100 * at.s, 6), expect.closeTo(at.y + 200 * at.s, 6)]);
+  });
+});
+
+describe("a photo on its side that is turned round", () => {
+  /** The rectangle of the window that it covers, and where its own middle lies. */
+  const covers = (at: At, w: number, h: number) => {
+    const corners = [onto(at, 0, 0), onto(at, w, 0), onto(at, w, h), onto(at, 0, h)];
+    const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
+    return {
+      box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      middle: onto(at, w / 2, h / 2),
+    };
+  };
+  /** A wide photo in the upright window of a phone. */
+  const [w, h] = [1236, 824];
+  const TALL = { w: 390, h: 700, wide: false };
+  const near = (all: number[]) => all.map((v) => expect.closeTo(v, 6));
+
+  it.each([
+    ["all of it", whole(PHONE), whole(PHONE, true)],
+    ["filling the window", cover(TALL, { turn: true }), cover(TALL, { turn: true, over: true })],
+    [
+      "filling it above a hill",
+      cover(TALL, { turn: true, floor: 120 }),
+      cover(TALL, { turn: true, over: true, floor: 120 }),
+    ],
+  ])("covers the same part of the window with the same point in the middle: %s", (_, right, left) => {
+    const [to, fro] = [right(w, h), left(w, h)];
+    expect([to.turn, fro.turn]).toEqual([90, 270]);
+    expect(fro.s).toBe(to.s);
+    const [was, is] = [covers(to, w, h), covers(fro, w, h)];
+    expect(is).toEqual({ box: near(was.box), middle: near(was.middle) });
+    // What was at its top left corner is at the bottom right one.
+    expect(onto(fro, 0, 0)).toEqual(near(onto(to, w, h)));
+  });
+
+  it("is nothing to a photo that isn't turned, or to a square one", () => {
+    expect(whole(LAPTOP, true)(w, h)).toEqual(whole(LAPTOP)(w, h));
+    expect(whole(PHONE, true)(800, 800)).toEqual(whole(PHONE)(800, 800));
+    expect(cover(LAPTOP, { turn: true, over: true })(w, h)).toEqual(cover(LAPTOP, { turn: true })(w, h));
   });
 });

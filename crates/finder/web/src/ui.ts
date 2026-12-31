@@ -74,6 +74,8 @@ export interface Ui {
   over: readonly Lying[];
   /** The photograph that is up close: what it is of and the run that took it, where that is known. */
   shot: { target: string; run?: string } | null;
+  /** A photo that lies on its side lies the other way round: somebody saw it standing on its head. One for all. */
+  upright: boolean;
   /** Keep every photo, for finishing the picture on a computer later. */
   keep: boolean;
   /**
@@ -121,6 +123,7 @@ export interface Ui {
 
 /** What is still to be known after this phone has dropped the page, and what it is called there. */
 const KEPT = {
+  upright: "finder.upright",
   keep: "finder.keep",
   last: "finder.last",
   bare: "finder.bare",
@@ -159,6 +162,7 @@ let ui: Ui = {
   raised: false,
   over: [],
   shot: null,
+  upright: kept("upright", false),
   keep: kept("keep", true),
   last: kept("last", null),
   bare: kept("bare", null),
