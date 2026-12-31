@@ -8,7 +8,7 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ## Technical Context
 
-- Rust, `crates/finder` only.
+- Rust, `crates/finder`, and one question of its page in TypeScript.
 - One new field in the saved list, absent in older files.
 
 ## Constitution Check
@@ -27,13 +27,21 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 - `State.again: Again`, one of `Unused`, `Due(item)` and `Used`, saved with the list and `Unused` when absent. `complete_run` sets `Due` for a `mount_failed` ending without a saved stack when the list isn't paused and it was `Unused`,
   and leaves the streak, `failures` and the turn (`current.before`) as they were. A saved stack sets `Unused`.
-- The poll with no run under way looks at `Due` first. It asks the rule for a start of that item alone, by the same test as any start, and sets `Used` whether or not that finds one.
+- A start that only measures and ends `mount_failed` without an angle sets `Due` too. `measure_after` is then left as it was, so that the second one may begin at once; the second one sets it as today.
+- `start` and `carry_on` begin with `Unused`, which `State::new` gives them. A console restart restores what was saved.
+- The poll with no run under way looks at `Due` first. It asks the rule for a start of that item alone, by the same test as any start (for one that only measured, by its height, as `State::next` does), and sets `Used` whether or not that finds one.
 - The view (US2, US3): `state`, `message` and `next` from the kept state, except when it is `paused` with a current run whose report has at least one stacked photo; `done` false for `current.item`.
+
+### `crates/finder/web/src/mosaic.ts` and `crates/finder/web/src/actions.ts`
+
+- `hadItsShare(plan, item): boolean` in `mosaic.ts`, by the console's own rule: where the mosaic has more than one night, `nights_had` is there and has reached them; else less than 300 s of `duration_s` and less than half of it is left, or `stacked_subs` has reached `subs`.
+- `planEnds` in `actions.ts` asks it, in place of `done`, for the panel under way.
 
 ## What was read and what was run
 
 - Read: `plan.rs` around the end of a run, the pause, the start and the view; `rule.rs`; all landed tests that read `paused` or `done`.
 - Found: `crates/finder/tests/motion/imaging_plan_laid_anew.rs:492` reads `paused` 3 s into a retry that has stacked nothing, which stays right. `imaging_plan_refused.rs` reads it 20 s into one that has stacked two photos: owner approval 1.
+- Read again on 2026-12-31 at 23f9fd78: `planEnds` (`crates/finder/web/src/actions.ts:1381`) is the only place in the page that reads `done` of the item under way and would say something else.
 - Nothing was run.
 
 ## Plan traps
@@ -52,11 +60,11 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ## Refinement Record
 
-Drafted on 2026-12-30 against `main` at 388e6534. The stories follow each other.
+Drafted on 2026-12-30 against `main` at 388e6534. The stories follow each other. Read again on 2026-12-31 against 23f9fd78, when US1-S10, US3-S5, FR-008 and three clarifications were added.
 
 ```yaml
 version: 1
-reviewed_revision: 388e65340f0cddb7fc845768294eab600ec43407
+reviewed_revision: 23f9fd782b613a35025a9bf568a90597a2ce41fd
 stories:
   US1:
     tests:
@@ -105,6 +113,11 @@ stories:
       disposition: add
       assertion: 'a retry of a pause that fails to move waits for the next mark'
       decision: spec.md:US1-S9
+    - path: crates/finder/tests/console/imaging_plan_again.rs
+      status: new
+      disposition: add
+      assertion: 'a panel that only measures is started again at once, and after that waits as today'
+      decision: spec.md:US1-S10
     preserved_behavior:
     - 'the pause, its marks, its six tries, its alert and its end'
     - 'every ending but mount_failed'
@@ -229,6 +242,16 @@ stories:
       disposition: add
       assertion: 'the runs of a 077 list start as they did'
       decision: spec.md:US3-S4
+    - path: crates/finder/web/src/share.test.ts
+      status: new
+      disposition: add
+      assertion: 'a panel has had its share by its time, photos and nights, whatever done says'
+      decision: spec.md:US3-S5
+    - path: crates/finder/web/src/test/ending.test.tsx
+      status: new
+      disposition: add
+      assertion: 'the question before the night is ended keeps its words while done is false'
+      decision: spec.md:US3-S5
     preserved_behavior:
     - 'the rule''s own use of done'
     checks:
@@ -236,6 +259,7 @@ stories:
       - cargo nextest run -p finder --test console imaging_plan
       - cargo nextest run -p finder --test motion imaging_plan
       - cargo nextest run -p finder --test mcp imaging_plan
+      - (cd crates/finder/web && npm run typecheck && npm test)
       handoff: declared_gates
       independent: declared_pipeline
       release:
@@ -244,6 +268,10 @@ stories:
     - crates/finder/src/imaging/plan.rs
     - crates/finder/README.md
     - crates/finder/tests/console/imaging_plan_again.rs
+    - crates/finder/web/src/actions.ts
+    - crates/finder/web/src/mosaic.ts
+    - crates/finder/web/src/share.test.ts
+    - crates/finder/web/src/test/ending.test.tsx
     no_write_reason: ''
     shared_writes:
     - path: crates/finder/src/imaging/plan.rs
@@ -256,5 +284,15 @@ stories:
       other_story: US2
       disposition: merge_order
       reason: 108 depends_on_landed 103, whose US2 changed it
+    - path: crates/finder/web/src/actions.ts
+      other_spec: 099-dew-heaters
+      other_story: US11
+      disposition: merge_order
+      reason: 108 depends_on_landed 099, whose US11 changed it
+    - path: crates/finder/web/src/mosaic.ts
+      other_spec: 101-a-mosaic-lines-up-with-the-camera
+      other_story: US10
+      disposition: merge_order
+      reason: 108 depends_on_landed 101, whose US10 changed it
     open_questions: []
 ```
