@@ -582,7 +582,8 @@ pub struct DiskView {
 /// Progress of the one plan, including its last ending until it is started again.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlanView {
-    /// The plan's state: `ready`, `waiting`, `running`, `paused`, `resting` or `ended`.
+    /// The plan's state: `ready`, `waiting`, `running`, `paused`, `resting` or
+    /// `ended`. A paused list whose retry has stacked a photo reads `running`.
     pub state: &'static str,
     /// Who started the plan: `page`, `mcp` or `plan`.
     pub by: Option<&'static str>,
@@ -2565,8 +2566,17 @@ impl Plan {
         if let Some(current) = &current {
             items[current.item].done = false;
         }
+        // A paused list whose retry has stacked a photo reads as running; the
+        // kept state stays `paused`, and the pause goes by that.
+        let retrying =
+            state.state == "paused" && report.as_ref().is_some_and(|report| report.stacked > 0);
+        let (shown, message, next) = if retrying {
+            ("running", "Photos are coming in again.".into(), None)
+        } else {
+            (state.state, message, state.next)
+        };
         PlanView {
-            state: state.state,
+            state: shown,
             by: state.by,
             items,
             mosaics,
@@ -2575,7 +2585,7 @@ impl Plan {
                 alt_deg: self.steps.lowest_alt_deg(),
                 az_deg: self.steps.rest_az_deg(),
             },
-            next: state.next,
+            next,
             night: night.map(NightView::from),
             expected: expected
                 .runs

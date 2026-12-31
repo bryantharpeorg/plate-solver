@@ -1,8 +1,9 @@
-//! 108 US1 and US3: a move that went wrong is tried once more, and done means
-//! that it is over. The scripted parts'
-//! calls, their console times and the saved records are the oracles. A time may
-//! be off by 2 s, the plan's own poll.
+//! 108 US1, US2 and US3: a move that went wrong is tried once more, a list that
+//! is photographing says that it is, and done means that it is over. The
+//! scripted parts' calls, their console times and the saved records are the
+//! oracles. A time may be off by 2 s, the plan's own poll.
 
+use axum::http::StatusCode;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -19,13 +20,15 @@ use finder::{
             script::{Script, Scripted},
             Plan,
         },
-        run::By,
+        run::{script::Script as RunScript, By},
     },
     session::Clock,
     simulate::ConsoleClock,
 };
 use serde_json::{json, Value};
 use simulator::VirtualClock;
+
+use crate::support::{goto, live, mcp, Scratch as Folder};
 
 const T: f64 = 1_768_528_800.0;
 
@@ -471,4 +474,191 @@ async fn us1_s10_a_start_only_to_measure_gets_its_second_try_at_once() {
     rig.assert_starts(&[(0.0, &panels[0]), (30.0, &panels[0])]);
     rig.until(962.0).await;
     rig.assert_starts(&[(0.0, &panels[0]), (30.0, &panels[0]), (960.0, &panels[0])]);
+}
+
+const PAUSED: &str = "Two runs in a row saved no stack: Track is off, and the plan tries again every 15 minutes for up to 90 minutes.";
+const AGAIN: &str = "Photos are coming in again.";
+
+/// M42 and M45 paused after two runs that saved nothing, at T + 60, with
+/// `retry` as the first try of the pause, at T + 960.
+async fn paused_then(file: Option<&Path>, retry: Scripted) -> Rig {
+    let rig = Rig::load(file, 0.0);
+    rig.set(both());
+    rig.script.push(ends_empty(30.0, "subs_failing"));
+    rig.script.push(ends_empty(30.0, "subs_failing"));
+    rig.script.push(retry);
+    rig.plan.start(By::Page).await.unwrap();
+    rig
+}
+
+fn assert_paused(view: &Value) {
+    assert_eq!(view["state"], "paused", "{view}");
+    assert_eq!(view["message"], PAUSED, "{view}");
+}
+
+fn assert_coming_in(view: &Value) {
+    assert_eq!(view["state"], "running", "{view}");
+    assert_eq!(view["message"], AGAIN, "{view}");
+    assert!(view["next"].is_null(), "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn us2_s1_a_retry_with_nothing_stacked_reads_paused() {
+    let rig = paused_then(None, Scripted::Stacks { lead_s: 30.0 }).await;
+    // The retry starts at T + 960 and stacks its first photo 40 s on.
+    rig.until(995.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M45"), (960.0, "M42")]);
+    let view = rig.view();
+    assert!(!view["current"].is_null(), "{view}");
+    assert_paused(&view);
+}
+
+#[tokio::test(start_paused = true)]
+async fn us2_s2_the_first_photo_of_a_retry_reads_running_and_the_file_stays_paused() {
+    let file = Scratch::new();
+    let rig = paused_then(Some(&file.0), Scripted::Stacks { lead_s: 30.0 }).await;
+    rig.until(995.0).await;
+    assert_paused(&rig.view());
+    let before = file.read();
+    rig.until(1_002.0).await;
+    assert_coming_in(&rig.view());
+    let saved = file.read();
+    assert_eq!(saved["state"], "paused", "{saved}");
+    assert!(!saved["paused_at"].is_null(), "{saved}");
+    assert_eq!(saved["paused_at"], before["paused_at"]);
+    assert_eq!(saved["retry"], before["retry"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn us2_s3_a_retry_that_saves_nothing_leaves_the_pause_and_its_marks() {
+    let rig = paused_then(
+        None,
+        Scripted::Ends {
+            lead_s: 30.0,
+            stack_s: 60.0,
+            reason: "subs_failing",
+            subs: 6,
+            saved: false,
+        },
+    )
+    .await;
+    rig.until(1_002.0).await;
+    assert_coming_in(&rig.view());
+    rig.until(1_054.0).await;
+    assert_paused(&rig.view());
+    // The pause began at T + 60: its second mark is at T + 1,860.
+    rig.until(1_858.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M45"), (960.0, "M42")]);
+    rig.until(1_862.0).await;
+    rig.assert_starts(&[
+        (0.0, "M42"),
+        (30.0, "M45"),
+        (960.0, "M42"),
+        (1_860.0, "M45"),
+    ]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn us2_s4_a_retry_that_saves_its_stack_ends_the_pause() {
+    let file = Scratch::new();
+    let rig = paused_then(Some(&file.0), stacks_its_hour()).await;
+    rig.until(1_002.0).await;
+    assert_coming_in(&rig.view());
+    // The retry ends at T + 4,590.
+    rig.until(4_594.0).await;
+    let saved = file.read();
+    assert_eq!(saved["state"], "running", "{saved}");
+    assert!(saved["paused_at"].is_null(), "{saved}");
+    let view = rig.view();
+    assert_eq!(view["state"], "running", "{view}");
+    assert_ne!(view["message"], AGAIN, "{view}");
+}
+
+/// The console's own plan over the run's scripted parts, on its router.
+struct ConsoleRig {
+    mount: goto::Rig,
+    script: Arc<RunScript>,
+    _folder: Folder,
+}
+
+impl ConsoleRig {
+    /// A console that comes up with M42 and M45 paused, 100 s before
+    /// the first try of the pause.
+    async fn paused() -> Self {
+        let mut mount = goto::Rig::new(live::START, 40.0, 120.0, true).await;
+        let folder = Folder::new("imaging-plan-again-chat");
+        let root = folder.0.join("imaging");
+        fs::create_dir_all(&root).unwrap();
+        mount.sync().await;
+        let now = mount.now();
+        let item = |target: &str| {
+            json!({"target":target,"name":target,"duration_s":3600,"keep_subs":true,
+                "spans":[[now,now+30_000.0]],"stacked_s":0.0,"stacked_subs":0,
+                "runs":1,"failures":1,"last_start":null,"failed_at":null})
+        };
+        let saved = json!({
+            "format":"imaging-plan/1", "state":"paused", "by":"page",
+            "items":[item("M42"), item("M45")],
+            "night":{"end":now+30_000.0,"sunrise":now+34_000.0}, "turn":2,
+            "rest_at_end":true,"stop_marked":false,"stop_rest":null,
+            "alerts":[],"ended":null,"message":PAUSED,"next":null,
+            "paused_at":now-800.0,"fail_streak":2,"retry":0,"current":null,"wind":null
+        });
+        let file = folder.0.join("imaging-plan.json");
+        fs::write(&file, saved.to_string()).unwrap();
+        let script = RunScript::new();
+        mount.state = mount
+            .state
+            .with_imaging(root)
+            .with_imaging_run_steps(script.steps())
+            .with_imaging_plan_file(&file);
+        mount.app = mcp::app(mount.state.clone(), "127.0.0.1");
+        Self {
+            mount,
+            script,
+            _folder: folder,
+        }
+    }
+
+    async fn plan(&self) -> Value {
+        let (status, view) =
+            live::request(&self.mount.app, "GET", "/api/imaging/plan", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        view
+    }
+
+    /// Wait up to `seconds` for the plan's view to pass `check`.
+    async fn wait(&self, seconds: u32, check: impl Fn(&Value) -> bool) -> Value {
+        for _ in 0..seconds * 10 {
+            let view = self.plan().await;
+            if check(&view) {
+                return view;
+            }
+            self.mount.tick().await;
+        }
+        panic!("the plan did not get there: {}", self.plan().await);
+    }
+
+    /// `get_imaging_plan`, as the chat reads it.
+    async fn chat(&self) -> Value {
+        let request = mcp::call("get_imaging_plan", json!({}));
+        let rpc = mcp::body(mcp::send(&self.mount.app, request).await).await;
+        rpc["result"]["structuredContent"]["plan"].clone()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us2_s5_the_chat_answers_the_same_state_and_message() {
+    let rig = ConsoleRig::paused().await;
+    // The retry is at its stack, with no photo yet.
+    let view = rig
+        .wait(150, |view| view["current"]["stacking_since"].is_number())
+        .await;
+    assert_paused(&view);
+    assert_paused(&rig.chat().await);
+
+    rig.script.set_stack(1, &[], false);
+    let view = rig.wait(30, |view| view["state"] == "running").await;
+    assert_coming_in(&view);
+    assert_coming_in(&rig.chat().await);
 }
