@@ -300,3 +300,102 @@ async fn a_push_by_hand_is_counted_by_the_solves() {
     assert_eq!(azimuth(&rig).await, from, "the motors stayed still");
     close(count(&rig), 90.0);
 }
+
+/// Track `target`, high in the sky, from a count of `from_count`.
+async fn tracking_high(target: &str, from_count: f64) -> Rig {
+    let rig = ready(0.0).await;
+    rig.target(target);
+    assert_eq!(rig.call("/api/goto", false).await.0, 200);
+    let progress = rig.finish(None, false).await;
+    assert_eq!(progress.last().unwrap()["state"], "done", "{progress:?}");
+    wait(&rig, 2.0).await;
+    set_count(&rig, from_count).await;
+    rig.state
+        .session()
+        .start_tracking(
+            std::sync::Arc::new(api::ConsoleClock(rig.sim.clock().clone())),
+            rig.state.link().unwrap(),
+            rig.state.goto().unwrap(),
+            false,
+        )
+        .await
+        .unwrap();
+    // High up, Track may first send the telescope to the target once more.
+    for _ in 0..1200 {
+        rig.tick().await;
+        if rig.view().await["track"]["state"] == "tracking" {
+            return rig;
+        }
+    }
+    panic!("Track did not begin: {}", rig.view().await["track"]);
+}
+
+/// The short way from one azimuth to another, degrees.
+fn short_way(from: f64, to: f64) -> f64 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+// US1-S6 high in the sky, where the base's lean moves the azimuth most: a Track
+// that climbs from 77 to 86 degrees is counted as the telescope truly turned.
+#[tokio::test(start_paused = true)]
+async fn a_track_that_climbs_high_is_counted_as_turned() {
+    for silent in [false, true] {
+        let rig = tracking_high("05h50m +41d00m", 0.0).await;
+        // The finder's solves have counted the turn so far; what the true
+        // azimuth turns from here is what the count must grow by.
+        let (from_count, from) = (count(&rig), rig.mount.true_direction());
+        if silent {
+            // The motors alone, against their own counts' climb.
+            rig.controls.stop_frames();
+        } else {
+            // A solve every ten seconds follows the sky well enough.
+            rig.controls
+                .set_frame_interval(std::time::Duration::from_secs(10));
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2880)).await;
+        let to = rig.mount.true_direction();
+        assert!(
+            to.alt - from.alt > 5.0,
+            "climbed {} to {}",
+            from.alt,
+            to.alt
+        );
+        let before = count(&rig);
+        rig.state.session().stop_tracking().await;
+        // The read at the end adds no turn that the reads on the way did not.
+        close(count(&rig), before);
+        // Silent, the lean itself is between the motors' azimuth and the true
+        // one; solved, the solves have taken it out.
+        if !silent {
+            close(count(&rig) - from_count, short_way(from.az, to.az));
+        }
+    }
+}
+
+// US1-S6 and FR-003: an overhead pass is planned with the count as it is, so it
+// is never taken past one full turn.
+#[tokio::test(start_paused = true)]
+async fn an_overhead_pass_stays_within_one_turn() {
+    let rig = tracking_high("04h58m +40d00m", -187.0).await;
+    let mut az = rig.mount.true_direction().az;
+    let mut turned = count(&rig);
+    let mut most = 0.0_f64;
+    for _ in 0..9000 {
+        rig.tick().await;
+        let now = rig.mount.true_direction().az;
+        turned += short_way(az, now);
+        az = now;
+        most = if turned.abs() > most.abs() {
+            turned
+        } else {
+            most
+        };
+    }
+    assert!(most.abs() <= 360.0, "turned to {most}");
+    assert!(
+        (turned - count(&rig)).abs() < 2.0,
+        "{turned} {}",
+        count(&rig)
+    );
+    assert!(turned > -100.0, "the pass did not turn back: {turned}");
+}

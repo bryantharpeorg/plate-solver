@@ -1971,15 +1971,17 @@ impl Shared {
                     return "the mount was power-cycled".into();
                 }
                 // With the finder silent only the motors say how far Track
-                // turns. The azimuth just read serves; the altitude, which
-                // hardly moves the azimuth, is the one read at the slews.
+                // turns. The azimuth just read serves, with the altitude read
+                // now: high in the sky a lean moves the azimuth by degrees as
+                // the altitude changes, and an old one would show that as a
+                // turn at the next read of both axes.
                 if self.console.is_some() {
-                    let altitude = self.counted.lock().unwrap().map(|p| p[1]);
-                    if let Some(altitude) = altitude {
-                        self.motors_at(&self.model(), [state.position, altitude], counts);
-                    } else {
-                        // A read that fails leaves this to the next turn.
-                        let _ = self.count(&mut movement, counts, Some(resets)).await;
+                    // A read that fails leaves this count to the next turn.
+                    if let Ok(altitude) = self.call(movement.axis_state(Axis::Altitude)).await {
+                        if altitude.mount_resets == resets {
+                            let positions = [state.position, altitude.position];
+                            self.motors_at(&self.model(), positions, counts);
+                        }
                     }
                 }
                 let mut now = self.clock.now();
