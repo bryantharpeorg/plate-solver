@@ -5,7 +5,7 @@
   "specs/106-moves-are-not-refused-wrongly/plan.md",
   "specs/106-moves-are-not-refused-wrongly/tasks.md"
  ],
- "commit": "e78cbed0c7f2bb210f525295ea4d6e514e05c7a7",
+ "commit": "c7b04f11ed68ab4ff70d86f956d9d7e4503a54c5",
  "shape": "4 pieces in 3 rounds, at most 2 side by side; longest chain: true-turn-count → unwinding-allowed → cables-are-free",
  "rounds": [
   [
@@ -500,6 +500,6 @@
   "US2-S4 lets a direct move end at 370, while FR-004 asked every path to end within one turn. The spec's own rule, that turning back is always allowed, settled it: a direct move or a small step may end beyond one turn if it only turns back.",
   "What Track itself moves keeps today's words, because the count can't be set to 0 while Track is on.",
   "No code was built or run for this graph. The lean of US4 has never been reproduced on the simulator, so its piece has to show the fault first.",
-  "Specs 108 and 109: 108 shares only crates/finder/README.md with this one, in another section. 109 shares no file by its plan as it is on main."
+  "Spec 108 also changes crates/finder/README.md and, by its graph in pull request 757, crates/finder/web/src/actions.ts, which `cables-are-free` changes too. Spec 109 shares no file by its plan as it is on main."
  ]
 }
