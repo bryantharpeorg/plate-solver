@@ -1068,16 +1068,17 @@ impl Imaging {
     /// Abort the exposure or the imaging frame in flight (FR-013): the node's
     /// exposure is stopped through `AbortExposure`, and the frame task ends
     /// the frame `aborted` when the node's `Aborted` arrives; a frame still
-    /// being received is ended here, its task stopped and its stream dropped.
-    /// With nothing in progress nothing changes.
+    /// being received is ended here, its task stopped and its stream dropped,
+    /// and it is ended here too when the console holds no task for it (107
+    /// FR-002). With nothing in progress nothing changes.
     /// A call the node fails, or does not answer within `ABORT_WAIT`, ends the
     /// frame here too, and the call is dropped (043).
     pub async fn abort(&self) -> ImagingView {
         enum Stop {
             /// The exposure is still running on the node.
             Exposing(Box<ImagingClient>, JoinHandle<()>),
-            /// The samples are still arriving.
-            Receiving(JoinHandle<()>),
+            /// The samples are still arriving, with or without their task.
+            Receiving(Option<JoinHandle<()>>),
         }
         let stop = {
             let mut held = self.state.lock().expect("imaging state");
@@ -1087,10 +1088,9 @@ impl Imaging {
                     .frame_task
                     .take()
                     .map(|(task, client)| Stop::Exposing(Box::new(client), task)),
-                Some("receiving") => held
-                    .frame_task
-                    .take()
-                    .map(|(task, _)| Stop::Receiving(task)),
+                Some("receiving") => Some(Stop::Receiving(
+                    held.frame_task.take().map(|(task, _)| task),
+                )),
                 _ => None,
             }
         };
@@ -1101,7 +1101,9 @@ impl Imaging {
             Stop::Receiving(task) => {
                 // The task is ended, dropping its stream, and the frame ends
                 // here (FR-013).
-                task.abort();
+                if let Some(task) = task {
+                    task.abort();
+                }
                 self.end_aborted();
             }
             Stop::Exposing(mut client, task) => {
