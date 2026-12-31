@@ -26,11 +26,15 @@ The count of turns follows the mount's own positions during every move. A path t
 ### `crates/finder/src/goto.rs` (US1, US2, US3, US4)
 
 - `Wind::observe` stays as it is. US1 calls it with the azimuth that the model gives for the counts, wherever `motion()` has read both axes, after the axes' last read of a move, and in `rest`.
-- `Planner::safe_samples` (US2): with `start = self.wind.travel.abs()`, a sample beyond 360 is allowed if its size is no larger than the smallest seen so far on the path. The last sample has to be
-  within 360. The filter of candidates in the target planner keeps its test, since it looks at the end.
-- US3: when no path is found, the planner is asked once more with the count at 0. If that finds one, the refusal is "that would turn the telescope more than once round its cable". `GoTo::cable_free()` sets the
+- `Planner::safe_samples` (US2): with `start = self.wind.travel.abs()`, a sample beyond 360 is allowed if its size is no larger than the smallest seen so far on the path. The filter of candidates
+  in the target planner keeps its test, since it looks at the end, so a GoTo always ends within one turn. A direct move or a small step has no such filter and may end beyond it when it only turns back.
+- US3: when no path is found, `prepare_with` asks the planner once more with the count at 0. `Planner` itself keeps its words, because Track uses it too. If that finds one, the refusal is "that would turn the telescope more than once round its cable". `GoTo::cable_free()` sets the
   count to 0 under the start gate.
 - `unfollowed` (US4): with no known lean the altitude axis is allowed `2 × MOST_BASE_TILT_DEG × 2 sin(turn / 2)`, `turn` being the azimuth's own turn up to 180 degrees, where that is more than today's allowance.
+
+### `crates/finder/src/mcp/guard.rs` (US1)
+
+Direct moves are counted at every tick already, through `recheck_axis_move`. What is missing is the last read: the task that ends one asks the GoTo to count the axes once more when they rest.
 
 ### `crates/finder/src/tracking.rs` and `crates/finder/src/session.rs` (US1)
 
@@ -42,7 +46,7 @@ The count of turns follows the mount's own positions during every move. A path t
 
 ### `crates/finder/web/src` (US3)
 
-`words.ts` gets one line for the new refusal, `look/Frame.tsx` shows the button with that refusal alone, and `actions.ts` sends the route.
+`words.ts` gets one line for the new refusal, `look/Frame.tsx` shows the button with that refusal alone, and `actions.ts` sends the route. `eyepiece.ts` lets the new refusal of a small step through as it is.
 
 ## What was read and what was run
 
@@ -57,6 +61,9 @@ The count of turns follows the mount's own positions during every move. A path t
 3. A push by hand moves the tube and not the counts. If the motor reads went on while nothing moves, they would pull the count back. Read them only during moves.
 4. `prepare_with` runs under a time limit of 1 s for direct moves. The second plan of US3 has to fit into it.
 5. `crates/finder/tests/motion/goto/follow.rs`, `altitude_snag_names_the_altitude_counts_turn`, must still find its snag after US4.
+
+6. GoTo holds the session, and the session the tracker. A tracker that holds the GoTo would keep all three alive, so it gets a weak reference or a closure over one.
+7. Track's count handed back late, at the next start, would undo a "My cables are free" pressed in between.
 
 ## Risks
 
@@ -129,6 +136,7 @@ stories:
     - crates/finder/src/goto.rs
     - crates/finder/src/tracking.rs
     - crates/finder/src/session.rs
+    - crates/finder/src/mcp/guard.rs
     - crates/finder/README.md
     - crates/finder/tests/motion/goto/turns.rs
     - crates/finder/tests/motion/goto/mod.rs
@@ -251,6 +259,11 @@ stories:
       disposition: add
       assertion: 'the README says all three'
       decision: spec.md:US3-S7
+    - path: crates/finder/tests/mcp/axis_moves.rs
+      status: existing
+      disposition: replace
+      assertion: 'braking past one turn is refused with the words of FR-006'
+      decision: spec.md:US3-S1
     preserved_behavior:
     - 'the words of every other refusal, on the page and in the chat'
     checks:
@@ -272,7 +285,9 @@ stories:
     - crates/finder/web/src/actions.ts
     - crates/finder/web/src/api.ts
     - crates/finder/web/src/look/Frame.tsx
+    - crates/finder/web/src/eyepiece.ts
     - crates/finder/web/src/test/cable.test.tsx
+    - crates/finder/tests/mcp/axis_moves.rs
     no_write_reason: ''
     shared_writes:
     - path: crates/finder/src/goto.rs
