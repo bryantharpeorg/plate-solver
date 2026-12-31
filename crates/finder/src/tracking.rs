@@ -17,6 +17,7 @@ use scope_link::proto::{Axis, AxisInfo};
 use std::{
     collections::VecDeque,
     future::Future,
+    sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -258,6 +259,8 @@ struct Shared {
     wind: Mutex<Wind>,
     /// Where the count of turns goes when tracking has ended.
     hand_back: Option<Box<dyn Fn(Wind) + Send + Sync>>,
+    /// From a slew's first command until its axes have been read at rest.
+    slewing: AtomicBool,
     control: Mutex<Control>,
     cancel: watch::Sender<u64>,
     wake: Notify,
@@ -302,6 +305,7 @@ impl Tracker {
                 dead_zone: Mutex::new(DEAD_ZONE),
                 wind: Mutex::new(wind),
                 hand_back: None,
+                slewing: AtomicBool::new(false),
                 control: Mutex::new(Control::default()),
                 cancel: watch::channel(0).0,
                 wake: Notify::new(),
@@ -1263,6 +1267,7 @@ impl Shared {
                 self.wind.lock().unwrap().observe(p.az_deg);
             }
             if !az.moving && !alt.moving {
+                self.slewing.store(false, Ordering::Relaxed);
                 return Ok(positions);
             }
             sleep(TICK).await;
@@ -1324,6 +1329,7 @@ impl Shared {
                     .motion
                     .moving(i, f64::from(waypoint[i]) - f64::from(current[i]));
                 model.motion.crossing(i, true);
+                self.slewing.store(true, Ordering::Relaxed);
                 self.call(client.goto_axis(axis, waypoint[i])).await?;
             }
             current = self.at_rest(client, counts, resets).await?;
@@ -1718,6 +1724,7 @@ impl Shared {
                     model
                         .motion
                         .moving(i, f64::from(waypoint[i]) - f64::from(current[i]));
+                    self.slewing.store(true, Ordering::Relaxed);
                     self.call(client.goto_axis(axis, waypoint[i])).await?;
                 }
                 current = self.at_rest(client, counts, resets).await?;
@@ -1838,7 +1845,7 @@ impl Shared {
         }
     }
 
-    /// The end of tracking: count the axes until they rest, if `read`, and give
+    /// The end of tracking: count the axes, after a slew until they rest, if `read`, and give
     /// the count back.
     async fn hand_back(&self, axes: [AxisInfo; 2], resets: Option<u64>, read: bool) {
         let Some(take) = &self.hand_back else {
@@ -1851,7 +1858,9 @@ impl Shared {
                 let Ok(still) = self.count(&mut client, counts, resets).await else {
                     break;
                 };
-                if still {
+                // A slew brakes over a degree or two; the brake from a rate
+                // of tracking covers nothing, so it is not waited out.
+                if still || !self.slewing.load(Ordering::Relaxed) {
                     break;
                 }
                 sleep(TICK).await;
