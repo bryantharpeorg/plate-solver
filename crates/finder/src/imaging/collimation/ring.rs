@@ -170,7 +170,10 @@ struct Circle {
 }
 
 /// R1: the middle and half width of the square that stands furthest above the
-/// background, if that is far enough.
+/// background, if that is far enough. A square's background is what lies
+/// around it, out to twice its width, and by as much on one side of it as on
+/// the other: a sky that rises across the photo then takes itself away, and
+/// does not decide the size of square or its place.
 fn find(plane: &Plane) -> Option<Circle> {
     let (w, h) = (plane.width, plane.height);
     let stride = w + 1;
@@ -182,28 +185,44 @@ fn find(plane: &Plane) -> Option<Circle> {
             sums[(row + 1) * stride + col + 1] = sums[row * stride + col + 1] + sum;
         }
     }
+    let total = |x0: usize, y0: usize, x1: usize, y1: usize| {
+        sums[y1 * stride + x1] - sums[y0 * stride + x1] - sums[y1 * stride + x0]
+            + sums[y0 * stride + x0]
+    };
     let mut best: Option<(f64, Circle)> = None;
     // A square over half the photo leaves too little to tell the background by.
     for side in SQUARES.into_iter().filter(|&side| 2 * side <= w.min(h)) {
         let step = (side / 8).max(1);
-        let mut boxes = Vec::new();
+        let mut squares = Vec::new();
         for row in (0..=h - side).step_by(step) {
             for col in (0..=w - side).step_by(step) {
-                let sum = sums[(row + side) * stride + col + side]
-                    - sums[row * stride + col + side]
-                    - sums[(row + side) * stride + col]
-                    + sums[row * stride + col];
-                boxes.push((sum, col, row));
+                let beside = (side / 2).min(col).min(w - side - col);
+                let above = (side / 2).min(row).min(h - side - row);
+                // In a corner of the photo nothing lies around the square.
+                if beside == 0 && above == 0 {
+                    continue;
+                }
+                let inner = total(col, row, col + side, row + side);
+                let outer = total(
+                    col - beside,
+                    row - above,
+                    col + side + beside,
+                    row + side + above,
+                );
+                let cells = (side * side) as f64;
+                let around = ((side + 2 * beside) * (side + 2 * above)) as f64 - cells;
+                let sum = inner - (outer - inner) * cells / around;
+                squares.push((sum, col, row));
             }
         }
-        let mut values: Vec<f64> = boxes.iter().map(|b| b.0).collect();
+        let mut values: Vec<f64> = squares.iter().map(|s| s.0).collect();
         let background = median(&mut values);
         for value in &mut values {
             *value = (*value - background).abs();
         }
         // At least one unit a cell, which adds up as noise does.
         let scatter = (1.4826 * median(&mut values)).max(side as f64);
-        for (sum, col, row) in boxes {
+        for (sum, col, row) in squares {
             let above = (sum - background) / scatter;
             if best.is_none_or(|(most, _)| above > most) {
                 let half = side as f64 / 2.0;
@@ -481,6 +500,13 @@ mod tests {
         /// The obstruction's radius as a share of the opening's.
         hole: f64,
         level: f64,
+        /// The frame's width and height on the sensor.
+        size_mm: (f64, f64),
+        sky: f64,
+        /// The sky's rise from the left edge to the right.
+        slope: f64,
+        /// The share by which sky and ring have fallen at the corners.
+        falloff: f64,
     }
 
     impl Default for Drawn {
@@ -495,6 +521,10 @@ mod tests {
                 cut: 0.0,
                 hole: 0.25,
                 level: RING_ADU,
+                size_mm: SIZE_MM,
+                sky: SKY_ADU,
+                slope: 0.0,
+                falloff: 0.0,
             }
         }
     }
@@ -504,8 +534,8 @@ mod tests {
     fn draw(d: Drawn) -> (Plane, f64) {
         let mm = d.sample_um / 1000.0;
         let (w, h) = (
-            (SIZE_MM.0 / mm) as usize & !1,
-            (SIZE_MM.1 / mm) as usize & !1,
+            (d.size_mm.0 / mm) as usize & !1,
+            (d.size_mm.1 / mm) as usize & !1,
         );
         let mut light = vec![0.0; w * h];
         let points = 800;
@@ -550,7 +580,7 @@ mod tests {
             }
         }
         let light = blurred(&light, w, h, 0.012 / mm);
-        (photo(&light, w, h), 2.0 * mm)
+        (photo(&light, w, h, d), 2.0 * mm)
     }
 
     fn blurred(light: &[f64], w: usize, h: usize, sigma: f64) -> Vec<f64> {
@@ -578,7 +608,7 @@ mod tests {
     }
 
     /// Sky and noise added, clipped at full scale.
-    fn photo(light: &[f64], w: usize, h: usize) -> Plane {
+    fn photo(light: &[f64], w: usize, h: usize, d: Drawn) -> Plane {
         let mut seed = 0x2545_f491_4f6c_dd1d_u64;
         let mut uniform = move || {
             seed ^= seed << 13;
@@ -588,9 +618,17 @@ mod tests {
         };
         let samples: Vec<u8> = light
             .iter()
-            .flat_map(|&own| {
+            .enumerate()
+            .flat_map(|(index, &own)| {
+                // -0.5 to 0.5 from edge to edge.
+                let x = ((index % w) as f64 + 0.5) / w as f64 - 0.5;
+                let y = ((index / w) as f64 + 0.5) / h as f64 - 0.5;
+                // 1 at a corner.
+                let out =
+                    (x * w as f64).hypot(y * h as f64) / (w as f64 / 2.0).hypot(h as f64 / 2.0);
+                let kept = 1.0 - d.falloff * out * out;
                 let gauss = (-2.0 * (1.0 - uniform()).ln()).sqrt() * (TAU * uniform()).cos();
-                let value = (own + SKY_ADU + NOISE_ADU * gauss).round();
+                let value = ((own + d.sky + d.slope * x) * kept + NOISE_ADU * gauss).round();
                 (value.clamp(0.0, 65535.0) as u16).to_le_bytes()
             })
             .collect();
@@ -707,6 +745,63 @@ mod tests {
         assert_eq!((lean.a, lean.b), ([1.0, 0.0], [0.5, 1.0]));
         let axis = lean.axis(&two);
         assert_eq!((axis.a, axis.b), ([1.5, 0.0], [0.75, 1.5]));
+    }
+
+    /// Before dark the background is never even: a sky that rises across the
+    /// photo, or falls towards its corners, leaves a ring a ring.
+    #[test]
+    fn a_ring_is_read_on_an_uneven_background() {
+        let axis = [1.5, -1.0];
+        for across in [0.7, -1.1, 1.0, 1.2, -1.2, 1.5] {
+            // T1's even ring, and T2's shade and shadow.
+            for (shade, shadow_x) in [(0.0, 0.0), (0.14, 0.03)] {
+                let even = Drawn {
+                    axis,
+                    across,
+                    shade,
+                    shadow_x,
+                    ..Drawn::default()
+                };
+                let want = ring(even).expect("a ring on an even sky");
+                // The rise is what it would be across the whole sensor, 23.6 mm.
+                for (rise, falloff) in [(20.0, 0.0), (400.0, 0.0), (2000.0, 0.0), (0.0, 0.1)] {
+                    let slope = rise * SIZE_MM.0 / 23.6;
+                    let got = ring(Drawn {
+                        slope,
+                        falloff,
+                        sky: 1200.0,
+                        ..even
+                    });
+                    let case = format!("{across} {shade} {rise} {falloff}: {got:?} {want:?}");
+                    let got = got.unwrap_or_else(|_| panic!("{case}"));
+                    assert!(apart(got.p, want.p) <= 0.05, "p: {case}");
+                    assert!((got.w - want.w).abs() <= 0.06, "w: {case}");
+                    // R2 takes one median for the sky, so a rise across it moves the
+                    // light's middle a little: up to T1's own bound at the steepest.
+                    assert!(apart(got.a, want.a) <= 0.4, "a: {case}");
+                    assert!(apart(got.b, want.b) <= 0.15, "b: {case}");
+                }
+            }
+        }
+    }
+
+    /// The same over the whole of a real sensor, and no star on such a sky.
+    #[test]
+    fn an_uneven_sky_over_the_whole_sensor_is_no_ring_and_hides_none() {
+        for (slope, falloff) in [(20.0, 0.0), (2000.0, 0.0), (0.0, 0.2)] {
+            let sky = Drawn {
+                size_mm: (23.6, 15.7),
+                axis: [1.5, -1.0],
+                sky: 1200.0,
+                slope,
+                falloff,
+                ..Drawn::default()
+            };
+            let got = ring(sky).unwrap_or_else(|reason| panic!("{slope} {falloff}: {reason:?}"));
+            assert!(apart(got.b, sky.axis) <= 0.3, "{slope} {falloff}: {got:?}");
+            let blank = Drawn { level: 0.0, ..sky };
+            assert_eq!(ring(blank), Err(NoRing::NoStar), "{slope} {falloff}");
+        }
     }
 
     /// T2: one photo for each reason of R4.
