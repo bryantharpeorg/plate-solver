@@ -7,7 +7,7 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 
@@ -255,16 +255,35 @@ pub(super) struct FrameTask {
 }
 
 impl FrameTask {
-    /// The latest frame moves on; anyone waiting on it wakes.
+    /// The state, locked, while the latest frame is still this task's to
+    /// write: it has this task's id and is `exposing` or `receiving` (107
+    /// FR-001). A frame that has ended, or another one, is left as it is.
+    fn under_way(&self) -> Option<MutexGuard<'_, Held>> {
+        let held = self.held.lock().expect("imaging state");
+        let own = held.frame.as_ref().is_some_and(|frame| {
+            frame.id == self.frame.id && matches!(frame.state, "exposing" | "receiving")
+        });
+        own.then_some(held)
+    }
+
+    /// The latest frame moves on; anyone waiting on it wakes. Once the frame
+    /// has ended, or another has taken its place, this changes nothing.
     fn publish(&self) {
-        self.held.lock().expect("imaging state").frame = Some(self.frame.clone());
+        let Some(mut held) = self.under_way() else {
+            return;
+        };
+        held.frame = Some(self.frame.clone());
+        drop(held);
         self.changes.send_modify(|count| *count += 1);
     }
 
     /// The frame has ended; it is kept beside the latest as the last one, and
-    /// its task is no longer in flight (US5).
+    /// its task is no longer in flight (US5). Once the frame has ended
+    /// elsewhere, or another has taken its place, this changes nothing.
     fn finish(&self) {
-        let mut held = self.held.lock().expect("imaging state");
+        let Some(mut held) = self.under_way() else {
+            return;
+        };
         held.frame = Some(self.frame.clone());
         held.ended = Some(self.frame.clone());
         held.frame_task = None;
@@ -643,4 +662,216 @@ fn write(root: &Path, relative: &str, bytes: &[u8], make_parent: bool) -> Result
         return Err(format!("{relative} already exists"));
     }
     std::fs::rename(&part, &file).map_err(|error| error.to_string())
+}
+
+/// 107 US1: a stopped photo stays stopped. The fault needs the task's write to
+/// fall after the abort's, so these tests make the writes themselves, through
+/// the task's own functions, in that order. No frame task is run.
+#[cfg(test)]
+mod tests {
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+        Router,
+    };
+    use scope_link::memory;
+    use serde_json::{json, Value};
+    use simulator::{SimNode, Simulator, Site, VirtualClock};
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::{link::Transport, samples::Samples, session::Session, AppState};
+
+    /// The sim rig's start, 2026-01-16T02:00:00Z.
+    const START: f64 = 1_768_528_800.0;
+
+    struct ConsoleClock(VirtualClock);
+    impl Clock for ConsoleClock {
+        fn now(&self) -> f64 {
+            self.0.now()
+        }
+    }
+
+    struct Rig {
+        app: Router,
+        imaging: Arc<Imaging>,
+        root: PathBuf,
+    }
+
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// The console with the simulated imaging camera, once it is `ready`.
+    async fn rig(name: &str) -> Rig {
+        let db = Arc::new(
+            pattern_database::load_from_path(
+                &Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../reference-solutions/cedar-solve/tetra3/data/default_database.npz"),
+            )
+            .unwrap(),
+        );
+        let sim = Simulator::new(db.clone(), Site::default(), VirtualClock::new(START));
+        let node = Arc::new(SimNode::new(sim.clone(), "test-token", Default::default()).unwrap());
+        let session = Session::default();
+        session
+            .edit(
+                serde_json::from_value(json!({
+                    "node": {"address": "scope.local:1", "token": "test-token"},
+                    "site": {"lat_deg": 40, "lon_deg": -75}
+                }))
+                .unwrap(),
+                START,
+            )
+            .unwrap();
+        let transport = Transport::connector(move || {
+            let node = node.clone();
+            async move {
+                let (client, server) = tokio::io::duplex(64 * 1024);
+                let service = node.service();
+                tokio::spawn(async move {
+                    memory::serve_routes_on(server, service.routes())
+                        .await
+                        .unwrap();
+                });
+                Ok::<_, std::io::Error>(client)
+            }
+        });
+        let root = std::env::temp_dir().join(format!(
+            "finder-stopped-photo-{name}-{}",
+            std::process::id()
+        ));
+        let state = AppState::shared(db, Samples::default())
+            .with_session(session)
+            .with_clock(Arc::new(ConsoleClock(sim.clock().clone())))
+            .with_link(transport)
+            .with_live()
+            .with_imaging(&root);
+        let imaging = state.imaging().unwrap();
+        let app = crate::router(state);
+        for _ in 0..600 {
+            if imaging.state.lock().unwrap().state == "ready" {
+                return Rig { app, imaging, root };
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the imaging camera never became ready");
+    }
+
+    async fn post(app: &Router, path: &str) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/json")
+            .body(Body::from("null"))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    /// A photo whose header has arrived: the state holds it as `receiving`.
+    fn receiving(imaging: &Imaging) -> FrameTask {
+        let mut task = take(imaging, "light", true, |_| Ok(None)).unwrap();
+        task.frame.state = "receiving";
+        task.publish();
+        task
+    }
+
+    /// Give the state a task to stop, as `Imaging::take` does.
+    fn hold_task(imaging: &Imaging, task: &FrameTask) {
+        let handle = tokio::spawn(std::future::pending());
+        imaging.state.lock().unwrap().frame_task = Some((handle, task.client.clone()));
+    }
+
+    /// A `receiving` photo ended `aborted`, its task still in hand.
+    async fn stopped(imaging: &Imaging) -> FrameTask {
+        let task = receiving(imaging);
+        hold_task(imaging, &task);
+        imaging.abort().await;
+        task
+    }
+
+    fn latest(imaging: &Imaging) -> Option<FrameView> {
+        imaging.state.lock().unwrap().frame.clone()
+    }
+
+    fn last_ended(imaging: &Imaging) -> Option<FrameView> {
+        imaging.state.lock().unwrap().ended.clone()
+    }
+
+    /// US1-S1.
+    #[tokio::test(start_paused = true)]
+    async fn a_late_publish_leaves_an_aborted_photo_aborted() {
+        let rig = rig("publish").await;
+        let task = stopped(&rig.imaging).await;
+        let aborted = latest(&rig.imaging).unwrap();
+        assert_eq!(aborted.state, "aborted");
+        let changes = *rig.imaging.changes.borrow();
+
+        task.publish();
+
+        assert_eq!(latest(&rig.imaging), Some(aborted));
+        assert_eq!(*rig.imaging.changes.borrow(), changes);
+    }
+
+    /// US1-S2.
+    #[tokio::test(start_paused = true)]
+    async fn a_late_end_leaves_the_photo_and_the_last_ended_one_aborted() {
+        let rig = rig("end").await;
+        for late in ["failed", "saved"] {
+            let mut task = stopped(&rig.imaging).await;
+            let aborted = latest(&rig.imaging).unwrap();
+            assert_eq!(aborted.state, "aborted");
+            let changes = *rig.imaging.changes.borrow();
+
+            task.frame.state = late;
+            task.finish();
+
+            assert_eq!(latest(&rig.imaging), Some(aborted.clone()), "{late}");
+            assert_eq!(last_ended(&rig.imaging), Some(aborted), "{late}");
+            assert_eq!(*rig.imaging.changes.borrow(), changes, "{late}");
+        }
+    }
+
+    /// US1-S3.
+    #[tokio::test(start_paused = true)]
+    async fn an_old_task_changes_neither_a_new_photo_nor_its_task() {
+        let rig = rig("old-task").await;
+        let mut old = stopped(&rig.imaging).await;
+        let new = take(&rig.imaging, "light", true, |_| Ok(None)).unwrap();
+        hold_task(&rig.imaging, &new);
+        let exposing = latest(&rig.imaging).unwrap();
+        assert_eq!((exposing.id, exposing.state), (2, "exposing"));
+        let ended = last_ended(&rig.imaging);
+
+        old.publish();
+        old.frame.state = "failed";
+        old.finish();
+
+        assert_eq!(latest(&rig.imaging), Some(exposing));
+        assert_eq!(last_ended(&rig.imaging), ended);
+        assert!(rig.imaging.state.lock().unwrap().frame_task.is_some());
+    }
+
+    /// US1-S4.
+    #[tokio::test(start_paused = true)]
+    async fn abort_ends_a_receiving_photo_that_has_no_task() {
+        let rig = rig("no-task").await;
+        let _task = receiving(&rig.imaging);
+        assert!(rig.imaging.state.lock().unwrap().frame_task.is_none());
+
+        let (status, view) = post(&rig.app, "/api/imaging/abort").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(view["frame"]["id"], json!(1));
+        assert_eq!(view["frame"]["state"], json!("aborted"));
+        assert_eq!(last_ended(&rig.imaging).unwrap().state, "aborted");
+
+        let (status, view) = post(&rig.app, "/api/imaging/frame").await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["frame"]["id"], json!(2));
+    }
 }
