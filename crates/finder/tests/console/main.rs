@@ -27,6 +27,7 @@ mod focus_tile_once;
 mod frame_angle;
 mod freshness;
 mod imaging;
+mod imaging_abort_later_photo;
 mod imaging_abort_receiving;
 mod imaging_abort_silent;
 mod imaging_align;
