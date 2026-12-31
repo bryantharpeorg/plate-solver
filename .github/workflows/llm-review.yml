@@ -1,0 +1,84 @@
+# An LLM reviews each pull request and leaves one comment. Advice only: don't make it a required check.
+#
+# It needs the secret OLLAMA_API_KEY and is skipped without it. A pull request from a fork gets no secrets
+# from GitHub and no review, so nobody outside can spend on that key. Keep the trigger `pull_request`:
+# `pull_request_target` would hand the key to outsiders.
+#
+# Two jobs, so that the one that reads the change with a model can't write anywhere, and the one that
+# writes the comment has no key and runs no model.
+name: llm review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+    paths-ignore: ["specs/**", "docs/**"]
+
+permissions: {}
+
+concurrency: # a new push stops the review of the old one
+  group: llm-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    name: llm review
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      comment: ${{ steps.review.outputs.comment }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/llm-review
+      - id: key
+        env:
+          KEY: ${{ secrets.OLLAMA_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "there=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No review: the secret OLLAMA_API_KEY is not set"; fi
+      - if: steps.key.outputs.there == 'true'
+        run: npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - id: review
+        if: steps.key.outputs.there == 'true'
+        env:
+          ANTHROPIC_BASE_URL: https://ollama.com
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OLLAMA_API_KEY }}
+          ANTHROPIC_API_KEY: ""
+          BASE: origin/${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: |
+          python3 .github/llm-review/review.py --base "$BASE" --out "$RUNNER_TEMP/comment.md"
+          mark="end-$(openssl rand -hex 16)"
+          { echo "comment<<$mark"; cat "$RUNNER_TEMP/comment.md"; echo "$mark"; } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    name: llm review comment
+    needs: read
+    if: needs.read.outputs.comment != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # One comment for each pull request, rewritten after each push.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ needs.read.outputs.comment }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mark="<!-- llm-review -->"
+          old=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id" | head -n 1)
+          printf '%s\n%s\n' "$mark" "$COMMENT" > body.md
+          if [ -n "$old" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$old" -F body=@body.md --jq .html_url
+          else gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@body.md --jq .html_url; fi
