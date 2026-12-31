@@ -136,6 +136,10 @@ const TRIES = 3;
  * and a photo that is begun before then has lines in it for stars.
  */
 const SWING_S = 4;
+/** Its aim can stay off for much longer than that. After so long the photo is taken all the same. */
+const STEADY_S = 45;
+/** So near, in arcseconds, it holds still enough for a photo. */
+const STILL_ARCSEC = 10;
 
 /** The telescope has come to rest on what was chosen, and follows it. */
 export const there = (n: Night) => {
@@ -198,8 +202,12 @@ async function go({ orders, moved = false, wait = 0 }: Look, over: () => boolean
   };
   const swing = async () => {
     const { now, imaging: v } = getNight();
-    say({ step: "stand", due: now + SWING_S + (v?.settings?.exposure_ms ?? 0) / 1000 + ARRIVES_S });
-    await until((n) => n.now >= now + SWING_S, over, 2 * SWING_S);
+    const photo_s = (v?.settings?.exposure_ms ?? 0) / 1000 + ARRIVES_S;
+    say({ step: "stand", due: now + SWING_S + photo_s });
+    // Without a number for the aim there is nothing to wait for but the swing.
+    const still = (n: Night) => !((n.session?.track?.readout?.distance_arcsec ?? 0) >= STILL_ARCSEC);
+    await until((n) => n.now >= now + STEADY_S || (n.now >= now + SWING_S && still(n)), over, 2 * STEADY_S);
+    say({ due: getNight().now + photo_s });
   };
   if (wait > 0) await nap(wait * 1000);
   if (moved) {
