@@ -367,7 +367,7 @@ pub struct ItemView {
     /// restart interrupted, and one that never reported its end.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cut_runs: Vec<String>,
-    /// Whether the target has had its share.
+    /// Whether the target has had its share. False while its run is under way.
     pub done: bool,
     /// Seconds the rule expects the target to have stacked by the night's end.
     pub expected_s: f64,
@@ -2561,6 +2561,11 @@ impl Plan {
                 .map(|((exposure, sub), stack)| {
                     rule::disk_need(&expected, &progress, exposure, sub, stack)
                 });
+        // The one under way is not done yet, however much of its share it has had.
+        // Only now: the mosaics' windows and the expected runs read the mark.
+        if let Some(current) = &current {
+            items[current.item].done = false;
+        }
         // A paused list whose retry has stacked a photo reads as running; the
         // kept state stays `paused`, and the pause goes by that.
         let retrying =
