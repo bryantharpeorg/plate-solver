@@ -97,6 +97,8 @@ As the observer, I stop whatever is running, and the next photo can start.
 
 - The late write is what happened in that night. It fits the record and it was reproduced, but the night's own order of events was not recorded.
 - The file of a photo that was stopped while it was being written is left as today.
+- A task that Abort can't reach any more, because the console no longer holds it, may run to its end. It changes nothing that the console shows as the
+  latest photo, and if it still writes the photo's file, that file is left.
 
 ## Work Graph
 
