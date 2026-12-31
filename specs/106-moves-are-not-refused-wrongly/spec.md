@@ -146,7 +146,7 @@ As the observer, I am sent to look at the clutch only when something slips.
 - **FR-006**: A move that is refused and would be made with the count at 0 SHALL be refused with "that would turn the telescope more than once round its cable".
   This is for GoTo, the second sync, a rest and direct moves. What Track itself moves SHALL keep today's words, since the count can't be set to 0 while Track is on.
 - **FR-007**: `POST /api/goto/cable-free` SHALL set the count to 0 where the telescope stands, and SHALL be refused while anything moves the mount or before the first sync. Track that is on or about to begin SHALL count as moving it.
-- **FR-008**: The page SHALL offer "My cables are free" with a refusal of FR-006 and with no other, where the main screen shows it, and SHALL NOT repeat the move by itself. A small step at the eyepiece that is refused so SHALL show the same line and button.
+- **FR-008**: The page SHALL offer "My cables are free" with a refusal of FR-006 and with no other, and SHALL NOT repeat the move by itself. A small step at the eyepiece that is refused so SHALL show the same line and button.
 - **FR-009**: While the lean isn't known, the check whether the altitude axis was followed SHALL allow for a lean of up to 6 degrees acting with the whole turn in azimuth. The
   allowance for the azimuth axis and every allowance with a known lean SHALL stay as they are.
 - **FR-010**: The README SHALL say all of this.
