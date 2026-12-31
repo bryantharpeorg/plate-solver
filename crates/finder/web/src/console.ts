@@ -24,7 +24,7 @@ import { asAsked, lastSeen } from "./each";
 import { carriedOver, looked, searched, UNSEARCHED } from "./faint";
 import { lined, liningUp } from "./finderline";
 import { recalled } from "./finished";
-import { whosePicture, witnessed } from "./done";
+import { passedPicture, whosePicture, witnessed } from "./done";
 import { seen, waits } from "./during";
 import { drifting, gearUp, keptCold } from "./gear";
 import { keptOf } from "./got";
@@ -133,6 +133,7 @@ let night: Night = {
   sharp: remembered("finder.sharp"),
   toward: stored("finder.toward"),
   whose: stored("finder.whose"),
+  passed: stored("finder.passed"),
 };
 
 const watchers = new Set<() => void>();
@@ -153,6 +154,9 @@ export function setNight(change: Partial<Night>) {
     // A phone may open the page anew just when a list has gone on, and then the console names the next run alone.
     if (whose != null && whose.of !== night.whose?.of) store("finder.whose", whose);
     night = { ...night, whose };
+    const passed = passedPicture(night.passed, night);
+    if (passed !== (night.passed ?? null)) store("finder.passed", passed);
+    night = { ...night, passed };
     const [before, { plan }] = [night.kept ?? [], night];
     const kept = plan != null ? keptOf(before, plan, night.now) : before;
     if (kept !== before) store("finder.kept", kept);
