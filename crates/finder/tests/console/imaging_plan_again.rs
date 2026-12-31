@@ -1,0 +1,392 @@
+//! 108 US1: a move that went wrong is tried once more. The scripted parts'
+//! calls, their console times and the saved records are the oracles. A time may
+//! be off by 2 s, the plan's own poll.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+
+use finder::{
+    imaging::{
+        plan::{
+            script::{Script, Scripted},
+            Plan,
+        },
+        run::By,
+    },
+    session::Clock,
+    simulate::ConsoleClock,
+};
+use serde_json::{json, Value};
+use simulator::VirtualClock;
+
+const T: f64 = 1_768_528_800.0;
+
+/// M42 and M45, an hour each.
+fn both() -> Value {
+    json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "duration_s":3600}
+    ])
+}
+
+/// A plan file of its own, removed with its folder.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "imaging-plan-again-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path.join("imaging-plan.json"))
+    }
+
+    fn read(&self) -> Value {
+        serde_json::from_slice(&fs::read(&self.0).unwrap()).unwrap()
+    }
+
+    fn write(&self, value: &Value) {
+        fs::write(&self.0, serde_json::to_vec(value).unwrap()).unwrap();
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(self.0.parent().unwrap()).unwrap();
+    }
+}
+
+struct Rig {
+    clock: Arc<dyn Clock>,
+    script: Arc<Script>,
+    plan: Arc<Plan>,
+}
+
+impl Rig {
+    /// The parts at `seconds` after T, the plan kept in `file` when given.
+    fn load(file: Option<&Path>, seconds: f64) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(ConsoleClock(VirtualClock::new(T + seconds)));
+        let script = Script::new(clock.clone(), T + 30_000.0, T + 34_000.0);
+        let plan = match file {
+            Some(file) => Plan::with_file(script.steps(), clock.clone(), file),
+            None => Plan::new(script.steps(), clock.clone()),
+        };
+        Self {
+            clock,
+            script,
+            plan,
+        }
+    }
+
+    fn set(&self, items: Value) {
+        let items = self.plan.validate(&json!({ "items": items })).unwrap();
+        self.plan.set(items).unwrap();
+    }
+
+    /// M42 and M45 with these runs, started at T.
+    async fn started(runs: impl IntoIterator<Item = Scripted>) -> Self {
+        let rig = Self::load(None, 0.0);
+        rig.set(both());
+        for run in runs {
+            rig.script.push(run);
+        }
+        rig.plan.start(By::Page).await.unwrap();
+        rig
+    }
+
+    fn view(&self) -> Value {
+        serde_json::to_value(self.plan.view().unwrap()).unwrap()
+    }
+
+    /// Sleep until `seconds` after T.
+    async fn until(&self, seconds: f64) {
+        let left = T + seconds - self.clock.now();
+        assert!(left >= 0.0, "{left} s behind");
+        tokio::time::sleep(Duration::from_secs_f64(left)).await;
+    }
+
+    /// Exactly these starts so far: seconds after T and target.
+    fn assert_starts(&self, wanted: &[(f64, &str)]) {
+        let starts: Vec<_> = self
+            .script
+            .timed_calls()
+            .into_iter()
+            .filter(|(_, call)| call.starts_with("start "))
+            .collect();
+        assert_eq!(
+            starts.len(),
+            wanted.len(),
+            "{:?}",
+            self.script.timed_calls()
+        );
+        for ((at, call), (time, target)) in starts.iter().zip(wanted) {
+            assert!((at - T - time).abs() <= 2.0, "{starts:?} != {wanted:?}");
+            // A panel's name has spaces in it.
+            let named = call
+                .strip_prefix("start ")
+                .and_then(|rest| rest.split_once(" duration_s="));
+            assert_eq!(named.map(|(name, _)| name), Some(*target), "{starts:?}");
+        }
+    }
+
+    fn called(&self, name: &str) -> bool {
+        self.script.calls().iter().any(|call| call == name)
+    }
+}
+
+/// A run that ends `reason` after `lead_s` with nothing stacked.
+fn ends_empty(lead_s: f64, reason: &'static str) -> Scripted {
+    Scripted::Ends {
+        lead_s,
+        stack_s: 0.0,
+        reason,
+        subs: 0,
+        saved: false,
+    }
+}
+
+fn fails_to_move() -> Scripted {
+    ends_empty(30.0, "mount_failed")
+}
+
+/// A run that stacks its hour and ends by itself.
+fn stacks_its_hour() -> Scripted {
+    Scripted::Ends {
+        lead_s: 30.0,
+        stack_s: 3600.0,
+        reason: "duration_limit",
+        subs: 360,
+        saved: true,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s1_the_target_is_started_again_at_once() {
+    let rig = Rig::started([fails_to_move(), Scripted::Stacks { lead_s: 30.0 }]).await;
+    rig.until(32.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42")]);
+    assert!(!rig.called("track_off"), "{:?}", rig.script.timed_calls());
+    let view = rig.view();
+    assert_eq!(view["state"], "running", "{view}");
+    assert_eq!(view["items"][0]["failures"], 0, "{view}");
+    assert_eq!(view["items"][0]["runs"], 1, "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_a_refused_second_try_is_tried_again_each_minute() {
+    let rig = Rig::started([
+        fails_to_move(),
+        Scripted::Refused("the mount is moving".into()),
+        Scripted::Stacks { lead_s: 30.0 },
+    ])
+    .await;
+    rig.until(88.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42")]);
+    rig.until(92.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42"), (90.0, "M42")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s2_a_second_run_that_stacks_its_hour_goes_on_to_the_next_target() {
+    let rig = Rig::started([fails_to_move(), stacks_its_hour()]).await;
+    rig.until(3662.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42"), (3660.0, "M45")]);
+    let view = rig.view();
+    assert_eq!(view["items"][0]["done"], true, "{view}");
+    assert_eq!(view["alerts"], json!([]), "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s3_the_second_failure_counts_and_the_next_target_has_no_try() {
+    let rig = Rig::started([fails_to_move(), fails_to_move(), fails_to_move()]).await;
+    rig.until(62.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42"), (60.0, "M45")]);
+    assert_eq!(rig.view()["items"][0]["failures"], 1, "{}", rig.view());
+    assert_eq!(rig.view()["items"][0]["runs"], 2, "{}", rig.view());
+    rig.until(92.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M42"), (60.0, "M45")]);
+    let view = rig.view();
+    assert_eq!(view["state"], "paused", "{view}");
+    assert_eq!(view["alerts"][0]["kind"], "plan_paused", "{view}");
+    let at = view["alerts"][0]["at"].as_f64().unwrap();
+    assert!((at - T - 90.0).abs() <= 2.0, "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s4_a_saved_stack_gives_the_try_back() {
+    let rig = Rig::started([
+        fails_to_move(),
+        stacks_its_hour(),
+        fails_to_move(),
+        Scripted::Stacks { lead_s: 30.0 },
+    ])
+    .await;
+    rig.until(3692.0).await;
+    rig.assert_starts(&[
+        (0.0, "M42"),
+        (30.0, "M42"),
+        (3660.0, "M45"),
+        (3690.0, "M45"),
+    ]);
+    assert_eq!(rig.view()["state"], "running", "{}", rig.view());
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s5_other_failures_go_on_as_before() {
+    for reason in ["camera_failed", "subs_failing", "link_lost"] {
+        let rig = Rig::started([ends_empty(30.0, reason), ends_empty(30.0, reason)]).await;
+        rig.until(62.0).await;
+        rig.assert_starts(&[(0.0, "M42"), (30.0, "M45")]);
+        assert_eq!(rig.view()["state"], "paused", "{reason}: {}", rig.view());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s6_a_target_the_rule_cannot_start_again_is_left_to_the_rule() {
+    let rig = Rig::load(None, 0.0);
+    rig.set(both());
+    // Enough for a start at T, and not for one at T + 30.
+    rig.script.set_spans("M42", &[(T - 3600.0, T + 560.0)]);
+    rig.script.push(fails_to_move());
+    rig.script.push(fails_to_move());
+    rig.script.push(Scripted::Stacks { lead_s: 30.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(62.0).await;
+    // M45's failure finds the try used up: it counts, and the rule, with no
+    // other target to give it, starts M45 as it would have before.
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M45"), (60.0, "M45")]);
+    let view = rig.view();
+    assert_eq!(view["items"][0]["failures"], 0, "{view}");
+    assert_eq!(view["items"][1]["failures"], 1, "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s7_a_stop_within_the_next_second_starts_no_run() {
+    let rig = Rig::started([ends_empty(30.5, "mount_failed")]).await;
+    rig.until(30.7).await;
+    rig.plan.observer_stopped();
+    rig.until(100.0).await;
+    rig.assert_starts(&[(0.0, "M42")]);
+    assert_eq!(rig.view()["ended"]["reason"], "stopped", "{}", rig.view());
+}
+
+/// A list saved at T + 30, after M42's run failed to move and before anything
+/// else was started, with `again` as given.
+fn saved_after_a_failure(again: Option<Value>) -> Value {
+    let item = |target: &str, runs: u64| {
+        json!({"target":target,"name":target,"duration_s":3600,"keep_subs":true,
+            "spans":[[T,T+30_000.0]],"stacked_s":0.0,"stacked_subs":0,
+            "runs":runs,"failures":0,"last_start":null,"failed_at":null})
+    };
+    let mut saved = json!({
+        "format":"imaging-plan/1", "state":"running", "by":"page",
+        "items":[item("M42", 1), item("M45", 0)],
+        "night":{"end":T+30_000.0,"sunrise":T+34_000.0}, "turn":1,
+        "rest_at_end":true,"stop_marked":false,"stop_rest":null,
+        "alerts":[],"ended":null,"message":"Imaging plan running.","next":null,
+        "paused_at":null,"fail_streak":0,"retry":0,"current":null,"wind":null
+    });
+    if let Some(again) = again {
+        saved["again"] = again;
+    }
+    saved
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s8_after_a_restart_the_target_gets_at_most_one_more_try() {
+    let file = Scratch::new();
+    file.write(&saved_after_a_failure(Some(json!({"due":0}))));
+    let rig = Rig::load(Some(&file.0), 30.0);
+    rig.script.push(fails_to_move());
+    rig.until(92.0).await;
+    rig.assert_starts(&[(90.0, "M42")]);
+    assert_eq!(file.read()["again"], "used");
+    rig.until(122.0).await;
+    // That was the one: M42 is not tried a third time.
+    rig.assert_starts(&[(90.0, "M42"), (120.0, "M45")]);
+    assert_eq!(rig.view()["items"][0]["failures"], 1, "{}", rig.view());
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_a_saved_list_without_the_field_has_its_try_and_a_used_one_has_none() {
+    let file = Scratch::new();
+    file.write(&saved_after_a_failure(None));
+    let rig = Rig::load(Some(&file.0), 30.0);
+    rig.script.push(fails_to_move());
+    rig.until(122.0).await;
+    rig.assert_starts(&[(90.0, "M42"), (120.0, "M42")]);
+    assert_eq!(file.read()["again"], "used");
+    assert_eq!(rig.view()["items"][0]["failures"], 0, "{}", rig.view());
+
+    let file = Scratch::new();
+    file.write(&saved_after_a_failure(Some(json!("used"))));
+    let rig = Rig::load(Some(&file.0), 30.0);
+    rig.script.push(fails_to_move());
+    rig.until(122.0).await;
+    rig.assert_starts(&[(90.0, "M42"), (120.0, "M45")]);
+    assert_eq!(rig.view()["items"][0]["failures"], 1, "{}", rig.view());
+}
+
+#[tokio::test(start_paused = true)]
+async fn us1_s9_a_paused_list_waits_for_its_next_mark() {
+    let rig = Rig::started([
+        ends_empty(30.0, "subs_failing"),
+        ends_empty(30.0, "subs_failing"),
+        fails_to_move(),
+    ])
+    .await;
+    rig.until(60.0 + 900.0 + 32.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M45"), (960.0, "M42")]);
+    assert_eq!(rig.view()["state"], "paused", "{}", rig.view());
+    rig.until(60.0 + 1800.0 + 2.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (30.0, "M45"), (960.0, "M42"), (1860.0, "M45")]);
+}
+
+/// A 2 × 1 mosaic of M42 whose hours lie before T by the angle last measured,
+/// under a frame whose up is 45° at T and turns 10° an hour.
+#[tokio::test(start_paused = true)]
+async fn us1_s10_a_start_only_to_measure_gets_its_second_try_at_once() {
+    let rig = Rig::load(None, 0.0);
+    rig.script.set_frame([45.1, 30.0]);
+    rig.script
+        .set_frame_up(|time| Some(45.0 + 10.0 * (time - T) / 3600.0));
+    rig.set(json!([{"target":"M42","mosaic":{"columns":2,"rows":1,
+        "grid":{"angle_deg":15,"step_arcmin":[39.3,21.3]}},"duration_s":1800}]));
+    let items = rig.view()["items"].clone();
+    let panels: Vec<String> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["target"].as_str().unwrap().to_string())
+        .collect();
+    for panel in &panels {
+        rig.script.set_spans(panel, &[(T - 3600.0, T + 30_000.0)]);
+    }
+    rig.script.set_turn_measured(None);
+    rig.script.push(fails_to_move());
+    rig.script.push(fails_to_move());
+    rig.plan.start(By::Page).await.unwrap();
+
+    rig.until(32.0).await;
+    rig.assert_starts(&[(0.0, &panels[0]), (30.0, &panels[0])]);
+    // Both were starts only to measure: neither was a run of the panel's.
+    rig.until(62.0).await;
+    let view = rig.view();
+    assert_eq!(view["state"], "waiting", "{view}");
+    assert_eq!(view["items"][0]["runs"], 0, "{view}");
+    assert_eq!(view["items"][0]["failures"], 0, "{view}");
+    rig.until(958.0).await;
+    rig.assert_starts(&[(0.0, &panels[0]), (30.0, &panels[0])]);
+    rig.until(962.0).await;
+    rig.assert_starts(&[(0.0, &panels[0]), (30.0, &panels[0]), (960.0, &panels[0])]);
+}

@@ -2917,6 +2917,18 @@ A retry that saves a stack ends the pause; when the 90 minutes pass
 without one, the plan ends with reason `failing` and the words `No run
 saved a stack for 90 minutes: the imaging plan ended.`
 
+A move that went wrong gets one more try. When a run of a list that isn't paused
+ends `mount_failed` without a saved stack, the plan starts the same target again
+at once, as long as the rule could start it, and Track stays on. The first of the
+two counts among the target's runs, but not toward the pause, not as a failure of
+the target and not as its turn; the second counts like any run. There is one such
+try until a run saves a stack again, so a mount that is really stuck costs one
+more try and then pauses the list. No target is started again at once during a
+pause, whose retries keep their 15-minute marks. When the rule can't start the
+target again, as when it has sunk too low, the try is used up all the same. A
+list that is started or carried on has its try again; a console restart keeps it
+as it was saved.
+
 At astronomical dawn the plan stops the run in progress (saving its
 stack), turns Track off, moves the telescope to its rest and turns the
 cooler off. The rest goes toward the visible pole, 1° above the minimum altitude:
@@ -3081,6 +3093,9 @@ was last started or carried on, a panel that is high enough is started all the s
 its first solve measures the angle. Such a run that ends without one counts neither as a run
 nor as failed nor toward the pause, and the next one begins a quarter of an hour after its
 end at the earliest.
+One that ends `mount_failed` without an angle, in a list that isn't paused, has the one more
+try of a move that went wrong (§ An imaging plan): the next one begins at once, as the same
+kind of start, and the quarter of an hour begins at its end when it too ends without an angle.
 
 **The order** is the list's: the target whose time ends first goes first. The time of a
 panel held to its mosaic's hours ends with them, and the panels of a mosaic without a typed
