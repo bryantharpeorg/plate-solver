@@ -1090,6 +1090,7 @@ Only simulate mode registers these controls, all behind the console's same-origi
 | `POST /api/sim/frames` | `{running: false}` stops exposures; `{running: true}` resumes them. Answers `{running}`. |
 | `GET /api/sim/answers`, `POST /api/sim/answers` | `{link, mount, camera}`, all three required: whether the link to the scope node, the mount and the imaging camera answer. Answers the same. |
 | `GET /api/sim/focus`, `POST /api/sim/focus` | `{focus_error}`, from -100 to 100: the simulated focuser. 0 is best focus; the simulated imaging camera's stars grow with its size either way. Answers `{focus_error}`. |
+| `GET /api/sim/collimation`, `POST /api/sim/collimation` | `{on: true, star_x_mm, star_y_mm, axis_x_mm, axis_y_mm, across_mm, shade, shadow_x}`, all required, or `{on: false}`: an artificial star out of focus, which the simulated imaging camera draws in place of the sky's stars and deep-sky objects. The places are mm on the sensor from its middle, -12 to 12; `across_mm` is -3 to 3, a negative one the other side of focus; `shade` is -0.5 to 0.5; `shadow_x` is -0.1 to 0.1. Answers what is set, `{on: false}` at first. |
 
 Turn is clockwise positive; tilt is up positive. `eyepiece_on_star` centres the brightest
 database star in the field at the current time. Stars continue to drift with the sky.
