@@ -65,7 +65,7 @@ class T(unittest.TestCase):
 
     def test_no_answer_is_never_a_pass(self):
         unmet = {**FINE, "points": [{"n": 1, "met": False}, {"n": 2, "met": True}]}
-        for answers in (["looks good"] * 2, [{"findings": []}] * 2, [unmet] * 2, [found(FAULT), "no", "no"]):
+        for answers in (["looks good"] * 2, [{"findings": []}] * 2, [found({**FAULT, "failure": True})] * 2, [unmet] * 2, [found(FAULT), "no", "no"]):
             self.assertIn("**not reviewed**", self.go(*answers))
 
     def test_what_the_agent_says_on_the_side_is_no_answer(self):

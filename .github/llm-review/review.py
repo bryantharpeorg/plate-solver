@@ -112,8 +112,8 @@ def review(base):
     def usable(r):
         numbered(r["points"], len(POINTS), "met")
         for f in r["findings"]:
-            if type(f["common"]) is not bool or not f["failure"]:
-                raise ValueError("each finding needs a failure, and common as true or false")
+            if type(f["common"]) is not bool or type(f["failure"]) is not str or not f["failure"].strip():
+                raise ValueError("each finding needs a failure in words, and common as true or false")
             quote = flat(f["quote"].lstrip("+- "))
             if not quote or not any(quote in flat(git("show", f"{ref}:{f['file']}", ok=(0, 128))) for ref in ("HEAD", before)):
                 raise ValueError(f"this quote is not in {f['file']}: {f['quote']!r}")
