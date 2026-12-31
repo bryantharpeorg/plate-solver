@@ -2873,6 +2873,8 @@ left of its time share when that is less, once a 4-minute allowance (240 s)
 before stacking is counted. A time share is spent when what is left of it is
 less than 5 minutes and less than half of it, so a target with one is not done
 until at least half of its time has been spent.
+A target under way is not `done` until its run has ended, however much of its
+share it has had; the rule itself goes by the share, as above.
 When several can run, it starts the one that sets soonest, ties taken in
 the order typed. A panel of a mosaic without a typed step may have to end before it sets,
 and such panels count as ending together (§ A mosaic).

@@ -1,4 +1,5 @@
-//! 108 US1: a move that went wrong is tried once more. The scripted parts'
+//! 108 US1 and US3: a move that went wrong is tried once more, and done means
+//! that it is over. The scripted parts'
 //! calls, their console times and the saved records are the oracles. A time may
 //! be off by 2 s, the plan's own poll.
 
@@ -168,6 +169,84 @@ fn stacks_its_hour() -> Scripted {
         subs: 360,
         saved: true,
     }
+}
+
+/// US3-S1: the mark waits for the run to end.
+#[tokio::test(start_paused = true)]
+async fn us3_s1_the_target_under_way_is_not_done_until_its_run_has_ended() {
+    let rig = Rig::started([stacks_its_hour(), Scripted::Stacks { lead_s: 30.0 }]).await;
+    rig.until(3432.0).await;
+    let view = rig.view();
+    assert!(view["items"][0]["stacked_s"].as_f64().unwrap() >= 3398.0, "{view}");
+    assert_eq!(view["items"][0]["done"], false, "{view}");
+    rig.until(3632.0).await;
+    let view = rig.view();
+    assert_eq!(view["items"][0]["done"], true, "{view}");
+}
+
+/// US3-S2: a run that ends too low short of its share, but past what counts as
+/// spent, leaves the tick on the target once the next one is under way.
+#[tokio::test(start_paused = true)]
+async fn us3_s2_a_target_left_with_little_to_go_is_done_while_the_next_runs() {
+    let too_low = Scripted::Ends {
+        lead_s: 30.0,
+        stack_s: 3400.0,
+        reason: "too_low",
+        subs: 340,
+        saved: true,
+    };
+    let rig = Rig::started([too_low, Scripted::Stacks { lead_s: 30.0 }]).await;
+    rig.until(3432.0).await;
+    rig.assert_starts(&[(0.0, "M42"), (3430.0, "M45")]);
+    let view = rig.view();
+    assert_eq!(view["items"][0]["done"], true, "{view}");
+    assert_eq!(view["items"][1]["done"], false, "{view}");
+}
+
+/// US3-S3: the 30th photo of 30 is in, and the run is still on.
+#[tokio::test(start_paused = true)]
+async fn us3_s3_a_count_of_photos_is_not_done_while_its_run_goes_on() {
+    let rig = Rig::load(None, 0.0);
+    rig.set(json!([{"target":"M42", "subs":30}]));
+    rig.script.push(Scripted::Stacks { lead_s: 30.0 });
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(332.0).await;
+    let view = rig.view();
+    assert_eq!(view["items"][0]["stacked_subs"], 30, "{view}");
+    assert_eq!(view["items"][0]["done"], false, "{view}");
+    rig.script.end_run("count_limit", true);
+    rig.until(336.0).await;
+    let view = rig.view();
+    assert_eq!(view["items"][0]["done"], true, "{view}");
+}
+
+/// US3-S4: the rule still goes by the mark as before, on 077 US3's first list:
+/// each target runs once, the one that sets soonest first.
+#[tokio::test(start_paused = true)]
+async fn us3_s4_the_runs_start_when_and_for_what_they_did() {
+    let rig = Rig::load(None, 0.0);
+    rig.set(json!([
+        {"target":"M42", "duration_s":3600},
+        {"target":"M45", "duration_s":1800}
+    ]));
+    rig.script.set_spans("M42", &[(T - 3600.0, T + 20_000.0)]);
+    rig.script.set_spans("M45", &[(T - 3600.0, T + 6000.0)]);
+    for (stack_s, subs) in [(1800.0, 180), (3600.0, 360)] {
+        rig.script.push(Scripted::Ends {
+            lead_s: 120.0,
+            stack_s,
+            reason: "duration_limit",
+            subs,
+            saved: true,
+        });
+    }
+    rig.plan.start(By::Page).await.unwrap();
+    rig.until(5642.0).await;
+    rig.assert_starts(&[(0.0, "M45"), (1920.0, "M42")]);
+    let view = rig.view();
+    assert_eq!(view["ended"]["reason"], "done", "{view}");
+    assert_eq!(view["items"][0]["done"], true, "{view}");
+    assert_eq!(view["items"][1]["done"], true, "{view}");
 }
 
 #[tokio::test(start_paused = true)]

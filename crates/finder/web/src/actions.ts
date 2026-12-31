@@ -142,7 +142,7 @@ import {
   type Deed,
 } from "./guide";
 import { overField } from "./lastlook";
-import { finished, LEAST_S } from "./mosaic";
+import { finished, hadItsShare, LEAST_S } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { plainly, toConsole } from "./position";
 import { inTheMiddle } from "./pushed";
@@ -1384,9 +1384,7 @@ const planEnds = (f: Night, current: ImagingRun | null) => {
   const saved = got > 0 ? `${whose}'s ${count(got, "photo")} will be saved. ` : "";
   const [on, left] = [f.plan?.current?.item, f.plan?.expected ?? []];
   // The one that is on has its picture once it has had its time.
-  const waits = f.plan?.items.some(
-    (i, at) => i.panel != null && (at === f.plan?.current?.item ? !i.done : !finished(i)),
-  );
+  const waits = f.plan?.items.some((i, at) => i.panel != null && (at === on ? !hadItsShare(f.plan!, i) : !finished(i)));
   // It may be the last one that anything is expected of.
   if (!waits && on != null && left.length > 0 && left.every((run) => run.item === on))
     return saved !== "" ? saved.slice(0, -2) : "It has no photos yet";
