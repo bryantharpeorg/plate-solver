@@ -18,6 +18,8 @@ export function collimateSlots(n: Night): Slots {
   return {
     scene: shot ? "whole" : "finder",
     turn: "you",
+    // While it runs the picture is what counts, beside a title and a line.
+    sheet: run?.state === "running" ? "low" : undefined,
     bare: true,
     view,
     picture: (box) =>

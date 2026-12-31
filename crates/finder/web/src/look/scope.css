@@ -2873,7 +2873,7 @@ input.exact {
 
 /* What to do by hand before something begins: plain lines, none of them a button. */
 .tips p {
-  margin: 0 var(--m) 10px;
+  margin: 0 0 10px;
   font-size: var(--note);
   line-height: var(--note-lh);
   color: var(--ink-2);
