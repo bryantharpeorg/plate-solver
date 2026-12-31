@@ -2916,6 +2916,10 @@ with a `plan_paused` alert, trying again every 15 minutes for up to 90 minutes.
 A retry that saves a stack ends the pause; when the 90 minutes pass
 without one, the plan ends with reason `failing` and the words `No run
 saved a stack for 90 minutes: the imaging plan ended.`
+Once a retry has stacked a photo, a paused list reads `running` with the
+message `Photos are coming in again.` and no `next`, on the page and from every
+route and tool. Only what is read changes: the list stays paused, and its tries
+are counted as before, until the retry saves a stack.
 
 A move that went wrong gets one more try. When a run of a list that isn't paused
 ends `mount_failed` without a saved stack, the plan starts the same target again

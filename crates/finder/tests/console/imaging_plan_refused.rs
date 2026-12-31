@@ -284,8 +284,8 @@ async fn a_paused_plan_tries_a_refused_start_again_too() {
             rig.until(1_240.0).await;
             rig.started_at(&[0.0, 100.0, 1_100.0, 1_160.0, 1_220.0]);
             let view = rig.view();
-            assert_eq!(view["state"], "paused");
-            assert_eq!(view["message"], PAUSED);
+            assert_eq!(view["state"], "running");
+            assert_eq!(view["message"], "Photos are coming in again.");
             assert!(view["next"].is_null(), "{view}");
             assert!(!view["current"].is_null(), "{view}");
         }
