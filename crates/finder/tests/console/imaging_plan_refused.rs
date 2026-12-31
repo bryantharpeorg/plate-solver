@@ -375,7 +375,7 @@ async fn after_a_restart_the_same_rule_holds_whenever_the_first_refusal_comes() 
     rig.waits();
     rig.until(920.0).await;
     rig.started_at(&[850.0, 910.0]);
-    assert_eq!(rig.view()["message"], PAUSED);
+    assert_eq!(rig.view()["message"], "Photos are coming in again.");
     drop(rig);
 
     // Its first start is due only an hour after the restart.
