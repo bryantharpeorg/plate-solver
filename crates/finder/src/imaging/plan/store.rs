@@ -14,8 +14,8 @@ use serde_json::{json, Value};
 use super::{
     grid::Grid,
     mosaic::{Given, Mosaic, Panel},
-    Alert, Ended, Item, NextView, NightView, Nights, PlanItem, PlanSteps, RestOutcome, Share,
-    State,
+    Again, Alert, Ended, Item, NextView, NightView, Nights, PlanItem, PlanSteps, RestOutcome,
+    Share, State,
 };
 
 const FORMAT: &str = "imaging-plan/1";
@@ -125,6 +125,10 @@ struct SavedGrid {
     failed_in_row: u32,
 }
 
+fn is_unused(again: &Again) -> bool {
+    *again == Again::Unused
+}
+
 fn is_zero(count: &u32) -> bool {
     *count == 0
 }
@@ -229,6 +233,10 @@ pub(super) struct Record {
     ended: Option<Ending>,
     paused_at: Option<f64>,
     fail_streak: u64,
+    /// Whether the try after a `mount_failed` run has been made; absent from
+    /// an older file, which has made none.
+    #[serde(default, skip_serializing_if = "is_unused")]
+    again: Again,
     retry: u32,
     by: Option<String>,
     next: Option<NextView>,
@@ -302,6 +310,7 @@ impl Record {
             ended,
             paused_at: state.paused_at,
             fail_streak: state.fail_streak,
+            again: state.again,
             retry: state.retry,
             by: state.by.map(str::to_string),
             next: state.next,
@@ -367,6 +376,7 @@ impl Record {
         state.ending = self.ended;
         state.paused_at = self.paused_at;
         state.fail_streak = self.fail_streak;
+        state.again = self.again;
         state.retry = self.retry;
         state.camera = self.camera_settings;
         state.started_at = self.started_at;
