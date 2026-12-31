@@ -36,7 +36,8 @@ function sky(name: string): [session: () => Body, answer: Record<string, (body: 
           if (move !== mine) return;
           [move, track] = [
             { ...mine, state: "done" },
-            { ...track, state: "tracking" },
+            // Once it has arrived it holds still.
+            { ...track, state: "tracking", readout: { ...(track["readout"] as Body), distance_arcsec: 3 } },
           ];
         }, 3000);
       },
