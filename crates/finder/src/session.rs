@@ -1520,7 +1520,7 @@ impl Session {
             values.track_generation
         };
         if !armed {
-            return self.begin_tracking(generation, clock, link).await;
+            return self.begin_tracking(generation, clock, link, &goto).await;
         }
         let session = Arc::downgrade(self);
         tokio::spawn(async move {
@@ -1541,7 +1541,7 @@ impl Session {
                 }
                 if let Some(progress) = goto.progress() {
                     if progress.state == "done" {
-                        let _ = session.begin_tracking(generation, clock, link).await;
+                        let _ = session.begin_tracking(generation, clock, link, &goto).await;
                         return;
                     }
                     if matches!(progress.state, "failed" | "halted") {
@@ -1561,6 +1561,7 @@ impl Session {
         generation: u64,
         clock: Arc<dyn Clock>,
         link: Arc<link::LinkManager>,
+        goto: &Arc<crate::goto::GoTo>,
     ) -> Result<(), String> {
         let result: Result<(), String> = async {
             // Re-check a here run's own place after braking the old tracker:
@@ -1577,6 +1578,10 @@ impl Session {
                 });
             self.track_target(clock.now(), &link, source)?;
             let view = self.snapshot(clock.now());
+            // Track counts on from the console's turns and hands them back. The
+            // GoTo holds the session, so the tracker holds it only weakly.
+            let (wind, night) = goto.wind_for_track();
+            let owner = Arc::downgrade(goto);
             let tracker = Arc::new(
                 Tracker::new(
                     clock.clone(),
@@ -1585,7 +1590,13 @@ impl Session {
                     view.site.ok_or("a site is needed")?,
                     view.min_alt_deg,
                 )
-                .with_journal(self.journal.lock().unwrap().clone()),
+                .with_journal(self.journal.lock().unwrap().clone())
+                .with_wind(wind)
+                .on_end(move |wind| {
+                    if let Some(goto) = owner.upgrade() {
+                        goto.wind_from_track(wind, night);
+                    }
+                }),
             );
             let target = {
                 let mut values = self.values.lock().expect("observing session");

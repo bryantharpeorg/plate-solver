@@ -256,6 +256,8 @@ struct Shared {
     min_alt_deg: Mutex<f64>,
     dead_zone: Mutex<f64>,
     wind: Mutex<Wind>,
+    /// Where the count of turns goes when tracking has ended.
+    hand_back: Option<Box<dyn Fn(Wind) + Send + Sync>>,
     control: Mutex<Control>,
     cancel: watch::Sender<u64>,
     wake: Notify,
@@ -299,6 +301,7 @@ impl Tracker {
                 min_alt_deg: Mutex::new(min_alt_deg),
                 dead_zone: Mutex::new(DEAD_ZONE),
                 wind: Mutex::new(wind),
+                hand_back: None,
                 control: Mutex::new(Control::default()),
                 cancel: watch::channel(0).0,
                 wake: Notify::new(),
@@ -312,6 +315,22 @@ impl Tracker {
         Arc::get_mut(&mut self.shared)
             .expect("tracker not started")
             .journal = journal;
+        self
+    }
+
+    /// Begin from the console's count of turns, in place of the syncs' own.
+    pub fn with_wind(self, wind: Wind) -> Self {
+        *self.shared.wind.lock().unwrap() = wind;
+        self
+    }
+
+    /// Give the count of turns to `take` each time tracking ends, for whatever
+    /// reason, with what the axes turned until they rest. A restart is no end.
+    /// `take` must hold no strong reference to whatever owns this tracker.
+    pub fn on_end(mut self, take: impl Fn(Wind) + Send + Sync + 'static) -> Self {
+        Arc::get_mut(&mut self.shared)
+            .expect("tracker not started")
+            .hand_back = Some(Box::new(take));
         self
     }
 
@@ -1798,21 +1817,66 @@ impl Shared {
             // end() itself changes the generation. A later Stop must win both
             // while waiting and while a restart's axis reads are pending.
             generation = *self.cancel.borrow();
-            self.link
+            let stopped = self
+                .link
                 .clone()
                 .stop_until_acknowledged(Some(client), stop_deadline())
                 .await;
-            if !may_restart {
-                return;
-            }
-            let Some(reconnected) = self
-                .restart(axes, generation, resets, ended, ended_at)
-                .await
-            else {
+            let reconnected = if may_restart {
+                self.restart(axes, generation, resets, ended, ended_at)
+                    .await
+            } else {
+                None
+            };
+            let Some(reconnected) = reconnected else {
+                // A mount that confirmed no stop, and could not be restarted,
+                // is not asked where it is.
+                self.hand_back(axes, resets, stopped || may_restart).await;
                 return;
             };
             client = reconnected;
         }
+    }
+
+    /// The end of tracking: count the axes until they rest, if `read`, and give
+    /// the count back.
+    async fn hand_back(&self, axes: [AxisInfo; 2], resets: Option<u64>, read: bool) {
+        let Some(take) = &self.hand_back else {
+            return;
+        };
+        if let Some(mut client) = self.link.mount().filter(|_| read) {
+            let counts = axes.map(|a| a.counts_per_revolution);
+            let deadline = Instant::now() + RESTART_WITHIN;
+            while Instant::now() < deadline {
+                let Ok(still) = self.count(&mut client, counts, resets).await else {
+                    break;
+                };
+                if still {
+                    break;
+                }
+                sleep(TICK).await;
+            }
+        }
+        take(*self.wind.lock().unwrap());
+    }
+
+    /// Read both axes into the count of turns, unless the mount has lost its
+    /// power since `resets`, and say whether both are at rest.
+    async fn count(
+        &self,
+        client: &mut MountClient,
+        counts: [u32; 2],
+        resets: Option<u64>,
+    ) -> Result<bool, Fault> {
+        let az = self.call(client.axis_state(Axis::Azimuth)).await?;
+        let alt = self.call(client.axis_state(Axis::Altitude)).await?;
+        if resets.is_none_or(|n| az.mount_resets == n && alt.mount_resets == n) {
+            let positions = [az.position, alt.position].map(f64::from);
+            if let Some(p) = self.model().predict(positions, counts) {
+                self.wind.lock().unwrap().observe(p.az_deg);
+            }
+        }
+        Ok(!az.moving && !alt.moving)
     }
 
     async fn run_until_fault(
@@ -1833,6 +1897,10 @@ impl Shared {
             let mut opposed_since: [Option<f64>; 2] = [None; 2];
             let mut keyhole_entry = None;
             let mut refresh_at = 0.0;
+            // With the finder silent, only the motors say how far Track has
+            // turned, so they are counted once a minute, well within half a
+            // turn of each other.
+            let mut count_at = self.clock.now() + 60.0;
             'turn: loop {
                 tokio::select! {
                     biased;
@@ -1870,6 +1938,11 @@ impl Shared {
                     return "the mount was power-cycled".into();
                 }
                 let mut now = self.clock.now();
+                if now >= count_at {
+                    // A read that fails only leaves this count to a later one.
+                    let _ = self.count(&mut movement, counts, Some(resets)).await;
+                    count_at = now + 60.0;
+                }
                 // The rate loop plans for the place the tracker holds, which a
                 // followed push or a nudge can change between turns.
                 let (followed, stepping, target) = {
