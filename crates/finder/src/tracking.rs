@@ -27,6 +27,8 @@ use tokio::{
     time::{interval, interval_at, sleep, sleep_until, timeout, Instant, MissedTickBehavior},
 };
 
+/// Takes the degrees the motors turned into the console's count and answers it.
+type Console = Box<dyn Fn(f64) -> Wind + Send + Sync>;
 const TICK: Duration = Duration::from_millis(50);
 const SECOND: Duration = Duration::from_secs(1);
 /// Maximum wait for any mount call made by Track's run.
@@ -257,8 +259,11 @@ struct Shared {
     min_alt_deg: Mutex<f64>,
     dead_zone: Mutex<f64>,
     wind: Mutex<Wind>,
-    /// Where the count of turns goes when tracking has ended.
-    hand_back: Option<Box<dyn Fn(Wind) + Send + Sync>>,
+    /// The console's count of turns: takes the degrees of azimuth the motors
+    /// turned and answers the count.
+    console: Option<Console>,
+    /// The axes as the motors' turns were last counted from.
+    counted: Mutex<Option<[i32; 2]>>,
     /// From a slew's first command until its axes have been read at rest.
     slewing: AtomicBool,
     control: Mutex<Control>,
@@ -304,7 +309,8 @@ impl Tracker {
                 min_alt_deg: Mutex::new(min_alt_deg),
                 dead_zone: Mutex::new(DEAD_ZONE),
                 wind: Mutex::new(wind),
-                hand_back: None,
+                console: None,
+                counted: Mutex::new(None),
                 slewing: AtomicBool::new(false),
                 control: Mutex::new(Control::default()),
                 cancel: watch::channel(0).0,
@@ -328,13 +334,16 @@ impl Tracker {
         self
     }
 
-    /// Give the count of turns to `take` each time tracking ends, for whatever
-    /// reason, with what the axes turned until they rest. A restart is no end.
-    /// `take` must hold no strong reference to whatever owns this tracker.
-    pub fn on_end(mut self, take: impl Fn(Wind) + Send + Sync + 'static) -> Self {
+    /// Keep the console's count of turns rather than one of its own. Tracking
+    /// gives `turned` the degrees of azimuth the motors have turned since it
+    /// last did, at each read of them and until they rest at its end, and
+    /// plans by the count that `turned` answers. What a hand turns the motors
+    /// don't see, so the console counts that from the solves. `turned` must
+    /// hold no strong reference to whatever owns this tracker.
+    pub fn with_console(mut self, turned: impl Fn(f64) -> Wind + Send + Sync + 'static) -> Self {
         Arc::get_mut(&mut self.shared)
             .expect("tracker not started")
-            .hand_back = Some(Box::new(take));
+            .console = Some(Box::new(turned));
         self
     }
 
@@ -423,6 +432,7 @@ impl Tracker {
                 ..Control::default()
             };
         }
+        *self.shared.counted.lock().unwrap() = None;
         let shared = self.shared.clone();
         *task = Some(tokio::spawn(async move {
             shared.run(client, axes, generation, resets).await;
@@ -1263,9 +1273,7 @@ impl Shared {
                 return Err("the mount was power-cycled".into());
             }
             let positions = [az.position, alt.position];
-            if let Some(p) = model.predict(positions.map(f64::from), counts) {
-                self.wind.lock().unwrap().observe(p.az_deg);
-            }
+            self.motors_at(&model, positions, counts);
             if !az.moving && !alt.moving {
                 self.slewing.store(false, Ordering::Relaxed);
                 return Ok(positions);
@@ -1838,35 +1846,58 @@ impl Shared {
             let Some(reconnected) = reconnected else {
                 // A mount that confirmed no stop, and could not be restarted,
                 // is not asked where it is.
-                self.hand_back(axes, resets, stopped || may_restart).await;
+                if stopped || may_restart {
+                    self.count_the_end(axes, resets).await;
+                }
                 return;
             };
             client = reconnected;
         }
     }
 
-    /// The end of tracking: count the axes, after a slew until they rest, if `read`, and give
-    /// the count back.
-    async fn hand_back(&self, axes: [AxisInfo; 2], resets: Option<u64>, read: bool) {
-        let Some(take) = &self.hand_back else {
+    /// The end of tracking: count the axes, after a slew until they rest.
+    async fn count_the_end(&self, axes: [AxisInfo; 2], resets: Option<u64>) {
+        if self.console.is_none() {
+            return;
+        }
+        let Some(mut client) = self.link.mount() else {
             return;
         };
-        if let Some(mut client) = self.link.mount().filter(|_| read) {
-            let counts = axes.map(|a| a.counts_per_revolution);
-            let deadline = Instant::now() + RESTART_WITHIN;
-            while Instant::now() < deadline {
-                let Ok(still) = self.count(&mut client, counts, resets).await else {
-                    break;
-                };
-                // A slew brakes over a degree or two; the brake from a rate
-                // of tracking covers nothing, so it is not waited out.
-                if still || !self.slewing.load(Ordering::Relaxed) {
-                    break;
-                }
-                sleep(TICK).await;
+        let counts = axes.map(|a| a.counts_per_revolution);
+        let deadline = Instant::now() + RESTART_WITHIN;
+        while Instant::now() < deadline {
+            let Ok(still) = self.count(&mut client, counts, resets).await else {
+                break;
+            };
+            // A slew brakes over a degree or two; the brake from a rate
+            // of tracking covers nothing, so it is not waited out.
+            if still || !self.slewing.load(Ordering::Relaxed) {
+                break;
             }
+            sleep(TICK).await;
         }
-        take(*self.wind.lock().unwrap());
+    }
+
+    /// Count the turn to the axes' `positions`: into the console's count, by
+    /// the degrees since the positions counted last, or without a console into
+    /// this tracker's own, by the azimuth there.
+    fn motors_at(&self, model: &Model, positions: [i32; 2], counts: [u32; 2]) {
+        let az = |p: [i32; 2]| Some(model.predict(p.map(f64::from), counts)?.az_deg);
+        let Some(turned) = &self.console else {
+            if let Some(az) = az(positions) {
+                self.wind.lock().unwrap().observe(az);
+            }
+            return;
+        };
+        let before = self.counted.lock().unwrap().replace(positions);
+        // One model for both ends, so that a new one adds no turn.
+        let by = before
+            .and_then(|before| {
+                Some((az(positions)? - az(before)? + 180.0).rem_euclid(360.0) - 180.0)
+            })
+            .unwrap_or(0.0);
+        let wind = turned(by);
+        *self.wind.lock().unwrap() = wind;
     }
 
     /// Read both axes into the count of turns, unless the mount has lost its
@@ -1880,10 +1911,7 @@ impl Shared {
         let az = self.call(client.axis_state(Axis::Azimuth)).await?;
         let alt = self.call(client.axis_state(Axis::Altitude)).await?;
         if resets.is_none_or(|n| az.mount_resets == n && alt.mount_resets == n) {
-            let positions = [az.position, alt.position].map(f64::from);
-            if let Some(p) = self.model().predict(positions, counts) {
-                self.wind.lock().unwrap().observe(p.az_deg);
-            }
+            self.motors_at(&self.model(), [az.position, alt.position], counts);
         }
         Ok(!az.moving && !alt.moving)
     }
@@ -1906,10 +1934,6 @@ impl Shared {
             let mut opposed_since: [Option<f64>; 2] = [None; 2];
             let mut keyhole_entry = None;
             let mut refresh_at = 0.0;
-            // With the finder silent, only the motors say how far Track has
-            // turned, so they are counted once a minute, well within half a
-            // turn of each other.
-            let mut count_at = self.clock.now() + 60.0;
             'turn: loop {
                 tokio::select! {
                     biased;
@@ -1946,12 +1970,19 @@ impl Shared {
                 if state.mount_resets != resets {
                     return "the mount was power-cycled".into();
                 }
-                let mut now = self.clock.now();
-                if now >= count_at {
-                    // A read that fails only leaves this count to a later one.
-                    let _ = self.count(&mut movement, counts, Some(resets)).await;
-                    count_at = now + 60.0;
+                // With the finder silent only the motors say how far Track
+                // turns. The azimuth just read serves; the altitude, which
+                // hardly moves the azimuth, is the one read at the slews.
+                if self.console.is_some() {
+                    let altitude = self.counted.lock().unwrap().map(|p| p[1]);
+                    if let Some(altitude) = altitude {
+                        self.motors_at(&self.model(), [state.position, altitude], counts);
+                    } else {
+                        // A read that fails leaves this to the next turn.
+                        let _ = self.count(&mut movement, counts, Some(resets)).await;
+                    }
                 }
+                let mut now = self.clock.now();
                 // The rate loop plans for the place the tracker holds, which a
                 // followed push or a nudge can change between turns.
                 let (followed, stepping, target) = {

@@ -1197,11 +1197,13 @@ impl GoTo {
         resets: [u64; 2],
         counts: [u32; 2],
     ) -> Wind {
-        let lost = self.session.sync_needed()
-            || self
-                .session
-                .mount_resets()
-                .is_some_and(|seen| resets.iter().any(|r| *r != seen));
+        // The resets first: a power loss recorded between the two reads then
+        // shows in the second.
+        let lost = self
+            .session
+            .mount_resets()
+            .is_some_and(|seen| resets.iter().any(|r| *r != seen))
+            || self.session.sync_needed();
         let mut state = self.state.lock().unwrap();
         state.begin_night(model);
         if !lost {
@@ -1259,15 +1261,24 @@ impl GoTo {
         }
         (state.wind, state.night)
     }
-    /// Take back the count that a Track of `night` kept, unless the night has
-    /// changed since.
-    pub(crate) fn wind_from_track(&self, wind: Wind, night: Option<f64>) {
+    /// The motors turned `by` degrees of azimuth under a Track of `night`:
+    /// add them, unless the night has changed since, and answer the count. The
+    /// azimuth moves on with them, so that a later solve adds only what the
+    /// motors did not turn, such as a push by hand.
+    pub(crate) fn turned_under_track(&self, by: f64, night: Option<f64>) -> Wind {
         let now = self.clock.now();
         let mut state = self.state.lock().unwrap();
         if state.night == night {
-            state.wind = wind;
-            state.wind_time = now;
+            if let Some(last) = state.wind.last {
+                state.wind.travel += by;
+                state.wind.last = Some((last + by).rem_euclid(360.0));
+                // After a slew a late solve from the middle of it is too old.
+                if by.abs() > APPROACH {
+                    state.wind_time = now;
+                }
+            }
         }
+        state.wind
     }
 
     /// Check a direct move with the same eligibility and bounded telemetry wait.

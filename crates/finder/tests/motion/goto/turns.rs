@@ -201,15 +201,15 @@ async fn a_stopped_turn_is_counted_as_far_as_it_got() {
     close(count(&rig), turned);
 }
 
-/// Track the selected target with the count at 200 and the finder silent for
-/// ten minutes, and say where the azimuth axis was when Track began.
-async fn tracking_from_200() -> (Rig, i32) {
+/// Track the selected target from a count of `from_count`, the finder solving,
+/// and say where the azimuth axis was when Track began.
+async fn tracking_from(from_count: f64) -> (Rig, i32) {
     let rig = ready(0.0).await;
     assert_eq!(rig.call("/api/goto", false).await.0, 200);
     let progress = rig.finish(None, false).await;
     assert_eq!(progress.last().unwrap()["state"], "done", "{progress:?}");
     wait(&rig, 2.0).await;
-    set_count(&rig, 200.0).await;
+    set_count(&rig, from_count).await;
     let from = azimuth(&rig).await;
     let request = axum::http::Request::post("/api/track")
         .header("host", "localhost")
@@ -222,6 +222,12 @@ async fn tracking_from_200() -> (Rig, i32) {
     assert_eq!(response.status(), 200);
     wait(&rig, 2.0).await;
     assert_eq!(rig.view().await["track"]["state"], "tracking");
+    (rig, from)
+}
+
+/// Track from a count of 200 with the finder silent for ten minutes.
+async fn tracking_from_200() -> (Rig, i32) {
+    let (rig, from) = tracking_from(200.0).await;
     rig.controls.stop_frames();
     wait(&rig, 600.0).await;
     assert_eq!(rig.view().await["track"]["state"], "tracking");
@@ -243,8 +249,8 @@ async fn track_starts_from_the_count_and_hands_it_back_when_stopped() {
 #[tokio::test(start_paused = true)]
 async fn track_that_ends_by_itself_hands_the_count_back() {
     let (rig, from) = tracking_from_200().await;
-    // Nothing but the two seconds before the finder fell silent is in it yet.
-    assert!((count(&rig) - 200.0).abs() < 0.1, "{}", count(&rig));
+    // The count follows the motors while Track runs.
+    close(count(&rig), 200.0 + turned_deg(&rig, from).await);
     rig.state
         .session()
         .edit(
@@ -258,6 +264,28 @@ async fn track_that_ends_by_itself_hands_the_count_back() {
     close(count(&rig), 200.0 + turned);
     let view = rig.view().await;
     assert_eq!(view["track"]["state"], "off", "{view}");
+}
+
+// FR-002: a push by hand of more than half a turn during Track, solved on the
+// way, is counted the way it was made once Track has ended.
+#[tokio::test(start_paused = true)]
+async fn a_push_past_half_a_turn_during_track_stays_counted() {
+    for settle in [1.0, 20.0] {
+        let (rig, from) = tracking_from(0.0).await;
+        wait(&rig, 20.0).await;
+        for _ in 0..10 {
+            let truth = rig.mount.true_direction();
+            rig.mount
+                .push_to(truth.alt, (truth.az + 20.0).rem_euclid(360.0));
+            wait(&rig, 1.5).await;
+        }
+        wait(&rig, settle).await;
+        rig.state.session().stop_tracking().await;
+        let turned = turned_deg(&rig, from).await;
+        close(count(&rig), 200.0 + turned);
+        wait(&rig, 5.0).await;
+        close(count(&rig), 200.0 + turned);
+    }
 }
 
 // US1-S7: a push by hand with the motors still is counted by the solves.

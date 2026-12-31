@@ -1578,8 +1578,8 @@ impl Session {
                 });
             self.track_target(clock.now(), &link, source)?;
             let view = self.snapshot(clock.now());
-            // Track counts on from the console's turns and hands them back. The
-            // GoTo holds the session, so the tracker holds it only weakly.
+            // Track keeps the console's count of turns. The GoTo holds the
+            // session, so the tracker holds the GoTo only weakly.
             let (wind, night) = goto.wind_for_track();
             let owner = Arc::downgrade(goto);
             let tracker = Arc::new(
@@ -1592,10 +1592,10 @@ impl Session {
                 )
                 .with_journal(self.journal.lock().unwrap().clone())
                 .with_wind(wind)
-                .on_end(move |wind| {
-                    if let Some(goto) = owner.upgrade() {
-                        goto.wind_from_track(wind, night);
-                    }
+                .with_console(move |by| {
+                    owner
+                        .upgrade()
+                        .map_or(wind, |goto| goto.turned_under_track(by, night))
                 }),
             );
             let target = {
