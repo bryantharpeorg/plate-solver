@@ -24,12 +24,13 @@ Four small changes to the page: the help for a silent mount, a button that turns
 
 ### `crates/finder/web/src/gear.ts` (US1)
 
-`HANDS.mount` and `HANDS.newMount` become one text.
+`HANDS.mount` and `HANDS.newMount` become one text. `halted` in `guide.ts` says after it where to switch the telescope off. The landed test at `crates/finder/web/src/guide.test.ts:550` still fits that sentence.
 
 ### `crates/finder/web/src/look/Photo.tsx`, `framing.ts`, `ui.ts` (US2)
 
-`whole` and `cover` turn by 90 or by 270; the corner about which it is turned moves to the opposite one. `Lie` in `framing.ts` says which of the two it is, and `onScreen` and `onPhoto` go by it.
-The choice is a kept value of `ui.ts`, `finder.upright`. `parts/Closer.tsx` works out its own turn and follows the same choice.
+`whole` and `cover` turn by 90 or by 270; the corner about which it is turned moves to the opposite one. `Lie` in `framing.ts` says which of the two it is, and `onScreen` and `onPhoto` go by it. Its `turned` stays true or false, since landed tests give it so; which way is a part of its own that may be left out.
+The choice is a kept value of `ui.ts`, `finder.upright`. `parts/Closer.tsx` works out its own turn and follows the same choice, and so do the photos of `stages/Focus.tsx`, `stages/Darks.tsx` and `Portrait` in `parts/Chart.tsx`.
+The button is a small one: in the row of small buttons up close, and on the picture elsewhere, clear of the caption and the small mosaic. It never takes a drag or a tap that is meant for the picture.
 
 ### `crates/finder/web/src/aiming.ts` (US3)
 
@@ -37,13 +38,13 @@ The choice is a kept value of `ui.ts`, `finder.upright`. `parts/Closer.tsx` work
 
 ### `crates/finder/web/src/guide.ts` and `done.ts` (US4)
 
-`progress` takes its pace up to `imaging.frame.requested_at` where that photo is under way and later than `since`. `justFinished` goes by what the page has already shown of the new run, kept beside `whose`.
+`progress` takes its pace up to `imaging.frame.requested_at` where that photo is under way and later than `since`, and divides by the stack's `taken`. Without a stack it divides by what is stacked and thrown away, as today. `justFinished` goes by what the page has already shown of the new run, kept beside `whose`.
 
 ## What was read and what was run
 
 - Read: `gear.ts`, `look/Photo.tsx`, `framing.ts`, `aiming.ts`, `guide.ts` `progress`, `done.ts` `justFinished`, `bare.ts` `steady`, `parts/Closer.tsx`, and the tests that pin them.
 - `crates/finder/web/src/test/closer.test.tsx:499` reads `rotate(90deg)`: the turn stays 90 until somebody presses the button.
-- Nothing was run.
+- On 2026-12-31, against `main` at 23f9fd78, the page's tests were run with a trial of US1, US3 and US4: seven landed tests failed, and with the changes of spec.md § Owner approvals they passed. The browser tests were not run.
 
 ## Plan traps
 
@@ -51,11 +52,13 @@ The choice is a kept value of `ui.ts`, `finder.upright`. `parts/Closer.tsx` work
 2. The page's tests with a telescope give an aim in some places and none in others. Where a landed test waits longer than before, look at its number before touching anything.
 3. A photo has its `start` only once it arrives. While it is exposed there is only `requested_at`, and that is also why the finished picture comes back.
 4. The mean aim over a minute can still be high after a long move. That is what the 45 s are for.
-5. `crates/finder/web/src/eyepiece.ts:138` has a sentence of its own about the mount. It is not one of the help lines and stays.
+5. The camera begins the next photo as soon as it has the last one, and that one is stacked only afterwards (`crates/finder/src/imaging/stack/service.rs:842`). With the stacked photos as the count, the time left would jump up by some minutes at each photo's start.
+6. Before the tracker has its first reading the console gives an aim of 0. The 4 s at least are for that too.
+7. `crates/finder/web/src/eyepiece.ts:138` has a sentence of its own about the mount. It is not one of the help lines and stays.
 
 ## Risks
 
-- The first photo after a move comes up to 41 s later than today.
+- The first photo after a move comes up to 41 s later than today. The browser test `crates/finder/web/e2e/camera.spec.ts:147` gives it 60 s, the move included; GitHub's `finder-page` check will show whether that is enough.
 
 ## Prerequisites before this spec is flipped to `ready`
 
@@ -63,7 +66,7 @@ The choice is a kept value of `ui.ts`, `finder.upright`. `parts/Closer.tsx` work
 
 ## Refinement Record
 
-Drafted on 2026-12-30 against `main` at 388e6534. The four stories share no file.
+Drafted on 2026-12-30 against `main` at 388e6534. US1 and US4 share `guide.ts` and `guide.test.ts`, in different places.
 
 ```yaml
 version: 1
@@ -91,6 +94,26 @@ stories:
       disposition: add
       assertion: 'with the cooler warm too it says that the 12 V may be off'
       decision: spec.md:US1-S4
+    - path: crates/finder/web/src/guide.test.ts
+      status: existing
+      disposition: replace
+      assertion: 'a move that came out beside says the new help, and a Stop that is not confirmed says to switch it off at the mount'
+      decision: spec.md:US1-S5
+    - path: crates/finder/web/src/test/heaters.test.tsx
+      status: existing
+      disposition: replace
+      assertion: 'without a vanished box a silent mount has the new help'
+      decision: spec.md:US1-S2
+    - path: crates/finder/web/src/test/parts.test.tsx
+      status: existing
+      disposition: replace
+      assertion: 'the page of a silent mount has the new help'
+      decision: spec.md:US1-S2
+    - path: crates/finder/web/src/test/strip.test.tsx
+      status: existing
+      disposition: replace
+      assertion: 'the line about a silent mount leads to a page with the new help'
+      decision: spec.md:US1-S2
     preserved_behavior:
     - 'the titles and the console''s own words'
     checks:
@@ -103,6 +126,11 @@ stories:
     writes:
     - crates/finder/web/src/gear.ts
     - crates/finder/web/src/gear.test.ts
+    - crates/finder/web/src/guide.ts
+    - crates/finder/web/src/guide.test.ts
+    - crates/finder/web/src/test/heaters.test.tsx
+    - crates/finder/web/src/test/parts.test.tsx
+    - crates/finder/web/src/test/strip.test.tsx
     no_write_reason: ''
     shared_writes:
     - path: crates/finder/web/src/gear.ts
@@ -160,6 +188,10 @@ stories:
     - crates/finder/web/src/parts/Closer.tsx
     - crates/finder/web/src/stages/Viewfinder.tsx
     - crates/finder/web/src/stages/Shoot.tsx
+    - crates/finder/web/src/stages/Focus.tsx
+    - crates/finder/web/src/stages/Darks.tsx
+    - crates/finder/web/src/parts/Chart.tsx
+    - crates/finder/web/src/look/scope.css
     - crates/finder/web/src/test/upright.test.tsx
     no_write_reason: ''
     shared_writes:
@@ -196,6 +228,11 @@ stories:
       disposition: add
       assertion: 'none after a Stop or with a photograph begun'
       decision: spec.md:US3-S4
+    - path: crates/finder/web/src/test/focus.test.tsx
+      status: existing
+      disposition: replace
+      assertion: 'its telescope has a steady aim once it has arrived, and the same orders are given'
+      decision: spec.md:US3-S1
     preserved_behavior:
     - 'the order of photos, letting go and following'
     checks:
@@ -208,6 +245,7 @@ stories:
     writes:
     - crates/finder/web/src/aiming.ts
     - crates/finder/web/src/test/steady.test.tsx
+    - crates/finder/web/src/test/focus.test.tsx
     no_write_reason: ''
     shared_writes: []
     open_questions: []
@@ -233,6 +271,11 @@ stories:
       disposition: add
       assertion: 'before that photo it is there'
       decision: spec.md:US4-S4
+    - path: crates/finder/web/src/guide.test.ts
+      status: new
+      disposition: add
+      assertion: 'the next photo begins before the last is stacked, and nothing jumps'
+      decision: spec.md:US4-S5
     preserved_behavior:
     - 'photographs set by time'
     - 'the share that is done'
