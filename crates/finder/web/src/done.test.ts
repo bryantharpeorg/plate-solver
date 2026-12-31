@@ -341,6 +341,19 @@ describe("whose the last picture is", () => {
     expect(justFinished(f)).toBeNull();
   });
 
+  it("isn't taken for passed by the last photo of its own photograph", () => {
+    const f = facts(own, listed("running", "M42", "M35"), stack({ state: "ended", preview: "/p.jpg?v=9" }));
+    f.whose = whosePicture(null, f);
+    // The stack has ended and the run not yet, and the frame is still the last one it saved.
+    Object.assign(f.imaging!.run!, { state: "stacking", started_at: f.now - 600 });
+    f.imaging!.frame = { ...f.imaging!.frame!, state: "saved", preview: "/frame.jpg", start: f.now - 40 };
+    f.passed = passedPicture(f.passed, f);
+    expect(f.passed).toBeNull();
+    const next = { id: "next", folder: "/data/imaging/2026-01-16T03-30-00Z-M35", state: "focusing", ended: null };
+    Object.assign(f.imaging!.run!, { ...next, started_at: f.now - 30 });
+    expect(justFinished(f)).toMatchObject({ name: "M42" });
+  });
+
   it("is one of more to come where it was only held up, and none of tonight's where it was of last night", () => {
     const f = facts(own, listed("running", "M42", "M35"), stack({ state: "ended", preview: "/p.jpg?v=9" }));
     f.imaging!.run!.ended!.reason = "stopped";

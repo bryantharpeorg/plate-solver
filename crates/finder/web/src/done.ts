@@ -297,7 +297,8 @@ const LATELY_S = 30 * 60;
  */
 export function passedPicture(before: string | null | undefined, f: Facts): string | null {
   const { stack, run, frame } = f.imaging ?? {};
-  if (stack?.state === "ended" && run != null && run.state !== "ended" && frame?.preview != null)
+  // A stack ends a moment before its run does, and then the frame is still one of its own.
+  if (stack?.state === "ended" && stackOf(f) == null && run != null && run.state !== "ended" && frame?.preview != null)
     if ((frame.start ?? 0) > run.started_at) return stack.id;
   return before ?? null;
 }
