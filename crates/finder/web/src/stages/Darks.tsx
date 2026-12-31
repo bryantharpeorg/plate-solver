@@ -8,7 +8,7 @@ import { cover, Photo } from "../look/Photo";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { Timeline } from "../parts/scale";
 import { EachPhoto } from "../parts/Lengths";
-import { setUi, type Ui } from "../ui";
+import { getUi, setUi, type Ui } from "../ui";
 import { clock } from "../words";
 
 /** The camera's last photo, which stays until there is another. */
@@ -35,7 +35,11 @@ export function darksSlots(n: Night, ui: Ui): Slots {
     view: darksView(n, side, ui),
     picture: (box) =>
       shot ? (
-        <Photo src={photo!.src} alt="The camera's last photo" place={cover(box, { turn: true })} />
+        <Photo
+          src={photo!.src}
+          alt="The camera's last photo"
+          place={cover(box, { turn: true, over: getUi().upright })}
+        />
       ) : (
         <FinderView box={box} />
       ),
