@@ -17,7 +17,7 @@ description: "Task list for 108-a-list-loses-less-to-a-failure: A List Loses Les
 
 ## Phase 1: User Story 1 - A move that went wrong is tried once more (Priority: P1)
 
-- [ ] T001 [US1] Create `crates/finder/tests/console/imaging_plan_again.rs` with one test for US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6, US1-S7, US1-S8 and US1-S9, and its `mod` line in `crates/finder/tests/console/main.rs`.
+- [ ] T001 [US1] Create `crates/finder/tests/console/imaging_plan_again.rs` with one test for US1-S1, US1-S2, US1-S3, US1-S4, US1-S5, US1-S6, US1-S7, US1-S8, US1-S9 and US1-S10, and its `mod` line in `crates/finder/tests/console/main.rs`.
 - [ ] T002 [US1] Remember the failure and start again in `crates/finder/src/imaging/plan.rs` (FR-001, FR-002, FR-004).
 - [ ] T003 [US1] Save it in `crates/finder/src/imaging/plan/store.rs` (FR-003).
 - [ ] T004 [US1] Say it in `crates/finder/README.md`, § An imaging plan (FR-007).
@@ -33,6 +33,7 @@ description: "Task list for 108-a-list-loses-less-to-a-failure: A List Loses Les
 - [ ] T008 [US3] Add US3-S1, US3-S2, US3-S3 and US3-S4 to `crates/finder/tests/console/imaging_plan_again.rs`.
 - [ ] T009 [US3] Take the mark off the item under way in the view in `crates/finder/src/imaging/plan.rs` (FR-006).
 - [ ] T010 [US3] Say it in `crates/finder/README.md` (FR-007).
+- [ ] T011 [US3] Add US3-S5 to `crates/finder/web/src/share.test.ts` and `crates/finder/web/src/test/ending.test.tsx`, both new, then add `hadItsShare` to `crates/finder/web/src/mosaic.ts` and ask it in `planEnds` in `crates/finder/web/src/actions.ts` (FR-008).
 
 ## Dependencies
 

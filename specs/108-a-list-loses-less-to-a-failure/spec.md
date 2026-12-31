@@ -36,6 +36,10 @@ the night's records. What is a guess is marked **Guess**. The owner answered dec
 - **Which failures.** Only `mount_failed`: the mount moved wrongly or refused. A camera, cloud, focus or a lost link is not helped by moving again.
 - **How often.** Once until a run has saved a stack. A mount that is really stuck then costs one more try and pauses the list as today.
 - **Not during a pause.** The tries of a paused list keep their marks: one that fails to move is not followed by another at once.
+- **When the rule can't start it again**, as when the target has sunk too low, the failure stays uncounted and the try is used up.
+- **A list that is started or carried on** by somebody begins with the try unused, as its failures and turns begin anew. A console restart keeps it as it was saved.
+- **A panel started only to measure the camera's angle** gets the second try too, as the same kind of start and at once. Today such a run that ends without
+  an angle waits a quarter of an hour (`LOOK_AGAIN_S`, `crates/finder/src/imaging/plan.rs:63`); that wait stays for the second one, and for every other ending.
 - **The pause itself stays**: its 15-minute marks, its six tries, its end after 90 minutes and its alert.
 - **"Leave it" is not here.** The page has remembered that choice for a list that goes on since it was rebuilt (`putAway`, `crates/finder/web/src/actions.ts:1125`), so number 10 of the list of 2026-12-25 needs no work for the page.
 
@@ -72,6 +76,7 @@ As the observer, I lose a minute to a move that went wrong, and not a quarter of
 7. **Given** M42 fails to move and Stop is pressed within the next second, **When** the list ends, **Then** no further run is started.
 8. **Given** the console restarts between the failure and the second try, **When** the list carries on, **Then** M42 gets at most one more such try.
 9. **Given** a paused list, **When** its retry fails to move, **Then** the next try comes at the next 15-minute mark, as today.
+10. **Given** a list of one mosaic whose hours have passed by the last known angle, and whose first panel is started only to measure the angle and fails to move without one, **When** it has ended, **Then** a panel is started again within 2 s; **When** that fails to move too, **Then** the next start comes 15 minutes after its end, as today.
 
 ### User Story 2 - It says so when it photographs again (Priority: P1)
 
@@ -99,6 +104,7 @@ As the observer, I see the tick when the telescope leaves the target.
 2. **Given** M42's run ends after 3,400 s because it sinks too low, **When** M45 runs, **Then** M42's `done` is true, as today.
 3. **Given** a target asked for by 30 photos, **When** the 30th is stacked and the run has not ended, **Then** its `done` is false.
 4. **Given** any list of 077's own scenarios, **When** it runs, **Then** the runs start at the same times and for the same targets as today.
+5. **Given** a mosaic whose other panels are all pictured and whose last panel has had its time while its run goes on, **When** the page asks whether to end the night, **Then** it says "The rest of the list won't be photographed", as today; **Given** that panel has not had its time, **Then** it says "The rest of the list waits for another night", as today.
 
 ### Edge Cases
 
@@ -117,6 +123,7 @@ As the observer, I see the tick when the telescope leaves the target.
 - **FR-005**: While a list is paused and its current run has stacked at least one photo, the view SHALL read `running` with "Photos are coming in again.", from every route and tool. The kept state, the counting of tries and the marks SHALL NOT change by that.
 - **FR-006**: The view's `done` SHALL be false for the item whose run is under way. The rule's own use of it SHALL stay.
 - **FR-007**: The README's § An imaging plan SHALL say all of this.
+- **FR-008**: The page's question before a night is ended (`planEnds`, `crates/finder/web/src/actions.ts:1381`) reads `done` of the panel under way. It SHALL read from that panel's own time, photos and nights instead whether it has had its share, so that its words stay as they are today.
 
 ## Success Criteria *(mandatory)*
 
@@ -126,7 +133,7 @@ As the observer, I see the tick when the telescope leaves the target.
 ## Assumptions
 
 - **Guess**: most such faults are gone at the second try. One night showed it once.
-- The page needs no change: it shows a `running` list with its run already.
+- The page needs no change: it shows a `running` list with its run already. The one exception is FR-008.
 
 ## Work Graph
 
@@ -144,7 +151,7 @@ US3:
   depends_on: []
   depends_on_merged: [US2]
   consumes: {US2: ["crates/finder/tests/console/imaging_plan_again.rs"]}
-  implements: [FR-006, FR-007]
+  implements: [FR-006, FR-007, FR-008]
 ```
 
 US2 and US3 use the rig that US1 makes, and all three change the same view, so they are built one after the other.
