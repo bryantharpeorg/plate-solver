@@ -28,6 +28,7 @@ The count of turns follows the mount's own positions during every move. A path t
 - `Wind::observe` stays as it is. US1 calls it with the azimuth that the model gives for the counts, wherever `motion()` has read both axes, after the axes' last read of a move, and in `rest`.
 - `Planner::safe_samples` (US2): with `start = self.wind.travel.abs()`, a sample beyond 360 is allowed if its size is no larger than the smallest seen so far on the path. The filter of candidates
   in the target planner keeps its test, since it looks at the end, so a GoTo always ends within one turn. A direct move or a small step has no such filter and may end beyond it when it only turns back.
+  A step's own approach (`AxisMove::Through`) turns up to `APPROACH` out again at a positive count: allow a sample that much above the smallest so far, but never above `start`.
 - US3: when no path is found, `prepare_with` asks the planner once more with the count at 0. `Planner` itself keeps its words, because Track uses it too. If that finds one, the refusal is "that would turn the telescope more than once round its cable". `GoTo::cable_free()` sets the
   count to 0 under the start gate.
 - `unfollowed` (US4): with no known lean the altitude axis is allowed `2 × MOST_BASE_TILT_DEG × 2 sin(turn / 2)`, `turn` being the azimuth's own turn up to 180 degrees, where that is more than today's allowance.

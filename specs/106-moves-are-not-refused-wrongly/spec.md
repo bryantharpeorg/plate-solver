@@ -140,7 +140,8 @@ As the observer, I am sent to look at the clutch only when something slips.
 - **FR-001**: The count SHALL be kept from the mount's own positions at every read during a GoTo, a second sync, a rest and a direct move, and once more when they end for any reason.
 - **FR-002**: The finder's solves SHALL go on being counted when the motors are still.
 - **FR-003**: Track SHALL begin with the console's count and hand its own back when it ends, for whatever reason and at that moment, not at the next start.
-- **FR-004**: While the count is beyond one turn, a path SHALL be allowed if the count's size never grows on it and it ends within one turn. A direct move or a small step that only turns back SHALL be allowed wherever it ends. Within one turn the limit SHALL stay as it is.
+- **FR-004**: While the count is beyond one turn, a path SHALL be allowed if the count's size never grows on it and it ends within one turn. A direct move or a small step that only turns back SHALL be allowed wherever it ends;
+  the half degree by which a step approaches its end from below may turn out again, but never beyond where the step began. Within one turn the limit SHALL stay as it is.
 - **FR-005**: The Sun guard and the lowest height SHALL refuse every path that they refuse today.
 - **FR-006**: A move that is refused and would be made with the count at 0 SHALL be refused with "that would turn the telescope more than once round its cable".
   This is for GoTo, the second sync, a rest and direct moves. What Track itself moves SHALL keep today's words, since the count can't be set to 0 while Track is on.
