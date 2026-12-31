@@ -1083,19 +1083,21 @@ impl Imaging {
         }
         let stop = {
             let mut held = self.state.lock().expect("imaging state");
-            let state = held.frame.as_ref().map(|frame| frame.state);
-            match state {
-                Some("exposing") => held
+            let latest = held.frame.as_ref().map(|frame| (frame.id, frame.state));
+            match latest {
+                Some((id, "exposing")) => held
                     .frame_task
                     .take()
-                    .map(|(task, client)| Stop::Exposing(Box::new(client), task)),
-                Some("receiving") => Some(Stop::Receiving(
-                    held.frame_task.take().map(|(task, _)| task),
+                    .map(|(task, client)| (id, Stop::Exposing(Box::new(client), task))),
+                Some((id, "receiving")) => Some((
+                    id,
+                    Stop::Receiving(held.frame_task.take().map(|(task, _)| task)),
                 )),
                 _ => None,
             }
         };
-        let Some(stop) = stop else {
+        // `id` is the photo this Abort is meant for: a later one is left alone.
+        let Some((id, stop)) = stop else {
             return self.view();
         };
         match stop {
@@ -1105,7 +1107,7 @@ impl Imaging {
                 if let Some(task) = task {
                     task.abort();
                 }
-                self.end_aborted();
+                self.end_aborted(id);
             }
             Stop::Exposing(mut client, task) => {
                 // The task ends the frame when the node's `Aborted` arrives;
@@ -1113,18 +1115,19 @@ impl Imaging {
                 // it here (043).
                 if !matches!(time::timeout(ABORT_WAIT, client.abort()).await, Ok(Ok(()))) {
                     task.abort();
-                    self.end_aborted();
+                    self.end_aborted(id);
                 }
             }
         }
         self.view()
     }
 
-    /// End the latest frame `aborted` if it is still in flight (FR-013).
-    fn end_aborted(&self) {
+    /// End the latest frame `aborted` if it is frame `id` and is still in
+    /// flight (FR-013).
+    fn end_aborted(&self, id: u64) {
         let mut held = self.state.lock().expect("imaging state");
         if let Some(frame) = held.frame.as_mut() {
-            if matches!(frame.state, "exposing" | "receiving") {
+            if frame.id == id && matches!(frame.state, "exposing" | "receiving") {
                 frame.state = "aborted";
                 held.ended = Some(frame.clone());
                 drop(held);
