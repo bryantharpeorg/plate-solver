@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "quiet_minutes": 50,
+ "foreman": {
+  "start": {"per_piece": 3, "what": "ask the coordinator to start a builder or a judge that nobody started"},
+  "nudge": {"per_piece": 3, "what": "send one message to a thread that went quiet"},
+  "replace": {"per_piece": 1, "what": "ask the coordinator for a new thread that goes on from the pushed work"}
+ },
+ "always_ask": [
+  "approve, judge, merge or close anything",
+  "change a spec, a graph, code, these bounds or the project's rules",
+  "answer a builder's question, or decide what the spec means",
+  "anything that is not listed under foreman"
+ ]
+}
