@@ -373,7 +373,7 @@ describe("moving and looking", () => {
     expect(say(v)).toEqual(["Didn't reach M42", "Try again"]);
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
-    expect(silent.line).toMatch(/Check its power and its cable\.$/);
+    expect(silent.line).toMatch(/Is its 12 V on\? Then check the USB cable\. It keeps trying by itself\.$/);
     // Where nothing answers that is one fault, and it is said once. What went wrong before that is still true.
     const quiet = (reason: string) =>
       moveView(
@@ -552,6 +552,13 @@ describe("a move that was cut short", () => {
     const all = moveView(cut("the observer stopped it", mute));
     expect(say(all)).toEqual(["Can't find the finder camera", null]);
     expect(all.line).toMatch(/^Check its cable\..* If the telescope keeps moving, use the switch on the mount\.$/);
+  });
+
+  it("says where to switch the telescope off after a Stop that a silent mount didn't confirm", () => {
+    const v = moveView(cut("the observer stopped it", (f) => (f.session!.mount!.connected = false)));
+    expect(v.line).toBe(
+      "Is its 12 V on? Then check the USB cable. It keeps trying by itself. If the telescope is still moving, switch it off at the mount.",
+    );
   });
 
   it("knows the swing from a trip to a target, though the console no longer names it", () => {

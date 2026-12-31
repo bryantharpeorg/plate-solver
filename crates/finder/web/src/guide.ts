@@ -1533,7 +1533,7 @@ function halted(f: Facts, reason: string | null, swinging: boolean, name: string
       line:
         all != null
           ? `${all.help} If the telescope keeps moving, use the switch on the mount.`
-          : `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
+          : `${helpWith(f, "mount")} If the telescope is still moving, switch it off at the mount.`,
       tone: "warn",
       more: [elsewhere],
     };

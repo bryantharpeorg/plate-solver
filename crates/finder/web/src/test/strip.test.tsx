@@ -51,7 +51,9 @@ describe("when a part goes silent", () => {
     await press(strip()!);
     expect(on()).toBe("Mount");
     expect(
-      within(screen.getByRole("dialog")).getByText("It doesn't answer. Check its power and its cable."),
+      within(screen.getByRole("dialog")).getByText(
+        "It doesn't answer. Is its 12 V on? Then check the USB cable. It keeps trying by itself.",
+      ),
     ).toBeTruthy();
   });
 

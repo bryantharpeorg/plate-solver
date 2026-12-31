@@ -258,8 +258,8 @@ function motors(f: Facts): string | null {
 
 const HANDS = {
   computer: "Is it switched on? It keeps trying.",
-  mount: "Check its power and its cable.",
-  newMount: "Give it its 12 V first, then plug in the USB cable.",
+  // The same whether it had ever answered or not: the power was the cause each time, so it is asked first.
+  mount: "Is its 12 V on? Then check the USB cable. It keeps trying by itself.",
   finder: "Check its cable.",
   // Whether a cable came off, or it was switched on after the computer and is not looked for any more, nobody can tell.
   camera: "Check its cable. If it stays away, start the telescope's computer again.",
@@ -356,7 +356,7 @@ function sayMount(f: Facts, r: Row): Said {
   if (r.state === "down")
     return HAD["mount"]!.test(r.words)
       ? { name, state: "down", words: "Not answering", title: "Mount not answering", help: HANDS.mount }
-      : { name, state: "down", words: "Not found", title: "No mount answers", help: HANDS.newMount };
+      : { name, state: "down", words: "Not found", title: "No mount answers", help: HANDS.mount };
   if (r.words.includes("sync again")) return { name, state: "look", words: "Finding itself again" };
   return { name, state: "up", words: motors(f) ?? "Ready" };
 }

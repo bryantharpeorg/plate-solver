@@ -357,7 +357,7 @@ describe("the mount", () => {
     );
     await passes(at, 40);
     await more(/^Mount/);
-    expect(line()).toMatch(/Check its power and its cable/);
+    expect(line()).toMatch(/Is its 12 V on\? Then check the USB cable\. It keeps trying by itself/);
     await press(sheet().getByRole("button", { name: /^Push it by hand tonight/ }));
     expect(told(at)).toEqual(['POST /api/setup/steps/equipment {"action":"push_to_only"}']);
   });
