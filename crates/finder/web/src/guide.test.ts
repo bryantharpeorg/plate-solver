@@ -1031,6 +1031,46 @@ describe("photographing", () => {
     expect(p.left!).toBeGreaterThan(0);
   });
 
+  /** 30 photos asked for, 10 in, each 63 s from start to start, and the 11th has just begun. */
+  const eleventh = () =>
+    facts("runStacking", (x) => {
+      const run = x.imaging!.run!;
+      run.settings = { subs: 30, duration_s: 43_200, keep_subs: true };
+      run.subs = { stacked: 10, dropped: {} };
+      run.stacking_since = x.now - 630;
+      run.limit_at = x.now + 40_000;
+      Object.assign(x.imaging!.stack!, { id: run.folder!.split("/").at(-1), stacked: 10, taken: 10 });
+      x.imaging!.frame = { ...x.imaging!.frame!, state: "exposing", requested_at: x.now };
+    });
+  const left = (f: Facts) => progress(f, f.imaging!.run!).left;
+
+  it("counts down a second each second while a photo is taken", () => {
+    const f = eleventh();
+    expect(shootView(f).title).toBe("21 min left");
+    for (let second = 0; second <= 63; second++) {
+      expect(left(f)).toBe(1260 - second);
+      f.now += 1;
+    }
+  });
+
+  it("waits at what the later photos take when one takes longer than those before", () => {
+    const f = eleventh();
+    for (const later of [63, 64, 200]) {
+      f.now = f.imaging!.frame!.requested_at! + later;
+      expect(left(f)).toBe(1197);
+    }
+  });
+
+  it("doesn't jump when the next photo begins before the last one is stacked", () => {
+    const f = eleventh();
+    f.now += 63;
+    f.imaging!.stack!.taken = 11;
+    f.imaging!.frame!.requested_at = f.now;
+    expect(left(f)).toBe(19 * 60 + 57);
+    f.imaging!.run!.subs.stacked = f.imaging!.stack!.stacked = 11;
+    expect(left(f)).toBe(19 * 60 + 57);
+  });
+
   it("goes by the exposure before the first photo is in, not by the longest a run may last", () => {
     const f = facts("runStacking", (x) => {
       const run = x.imaging!.run!;

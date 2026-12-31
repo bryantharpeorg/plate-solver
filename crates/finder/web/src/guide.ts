@@ -121,6 +121,8 @@ export interface Facts {
   witness?: Witness | null;
   /** Whose the console's last picture is. */
   whose?: Whose | null;
+  /** The stack whose finished picture a later photo has taken the place of. */
+  passed?: string | null;
   /** When somebody ended the night on this phone. */
   closed?: number | null;
   /** When the list ended that goes on once the camera is focused: this phone was asked for both. */
@@ -1679,9 +1681,19 @@ export function progress(f: Facts, run: ImagingRun): Progress {
     // Until the first photo is in, its exposure is all there is to go by.
     const { settings } = f.imaging ?? {};
     const exposure = stackOf(f)?.shortened?.taken_s ?? (settings != null ? settings.exposure_ms / 1000 : null);
-    const each = stacked > 0 ? (f.now - since) / (stacked + dropped) : exposure;
+    // The next photo begins before the last one is stacked, so the camera's photos are what the pace goes by.
+    const taken = stackOf(f)?.taken ?? stacked + dropped;
+    const toCome = asked - stacked - Math.max(0, taken - stacked - dropped);
+    const { frame } = f.imaging ?? {};
+    const began =
+      (frame?.state === "exposing" || frame?.state === "receiving") && (frame.requested_at ?? since) > since
+        ? frame.requested_at!
+        : null;
+    const each = taken > 0 ? ((began ?? f.now) - since) / taken : exposure;
     if (each != null) {
-      const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, (asked - stacked) * each));
+      // Less what the one under way has had, but never less than what those after it take.
+      const rest = began == null ? toCome * each : Math.max(toCome * each - (f.now - began), (toCome - 1) * each);
+      const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, rest));
       return { stacked, dropped, since, left, endsAt: f.now + left, share: Math.min(1, stacked / asked) };
     }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImagingRun, PlanView, StackView } from "./api";
-import { cap, doneView, justFinished, whosePicture, witnessed } from "./done";
+import { cap, doneView, justFinished, passedPicture, whosePicture, witnessed } from "./done";
 import { nightOf } from "./sky/astro";
 import type { Facts } from "./guide";
 import nights from "./test/nights.json";
@@ -319,6 +319,25 @@ describe("whose the last picture is", () => {
     // That photo is still of the one before.
     expect(justFinished(f)).not.toBeNull();
     f.imaging!.frame.start = f.now - 10;
+    expect(justFinished(f)).toBeNull();
+  });
+
+  it("doesn't come back while the new target's next photo is exposed, once one of its own has been shown", () => {
+    const f = facts(own, listed("running", "M42", "M35"), stack({ state: "ended", preview: "/p.jpg?v=9" }));
+    f.whose = whosePicture(null, f);
+    const next = { id: "next", folder: "/data/imaging/2026-01-16T03-30-00Z-M35", state: "focusing", ended: null };
+    Object.assign(f.imaging!.run!, { ...next, started_at: f.now - 60 });
+    // M35's first photo is exposed: M42's picture is there, as long as there is nothing better.
+    f.imaging!.frame = { ...f.imaging!.frame!, state: "exposing", preview: undefined, start: undefined };
+    f.passed = passedPicture(f.passed, f);
+    expect(justFinished(f)).toMatchObject({ name: "M42" });
+    // It has come in.
+    f.imaging!.frame = { ...f.imaging!.frame, state: "saved", preview: "/frame.jpg", start: f.now - 10 };
+    f.passed = passedPicture(f.passed, f);
+    expect(justFinished(f)).toBeNull();
+    // And the next one is exposed, with no start and no picture yet.
+    f.imaging!.frame = { ...f.imaging!.frame, state: "exposing", preview: undefined, start: undefined };
+    f.passed = passedPicture(f.passed, f);
     expect(justFinished(f)).toBeNull();
   });
 
