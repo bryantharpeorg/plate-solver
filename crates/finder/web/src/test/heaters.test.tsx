@@ -512,7 +512,7 @@ describe("Start", () => {
       await waitFor(() => expect(headline()).toBe(title));
       const help = () => plain(document.querySelector(".say p"));
       // Any other time it is its own cable.
-      expect(help()).toMatch(/^Check its .*cable\./);
+      expect(help()).toMatch(key === "mount" ? /^Is its 12 V on\? .*cable\./ : /^Check its .*cable\./);
       await at.is(bad("vanished"));
       expect(help()).toBe(RESTART);
       await more(row);
