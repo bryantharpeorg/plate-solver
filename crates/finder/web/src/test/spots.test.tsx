@@ -91,6 +91,17 @@ describe("a night's list of places that were typed in", () => {
     expect(document.body.textContent).not.toMatch(/this spot/i);
   });
 
+  it("keeps the numbers of the one that is on, with nothing known near it", async () => {
+    const at = { id: NOWHERE, name: NOWHERE, ra_deg: 83.25, dec_deg: -5.05 };
+    await under("running", (n) => {
+      Object.assign(n.session["target"] as Body, at);
+      Object.assign(n.imaging["run"] as Body, { target: at });
+    });
+    await waitFor(() => expect(headline()).toContain(`${numbers("05h 33m", "5° 03′")}, 1 h left`));
+    expect(document.body.textContent).toContain(`${numbers("05h 33m", "5° 03′")} done `);
+    expect(document.body.textContent).not.toMatch(/this spot/i);
+  });
+
   it("names it on the sky as well, on the way there", async () => {
     await under("running", (n) => {
       Object.assign(n.imaging["run"] as Body, { state: "slewing", stacking_since: null, limit_at: null });
