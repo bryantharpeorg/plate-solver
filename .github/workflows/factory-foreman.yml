@@ -1,0 +1,29 @@
+# Looks for stalled factory pieces every 5 minutes, without a model, and wakes the project's foreman only if there is one.
+# It needs the secrets FOREMAN_URL and FOREMAN_TOKEN: the address and the token of the foreman's scheduled task.
+name: factory foreman
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+concurrency:
+  group: factory-foreman
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/factory
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FOREMAN_URL: ${{ secrets.FOREMAN_URL }}
+          FOREMAN_TOKEN: ${{ secrets.FOREMAN_TOKEN }}
+        run: python3 .github/factory/foreman.py watch "$REPO"
