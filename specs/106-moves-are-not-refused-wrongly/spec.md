@@ -49,7 +49,10 @@ override"), and number 9 of the list of 2026-12-25, a "slipping clutch" that was
 
 ## Owner approvals
 
-None. No landed test is meant to change. `crates/finder/tests/mcp/axis_moves.rs`, `cable_wind_refuses_one_point_two_turns_and_accepts_point_eight`, asks for 1.2 turns in one move. That is
+1. `crates/finder/tests/mcp/axis_moves.rs`, `braking_distance_is_checked_at_the_cable_limit`, stands at 354 degrees and asks for about 7 more. Only the cable refuses that, so US3 changes the words
+   it expects to those of FR-006, and nothing else in it. Approving this spec approves that change.
+
+No other landed test is meant to change. In the same file, `cable_wind_refuses_one_point_two_turns_and_accepts_point_eight` asks for 1.2 turns in one move. That is
 refused with the count at 0 too, so it keeps today's words.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -87,7 +90,7 @@ As the observer, I can send the telescope back the way it came, however far it i
 1. **Given** the count at 400, **When** a target is chosen that 100 degrees of turning back reaches, **Then** it goes there that way and the count is 300.
 2. **Given** the count at 400, **When** the only ways to a place end beyond 360 or turn further out first, **Then** the move is refused and nothing moves.
 3. **Given** the count at 400 and a way back that passes within 15 degrees of the Sun, **When** it is asked for, **Then** it is refused.
-4. **Given** the count at 400, **When** the chat asks for a direct move of -30 degrees, **Then** it is accepted; and for +30 degrees, refused.
+4. **Given** the count at 400, **When** the chat asks for a direct move of -30 degrees, **Then** it is accepted, although it ends at 370; and for +30 degrees, refused.
 5. **Given** the count at 350, **When** 20 degrees further out are asked for, **Then** it is refused, as today.
 
 ### User Story 3 - I can say that the cables are free (Priority: P2)
@@ -124,7 +127,7 @@ As the observer, I am sent to look at the clutch only when something slips.
 
 ### Edge Cases
 
-- **The mount loses its power in the middle**: its counts begin anew. The move ends as today, and the first read after that is taken by the short way.
+- **The mount loses its power in the middle**: its counts begin anew. The move ends as today. Positions that the mount gives after it lost its power are not counted before the next sync, and the first one after that is taken by the short way.
 - **The console restarts**: the count kept with a running list is given back, as today. Without a list it starts from the next sync, as today.
 - **A count that is wrong already when this is installed** goes with the restart.
 - **"My cables are free" during a running list**: it is allowed whenever nothing moves. The list keeps the new count for a restart.
@@ -136,12 +139,14 @@ As the observer, I am sent to look at the clutch only when something slips.
 
 - **FR-001**: The count SHALL be kept from the mount's own positions at every read during a GoTo, a second sync, a rest and a direct move, and once more when they end for any reason.
 - **FR-002**: The finder's solves SHALL go on being counted when the motors are still.
-- **FR-003**: Track SHALL begin with the console's count and hand its own back when it ends.
-- **FR-004**: While the count is beyond one turn, a path SHALL be allowed if the count's size never grows on it and it ends within one turn. Within one turn the limit SHALL stay as it is.
+- **FR-003**: Track SHALL begin with the console's count and hand its own back when it ends, for whatever reason and at that moment, not at the next start.
+- **FR-004**: While the count is beyond one turn, a path SHALL be allowed if the count's size never grows on it and it ends within one turn. A direct move or a small step that only turns back SHALL be allowed wherever it ends;
+  the half degree by which a step approaches its end from below may turn out again, but never beyond where the step began. Within one turn the limit SHALL stay as it is.
 - **FR-005**: The Sun guard and the lowest height SHALL refuse every path that they refuse today.
 - **FR-006**: A move that is refused and would be made with the count at 0 SHALL be refused with "that would turn the telescope more than once round its cable".
-- **FR-007**: `POST /api/goto/cable-free` SHALL set the count to 0 where the telescope stands, and SHALL be refused while anything moves the mount or before the first sync.
-- **FR-008**: The page SHALL offer "My cables are free" with a refusal of FR-006 and with no other, and SHALL NOT repeat the move by itself.
+  This is for GoTo, the second sync, a rest and direct moves. What Track itself moves SHALL keep today's words, since the count can't be set to 0 while Track is on.
+- **FR-007**: `POST /api/goto/cable-free` SHALL set the count to 0 where the telescope stands, and SHALL be refused while anything moves the mount or before the first sync. Track that is on or about to begin SHALL count as moving it.
+- **FR-008**: The page SHALL offer "My cables are free" with a refusal of FR-006 and with no other, and SHALL NOT repeat the move by itself. A small step at the eyepiece that is refused so SHALL show the same line and button.
 - **FR-009**: While the lean isn't known, the check whether the altitude axis was followed SHALL allow for a lean of up to 6 degrees acting with the whole turn in azimuth. The
   allowance for the azimuth axis and every allowance with a known lean SHALL stay as they are.
 - **FR-010**: The README SHALL say all of this.
