@@ -292,6 +292,17 @@ export function whosePicture(before: Whose | null | undefined, f: Facts): Whose 
 /** Longer ago than this, in seconds, a picture was finished before the list that is on now had anything to do with it. */
 const LATELY_S = 30 * 60;
 /**
+ * The finished picture that a later photograph's photo has taken the place of, by its stack. A photo has its start only
+ * once it has arrived, and the next one has none while it is exposed, so this has to be remembered.
+ */
+export function passedPicture(before: string | null | undefined, f: Facts): string | null {
+  const { stack, run, frame } = f.imaging ?? {};
+  // A stack ends a moment before its run does, and then the frame is still one of its own.
+  if (stack?.state === "ended" && stackOf(f) == null && run != null && run.state !== "ended" && frame?.preview != null)
+    if ((frame.start ?? 0) > run.started_at) return stack.id;
+  return before ?? null;
+}
+/**
  * The picture a night's list has just finished, while it goes on to its next target. It stays until that one's first photo
  * is in: a minute or two with nothing better to look at. `held`: only held up by hand, and there may be more to come.
  */
@@ -299,7 +310,7 @@ export function justFinished(f: Facts): { url: string; name: string; run: string
   const { stack, run, frame } = f.imaging ?? {};
   const url = pictureOf(stack);
   if (planning(f)?.state !== "running" || stack?.state !== "ended" || url == null) return null;
-  if (f.whose?.of !== stack.id) return null;
+  if (f.whose?.of !== stack.id || f.passed === stack.id) return null;
   const { ended } = f.whose.run ?? {};
   if (ended != null && f.now - ended.at > LATELY_S) return null;
   // The camera's last photo is of the one before for just as long.

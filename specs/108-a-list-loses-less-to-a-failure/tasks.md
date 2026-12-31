@@ -7,7 +7,7 @@ description: "Task list for 108-a-list-loses-less-to-a-failure: A List Loses Les
 **Prerequisites**: plan.md § Prerequisites before this spec is flipped to `ready`.
 
 **Rules for every story:**
-- Change no landed test but the two assertions that spec.md § Owner approvals names, and those only in US2. A `mod` line in a test folder's `main.rs` is the only other change to a landed test file. Never edit a golden, fixture,
+- Change no landed test but the three assertions that spec.md § Owner approvals names, and those only in US2. A `mod` line in a test folder's `main.rs` is the only other change to a landed test file. Never edit a golden, fixture,
   `scripts/ci/`, `.github/`, `deny.toml`, `CODEOWNERS`, `ergane.yaml` or `.specify/`. If any other landed test fails, the page's end-to-end
   tests included, stop and escalate with its exact output.
 - Write only the files the tasks name. No crate or package is added; the specs this one builds on are not edited.
@@ -24,7 +24,7 @@ description: "Task list for 108-a-list-loses-less-to-a-failure: A List Loses Les
 
 ## Phase 2: User Story 2 - It says so when it photographs again (Priority: P1)
 
-- [ ] T005 [US2] Add US2-S1, US2-S2, US2-S3, US2-S4 and US2-S5 to `crates/finder/tests/console/imaging_plan_again.rs` and make owner approval 1 in `crates/finder/tests/console/imaging_plan_refused.rs`.
+- [ ] T005 [US2] Add US2-S1, US2-S2, US2-S3, US2-S4 and US2-S5 to `crates/finder/tests/console/imaging_plan_again.rs` and make owner approvals 1 and 2 in `crates/finder/tests/console/imaging_plan_refused.rs`.
 - [ ] T006 [US2] Show it in the view in `crates/finder/src/imaging/plan.rs` (FR-005).
 - [ ] T007 [US2] Say it in `crates/finder/README.md` (FR-007).
 
