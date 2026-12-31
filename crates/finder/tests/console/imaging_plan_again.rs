@@ -177,7 +177,10 @@ async fn us3_s1_the_target_under_way_is_not_done_until_its_run_has_ended() {
     let rig = Rig::started([stacks_its_hour(), Scripted::Stacks { lead_s: 30.0 }]).await;
     rig.until(3432.0).await;
     let view = rig.view();
-    assert!(view["items"][0]["stacked_s"].as_f64().unwrap() >= 3398.0, "{view}");
+    assert!(
+        view["items"][0]["stacked_s"].as_f64().unwrap() >= 3398.0,
+        "{view}"
+    );
     assert_eq!(view["items"][0]["done"], false, "{view}");
     rig.until(3632.0).await;
     let view = rig.view();
