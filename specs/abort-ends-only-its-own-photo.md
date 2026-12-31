@@ -4,7 +4,7 @@ Asked for by the owner on 2026-12-31, after the judge of pull request 751 found 
 
 ## The rule
 
-> An Abort ends the photo that was in progress when it was pressed, and never a later one.
+> When the console ends a photo for an Abort, it is the photo that was in progress when the Abort was sent, and never a later one.
 
 ## Why it fails today
 
@@ -24,6 +24,7 @@ Asked for by the owner on 2026-12-31, after the judge of pull request 751 found 
   that call `end_aborted()`: the photo that is arriving, and the call that failed or got no answer in time.
 - **R3.** Everything else about Abort stays as it is: the 5 s limit, the routes, the answers and the refusals. An Abort that finds a new photo when it
   gives up still answers 200 with the console's view, which then shows the new photo in progress.
+  What `crates/finder/README.md` says of `POST /api/imaging/abort` stays true and needs no change.
 
 Photo ids are the console's own count and never fall while it runs (`take` in `crates/finder/src/imaging/frames.rs`), so an id names one photo.
 
