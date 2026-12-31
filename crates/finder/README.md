@@ -1146,7 +1146,9 @@ Each move is checked against the telescope, from the sync where it started (for 
 correction, the last move's measuring sync) to its own: an axis is read where its
 turn on the sky, as the pointing model maps the counts, is more than twice what the
 counts may turn without the telescope (1′ at least, and, while the night's model holds
-no base tilt, 6° of tilt over the move's chord), and one that carried the telescope
+no base tilt, 6° of tilt over the move's chord; for the altitude axis also, while there
+is none, 6° of tilt acting with the whole turn in azimuth, up to half a turn, where that
+is more), and one that carried the telescope
 less than half its turn its way ends the GoTo `failed` with `the <axis> axis turned
 <turn> but the telescope moved <moved>: check the mount for a snag or a slipping
 clutch`, angles in degrees from 1° up and in arcminutes below.
