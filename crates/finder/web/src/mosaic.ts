@@ -284,6 +284,18 @@ export const finished = (item: Pick<PlanItem, "done" | "saved_runs">) => item.do
 /** There is a picture of it, of all of its time or of some. */
 export const pictured = ({ saved_runs }: Pick<PlanItem, "saved_runs">) => (saved_runs?.length ?? 0) > 0;
 
+/**
+ * Whether an item has had its share, by the console's own rule, from its time, photos and nights. Its `done` mark
+ * stays off while its run is under way, so for that one this is asked instead.
+ */
+export function hadItsShare(plan: PlanView, item: PlanItem): boolean {
+  const { nights = 1 } = (item.panel && plan.mosaics?.[item.panel.mosaic]?.request.mosaic) || {};
+  if (nights > 1) return item.nights_had != null && item.nights_had >= nights;
+  const { duration_s: asked, subs, stacked_s, stacked_subs } = item;
+  if (asked != null && asked - stacked_s < Math.min(LEAST_S, asked / 2)) return true;
+  return subs != null && stacked_subs >= subs;
+}
+
 /** One panel of a mosaic the console has begun, and how far it has got. */
 export interface Panel {
   number: number;
