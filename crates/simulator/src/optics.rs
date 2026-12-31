@@ -1,7 +1,7 @@
 //! Known finder optics and shared telescope state. Public angles are degrees.
 use crate::{
     clock::VirtualClock,
-    imaging::{ImagingOptics, ImagingTruth, LightPath, Scene, SensorPattern},
+    imaging::{CollimationRing, ImagingOptics, ImagingTruth, LightPath, Scene, SensorPattern},
     render::{self, RenderStar},
     sky::{self, Site},
 };
@@ -78,6 +78,7 @@ pub(crate) struct Pointing {
     pub optics: Optics,
     pub imaging: ImagingOptics,
     pub finder_focus_error: f64,
+    pub collimation: Option<CollimationRing>,
     pub site: Site,
     pub alt: f64,
     pub az: f64,
@@ -104,6 +105,7 @@ impl Simulator {
                 optics: Optics::default(),
                 imaging: ImagingOptics::default(),
                 finder_focus_error: 0.0,
+                collimation: None,
                 site,
                 alt: 45.0,
                 az: 180.0,
@@ -317,6 +319,19 @@ impl Simulator {
     pub fn set_focus_error(&self, error: f64) {
         assert!(error.is_finite());
         self.state.lock().unwrap().imaging.focus_error = error;
+    }
+
+    /// The artificial star the imaging camera looks at, out of focus, in place
+    /// of the sky's stars and deep-sky objects. None by default.
+    pub fn collimation(&self) -> Option<CollimationRing> {
+        self.state.lock().unwrap().collimation
+    }
+
+    /// Show the imaging camera an artificial star's ring, or the sky again,
+    /// from the next exposure. Panics on a value that is not finite.
+    pub fn set_collimation(&self, ring: Option<CollimationRing>) {
+        assert!(ring.is_none_or(|ring| ring.is_finite()));
+        self.state.lock().unwrap().collimation = ring;
     }
 
     /// Whether the imaging camera answers. True by default.
