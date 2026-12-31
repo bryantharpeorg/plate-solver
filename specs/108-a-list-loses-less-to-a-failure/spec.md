@@ -4,7 +4,8 @@ depends_on_landed: ["099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", 
 ---
 <!--
 Drafted 2026-12-30 at the owner's ask. Read against `main` at 388e6534. Nothing was built; the faults are read from the code and from
-the night's records. What is a guess is marked **Guess**. The owner answered decision 1 and gave approval 1 the same day.
+the night's records. What is a guess is marked **Guess**. The owner answered decision 1 and gave approval 1 the same day, and approval 2 on 2026-12-31.
+US1 landed on 2026-12-31 (PR 771); the line numbers and what is said about today were read again after that, at 7fd48d1b.
 -->
 # Feature Specification: A List Loses Less to a Failure
 
@@ -22,12 +23,12 @@ the night's records. What is a guess is marked **Guess**. The owner answered dec
 
 ## Why it fails today
 
-- **Two failed moves cost a quarter of an hour.** A run that ends `mount_failed` counts as a failed run. Two in a row pause the list for 15 minutes
-  (`crates/finder/src/imaging/plan.rs:3039`). In that night two targets failed within 34 seconds, and the same mount moved well at the next try: about 18 minutes were lost.
-- **It says "paused" while it photographs.** A retry leaves the state at `paused` (`start_run`, `crates/finder/src/imaging/plan.rs:3178`), and only a saved stack ends that,
+- **Two failed moves cost a quarter of an hour.** Before US1, every run that ended `mount_failed` counted as a failed run. Two failed runs in a row pause the list for 15 minutes
+  (`crates/finder/src/imaging/plan.rs:3117`). In that night two targets failed within 34 seconds, and the same mount moved well at the next try: about 18 minutes were lost.
+- **It says "paused" while it photographs.** A retry leaves the state at `paused` (`start_run`, `crates/finder/src/imaging/plan.rs:3251`), and only a saved stack ends that,
   which comes at the run's end. The page read "Nothing saved, twice in a row" for a whole hour of good photos.
 - **Done too early.** `done` (`crates/finder/src/imaging/plan/rule.rs:204`) means that less than 5 minutes are left, or less than half of a shorter share. That is right for choosing the next target. The
-  view shows the same mark (`crates/finder/src/imaging/plan.rs:2411`) for the target that is still being photographed.
+  view shows the same mark (`crates/finder/src/imaging/plan.rs:2489`) for the target that is still being photographed.
 
 ## Clarifications
 
@@ -38,8 +39,8 @@ the night's records. What is a guess is marked **Guess**. The owner answered dec
 - **Not during a pause.** The tries of a paused list keep their marks: one that fails to move is not followed by another at once.
 - **When the rule can't start it again**, as when the target has sunk too low, the failure stays uncounted and the try is used up.
 - **A list that is started or carried on** by somebody begins with the try unused, as its failures and turns begin anew. A console restart keeps it as it was saved.
-- **A panel started only to measure the camera's angle** gets the second try too, as the same kind of start and at once. Today such a run that ends without
-  an angle waits a quarter of an hour (`LOOK_AGAIN_S`, `crates/finder/src/imaging/plan.rs:63`); that wait stays for the second one, and for every other ending.
+- **A panel started only to measure the camera's angle** gets the second try too, as the same kind of start and at once. Before US1 such a run that ended without
+  an angle waited a quarter of an hour (`LOOK_AGAIN_S`, `crates/finder/src/imaging/plan.rs:63`); that wait stays for the second one, and for every other ending.
 - **The pause itself stays**: its 15-minute marks, its six tries, its end after 90 minutes and its alert.
 - **"Leave it" is not here.** The page has remembered that choice for a list that goes on since it was rebuilt (`putAway`, `crates/finder/web/src/actions.ts:1125`), so number 10 of the list of 2026-12-25 needs no work for the page.
 
@@ -51,7 +52,9 @@ the night's records. What is a guess is marked **Guess**. The owner answered dec
 ## Owner approvals
 
 1. `crates/finder/tests/console/imaging_plan_refused.rs`, `a_paused_plan_tries_a_refused_start_again_too`, reads `paused` and the pause's words at 1,240 s, when the retry has stacked photos already. US2 changes
-   those two assertions to `running` and the words of FR-005. **Approved** by the owner on 2026-12-30. No other landed test is meant to change.
+   those two assertions to `running` and the words of FR-005. **Approved** by the owner on 2026-12-30.
+2. The same file, `after_a_restart_the_same_rule_holds_whenever_the_first_refusal_comes`, reads the pause's words at 920 s, when the retry has stacked its first photo already. US2 changes that one
+   assertion to the words of FR-005. **Approved** by the owner on 2026-12-31. No other landed test is meant to change.
 
 ## User Scenarios & Testing *(mandatory)*
 
