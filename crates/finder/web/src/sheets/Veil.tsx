@@ -1,7 +1,7 @@
 // What every sheet over the page has in common: the page behind goes dark, the keyboard belongs to the sheet, and the
 // last button leads back to the night.
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { halt, useDoing } from "../actions";
+import { cablesFree, halt, useDoing } from "../actions";
 import { useNight } from "../console";
 import { stirring } from "../guide";
 import { close } from "../ui";
@@ -58,12 +58,21 @@ export function Sheet({ label, onBack, children }: { label: string; onBack: () =
 
 /** Why the last order was refused, in place of what there is to say otherwise. */
 export function Said({ children }: { children?: ReactNode }) {
-  const { refusal } = useDoing();
+  const { busy, refusal, cable } = useDoing();
   if (refusal == null) return children;
   return (
-    <p className="refused" role="alert">
-      {refusal}
-    </p>
+    <>
+      <p className="refused" role="alert">
+        {refusal}
+      </p>
+      {cable && (
+        <div className="others">
+          <button className="quiet" disabled={busy != null} onClick={() => void cablesFree()}>
+            My cables are free
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

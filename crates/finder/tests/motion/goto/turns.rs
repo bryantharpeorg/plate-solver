@@ -432,6 +432,11 @@ fn refused_for_the_cables(answer: Result<(), String>) {
     assert!(reason.contains("cable wind"), "{reason}");
 }
 
+/// Refused with the words of a refusal that only the count is against (FR-006).
+fn refused_for_the_cables_alone(answer: Result<(), String>) {
+    assert_eq!(answer, Err(ONLY_CABLE.into()));
+}
+
 // US2-S1: from 400 a GoTo that 100 degrees of turning back reaches goes that way.
 #[tokio::test(start_paused = true)]
 async fn a_goto_turns_back_from_beyond_one_turn() {
@@ -451,7 +456,7 @@ async fn beyond_one_turn_no_move_may_turn_further_out() {
     let rig = ready(400.0).await;
     let from = azimuth(&rig).await;
     // Further out, and back through zero to beyond one turn the other way.
-    refused_for_the_cables(direct(&rig, 30.0).await);
+    refused_for_the_cables_alone(direct(&rig, 30.0).await);
     refused_for_the_cables(direct(&rig, -770.0).await);
     // Further out first, then a long way back.
     let altitude = rig.mount.state(Axis::Altitude).await.position;
@@ -459,7 +464,7 @@ async fn beyond_one_turn_no_move_may_turn_further_out() {
         first: [position_at(&rig, 10.0).await, altitude],
         last: [position_at(&rig, -100.0).await, altitude],
     };
-    refused_for_the_cables(checked(&rig, through).await);
+    refused_for_the_cables_alone(checked(&rig, through).await);
     wait(&rig, 2.0).await;
     assert_eq!(azimuth(&rig).await, from, "a refused move turned the mount");
 }
@@ -540,7 +545,7 @@ async fn a_direct_move_back_may_end_beyond_one_turn() {
 #[tokio::test(start_paused = true)]
 async fn within_one_turn_the_limit_stays() {
     let rig = ready(350.0).await;
-    refused_for_the_cables(direct(&rig, 20.0).await);
+    refused_for_the_cables_alone(direct(&rig, 20.0).await);
     assert_eq!(direct(&rig, 5.0).await, Ok(()));
 }
 
@@ -557,7 +562,7 @@ async fn a_small_step_may_turn_back_on_either_side() {
         };
         let back = -2.0 * at.signum();
         assert_eq!(checked(&rig, step(back)).await, Ok(()), "{at}");
-        refused_for_the_cables(checked(&rig, step(-back)).await);
+        refused_for_the_cables_alone(checked(&rig, step(-back)).await);
     }
 }
 
@@ -660,4 +665,155 @@ async fn a_step_up_high_in_the_sky_is_not_halted_by_a_sync() {
     assert_eq!(status, 200, "{body}");
     let view = rest(&rig).await;
     assert_eq!(view["axis_move"]["state"], "done", "{view}");
+}
+
+// 106 US3: a refusal of the cable alone says so, and the observer can call the
+// cables free.
+
+const ONLY_CABLE: &str = "that would turn the telescope more than once round its cable";
+const NO_PATH: &str = "no path keeps clear of the Sun guard, minimum altitude and cable wind";
+
+/// `POST /api/goto/cable-free`: its status, and its error's words if any.
+async fn cable_free(rig: &Rig) -> (u16, String) {
+    let (status, body) = rig.call("/api/goto/cable-free", false).await;
+    let error = body["error"].as_str().unwrap_or_default().to_owned();
+    (status.as_u16(), error)
+}
+
+// US3-S1 and US3-S3: at 350 a move further out is refused for the cable alone;
+// with the cables called free the same move is accepted.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_of_the_cable_alone_says_so_and_cable_free_settles_it() {
+    let rig = ready(350.0).await;
+    let from = azimuth(&rig).await;
+    assert_eq!(direct(&rig, 20.0).await, Err(ONLY_CABLE.into()));
+    assert_eq!(azimuth(&rig).await, from);
+    assert_eq!(cable_free(&rig).await, (200, String::new()));
+    assert_eq!(count(&rig), 0.0);
+    assert_eq!(direct(&rig, 20.0).await, Ok(()));
+}
+
+// FR-006: a GoTo, the second sync, a rest and a direct move from the chat are
+// refused with the same words. So many turns round, no way back ends within one.
+#[tokio::test(start_paused = true)]
+async fn every_kind_of_move_says_that_it_is_the_cable() {
+    let rig = ready(2000.0).await;
+    assert_eq!(rest_by(&rig, 10.0).await, Err(ONLY_CABLE.into()));
+    for path in ["/api/goto", "/api/model/second-sync"] {
+        let (status, body) = rig.call(path, false).await;
+        let answer = (status.as_u16(), &body["error"]);
+        assert_eq!(answer, (409, &json!(ONLY_CABLE)), "{path}");
+    }
+    let position = position_at(&rig, 10.0).await;
+    let app = mcp::app(rig.state.clone(), "127.0.0.1");
+    let arguments = json!({"axis": "azimuth", "position": position});
+    let response = mcp::send(&app, mcp::call("goto_axis_position", arguments)).await;
+    let answer = mcp::body(response).await;
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(answer.to_string().contains(ONLY_CABLE), "{answer}");
+}
+
+// FR-006: at 350 a setting target is only reached the long way round, and it is
+// below the lowest height by then: that is the cable too.
+#[tokio::test(start_paused = true)]
+async fn a_target_too_low_by_the_long_way_says_that_it_is_the_cable() {
+    let rig = ready(0.0).await;
+    assert_eq!(rig.state.goto().unwrap().rest(40.0, 250.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    rig.target("23h40m +07d00m");
+    set_count(&rig, 0.0).await;
+    assert_eq!(rig.state.goto().unwrap().refusal().await, None);
+    set_count(&rig, 350.0).await;
+    let refusal = rig.state.goto().unwrap().refusal().await;
+    assert_eq!(refusal.as_deref(), Some(ONLY_CABLE));
+}
+
+// US3-S2: more than one turn in one move is refused with the count at 0 too, so
+// it keeps today's words.
+#[tokio::test(start_paused = true)]
+async fn a_move_that_free_cables_would_not_save_keeps_its_words() {
+    let rig = ready(350.0).await;
+    assert_eq!(direct(&rig, 432.0).await, Err(NO_PATH.into()));
+}
+
+// US3-S4: refused while the mount moves, and the count stays.
+#[tokio::test(start_paused = true)]
+async fn cable_free_is_refused_while_the_mount_moves() {
+    let rig = ready(100.0).await;
+    let goto = rig.state.goto().unwrap();
+    let az = (rig.mount.true_direction().az + 90.0).rem_euclid(360.0);
+    let resting = tokio::spawn(async move { goto.rest(40.0, az).await });
+    while rig.stationary().await {
+        rig.tick().await;
+    }
+    let before = count(&rig);
+    assert_eq!(
+        cable_free(&rig).await,
+        (409, "the mount is already moving".into())
+    );
+    assert!(count(&rig) >= before);
+    assert_eq!(resting.await.unwrap(), Ok(()));
+    wait(&rig, 2.0).await;
+    // A direct move from the chat is one too.
+    assert!(asked(&rig, -30.0).await);
+    assert_eq!(
+        cable_free(&rig).await,
+        (409, "the mount is already moving".into())
+    );
+    assert!(count(&rig) > 100.0);
+}
+
+// US3-S4: refused before the night's first sync.
+#[tokio::test(start_paused = true)]
+async fn cable_free_is_refused_before_the_first_sync() {
+    let rig = Rig::new(START, 40.0, 120.0, true).await;
+    rig.controls.stop_frames();
+    let before = count(&rig);
+    assert_eq!(
+        cable_free(&rig).await,
+        (409, "the night has no sync yet".into())
+    );
+    assert_eq!(count(&rig), before);
+}
+
+// FR-007: Track that is on counts as moving the mount.
+#[tokio::test(start_paused = true)]
+async fn cable_free_is_refused_while_track_is_on() {
+    let (rig, _) = tracking_from(200.0).await;
+    let before = count(&rig);
+    assert_eq!(
+        cable_free(&rig).await,
+        (409, "the mount is already moving".into())
+    );
+    close(count(&rig), before);
+}
+
+// The next move counts from 0, with the finder silent as well.
+#[tokio::test(start_paused = true)]
+async fn after_cable_free_the_count_goes_on_from_0() {
+    let rig = ready(350.0).await;
+    silence(&rig).await;
+    assert_eq!(cable_free(&rig).await.0, 200);
+    let from = azimuth(&rig).await;
+    assert_eq!(rest_by(&rig, 30.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    close(count(&rig), turned_deg(&rig, from).await);
+}
+
+// US3-S7: the README's API says what the count does and what the route does.
+#[test]
+fn the_readme_says_how_the_count_is_kept_and_freed() {
+    let readme = include_str!("../../../README.md");
+    let from = readme.find("\n## API\n").expect("no API section") + 1;
+    let api = &readme[from..];
+    let api = &api[..api[3..].find("\n## ").map_or(api.len(), |at| at + 3)];
+    let words = api.split_whitespace().collect::<Vec<_>>().join(" ");
+    for said in [
+        "Turning back is always allowed",
+        "The count of turns follows the motors",
+        "| `POST /api/goto/cable-free` |",
+        "sets the count of turns to 0 where the telescope stands",
+    ] {
+        assert!(words.contains(said), "README § API lacks {said:?}");
+    }
 }

@@ -804,6 +804,7 @@ fn console_routes(state: AppState) -> Router {
         .route("/api/session", get(get_session).put(put_session))
         .route("/api/mcp", get(get_mcp))
         .route("/api/goto", post(start_goto))
+        .route("/api/goto/cable-free", post(cable_free))
         .route("/api/track", post(set_track))
         .route("/api/record", post(set_record))
         .route("/api/record/raw", post(record_raw))
@@ -1605,6 +1606,38 @@ async fn start_goto(
         start_motion(&state, "page", "goto", || goto_target(&state)).await?;
     }
     Ok(Json(serde_json::json!({"started": true})))
+}
+
+/// The observer has looked: the cables are free (106). Track that is on or about
+/// to begin, and a direct move under way, count as moving the mount.
+async fn cable_free(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Result<Json<SessionResponse>, ApiError> {
+    {
+        // Held so that no move begins meanwhile.
+        let _motion = state.motion.lock().await;
+        let direct_move_running = state
+            .axis_move
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|m| m.state == "moving");
+        if direct_move_running || track_on(&state) {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "the mount is already moving",
+            ));
+        }
+        let goto = state
+            .goto
+            .clone()
+            .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no mount is connected"))?;
+        goto.cable_free()
+            .await
+            .map_err(|reason| ApiError::new(StatusCode::CONFLICT, reason))?;
+    }
+    Ok(get_session(State(state)).await)
 }
 
 pub(crate) async fn goto_target(state: &AppState) -> Result<(), ApiError> {

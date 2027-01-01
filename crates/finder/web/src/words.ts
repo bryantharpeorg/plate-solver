@@ -191,6 +191,10 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
   [/the collimation check(?! (needs|is already))/, "The collimation check has the camera. End that first."],
   [/^the imaging camera is held by/, "Something else has the camera just now. Let that finish first."],
   [/^no path keeps clear of/, "That would twist its cable or pass too near the Sun. Turn it back round by hand first."],
+  [
+    /^that would turn the telescope more than once round its cable$/,
+    "That would turn it more than once round its cable.",
+  ],
   [/below the minimum altitude/, "That's lower than it goes. The limit is set with your place."],
   [/^the telescope is too near the zenith/, "That's too near straight up for a small step."],
   [

@@ -19,6 +19,7 @@ import {
   postImagingCollimation,
   postCalibrationFlatDarks,
   postCalibrationFlats,
+  postCableFree,
   postImagingAlign,
   postImagingFocusPick,
   postImagingPlanStart,
@@ -192,6 +193,8 @@ interface Doing {
   note: string | null;
   /** Why the last one was refused, in the console's words. */
   refusal: string | null;
+  /** That one is about the cables alone, which somebody who has looked can call free. */
+  cable: boolean;
   /** Stop was pressed and the mount has not said that it stopped: what to do about it. */
   doubt: string | null;
   question: Question | null;
@@ -199,7 +202,16 @@ interface Doing {
   wish: ImagingSettingsEdit | null;
 }
 
-let doing: Doing = { busy: null, nudge: [], note: null, refusal: null, doubt: null, question: null, wish: null };
+let doing: Doing = {
+  busy: null,
+  nudge: [],
+  note: null,
+  refusal: null,
+  cable: false,
+  doubt: null,
+  question: null,
+  wish: null,
+};
 const watchers = new Set<() => void>();
 const set = (part: Partial<Doing>) => {
   doing = { ...doing, ...part };
@@ -220,11 +232,13 @@ export const dismiss = () => set({ question: null, refusal: null });
 /** How long a refusal is worth reading. After that it would only be in the way of what is true now. */
 const REFUSAL_MS = 9000;
 const NO_ANSWER = "The telescope didn't answer. Try again";
+/** What the console says to a move that only the count of turns is against. */
+const ONLY_CABLE = "that would turn the telescope more than once round its cable";
 let refused = { at: 0, timer: 0 };
 export function refuse(words: string) {
   clearTimeout(refused.timer);
   refused = { at: performance.now(), timer: window.setTimeout(() => set({ refusal: null }), REFUSAL_MS) };
-  set({ refusal: sentence(words) });
+  set({ refusal: sentence(words), cable: words === ONLY_CABLE });
 }
 /** The screen is about something else now. One that has only just come up is that something. */
 export const forget = () => {
@@ -597,6 +611,9 @@ export const recordFull = () =>
   run("record.full", async () => void (await change(() => postRecordRaw(FULL_SIZE), session)));
 
 // ---------------------------------------------------------------- going places
+
+/** Somebody has looked, and the cables are free. The move that was refused is not made by itself. */
+export const cablesFree = () => run("cable.free", async () => void (await change(postCableFree, session)));
 
 /** How many times Stop has been pressed. It ends what is about to be asked of the mount, as well as what it is doing. */
 let halts = 0;

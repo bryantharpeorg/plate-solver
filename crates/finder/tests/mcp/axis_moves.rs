@@ -676,7 +676,7 @@ async fn braking_distance_is_checked_at_the_cable_limit() {
     assert!(degrees + 3.0 * 1.8 + 3.0 * 3.0 / (2.0 * 3.0) > 360.0);
     error(
         tool(&rig.app, "move_axis", rate("azimuth", 3.0, 1.8)).await,
-        PATH,
+        "that would turn the telescope more than once round its cable",
     );
     quiet(&rig, before).await;
     assert!(

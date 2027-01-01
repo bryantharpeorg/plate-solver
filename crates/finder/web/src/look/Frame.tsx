@@ -4,7 +4,7 @@
 // of step is a change of content, not a new page.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { act, halt, setsOff, useDoing } from "../actions";
+import { act, cablesFree, halt, setsOff, useDoing } from "../actions";
 import type { Stop, View } from "../guide";
 import { visit } from "../place";
 import { cut, flat, type Box, type Height } from "./edge";
@@ -168,7 +168,7 @@ export function Frame({
   covered?: boolean;
 }) {
   const { ref, box } = useBox();
-  const { busy, refusal, note } = useDoing();
+  const { busy, refusal, cable, note } = useDoing();
   const { view, edge = flat } = slots;
   const line = note ?? view.line;
   const strip = slots.bare ? (box.beside ? 0 : 12) : box.strip;
@@ -195,6 +195,7 @@ export function Frame({
   const late = !loud && seen !== button;
   useEffect(notePresses, []);
   const more = spare != null ? view.more.slice(1) : view.more;
+  const untwist = refusal != null && cable;
   return (
     <div
       className="app"
@@ -258,8 +259,13 @@ export function Frame({
         </header>
         <div className="work">
           {slots.work}
-          {((!loud && (slots.aside != null || more.length > 0)) || slots.setting != null) && (
+          {(untwist || (!loud && (slots.aside != null || more.length > 0)) || slots.setting != null) && (
             <div className="others">
+              {untwist && (
+                <button className="quiet" disabled={busy != null} onClick={() => void cablesFree()}>
+                  My cables are free
+                </button>
+              )}
               {!loud && slots.aside}
               {!loud &&
                 more.map((a) => (

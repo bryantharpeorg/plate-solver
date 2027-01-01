@@ -696,10 +696,19 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `PUT /api/imaging/plan/rest_at_end` | JSON `{"rest_at_end":true}` or `{"rest_at_end":false}`, required, else 400 `rest_at_end must be true or false`. Set whether the plan rests the telescope at its end; answers 200 with the view, 409 `no imaging plan is set` with no plan or `the imaging plan is ending or has ended` while the plan ends, and 409 `this console runs no imaging plan` on a console built without a plan. Same-origin writes only. |
 | `POST /api/imaging/centre` | JSON `{}`, or `{"frame_id":N,"x":X,"y":Y}` with X and Y a pixel of imaging frame N. Bring the session's target, or that pixel's place, to the sensor's centre from the latest imaging solve, with Track on; answers 200 with `frame_id`, `offset_arcsec` (how far that place was from the sky at the sensor's centre) and `moved` (`track`), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `POST /api/goto` | No body. Start a GoTo to the session's target; 200 when started, 409 with a JSON `error` naming a refused move. Same-origin writes only. |
+| `POST /api/goto/cable-free` | No body. Somebody has looked and the cables are free: sets the count of turns to 0 where the telescope stands, and moves nothing. Answers 200 with the session; 409 with a JSON `error` while anything moves the mount (`the mount is already moving`: a GoTo, a direct move, or Track that is on or about to begin) and before the night's first sync (`the night has no sync yet`). Same-origin writes only. |
 | `POST /api/mount/nudge` | JSON `{"direction":D,"step":S,"view":V}`: D is `up`, `right`, `down` or `left`, S `fine` (30″) or `coarse` (4′), V `mount`, `finder_camera` or `imaging_camera`. Move the telescope one step on the sky that way in that view; answers 200 with `up_arcsec` and `right_arcsec` (the step in the mount's view) and `moved` (`axes`, or `track` while Track is on), or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `POST /api/stop` | No body. Always 200, ending tracking, clearing arming and commanding both axes to stop, from any origin, without taking the motion lock. Sends `StopAll` immediately, retrying in its own task with 200 ms per attempt and 50 ms between attempts for a bounded 2 s window, even if the request goes away. Waits for the round and answers `{"stopped":true,"acknowledged":true}` when the scope node answers OK or there is no scope link; otherwise answers `{"stopped":true,"acknowledged":false}`. This means the scope node did not answer and the mount may still be moving; press Stop again. The MCP tools `stop` and `stop_all` return the same reply. |
 | `POST /api/model/second-sync` | No body. Start the second sync; 200 with `{"started":true}`, or 409 with a JSON `error` naming the refusal. Same-origin writes only. |
 | `POST /api/model/reset` | JSON `{"what":"night"}` or `{"what":"fixed"}`. Reset that part of the pointing model and return the session. Same-origin writes only. |
+
+The console counts the turns of the telescope round its cable, at most one each way.
+The count of turns follows the motors, and the finder's solves add a push by hand.
+Turning back is always allowed, however far round the telescope is. A GoTo, a second
+sync, a rest or a direct move that is refused, and would be made with the count at 0,
+is refused with `that would turn the telescope more than once round its cable`. Check
+the cables; if they are free, `POST /api/goto/cable-free` (the page's "My cables are
+free") sets the count to 0. There is no MCP tool for it.
 
 All phones and laptops connected to the console read and edit the same observing session.
 A fresh session has no site, target or latest pointing, and a minimum altitude of 15°.
