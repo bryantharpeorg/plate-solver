@@ -377,6 +377,9 @@ async fn a_track_that_climbs_high_is_counted_as_turned() {
 #[tokio::test(start_paused = true)]
 async fn an_overhead_pass_stays_within_one_turn() {
     let rig = tracking_high("04h58m +40d00m", -187.0).await;
+    // A solve every ten seconds: each frame drawn and solved costs real time.
+    rig.controls
+        .set_frame_interval(std::time::Duration::from_secs(10));
     let mut az = rig.mount.true_direction().az;
     let mut turned = count(&rig);
     let mut most = 0.0_f64;
