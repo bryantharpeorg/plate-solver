@@ -106,6 +106,48 @@ describe("a link", () => {
     await waitFor(() => expect(step()).toBe("Shoot"));
   });
 
+  // The check is running, and the camera is not focused yet, or is.
+  const checking = (n: Recorded) => {
+    if (n.imaging["focus"] != null) delete (n.imaging["focus"] as Body)["aid"];
+    n.imaging["collimation"] = {
+      state: "running",
+      since: n.session.time - 40,
+      exposure_ms: 100,
+      photos: 0,
+      reading: "starting",
+      side: "first",
+      good_within_mm: 1,
+    };
+  };
+  it("to the camera opens the collimation check while it runs, before the camera is focused", async () => {
+    await link("/imaging", night("found", checking));
+    await waitFor(() => expect(headline()).toBe("Looking for the star"));
+  });
+
+  it("to the camera opens the collimation check while it runs, on a focused camera", async () => {
+    await link("/imaging", night("focused", checking));
+    await waitFor(() => expect(headline()).toBe("Looking for the star"));
+  });
+
+  it("to the camera opens what it sees once a collimation check that has ended is over", async () => {
+    await link(
+      "/imaging",
+      night("focused", (n) => {
+        n.imaging["collimation"] = {
+          state: "ended",
+          since: n.session.time - 300,
+          exposure_ms: 100,
+          photos: 12,
+          reading: "settled",
+          side: "both",
+          good_within_mm: 1,
+          ended_reason: "stopped",
+        };
+      }),
+    );
+    await waitFor(() => expect(step()).toBe("Shoot"));
+  });
+
   it("to the finder's tools opens its focusing while that is on", async () => {
     await link("/tools", night("focused"), FOCUSING);
     await waitFor(() => expect(headline()).toBe("Finding a star"));
