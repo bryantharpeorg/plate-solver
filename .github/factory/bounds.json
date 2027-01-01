@@ -1,6 +1,9 @@
 {
- "version": 1,
+ "version": 2,
  "quiet_minutes": 25,
+ "no_progress_minutes": 180,
+ "refusals": {"per_piece": 3, "per_feature": 6},
+ "tell": "bryantharpe",
  "foreman": {
   "start": {"per_piece": 3, "what": "ask the coordinator to start a builder or a judge that nobody started"},
   "nudge": {"per_piece": 3, "what": "send one message to a thread that went quiet"},
