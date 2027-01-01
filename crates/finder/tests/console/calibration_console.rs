@@ -430,7 +430,7 @@ async fn saved_frame_key_and_match_survive_other_purposes_and_exposure() {
     saved(&rig.app, 3).await;
     assert_eq!(calibration(&rig.app).await["match"]["frame"], 3);
     edit(&rig.app, json!({"exposure_ms":200})).await;
-    for (purpose, id) in [("focus", 4), ("flat", 5)] {
+    for (purpose, id) in [("focus", 4), ("flat", 5), ("align", 6), ("collimation", 7)] {
         imaging.take(purpose).await.unwrap();
         saved(&rig.app, id).await;
         assert_eq!(calibration(&rig.app).await["match"]["frame"], 3);
@@ -442,7 +442,7 @@ async fn saved_frame_key_and_match_survive_other_purposes_and_exposure() {
     let rig = console_rig(&sim, &root);
     wait_until(&rig.app, "/api/imaging", |v| v["state"] == "ready").await;
     edit(&rig.app, json!({"exposure_ms":200})).await;
-    for (purpose, id) in [("dark", 1), ("focus", 2)] {
+    for (purpose, id) in [("dark", 1), ("focus", 2), ("align", 3), ("collimation", 4)] {
         rig.state.imaging().unwrap().take(purpose).await.unwrap();
         saved(&rig.app, id).await;
         assert!(calibration(&rig.app).await.get("match").is_none());
