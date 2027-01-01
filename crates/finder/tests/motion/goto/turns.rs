@@ -713,6 +713,21 @@ async fn every_kind_of_move_says_that_it_is_the_cable() {
     assert!(answer.to_string().contains(ONLY_CABLE), "{answer}");
 }
 
+// FR-006: at 350 a setting target is only reached the long way round, and it is
+// below the lowest height by then: that is the cable too.
+#[tokio::test(start_paused = true)]
+async fn a_target_too_low_by_the_long_way_says_that_it_is_the_cable() {
+    let rig = ready(0.0).await;
+    assert_eq!(rig.state.goto().unwrap().rest(40.0, 250.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    rig.target("23h40m +07d00m");
+    set_count(&rig, 0.0).await;
+    assert_eq!(rig.state.goto().unwrap().refusal().await, None);
+    set_count(&rig, 350.0).await;
+    let refusal = rig.state.goto().unwrap().refusal().await;
+    assert_eq!(refusal.as_deref(), Some(ONLY_CABLE));
+}
+
 // US3-S2: more than one turn in one move is refused with the count at 0 too, so
 // it keeps today's words.
 #[tokio::test(start_paused = true)]

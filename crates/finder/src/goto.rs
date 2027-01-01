@@ -148,9 +148,6 @@ fn axis_index(axis: Axis) -> Result<usize, String> {
 
 /// A refusal of a path by the Sun guard, the minimum altitude or the count of turns.
 const NO_PATH: &str = "no path keeps clear of the Sun guard, minimum altitude and cable wind";
-/// The same of a second sync, which found no spot that a path reaches.
-const NO_SPOT: &str =
-    "no pointable second-sync spot at least 90 degrees from every nightly sync has a safe path";
 /// A refusal of a move that would be made with the count of turns at 0.
 const ONLY_CABLE: &str = "that would turn the telescope more than once round its cable";
 
@@ -539,7 +536,7 @@ impl Planner<'_> {
                 return Ok(plan);
             }
         }
-        Err(NO_SPOT.into())
+        Err("no pointable second-sync spot at least 90 degrees from every nightly sync has a safe path".into())
     }
     fn ready(&self) -> Result<(), String> {
         if self.axes.iter().any(|a| {
@@ -1260,8 +1257,10 @@ impl GoTo {
             min_alt: view.min_alt_deg,
         };
         let result = match plan(planner(wind)) {
-            // Where the count may be why, ask once more as if the cables were free.
-            Err(refusal) if wind.travel != 0.0 && (refusal == NO_PATH || refusal == NO_SPOT) => {
+            // The count may be why, also of a refusal that names something else: the
+            // long way round arrives later, when a setting target is too low. So
+            // ask once more as if the cables were free.
+            Err(refusal) if wind.travel != 0.0 => {
                 let free = Wind {
                     travel: 0.0,
                     ..wind

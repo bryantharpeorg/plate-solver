@@ -1,7 +1,7 @@
 // A move that only the cable is against: what the page says, and the button that settles it.
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { fresh, later, night, open, stoppedOnTheWay, tap, type Recorded } from "./page";
+import { fresh, later, night, open, press, stoppedOnTheWay, tap, type Recorded } from "./page";
 
 fresh();
 
@@ -56,5 +56,19 @@ describe("a move that only the cable is against", () => {
     await tap(FREE);
     await waitFor(() => expect(at.told).toContain("POST /api/goto/cable-free"));
     expect(at.told.filter((what) => what.startsWith("POST /api/mount/nudge"))).toHaveLength(1);
+  });
+
+  it("offers the button on the Mount's own sheet, where a swing is asked for", async () => {
+    const at = await open(night("focused"));
+    await tap(/^More/);
+    await tap(/^Mount/);
+    const sheet = () => within(screen.getByRole("dialog"));
+    await press(sheet().getByRole("button", { name: /^Sharpen GoTo/ }));
+    at.refuse.push(["/api/model/second-sync", 409, ONLY_CABLE]);
+    await tap("Swing");
+    await waitFor(() => expect(sheet().queryByRole("alert")?.textContent).toBe(SAID));
+    await press(sheet().getByRole("button", { name: FREE }));
+    await waitFor(() => expect(at.told).toContain("POST /api/goto/cable-free"));
+    expect(at.told.filter((what) => what === "POST /api/model/second-sync")).toHaveLength(1);
   });
 });
