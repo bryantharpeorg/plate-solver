@@ -2,6 +2,7 @@
 //! telescope may always turn back.
 //! Oracles: the simulated mount's own azimuth counts, turned into degrees by
 //! its counts per revolution, and the literal degrees of each scenario.
+use crate::nudge::{nudge, rest};
 use crate::support::{goto as api, mcp};
 use api::Rig;
 use finder::goto::AxisMove;
@@ -557,5 +558,50 @@ async fn a_small_step_may_turn_back_on_either_side() {
         let back = -2.0 * at.signum();
         assert_eq!(checked(&rig, step(back)).await, Ok(()), "{at}");
         refused_for_the_cables(checked(&rig, step(-back)).await);
+    }
+}
+
+// US2: a nudge that turns back is driven to its end, its approach from below
+// included, and is not halted on the way.
+#[tokio::test(start_paused = true)]
+async fn a_nudge_that_turns_back_is_driven_to_its_end() {
+    for direction in ["left", "up"] {
+        let rig = ready(400.0).await;
+        let from = azimuth(&rig).await;
+        let (status, body) = nudge(&rig.app, direction, "coarse", "mount").await;
+        assert_eq!(status, 200, "{direction}: {body}");
+        let view = rest(&rig).await;
+        assert_eq!(view["axis_move"]["state"], "done", "{direction}: {view}");
+        let turned = turned_deg(&rig, from).await;
+        // Left is 4′ of sky back; up leaves the azimuth where it was.
+        let back = if direction == "left" { -0.067 } else { 0.0 };
+        let across = rig.mount.true_direction().alt.to_radians().cos();
+        assert!(
+            (turned - back / across).abs() < 0.01,
+            "{direction}: turned {turned}"
+        );
+        close(count(&rig), 400.0 + turned);
+    }
+}
+
+// US2: wherever in the sky the leaning base puts the telescope, a step that
+// turns back is accepted beyond one turn.
+#[tokio::test(start_paused = true)]
+async fn a_step_turns_back_anywhere_in_the_sky() {
+    for (alt, az) in [(40.0, 300.0), (40.0, 26.0), (61.0, 26.0), (40.0, 205.0)] {
+        let rig = Rig::new(START, alt, az, true).await;
+        rig.sync().await;
+        rig.second().await;
+        wait(&rig, 3.0).await;
+        set_count(&rig, 400.0).await;
+        let up = rig.mount.true_direction().alt;
+        for back in [0.2, 0.4, 0.7, 2.0] {
+            let step = AxisMove::Offset {
+                up_arcsec: 0.0,
+                right_arcsec: -back * 3600.0 * up.to_radians().cos(),
+            };
+            let answer = checked(&rig, step).await;
+            assert_eq!(answer, Ok(()), "{back} back at {alt} {az}");
+        }
     }
 }
