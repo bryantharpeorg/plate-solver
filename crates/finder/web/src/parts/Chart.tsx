@@ -1,7 +1,8 @@
 // The picture that stands for a target: your own last photograph of it, or its real stars.
 import { useEffect, useState } from "react";
 import type { Box } from "../look/edge";
-import { cover, transform } from "../look/Photo";
+import { cover, transform, Round } from "../look/Photo";
+import { useUi } from "../ui";
 import { plainly } from "../position";
 import { drawField, fieldOf, halfOf, type StarField } from "../sky/fields";
 import type { Sight } from "../sky/sights";
@@ -110,18 +111,33 @@ export function StarsAt({
 }
 
 /** The same for the whole window. The object sits clear of the steps above and the edge below. */
-export function Portrait({ sight, box, floor }: { sight: Sight; box: Box; floor: number }) {
+export function Portrait({
+  sight,
+  box,
+  floor,
+  round,
+}: {
+  sight: Sight;
+  box: Box;
+  floor: number;
+  /** Your own photograph of it has the button that turns it round, so far above the bottom of the window. */
+  round?: number;
+}) {
+  const { upright } = useUi();
   const print = printOf(sight.id);
   const field = useField(sight.id);
   if (print != null) {
-    const at = cover(box, { floor, turn: true })(print.w, print.h);
+    const at = cover(box, { floor, turn: true, over: upright })(print.w, print.h);
     return (
-      <img
-        className="photo"
-        src={print.url}
-        alt={`Your photograph of ${sight.name || sight.id}`}
-        style={{ width: print.w, height: print.h, transform: transform(at) }}
-      />
+      <>
+        <img
+          className="photo"
+          src={print.url}
+          alt={`Your photograph of ${sight.name || sight.id}`}
+          style={{ width: print.w, height: print.h, transform: transform(at) }}
+        />
+        {round != null && at.turn ? <Round foot={round} /> : null}
+      </>
     );
   }
   const top = box.wide ? 96 : 60;

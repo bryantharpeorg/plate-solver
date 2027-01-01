@@ -6,7 +6,18 @@ import { type ImagingCameraInfo, type ImagingRange, type ImagingSettingsEdit, ty
 import { course, darksNote, stuck, type Alike } from "./darks";
 import { chill } from "./gear";
 import { itself } from "./framing";
-import { focusing, held, knownAs, planning, progress, running, runName, taking, type Facts } from "./guide";
+import {
+  collimating,
+  focusing,
+  held,
+  knownAs,
+  planning,
+  progress,
+  running,
+  runName,
+  taking,
+  type Facts,
+} from "./guide";
 import type { Place } from "./place";
 import { celsius, clock, shutter } from "./words";
 
@@ -101,6 +112,7 @@ export function fixed(f: Facts): string | null {
   if (f.alone?.state === "resting") return until("the telescope is put away", null);
   if (run != null) return until(`${runName(f, run)} is done`, progress(f, run).endsAt);
   if (set != null) return until(`the ${set.kind === "dark" ? "darks" : "flats"} are done`, course(f)?.to);
+  if (collimating(f)) return until("the collimation check is done", null);
   return focusing(f, false) != null ? until("you're done focusing", null) : null;
 }
 

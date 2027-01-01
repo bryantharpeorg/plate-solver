@@ -617,6 +617,16 @@ impl AppState {
         self
     }
 
+    /// The telescope's aperture, in millimetres, which the collimation check
+    /// needs beside the focal length. Call after `with_imaging`; a value that
+    /// is not above 0 is ignored.
+    pub fn with_aperture_mm(self, mm: f64) -> Self {
+        if let Some(imaging) = &self.imaging {
+            imaging.set_aperture_mm(mm);
+        }
+        self
+    }
+
     /// Session motion controller, present alongside live solving.
     pub fn goto(&self) -> Option<Arc<crate::goto::GoTo>> {
         self.goto.clone()
@@ -813,6 +823,10 @@ fn console_routes(state: AppState) -> Router {
             .route("/api/sim/frames", post(sim_frames))
             .route("/api/sim/focus", get(sim_focus).post(sim_set_focus))
             .route(
+                "/api/sim/collimation",
+                get(sim_collimation).post(sim_set_collimation),
+            )
+            .route(
                 "/api/sim/finder-focus",
                 get(sim_finder_focus).post(sim_set_finder_focus),
             )
@@ -996,6 +1010,108 @@ pub(crate) fn set_imaging_focus(
     }
     sim.set_focus_error(focus_error);
     Ok(serde_json::json!({"focus_error": sim.focus_error()}))
+}
+
+/// A number that is there: `null` is refused, not taken for a missing key.
+fn number<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<f64>, D::Error> {
+    f64::deserialize(value).map(Some)
+}
+
+/// `{on: false}`, or `on` true with all seven numbers of the ring.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CollimationControl {
+    on: bool,
+    #[serde(default, deserialize_with = "number")]
+    star_x_mm: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    star_y_mm: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    axis_x_mm: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    axis_y_mm: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    across_mm: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    shade: Option<f64>,
+    #[serde(default, deserialize_with = "number")]
+    shadow_x: Option<f64>,
+}
+
+impl CollimationControl {
+    fn ring(&self) -> Result<Option<simulator::CollimationRing>, ApiError> {
+        let fields = [
+            ("star_x_mm", self.star_x_mm, 12.0),
+            ("star_y_mm", self.star_y_mm, 12.0),
+            ("axis_x_mm", self.axis_x_mm, 12.0),
+            ("axis_y_mm", self.axis_y_mm, 12.0),
+            ("across_mm", self.across_mm, 3.0),
+            ("shade", self.shade, 0.5),
+            ("shadow_x", self.shadow_x, 0.1),
+        ];
+        if !self.on {
+            return match fields.iter().all(|(_, value, _)| value.is_none()) {
+                true => Ok(None),
+                false => Err(ApiError::bad_request("with on false, send nothing else")),
+            };
+        }
+        let mut values = [0.0; 7];
+        for (slot, (name, value, limit)) in values.iter_mut().zip(fields) {
+            *slot = value
+                .filter(|value| (-limit..=limit).contains(value))
+                .ok_or_else(|| {
+                    ApiError::bad_request(format!(
+                        "{name} must be a number from -{limit} to {limit}"
+                    ))
+                })?;
+        }
+        let [star_x_mm, star_y_mm, axis_x_mm, axis_y_mm, across_mm, shade, shadow_x] = values;
+        Ok(Some(simulator::CollimationRing {
+            star_x_mm,
+            star_y_mm,
+            axis_x_mm,
+            axis_y_mm,
+            across_mm,
+            shade,
+            shadow_x,
+        }))
+    }
+}
+
+fn collimation_view(sim: &simulator::Simulator) -> serde_json::Value {
+    match sim.collimation() {
+        None => serde_json::json!({"on": false}),
+        Some(ring) => serde_json::json!({
+            "on": true,
+            "star_x_mm": ring.star_x_mm,
+            "star_y_mm": ring.star_y_mm,
+            "axis_x_mm": ring.axis_x_mm,
+            "axis_y_mm": ring.axis_y_mm,
+            "across_mm": ring.across_mm,
+            "shade": ring.shade,
+            "shadow_x": ring.shadow_x,
+        }),
+    }
+}
+
+async fn sim_collimation(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Json<serde_json::Value> {
+    Json(collimation_view(
+        &state.simulator().expect("simulate route"),
+    ))
+}
+
+async fn sim_set_collimation(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    control: Result<Json<CollimationControl>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ring = sim_json(control)?.ring()?;
+    let sim = state.simulator().expect("simulate route");
+    sim.set_collimation(ring);
+    Ok(Json(collimation_view(&sim)))
 }
 
 #[derive(Deserialize)]

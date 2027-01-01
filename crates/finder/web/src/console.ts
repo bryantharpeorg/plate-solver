@@ -24,13 +24,14 @@ import { asAsked, lastSeen } from "./each";
 import { carriedOver, looked, searched, UNSEARCHED } from "./faint";
 import { lined, liningUp } from "./finderline";
 import { recalled } from "./finished";
-import { whosePicture, witnessed } from "./done";
+import { passedPicture, whosePicture, witnessed } from "./done";
 import { seen, waits } from "./during";
 import { drifting, gearUp, keptCold } from "./gear";
 import { keptOf } from "./got";
 import {
   atWork,
   camera,
+  collimating,
   focusing,
   holding,
   moving,
@@ -133,6 +134,7 @@ let night: Night = {
   sharp: remembered("finder.sharp"),
   toward: stored("finder.toward"),
   whose: stored("finder.whose"),
+  passed: stored("finder.passed"),
 };
 
 const watchers = new Set<() => void>();
@@ -153,6 +155,9 @@ export function setNight(change: Partial<Night>) {
     // A phone may open the page anew just when a list has gone on, and then the console names the next run alone.
     if (whose != null && whose.of !== night.whose?.of) store("finder.whose", whose);
     night = { ...night, whose };
+    const passed = passedPicture(night.passed, night);
+    if (passed !== (night.passed ?? null)) store("finder.passed", passed);
+    night = { ...night, passed };
     const [before, { plan }] = [night.kept ?? [], night];
     const kept = plan != null ? keptOf(before, plan, night.now) : before;
     if (kept !== before) store("finder.kept", kept);
@@ -245,6 +250,7 @@ const active = (n: Night) => {
 /** A photo that somebody waits for is on its way, or being matched. Half a second would seem like three. */
 const soon = (n: Night) =>
   focusing(n, false) != null ||
+  collimating(n) ||
   inFlight(n.imaging) != null ||
   matching(n.imaging) ||
   (n.aiming != null && n.aiming.step !== "stand");
@@ -491,8 +497,8 @@ export function noteBare(bare: Bare | null) {
 }
 
 /**
- * While the camera is being focused, takes darks or flats, or the finder is lined up with it, the console sets it as that
- * needs. It lets nobody change it then, and puts it back at the end. What somebody set it to is what counts everywhere
+ * While the camera is being focused, takes darks or flats, checks the collimation, or the finder is lined up with it,
+ * the console sets it as that needs. It lets nobody change it then, and puts it back at the end. What somebody set it to is what counts everywhere
  * else on the page.
  */
 function asMeant(answer: ImagingView): ImagingView {
@@ -500,10 +506,11 @@ function asMeant(answer: ImagingView): ImagingView {
   const set = atWork(view.calibration?.set);
   const aid = view.focus?.aid;
   const lining = view.align?.state === "running";
+  const checking = view.collimation?.state === "running";
   const { last: before } = getUi();
   const last = lastSeen(view, before);
   if (last !== before) setUi({ last });
-  if (view.settings == null || (set == null && !lining && (aid == null || aid.state === "ended")))
+  if (view.settings == null || (set == null && !lining && !checking && (aid == null || aid.state === "ended")))
     return asAsked(view, last);
   const { settings = view.settings, ahead } = night.imaging ?? {};
   // Whoever opens the page in the middle of it can go by this at least.

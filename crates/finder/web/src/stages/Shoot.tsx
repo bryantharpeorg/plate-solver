@@ -29,7 +29,7 @@ import {
 import type { Slots } from "../look/Frame";
 import { flat, tidy, type Box } from "../look/edge";
 import { Icon, Mark } from "../look/icons";
-import { cover, Photo } from "../look/Photo";
+import { cover, footOf, Photo } from "../look/Photo";
 import { Framed, Portrait, Thumb } from "../parts/Chart";
 import { SoFar } from "../parts/CleanUp";
 import { lookCloser, TAP } from "../parts/Closer";
@@ -49,7 +49,7 @@ import { mosaicId } from "../several";
 import { MOON, theMoon } from "../sky/moon";
 import { nearby } from "../sky/nearby";
 import { SIGHTS } from "../sky/sights";
-import { setUi, type Ui } from "../ui";
+import { getUi, setUi, type Ui } from "../ui";
 import { capital, clock, count, span } from "../words";
 import { asChoice, frameOf, highest, meet, sightOf } from "./Choose";
 import { lying } from "../laid";
@@ -123,13 +123,18 @@ export function shootSlots(n: Night, ui: Ui): Slots {
     scene: shot != null ? "frame" : sight != null ? `frame ${sight.id}` : "finder",
     picture: (box, floor) =>
       shot != null ? (
-        <Photo src={shot} alt="The camera's last photo" place={cover(box, { floor, turn: true })} />
+        <Photo
+          src={shot}
+          alt="The camera's last photo"
+          place={cover(box, { floor, turn: true, over: getUi().upright })}
+          round={footOf(box, hill?.edge ?? flat)}
+        />
       ) : sight == null ? (
         <FinderView box={box} />
       ) : frame != null ? (
         <Framed sight={sight} box={box} floor={floor} frame={frame} />
       ) : (
-        <Portrait sight={sight} box={box} floor={floor} />
+        <Portrait sight={sight} box={box} floor={floor} round={footOf(box, hill?.edge ?? flat)} />
       ),
     caption:
       shot != null ? (
@@ -188,7 +193,15 @@ const staying = (n: Night, { url, name, run, held }: NonNullable<ReturnType<type
   const target = takenBy(n)?.target.name ?? name;
   return {
     scene: "photo",
-    picture: (box) => <SoFar target={target} src={url} alt={`${name}, ${words}`} place={cover(box, { turn: true })} />,
+    picture: (box) => (
+      <SoFar
+        target={target}
+        src={url}
+        alt={`${name}, ${words}`}
+        place={cover(box, { turn: true, over: getUi().upright })}
+        round={footOf(box, flat)}
+      />
+    ),
     onPicture: kept ? () => lookCloser(target, run) : undefined,
     caption: <span>{`${named(name)}, ${words}${kept ? `. ${TAP}` : ""}`}</span>,
     edge: flat,
@@ -488,7 +501,8 @@ function growing(n: Night, ui: Ui, waiting: Waiting): Slots {
           target={run.target.name}
           src={url}
           alt={`${capital(runName(n, run))} so far, ${count(p.stacked, "photo")} stacked`}
-          place={cover(box, { turn: true })}
+          place={cover(box, { turn: true, over: getUi().upright })}
+          round={footOf(box, flat)}
         />
       ) : (
         waiting.picture(box, 0)

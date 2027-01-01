@@ -7,15 +7,16 @@ import { watchLive, type Night } from "../console";
 import { exactly, framed, onPhoto, onScreen, SPOT, type Way } from "../framing";
 import { calledHere, held, step, stirring, type Act } from "../guide";
 import type { Slots } from "../look/Frame";
-import { tidy, type Box } from "../look/edge";
-import { Photo, whole, type Place } from "../look/Photo";
+import { flat, tidy, type Box } from "../look/edge";
+import { footOf, Photo, whole, type Place } from "../look/Photo";
+import { buttonAt } from "../look/press";
 import { Framed, frameOn, Portrait } from "../parts/Chart";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { asked, atOnce, comes, EachPhoto, lasting, Lengths, tooLate } from "../parts/Lengths";
 import { across } from "../parts/scale";
 import { getPlace, usePlace, visit } from "../place";
 import type { Choice } from "../plan";
-import { setUi, type Ui } from "../ui";
+import { getUi, setUi, type Ui } from "../ui";
 import {
   aimView,
   bare,
@@ -109,7 +110,7 @@ export function aimSlots(n: Night, ui: Ui, busy: string | null): Slots {
         ) : frame != null ? (
           <Framed chart sight={chart} box={box} floor={0} frame={frame} beside={beside} />
         ) : (
-          <Portrait sight={chart} box={box} floor={0} />
+          <Portrait sight={chart} box={box} floor={0} round={footOf(box, flat)} />
         )}
       </Through>
     ),
@@ -258,7 +259,8 @@ function Through({
   const down = (e: PointerEvent<HTMLElement>) => {
     // Two fingers are no way to say where to: the picture goes back to where it was.
     if (!e.isPrimary) return end(false);
-    if (!free || photo == null || e.button !== 0) return;
+    // A press on a button that lies on the picture is not one on the picture.
+    if (!free || photo == null || e.button !== 0 || buttonAt(e.target) != null) return;
     const from: Way = loose(dragged, photo) ? dragged.by : [0, 0];
     pull.current = { id: e.pointerId, photo, x: e.clientX, y: e.clientY, from, before: dragged, on: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -287,7 +289,7 @@ function Through({
   };
 
   const place: Place = (w, h, src) => {
-    const lies = whole(box)(w, h);
+    const lies = whole(box, getUi().upright)(w, h);
     if (dragged == null || src !== dragged.photo.src) return lies;
     const [right, foot] = onScreen(at ?? dragged.by, lieOf(dragged.photo, box));
     return { ...lies, x: lies.x + right, y: lies.y + foot };
@@ -308,6 +310,7 @@ function Through({
           src={photo.src}
           alt="What the camera sees"
           place={place}
+          round={footOf(box, flat)}
           onSize={(_w, _h, _img, src) => {
             if (src === photo.src) setUi({ shown: photo });
             // The telescope is there, and this is what it sees now.
@@ -321,8 +324,9 @@ function Through({
 
 /** How a photo lies in the window. */
 const lieOf = ({ w, h }: Taken, box: Box) => {
-  const { s, turn = 0 } = whole(box)(w, h);
-  return { scale: s, turned: turn !== 0 };
+  const over = getUi().upright;
+  const { s, turn = 0 } = whole(box, over)(w, h);
+  return { scale: s, turned: turn !== 0, over };
 };
 
 /** Only what is in the picture can come to its middle. */

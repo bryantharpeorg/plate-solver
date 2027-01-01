@@ -495,6 +495,61 @@ export interface ImagingView {
   ran?: ImagingRun;
   unfinished_run?: string;
   align?: ImagingAlign;
+  /** Only while the camera is ready and the console was told the aperture and the focal length. */
+  collimation?: ImagingCollimation;
+}
+
+// The collimation check: the main mirror, read on a ring of light from an artificial star.
+export type CollimationReading =
+  | "starting"
+  | "settled"
+  | "settling"
+  | "moving"
+  | "no_star"
+  | "too_small"
+  | "too_large"
+  | "edge"
+  | "too_bright"
+  | "unclear";
+
+export interface CollimationAdvice {
+  do: "through" | "centre" | "uneven" | "lock" | "turn" | "other" | "on" | "back";
+  times?: number;
+}
+
+export interface CollimationRun {
+  state: "running" | "ended";
+  since: number;
+  exposure_ms: number;
+  photos: number;
+  frame_id?: number;
+  reading: CollimationReading;
+  side: "first" | "other" | "both";
+  star?: { x_mm: number; y_mm: number; across_mm: number };
+  axis?: { x_mm: number; y_mm: number };
+  off_mm?: number;
+  good?: boolean;
+  good_within_mm: number;
+  advice?: CollimationAdvice;
+  ended_reason?: "stopped" | "failed";
+  error?: string;
+  restore_error?: string;
+}
+
+export type ImagingCollimation = { state: "idle" } | CollimationRun;
+
+export async function postImagingCollimation(): Promise<ImagingView> {
+  return json(
+    await fetch("/api/imaging/collimation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }),
+  );
+}
+
+export async function deleteImagingCollimation(): Promise<ImagingView> {
+  return json(await fetch("/api/imaging/collimation", { method: "DELETE" }));
 }
 
 // The finder alignment (050): the imaging centre in the finder camera's frame.

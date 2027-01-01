@@ -14,7 +14,9 @@ import {
   getImagingPlan,
   planActive,
   postAccessoryUse,
+  deleteImagingCollimation,
   postCalibrationDarks,
+  postImagingCollimation,
   postCalibrationFlatDarks,
   postCalibrationFlats,
   postImagingAlign,
@@ -116,6 +118,7 @@ import {
   calledHere,
   camera,
   CARRY_ON,
+  collimating,
   engaged,
   focusing,
   goingTo,
@@ -142,7 +145,7 @@ import {
   type Deed,
 } from "./guide";
 import { overField } from "./lastlook";
-import { finished, LEAST_S } from "./mosaic";
+import { finished, hadItsShare, LEAST_S } from "./mosaic";
 import { begin, getPlace, visit } from "./place";
 import { plainly, toConsole } from "./position";
 import { inTheMiddle } from "./pushed";
@@ -339,6 +342,7 @@ const CAMERA = new Set<string>([
   "camera",
   "camera.cool",
   "camera.stay",
+  "collimate.start",
   "frame.look",
   "frame.longer",
   "frame.spot",
@@ -1328,6 +1332,15 @@ export function guarded(next: string, go: () => void, end = () => endRun()) {
   const current = running(f);
   const plan = planned(f);
   const set = taking(f);
+  if (collimating(f))
+    return ask({
+      title: "Stop the collimation check?",
+      line: "It has the camera until then.",
+      yes: next,
+      no: "Keep going",
+      go: () => first("collimate.stop", stopCollimating, go),
+      open: collimating,
+    });
   // On its way to be put away it is stopped like on any other. What it has photographed is saved. The order that led
   // here has to be over first, or this one comes to nothing.
   if (resting(f)) return void setTimeout(() => void first("run.end", stopResting, go));
@@ -1384,14 +1397,26 @@ const planEnds = (f: Night, current: ImagingRun | null) => {
   const saved = got > 0 ? `${whose}'s ${count(got, "photo")} will be saved. ` : "";
   const [on, left] = [f.plan?.current?.item, f.plan?.expected ?? []];
   // The one that is on has its picture once it has had its time.
-  const waits = f.plan?.items.some(
-    (i, at) => i.panel != null && (at === f.plan?.current?.item ? !i.done : !finished(i)),
-  );
+  const waits = f.plan?.items.some((i, at) => i.panel != null && (at === on ? !hadItsShare(f.plan!, i) : !finished(i)));
   // It may be the last one that anything is expected of.
   if (!waits && on != null && left.length > 0 && left.every((run) => run.item === on))
     return saved !== "" ? saved.slice(0, -2) : "It has no photos yet";
   return `${saved}The rest of the list ${waits ? "waits for another night" : "won't be photographed"}`;
 };
+
+// ---------------------------------------------------------------- collimation
+
+/** Begin it, and stay on its screen: what becomes of it is said there. */
+async function beginCollimating() {
+  await letGo();
+  await sendAhead();
+  await change(postImagingCollimation, imaging);
+  visit("collimate");
+}
+
+async function stopCollimating() {
+  await change(deleteImagingCollimation, imaging);
+}
 
 /** Darks or flats that are stopped are lost: the console keeps only what comes of all of them together. */
 function askToStop(set: CalibrationSet, yes: string, then?: () => void) {
@@ -1871,7 +1896,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
     if (paused(f) || !engaged(f)) return focus();
     const go = () => void run("focus.start", focus);
     // The star to focus on would drift off if the telescope let go of its target with that.
-    if (!planned(f) || resting(f)) return guarded(taking(f) ? "Focus the camera" : "Focus again", go, endHere);
+    if (!planned(f) || resting(f))
+      return guarded(taking(f) || collimating(f) ? "Focus the camera" : "Focus again", go, endHere);
     // Done with the focuser, a night's list goes on by itself: see `focus.finish`.
     const resume = () => {
       const { ended } = getNight().plan ?? {};
@@ -1997,7 +2023,9 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "run.start": () => {
     const f = getNight();
     const name = calledHere(f, f.session?.target ?? f.imaging?.run?.target);
-    return taking(f) ? guarded(`Photograph ${name}`, () => void run("run.start", shootAgain)) : shootAgain();
+    return taking(f) || collimating(f)
+      ? guarded(`Photograph ${name}`, () => void run("run.start", shootAgain))
+      : shootAgain();
   },
   "run.end": () => {
     const f = getNight();
@@ -2032,7 +2060,8 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   "run.recheck": () => carryOn(false),
   "run.anyway": () => carryOn(true),
   "plan.on": () => {
-    if (taking(getNight())) return guarded(CARRY_ON, () => void run("plan.on", () => nightOn()));
+    if (taking(getNight()) || collimating(getNight()))
+      return guarded(CARRY_ON, () => void run("plan.on", () => nightOn()));
     return nightOn();
   },
   "plan.change": () =>
@@ -2049,6 +2078,19 @@ const DEEDS: Record<Deed, () => Promise<void> | void> = {
   },
   // Of this list alone. Another night's photos are kept as before.
   "night.trim": () => relist(listed(getNight()).map((w) => ({ ...w, keep: false }))),
+
+  "collimate.start": () => {
+    const f = getNight();
+    // Somebody has begun it already, on another phone or in the chat.
+    if (collimating(f)) return visit("collimate");
+    if (engaged(f)) return guarded("Check collimation", () => void run("collimate.start", beginCollimating));
+    return beginCollimating();
+  },
+  "collimate.stop": async () => {
+    // Whoever ends it here stays to read what it came to.
+    visit("collimate");
+    await stopCollimating();
+  },
 
   "darks.take": () => takeSet(() => postCalibrationDarks(PHOTOS)),
   "darks.anyway": () => takeSet(() => postCalibrationDarks(PHOTOS, true)),

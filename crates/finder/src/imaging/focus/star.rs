@@ -38,8 +38,8 @@ pub struct Plane {
     pub width: usize,
     pub height: usize,
     pub cell_px: f64,
-    cells: Vec<f64>,
-    saturated: Vec<bool>,
+    pub(in crate::imaging) cells: Vec<f64>,
+    pub(in crate::imaging) saturated: Vec<bool>,
 }
 
 impl Plane {

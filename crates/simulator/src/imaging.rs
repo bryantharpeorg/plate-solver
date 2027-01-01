@@ -37,6 +37,14 @@ pub const FOCUS_SIGMA_PX: f64 = 1.0;
 pub const ADU_PER_E_AT_GAIN_0: f64 = 0.25;
 /// Counts a unit of offset makes.
 pub const ADU_PER_OFFSET: f64 = 16.0;
+/// The focal ratio of the mirror the artificial star's ring is drawn for.
+const RING_F_RATIO: f64 = 1800.0 / 406.0;
+/// The radius of the secondary's shadow, in mirror radii.
+const RING_SHADOW: f64 = 0.25;
+/// The Gaussian width the ring is blurred by, in millimetres.
+const RING_BLUR_MM: f64 = 0.012;
+/// Electrons the whole ring brings a second.
+const RING_E_PER_S: f64 = 30_000_000.0;
 
 /// A satellite's streak across chosen frames (035). Sensor pixels, unbinned.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,6 +131,56 @@ impl Default for LightPath {
             corner_light: 1.0,
             dust: Vec::new(),
         }
+    }
+}
+
+/// An artificial star seen out of focus through a mirror whose axis misses the
+/// star. Places are in millimetres on the sensor from the middle of the whole
+/// sensor, x to the right and y down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollimationRing {
+    pub star_x_mm: f64,
+    pub star_y_mm: f64,
+    /// Where the mirror's axis meets the sensor.
+    pub axis_x_mm: f64,
+    pub axis_y_mm: f64,
+    /// The ring's width; a negative one is the other side of focus.
+    pub across_mm: f64,
+    /// How much brighter the mirror's right edge is than its middle.
+    pub shade: f64,
+    /// The shadow's middle, right of the mirror's, in mirror radii.
+    pub shadow_x: f64,
+}
+
+impl CollimationRing {
+    pub(crate) fn is_finite(&self) -> bool {
+        [
+            self.star_x_mm,
+            self.star_y_mm,
+            self.axis_x_mm,
+            self.axis_y_mm,
+            self.across_mm,
+            self.shade,
+            self.shadow_x,
+        ]
+        .iter()
+        .all(|value| value.is_finite())
+    }
+
+    /// Where the light of the mirror's point `(x, y)`, in mirror radii, lands,
+    /// in millimetres: the ring's own place and third-order coma.
+    fn lands(&self, x: f64, y: f64) -> (f64, f64) {
+        let b = 1.0 / (16.0 * RING_F_RATIO * RING_F_RATIO);
+        let (hx, hy) = (
+            self.star_x_mm - self.axis_x_mm,
+            self.star_y_mm - self.axis_y_mm,
+        );
+        let (s, c, d) = (x * x + y * y, x * x - y * y, 2.0 * x * y);
+        let half = self.across_mm / 2.0;
+        (
+            self.star_x_mm + half * x + b * (2.0 * s * hx + c * hx + d * hy),
+            self.star_y_mm + half * y + b * (2.0 * s * hy + d * hx - c * hy),
+        )
     }
 }
 
@@ -303,6 +361,7 @@ struct Shot {
     sensor_pattern: SensorPattern,
     light_path: LightPath,
     scene: Scene,
+    collimation: Option<CollimationRing>,
     optics: ImagingOptics,
     rotation0: RotationMatrix,
     rotation1: RotationMatrix,
@@ -470,6 +529,11 @@ impl SimImagingCamera {
             f64::from(shot.optics.height),
             shot.optics.fov_deg.to_radians(),
         );
+        // The ring stands in place of the stars.
+        let stars = match shot.collimation {
+            Some(_) => &[],
+            None => stars,
+        };
         for star in stars {
             let Some(p0) = place(&camera, &shot.rotation0, star.ra_deg, star.dec_deg) else {
                 continue;
@@ -518,6 +582,11 @@ impl SimImagingCamera {
                                 / (TAU * sigma * sigma);
                     }
                 }
+            }
+        }
+        if let Some(ring) = &shot.collimation {
+            if !shot.light_path.cover && shot.light_path.flat_panel.is_none() {
+                add_ring(&mut electrons, shot, ring);
             }
         }
         if !shot.light_path.cover {
@@ -641,13 +710,18 @@ impl SimImagingCamera {
 
 /// Scene light joins stars and sky before vignetting, dust and shot noise.
 fn add_scene(electrons: &mut [f64], shot: &Shot, camera: &PinholeCamera, sigma: f64) {
-    if shot.scene.sources.is_empty() && shot.scene.satellites.is_empty() {
+    // The artificial star's ring stands in place of the deep-sky objects too.
+    let sources: &[ExtendedSource] = match shot.collimation {
+        Some(_) => &[],
+        None => &shot.scene.sources,
+    };
+    if sources.is_empty() && shot.scene.satellites.is_empty() {
         return;
     }
     let roi = shot.settings.roi.unwrap_or_default();
     let scale = 206_264.806 * 2.0 * (shot.optics.fov_deg.to_radians() / 2.0).tan()
         / f64::from(shot.optics.width);
-    for source in &shot.scene.sources {
+    for source in sources {
         let Some(p0) = place(camera, &shot.rotation0, source.ra_deg, source.dec_deg) else {
             continue;
         };
@@ -703,6 +777,96 @@ fn add_scene(electrons: &mut [f64], shot: &Shot, camera: &PinholeCamera, sigma: 
                 satellite.electrons * (-distance_squared / (2.0 * sigma * sigma)).exp()
             },
         );
+    }
+}
+
+/// The artificial star's ring: the mirror's points laid down where their light
+/// lands, then blurred, and added to the exposure's region.
+fn add_ring(electrons: &mut [f64], shot: &Shot, ring: &CollimationRing) {
+    let pixel_mm = shot.optics.pixel_um / 1000.0;
+    let middle = (
+        f64::from(shot.optics.width) / 2.0,
+        f64::from(shot.optics.height) / 2.0,
+    );
+    // Enough points across the mirror for three to a sample across the ring.
+    let across = (3.0 * ring.across_mm.abs() / pixel_mm)
+        .ceil()
+        .clamp(256.0, 2048.0) as usize;
+    let mut points = Vec::new();
+    let mut shares = 0.0;
+    for row in 0..across {
+        let y = (row as f64 + 0.5) * 2.0 / across as f64 - 1.0;
+        for column in 0..across {
+            let x = (column as f64 + 0.5) * 2.0 / across as f64 - 1.0;
+            if x * x + y * y > 1.0 || (x - ring.shadow_x).hypot(y) <= RING_SHADOW {
+                continue;
+            }
+            let (mm_x, mm_y) = ring.lands(x, y);
+            let share = 1.0 + ring.shade * x;
+            shares += share;
+            // Sensor pixels, measured from the first sample's centre.
+            points.push((
+                middle.0 + mm_x / pixel_mm - 0.5,
+                middle.1 + mm_y / pixel_mm - 0.5,
+                share,
+            ));
+        }
+    }
+    // Sharing a point between its four samples blurs by a sixth of a sample
+    // squared, so the Gaussian that follows leaves that much out.
+    let sigma = RING_BLUR_MM / pixel_mm;
+    let rest = (sigma * sigma - 1.0 / 6.0).max(0.01).sqrt();
+    let reach = (4.0 * rest).ceil() as i64;
+    let mut kernel: Vec<f64> = (-reach..=reach)
+        .map(|step| (-((step * step) as f64) / (2.0 * rest * rest)).exp())
+        .collect();
+    let sum: f64 = kernel.iter().sum();
+    kernel.iter_mut().for_each(|weight| *weight /= sum);
+
+    let low = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::INFINITY, f64::min);
+    let high = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::NEG_INFINITY, f64::max);
+    let left = low(&mut points.iter().map(|p| p.0)).floor() as i64;
+    let top = low(&mut points.iter().map(|p| p.1)).floor() as i64;
+    let columns = (high(&mut points.iter().map(|p| p.0)).floor() as i64 + 2 - left) as usize;
+    let rows = (high(&mut points.iter().map(|p| p.1)).floor() as i64 + 2 - top) as usize;
+    let margin = reach as usize;
+    let (wide, tall) = (columns + 2 * margin, rows + 2 * margin);
+    let mut laid = vec![0.0; wide * tall];
+    let each = RING_E_PER_S * shot.seconds / shares;
+    for (x, y, share) in points {
+        let (column, row) = (x.floor(), y.floor());
+        let (fx, fy) = (x - column, y - row);
+        let index = (row as i64 - top) as usize * wide
+            + (column as i64 - left) as usize
+            + margin * wide
+            + margin;
+        let light = each * share;
+        laid[index] += light * (1.0 - fx) * (1.0 - fy);
+        laid[index + 1] += light * fx * (1.0 - fy);
+        laid[index + wide] += light * (1.0 - fx) * fy;
+        laid[index + wide + 1] += light * fx * fy;
+    }
+    // Blur along the rows, then along the columns.
+    let blur = |from: &[f64], step: usize| {
+        let mut into = vec![0.0; from.len()];
+        for (index, &light) in from.iter().enumerate() {
+            if light != 0.0 {
+                for (offset, weight) in kernel.iter().enumerate() {
+                    into[index + offset * step - margin * step] += light * weight;
+                }
+            }
+        }
+        into
+    };
+    let blurred = blur(&blur(&laid, 1), wide);
+    let roi = shot.settings.roi.unwrap_or_default();
+    for (index, light) in blurred.iter().enumerate() {
+        let column = left - reach + (index % wide) as i64 - i64::from(roi.x);
+        let row = top - reach + (index / wide) as i64 - i64::from(roi.y);
+        if (0..i64::from(roi.width)).contains(&column) && (0..i64::from(roi.height)).contains(&row)
+        {
+            electrons[row as usize * roi.width as usize + column as usize] += light;
+        }
     }
 }
 
@@ -831,6 +995,7 @@ impl ImagingCamera for SimImagingCamera {
             };
             let _clear = ExposingGuard(&self.state);
             let start_s = self.simulator.clock().node_now();
+            let collimation = self.simulator.collimation();
             let (rotation0, optics) = self
                 .simulator
                 .imaging_rotation_at(self.simulator.clock().now());
@@ -858,6 +1023,7 @@ impl ImagingCamera for SimImagingCamera {
                 sensor_pattern,
                 light_path,
                 scene,
+                collimation,
                 optics,
                 rotation0,
                 rotation1,
@@ -866,7 +1032,10 @@ impl ImagingCamera for SimImagingCamera {
                 start_s,
                 frame_number,
             };
-            let stars = if shot.light_path.cover || shot.light_path.flat_panel.is_some() {
+            let stars = if shot.collimation.is_some()
+                || shot.light_path.cover
+                || shot.light_path.flat_panel.is_some()
+            {
                 Cow::Borrowed(&[][..])
             } else {
                 self.stars_for(&shot)

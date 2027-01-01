@@ -367,7 +367,7 @@ pub struct ItemView {
     /// restart interrupted, and one that never reported its end.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cut_runs: Vec<String>,
-    /// Whether the target has had its share.
+    /// Whether the target has had its share. False while its run is under way.
     pub done: bool,
     /// Seconds the rule expects the target to have stacked by the night's end.
     pub expected_s: f64,
@@ -582,7 +582,8 @@ pub struct DiskView {
 /// Progress of the one plan, including its last ending until it is started again.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlanView {
-    /// The plan's state: `ready`, `waiting`, `running`, `paused`, `resting` or `ended`.
+    /// The plan's state: `ready`, `waiting`, `running`, `paused`, `resting` or
+    /// `ended`. A paused list whose retry has stacked a photo reads `running`.
     pub state: &'static str,
     /// Who started the plan: `page`, `mcp` or `plan`.
     pub by: Option<&'static str>,
@@ -1087,6 +1088,17 @@ struct Finished {
     unmeasured: bool,
 }
 
+/// The one more try a list has for a move that went wrong: unused, due at the
+/// next poll for the target at that place, or used until a run saves a stack.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Again {
+    #[default]
+    Unused,
+    Due(usize),
+    Used,
+}
+
 struct State {
     state: &'static str,
     items: Vec<Item>,
@@ -1120,6 +1132,8 @@ struct State {
     begun: bool,
     /// Consecutive failed runs, for the breaker.
     fail_streak: u64,
+    /// Whether the try after a `mount_failed` run has been made.
+    again: Again,
     /// How many of each mosaic's runs, by its place, have failed in a row.
     failed_in_row: Vec<u32>,
     /// The order has been asked about the hours that began up to here, since
@@ -1175,6 +1189,7 @@ impl State {
             stop_rest: None,
             begun: false,
             fail_streak: 0,
+            again: Again::Unused,
             failed_in_row: Vec::new(),
             asked_to: 0.0,
             shown: false,
@@ -1552,6 +1567,54 @@ impl State {
         (next, false)
     }
 
+    /// The start of a due second try, asked for its target alone, and whether
+    /// it is a start only to measure. Asking uses the try up, whether or not
+    /// there is a start.
+    fn try_once_more(&mut self, steps: &dyn PlanSteps, now: f64) -> Option<(rule::Start, bool)> {
+        let Again::Due(at) = self.again else {
+            return None;
+        };
+        if self.state == "paused" {
+            return None;
+        }
+        self.again = Again::Used;
+        let night_end = self.night.unwrap().end;
+        let (items, panels) = (self.tonight(), self.panels());
+        let exposure = exposure_s(steps);
+        let item = self.items.get(at)?;
+        // A target that is no panel has to make room for what is kept.
+        let until = match panels[at] {
+            Some(_) => f64::INFINITY,
+            None => rule::kept(&items, &panels, now, night_end, exposure)
+                .into_iter()
+                .filter(|&(_, _, to)| now < to)
+                .map(|(_, from, _)| from.max(now))
+                .fold(f64::INFINITY, f64::min),
+        };
+        // The rule's answer where this target alone has any times.
+        let ask = |spans: &[(f64, f64)]| {
+            let mut alone = items.clone();
+            alone.iter_mut().for_each(|other| other.spans.clear());
+            alone[at].spans = spans
+                .iter()
+                .map(|&(rise, set)| (rise, set.min(until)))
+                .collect();
+            match rule::next_among(&alone, &panels, now, night_end, exposure) {
+                rule::Next::Start(start) => Some(start),
+                rule::Next::Wait(_) | rule::Next::End => None,
+            }
+        };
+        if let Some(start) = ask(&items[at].spans) {
+            return Some((start, false));
+        }
+        // By its height, as `next` looks while no angle has been measured.
+        let look =
+            item.held && !self.measured(steps) && self.measure_after.is_none_or(|from| from <= now);
+        look.then(|| ask(&item.height))
+            .flatten()
+            .map(|start| (start, true))
+    }
+
     /// Try a refused start again in a minute, until five minutes after the first
     /// refusal; false once they are over.
     fn try_again(&mut self, words: &str, now: f64) -> bool {
@@ -1606,14 +1669,13 @@ impl State {
     /// FR-016 alone: account once, close a too-low span, and judge an unasked end.
     /// The item's failure and the breaker's count follow FR-026 and FR-027.
     /// `measured` says whether the angle has been measured since the start.
+    /// The first `mount_failed` run without a saved stack makes a second try
+    /// due instead of counting as failed.
     fn complete_run(&mut self, report: RunReport, asked: bool, measured: bool) -> Finished {
         let current = self.current.take().unwrap();
         let end = report.ended.unwrap();
         // A start only to measure that saw no angle was no try (101 FR-013).
         let unmeasured = current.measuring && !measured;
-        if unmeasured {
-            self.measure_after = Some(end.at + LOOK_AGAIN_S);
-        }
         // Every run has the hours worked out anew (101 FR-019).
         self.worked = None;
         // A stop of the plan's own, to go on otherwise (101 FR-017). With
@@ -1648,12 +1710,28 @@ impl State {
                 "stopped" | "target_changed" | "pushed_away"
             );
         let saved_stack = end.saved && report.stacked > 0;
+        let again = self.again == Again::Unused
+            && self.state != "paused"
+            && !asked
+            && !track_stopped
+            && !saved_stack
+            && end.reason == "mount_failed";
+        if again {
+            self.again = Again::Due(current.item);
+        } else if saved_stack {
+            self.again = Again::Unused;
+        }
+        // The second try of a start only to measure begins at once.
+        if unmeasured && !again {
+            self.measure_after = Some(end.at + LOOK_AGAIN_S);
+        }
         if saved_stack {
             item.saved_runs.push(current.run);
         }
         let too_low = end.reason == "too_low";
-        let failed =
-            !unmeasured && (track_stopped || (!asked && !observer && !too_low && !saved_stack));
+        let failed = !unmeasured
+            && !again
+            && (track_stopped || (!asked && !observer && !too_low && !saved_stack));
         // A too-low run with no stack neither fails nor breaks the count.
         let neutral = !asked && !observer && !track_stopped && too_low && !saved_stack;
         if failed {
@@ -1673,7 +1751,8 @@ impl State {
                 self.failed_in_row[index] = 0;
             }
         }
-        if void {
+        // Neither was a turn of its target's.
+        if void || again {
             (item.progress.last_start, item.progress.failed_at) = current.before;
         }
         if !asked || track_stopped {
@@ -2482,8 +2561,22 @@ impl Plan {
                 .map(|((exposure, sub), stack)| {
                     rule::disk_need(&expected, &progress, exposure, sub, stack)
                 });
+        // The one under way is not done yet, however much of its share it has had.
+        // Only now: the mosaics' windows and the expected runs read the mark.
+        if let Some(current) = &current {
+            items[current.item].done = false;
+        }
+        // A paused list whose retry has stacked a photo reads as running; the
+        // kept state stays `paused`, and the pause goes by that.
+        let retrying =
+            state.state == "paused" && report.as_ref().is_some_and(|report| report.stacked > 0);
+        let (shown, message, next) = if retrying {
+            ("running", "Photos are coming in again.".into(), None)
+        } else {
+            (state.state, message, state.next)
+        };
         PlanView {
-            state: state.state,
+            state: shown,
             by: state.by,
             items,
             mosaics,
@@ -2492,7 +2585,7 @@ impl Plan {
                 alt_deg: self.steps.lowest_alt_deg(),
                 az_deg: self.steps.rest_az_deg(),
             },
-            next: state.next,
+            next,
             night: night.map(NightView::from),
             expected: expected
                 .runs
@@ -3350,6 +3443,25 @@ impl PlanTask {
             }
             if !self.has_current() {
                 self.look(now);
+                // A move that went wrong is tried once more before the rule
+                // picks among all.
+                let second = self
+                    .inner
+                    .lock()
+                    .unwrap()
+                    .as_mut()
+                    .unwrap()
+                    .try_once_more(&*self.steps, now);
+                if let Some((start, measuring)) = second {
+                    // Refused, it waits its minute like any start.
+                    if self.start_run(start, measuring).await {
+                        return;
+                    }
+                    self.see_to_camera().await;
+                    self.checkpoint();
+                    time::sleep(POLL).await;
+                    continue;
+                }
                 let (next, measuring) = self
                     .inner
                     .lock()

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "quiet_minutes": 50,
+ "quiet_minutes": 25,
  "foreman": {
   "start": {"per_piece": 3, "what": "ask the coordinator to start a builder or a judge that nobody started"},
   "nudge": {"per_piece": 3, "what": "send one message to a thread that went quiet"},

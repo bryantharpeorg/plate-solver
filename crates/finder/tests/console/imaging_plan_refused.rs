@@ -284,8 +284,8 @@ async fn a_paused_plan_tries_a_refused_start_again_too() {
             rig.until(1_240.0).await;
             rig.started_at(&[0.0, 100.0, 1_100.0, 1_160.0, 1_220.0]);
             let view = rig.view();
-            assert_eq!(view["state"], "paused");
-            assert_eq!(view["message"], PAUSED);
+            assert_eq!(view["state"], "running");
+            assert_eq!(view["message"], "Photos are coming in again.");
             assert!(view["next"].is_null(), "{view}");
             assert!(!view["current"].is_null(), "{view}");
         }
@@ -375,7 +375,7 @@ async fn after_a_restart_the_same_rule_holds_whenever_the_first_refusal_comes() 
     rig.waits();
     rig.until(920.0).await;
     rig.started_at(&[850.0, 910.0]);
-    assert_eq!(rig.view()["message"], PAUSED);
+    assert_eq!(rig.view()["message"], "Photos are coming in again.");
     drop(rig);
 
     // Its first start is due only an hour after the restart.

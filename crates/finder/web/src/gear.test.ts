@@ -116,15 +116,35 @@ describe("the telescope's parts", () => {
     expect(said(f, "Mount")!.state).toBe("down");
   });
 
+  it("ask after the 12 V of a silent mount, answered before or not, until it answers", () => {
+    const help = "Is its 12 V on? Then check the USB cable. It keeps trying by itself.";
+    const NEVER = row("mount", "down", "No mount answers: 12 V before USB, or choose push-to only");
+    for (const [silent, title] of [
+      [NEVER, "No mount answers"],
+      [MOUNT_OFF, "Mount not answering"],
+    ] as const) {
+      const f = facts("siteSet", silent);
+      expect(said(f, "Mount")).toMatchObject({ title, help });
+      expect(startView(f, true)).toMatchObject({ title, line: help });
+      row("mount", "up", "Ready")(f);
+      expect(said(f, "Mount")!.title).toBeUndefined();
+      expect(said(f, "Mount")!.help).toBeUndefined();
+      expect(startView(f, true).line).not.toBe(help);
+    }
+  });
+
   it("say what to do with your hands, and that differs for one that never answered", () => {
     const start = (...changes: ((f: Facts) => void)[]) => {
       const { title, line } = startView(facts("siteSet", ...changes), true);
       return [title, line];
     };
-    expect(start(MOUNT_OFF)).toEqual(["Mount not answering", "Check its power and its cable."]);
+    expect(start(MOUNT_OFF)).toEqual([
+      "Mount not answering",
+      "Is its 12 V on? Then check the USB cable. It keeps trying by itself.",
+    ]);
     expect(start(row("mount", "down", "No mount answers: 12 V before USB, or choose push-to only"))).toEqual([
       "No mount answers",
-      "Give it its 12 V first, then plug in the USB cable.",
+      "Is its 12 V on? Then check the USB cable. It keeps trying by itself.",
     ]);
     expect(start(row("finder_camera", "down", "No frame for 40 s · check its cable"))).toEqual([
       "No pictures from the finder",
@@ -341,7 +361,9 @@ describe("the camera's cold", () => {
     const both = facts("focused", failing(10), MOUNT_OFF);
     for (const part of ["mount", "camera"] as Part[])
       expect(lineOf(both, part)).toMatch(/^The mount doesn't answer and/);
-    expect(lineOf(facts("focused", MOUNT_OFF), "mount")).toBe("It doesn't answer. Check its power and its cable.");
+    expect(lineOf(facts("focused", MOUNT_OFF), "mount")).toBe(
+      "It doesn't answer. Is its 12 V on? Then check the USB cable. It keeps trying by itself.",
+    );
   });
 
   it("is looked at once a minute, to tell which way it goes", () => {

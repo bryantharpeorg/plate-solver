@@ -4,6 +4,8 @@ import { lookView } from "./eyepiece";
 import {
   after,
   alignView,
+  engaged,
+  lastPhoto,
   cutNews,
   cutOff,
   drawn,
@@ -373,7 +375,7 @@ describe("moving and looking", () => {
     expect(say(v)).toEqual(["Didn't reach M42", "Try again"]);
     // Trying again can't help while the mount is silent, so what might is said as well.
     const silent = moveView(facts("failed", (f) => (f.session!.mount!.connected = false)));
-    expect(silent.line).toMatch(/Check its power and its cable\.$/);
+    expect(silent.line).toMatch(/Is its 12 V on\? Then check the USB cable\. It keeps trying by itself\.$/);
     // Where nothing answers that is one fault, and it is said once. What went wrong before that is still true.
     const quiet = (reason: string) =>
       moveView(
@@ -552,6 +554,13 @@ describe("a move that was cut short", () => {
     const all = moveView(cut("the observer stopped it", mute));
     expect(say(all)).toEqual(["Can't find the finder camera", null]);
     expect(all.line).toMatch(/^Check its cable\..* If the telescope keeps moving, use the switch on the mount\.$/);
+  });
+
+  it("says where to switch the telescope off after a Stop that a silent mount didn't confirm", () => {
+    const v = moveView(cut("the observer stopped it", (f) => (f.session!.mount!.connected = false)));
+    expect(v.line).toBe(
+      "Is its 12 V on? Then check the USB cable. It keeps trying by itself. If the telescope is still moving, switch it off at the mount.",
+    );
   });
 
   it("knows the swing from a trip to a target, though the console no longer names it", () => {
@@ -1029,6 +1038,46 @@ describe("photographing", () => {
     expect(p.stacked).toBeGreaterThan(0);
     expect(p.share).toBeCloseTo(p.stacked / 8, 5);
     expect(p.left!).toBeGreaterThan(0);
+  });
+
+  /** 30 photos asked for, 10 in, each 63 s from start to start, and the 11th has just begun. */
+  const eleventh = () =>
+    facts("runStacking", (x) => {
+      const run = x.imaging!.run!;
+      run.settings = { subs: 30, duration_s: 43_200, keep_subs: true };
+      run.subs = { stacked: 10, dropped: {} };
+      run.stacking_since = x.now - 630;
+      run.limit_at = x.now + 40_000;
+      Object.assign(x.imaging!.stack!, { id: run.folder!.split("/").at(-1), stacked: 10, taken: 10 });
+      x.imaging!.frame = { ...x.imaging!.frame!, state: "exposing", requested_at: x.now };
+    });
+  const left = (f: Facts) => progress(f, f.imaging!.run!).left;
+
+  it("counts down a second each second while a photo is taken", () => {
+    const f = eleventh();
+    expect(shootView(f).title).toBe("21 min left");
+    for (let second = 0; second <= 63; second++) {
+      expect(left(f)).toBe(1260 - second);
+      f.now += 1;
+    }
+  });
+
+  it("waits at what the later photos take when one takes longer than those before", () => {
+    const f = eleventh();
+    for (const later of [63, 64, 200]) {
+      f.now = f.imaging!.frame!.requested_at! + later;
+      expect(left(f)).toBe(1197);
+    }
+  });
+
+  it("doesn't jump when the next photo begins before the last one is stacked", () => {
+    const f = eleventh();
+    f.now += 63;
+    f.imaging!.stack!.taken = 11;
+    f.imaging!.frame!.requested_at = f.now;
+    expect(left(f)).toBe(19 * 60 + 57);
+    f.imaging!.run!.subs.stacked = f.imaging!.stack!.stacked = 11;
+    expect(left(f)).toBe(19 * 60 + 57);
   });
 
   it("goes by the exposure before the first photo is in, not by the longest a run may last", () => {
@@ -1610,5 +1659,31 @@ describe("a night plan", () => {
     });
     expect(planOver(later)).toBeNull();
     expect(shootView(later).title).toBe("M42 is done");
+  });
+});
+
+describe("the collimation check", () => {
+  const check = (f: Facts) =>
+    void (f.imaging!.collimation = {
+      state: "running",
+      since: f.now,
+      exposure_ms: 100,
+      photos: 1,
+      reading: "starting",
+      side: "first",
+      good_within_mm: 1,
+    });
+
+  it("is the screen on every phone while it runs, and has the camera", () => {
+    expect(stageNow(facts("focused", check))).toBe("collimate");
+    expect(engaged(facts("focused", check))).toBe(true);
+    expect(engaged(facts("focused", (f) => (f.imaging!.collimation = { state: "idle" })))).toBe(false);
+  });
+
+  it("takes no photos of the sky", () => {
+    const frame = (purpose: string) => (f: Facts) =>
+      void (f.imaging!.frame = { id: 1, state: "shown", purpose, exposure_ms: 100 });
+    expect(lastPhoto(facts("focused", frame("frame")))).toBeDefined();
+    expect(lastPhoto(facts("focused", frame("collimation")))).toBeUndefined();
   });
 });

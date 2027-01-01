@@ -34,15 +34,15 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ### `crates/finder/web/src/mosaic.ts` and `crates/finder/web/src/actions.ts`
 
-- `hadItsShare(plan, item): boolean` in `mosaic.ts`, by the console's own rule: where the mosaic has more than one night, `nights_had` is there and has reached them; else less than 300 s of `duration_s` and less than half of it is left, or `stacked_subs` has reached `subs`.
+- `hadItsShare(plan, item): boolean` in `mosaic.ts`, by the console's own rule: where `nights_had` is there, it has reached the mosaic's nights, also where that is one, and neither `left_s` nor `left_subs` is above 0, as `nights_had` is rounded; a mosaic of more than one night without it has not had its share; else less than 300 s of `duration_s` and less than half of it is left, or `stacked_subs` has reached `subs`.
 - `planEnds` in `actions.ts` asks it, in place of `done`, for the panel under way.
 
 ## What was read and what was run
 
 - Read: `plan.rs` around the end of a run, the pause, the start and the view; `rule.rs`; all landed tests that read `paused` or `done`.
-- Found: `crates/finder/tests/motion/imaging_plan_laid_anew.rs:492` reads `paused` 3 s into a retry that has stacked nothing, which stays right. `imaging_plan_refused.rs` reads it 20 s into one that has stacked two photos: owner approval 1.
+- Found: `crates/finder/tests/motion/imaging_plan_laid_anew.rs:492` reads `paused` 3 s into a retry that has stacked nothing, which stays right. `imaging_plan_refused.rs` reads it 20 s into one that has stacked two photos: owner approval 1. Its test of a restart reads the pause's words 10 s into one that has stacked a photo: owner approval 2.
 - Read again on 2026-12-31 at 23f9fd78: `planEnds` (`crates/finder/web/src/actions.ts:1381`) is the only place in the page that reads `done` of the item under way and would say something else.
-- Nothing was run.
+- Run on 2026-12-31, for approval 2: the landed tests of the list, with a trial of the view changes of US2 and US3 in place. Only the two approved tests failed, none because of US3; with the three approved assertions changed, all pass.
 
 ## Plan traps
 
@@ -56,7 +56,7 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ## Prerequisites before this spec is flipped to `ready`
 
-- The owner marked it ready on 2026-12-30. Decision 1 was answered and approval 1 given on 2026-12-30.
+- The owner marked it ready on 2026-12-30. Decision 1 was answered and approval 1 given on 2026-12-30, approval 2 on 2026-12-31.
 
 ## Refinement Record
 
@@ -189,7 +189,7 @@ stories:
     - path: crates/finder/tests/console/imaging_plan_refused.rs
       status: existing
       disposition: replace
-      assertion: 'the retry with two photos reads running with the words of FR-005; the rest stays'
+      assertion: 'the retry with two photos reads running with the words of FR-005, and so does the message of the one after a restart; the rest stays'
       decision: spec.md:US2-S2
     preserved_behavior:
     - 'the kept state, the tries and their times'

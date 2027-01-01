@@ -379,6 +379,10 @@ _Avoid_: relation (that is what the console keeps between the cameras), collimat
 A verdict against the focus record from imaging frames taken without the observer, 1 s each, as the focus aid's are, unless the request names another exposure. It reads the focus region; the whole sensor, its stars allowed 10% wider, when the region shows too few; and, for a request that names no exposure, the whole sensor at the imaging camera's exposure, at most 10 s, when 1 s shows too few there too. Each of the three takes up to nine frames, judged at the first settled reading, else by the middle size of the nine. In frames longer than 1 s it never reads `clearly_out`.
 _Avoid_: autofocus (there is no motor), focus test
 
+**Collimation check**:
+Photos of an artificial star out of focus, taken without the observer, each showing as a ring how far the main mirror's axis misses the middle of the picture, read once on each side of focus, and whether the last turn of a knob helped. Not the pointing model's collimation term, which is a fixed term of where the telescope points.
+_Avoid_: collimation (alone: see Fixed terms), star test
+
 **Settled reading**:
 The median of three focus readings taken one after another at one focuser position. The focus aid shows it and judges it against the focus record; the record is noted instead from the median of the last five readings held, once five are held.
 _Avoid_: average, smoothed HFD

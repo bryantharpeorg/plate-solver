@@ -121,6 +121,8 @@ export interface Facts {
   witness?: Witness | null;
   /** Whose the console's last picture is. */
   whose?: Whose | null;
+  /** The stack whose finished picture a later photo has taken the place of. */
+  passed?: string | null;
   /** When somebody ended the night on this phone. */
   closed?: number | null;
   /** When the list ended that goes on once the camera is focused: this phone was asked for both. */
@@ -177,7 +179,19 @@ export interface Filling {
  * the road. `darks` is for darks and flats, which can be taken at any time.
  */
 export type Stage =
-  "start" | "focus" | "align" | "choose" | "mosaic" | "add" | "night" | "move" | "look" | "aim" | "shoot" | "darks";
+  | "start"
+  | "focus"
+  | "align"
+  | "choose"
+  | "mosaic"
+  | "add"
+  | "night"
+  | "move"
+  | "look"
+  | "aim"
+  | "shoot"
+  | "darks"
+  | "collimate";
 
 /** Everything a button can do. The page's actions module carries each one out. */
 export type Deed =
@@ -230,6 +244,8 @@ export type Deed =
   | "flats.drop"
   | "flats.remove"
   | "set.stop"
+  | "collimate.start"
+  | "collimate.stop"
   | "camera.cool"
   | "camera.stay"
   | "optics.changed"
@@ -356,9 +372,15 @@ export const atWork = (set: CalibrationSet | undefined): CalibrationSet | null =
   set != null && ["offset", "frames", "search", "flat_darks"].includes(set.state) ? set : null;
 export const taking = (f: Facts) => atWork(f.imaging?.calibration?.set);
 
-/** Something has the camera and is not done with it: a photograph, a list of them, darks or flats, or the finder's screws. */
+/** The console is checking the main mirror on a star, and has the camera for that. */
+export const collimating = (f: Facts) => f.imaging?.collimation?.state === "running";
+
+/**
+ * Something has the camera and is not done with it: a photograph, a list of them, darks or flats, the finder's screws, or
+ * the collimation check.
+ */
 export const engaged = (f: Facts) =>
-  running(f) != null || planning(f) != null || taking(f) != null || liningUp(f) != null;
+  running(f) != null || planning(f) != null || taking(f) != null || liningUp(f) != null || collimating(f);
 
 /** When a set of darks or flats was begun, which is in its name: flat-20261224T010037Z. */
 function begunAt({ id }: CalibrationSet): number {
@@ -387,10 +409,10 @@ export const halfDone = (f: Facts): CalibrationSet | null => {
   return set != null && lately(f, set) ? set : null;
 };
 
-/** The camera's last photo, if it is one of the sky. Darks and flats show nothing of that. */
+/** The camera's last photo, if it is one of the sky. Darks, flats and the collimation check show nothing of that. */
 export const lastPhoto = (f: Facts): ImagingFrame | undefined => {
   const frame = f.imaging?.frame;
-  return frame?.purpose === "dark" || frame?.purpose === "flat" ? undefined : frame;
+  return ["dark", "flat", "collimation"].includes(frame?.purpose ?? "") ? undefined : frame;
 };
 
 /** Which focuser is being turned right now, if any. */
@@ -650,6 +672,7 @@ export function stageNow(f: Facts, finderAid = false): Stage {
   // A run that wants its focus put right opens the focus aid itself, so that is the screen to show.
   if (running(f)) return asking(f) && !f.carriedOn && focusing(f, false) ? "focus" : "shoot";
   if (planning(f)) return "shoot";
+  if (camera(f) && collimating(f)) return "collimate";
   if (moving(f)) return "move";
   if (focusing(f, finderAid)) return "focus";
   if (camera(f) && (taking(f) != null || toCover(f))) return "darks";
@@ -709,6 +732,7 @@ const PLACE: Record<Stage, Stop["id"]> = {
   aim: "finish",
   shoot: "finish",
   darks: "darks",
+  collimate: "start",
 };
 
 /**
@@ -1533,7 +1557,7 @@ function halted(f: Facts, reason: string | null, swinging: boolean, name: string
       line:
         all != null
           ? `${all.help} If the telescope keeps moving, use the switch on the mount.`
-          : `${helpWith(f, "mount")} If it's still moving, switch it off there.`,
+          : `${helpWith(f, "mount")} If the telescope is still moving, switch it off at the mount.`,
       tone: "warn",
       more: [elsewhere],
     };
@@ -1679,9 +1703,19 @@ export function progress(f: Facts, run: ImagingRun): Progress {
     // Until the first photo is in, its exposure is all there is to go by.
     const { settings } = f.imaging ?? {};
     const exposure = stackOf(f)?.shortened?.taken_s ?? (settings != null ? settings.exposure_ms / 1000 : null);
-    const each = stacked > 0 ? (f.now - since) / (stacked + dropped) : exposure;
+    // The next photo begins before the last one is stacked, so the camera's photos are what the pace goes by.
+    const taken = stackOf(f)?.taken ?? stacked + dropped;
+    const toCome = asked - stacked - Math.max(0, taken - stacked - dropped);
+    const { frame } = f.imaging ?? {};
+    const began =
+      (frame?.state === "exposing" || frame?.state === "receiving") && (frame.requested_at ?? since) > since
+        ? frame.requested_at!
+        : null;
+    const each = taken > 0 ? ((began ?? f.now) - since) / taken : exposure;
     if (each != null) {
-      const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, (asked - stacked) * each));
+      // Less what the one under way has had, but never less than what those after it take.
+      const rest = began == null ? toCome * each : Math.max(toCome * each - (f.now - began), (toCome - 1) * each);
+      const left = Math.max(0, Math.min((latest ?? Infinity) - f.now, rest));
       return { stacked, dropped, since, left, endsAt: f.now + left, share: Math.min(1, stacked / asked) };
     }
   }

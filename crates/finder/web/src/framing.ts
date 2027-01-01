@@ -46,20 +46,26 @@ function between(from: Spot, to: Spot): [x: number, y: number] {
 export interface Lie {
   /** How many pixels of the screen one of its own takes: of the photo itself, not of the smaller one that is shown. */
   scale: number;
-  /** Turned a quarter to the right, as on a phone. */
+  /** Turned a quarter, as on a phone: to the right, unless `over` says otherwise. */
   turned: boolean;
+  /** Turned round from there, so that it lies a quarter to the left. */
+  over?: boolean;
 }
 
 /** So far to the right and down. */
 export type Way = readonly [right: number, down: number];
 
 /** A way across the screen as the photo that lies there has it: to its own right and down, in its own pixels. */
-export const onPhoto = ([right, down]: Way, { scale, turned }: Lie): Way =>
-  turned ? [down / scale, -right / scale] : [right / scale, down / scale];
+export const onPhoto = ([right, down]: Way, { scale, turned, over }: Lie): Way => {
+  if (!turned) return [right / scale, down / scale];
+  return over ? [-down / scale, right / scale] : [down / scale, -right / scale];
+};
 
 /** And a way across the photo as it is seen on the screen. */
-export const onScreen = ([right, down]: Way, { scale, turned }: Lie): Way =>
-  turned ? [-down * scale, right * scale] : [right * scale, down * scale];
+export const onScreen = ([right, down]: Way, { scale, turned, over }: Lie): Way => {
+  if (!turned) return [right * scale, down * scale];
+  return over ? [down * scale, -right * scale] : [-down * scale, right * scale];
+};
 
 /**
  * Where the middle of the photo points once it was dragged so far to its own right and down. The picture goes with the

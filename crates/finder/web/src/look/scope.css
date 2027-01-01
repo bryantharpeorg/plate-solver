@@ -1181,6 +1181,23 @@ figure {
 .through[data-held] {
   cursor: grabbing;
 }
+/* The button that turns a photo round, where it lies on the picture: at the left, away from the caption above and the
+   small mosaic at the right. Over whatever a tap on the picture is for. */
+.round,
+.through > .round {
+  position: absolute;
+  z-index: 1;
+  left: var(--m);
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.62);
+  color: var(--on-sky);
+  font-size: var(--note);
+  font-weight: var(--name);
+  white-space: nowrap;
+  pointer-events: auto;
+}
 /* Everything in the sheet stands at its foot, each on its own place, whether the others are there or not. */
 [data-sheet="aim"] {
   --lengths: 56px;
@@ -2851,5 +2868,13 @@ input.exact {
   font-weight: var(--loud);
 }
 .broken p {
+  color: var(--ink-2);
+}
+
+/* What to do by hand before something begins: plain lines, none of them a button. */
+.tips p {
+  margin: 0 0 10px;
+  font-size: var(--note);
+  line-height: var(--note-lh);
   color: var(--ink-2);
 }

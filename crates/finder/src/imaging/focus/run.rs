@@ -539,7 +539,7 @@ struct StarRun {
 
 /// The words of each state that is not `ready`, as 031's own `set` refuses
 /// them (FR-020); written out here because 031's are private to its modules.
-fn state_refusal(state: &str, error: Option<&str>) -> Refusal {
+pub(in crate::imaging) fn state_refusal(state: &str, error: Option<&str>) -> Refusal {
     match state {
         "no_link" => Refusal::conflict("the scope node is not connected"),
         "no_service" => Refusal::conflict("this scope node has no imaging service"),
@@ -553,7 +553,12 @@ fn state_refusal(state: &str, error: Option<&str>) -> Refusal {
 
 /// The settings of one turn of the aid, or of the settings put back: exactly
 /// the four keys the aid owns (FR-021).
-fn edit(exposure_ms: f64, binning: u32, roi: Option<RoiEdit>, save_at_node: bool) -> SettingsEdit {
+pub(in crate::imaging) fn edit(
+    exposure_ms: f64,
+    binning: u32,
+    roi: Option<RoiEdit>,
+    save_at_node: bool,
+) -> SettingsEdit {
     SettingsEdit {
         exposure_ms: Some(exposure_ms),
         binning: Some(binning),
@@ -565,7 +570,7 @@ fn edit(exposure_ms: f64, binning: u32, roi: Option<RoiEdit>, save_at_node: bool
 
 /// A file's place under the imaging folder, split for the platform's
 /// separators.
-fn place(root: &Path, relative: &str) -> PathBuf {
+pub(in crate::imaging) fn place(root: &Path, relative: &str) -> PathBuf {
     let mut path = root.to_path_buf();
     for part in relative.split('/') {
         path.push(part);
@@ -801,7 +806,7 @@ struct Config {
 /// The settings the aid remembered and puts back (FR-021, FR-027). `roi: None`
 /// is the whole sensor.
 #[derive(Debug, Clone)]
-struct Remembered {
+pub(in crate::imaging) struct Remembered {
     exposure_ms: f64,
     binning: u32,
     save_at_node: bool,
@@ -809,7 +814,7 @@ struct Remembered {
 }
 
 impl Remembered {
-    fn edit(&self) -> SettingsEdit {
+    pub(in crate::imaging) fn edit(&self) -> SettingsEdit {
         edit(self.exposure_ms, self.binning, self.roi, self.save_at_node)
     }
 }
@@ -1434,7 +1439,7 @@ fn with(mut end: Ended, remembered: Remembered) -> Ended {
 /// The settings in force, remembered for the end (FR-021); `None` when the
 /// camera left `ready`. A region an earlier aid could not put back is taken as
 /// the whole sensor (054): an aid never keeps another aid's leftovers.
-fn remember(imaging: &Arc<Imaging>) -> Option<Remembered> {
+pub(in crate::imaging) fn remember(imaging: &Arc<Imaging>) -> Option<Remembered> {
     let held = imaging.state.lock().expect("imaging state");
     let settings = held.settings.clone()?;
     let whole = held.focus.left_in(settings.roi).is_some()
@@ -1688,7 +1693,7 @@ async fn one_frame(imaging: &Arc<Imaging>, lease: &Lease, root: &Path) -> Result
 
 /// Remove a frame's file and its solve sidecar (FR-024), ignoring a missing one
 /// and printing any other failure to standard error.
-fn remove(root: &Path, previous: Option<(u64, Option<String>)>) {
+pub(in crate::imaging) fn remove(root: &Path, previous: Option<(u64, Option<String>)>) {
     let Some((_, Some(file))) = previous else {
         return;
     };
@@ -1933,7 +1938,7 @@ impl Imaging {
 /// `RESTORE_PAUSE` later, so long as that try starts within `RESTORE_WAIT` of
 /// the first; any other refusal is the last at once. Answers the last refusal's
 /// words, or none once a try takes. No lock is held across the pause.
-async fn put_back(
+pub(in crate::imaging) async fn put_back(
     imaging: &Arc<Imaging>,
     lease: &Lease,
     remembered: &Remembered,

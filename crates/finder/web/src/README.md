@@ -40,6 +40,7 @@ and offers one button for it.
 | `refocus.ts`                  | Carries out what those four decide. Some of it only on the phone that began the focusing or the photograph.                                                              |
 | `photographed.ts`             | Whether anything was photographed tonight, on any phone. Then nobody is asked for the focus once more.                                                                   |
 | `darks.ts`                    | Darks and flats: which of them suit the photos, how far a set has got, and what is said of both.                                                                         |
+| `collimate.ts`                | The collimation check on an artificial star: what is said of its ring, and what the hands are to do.                                                                     |
 | `recording.ts`                | What the finder camera sees, kept for testing at home: how far that has got, and where it is.                                                                            |
 | `width.ts`                    | Reads the star being focused, photo by photo, and tells a hand from the air.                                                                                             |
 | `soft.ts`                     | The same for the finder camera's own focuser, from stars too soft for the console to find to the sharpest they get.                                                      |
@@ -50,6 +51,7 @@ and offers one button for it.
 | `Scope.tsx`                   | Picks the screen for right now. A tap on a step only looks elsewhere for a while.                                                                                        |
 | `look/`                       | The one frame every screen fills, its colours, how photographs are drawn, moved and cleaned up, a tap beside a thumb that rests there, and which second tap is no order. |
 | `stages/`, `sheets/`          | The screens, and what lies over them: the dots, a page for each part, questions.                                                                                         |
+| `stages/Collimate.tsx`        | The screen of that check: the latest photo of the ring, with a mark where the mirror's axis meets it.                                                                    |
 | `parts/`                      | What both are made of.                                                                                                                                                   |
 | `parts/runs.ts`               | The finished photographs on the telescope's computer: the list of them, and what each is called.                                                                         |
 | `parts/shots.ts`              | Copies of them on this phone, whole, for when that computer is off: of each target the one with the most light, and all of the last day.                                 |

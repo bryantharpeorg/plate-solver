@@ -1,0 +1,100 @@
+{
+ "format": "spec-to-graph/1",
+ "spec": [
+  "specs/abort-ends-only-its-own-photo.md"
+ ],
+ "commit": "d9b542846da994cbded48add90908b2c21918925",
+ "shape": "1 piece in 1 round, at most 1 side by side",
+ "rounds": [
+  [
+   "own-photo-only"
+  ]
+ ],
+ "rules_for_all": [],
+ "pieces": [
+  {
+   "id": "own-photo-only",
+   "title": "An Abort that gives up leaves a later photo alone",
+   "what": "In `crates/finder/src/imaging/mod.rs`, `Imaging::abort()` remembers the id of the photo it is meant for and passes it to `end_aborted()`, which marks the latest photo `aborted` only if it has that id and is still `exposing` or `receiving`. Read the id in the block of `abort()` that already locks the state, reads the latest photo's state and takes `frame_task`, so that all three belong to the same photo. Pass it from both callers of `end_aborted()`: the `Stop::Receiving` branch, and the `Stop::Exposing` branch when `client.abort()` failed or did not answer within `ABORT_WAIT`. With another id, `end_aborted()` writes nothing and does not raise `changes`. Nothing else in `abort()` changes. The tests T1 to T3 go in a new file, `crates/finder/tests/console/imaging_abort_later_photo.rs`, with its `mod` line beside `imaging_abort_receiving` in `crates/finder/tests/console/main.rs`. `SlowAbort` in `imaging_abort_silent.rs` is private there: write a stand-in camera of your own in the new file rather than change that one. For T2 and T3 its `expose` returns the synthetic camera's photo with `width` and `height` 1024 and 2,097,152 bytes of samples; with `forward_kib_per_s` 64 the node then sends it over about 28 s.",
+   "implements": [
+    "# An Abort ends only its own photo",
+    "## The rule",
+    "> When the console ends a photo for an Abort, it is the photo that was in progress when the Abort was sent, and never a later one.",
+    "## Why it fails today",
+    "- `Imaging::abort()` in `crates/finder/src/imaging/mod.rs` waits at most `ABORT_WAIT`, 5 s, for the camera's computer to answer.",
+    "If the call fails or takes longer, it calls `end_aborted()`, which marks the latest photo `aborted` if that is `exposing` or `receiving`.",
+    "It doesn't check which photo that is.",
+    "- The photo that the Abort was meant for can end during those 5 s.",
+    "A new photo can then start, and it is the one that gets marked.",
+    "- The new photo's own task runs on, but since spec 107 it can't change a photo that has ended.",
+    "So the new photo stays `aborted`, although nobody stopped it.",
+    "- Tried on the simulator, with a camera that takes 8 s to answer an abort: a 2 s photo, Abort after 1.5 s, the photo is saved, and a 10 s photo is started.",
+    "5 s after the Abort, the 10 s photo reads `aborted`.",
+    "## What changes",
+    "- **R1.** When an Abort marks a photo `aborted` in the console, it does so only if the latest photo is still the one that was latest when the Abort began, by its id, and is still `exposing` or `receiving`.",
+    "Otherwise it changes nothing: not the latest photo, not the last ended one, not another photo's task, and not the view's change count.",
+    "- **R2.** The id is read under the same lock, and in the same step, in which `abort()` reads the photo's state and takes its task.",
+    "This holds for both places that call `end_aborted()`: the photo that is arriving, and the call that failed or got no answer in time.",
+    "- **R3.** Everything else about Abort stays as it is: the 5 s limit, the routes, the answers and the refusals.",
+    "An Abort that finds a new photo when it gives up still answers 200 with the console's view, which then shows the new photo in progress.",
+    "What `crates/finder/README.md` says of `POST /api/imaging/abort` stays true and needs no change.",
+    "Photo ids are the console's own count and never fall while it runs (`take` in `crates/finder/src/imaging/frames.rs`), so an id names one photo.",
+    "## Tests",
+    "They go in a new file, `crates/finder/tests/console/imaging_abort_later_photo.rs`, with its `mod` line in `crates/finder/tests/console/main.rs`.",
+    "They go over the console's routes, under tokio's paused clock, on `stand_in_rig` from `crates/finder/tests/console/stack_loop.rs`.",
+    "Its camera is a stand-in that wraps `SyntheticImagingCamera` and takes 8 s to answer an abort, like `SlowAbort` in `crates/finder/tests/console/imaging_abort_silent.rs`.",
+    "The synthetic camera's photo is too small to be seen arriving, so for T2 and T3 the stand-in returns a photo of 1024 by 1024 samples of 16 bits, and `forward_kib_per_s` is 64.",
+    "- **T1.** Given a 2 s photo and an Abort sent 1.5 s into it, when the photo is `saved` and a 10 s photo is started before the Abort answers, then the Abort answers 5 s after it was sent, the second photo reads `exposing` in that answer, and it ends `saved` with its file on disk.",
+    "- **T2.** Given a 2 s photo and an Abort sent 1.5 s into it, when the photo is `receiving` as the Abort gives up, then that photo is `aborted`.",
+    "- **T3.** Given a 2 s photo and an Abort sent 1.5 s into it, when a second Abort ends the photo while it is `receiving` and a 10 s photo is started before the first Abort answers, then the first Abort answers 5 s after it was sent and the new photo reads `exposing` in that answer.",
+    "T1 and T3 fail on today's code.",
+    "T2 passes today and guards what must stay.",
+    "No existing test changes."
+   ],
+   "creates": [
+    "crates/finder/tests/console/imaging_abort_later_photo.rs"
+   ],
+   "changes": [
+    "crates/finder/src/imaging/mod.rs",
+    "crates/finder/tests/console/main.rs"
+   ],
+   "depends_on": {},
+   "provides": [],
+   "done_when": [
+    "T1: a 2 s photo is `saved` while its Abort, sent at 1.5 s, still waits, and a 10 s photo is started. The Abort answers 200 after 5.0 to 5.1 s with the second photo's id and `exposing`, and the second photo ends `saved` with its file on disk.",
+    "T2: a 2 s photo with an Abort sent at 1.5 s is `receiving` when the Abort gives up, and the Abort's answer shows that photo `aborted`.",
+    "T3: a second Abort ends the `receiving` photo while the first still waits, and a 10 s photo is started. The first Abort answers 200 after 5.0 to 5.1 s with the new photo's id and `exposing`.",
+    "With the change to `mod.rs` taken out, T1 and T3 fail because the later photo reads `aborted`, and T2 passes.",
+    "In `abort()`, the id is read under the same lock that reads the photo's state and takes its task, and both callers of `end_aborted()` pass it.",
+    "No existing test changed, apart from the added `mod` line in `main.rs`, and the tests in `imaging_abort_silent.rs` and `imaging_abort_receiving.rs` pass."
+   ]
+  }
+ ],
+ "shared_files": [],
+ "set_aside": [
+  {
+   "parts": [
+    "# An Abort ends only its own photo",
+    "Asked for by the owner on 2026-12-31, after the judge of pull request 751 found the fault.",
+    "Written against `main` at 72b9a3d.",
+    "## Decisions for the owner",
+    "None."
+   ],
+   "kind": "context"
+  },
+  {
+   "parts": [
+    "# An Abort ends only its own photo",
+    "## Not part of this",
+    "- **An abort that reaches the camera late.** The command to the camera's computer names no photo.",
+    "If that computer acts on it within the 5 s, but only after a new photo has started, the camera itself stops the new photo, and the console shows it `aborted`, which is then true.",
+    "Closing this needs a change to the protocol between the console and the camera's computer.",
+    "- **Blocking a new photo while an Abort waits.** A new photo may start as soon as the one before it has ended, as today."
+   ],
+   "kind": "later"
+  }
+ ],
+ "notes": [
+  "The change was tried in a scratch copy of main at 72b9a3d. With it, T1 to T3 and the 17 existing tests in `imaging_abort_silent.rs` and `imaging_abort_receiving.rs` passed. Without it, T1 and T3 failed. The rest of the test suite was not run."
+ ]
+}
