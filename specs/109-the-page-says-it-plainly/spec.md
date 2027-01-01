@@ -1,5 +1,5 @@
 ---
-state: deferred
+state: landed
 depends_on_landed: ["099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "103-focusing-follows-the-sky"]
 ---
 <!--
