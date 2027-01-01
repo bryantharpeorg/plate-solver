@@ -751,6 +751,11 @@ impl Relation {
         }
     }
 
+    /// The focal length the console was given, in millimetres.
+    pub(in crate::imaging) fn focal_length_mm(&self) -> Option<f64> {
+        self.focal_length_mm
+    }
+
     /// The camera was described (FR-017, FR-027). For the camera already held
     /// this does nothing; otherwise the file is read for this camera, and
     /// what it holds — the scale and the two lists of aim readings — is taken

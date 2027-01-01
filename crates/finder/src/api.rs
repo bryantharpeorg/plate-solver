@@ -617,6 +617,16 @@ impl AppState {
         self
     }
 
+    /// The telescope's aperture, in millimetres, which the collimation check
+    /// needs beside the focal length. Call after `with_imaging`; a value that
+    /// is not above 0 is ignored.
+    pub fn with_aperture_mm(self, mm: f64) -> Self {
+        if let Some(imaging) = &self.imaging {
+            imaging.set_aperture_mm(mm);
+        }
+        self
+    }
+
     /// Session motion controller, present alongside live solving.
     pub fn goto(&self) -> Option<Arc<crate::goto::GoTo>> {
         self.goto.clone()

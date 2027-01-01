@@ -49,6 +49,8 @@
 //! * POST /api/imaging/focus: {} or any of check, find, tile, star and exposure_ms; start the focus aid, with star follow one focus star and keep the telescope following the sky (`focus.aid.follow`), or with check a focus check.
 //! * POST /api/imaging/focus/pick: {}; pick another star while the focus aid follows one.
 //! * DELETE /api/imaging/focus: no body; stop the focus aid and put the imaging settings back.
+//! * POST /api/imaging/collimation: {}; start the collimation check, which photographs an artificial star out of focus and says how far off the main mirror is. Needs --aperture-mm and --focal-length-mm.
+//! * DELETE /api/imaging/collimation: no body; stop the collimation check and put the imaging settings back.
 //! * GET /api/imaging/calibration: the calibration library's masters, the set being taken and what matches the latest imaging frame.
 //! * DELETE /api/imaging/calibration/{id}: remove a master dark or master flat, or stop or drop the set with that id.
 //! * POST /api/imaging/calibration/darks: {"count":N}, N from 3 to 64, and "anyway":true to pass the dark test; take darks at the settings in force and add their master dark.

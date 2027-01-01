@@ -89,6 +89,10 @@ pub struct ImagingView {
     /// only while the camera is `ready` and the console has a solver.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<focus::run::FocusView>,
+    /// The collimation check, only while the camera is `ready` and the console
+    /// has both the focal length and the aperture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collimation: Option<collimation::run::CollimationView>,
     /// The latest finder alignment, absent until its first start (050).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<align::AlignView>,
@@ -122,6 +126,7 @@ impl ImagingView {
             solve: None,
             relation: None,
             focus: None,
+            collimation: None,
             align: None,
             calibration: None,
             stack: None,
@@ -383,6 +388,8 @@ struct Held {
     focus: focus::run::State,
     /// The latest finder alignment and its task (050).
     align: align::State,
+    /// The telescope's aperture and the latest collimation check.
+    collimation: collimation::run::State,
 }
 
 impl Held {
@@ -428,6 +435,7 @@ impl Default for Held {
             history_task: None,
             focus: focus::run::State::new(PathBuf::new()),
             align: align::State::default(),
+            collimation: collimation::run::State::default(),
         }
     }
 }
@@ -487,6 +495,7 @@ impl Drop for Imaging {
         }
         held.focus.abort_task();
         held.align.abort_task();
+        held.collimation.abort_task();
     }
 }
 
@@ -689,6 +698,7 @@ impl Imaging {
                 .flatten(),
             // The focus view only while `ready` with a solver (033 FR-029).
             focus: (ready && held.solver.is_some()).then(|| focus::run::view(&held, now)),
+            collimation: ready.then(|| collimation::run::view(&held)).flatten(),
             align: align::view(&held),
             calibration: None,
             stack: None,
@@ -1056,6 +1066,12 @@ impl Imaging {
     /// 5 s bound included. The run's own parts call `abort`, which stays open.
     pub async fn abort_unleased(&self) -> Result<ImagingView, Refusal> {
         self.refuse_for_plan()?;
+        // A client's abort ends a collimation check, also between its photos.
+        self.state
+            .lock()
+            .expect("imaging state")
+            .collimation
+            .mark_stop();
         Ok(self.abort().await)
     }
 

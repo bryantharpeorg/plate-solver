@@ -18,6 +18,7 @@ use crate::{
     imaging::{
         align::AlignAsk,
         calibration::service::{CalibrationView, DarksRequest, FlatsRequest},
+        collimation::run::CollimationAsk,
         focus::run::{FocusAsk, PickAsk},
         plan::{Plan, PlanView},
         run::{By, RunRequest, Runner},
@@ -38,6 +39,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/imaging/solve", post(post_solve))
         .route("/api/imaging/focus", post(post_focus).delete(delete_focus))
         .route("/api/imaging/focus/pick", post(post_focus_pick))
+        .route(
+            "/api/imaging/collimation",
+            post(post_collimation).delete(delete_collimation),
+        )
         .route("/api/imaging/align", post(post_align).delete(delete_align))
         .route("/api/imaging/calibration", get(get_calibration))
         .route("/api/imaging/calibration/darks", post(take_darks))
@@ -377,6 +382,37 @@ async fn delete_align(
         ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
     })?;
     Ok(Json(imaging.align_stop().await))
+}
+
+/// `POST /api/imaging/collimation`: `{}`; start the collimation check. The
+/// body is read before anything else, as the focus aid's is.
+async fn post_collimation(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+    ask: Result<Json<CollimationAsk>, JsonRejection>,
+) -> Result<Json<ImagingView>, ApiError> {
+    let ask = sim_json(ask)?;
+    let imaging = state.imaging().ok_or_else(|| {
+        ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
+    })?;
+    let view = imaging
+        .collimation_start(ask)
+        .await
+        .map_err(|refusal| ApiError::new(refusal.status, refusal.message))?;
+    Ok(Json(view))
+}
+
+/// `DELETE /api/imaging/collimation`: stop the check, wait until it has put the
+/// imaging settings back, and answer the view. With nothing running it changes
+/// nothing.
+async fn delete_collimation(
+    State(state): State<AppState>,
+    _write: SessionWrite,
+) -> Result<Json<ImagingView>, ApiError> {
+    let imaging = state.imaging().ok_or_else(|| {
+        ApiError::new(StatusCode::CONFLICT, "this console takes no imaging frames")
+    })?;
+    Ok(Json(imaging.collimation_stop().await))
 }
 
 /// Start the finder alignment (050), reading its JSON body as the focus aid

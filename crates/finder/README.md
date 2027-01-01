@@ -665,6 +665,8 @@ about 1.7 GB for a 2° database built from Tycho (an estimate).
 | `POST /api/imaging/solve` | No body. Solve the latest saved imaging frame with the imaging solver; answers 200 with the imaging view, whose `solve` goes from `solving` to `solved` or `failed`, or 409 with a JSON `error`. Same-origin writes only. |
 | `POST /api/imaging/focus` | JSON `{}` or any of `star`, `check`, `find`, `tile` (`{col, row}`, each 0 to 2) and `exposure_ms`. With `star: true`, follow one focus star in a window, and keep the telescope following the sky where it points until the aid ends (§ Focus), which `focus.aid.follow` reports and the answer does not wait for; `star` cannot go with `check`, `find` or `tile`. Otherwise start the focus aid on the focus region, or with `check` a focus check that stops by itself with a verdict; answers 200 with the imaging view, whose `focus.aid` reports it, or 400 or 409 with a JSON `error`. Same-origin writes only. |
 | `POST /api/imaging/focus/pick` | JSON `{}`. Pick another star while Fine; answers 200 with the imaging view, or 409 `no focus star is being followed`. Unknown keys answer 400. Same-origin writes only. |
+| `POST /api/imaging/collimation` | JSON `{}`. Start the collimation check (§ Collimation); answers 200 with the imaging view, whose `collimation` reports it, or 409 with a JSON `error`. Same-origin writes only. |
+| `DELETE /api/imaging/collimation` | No body. Stop the check, wait until the imaging camera is free and its settings are back, and answer 200 with the imaging view. With nothing running it changes nothing. Same-origin writes only. |
 | `DELETE /api/imaging/focus` | No body. Stop the focus aid; an observer's stop while Fine waits for the field read. Put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
 | `POST /api/imaging/align` | JSON `{}` or `{"exposure_ms": N}`. Start the finder alignment; answers 200 with the imaging view, whose `align` reports it, or 400, 409 or 415 with a JSON `error`. Same-origin writes only. |
 | `DELETE /api/imaging/align` | No body. Stop the finder alignment, put the imaging settings back and answer 200 with the imaging view. Same-origin writes only. |
@@ -2014,6 +2016,116 @@ After a change of optics, solve imaging frames (§ Solving imaging frames)
 until one solves before aligning: the alignment's frames that do not solve
 count no misses, so they never move the field height to its next source, while
 an imaging solve asked for during a run counts as it always does.
+
+## Collimation
+
+The collimation check says how far the main mirror's axis misses the middle of
+the picture, and whether the last turn of a knob helped. It judges the main
+mirror only: set the secondary with a red dot laser first. It never names a knob,
+never moves the telescope and never turns tracking on or off. It needs both
+`--aperture-mm` and `--focal-length-mm`, and an imaging camera; not an imaging
+solver. The star is a small artificial one about 100 m away, out of focus so that
+it shows as a ring, and pointed at by hand.
+
+### The formulas
+
+Places are in mm on the sensor from its middle, x to the right and y down in the
+photo. `F` is the focal length over the aperture. `p` is the middle of the circle
+fitted to the ring's outer rim and `w` the ring's width; `s` is the middle of the
+circle fitted to its inner shadow, `e` the shadow's radius over the rim's, and
+`L` the middle of the ring's light.
+
+- The axis as the shadow shows it: `b = p − (p − s) · 16F² / (3 · (1 − e²))`.
+- The axis as the light shows it: `a = p − (p − L) · 16F² / (2 − e²)`.
+- The opening's own faults (the shadow off the middle, uneven light, a cut rim)
+  grow with the ring's width and turn round on the other side of focus, and coma
+  does neither. With `b₁`, `w₁` on the first side and `b₂`, `w₂` on the other,
+  the lean is `k = (b₁ − b₂) / (w₁ + w₂)`, and on the other side the mirror's
+  axis is `b + k · w`. The light has a lean of its own, from `a`.
+- How far off the mirror is: the distance of the axis from the sensor's middle.
+
+### The photos
+
+The check holds the camera as `the collimation check` and takes whole-sensor
+photos, binned 2 when the camera offers it and its pixels are under 6 µm. It
+starts at 100 ms; a ring too bright or above 60% of full scale halves the next
+exposure, and no star or a ring under 25% doubles it, up to 2000 ms. Exposure,
+binning, region and `save_at_node` are put back when it ends. Only the last
+photo's file stays.
+
+### When there is no reading
+
+In this order: `no_star`, nothing stands out; `too_small`, the rim's radius is
+under 12 cells (a cell is the 2 × 2 samples of a colour sensor); `too_large`, the
+ring is over 1.6 mm across; `edge`, it lies within 1.3 rim radii of the photo's
+edge; `too_bright`, over 2% of it is saturated; `unclear`, too few directions
+have a rim or a shadow.
+
+### Settled, both sides, steps and advice
+
+- **Settled.** Of the last five rings since the star last moved, at least three,
+  all with `p` within 0.15 mm of the median `p` and `w` within a tenth of the
+  median `w`. The settled values are their medians. A photo with no reading, or a
+  ring over 0.3 mm from the median `p` or over a tenth from the median `w`, empties
+  the list. `moving` is six rings in a row, none settled, more than 0.3 mm apart.
+- **Both sides.** `side` is `first` until a `too_small` photo after a settled ring
+  (`other`: the focuser is going through focus). The next settled ring works out
+  the leans (`both`). A `too_small` photo at `both` forgets everything measured and
+  starts over. The console can't see which way the focuser was turned, so go on
+  through the sharp point and do not turn back.
+- **Steps.** `now` follows the settled axis. When it settles again after the list
+  was emptied, 0.3 mm or more from `now`, the old `now` becomes `before`. A push of
+  the telescope moves the star and not the axis, so it is no step.
+- **Good and advice.** A reading is `uneven` when the corrected `a` and `b` lie
+  more than 1.0 mm apart. The mirror is good when the axis is at most 1.0 mm off
+  and the reading is not uneven. With `d = now − before`, `u = d/|d|` and
+  `t = −now · u`, the first case that fits is `through` (`side` is `first`),
+  `centre` (the star is further from the middle than half the sensor's shorter
+  half side), `uneven`, `lock` (good), `turn` (no `before`), `other` (`|t|` under a
+  quarter of `|now|`), `on` (`t > 0`, `times` is `t/|d|`) or `back` (`times` is
+  `−t/|d|`).
+
+### The view
+
+`GET /api/imaging`, and every route that answers the imaging view, carries
+`collimation` only while the camera is `ready` and the console has both
+`--aperture-mm` and `--focal-length-mm`. Until the first start it is
+`{"state": "idle"}`. After that:
+
+```json
+{"state": "running", "since": 1798750000.0, "exposure_ms": 100.0, "photos": 7, "frame_id": 41,
+ "reading": "settled", "side": "both", "star": {"x_mm": 0.4, "y_mm": -0.2, "across_mm": 0.72},
+ "axis": {"x_mm": 1.3, "y_mm": -0.9}, "off_mm": 1.58, "good": false, "good_within_mm": 1.0,
+ "advice": {"do": "on", "times": 1.4}}
+```
+
+- `state` is `running` or `ended`, and `since` is when it was started, in console
+  Unix seconds.
+- `exposure_ms` is the exposure the check is at, and `photos` how many have been
+  read. `frame_id` is the latest of them, absent before the first.
+- `reading` is `starting` before the first photo has been read, then `settled`,
+  `settling`, `moving` or one of the reasons above for there being no reading.
+- `side` is `first`, `other` or `both`.
+- `star` is the latest photo's ring (`p`, and `w` as `across_mm`), absent when
+  that photo had none.
+- `axis`, `off_mm` and `good` are those of the last settled reading since the
+  start. They are absent until `side` has become `both`, and again when it goes
+  back to `first`. `good_within_mm` is the limit of `good`.
+- `advice` is there only while `reading` is `settled`. Its `do` is one of the
+  cases above, and `on` and `back` have `times`.
+- An ended check keeps its last values and adds `ended_reason`, `stopped` or
+  `failed`, with `error` for the latter, and `restore_error` when the settings
+  could not be put back. A new start clears all of it.
+
+### Limits
+
+The limits of 1.0 mm, 0.3 mm and 0.15 mm come from computation and the scatter of
+thirty photos, and are not yet proven on the telescope. A reading scatters by
+about 0.5 mm from photo to photo on the real sky, and reads a few percent low for
+an off mirror. With the star displaced from the middle the error grows with its
+distance from the axis. The check can't tell a tilted secondary from a main mirror
+that is off. `POST /api/imaging/abort` ends a check as `stopped`; a failed photo,
+or a camera no longer ready, as `failed`.
 
 ## Focusing the finder camera
 
