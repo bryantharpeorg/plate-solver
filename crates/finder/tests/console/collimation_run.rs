@@ -10,7 +10,15 @@ use std::{
 
 use axum::{http::StatusCode, Router};
 use finder::{
-    imaging::simulated::SimulatedSolver, samples::Samples, simulate::SimulationTransport, AppState,
+    imaging::{
+        simulated::SimulatedSolver,
+        solver::{
+            ImagingSolver, MeasureFuture, Region, SolveError, SolveFrame, SolveFuture, SolveHint,
+        },
+    },
+    samples::Samples,
+    simulate::SimulationTransport,
+    AppState,
 };
 use serde_json::{json, Value};
 use tokio::time;
@@ -32,7 +40,32 @@ struct Console {
     root: Scratch,
 }
 
+/// A solve that takes five seconds, several photos of the check, and fails.
+struct SlowSolve;
+
+impl ImagingSolver for SlowSolve {
+    fn name(&self) -> &'static str {
+        "slow"
+    }
+
+    fn solve(&self, _frame: SolveFrame, _hint: SolveHint) -> SolveFuture<'_> {
+        Box::pin(async {
+            time::sleep(Duration::from_secs(5)).await;
+            Err(SolveError::Failed("no solution".to_string()))
+        })
+    }
+
+    fn measure(&self, _frame: SolveFrame, _region: Option<Region>) -> MeasureFuture<'_> {
+        Box::pin(async { Err(SolveError::Failed("not used".to_string())) })
+    }
+}
+
 async fn built(focal: bool, aperture: bool) -> Console {
+    assembled(focal, aperture, false).await
+}
+
+/// The console; `slow_solve` puts [`SlowSolve`] in the simulated solver's place.
+async fn assembled(focal: bool, aperture: bool, slow_solve: bool) -> Console {
     let root = Scratch::new("collimation-run");
     let state = AppState::shared(support::DB.clone(), Samples::default())
         .with_simulation(support::START, SimulationTransport::Memory)
@@ -41,7 +74,11 @@ async fn built(focal: bool, aperture: bool) -> Console {
         .with_live()
         .with_imaging(&root.0);
     let sim = state.simulator().expect("a simulated console");
-    let mut state = state.with_imaging_solver(Arc::new(SimulatedSolver::new(sim)));
+    let mut state = if slow_solve {
+        state.with_imaging_solver(Arc::new(SlowSolve))
+    } else {
+        state.with_imaging_solver(Arc::new(SimulatedSolver::new(sim)))
+    };
     if focal {
         state = state.with_focal_length_mm(1800.0);
     }
@@ -320,6 +357,49 @@ async fn the_settings_are_back_after_a_stop_an_abort_and_a_failed_photo() {
     assert!(check["error"].as_str().is_some_and(|e| !e.is_empty()));
     assert!(check.get("restore_error").is_none(), "{check}");
     assert_eq!(failed["settings"], settings);
+}
+
+/// R8: a photo a solve is running on stays, with the sidecar the solve writes.
+#[tokio::test(start_paused = true)]
+async fn a_photo_under_a_solve_keeps_its_file_and_its_sidecar() {
+    let console = assembled(true, true, true).await;
+    let app = &console.app;
+    let imaging = console.state.imaging().unwrap();
+    ring(app, [0.0, 0.0], [0.0, 0.0], 1.2).await;
+    ok(app, "POST", CHECK, json!({})).await;
+    running(app, 2).await;
+
+    // Ask for a solve as soon as a photo is saved, before the next is taken.
+    loop {
+        let exposing = wait(app, |view| view["frame"]["state"] == "exposing").await;
+        imaging
+            .ended(exposing["frame"]["id"].as_u64().unwrap())
+            .await;
+        if imaging.solve().await.is_ok() {
+            break;
+        }
+    }
+    let solving = view(app).await;
+    assert_eq!(solving["solve"]["state"], "solving", "{solving}");
+    let photos = solving["collimation"]["photos"].as_u64().unwrap();
+    let failed = wait(app, |view| view["solve"]["state"] == "failed").await;
+    assert!(
+        failed["collimation"]["photos"].as_u64().unwrap() >= photos + 2,
+        "the solve outlasts the next photo: {failed}"
+    );
+    let sidecar = console
+        .root
+        .0
+        .join(failed["solve"]["file"].as_str().unwrap());
+    let fits = PathBuf::from(sidecar.to_str().unwrap().replace(".solve.json", ".fits"));
+    assert!(sidecar.exists(), "{sidecar:?}");
+    assert!(fits.exists(), "{fits:?}");
+
+    ok(app, "DELETE", CHECK, Value::Null).await;
+    let kept = files(&console.root.0);
+    assert_eq!(kept.len(), 2, "that photo and the last: {kept:?}");
+    assert!(kept.contains(&fits), "{kept:?}");
+    assert!(sidecar.exists(), "{sidecar:?}");
 }
 
 /// T5: up for a missing star to the longest, down for one that saturates.

@@ -708,7 +708,8 @@ async fn photographs(
 }
 
 /// One photo through the lease, awaited until it ended; the one before it is
-/// removed.
+/// removed, unless an imaging solve is running on it: then it stays with the
+/// sidecar its solve will write, as the focus aid leaves it.
 async fn one_photo(
     imaging: &Arc<Imaging>,
     lease: &Lease,
@@ -729,12 +730,24 @@ async fn one_photo(
     if frame.state == "failed" {
         return Err(Some(frame.error.unwrap_or_default()));
     }
-    let previous = {
-        let mut held = imaging.state.lock().expect("imaging state");
+    let (previous, solving) = {
+        let mut guard = imaging.state.lock().expect("imaging state");
+        let held: &mut Held = &mut guard;
+        let solving = held
+            .solve
+            .as_ref()
+            .filter(|solve| solve.state == "solving")
+            .map(|solve| solve.frame_id);
         let run = held.collimation.run.as_mut().expect("the run");
-        run.previous.replace((frame.id, frame.file.clone()))
+        let previous = run.previous.replace((frame.id, frame.file.clone()));
+        let solving = previous
+            .as_ref()
+            .is_some_and(|(previous, _)| Some(*previous) == solving);
+        (previous, solving)
     };
-    remove(root, previous);
+    if !solving {
+        remove(root, previous);
+    }
     Ok(frame)
 }
 
