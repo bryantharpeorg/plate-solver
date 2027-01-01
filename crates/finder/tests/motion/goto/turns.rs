@@ -432,6 +432,11 @@ fn refused_for_the_cables(answer: Result<(), String>) {
     assert!(reason.contains("cable wind"), "{reason}");
 }
 
+/// Refused with the words of a refusal that only the count is against (FR-006).
+fn refused_for_the_cables_alone(answer: Result<(), String>) {
+    assert_eq!(answer, Err(ONLY_CABLE.into()));
+}
+
 // US2-S1: from 400 a GoTo that 100 degrees of turning back reaches goes that way.
 #[tokio::test(start_paused = true)]
 async fn a_goto_turns_back_from_beyond_one_turn() {
@@ -451,7 +456,7 @@ async fn beyond_one_turn_no_move_may_turn_further_out() {
     let rig = ready(400.0).await;
     let from = azimuth(&rig).await;
     // Further out, and back through zero to beyond one turn the other way.
-    refused_for_the_cables(direct(&rig, 30.0).await);
+    refused_for_the_cables_alone(direct(&rig, 30.0).await);
     refused_for_the_cables(direct(&rig, -770.0).await);
     // Further out first, then a long way back.
     let altitude = rig.mount.state(Axis::Altitude).await.position;
@@ -459,7 +464,7 @@ async fn beyond_one_turn_no_move_may_turn_further_out() {
         first: [position_at(&rig, 10.0).await, altitude],
         last: [position_at(&rig, -100.0).await, altitude],
     };
-    refused_for_the_cables(checked(&rig, through).await);
+    refused_for_the_cables_alone(checked(&rig, through).await);
     wait(&rig, 2.0).await;
     assert_eq!(azimuth(&rig).await, from, "a refused move turned the mount");
 }
@@ -540,7 +545,7 @@ async fn a_direct_move_back_may_end_beyond_one_turn() {
 #[tokio::test(start_paused = true)]
 async fn within_one_turn_the_limit_stays() {
     let rig = ready(350.0).await;
-    refused_for_the_cables(direct(&rig, 20.0).await);
+    refused_for_the_cables_alone(direct(&rig, 20.0).await);
     assert_eq!(direct(&rig, 5.0).await, Ok(()));
 }
 
@@ -557,7 +562,7 @@ async fn a_small_step_may_turn_back_on_either_side() {
         };
         let back = -2.0 * at.signum();
         assert_eq!(checked(&rig, step(back)).await, Ok(()), "{at}");
-        refused_for_the_cables(checked(&rig, step(-back)).await);
+        refused_for_the_cables_alone(checked(&rig, step(-back)).await);
     }
 }
 
