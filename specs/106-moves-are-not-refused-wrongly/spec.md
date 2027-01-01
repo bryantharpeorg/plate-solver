@@ -1,5 +1,5 @@
 ---
-state: deferred
+state: landed
 depends_on_landed: ["093-reversal-and-doubted-aim", "096-a-push-and-four-night-faults", "099-dew-heaters", "101-a-mosaic-lines-up-with-the-camera", "103-focusing-follows-the-sky"]
 ---
 <!--
