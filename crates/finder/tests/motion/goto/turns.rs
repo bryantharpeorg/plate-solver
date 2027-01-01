@@ -605,3 +605,59 @@ async fn a_step_turns_back_anywhere_in_the_sky() {
         }
     }
 }
+
+// US2: Track's steps share the guard. In the western sky their approaches come
+// from below in azimuth and from above in altitude; a step back is still made.
+#[tokio::test(start_paused = true)]
+async fn a_step_back_with_track_on_is_made_in_the_west() {
+    for target in ["02h00m -05d00m", "00h00m +10d00m"] {
+        let rig = ready(0.0).await;
+        rig.target(target);
+        assert_eq!(rig.call("/api/goto", false).await.0, 200);
+        let progress = rig.finish(None, false).await;
+        assert_eq!(progress.last().unwrap()["state"], "done", "{progress:?}");
+        wait(&rig, 2.0).await;
+        set_count(&rig, 365.0).await;
+        let on = axum::http::Request::post("/api/track")
+            .header("host", "localhost")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(json!({"on": true}).to_string()))
+            .unwrap();
+        let response = tower::ServiceExt::oneshot(rig.app.clone(), on)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        // Track takes presses once it holds its place.
+        let mut answer = (axum::http::StatusCode::CONFLICT, Value::Null);
+        for _ in 0..120 {
+            wait(&rig, 5.0).await;
+            answer = nudge(&rig.app, "left", "coarse", "mount").await;
+            if answer.1["error"] != "Track is not tracking yet" {
+                break;
+            }
+        }
+        assert_eq!(answer.0, 200, "{target}: {}", answer.1);
+        let before = count(&rig);
+        wait(&rig, 10.0).await;
+        assert_eq!(rig.view().await["track"]["state"], "tracking", "{target}");
+        assert!(
+            count(&rig) < before,
+            "{target}: {before} to {}",
+            count(&rig)
+        );
+    }
+}
+
+// US2: high in the sky a sync on the way shifts the fitted lean, and the step
+// is still driven to its end.
+#[tokio::test(start_paused = true)]
+async fn a_step_up_high_in_the_sky_is_not_halted_by_a_sync() {
+    let rig = ready(0.0).await;
+    assert_eq!(rig.state.goto().unwrap().rest(70.0, 90.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    set_count(&rig, 400.0).await;
+    let (status, body) = nudge(&rig.app, "up", "coarse", "mount").await;
+    assert_eq!(status, 200, "{body}");
+    let view = rest(&rig).await;
+    assert_eq!(view["axis_move"]["state"], "done", "{view}");
+}

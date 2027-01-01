@@ -46,7 +46,7 @@ async fn begin(state: &AppState, tool: &'static str, request: AxisMove) -> Resul
         .link()
         .ok_or_else(|| conflict("no mount is connected".to_owned()))?;
     let mut stops = goto.stops();
-    let (mut client, request, began) = goto.check_axis_move(request).await.map_err(conflict)?;
+    let (mut client, request, judged) = goto.check_axis_move(request).await.map_err(conflict)?;
     if stops.has_changed().unwrap_or(true) {
         return Err(conflict("the observer stopped it".into()));
     }
@@ -90,7 +90,7 @@ async fn begin(state: &AppState, tool: &'static str, request: AxisMove) -> Resul
             _ = stops.changed() => Err("the observer stopped it".to_owned()),
             reason = halt(goto.clone()) => Err(reason),
             _ = duration(&state, request, started) => Ok(()),
-            result = path(&state, &goto, request, began, started) => result,
+            result = path(&state, &goto, request, judged, started) => result,
         };
         let acknowledged = link
             .stop_until_acknowledged(Some(client), stop_deadline())
@@ -138,7 +138,7 @@ async fn path(
     state: &AppState,
     goto: &GoTo,
     mut request: AxisMove,
-    began: [i32; 2],
+    judged: bool,
     started: f64,
 ) -> Result<(), String> {
     let mut client = state
@@ -194,7 +194,7 @@ async fn path(
             }
             AxisMove::Offset { .. } => unreachable!("a checked offset is a through move"),
         };
-        goto.recheck_axis_move(remaining, began).await?;
+        goto.recheck_axis_move(remaining, judged).await?;
         tokio::time::sleep(TICK).await;
     }
 }
