@@ -1,4 +1,5 @@
-# Decides whether a factory piece may merge, and posts the commit status "factory gate". Every other pull request gets a green one.
+# Decides whether a pull request may merge, and posts the commit status "factory gate". A factory piece needs a judge's pass, every other
+# pull request into the default branch the user's approval: a comment "Factory approval: yes" that names its last commit.
 # The first two events run this file and the script from the main branch, never from the pull request, so a piece can't change its own check.
 name: factory gate
 on:
@@ -13,10 +14,10 @@ permissions:
   pull-requests: read
   statuses: write
 concurrency:      # one at a time for each pull request, so that an older answer can't replace a newer one; other comments stay out of the line
-  group: factory-gate-${{ github.event_name == 'issue_comment' && !contains(github.event.comment.body, 'Factory verdict:') && github.run_id || github.event.merge_group.head_sha || github.event.pull_request.number || github.event.issue.number }}
+  group: factory-gate-${{ github.event_name == 'issue_comment' && !contains(github.event.comment.body, 'Factory verdict:') && !contains(github.event.comment.body, 'Factory approval:') && github.run_id || github.event.merge_group.head_sha || github.event.pull_request.number || github.event.issue.number }}
 jobs:
   decide:
-    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'Factory verdict:'))
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && (contains(github.event.comment.body, 'Factory verdict:') || contains(github.event.comment.body, 'Factory approval:')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

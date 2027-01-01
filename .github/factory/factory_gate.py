@@ -2,7 +2,6 @@
 """factory_gate.py: the factory's fixed decisions. It reads GitHub and the graph on the main branch, and runs no code from a pull request.
 
   factory_gate.py graph FILE                         is this graph sound?
-  factory_gate.py ready OWNER/REPO FEATURE           where does each piece stand, and which may start?
   factory_gate.py pull  OWNER/REPO NUMBER            may this pull request merge?
   factory_gate.py pull  OWNER/REPO NUMBER --post SHA [--queue]    the same, posted as the commit status "factory gate"
 
@@ -22,7 +21,10 @@ class Unknown(Exception):
 
 
 def gh(path, *more):
-    p = subprocess.run(["gh", "api", path, *more], capture_output=True, encoding="utf-8")
+    try:
+        p = subprocess.run(["gh", "api", path, *more], capture_output=True, encoding="utf-8", timeout=60)
+    except subprocess.TimeoutExpired:
+        raise Unknown(f"{path}: GitHub didn't answer within a minute")
     if p.returncode:
         raise Unknown(f"{path}: {p.stderr.strip()[-200:]}")
     return p.stdout
@@ -98,30 +100,57 @@ def find_graph(hub, feature, main):
         raise Unknown(f"{found[0]} is no JSON")
 
 
+def commit_of(body):
+    """The full commit on the comment's `Commit:` line, or None."""
+    line = (re.search(r"^\W*Commit:[ \t]*(.*)$", body, re.M) or [None, ""])[1]
+    found = re.search(r"\b[0-9a-f]{40}\b", line)
+    return found and found[0]
+
+
 def verdict(hub, number):
     """The newest verdict by somebody who can write to the repository. On a public repository, anybody can comment."""
     for c in reversed(hub.all(f"issues/{number}/comments")):
         first = re.match(r"[\s*#`]*Factory verdict:[\s*`]*(pass|refuse|unsure)[ \t\r*`]*(?:\n|$)", c["body"])
         if first and c["user"] and hub.can_write(c["user"]["login"]):
             line = lambda name: (re.search(rf"^\W*{name}:[ \t]*(.*)$", c["body"], re.M) or [None, ""])[1]
-            commit = re.search(r"\b[0-9a-f]{40}\b", line("Commit"))
-            return {"word": first[1], "commit": commit and commit[0], "piece": line("Piece").replace("`", "").split(" in ")[0].strip(" *"),
+            return {"word": first[1], "commit": commit_of(c["body"]), "piece": line("Piece").replace("`", "").split(" in ")[0].strip(" *"),
                     "others": {f.strip(" `*") for f in line("Other files").split(",")}}
     return None
 
 
-def standing(hub, feature, graph, main_name):
-    """For each piece: merged, open, ready or waiting, and why."""
+def approval(hub, number, main_name):
+    """The commit of the newest approval that counts, or None. Only `tell`'s comments count, if the main branch names one."""
+    try:
+        tell = json.loads(hub.text(".github/factory/bounds.json", main_name))["tell"]
+    except (Unknown, ValueError, KeyError, TypeError) as e:
+        if isinstance(e, Unknown) and "HTTP 404" not in str(e):   # GitHub failed; only a missing or broken file names nobody
+            raise
+        tell = ""
+    tell = tell.lower() if isinstance(tell, str) else ""
+    for c in reversed(hub.all(f"issues/{number}/comments")):
+        if re.match(r"[\s*#`]*Factory approval:[\s*`]*yes[ \t\r*`]*(?:\n|$)", c["body"]) and c["user"] and (commit := commit_of(c["body"])):
+            login = c["user"]["login"]
+            if login.lower() == tell if tell else hub.can_write(login):
+                return commit
+
+
+def attempts(hub, feature, main_name):
+    """Every pull request of each piece, closed ones too."""
     pulls = {}
     for p in hub.all("pulls?state=all"):
         t = TITLE.match(p["title"])
         ours = p["head"]["repo"] and p["head"]["repo"]["full_name"].lower() == hub.repo.lower()   # not a stranger's pull request
-        if t and t[1] == feature and ours and p["base"]["ref"] == main_name and (p["merged_at"] or p["state"] == "open"):
+        if t and t[1] == feature and ours and p["base"]["ref"] == main_name:
             pulls.setdefault(t[2], []).append(p)
-    states = {}
+    return pulls
+
+
+def standing(hub, feature, graph, main_name):
+    """For each piece: merged, open, ready or waiting, and why."""
+    pulls, states = attempts(hub, feature, main_name), {}
     for piece in graph["pieces"]:
         mine = pulls.get(piece["id"], [])
-        merged, opened = [p for p in mine if p["merged_at"]], [p for p in mine if not p["merged_at"]]
+        merged, opened = [p for p in mine if p["merged_at"]], [p for p in mine if p["state"] == "open" and not p["merged_at"]]
         if merged:
             v = verdict(hub, merged[0]["number"])
             good = v and (v["word"], v["commit"], v["piece"]) == ("pass", merged[0]["head"]["sha"], piece["id"])
@@ -158,7 +187,10 @@ def decide(hub, number):
                     faults = ["it is no JSON"]
                 if faults:
                     return "failure", f"{f['filename']}: {'; '.join(faults)}"
-        return "success", "not a factory piece"
+        approved = approval(hub, number, main_name)
+        if approved == pull["head"]["sha"]:
+            return "success", f"approved {approved[:12]}"
+        return "pending", "the approval is for another commit" if approved else "waits for the user's approval; a piece needs [FEATURE/PIECE] in its title"
     feature, id = title.groups()
     main = hub.get(f"commits/{main_name}")["sha"]
     name, graph = find_graph(hub, feature, main)
@@ -185,8 +217,10 @@ def decide(hub, number):
         return "failure", f"the verdict is {v['word']}"
     if unnamed := sorted(other - v["others"]):
         return "failure", f"neither the graph nor the verdict names {', '.join(unnamed)}"
+    states = standing(hub, feature, graph, main_name)
+    if others := [n for n in re.findall(r"#(\d+)", states[id][1]) if int(n) != number]:
+        return "failure", f"{id} also has #{', #'.join(others)}; only one may be open or merged"
     if piece["depends_on"]:
-        states = standing(hub, feature, graph, main_name)
         if left := [d for d in piece["depends_on"] if states[d][0] != "merged"]:
             return "pending", f"waits for {', '.join(left)}"
     return "success", f"pass for {v['commit'][:12]}"
@@ -197,16 +231,6 @@ def main(args):
         faults = graph_faults(json.load(open(args[1], encoding="utf-8")))
         print("\n".join(faults) or "sound")
         return bool(faults)
-    if len(args) == 3 and args[0] == "ready":
-        hub = GitHub(args[1])
-        main_name = json.loads(gh(f"repos/{args[1]}"))["default_branch"]
-        name, graph = find_graph(hub, args[2], hub.get(f"commits/{main_name}")["sha"])
-        if not graph or graph_faults(graph):
-            raise Unknown(f"{args[2]} has no single sound graph on {main_name}")
-        states = standing(hub, args[2], graph, main_name)
-        for id, (state, why) in states.items():
-            print(f"{state:9} {id} {why}".rstrip())
-        return not any(s == "ready" for s, _ in states.values())
     if len(args) >= 3 and args[0] == "pull":
         hub, (post, queue) = GitHub(args[1]), (args[4] if args[3:4] == ["--post"] else None, "--queue" in args)
         state, why = decide(hub, int(args[2]))
