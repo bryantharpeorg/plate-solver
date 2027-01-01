@@ -681,6 +681,9 @@ impl Planner<'_> {
         let mut previous = self.predict(initial)?;
         let initial_az = previous.1;
         let mut below = previous.0 < self.min_alt;
+        // The size of the count where the telescope stands, and the smallest so far.
+        let start = self.wind.travel.abs();
+        let mut least = start;
         for (axis, time, turning) in samples {
             let sky = self.predict(axis)?;
             // A telescope already below the minimum can only lift to safety.
@@ -694,9 +697,13 @@ impl Planner<'_> {
             }
             let turn = axis[0] - initial[0];
             let wind = self.wind.travel + turn + wrap(sky.1 - initial_az - turn);
-            if wind.abs() > 360.0 + 1e-8 {
+            // Beyond one turn a path may only turn back. A step's approach from
+            // below turns out again by `APPROACH`, never past where it began.
+            let size = wind.abs();
+            if size > 360.0 + 1e-8 && size > (least + APPROACH).min(start) + 1e-8 {
                 return Ok(false);
             }
+            least = least.min(size);
             let sun = sun_horizontal(self.site.lat_deg, self.site.lon_deg, self.start + time);
             if separation(sky.1, sky.0, sun.1, sun.0) <= 15.0 {
                 return Ok(false);

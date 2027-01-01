@@ -1,8 +1,10 @@
-//! 106 US1: every turn is counted the way it was made.
+//! 106 US1 and US2: every turn is counted the way it was made, and the
+//! telescope may always turn back.
 //! Oracles: the simulated mount's own azimuth counts, turned into degrees by
 //! its counts per revolution, and the literal degrees of each scenario.
 use crate::support::{goto as api, mcp};
 use api::Rig;
+use finder::goto::AxisMove;
 use scope_node::mount::{Axis, Mount};
 use serde_json::{json, Value};
 
@@ -401,4 +403,159 @@ async fn an_overhead_pass_stays_within_one_turn() {
         count(&rig)
     );
     assert!(turned > -100.0, "the pass did not turn back: {turned}");
+}
+
+/// The azimuth count `degrees` of turning from where the telescope stands.
+async fn position_at(rig: &Rig, degrees: f64) -> i32 {
+    let per_revolution = rig.mount.axes()[0].counts_per_revolution;
+    azimuth(rig).await + (degrees * f64::from(per_revolution) / 360.0).round() as i32
+}
+
+/// What the guards say of a direct move, without making it.
+async fn checked(rig: &Rig, request: AxisMove) -> Result<(), String> {
+    let goto = rig.state.goto().unwrap();
+    goto.check_axis_move(request).await.map(|_| ())
+}
+
+/// What the guards say of a direct azimuth move of `degrees`.
+async fn direct(rig: &Rig, degrees: f64) -> Result<(), String> {
+    let request = AxisMove::Position {
+        axis: scope_link::proto::Axis::Azimuth,
+        position: position_at(rig, degrees).await,
+    };
+    checked(rig, request).await
+}
+
+fn refused_for_the_cables(answer: Result<(), String>) {
+    let reason = answer.expect_err("the move was accepted");
+    assert!(reason.contains("cable wind"), "{reason}");
+}
+
+// US2-S1: from 400 a GoTo that 100 degrees of turning back reaches goes that way.
+#[tokio::test(start_paused = true)]
+async fn a_goto_turns_back_from_beyond_one_turn() {
+    let rig = ready(400.0).await;
+    let from = azimuth(&rig).await;
+    assert_eq!(rest_by(&rig, -100.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    let turned = turned_deg(&rig, from).await;
+    assert!((turned + 100.0).abs() < 5.0, "turned {turned}");
+    close(count(&rig), 400.0 + turned);
+    close(count(&rig), 300.0);
+}
+
+// US2-S2: a move that ends beyond 360, or turns further out first, is refused.
+#[tokio::test(start_paused = true)]
+async fn beyond_one_turn_no_move_may_turn_further_out() {
+    let rig = ready(400.0).await;
+    let from = azimuth(&rig).await;
+    // Further out, and back through zero to beyond one turn the other way.
+    refused_for_the_cables(direct(&rig, 30.0).await);
+    refused_for_the_cables(direct(&rig, -770.0).await);
+    // Further out first, then a long way back.
+    let altitude = rig.mount.state(Axis::Altitude).await.position;
+    let through = AxisMove::Through {
+        first: [position_at(&rig, 10.0).await, altitude],
+        last: [position_at(&rig, -100.0).await, altitude],
+    };
+    refused_for_the_cables(checked(&rig, through).await);
+    wait(&rig, 2.0).await;
+    assert_eq!(azimuth(&rig).await, from, "a refused move turned the mount");
+}
+
+// US2-S3: the way back is still refused where it passes within 15° of the Sun.
+#[tokio::test(start_paused = true)]
+async fn the_way_back_keeps_clear_of_the_sun() {
+    let rig = ready(0.0).await;
+    rig.state
+        .session()
+        .edit(
+            serde_json::from_value(json!({"min_alt_deg": 5})).unwrap(),
+            rig.now(),
+        )
+        .unwrap();
+    assert_eq!(rig.state.goto().unwrap().rest(10.0, 280.0).await, Ok(()));
+    wait(&rig, 2.0).await;
+    set_count(&rig, 400.0).await;
+    // With the Sun far below the horizon the way back is free.
+    assert_eq!(direct(&rig, -100.0).await, Ok(()));
+    // Move the site west until the Sun has only just set: 2° down.
+    let jd = finder::sky::julian_date(rig.now());
+    let (ra, _) = finder::ephemeris::sun(jd);
+    let meridian = ra - finder::sky::gmst_deg(jd);
+    let (mut high, mut low) = (0.0_f64, 180.0_f64);
+    for _ in 0..50 {
+        let hour_angle = (high + low) / 2.0;
+        let lon = (meridian + hour_angle + 180.0).rem_euclid(360.0) - 180.0;
+        if api::sun_truth(40.0, lon, rig.now()).0 > -2.0 {
+            high = hour_angle;
+        } else {
+            low = hour_angle;
+        }
+    }
+    let lon = (meridian + high + 180.0).rem_euclid(360.0) - 180.0;
+    let (sun_alt, sun_az) = api::sun_truth(40.0, lon, rig.now());
+    // The way from 280 to 180 passes the Sun's azimuth, 12° above the Sun.
+    assert!((sun_alt + 2.0).abs() < 0.01, "{sun_alt}");
+    assert!((200.0..260.0).contains(&sun_az), "{sun_az}");
+    rig.state
+        .session()
+        .edit(
+            serde_json::from_value(json!({"site":{"lat_deg":40,"lon_deg":lon}})).unwrap(),
+            rig.now(),
+        )
+        .unwrap();
+    set_count(&rig, 400.0).await;
+    refused_for_the_cables(direct(&rig, -100.0).await);
+}
+
+/// Ask for a direct azimuth move of `degrees` from the chat; whether it was accepted.
+async fn asked(rig: &Rig, degrees: f64) -> bool {
+    let position = position_at(rig, degrees).await;
+    let app = mcp::app(rig.state.clone(), "127.0.0.1");
+    let arguments = json!({"axis": "azimuth", "position": position});
+    let response = mcp::send(&app, mcp::call("goto_axis_position", arguments)).await;
+    assert_eq!(response.status(), 200);
+    mcp::body(response).await["result"]["isError"] != true
+}
+
+// US2-S4: from 400 the chat may move 30 degrees back, although it ends at 370,
+// and not 30 degrees out.
+#[tokio::test(start_paused = true)]
+async fn a_direct_move_back_may_end_beyond_one_turn() {
+    let rig = low().await;
+    set_count(&rig, 400.0).await;
+    let from = azimuth(&rig).await;
+    assert!(!asked(&rig, 30.0).await);
+    wait(&rig, 2.0).await;
+    assert_eq!(azimuth(&rig).await, from);
+    assert!(asked(&rig, -30.0).await);
+    moved(&rig, 20.0).await;
+    close(turned_deg(&rig, from).await, -30.0);
+    close(count(&rig), 370.0);
+}
+
+// US2-S5: within one turn the limit is as it was.
+#[tokio::test(start_paused = true)]
+async fn within_one_turn_the_limit_stays() {
+    let rig = ready(350.0).await;
+    refused_for_the_cables(direct(&rig, 20.0).await);
+    assert_eq!(direct(&rig, 5.0).await, Ok(()));
+}
+
+// US2: a small step that turns back is accepted on either side, its approach
+// from below included, and one that turns further out is refused.
+#[tokio::test(start_paused = true)]
+async fn a_small_step_may_turn_back_on_either_side() {
+    for at in [400.0, -400.0_f64] {
+        let rig = ready(at).await;
+        let alt = rig.mount.true_direction().alt;
+        let step = |degrees: f64| AxisMove::Offset {
+            up_arcsec: 0.0,
+            right_arcsec: degrees * 3600.0 * alt.to_radians().cos(),
+        };
+        let back = -2.0 * at.signum();
+        assert_eq!(checked(&rig, step(back)).await, Ok(()), "{at}");
+        refused_for_the_cables(checked(&rig, step(-back)).await);
+    }
 }
