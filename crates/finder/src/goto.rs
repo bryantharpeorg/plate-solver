@@ -21,6 +21,13 @@ use tokio::{
 };
 
 const APPROACH: f64 = 0.5;
+/// Degrees by which a count beyond one turn may grow and still not have turned
+/// out: counts are whole, so a step straight up or down can end a hair out.
+const TURN_SLACK: f64 = 0.001;
+/// A direct move accepted this near one turn, or beyond it, has its count judged
+/// once, on acceptance: a sync on the way can shift the count by a part of a
+/// degree, and the motors only follow what was accepted.
+const JUDGED_ONCE: f64 = 359.0;
 /// Twice GoTo's approach: the height above the minimum altitude every GoTo reaches.
 pub const REACH_MARGIN_DEG: f64 = 2.0 * APPROACH;
 const ACCELERATION: f64 = 3.0;
@@ -145,6 +152,8 @@ pub struct Wind {
     last: Option<f64>,
     /// Degrees turned since the night's first sync, clockwise positive.
     pub travel: f64,
+    /// The count was judged when the direct move being rechecked was accepted.
+    judged: bool,
 }
 impl Wind {
     /// Observe a telescope direction less than half a revolution from the last.
@@ -681,6 +690,15 @@ impl Planner<'_> {
         let mut previous = self.predict(initial)?;
         let initial_az = previous.1;
         let mut below = previous.0 < self.min_alt;
+        // The count's size where the telescope stands, and the smallest on the path.
+        let stands = self.wind.travel.abs();
+        let mut least = stands;
+        // A step's approach is the path's last half degree of each axis.
+        let approach = self
+            .counts()
+            .map(|c| ((APPROACH * f64::from(c) / 360.0).round() + 1.0) * 360.0 / f64::from(c));
+        let samples: Vec<_> = samples.into_iter().collect();
+        let end = samples.last().map_or(initial, |sample| sample.0);
         for (axis, time, turning) in samples {
             let sky = self.predict(axis)?;
             // A telescope already below the minimum can only lift to safety.
@@ -694,9 +712,17 @@ impl Planner<'_> {
             }
             let turn = axis[0] - initial[0];
             let wind = self.wind.travel + turn + wrap(sky.1 - initial_az - turn);
-            if wind.abs() > 360.0 + 1e-8 {
+            // Beyond one turn a path may only turn back. Its approach may turn
+            // out again, never past where the telescope stands.
+            let size = wind.abs();
+            let approaching = (0..2).all(|i| (axis[i] - end[i]).abs() <= approach[i]);
+            if !self.wind.judged
+                && size > 360.0 + 1e-8
+                && (size > stands + TURN_SLACK || (size > least + TURN_SLACK && !approaching))
+            {
                 return Ok(false);
             }
+            least = least.min(size);
             let sun = sun_horizontal(self.site.lat_deg, self.site.lon_deg, self.start + time);
             if separation(sky.1, sky.0, sun.1, sun.0) <= 15.0 {
                 return Ok(false);
@@ -922,6 +948,7 @@ impl GoTo {
         state.wind = Wind {
             last: record.last_az_deg,
             travel: record.travel_deg,
+            judged: false,
         };
     }
     /// Start toward the session's canonical target, refusing before any movement.
@@ -1290,10 +1317,11 @@ impl GoTo {
     }
 
     /// Check a direct move with the same eligibility and bounded telemetry wait.
+    /// Also answers whether its rechecks may take the count as judged.
     pub async fn check_axis_move(
         &self,
         request: AxisMove,
-    ) -> Result<(MountClient, AxisMove), String> {
+    ) -> Result<(MountClient, AxisMove, bool), String> {
         let _gate = self.start_gate.lock().await;
         if self.state.lock().unwrap().busy {
             return Err("a GoTo is already running".into());
@@ -1301,18 +1329,26 @@ impl GoTo {
         let mut client = self.link.mount().ok_or("no mount is connected")?;
         let checked = tokio::time::timeout(
             Duration::from_secs(1),
-            self.prepare_with(None, &mut client, false, false, |p| p.direct(request)),
+            self.prepare_with(None, &mut client, false, false, |p| {
+                let judged = p.wind.travel.abs() > JUDGED_ONCE;
+                Ok((p.direct(request)?, judged))
+            }),
         )
         .await
         .map_err(|_| "mount did not answer")??;
-        Ok((client, checked.0))
+        let (request, judged) = checked.0;
+        Ok((client, request, judged))
     }
     /// Re-forecast from live counts, permitting the direct move's own motion.
-    pub async fn recheck_axis_move(&self, request: AxisMove) -> Result<(), String> {
+    /// `judged` is what `check_axis_move` answered.
+    pub async fn recheck_axis_move(&self, request: AxisMove, judged: bool) -> Result<(), String> {
         let mut client = self.link.mount().ok_or("no mount is connected")?;
         tokio::time::timeout(
             Duration::from_secs(1),
-            self.prepare_with(None, &mut client, false, true, |p| p.direct(request)),
+            self.prepare_with(None, &mut client, false, true, |mut p| {
+                p.wind.judged = judged;
+                p.direct(request)
+            }),
         )
         .await
         .map_err(|_| "mount did not answer")??;
