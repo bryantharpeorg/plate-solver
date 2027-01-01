@@ -2085,6 +2085,38 @@ have a rim or a shadow.
   quarter of `|now|`), `on` (`t > 0`, `times` is `t/|d|`) or `back` (`times` is
   `−t/|d|`).
 
+### The view
+
+`GET /api/imaging`, and every route that answers the imaging view, carries
+`collimation` only while the camera is `ready` and the console has both
+`--aperture-mm` and `--focal-length-mm`. Until the first start it is
+`{"state": "idle"}`. After that:
+
+```json
+{"state": "running", "since": 1798750000.0, "exposure_ms": 100.0, "photos": 7, "frame_id": 41,
+ "reading": "settled", "side": "both", "star": {"x_mm": 0.4, "y_mm": -0.2, "across_mm": 0.72},
+ "axis": {"x_mm": 1.3, "y_mm": -0.9}, "off_mm": 1.58, "good": false, "good_within_mm": 1.0,
+ "advice": {"do": "on", "times": 1.4}}
+```
+
+- `state` is `running` or `ended`, and `since` is when it was started, in console
+  Unix seconds.
+- `exposure_ms` is the exposure the check is at, and `photos` how many have been
+  read. `frame_id` is the latest of them, absent before the first.
+- `reading` is `starting` before the first photo has been read, then `settled`,
+  `settling`, `moving` or one of the reasons above for there being no reading.
+- `side` is `first`, `other` or `both`.
+- `star` is the latest photo's ring (`p`, and `w` as `across_mm`), absent when
+  that photo had none.
+- `axis`, `off_mm` and `good` are those of the last settled reading since the
+  start. They are absent until `side` has become `both`, and again when it goes
+  back to `first`. `good_within_mm` is the limit of `good`.
+- `advice` is there only while `reading` is `settled`. Its `do` is one of the
+  cases above, and `on` and `back` have `times`.
+- An ended check keeps its last values and adds `ended_reason`, `stopped` or
+  `failed`, with `error` for the latter, and `restore_error` when the settings
+  could not be put back. A new start clears all of it.
+
 ### Limits
 
 The limits of 1.0 mm, 0.3 mm and 0.15 mm come from computation and the scatter of
