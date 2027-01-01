@@ -29,6 +29,14 @@ describe("whether a target has had its share", () => {
     expect(hadItsShare(list(1), item({ panel, stacked_s: 600 }))).toBe(false);
   });
 
+  it("goes by the nights it had for a mosaic of one night that is carried on, as its first night counts", () => {
+    // 900 s of the night before, and tonight's: the console's own numbers, with less than five minutes left throughout.
+    const carried = (tonight: number, nights_had: number) => item({ panel, stacked_s: 900 + tonight, nights_had });
+    expect(hadItsShare(list(), carried(30, 0.78))).toBe(false);
+    expect(hadItsShare(list(), carried(140, 0.87))).toBe(false);
+    expect(hadItsShare(list(), carried(160, 1))).toBe(true);
+  });
+
   it("goes by the nights it had for a mosaic of more than one, not by tonight's time", () => {
     expect(hadItsShare(list(2), item({ panel, stacked_s: 1200 }))).toBe(false);
     expect(hadItsShare(list(2), item({ panel, stacked_s: 1200, nights_had: 1 }))).toBe(false);
