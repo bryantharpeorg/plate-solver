@@ -1,0 +1,220 @@
+{
+ "engine": { "name": "siril", "version": "1.4.5", "build": "the Flathub build, Linux x86-64" },
+ "recipe": "r1",
+ "recorded_utc": "2026-12-16",
+ "scrub": "README.md; only lines that start with 'log: '; the work folder's path is WORK",
+ "figure_values": "as printed, in counts of 65,535; mad is null where the line has none",
+ "cases": {
+  "check-ok": {
+   "from": "new",
+   "status": 0,
+   "for": "the version line, the end lines",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": "log: Script execution finished successfully.",
+    "last_command": "setext"
+   }
+  },
+  "finish-ok": {
+   "from": "new",
+   "status": 0,
+   "stack": { "width": 4944, "height": 3284 },
+   "asked": {
+    "area": { "x": 296, "y": 248, "width": 4368, "height": 2896 },
+    "cut": null,
+    "fall_off": "bowl",
+    "tone": { "strength": null, "sky_hundredths": null, "colour_hundredths": null }
+   },
+   "expect": {
+    "engine_version": "1.4.5",
+    "normalised": true,
+    "reading_fits": [
+     "log: Reading FITS: file stack.fits, 3 layer(s), 4944x3284 pixels, 32 bits"
+    ],
+    "saving_jpg": [
+     "log: Saving JPG: file area.jpg, quality=92%, 3 layer(s), 2000x1326 pixels",
+     "log: Saving JPG: file picture.jpg, quality=95%, 3 layer(s), 4368x2896 pixels",
+     "log: Saving JPG: file small.jpg, quality=92%, 3 layer(s), 2000x1326 pixels"
+    ],
+    "end": "log: Script execution finished successfully.",
+    "figures": [
+     { "name": "covered", "mean": 65535.0, "median": 65535.0, "min": 65535.0, "max": 65535.0, "mad": null },
+     { "name": "clipped", "mean": 65543.0, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null },
+     { "name": "fall_off_1", "mean": 3789.5, "median": 3813.4, "min": 3248.5, "max": 3992.6, "mad": null },
+     { "name": "fall_off_2", "mean": 3981.6, "median": 3988.0, "min": 3921.9, "max": 4018.2, "mad": null },
+     { "name": "sky", "mean": 1716.7, "median": 1716.9, "min": 0.0, "max": 1750.2, "mad": 10.0 },
+     { "name": "zero_skip", "mean": 131070.0, "median": 131070.0, "min": 0.0, "max": 131070.0, "mad": null },
+     { "name": "sky_share", "mean": 57086.0, "median": 65535.0, "min": 32767.5, "max": 65535.0, "mad": null },
+     { "name": "black", "mean": 1657.8, "median": 1657.8, "min": 1657.8, "max": 1657.8, "mad": null },
+     { "name": "sky_height", "mean": 60.6, "median": 60.6, "min": 60.6, "max": 60.6, "mad": null },
+     { "name": "strength", "mean": 70847062.9, "median": 70847062.9, "min": 70847062.9, "max": 70847062.9, "mad": null },
+     { "name": "midtone", "mean": 31942.0, "median": 31942.0, "min": 31942.0, "max": 31942.0, "mad": null },
+     { "name": "zero_colour", "mean": 65945.5, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null }
+    ],
+    "measures": {
+     "sky_share": 0.7422,
+     "fall_off_depth": 0.257,
+     "clipped_parts_per_million": 122,
+     "zero_colour_share": 0.00626,
+     "strength": 1081.06,
+     "midtone": 0.4874,
+     "sky_near_zero": false
+    }
+   },
+   "for": "the reader's oracle: the literal rule script on the 201-sub stack"
+  },
+  "finish-small-ok": {
+   "from": "new",
+   "status": 0,
+   "stack": { "width": 384, "height": 256 },
+   "asked": {
+    "area": { "x": 8, "y": 8, "width": 368, "height": 240 },
+    "cut": null,
+    "fall_off": "bowl",
+    "tone": { "strength": null, "sky_hundredths": null, "colour_hundredths": null }
+   },
+   "expect": {
+    "engine_version": "1.4.5",
+    "normalised": true,
+    "reading_fits": [
+     "log: Reading FITS: file stack.fits, 3 layer(s), 384x256 pixels, 32 bits"
+    ],
+    "saving_jpg": [
+     "log: Saving JPG: file area.jpg, quality=92%, 3 layer(s), 368x240 pixels",
+     "log: Saving JPG: file picture.jpg, quality=95%, 3 layer(s), 368x240 pixels",
+     "log: Saving JPG: file small.jpg, quality=92%, 3 layer(s), 368x240 pixels"
+    ],
+    "end": "log: Script execution finished successfully.",
+    "figures": [
+     { "name": "covered", "mean": 65535.0, "median": 65535.0, "min": 65535.0, "max": 65535.0, "mad": null },
+     { "name": "clipped", "mean": 65610.7, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null },
+     { "name": "fall_off_1", "mean": 3906.4, "median": 3910.7, "min": 3820.5, "max": 3928.4, "mad": null },
+     { "name": "fall_off_2", "mean": 3928.3, "median": 3928.5, "min": 3920.5, "max": 3931.4, "mad": null },
+     { "name": "sky", "mean": 1684.9, "median": 1684.5, "min": 0.0, "max": 1698.3, "mad": 4.1 },
+     { "name": "zero_skip", "mean": 131070.0, "median": 131070.0, "min": 0.0, "max": 131070.0, "mad": null },
+     { "name": "sky_share", "mean": 63933.7, "median": 65535.0, "min": 32767.5, "max": 65535.0, "mad": null },
+     { "name": "black", "mean": 1654.9, "median": 1654.9, "min": 1654.9, "max": 1654.9, "mad": null },
+     { "name": "sky_height", "mean": 30.3, "median": 30.3, "min": 30.3, "max": 30.3, "mad": null },
+     { "name": "strength", "mean": 141514304.6, "median": 141514304.6, "min": 141514304.6, "max": 141514304.6, "mad": null },
+     { "name": "midtone", "mean": 30358.1, "median": 30358.1, "min": 30358.1, "max": 30358.1, "mad": null },
+     { "name": "zero_colour", "mean": 65727.2, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null }
+    ]
+   },
+   "for": "replayed through the stub program; no resample line at this size"
+  },
+  "finish-small-picked": {
+   "from": "new",
+   "status": 0,
+   "stack": { "width": 384, "height": 256 },
+   "asked": {
+    "area": { "x": 8, "y": 8, "width": 368, "height": 240 },
+    "cut": { "x": 168, "y": 112, "width": 192, "height": 128 },
+    "fall_off": "none",
+    "tone": { "strength": 400, "sky_hundredths": 10, "colour_hundredths": 25 }
+   },
+   "expect": {
+    "engine_version": "1.4.5",
+    "normalised": true,
+    "reading_fits": [
+     "log: Reading FITS: file stack.fits, 3 layer(s), 384x256 pixels, 32 bits"
+    ],
+    "saving_jpg": [
+     "log: Saving JPG: file area.jpg, quality=92%, 3 layer(s), 368x240 pixels",
+     "log: Saving JPG: file picture.jpg, quality=95%, 3 layer(s), 192x128 pixels",
+     "log: Saving JPG: file small.jpg, quality=92%, 3 layer(s), 192x128 pixels"
+    ],
+    "end": "log: Script execution finished successfully.",
+    "figures": [
+     { "name": "covered", "mean": 65535.0, "median": 65535.0, "min": 65535.0, "max": 65535.0, "mad": null },
+     { "name": "clipped", "mean": 65610.7, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null },
+     { "name": "sky", "mean": 1674.8, "median": 1673.9, "min": 0.0, "max": 1701.5, "mad": 8.9 },
+     { "name": "zero_skip", "mean": 131070.0, "median": 131070.0, "min": 0.0, "max": 131070.0, "mad": null },
+     { "name": "sky_share", "mean": 63764.5, "median": 65535.0, "min": 32767.5, "max": 65535.0, "mad": null },
+     { "name": "black", "mean": 1620.1, "median": 1620.1, "min": 1620.1, "max": 1620.1, "mad": null },
+     { "name": "sky_height", "mean": 55.2, "median": 55.2, "min": 55.2, "max": 55.2, "mad": null },
+     { "name": "strength", "mean": 26214000.0, "median": 26214000.0, "min": 26214000.0, "max": 26214000.0, "mad": null },
+     { "name": "midtone", "mean": 20906.1, "median": 20906.1, "min": 20906.1, "max": 20906.1, "mad": null },
+     { "name": "zero_colour", "mean": 65555.0, "median": 65535.5, "min": 65535.0, "max": 131070.0, "mad": null }
+    ]
+   },
+   "for": "the reader on the picked form: a box, fall-off none, the three tone picks",
+   "crop_line": "crop 160 104 192 128"
+  },
+  "folder-not-seen": {
+   "from": "new",
+   "status": 1,
+   "for": "check with a work folder the sandbox cannot see",
+   "expect": {
+    "engine_version": null,
+    "end": null,
+    "last_command": null,
+    "last_line": "log: Settings could not be loaded from WORK/settings.ini: No such file or directory"
+   }
+  },
+  "nothing-run": {
+   "from": "the trial",
+   "status": 0,
+   "for": "exit 0 and the success line with nothing done",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": "log: Script execution finished successfully.",
+    "last_command": null
+   }
+  },
+  "needs-newer": {
+   "from": "the trial",
+   "status": 1,
+   "for": "the program's own refusal of a series",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": "log: Script execution failed.",
+    "last_command": "requires",
+    "error_line": "log: Error in line 1 ('requires'): generic error."
+   }
+  },
+  "refused-command": {
+   "from": "the trial",
+   "status": 1,
+   "for": "Error in line",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": "log: Script execution failed.",
+    "last_command": "pm",
+    "error_line": "log: Error in line 12 ('pm'): invalid input image."
+   }
+  },
+  "input-cut-short": {
+   "from": "the trial",
+   "status": 1,
+   "for": "a file cut short",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": "log: Script execution failed.",
+    "last_command": "load",
+    "error_line": "log: Error in line 4 ('load'): file not found."
+   }
+  },
+  "no-settings-file": {
+   "from": "the trial",
+   "status": 1,
+   "for": "a failure before the script starts",
+   "expect": {
+    "engine_version": null,
+    "end": null,
+    "last_command": null,
+    "last_line": "log: Settings could not be loaded from WORK/siril-config.ini: No such file or directory"
+   }
+  },
+  "no-script": {
+   "from": "the trial",
+   "status": 1,
+   "for": "a failure before the script starts; no script.ssf: the file named did not exist",
+   "expect": {
+    "engine_version": "1.4.5",
+    "end": null,
+    "last_command": null,
+    "last_line": "log: File [WORK/does-not-exist.ssf] does not exist (from CWD, use absolute path?)"
+   }
+  }
+ }
+}

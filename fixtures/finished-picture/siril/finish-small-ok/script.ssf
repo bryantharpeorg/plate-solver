@@ -1,0 +1,101 @@
+# finished-picture recipe r1
+requires 1.4.0
+set32bits
+setext fit
+load stack
+mirrorx -bottomup
+crop 8 8 368 240
+save c
+split c_r c_g c_b
+pm "iif(abs($c_r$) + abs($c_g$) + abs($c_b$) > 0, 1, 2)"
+# FIGURE covered
+stat
+pm "iif(max($c_r$, max($c_g$, $c_b$)) < 0.98, 1, 2)"
+# FIGURE clipped
+stat
+pm "$c_g$ + $c_b$"
+save gb
+subsky 2 -samples=20 -tolerance=1.0
+save gbs
+pm "$gb$ - $gbs$ + med($gbs$)"
+# FIGURE fall_off_1
+stat
+save m
+rgbcomp m m m -out=m3 -nosum
+pm "$c$ / max($m3$ / max($m3$), 0.5)"
+save c
+split c_r c_g c_b
+pm "$c_g$ + $c_b$"
+save gb
+subsky 2 -samples=20 -tolerance=0.5
+save gbs
+pm "$gb$ - $gbs$ + med($gbs$)"
+# FIGURE fall_off_2
+stat
+save m
+rgbcomp m m m -out=m3 -nosum
+pm "$c$ / max($m3$ / max($m3$), 0.5)"
+subsky 1 -samples=20 -tolerance=1.0
+split n_r n_g n_b
+pm "($n_r$ + $n_g$ + $n_b$) / 3"
+save l
+pm "iif(abs($l$ - med($l$)) < 2.9652 * mad($l$), $l$, 0)"
+save a1
+pm "iif(abs($l$ - med($a1$)) < 2.9652 * mad($a1$), $l$, 0)"
+# FIGURE sky
+stat main
+save a2
+pm "iif($a2$ > 0, 2, 0)"
+# FIGURE zero_skip
+stat
+pm "iif(abs($n_g$ - med($a2$)) < max(5 * noise($n_g$), 0.02 * med($a2$)), 1, 0.5)"
+# FIGURE sky_share
+stat
+pm "iif($a2$ > 0, min($n_r$, min($n_g$, $n_b$)), 0)"
+stat main
+save zs
+pm "$l$ * 0 + med($zs$) - 5.4856 * mad($zs$)"
+# FIGURE black
+stat
+save kb
+pm "(med($a2$) - $kb$) / (1 - $kb$)"
+# FIGURE sky_height
+stat
+save s0
+pm "min(3000, max(50, 1 / $s0$))"
+# FIGURE strength
+stat
+save ks
+pm "max($n_r$ - $kb$, 0) / (1 - $kb$)"
+save v_r
+pm "max($n_g$ - $kb$, 0) / (1 - $kb$)"
+save v_g
+pm "max($n_b$ - $kb$, 0) / (1 - $kb$)"
+save v_b
+pm "($v_r$ + $v_g$ + $v_b$) / 3"
+save i
+pm "asinh($ks$ * $s0$) / asinh($ks$)"
+save s
+pm "0.88 * $s$ / (0.76 * $s$ + 0.12)"
+# FIGURE midtone
+stat
+save mt
+pm "iif($i$ > 0, mtf($mt$, asinh($ks$ * $i$) / asinh($ks$)) / $i$, 0)"
+save g
+pm "$g$ / max(1, $g$ * max($v_r$, max($v_g$, $v_b$)))"
+save h
+pm "$v_r$ * $h$"
+save o_r
+pm "$v_g$ * $h$"
+save o_g
+pm "$v_b$ * $h$"
+save o_b
+pm "iif(min($o_r$, min($o_g$, $o_b$)) < 0.0019608, 2, 1)"
+# FIGURE zero_colour
+stat
+rgbcomp o_r o_g o_b -out=fin -nosum
+load fin
+savejpg area 92
+load fin
+savejpg picture 95
+savejpg small 92

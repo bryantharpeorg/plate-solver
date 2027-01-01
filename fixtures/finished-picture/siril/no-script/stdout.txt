@@ -1,0 +1,5 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: File [WORK/does-not-exist.ssf] does not exist (from CWD, use absolute path?)

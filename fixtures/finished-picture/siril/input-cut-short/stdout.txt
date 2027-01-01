@@ -1,0 +1,16 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: Running command: requires
+log: OK! This script is compatible with this version of Siril.
+log: Running command: set32bits
+log: 32-bit per channel in processed images mode is active
+log: Running command: setext
+log: Running command: load
+log: Fitsio error reading data, file: WORK/result/stack.fit.
+log: Opening WORK/result/stack.fit failed.
+log: Error in line 4 ('load'): file not found.
+log: Exiting batch processing.
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Script execution failed.

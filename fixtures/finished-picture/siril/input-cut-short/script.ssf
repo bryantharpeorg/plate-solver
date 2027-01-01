@@ -1,0 +1,8 @@
+requires 1.4.0
+set32bits
+setext fit
+load "WORK/result/stack"
+stat
+bgnoise
+autostretch
+savejpg "WORK/result/preview" 90

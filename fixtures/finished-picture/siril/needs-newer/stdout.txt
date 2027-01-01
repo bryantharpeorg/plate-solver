@@ -1,0 +1,10 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: Running command: requires
+log: A newer version (>= 1.6.0-0) of Siril is required in order to run this script: please update your installation.
+log: Error in line 1 ('requires'): generic error.
+log: Exiting batch processing.
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Script execution failed.

@@ -1,0 +1,7 @@
+log: Welcome to siril 1.4.5 for linux (x86_64) - CLI
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Color management active.
+log: JPEG ICC profiles supported.
+log: The "requires" command is missing at the top of the script file. This command is needed to check script compatibility.
+log: Setting CWD (Current Working Directory) to 'WORK'
+log: Script execution finished successfully.
