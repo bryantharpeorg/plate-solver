@@ -12,6 +12,7 @@ import {
   calledHere,
   centreAgain,
   focused,
+  collimating,
   focusing,
   held,
   knownAs,
@@ -368,6 +369,7 @@ function busyWith(v: Viewed): string | null {
     return to != null ? `${what}, ${span(to - v.now)} left.` : `${takingWords(set)}.`;
   }
   if (focusing(v, false)) return "It is being focused.";
+  if (collimating(v)) return "It is checking the collimation.";
   if (liningUp(v) != null) return "The finder is being lined up with it.";
   return v.imaging?.stack?.state === "stacking" ? "Its photos are being stacked, as asked for elsewhere." : null;
 }

@@ -23,6 +23,7 @@ const STAGES: Stage[] = [
   "aim",
   "shoot",
   "darks",
+  "collimate",
 ];
 
 /** An address someone cut short, or a chat app mangled, still opens the page. */
@@ -66,7 +67,7 @@ export const getPlace = () => place;
 const depth = ({ stage, target }: Place) => {
   if (stage == null) return 0;
   const further = stage === "mosaic" || (stage === "add" && target != null);
-  return further ? 3 : target != null || ["add", "night", "darks"].includes(stage) ? 2 : 1;
+  return further ? 3 : target != null || ["add", "night", "darks", "collimate"].includes(stage) ? 2 : 1;
 };
 
 /** Go somewhere. Going further in adds a step for the back button; anything else replaces the last one. */

@@ -65,6 +65,26 @@ which, and the line below it what to try. Tap a part for [its own page](#behind-
 On a later evening **Place** stands below the parts, with the night it was last saved. Tap it if
 you have taken the telescope somewhere else since. Otherwise leave it: the place still holds.
 
+### Collimation
+
+On a camera night, a row **Collimation** stands below the parts where the console was started with
+`--aperture-mm` and `--focal-length-mm`. It is optional, and nothing waits for it. It reads how far
+the main mirror's axis misses the middle of the picture, on an artificial star about 100 m away.
+Do two things by hand first:
+
+1. Set the secondary with a red dot laser, so that the dot falls on the centre mark of the main
+   mirror.
+2. Put the star about 100 m away, level with the telescope if you can, and push the telescope on to
+   it. Turn the focuser until the star is a wide ring, on either side of sharp. You may need an
+   extension tube.
+
+**Start checking** photographs the ring. The page reads it on one side of sharp, then asks you to
+turn the focuser through the sharp point and on the same way. From then on it says how far off the
+mirror is, such as "1.6 mm off", with a small circle on the picture for good and a dot for where
+the axis is. Turn any one knob of the main mirror a little, and it says whether that was the right
+way. At "Good" tighten the locks. **Done** ends it, and the row says how it went for the next 12
+hours.
+
 ## A night with the camera
 
 ### Focus

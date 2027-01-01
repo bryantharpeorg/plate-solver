@@ -4,6 +4,8 @@ import { lookView } from "./eyepiece";
 import {
   after,
   alignView,
+  engaged,
+  lastPhoto,
   cutNews,
   cutOff,
   drawn,
@@ -1657,5 +1659,31 @@ describe("a night plan", () => {
     });
     expect(planOver(later)).toBeNull();
     expect(shootView(later).title).toBe("M42 is done");
+  });
+});
+
+describe("the collimation check", () => {
+  const check = (f: Facts) =>
+    void (f.imaging!.collimation = {
+      state: "running",
+      since: f.now,
+      exposure_ms: 100,
+      photos: 1,
+      reading: "starting",
+      side: "first",
+      good_within_mm: 1,
+    });
+
+  it("is the screen on every phone while it runs, and has the camera", () => {
+    expect(stageNow(facts("focused", check))).toBe("collimate");
+    expect(engaged(facts("focused", check))).toBe(true);
+    expect(engaged(facts("focused", (f) => (f.imaging!.collimation = { state: "idle" })))).toBe(false);
+  });
+
+  it("takes no photos of the sky", () => {
+    const frame = (purpose: string) => (f: Facts) =>
+      void (f.imaging!.frame = { id: 1, state: "shown", purpose, exposure_ms: 100 });
+    expect(lastPhoto(facts("focused", frame("frame")))).toBeDefined();
+    expect(lastPhoto(facts("focused", frame("collimation")))).toBeUndefined();
   });
 });

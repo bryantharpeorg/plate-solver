@@ -188,6 +188,7 @@ const PLAINLY: [reason: RegExp, plain: string][] = [
   [/^tracking ended$/, "The telescope stopped following it."],
   [/^cannot make the recording folder/, "It can't be saved. Check that the disk has room."],
   [/^the imaging camera is not answering/, "The camera is silent. Check its USB cable and its 12 V."],
+  [/the collimation check(?! (needs|is already))/, "The collimation check has the camera. End that first."],
   [/^the imaging camera is held by/, "Something else has the camera just now. Let that finish first."],
   [/^no path keeps clear of/, "That would twist its cable or pass too near the Sun. Turn it back round by hand first."],
   [/below the minimum altitude/, "That's lower than it goes. The limit is set with your place."],

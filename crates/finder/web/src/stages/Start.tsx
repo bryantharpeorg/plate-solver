@@ -4,10 +4,11 @@ import { act, chooseKind, useDoing } from "../actions";
 import type { Night } from "../console";
 import { dewAtStart } from "../dew";
 import { gear, homeless, placedAs } from "../gear";
+import { collimationRow } from "../collimate";
 import { camera, drawn, startView } from "../guide";
 import type { Slots } from "../look/Frame";
 import { flat, through, tidy, type Box } from "../look/edge";
-import { begin } from "../place";
+import { begin, visit } from "../place";
 import { FinderView, LiveSince } from "../parts/Finder";
 import { Home, saveHere } from "../parts/Home";
 import { across, Hours, NowDot, perDegree } from "../parts/scale";
@@ -26,7 +27,7 @@ export function startSlots(n: Night, ui: Ui): Slots {
   const asksHome = n.online && !asksKind && n.setup != null && homeless(n);
   const asksSite = n.online && !asksKind && !asksHome && n.setup != null && n.session != null && site == null;
   const lists = n.online && !asksKind && !asksHome && !asksSite && n.setup != null && n.session != null;
-  const rows = lists ? partsOf(n).length + (placedAs(n) != null ? 1 : 0) : 0;
+  const rows = lists ? partsOf(n).length + (placedAs(n) != null ? 1 : 0) + (collimationRow(n) != null ? 1 : 0) : 0;
   const dark = site != null ? nightOf({ lat: site.lat_deg, lon: site.lon_deg }, n.now) : null;
   const seen = startView(n, n.online);
   // By day there is nothing to focus on, and a list that waits for the evening can be looked through.
@@ -184,6 +185,7 @@ function Parts({ n }: { n: Night }) {
   const { busy } = useDoing();
   const kind = camera(n) ? "imaging" : "visual";
   const [site, placed] = [n.session?.site, placedAs(n)];
+  const collimation = collimationRow(n);
   return (
     <>
       <ul className="gear">
@@ -200,6 +202,11 @@ function Parts({ n }: { n: Night }) {
         {site != null && placed != null && (
           <li>
             <Door of={{ name: "Place", state: "up", words: placed }} onTap={() => toPlace(site)} />
+          </li>
+        )}
+        {collimation != null && (
+          <li>
+            <Door of={collimation} onTap={() => visit("collimate")} />
           </li>
         )}
       </ul>

@@ -10,6 +10,7 @@ import { instead } from "./finderline";
 import {
   aside,
   camera,
+  collimating,
   cutNews,
   finderFocusView,
   focusing,
@@ -54,6 +55,7 @@ import { few } from "./several";
 import { screwSlots } from "./sheets/FinderLine";
 import { alignSlots } from "./stages/Align";
 import { chooseSlots, listFirst, onward } from "./stages/Choose";
+import { collimateSlots } from "./stages/Collimate";
 import { darksSlots } from "./stages/Darks";
 import { focusSlots } from "./stages/Focus";
 import { lookSlots } from "./stages/Look";
@@ -82,6 +84,7 @@ const HERE: Record<Stage, Stop["id"]> = {
   aim: "finish",
   shoot: "finish",
   darks: "darks",
+  collimate: "start",
 };
 
 /** Something is happening that a person should be brought back to. */
@@ -98,6 +101,8 @@ export function stageFor(n: Night, place: Place): Stage {
   // A night begun from elsewhere, or put away for an eyepiece, has no list to make any more.
   if (plans && (!camera(n) || planning(n) != null)) return camera(n) ? "shoot" : "choose";
   if (place.stage === "darks" && !camera(n)) return stageNow(n, finderAid(n));
+  if (place.stage === "collimate" && (!camera(n) || n.imaging?.collimation == null))
+    return stageFor(n, { stage: null, target: null });
   // With no photograph to look at, that step is what the camera sees.
   if (place.stage === "aim" || (place.stage === "shoot" && !photographOn(n)))
     return aimFor(n, stageNow(n, finderAid(n)));
@@ -109,7 +114,8 @@ export function stageFor(n: Night, place: Place): Stage {
   }
   if (place.stage != null) return place.stage;
   // Darks can be taken on any afternoon, and are no beginning of a night.
-  const going = begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null));
+  const going =
+    begun(n) || hasBegun(n.now) || (camera(n) && (taking(n) != null || halfDone(n) != null || collimating(n)));
   if (!going) return "start";
   const now = stageNow(n, finderAid(n));
   // Pushed there by hand, it needs to be told which way.
@@ -152,6 +158,8 @@ function slotsFor(stage: Stage, n: Night, ui: Ui, place: Place, taken: boolean, 
       return shootSlots(n, ui);
     case "darks":
       return darksSlots(n, ui);
+    case "collimate":
+      return collimateSlots(n);
   }
 }
 
@@ -360,7 +368,7 @@ export function Scope() {
   }, [side]);
   // The viewfinder is up until a photograph or a list begins, or until the camera is wanted for its focus or for darks.
   const shooting = n.online && (running(n) != null || planning(n) != null);
-  const lent = n.online && (focusing(n, false) != null || set != null);
+  const lent = n.online && (focusing(n, false) != null || set != null || collimating(n));
   useEffect(() => {
     if ((shooting || lent) && getPlace().stage === "aim") visit(null);
   }, [shooting, lent]);
