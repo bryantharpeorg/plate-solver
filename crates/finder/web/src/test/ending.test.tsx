@@ -132,10 +132,15 @@ const onIt = (plan: Body, at = T) =>
   });
 
 /** What the page says when the night is to be ended with the ninth panel on, which has this many seconds. */
-async function asked(seconds: number) {
+async function asked(seconds: number, more: Body = {}) {
   const plan = under(8);
   const { item } = plan["current"] as { item: number };
-  Object.assign((plan["items"] as Body[])[item]!, { stacked_s: seconds, stacked_subs: seconds / 30, done: false });
+  Object.assign((plan["items"] as Body[])[item]!, {
+    stacked_s: seconds,
+    stacked_subs: seconds / 30,
+    done: false,
+    ...more,
+  });
   await open(onIt(plan), { answer: { "/api/imaging/plan": () => plan } });
   await tap("End the night");
   return screen.getByText(/ will be saved\. /).textContent;
@@ -148,5 +153,15 @@ describe("ending the night with the last panel of a mosaic on", () => {
 
   it("says the rest waits for another night while it has not", async () => {
     expect(await asked(600)).toMatch(/The rest of the list waits for another night\.$/);
+  });
+
+  it("says so too while a panel carried on from another night has not had its night", async () => {
+    // 900 s of them are from the night before.
+    expect(await asked(930, { nights_had: 0.78 })).toMatch(/The rest of the list waits for another night\.$/);
+  });
+
+  it("says so too while the last of a panel's 300 photos is still to come", async () => {
+    const last = { duration_s: undefined, subs: 300, stacked_subs: 299, nights_had: 1, left_subs: 1 };
+    expect(await asked(8970, last)).toMatch(/The rest of the list waits for another night\.$/);
   });
 });
