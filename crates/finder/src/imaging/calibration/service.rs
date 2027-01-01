@@ -17,7 +17,10 @@ use super::{
     lit_samples, normalise_flat, percentile, Mosaic, NOISE_FLOOR,
 };
 use crate::{
-    imaging::{fits, focus::run::PURPOSE, Imaging, ImagingView, Lease, Refusal, SettingsEdit},
+    imaging::{
+        align, collimation::run as collimation, fits, focus::run as focus, Imaging, ImagingView,
+        Lease, Refusal, SettingsEdit,
+    },
     session::Clock,
 };
 
@@ -198,7 +201,8 @@ impl Calibration {
     }
 
     /// Match the last saved imaging frame seen whose purpose is neither dark,
-    /// flat nor focus. Later exposures and those purposes leave its key intact.
+    /// flat nor focus, and which is no photo of the finder alignment or of the
+    /// collimation check. Later exposures and those photos leave its key intact.
     /// The current relation's angle judges a camera turn, even for a kept key.
     pub fn view(&self, imaging: Option<&ImagingView>) -> CalibrationView {
         let matched = {
@@ -206,7 +210,14 @@ impl Calibration {
             if let Some(view) = imaging.filter(|view| view.state == "ready") {
                 if let Some(frame) = view.frame.as_ref().filter(|frame| {
                     frame.state == "saved"
-                        && !matches!(frame.purpose.as_str(), "dark" | "flat" | PURPOSE)
+                        && !matches!(
+                            frame.purpose.as_str(),
+                            "dark"
+                                | "flat"
+                                | focus::PURPOSE
+                                | align::PURPOSE
+                                | collimation::PURPOSE
+                        )
                         && held.as_ref().is_none_or(|(id, _)| frame.id > *id)
                 }) {
                     if let Some(key) = FrameKey::from_view(view) {

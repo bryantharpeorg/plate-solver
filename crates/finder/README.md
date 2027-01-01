@@ -2295,10 +2295,12 @@ warning — are independent of any camera model.
 exactly `{"masters":[]}` on a console that takes no imaging frames. While the
 camera is ready, that same object is `calibration` in the imaging view and in
 the session's `imaging`, including those returned by MCP. `match` describes
-the latest imaging frame seen saved whose purpose is neither `dark`, `flat`
-nor the focus aid's `focus`, using that imaging frame's own set temperature.
+the latest imaging frame seen saved whose purpose is neither `dark`, `flat`,
+the focus aid's `focus`, the finder alignment's `align` nor the collimation
+check's `collimation`, using that imaging frame's own set temperature.
 It is absent until such an imaging frame is seen and stays through later
-exposures, darks, flats and focus frames. It names the imaging frame's id as
+exposures, darks, flats, focus frames and the photos of the finder alignment
+and the collimation check. It names the imaging frame's id as
 `frame`, the selected `dark` and `flat`, the dark's `bad_pixels`, and lists
 what is `missing` in dark, flat, bad-pixels order.
 
