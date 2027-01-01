@@ -5,6 +5,7 @@
 pub mod align;
 pub mod astap;
 pub mod calibration;
+pub mod collimation;
 mod cooler;
 pub mod fits;
 pub mod focus;

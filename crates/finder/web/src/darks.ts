@@ -6,6 +6,7 @@ import type { CalibrationMaster, CalibrationSet, ImagingSettingsEdit, ImagingVie
 import {
   after,
   atWork,
+  collimating,
   engaged,
   focusing,
   lately,
@@ -457,7 +458,12 @@ export function darksView(f: Facts, side: Side, known: Known = {}): View {
 /** A photograph or a night's list has the camera. Nothing is taken now, so nobody is told to cover the telescope. */
 function meanwhile(f: Facts, v: ImagingView, side: Side): View {
   const run = running(f);
-  const until = `can wait until ${run != null && run.by !== "plan" ? runName(f, run) : "tonight's list"} is done`;
+  const what = collimating(f)
+    ? "the collimation check"
+    : run != null && run.by !== "plan"
+      ? runName(f, run)
+      : "tonight's list";
+  const until = `can wait until ${what} is done`;
   if (uncovered(f) != null)
     return {
       title: "The flats need their darks",
