@@ -146,6 +146,14 @@ fn axis_index(axis: Axis) -> Result<usize, String> {
     }
 }
 
+/// A refusal of a path by the Sun guard, the minimum altitude or the count of turns.
+const NO_PATH: &str = "no path keeps clear of the Sun guard, minimum altitude and cable wind";
+/// The same of a second sync, which found no spot that a path reaches.
+const NO_SPOT: &str =
+    "no pointable second-sync spot at least 90 degrees from every nightly sync has a safe path";
+/// A refusal of a move that would be made with the count of turns at 0.
+const ONLY_CABLE: &str = "that would turn the telescope more than once round its cable";
+
 /// Continuous telescope azimuth, independent of counts and zero-point epochs.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Wind {
@@ -282,9 +290,7 @@ impl Planner<'_> {
         if self.predict(self.degrees(destination))?.0 < current_alt.min(self.min_alt) - 1e-6 {
             return Err("the position is below the minimum altitude".into());
         }
-        let duration = self
-            .safe_path(&[destination])?
-            .ok_or("no path keeps clear of the Sun guard, minimum altitude and cable wind")?;
+        let duration = self.safe_path(&[destination])?.ok_or(NO_PATH)?;
         Ok(Plan {
             destination,
             waypoints: vec![destination],
@@ -321,9 +327,7 @@ impl Planner<'_> {
             (at(time), time, i == 0 && rate != 0.0)
         });
         if !self.safe_samples(samples)? {
-            return Err(
-                "no path keeps clear of the Sun guard, minimum altitude and cable wind".into(),
-            );
+            return Err(NO_PATH.into());
         }
         Ok(Plan {
             destination,
@@ -428,9 +432,7 @@ impl Planner<'_> {
         } else {
             vec![first, last]
         };
-        self.safe_path(&waypoints)?.ok_or_else(|| {
-            "no path keeps clear of the Sun guard, minimum altitude and cable wind".into()
-        })
+        self.safe_path(&waypoints)?.ok_or_else(|| NO_PATH.into())
     }
     /// Two arrival-time estimates, then the apparent place and model inverse.
     pub fn plan(&self, target: &Target) -> Result<Plan, String> {
@@ -537,7 +539,7 @@ impl Planner<'_> {
                 return Ok(plan);
             }
         }
-        Err("no pointable second-sync spot at least 90 degrees from every nightly sync has a safe path".into())
+        Err(NO_SPOT.into())
     }
     fn ready(&self) -> Result<(), String> {
         if self.axes.iter().any(|a| {
@@ -640,8 +642,7 @@ impl Planner<'_> {
                     break;
                 }
             }
-            let plan = chosen
-                .ok_or("no path keeps clear of the Sun guard, minimum altitude and cable wind")?;
+            let plan = chosen.ok_or(NO_PATH)?;
             if iteration == 2 {
                 return Ok(plan);
             }
@@ -951,6 +952,46 @@ impl GoTo {
             judged: false,
         };
     }
+    /// The observer says that the cables are free: the count of turns is 0 where
+    /// the telescope stands. Refused while a GoTo runs or either axis moves, and
+    /// before the night's first sync.
+    pub async fn cable_free(&self) -> Result<(), String> {
+        let _gate = self.start_gate.lock().await;
+        if self.state.lock().unwrap().busy {
+            return Err("the mount is already moving".into());
+        }
+        let now = self.clock.now();
+        let model = self.session.model(now);
+        if model.syncs.is_empty() {
+            return Err("the night has no sync yet".into());
+        }
+        let mut client = self.link.mount().ok_or("no mount is connected")?;
+        let (axes, azimuth, altitude) = tokio::time::timeout(Duration::from_secs(1), async {
+            Ok::<_, tonic::Status>((
+                client.describe_mount().await?.axes,
+                client.axis_state(Axis::Azimuth).await?,
+                client.axis_state(Axis::Altitude).await?,
+            ))
+        })
+        .await
+        .map_err(|_| "mount did not answer")?
+        .map_err(|_| "mount did not answer")?;
+        if azimuth.moving || altitude.moving {
+            return Err("the mount is already moving".into());
+        }
+        let axes: [proto::AxisInfo; 2] = axes.try_into().map_err(|_| "no mount is connected")?;
+        // The night and the azimuth first: without them the next move would
+        // begin the count anew.
+        self.count_with(
+            &model,
+            now,
+            [azimuth.position, altitude.position],
+            [azimuth.mount_resets, altitude.mount_resets],
+            axes.map(|a| a.counts_per_revolution),
+        );
+        self.state.lock().unwrap().wind.travel = 0.0;
+        Ok(())
+    }
     /// Start toward the session's canonical target, refusing before any movement.
     pub async fn start(self: &Arc<Self>) -> Result<(), String> {
         self.start_target(self.target()?).await
@@ -1138,7 +1179,7 @@ impl GoTo {
         client: &mut MountClient,
         anchor: bool,
         moving: bool,
-        plan: impl FnOnce(Planner<'_>) -> Result<T, String>,
+        plan: impl Fn(Planner<'_>) -> Result<T, String>,
     ) -> Result<(T, [proto::AxisInfo; 2]), String> {
         let now = self.clock.now();
         let view = self.session.snapshot(now);
@@ -1209,7 +1250,7 @@ impl GoTo {
             resets,
             axes.each_ref().map(|a| a.counts_per_revolution),
         );
-        let planner = Planner {
+        let planner = |wind| Planner {
             model: &model,
             axes,
             current,
@@ -1218,7 +1259,20 @@ impl GoTo {
             start: now,
             min_alt: view.min_alt_deg,
         };
-        let result = plan(planner)?;
+        let result = match plan(planner(wind)) {
+            // Where the count may be why, ask once more as if the cables were free.
+            Err(refusal) if wind.travel != 0.0 && (refusal == NO_PATH || refusal == NO_SPOT) => {
+                let free = Wind {
+                    travel: 0.0,
+                    ..wind
+                };
+                return Err(match plan(planner(free)) {
+                    Ok(_) => ONLY_CABLE.into(),
+                    Err(_) => refusal,
+                });
+            }
+            result => result?,
+        };
         Ok((result, axes))
     }
     /// Keep the night's count of turns, taking one in from the axes' positions.

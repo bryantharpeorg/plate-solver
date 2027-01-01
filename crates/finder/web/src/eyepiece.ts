@@ -130,6 +130,8 @@ export function unheld(reason: string): string {
   if (/not tracking yet/i.test(reason)) return "It is still taking up the mount's slack. Try again in a minute";
   if (/already (moving|running)|mount is moving|still settling/i.test(reason))
     return "It is still settling. Try again in a few seconds";
+  // The page has its own words for this one, and offers the way out of it.
+  if (/once round its cable/i.test(reason)) return reason;
   if (/no path/i.test(reason)) return "It can't go any further that way";
   if (/live solve|no sync/i.test(reason)) return "It can't see the stars just now. Try again once it does";
   if (/below the (horizon|minimum)/i.test(reason)) return "It points too low to follow the sky from there";

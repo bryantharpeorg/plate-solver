@@ -1599,6 +1599,11 @@ export async function postMotion(route: "/api/goto" | "/api/model/second-sync"):
   await json(await fetch(route, { method: "POST" }));
 }
 
+/** Somebody has looked, and the cables are free: the console counts its turns from here. */
+export async function postCableFree(): Promise<ObservingSession> {
+  return json(await fetch("/api/goto/cable-free", { method: "POST" }));
+}
+
 export interface StopReply {
   stopped: boolean;
   acknowledged?: boolean;
