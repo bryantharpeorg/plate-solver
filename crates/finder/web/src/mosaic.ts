@@ -291,7 +291,9 @@ export const pictured = ({ saved_runs }: Pick<PlanItem, "saved_runs">) => (saved
 export function hadItsShare(plan: PlanView, item: PlanItem): boolean {
   const { nights = 1 } = (item.panel && plan.mosaics?.[item.panel.mosaic]?.request.mosaic) || {};
   // Where the console counts in nights, the light of the nights before is in that count, also for a mosaic of one.
-  if (nights > 1 || item.nights_had != null) return (item.nights_had ?? 0) >= nights;
+  // That count is rounded, so what is left of the night is asked too.
+  if (nights > 1 || item.nights_had != null)
+    return (item.nights_had ?? 0) >= nights && !((item.left_s ?? 0) > 0 || (item.left_subs ?? 0) > 0);
   const { duration_s: asked, subs, stacked_s, stacked_subs } = item;
   if (asked != null && asked - stacked_s < Math.min(LEAST_S, asked / 2)) return true;
   return subs != null && stacked_subs >= subs;

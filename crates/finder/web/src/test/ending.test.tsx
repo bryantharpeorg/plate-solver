@@ -159,4 +159,9 @@ describe("ending the night with the last panel of a mosaic on", () => {
     // 900 s of them are from the night before.
     expect(await asked(930, { nights_had: 0.78 })).toMatch(/The rest of the list waits for another night\.$/);
   });
+
+  it("says so too while the last of a panel's 300 photos is still to come", async () => {
+    const last = { duration_s: undefined, subs: 300, stacked_subs: 299, nights_had: 1, left_subs: 1 };
+    expect(await asked(8970, last)).toMatch(/The rest of the list waits for another night\.$/);
+  });
 });

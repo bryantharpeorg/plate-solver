@@ -34,7 +34,7 @@ The list remembers that a run failed because of the mount and starts the same ta
 
 ### `crates/finder/web/src/mosaic.ts` and `crates/finder/web/src/actions.ts`
 
-- `hadItsShare(plan, item): boolean` in `mosaic.ts`, by the console's own rule: where `nights_had` is there, it has reached the mosaic's nights, also where that is one; a mosaic of more than one night without it has not had its share; else less than 300 s of `duration_s` and less than half of it is left, or `stacked_subs` has reached `subs`.
+- `hadItsShare(plan, item): boolean` in `mosaic.ts`, by the console's own rule: where `nights_had` is there, it has reached the mosaic's nights, also where that is one, and neither `left_s` nor `left_subs` is above 0, as `nights_had` is rounded; a mosaic of more than one night without it has not had its share; else less than 300 s of `duration_s` and less than half of it is left, or `stacked_subs` has reached `subs`.
 - `planEnds` in `actions.ts` asks it, in place of `done`, for the panel under way.
 
 ## What was read and what was run
