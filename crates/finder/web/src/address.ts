@@ -20,7 +20,7 @@ const ABOUT = {
     if (liningUp(n) != null) return open("finderline");
     const now = stageNow(n, finderAid(n));
     const taken = running(n) != null || planning(n) != null || focusing(n, false) != null;
-    if (!camera(n) || taken || now === "darks" || now === "move") visit(null);
+    if (!camera(n) || taken || now === "darks" || now === "move" || now === "collimate") visit(null);
     else visit(focused(n) || now === "shoot" ? "shoot" : "focus");
   },
   tools: (n: Night) => (finderAid(n) ? visit(null) : open(liningUp(n) != null ? "finderline" : "finder")),
