@@ -135,7 +135,12 @@ const onIt = (plan: Body, at = T) =>
 async function asked(seconds: number, more: Body = {}) {
   const plan = under(8);
   const { item } = plan["current"] as { item: number };
-  Object.assign((plan["items"] as Body[])[item]!, { stacked_s: seconds, stacked_subs: seconds / 30, done: false, ...more });
+  Object.assign((plan["items"] as Body[])[item]!, {
+    stacked_s: seconds,
+    stacked_subs: seconds / 30,
+    done: false,
+    ...more,
+  });
   await open(onIt(plan), { answer: { "/api/imaging/plan": () => plan } });
   await tap("End the night");
   return screen.getByText(/ will be saved\. /).textContent;
