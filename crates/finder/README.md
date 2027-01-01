@@ -1130,7 +1130,9 @@ cadence to start after the move's estimate, as long again as the last move ran o
 its estimate a waypoint, and the 0.5 s wait, at half its exposure. A telescope at
 rest does not follow the sky, so the target comes to the aim point as that frame is
 taken. The planner keeps cable wind within one revolution across zero-point epochs,
-and approaches both axes from below by 0.5°.
+and approaches both axes from below by 0.5°. The console goes by that approach
+whether or not a photo saw it: when a GoTo, a second sync or a rest has driven its
+last waypoint and both axes are at rest, both gears count as loaded from below.
 Turning back is always allowed, however far round the telescope is: beyond one
 revolution, a move may turn only toward zero, except that a small step's approach may
 turn out again by its 0.5°, never past where the step began.

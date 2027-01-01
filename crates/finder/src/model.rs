@@ -175,6 +175,14 @@ impl Motion {
     pub(crate) fn crossing(&self, axis: usize, crossing: bool) {
         self.0.lock().unwrap().crossing[axis] = crossing;
     }
+    /// A finished GoTo, second sync or rest ends with an upward approach on
+    /// both axes, whether or not a photo saw it: both gears are loaded from
+    /// below, and no measurement or take-up of play is under way.
+    pub(crate) fn approached_from_below(&self) {
+        let mut state = self.0.lock().unwrap();
+        state.direction = [1; 2];
+        state.crossing = [false; 2];
+    }
     fn correct(&self, sync: &mut Sync) -> bool {
         let state = self.0.lock().unwrap();
         for i in 0..2 {
@@ -856,6 +864,23 @@ mod tests {
             (actual - expected).abs() * 3600.0 < 1.0,
             "{actual} != {expected}"
         );
+    }
+    #[test]
+    fn an_approach_from_below_takes_syncs_with_unchanged_counts() {
+        for rate in [1.0, -1.0] {
+            let motion = Motion::default();
+            for axis in 0..2 {
+                motion.moving(axis, rate);
+                motion.crossing(axis, true);
+            }
+            let sync = synthetic([30.0, 40.0], terms(), 0.0);
+            let mut taken = sync.clone();
+            assert!(!motion.correct(&mut taken));
+            motion.approached_from_below();
+            assert!(motion.correct(&mut taken));
+            assert_eq!(taken.axis, sync.axis);
+            assert_eq!(motion.backlash(), Backlash::default());
+        }
     }
     #[test]
     fn mid_exposure_interpolates_counts_and_limits_both_rates() {
