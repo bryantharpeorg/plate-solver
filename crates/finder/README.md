@@ -1131,6 +1131,11 @@ its estimate a waypoint, and the 0.5 s wait, at half its exposure. A telescope a
 rest does not follow the sky, so the target comes to the aim point as that frame is
 taken. The planner keeps cable wind within one revolution across zero-point epochs,
 and approaches both axes from below by 0.5°.
+The count of that wind follows the motors: the mount's own positions at every read
+while a GoTo, a second sync, a rest or a direct move turns it, and until both axes
+are at rest after any of them ends. A finder solve adds what the motors don't see,
+such as a push by hand. Track starts from that count and gives its own back when it
+ends, for whatever reason.
 It tries alternate axis orders and a higher path for Sun clearance.
 A telescope below the minimum must first lift without turning in azimuth.
 

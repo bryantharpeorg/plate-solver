@@ -108,6 +108,8 @@ async fn begin(state: &AppState, tool: &'static str, request: AxisMove) -> Resul
             state: name,
             reason,
         });
+        // A rate brakes after its last tick: count the turns until it rests.
+        goto.count_until_rest().await;
     });
     Ok(())
 }

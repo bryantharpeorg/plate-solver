@@ -32,6 +32,9 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// How much later than the estimate a move may end and still be measured by
 /// the frame it aimed at (067).
 const MARGIN: Duration = Duration::from_millis(250);
+/// The longest the axes are read after a move has ended, for the count of
+/// turns, while they still move or the mount does not answer.
+const REST_WAIT: Duration = Duration::from_secs(15);
 /// The longest a GoTo or second sync waits, after settling, for a solve the
 /// model takes as a sync (096): long enough to outlast a short gap in the solves.
 const SOLVE_WAIT: Duration = Duration::from_secs(60);
@@ -769,6 +772,16 @@ struct State {
     cadence: Option<(u64, f64, f64)>,
     lag_per_leg: f64,
 }
+impl State {
+    /// Begin the count at the night's first sync, if it is not of this night.
+    fn begin_night(&mut self, model: &Model) {
+        if self.night != model.expires_at || self.wind.last.is_none() {
+            self.night = model.expires_at;
+            self.wind = Wind::default();
+            self.wind.observe(model.syncs[0].az_deg);
+        }
+    }
+}
 /// One session's motion owner. Dropping it cancels its observation task.
 pub struct GoTo {
     session: Arc<Session>,
@@ -1150,6 +1163,7 @@ impl GoTo {
             }
         }
         let mut current = [0; 2];
+        let mut resets = [0; 2];
         for (i, axis) in AXES.into_iter().enumerate() {
             let reading = client
                 .axis_state(axis)
@@ -1159,23 +1173,15 @@ impl GoTo {
                 return Err("the mount is already moving".into());
             }
             current[i] = reading.position;
+            resets[i] = reading.mount_resets;
         }
-        let wind = {
-            let mut state = self.state.lock().unwrap();
-            if state.night != model.expires_at || state.wind.last.is_none() {
-                state.night = model.expires_at;
-                state.wind = Wind::default();
-                state.wind.observe(model.syncs[0].az_deg);
-            }
-            if let Some(p) = model.predict(
-                current.map(f64::from),
-                axes.each_ref().map(|a| a.counts_per_revolution),
-            ) {
-                state.wind.observe(p.az_deg);
-                state.wind_time = now;
-            }
-            state.wind
-        };
+        let wind = self.count_with(
+            &model,
+            now,
+            current,
+            resets,
+            axes.each_ref().map(|a| a.counts_per_revolution),
+        );
         let planner = Planner {
             model: &model,
             axes,
@@ -1188,6 +1194,101 @@ impl GoTo {
         let result = plan(planner)?;
         Ok((result, axes))
     }
+    /// Keep the night's count of turns, taking one in from the axes' positions.
+    /// Positions that a mount gives after it lost its power mean nothing until
+    /// the next sync, so they are left out.
+    fn count_with(
+        &self,
+        model: &Model,
+        now: f64,
+        positions: [i32; 2],
+        resets: [u64; 2],
+        counts: [u32; 2],
+    ) -> Wind {
+        // The resets first: a power loss recorded between the two reads then
+        // shows in the second.
+        let lost = self
+            .session
+            .mount_resets()
+            .is_some_and(|seen| resets.iter().any(|r| *r != seen))
+            || self.session.sync_needed();
+        let mut state = self.state.lock().unwrap();
+        state.begin_night(model);
+        if !lost {
+            if let Some(p) = model.predict(positions.map(f64::from), counts) {
+                state.wind.observe(p.az_deg);
+                state.wind_time = now;
+            }
+        }
+        state.wind
+    }
+    /// Take one read of both axes into the count of turns.
+    fn count(&self, azimuth: &proto::AxisState, altitude: &proto::AxisState) {
+        let now = self.clock.now();
+        let model = self.session.model(now);
+        let Some(counts) = model.syncs.last().map(|s| s.counts_per_revolution) else {
+            return;
+        };
+        self.count_with(
+            &model,
+            now,
+            [azimuth.position, altitude.position],
+            [azimuth.mount_resets, altitude.mount_resets],
+            counts,
+        );
+    }
+    /// Count the axes after a move has ended, until both are at rest: a mount
+    /// still brakes after its last command.
+    pub(crate) async fn count_until_rest(&self) {
+        let deadline = tokio::time::Instant::now() + REST_WAIT;
+        while tokio::time::Instant::now() < deadline {
+            if let Some(mut client) = self.link.mount() {
+                let read = tokio::time::timeout(Duration::from_secs(1), async {
+                    Ok::<_, tonic::Status>((
+                        client.axis_state(Axis::Azimuth).await?,
+                        client.axis_state(Axis::Altitude).await?,
+                    ))
+                })
+                .await;
+                if let Ok(Ok((azimuth, altitude))) = read {
+                    self.count(&azimuth, &altitude);
+                    if !azimuth.moving && !altitude.moving {
+                        return;
+                    }
+                }
+            }
+            tokio::time::sleep(TICK).await;
+        }
+    }
+    /// The count of turns for a Track that begins now, and the night it is of.
+    pub(crate) fn wind_for_track(&self) -> (Wind, Option<f64>) {
+        let model = self.session.model(self.clock.now());
+        let mut state = self.state.lock().unwrap();
+        if !model.syncs.is_empty() {
+            state.begin_night(&model);
+        }
+        (state.wind, state.night)
+    }
+    /// The motors turned `by` degrees of azimuth under a Track of `night`:
+    /// add them, unless the night has changed since, and answer the count. The
+    /// azimuth moves on with them, so that a later solve adds only what the
+    /// motors did not turn, such as a push by hand.
+    pub(crate) fn turned_under_track(&self, by: f64, night: Option<f64>) -> Wind {
+        let now = self.clock.now();
+        let mut state = self.state.lock().unwrap();
+        if state.night == night {
+            if let Some(last) = state.wind.last {
+                state.wind.travel += by;
+                state.wind.last = Some((last + by).rem_euclid(360.0));
+                // After a slew a late solve from the middle of it is too old.
+                if by.abs() > APPROACH {
+                    state.wind_time = now;
+                }
+            }
+        }
+        state.wind
+    }
+
     /// Check a direct move with the same eligibility and bounded telemetry wait.
     pub async fn check_axis_move(
         &self,
@@ -1337,9 +1438,17 @@ impl GoTo {
                 .stop_until_acknowledged(Some(client), crate::link::stop_deadline())
                 .await;
         }
-        let mut state = self.state.lock().unwrap();
-        if state.generation == generation {
-            state.busy = false;
+        let ended_early = {
+            let mut state = self.state.lock().unwrap();
+            if state.generation == generation {
+                state.busy = false;
+            }
+            state.progress.as_ref().is_some_and(|p| p.state != "done")
+        };
+        // A move that did not finish may still be braking. The GoTo has ended;
+        // only the count of turns goes on reading.
+        if ended_early {
+            self.count_until_rest().await;
         }
     }
     async fn motion(
@@ -1409,6 +1518,7 @@ impl GoTo {
                     if az.mount_resets != resets || alt.mount_resets != resets {
                         return Err(RESET_FAILURE.into());
                     }
+                    self.count(&az, &alt);
                     if az.watchdog_stops != watchdog_stops || alt.watchdog_stops != watchdog_stops {
                         return Err(WATCHDOG_HALT.into());
                     }
