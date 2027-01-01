@@ -1618,6 +1618,11 @@ impl GoTo {
                     tokio::time::sleep(TICK).await;
                 }
             }
+            // Every plan ends with the upward approach (`plan_place_at`).
+            self.session
+                .model(self.clock.now())
+                .motion
+                .approached_from_below();
             self.state.lock().unwrap().lag_per_leg = ((self.clock.now() - sent - plan.duration)
                 / plan.waypoints.len().max(1) as f64)
                 .max(0.0);
