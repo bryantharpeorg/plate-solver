@@ -51,6 +51,7 @@ WSL2 and on a Raspberry Pi 5. It needs nothing Windows-specific.
 | `--astap-db-name NAME` | none | ASTAP's star database, such as `d50`. |
 | `--astap-db DIR` | where ASTAP looks | The folder holding that database. |
 | `--focal-length-mm MM` | none | Sizes the first imaging solve's field until a scale is measured. Give it when the imaging field is under about 0.3° tall. |
+| `--aperture-mm MM` | none | The main mirror's aperture. With `--focal-length-mm` it offers the [collimation check](../../crates/finder/README.md#collimation). |
 | `--simulate` | off | Runs a simulated scope node, mount, cameras and imaging solver, with its own state. See the [quick start](quick-start.md#2-the-whole-system-simulated). |
 | `--sim-start UTC` | now | The simulated clock's start, for example `2026-01-16T02:00:00Z`. |
 | `--mount-sky`, `--tube-alt DEG` | off | Daylight testing on the real mount: stars are drawn from the mount's encoders instead of the camera. |
@@ -165,10 +166,10 @@ solution. That helps with short exposures of dusty fields, which show few stars.
    ```sh
    ./target/release/finder --listen 0.0.0.0:8080 \
      --astap astap_cli --astap-db-name d50 --astap-db /opt/astap \
-     --focal-length-mm 1800
+     --focal-length-mm 1800 --aperture-mm 406
    ```
 
-3. Use your telescope's focal length for `--focal-length-mm`. 1800 mm is the 16-inch Dob's.
+3. Use your telescope's focal length for `--focal-length-mm`. 1800 mm and 406 mm are the 16-inch Dob's focal length and aperture; `--aperture-mm` is only for the collimation check.
 
 Without `--astap`:
 

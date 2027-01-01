@@ -1222,7 +1222,7 @@ pub(crate) async fn set_kind(
     Ok(checklist(state).await)
 }
 
-/// A change to kept imaging evidence uses the same four holder stops (075).
+/// A change to kept imaging evidence uses the same five holder stops (075).
 async fn stop_holder(
     state: &AppState,
     stop: bool,
@@ -1240,7 +1240,11 @@ async fn stop_holder(
         .filter(|holder| {
             matches!(
                 *holder,
-                "the imaging run" | "the stack" | "the focus aid" | "the finder alignment"
+                "the imaging run"
+                    | "the stack"
+                    | "the focus aid"
+                    | "the finder alignment"
+                    | "the collimation check"
             )
         });
     if let Some(holder) = holder {
@@ -1274,7 +1278,12 @@ async fn stop_holder(
                     imaging.align_stop().await;
                 }
             }
-            _ => unreachable!("the four setup holders checked above"),
+            "the collimation check" => {
+                if let Some(imaging) = imaging {
+                    imaging.collimation_stop().await;
+                }
+            }
+            _ => unreachable!("the five setup holders checked above"),
         }
     }
     Ok(())

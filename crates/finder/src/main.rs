@@ -52,6 +52,9 @@ struct Args {
     /// Focal length in millimeters, used to size an imaging solve's field until a scale is measured.
     #[arg(long, value_parser = focal_length)]
     focal_length_mm: Option<f64>,
+    /// The main mirror's aperture in millimeters, which the collimation check needs with --focal-length-mm.
+    #[arg(long, value_parser = focal_length)]
+    aperture_mm: Option<f64>,
     /// Run a desk console with its own state and an in-process scope node.
     #[arg(long)]
     simulate: bool,
@@ -93,7 +96,7 @@ struct Args {
 /// The licenses of the third-party works compiled into this binary.
 const THIRD_PARTY_NOTICES: &str = include_str!("../THIRD_PARTY_NOTICES.md");
 
-/// The `--focal-length-mm` value: a number above 0 (032).
+/// The `--focal-length-mm` and `--aperture-mm` values: a number above 0 (032).
 fn focal_length(value: &str) -> Result<f64, String> {
     let mm: f64 = value
         .parse()
@@ -283,6 +286,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The focal length sizes a solve's field until a scale is measured (032).
     let state = match args.focal_length_mm {
         Some(mm) => state.with_focal_length_mm(mm),
+        None => state,
+    };
+    let state = match args.aperture_mm {
+        Some(mm) => state.with_aperture_mm(mm),
         None => state,
     }
     .with_imaging_run()

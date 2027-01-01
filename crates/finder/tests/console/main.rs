@@ -18,6 +18,7 @@ mod calibration_flats;
 mod calibration_flats_sim;
 mod calibration_library;
 mod calibration_optics;
+mod collimation_run;
 mod databases;
 mod dew_heat;
 mod finder_focus_aid;
