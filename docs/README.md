@@ -54,6 +54,8 @@ These are the detailed references the manuals link into:
 
 ## How it is checked
 
+- [`rulebook.md`](rulebook.md): the rules that hold for every change, with the coding
+  standards. Every agent that builds or judges a change reads it first.
 - [`ENVIRONMENT.md`](../ENVIRONMENT.md): what CI enforces on `main`, and which files define
   "correct".
 - [`regression.md`](regression.md): the regression test plan. How to show that the whole system

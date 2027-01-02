@@ -169,7 +169,7 @@ caches:
 diff_refusal_bytes: 262144
 
 # The document every agent attempt is told to read and obey.
-standards: .specify/memory/constitution.md
+standards: docs/rulebook.md
 
 # The branch the factory lands on. Declared by the operator, never by a node.
 landing_branch: main

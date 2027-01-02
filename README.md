@@ -457,7 +457,8 @@ are trademarks of Steven Rosenthal, named here only to describe where this work 
 | `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. |
 | `GLOSSARY.md`, `PRODUCT.md` | The project's terms, and the product brief. Tests read both, so they stay at the root. |
 | `ENVIRONMENT.md` | What CI enforces, and which files define "correct". |
-| `ergane.yaml`, `operator/`, `.specify/`, `.impeccable/` | The build system's configuration, the bounds for the AI session that minds it, the agents' rulebook (`.specify/memory/constitution.md`) and the design tool's settings. |
+| `ergane.yaml`, `operator/`, `.specify/`, `.impeccable/` | The build system's configuration, the bounds for the AI session that minds it, the templates of Spec Kit, which the specs were once written with, and the design tool's settings. |
+| `CLAUDE.md`, `docs/rulebook.md` | What an AI agent reads first: the commands with an index of the documentation, and the rules that hold for every change. |
 
 ## Development
 

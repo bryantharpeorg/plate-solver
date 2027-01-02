@@ -1,7 +1,7 @@
 # Reference solutions
 
 These are pinned copies of the projects this repository's plate solver re-implements. They are
-test oracles, never runtime dependencies (`.specify/memory/constitution.md`, ADR-0003):
+test oracles, never runtime dependencies (`docs/rulebook.md`, ADR-0003):
 
 - CI runs the cedar-solve copy on every pull request to re-derive the parity goldens
   (`scripts/ci/cedar-goldens.py --check`).
