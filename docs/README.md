@@ -70,9 +70,10 @@ These are the detailed references the manuals link into:
 Everything in this section is a record of how the project got here. Where it disagrees with
 the pages above, the pages above are current.
 
-- [`specs/`](../specs/): one folder per feature from 012 on. Each holds a spec, a plan and a task
-  list, from which the feature was built. A spec's `state:` line tells the build system whether
-  to build it; it is not a record of landing. The commits named after the spec are.
+- [`specs/`](../specs/): one folder per feature from 012 on. Most hold a spec, a plan and a task
+  list, from which the feature was built. Newer specs are a single file with a graph of pieces
+  beside it. A spec's `state:` line told the earlier build system whether to build it; it is not
+  a record of landing. The commits named after the spec are.
 - [`openspec/`](../openspec/): the first-generation specifications. The PRD, the project
   conventions and the capability specs for the solver crates and the first console. Its
   `changes/feat-12` to `feat-16` were converted to `specs/012`–`016` on 2026-10-28.

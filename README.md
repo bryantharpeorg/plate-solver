@@ -378,23 +378,31 @@ request and again on the queued commit.
 
 ## How this repository is built
 
-Since late October 2026, most of the code has been written by AI coding agents, driven by an
-automated, spec-driven build system (configured by `ergane.yaml`). The build system itself is
-not in this repository.
+Since late October 2026, most of the code has been written by AI coding agents from
+specifications. Since 31 December 2026 they work as a small software factory, which keeps its
+state in this repository's pull requests and issues. Its own code is not here, apart from the
+checks in [`.github/factory/`](.github/factory/).
 
-1. **Spec.** Each feature starts as a specification in `specs/NNN-name/`: a spec, a plan and a
-   task list.
-2. **Review.** The maintainer reviews it and approves it in a pull request that marks the spec
-   ready.
-3. **Build.** The system builds it one user story at a time. Each story lands as its own
-   squash-merged pull request titled `NNN-name/usN`, through the same required checks and merge
-   queue as everything else.
-4. **Ownership.** The maintainer owns the specs, the oracle files listed in
+1. **Spec.** Each feature starts as a specification in `specs/`, with a graph beside it that
+   splits the work into pieces and says which piece waits for which.
+2. **Approval.** The maintainer approves the two in a pull request. Merging it starts the build.
+3. **Build.** One agent builds each piece, side by side with the others where the graph allows
+   it, and opens one pull request titled `[FEATURE/PIECE] title`.
+4. **Judgement.** Another agent, which has not seen the builder's account, runs the tests,
+   looks for what the change gets wrong, and passes or refuses that exact commit. A piece
+   merges only with a pass, through the same required checks and merge queue as everything
+   else.
+5. **Ownership.** The maintainer approves every pull request that is not a piece, and owns the
+   specs, the [rulebook](docs/rulebook.md), the oracle files listed in
    [`.github/CODEOWNERS`](.github/CODEOWNERS), and the gates.
 
-An AI session also minds the builds between the maintainer's visits.
-[`operator/bounds.yaml`](operator/bounds.yaml) lists what it may do without asking, and
-everything else waits for a yes.
+An AI session also watches for pieces that stall.
+[`.github/factory/bounds.json`](.github/factory/bounds.json) lists what it may do without
+asking, and everything else waits for a yes.
+
+From late October to 30 December 2026, an earlier system called ergane built the specs, one user
+story at a time, in pull requests titled `NNN-name/usN`. `ergane.yaml` and `operator/` are its
+configuration.
 
 Earlier work, from June to October 2026, used the specifications under `openspec/`, and agents
 directed by hand. The original v1 is kept at tag `v1-original`.
@@ -448,7 +456,7 @@ are trademarks of Steven Rosenthal, named here only to describe where this work 
 | `crates/simulator` | The simulated finder camera, mount and imaging camera behind `finder --simulate`. |
 | `crates/finder` | The console: web server, API, MCP, pointing model, GoTo, Track and imaging. The React page is in `web/`, with [a README of its own](crates/finder/web/src/README.md). |
 | `docs/` | Guides, architecture, decisions (`adr/`), field reports (`field/`), research and design notes. Start at [`docs/README.md`](docs/README.md). |
-| `specs/` | One specification per feature from 012 on, which the build system builds from. |
+| `specs/` | One specification per feature from 012 on, the newer ones with the graph of pieces they are built from. |
 | `openspec/` | The first-generation specifications, kept as history. `specs/` replaced them. |
 | `fixtures/` | Recorded captures from real hardware and programs, used as test oracles. |
 | `reference-solutions/` | **The oracle**: vendored cedar-solve (with its fork of tetra3) and cedar-detect, with their sample images and databases. |
@@ -457,7 +465,8 @@ are trademarks of Steven Rosenthal, named here only to describe where this work 
 | `crates/scope-link/proto/`, `crates/grpc-service/proto/` | The gRPC contracts the build compiles. |
 | `GLOSSARY.md`, `PRODUCT.md` | The project's terms, and the product brief. Tests read both, so they stay at the root. |
 | `ENVIRONMENT.md` | What CI enforces, and which files define "correct". |
-| `ergane.yaml`, `operator/`, `.impeccable/` | The build system's configuration, the bounds for the AI session that minds it, and the design tool's settings. |
+| `.github/factory/` | The factory's merge check, its check for stalled pieces, and the bounds for the AI session that watches the builds. |
+| `ergane.yaml`, `operator/`, `.impeccable/` | The configuration of the earlier build system, the bounds for the AI session that minded it, and the design tool's settings. |
 | `CLAUDE.md`, `docs/rulebook.md` | What an AI agent reads first: the commands with an index of the documentation, and the rules that hold for every change. |
 
 ## Development
