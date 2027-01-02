@@ -12,7 +12,7 @@ import fnmatch, json, re, subprocess, sys
 CONTEXT = "factory gate"
 TITLE = re.compile(r"\[([\w.-]+)/([\w.-]+)\] ")
 GRAPH = re.compile(r"specs/([\w.-]+/spec|[\w.-]+)\.graph\.json")
-NEVER = ["specs/*"]                                         # no piece may change these, whatever its graph says
+NEVER = ["specs/*", "docs/rulebook.md"]                     # no piece may change these, whatever its graph says
 GUARDED = [".github/*", ".claude/*", "CLAUDE.md", "AGENTS.md"]  # only if the graph names the file; a verdict can't allow it
 BIGGEST = 1500                                              # changed lines of a piece; more needs the user's approval
 
