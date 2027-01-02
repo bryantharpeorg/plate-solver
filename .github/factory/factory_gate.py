@@ -14,6 +14,7 @@ TITLE = re.compile(r"\[([\w.-]+)/([\w.-]+)\] ")
 GRAPH = re.compile(r"specs/([\w.-]+/spec|[\w.-]+)\.graph\.json")
 NEVER = ["specs/*"]                                         # no piece may change these, whatever its graph says
 GUARDED = [".github/*", ".claude/*", "CLAUDE.md", "AGENTS.md"]  # only if the graph names the file; a verdict can't allow it
+BIGGEST = 1500                                              # changed lines of a piece; more needs the user's approval
 
 
 class Unknown(Exception):
@@ -206,6 +207,8 @@ def decide(hub, number):
     other = changed - planned
     if bad := sorted({f for f in changed if fits(f, NEVER)} | {f for f in other if fits(f, GUARDED)}):
         return "failure", f"a piece may not change {', '.join(bad)}"
+    if (size := sum(f["changes"] for f in files)) > BIGGEST and not approval(hub, number, main_name):
+        return "failure", f"{size:,} changed lines; a piece may have {BIGGEST:,}. Split it, or the user approves its size"
     v = verdict(hub, number)
     if not v:
         return "pending", "waits for a verdict"
