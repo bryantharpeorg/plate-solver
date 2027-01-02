@@ -131,6 +131,12 @@ its license and any credit its data asks for.
 - **Documentation changes with the behaviour it describes,** in the same piece. Tests read
   some sentences in the READMEs, `docs/` and `GLOSSARY.md`, so such a test is under the
   oracle rule too.
+- **Before you change a rule in the code, find every caller and every place that shows its
+  result,** and test each of them. A move, its rechecks on the way and Track can reach
+  the same rule by different paths. From #791 and #794.
+- **Test the hard cases of a night, not only the easy one.** For a move that means east
+  and west, near the zenith, a leaning base, and Track on and off, each driven to its end.
+  For a photo it means an uneven sky and hot pixels. From #772, #784 and #791.
 - **A new finder test joins an existing test binary.** `crates/finder/tests` holds four
   test binaries, and a test goes in the one that matches what it needs: `motion/` if it
   moves or reads the simulated mount in paused time, `console/` if it calls the router in
@@ -184,4 +190,4 @@ So is amending the Factory section of `CLAUDE.md`, `.github/factory/bounds.json`
 `ergane.yaml`, `ENVIRONMENT.md` § Enforcement status, or the oracle files named in
 `.github/CODEOWNERS`.
 
-**Version**: 1.6.0 | **Ratified**: 2026-10-28 | **Last Amended**: 2027-01-01
+**Version**: 1.7.0 | **Ratified**: 2026-10-28 | **Last Amended**: 2027-01-01
