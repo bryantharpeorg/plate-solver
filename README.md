@@ -335,7 +335,7 @@ Here is what backs it up, and where the gaps are.
 - A canary job then re-injects past bugs and nudges the goldens, to prove that gate still fails
   when it should. See [how correctness is checked](docs/solver.md#how-correctness-is-checked).
 
-**Every change passes required checks before it merges.** There are 13 on every pull request:
+**Every change passes required checks before it merges.** There are 16. These 13 run on every pull request:
 
 - a change-detection job, and a manual brake (the `hold:human` label);
 - formatting, Clippy with warnings as errors, and rustdoc;
@@ -352,7 +352,9 @@ A change to `specs/` alone skips the checks that build or test the product; the 
 parity gate and its canary still run.
 
 The merge queue requires two more, lint and the full Rust test suite, which run on the pull
-request and again on the queued commit.
+request and again on the queued commit. The last one, the factory gate, asks for a judge's pass
+or the maintainer's approval of the exact commit
+([how this repository is built](#how-this-repository-is-built)).
 
 **The tests,** counted in the source:
 
