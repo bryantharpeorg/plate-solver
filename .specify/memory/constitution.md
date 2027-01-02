@@ -148,12 +148,13 @@ These two rules are for whoever writes a spec or draws its graph.
 - **Before the pull request:** the Check command in `CLAUDE.md` must pass. It runs fmt,
   clippy, the docs, the page's build, typecheck, format check and unit tests, and all Rust
   tests and doctests.
-- **GitHub runs the rest.** `ENVIRONMENT.md` lists the required checks. These are the ones
-  that Check does not cover: `e2e-eval` (E1–E3 against cedar), `e2e-canary`, `finder-page`
-  (its end-to-end tests in Chromium), `msrv`, `cargo-machete`, `cargo-deny`, `sbom`,
-  `secret-scan` and `hold`. A change that passes Check but would fail one of these is not
-  done. `test-coverage` (the 80% workspace line-coverage floor) runs only when the
-  maintainer starts it by hand and is not a required check. New code still needs tests.
+- **GitHub runs the rest.** Of the required checks that test a change, Check does not cover
+  these: `e2e-eval` (E1–E3 against cedar), `e2e-canary`, `finder-page` (its end-to-end
+  tests in Chromium), `msrv`, `cargo-machete`, `cargo-deny`, `sbom`, `secret-scan` and
+  `hold`. A change that passes Check but would fail one of these is not done. Apart from
+  them, `factory gate` is required and waits for the judge's verdict. `test-coverage` (the
+  80% workspace line-coverage floor) runs only when the maintainer starts it by hand and
+  is not a required check. New code still needs tests.
 - **Enforcement truth:** `ENVIRONMENT.md` states what `main` actually enforces. It must
   never claim more than is enforced.
 
